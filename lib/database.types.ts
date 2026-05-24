@@ -14,6 +14,49 @@ export type Database = {
   }
   public: {
     Tables: {
+      athlete_discipline_levels: {
+        Row: {
+          athlete_id: string
+          discipline_id: number
+          level_id: number
+          updated_at: string
+        }
+        Insert: {
+          athlete_id: string
+          discipline_id: number
+          level_id: number
+          updated_at?: string
+        }
+        Update: {
+          athlete_id?: string
+          discipline_id?: number
+          level_id?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_discipline_levels_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_discipline_levels_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_discipline_levels_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_levels: {
         Row: {
           id: number
@@ -28,6 +71,50 @@ export type Database = {
           n?: number
         }
         Relationships: []
+      }
+      athletes: {
+        Row: {
+          birthdate: string | null
+          coach_id: string
+          created_at: string
+          email: string | null
+          first_name: string
+          id: string
+          is_active: boolean
+          last_name: string
+          notes: string | null
+        }
+        Insert: {
+          birthdate?: string | null
+          coach_id: string
+          created_at?: string
+          email?: string | null
+          first_name: string
+          id?: string
+          is_active?: boolean
+          last_name: string
+          notes?: string | null
+        }
+        Update: {
+          birthdate?: string | null
+          coach_id?: string
+          created_at?: string
+          email?: string | null
+          first_name?: string
+          id?: string
+          is_active?: boolean
+          last_name?: string
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athletes_coach_id_fkey"
+            columns: ["coach_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       disciplines: {
         Row: {
@@ -268,7 +355,40 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      filter_workouts: {
+        Args: {
+          p_disc?: string[]
+          p_limit?: number
+          p_lvl?: number[]
+          p_obj?: string[]
+          p_offset?: number
+          p_q?: string
+          p_zone?: string[]
+        }
+        Returns: {
+          block_id: number
+          description: string
+          disc_code: string
+          disc_name: string
+          disc_order: number
+          id: number
+          level_n: number
+          notes: string
+          obj_code: string
+          obj_name: string
+          obj_order: number
+          target_duration_seconds: number
+          target_volume_meters: number
+          total_count: number
+          variation_index: number
+          zone_code: string
+          zone_order: number
+        }[]
+      }
+      workout_block_variation_count: {
+        Args: { p_block_id: number }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
