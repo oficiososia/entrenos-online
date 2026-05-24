@@ -1,0 +1,579 @@
+import "server-only";
+
+import { createClient } from "@/lib/supabase/server";
+import { daysBetween, parseDate, todayIso } from "./utils";
+
+export interface TrainingPhaseRow {
+  id: number;
+  code: string;
+  name: string;
+  order_index: number;
+  color_hex: string;
+}
+
+export interface PeriodizationListRow {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  target_event: string | null;
+  created_at: string;
+  athlete: {
+    id: string;
+    first_name: string;
+    last_name: string;
+  };
+  // Pre-computed
+  total_days: number;
+  current_phase: TrainingPhaseRow | null;
+}
+
+export interface AssignmentRow {
+  id: string;
+  microcycle_id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  workout_id: number | null;
+  custom_description: string | null;
+  status: "planned" | "completed" | "skipped";
+  athlete_feedback: string | null;
+  workout: {
+    id: number;
+    description: string;
+    variation_index: number;
+    block: {
+      id: number;
+      target_duration_seconds: number | null;
+      target_volume_meters: number | null;
+      disc_code: string;
+      zone_code: string;
+      obj_code: string;
+      obj_name: string;
+      level_n: number;
+    } | null;
+  } | null;
+}
+
+export interface MicrocycleRow {
+  id: string;
+  week_start: string;
+  intensity_target: string | null;
+  notes: string | null;
+  assignments: AssignmentRow[];
+}
+
+export interface MesocycleRow {
+  id: string;
+  phase_id: number;
+  start_date: string;
+  end_date: string;
+  order_index: number;
+  notes: string | null;
+  phase: TrainingPhaseRow;
+  microcycles: MicrocycleRow[];
+}
+
+export interface PeriodizationDetail {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  target_event: string | null;
+  notes: string | null;
+  created_at: string;
+  athlete: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    levels: Record<string, number>;
+  };
+  mesocycles: MesocycleRow[];
+}
+
+export async function fetchTrainingPhases(): Promise<TrainingPhaseRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("training_phases")
+    .select("id, code, name, order_index, color_hex")
+    .order("order_index", { ascending: true });
+  if (error || !data) {
+    if (error) console.error("[fetchTrainingPhases]", error);
+    return [];
+  }
+  return data as TrainingPhaseRow[];
+}
+
+interface RawListRow {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  target_event: string | null;
+  created_at: string;
+  athletes: {
+    id: string;
+    first_name: string;
+    last_name: string;
+  } | null;
+  mesocycles: Array<{
+    start_date: string;
+    end_date: string;
+    phase_id: number;
+  }>;
+}
+
+/** Lists every periodization the current coach has access to (RLS-scoped). */
+export async function fetchPeriodizationsByCoach(): Promise<
+  PeriodizationListRow[]
+> {
+  const supabase = await createClient();
+  const phases = await fetchTrainingPhases();
+  const phaseById = new Map(phases.map((p) => [p.id, p] as const));
+
+  const { data, error } = await supabase
+    .from("periodizations")
+    .select(
+      `
+      id, name, start_date, end_date, target_event, created_at,
+      athletes!inner ( id, first_name, last_name ),
+      mesocycles ( start_date, end_date, phase_id )
+    `,
+    )
+    .order("start_date", { ascending: false });
+
+  if (error || !data) {
+    if (error) console.error("[fetchPeriodizationsByCoach]", error);
+    return [];
+  }
+
+  const today = todayIso();
+  const rows = (data as unknown as RawListRow[])
+    .filter((r) => r.athletes != null)
+    .map<PeriodizationListRow>((r) => {
+      // Pick the mesocycle containing today, else the next one.
+      let current = r.mesocycles.find(
+        (m) => today >= m.start_date && today <= m.end_date,
+      );
+      if (!current) {
+        const upcoming = [...r.mesocycles]
+          .filter((m) => m.start_date >= today)
+          .sort((a, b) => a.start_date.localeCompare(b.start_date));
+        current = upcoming[0];
+      }
+      const phase = current ? phaseById.get(current.phase_id) ?? null : null;
+
+      return {
+        id: r.id,
+        name: r.name,
+        start_date: r.start_date,
+        end_date: r.end_date,
+        target_event: r.target_event,
+        created_at: r.created_at,
+        athlete: {
+          id: r.athletes!.id,
+          first_name: r.athletes!.first_name,
+          last_name: r.athletes!.last_name,
+        },
+        total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
+        current_phase: phase,
+      };
+    });
+
+  return rows;
+}
+
+interface RawDetail {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  target_event: string | null;
+  notes: string | null;
+  created_at: string;
+  athletes: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    athlete_discipline_levels: Array<{
+      discipline_id: number;
+      level_id: number;
+    }>;
+  } | null;
+  mesocycles: Array<{
+    id: string;
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    order_index: number;
+    notes: string | null;
+    microcycles: Array<{
+      id: string;
+      week_start: string;
+      intensity_target: string | null;
+      notes: string | null;
+      workout_assignments: Array<{
+        id: string;
+        microcycle_id: string;
+        scheduled_date: string;
+        scheduled_time: string | null;
+        workout_id: number | null;
+        custom_description: string | null;
+        status: string;
+        athlete_feedback: string | null;
+        workouts: {
+          id: number;
+          description: string;
+          variation_index: number;
+          workout_blocks: {
+            id: number;
+            target_duration_seconds: number | null;
+            target_volume_meters: number | null;
+            disciplines: { code: string } | null;
+            zones: { code: string } | null;
+            objectives: { code: string; name: string } | null;
+            athlete_levels: { n: number } | null;
+          } | null;
+        } | null;
+      }>;
+    }>;
+  }>;
+}
+
+export async function fetchPeriodizationById(
+  id: string,
+): Promise<PeriodizationDetail | null> {
+  const supabase = await createClient();
+
+  const [{ data, error }, phases, disciplines, levelMap] = await Promise.all([
+    supabase
+      .from("periodizations")
+      .select(
+        `
+        id, name, start_date, end_date, target_event, notes, created_at,
+        athletes!inner (
+          id, first_name, last_name,
+          athlete_discipline_levels ( discipline_id, level_id )
+        ),
+        mesocycles (
+          id, phase_id, start_date, end_date, order_index, notes,
+          microcycles (
+            id, week_start, intensity_target, notes,
+            workout_assignments (
+              id, microcycle_id, scheduled_date, scheduled_time,
+              workout_id, custom_description, status, athlete_feedback,
+              workouts (
+                id, description, variation_index,
+                workout_blocks (
+                  id, target_duration_seconds, target_volume_meters,
+                  disciplines ( code ),
+                  zones ( code ),
+                  objectives ( code, name ),
+                  athlete_levels ( n )
+                )
+              )
+            )
+          )
+        )
+      `,
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    fetchTrainingPhases(),
+    fetchDisciplinesByIdMap(),
+    fetchLevelIdToNMap(),
+  ]);
+
+  if (error) {
+    console.error("[fetchPeriodizationById]", error);
+    return null;
+  }
+  if (!data) return null;
+
+  const raw = data as unknown as RawDetail;
+  if (!raw.athletes) return null;
+
+  const phaseById = new Map(phases.map((p) => [p.id, p] as const));
+
+  const athleteLevels: Record<string, number> = {};
+  for (const lvl of raw.athletes.athlete_discipline_levels ?? []) {
+    const code = disciplines.get(lvl.discipline_id);
+    const n = levelMap.get(lvl.level_id);
+    if (code && n != null) {
+      athleteLevels[code] = n;
+    }
+  }
+
+  const mesocycles: MesocycleRow[] = raw.mesocycles
+    .map((m) => {
+      const phase = phaseById.get(m.phase_id);
+      if (!phase) return null;
+      const microcycles: MicrocycleRow[] = (m.microcycles ?? [])
+        .map<MicrocycleRow>((mc) => ({
+          id: mc.id,
+          week_start: mc.week_start,
+          intensity_target: mc.intensity_target,
+          notes: mc.notes,
+          assignments: (mc.workout_assignments ?? []).map<AssignmentRow>((a) => ({
+            id: a.id,
+            microcycle_id: a.microcycle_id,
+            scheduled_date: a.scheduled_date,
+            scheduled_time: a.scheduled_time,
+            workout_id: a.workout_id,
+            custom_description: a.custom_description,
+            status: (a.status as AssignmentRow["status"]) ?? "planned",
+            athlete_feedback: a.athlete_feedback,
+            workout: a.workouts
+              ? {
+                  id: a.workouts.id,
+                  description: a.workouts.description,
+                  variation_index: a.workouts.variation_index,
+                  block: a.workouts.workout_blocks
+                    ? {
+                        id: a.workouts.workout_blocks.id,
+                        target_duration_seconds:
+                          a.workouts.workout_blocks.target_duration_seconds,
+                        target_volume_meters:
+                          a.workouts.workout_blocks.target_volume_meters,
+                        disc_code:
+                          a.workouts.workout_blocks.disciplines?.code ?? "",
+                        zone_code:
+                          a.workouts.workout_blocks.zones?.code ?? "",
+                        obj_code:
+                          a.workouts.workout_blocks.objectives?.code ?? "",
+                        obj_name:
+                          a.workouts.workout_blocks.objectives?.name ?? "",
+                        level_n:
+                          a.workouts.workout_blocks.athlete_levels?.n ?? 0,
+                      }
+                    : null,
+                }
+              : null,
+          })),
+        }))
+        .sort((a, b) => a.week_start.localeCompare(b.week_start));
+
+      return {
+        id: m.id,
+        phase_id: m.phase_id,
+        start_date: m.start_date,
+        end_date: m.end_date,
+        order_index: m.order_index,
+        notes: m.notes,
+        phase,
+        microcycles,
+      } satisfies MesocycleRow;
+    })
+    .filter((m): m is MesocycleRow => m !== null)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    start_date: raw.start_date,
+    end_date: raw.end_date,
+    target_event: raw.target_event,
+    notes: raw.notes,
+    created_at: raw.created_at,
+    athlete: {
+      id: raw.athletes.id,
+      first_name: raw.athletes.first_name,
+      last_name: raw.athletes.last_name,
+      levels: athleteLevels,
+    },
+    mesocycles,
+  };
+}
+
+async function fetchDisciplinesByIdMap(): Promise<Map<number, string>> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("disciplines").select("id, code");
+  const map = new Map<number, string>();
+  for (const d of data ?? []) map.set(d.id, d.code);
+  return map;
+}
+
+async function fetchLevelIdToNMap(): Promise<Map<number, number>> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("athlete_levels").select("id, n");
+  const map = new Map<number, number>();
+  for (const r of data ?? []) map.set(r.id, r.n);
+  return map;
+}
+
+/** Periodizations belonging to a single athlete (used in athlete profile). */
+export async function fetchPeriodizationsByAthlete(
+  athleteId: string,
+): Promise<PeriodizationListRow[]> {
+  const supabase = await createClient();
+  const phases = await fetchTrainingPhases();
+  const phaseById = new Map(phases.map((p) => [p.id, p] as const));
+
+  const { data, error } = await supabase
+    .from("periodizations")
+    .select(
+      `
+      id, name, start_date, end_date, target_event, created_at,
+      athletes!inner ( id, first_name, last_name ),
+      mesocycles ( start_date, end_date, phase_id )
+    `,
+    )
+    .eq("athlete_id", athleteId)
+    .order("start_date", { ascending: false });
+
+  if (error || !data) {
+    if (error) console.error("[fetchPeriodizationsByAthlete]", error);
+    return [];
+  }
+
+  const today = todayIso();
+  return (data as unknown as RawListRow[])
+    .filter((r) => r.athletes != null)
+    .map<PeriodizationListRow>((r) => {
+      let current = r.mesocycles.find(
+        (m) => today >= m.start_date && today <= m.end_date,
+      );
+      if (!current) {
+        const upcoming = [...r.mesocycles]
+          .filter((m) => m.start_date >= today)
+          .sort((a, b) => a.start_date.localeCompare(b.start_date));
+        current = upcoming[0];
+      }
+      const phase = current ? phaseById.get(current.phase_id) ?? null : null;
+      return {
+        id: r.id,
+        name: r.name,
+        start_date: r.start_date,
+        end_date: r.end_date,
+        target_event: r.target_event,
+        created_at: r.created_at,
+        athlete: {
+          id: r.athletes!.id,
+          first_name: r.athletes!.first_name,
+          last_name: r.athletes!.last_name,
+        },
+        total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
+        current_phase: phase,
+      };
+    });
+}
+
+/** Athletes belonging to the current coach (for selects). */
+export async function fetchCoachAthletes(): Promise<
+  Array<{ id: string; first_name: string; last_name: string }>
+> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("athletes")
+    .select("id, first_name, last_name")
+    .eq("is_active", true)
+    .order("first_name", { ascending: true });
+  if (error || !data) return [];
+  return data;
+}
+
+export interface SuggestedWorkout {
+  id: number;
+  variation_index: number;
+  description: string;
+  disc_code: string;
+  zone_code: string;
+  obj_code: string;
+  obj_name: string;
+  level_n: number;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+}
+
+/**
+ * Suggest workouts for the side panel. Filters by athlete level per
+ * discipline if available, otherwise unfiltered. Capped at `limit`.
+ */
+export async function fetchSuggestedWorkouts(args: {
+  athleteLevels: Record<string, number>;
+  disciplineCode?: string | null;
+  limit?: number;
+}): Promise<SuggestedWorkout[]> {
+  const supabase = await createClient();
+  const limit = args.limit ?? 80;
+
+  interface Row {
+    id: number;
+    variation_index: number;
+    description: string;
+    workout_blocks: {
+      target_duration_seconds: number | null;
+      target_volume_meters: number | null;
+      disciplines: { code: string } | null;
+      zones: { code: string } | null;
+      objectives: { code: string; name: string } | null;
+      athlete_levels: { n: number } | null;
+    } | null;
+  }
+
+  let q = supabase
+    .from("workouts")
+    .select(
+      `
+      id, variation_index, description,
+      workout_blocks!inner (
+        target_duration_seconds, target_volume_meters,
+        disciplines!inner ( code ),
+        zones!inner ( code ),
+        objectives!inner ( code, name ),
+        athlete_levels!inner ( n )
+      )
+    `,
+    )
+    .limit(limit);
+
+  if (args.disciplineCode) {
+    q = q.eq("workout_blocks.disciplines.code", args.disciplineCode);
+    const lvl = args.athleteLevels[args.disciplineCode];
+    if (typeof lvl === "number") {
+      q = q.eq("workout_blocks.athlete_levels.n", lvl);
+    }
+  }
+
+  const { data, error } = await q;
+  if (error || !data) {
+    if (error) console.error("[fetchSuggestedWorkouts]", error);
+    return [];
+  }
+
+  return (data as unknown as Row[])
+    .map<SuggestedWorkout | null>((r) => {
+      const b = r.workout_blocks;
+      if (!b || !b.disciplines || !b.zones || !b.objectives || !b.athlete_levels) {
+        return null;
+      }
+      return {
+        id: r.id,
+        variation_index: r.variation_index,
+        description: r.description,
+        disc_code: b.disciplines.code,
+        zone_code: b.zones.code,
+        obj_code: b.objectives.code,
+        obj_name: b.objectives.name,
+        level_n: b.athlete_levels.n,
+        target_duration_seconds: b.target_duration_seconds,
+        target_volume_meters: b.target_volume_meters,
+      };
+    })
+    .filter((r): r is SuggestedWorkout => r !== null);
+}
+
+/** Returns the current phase for a periodization (or next upcoming). */
+export function getCurrentPhase(
+  periodization: PeriodizationDetail,
+): MesocycleRow | null {
+  const today = todayIso();
+  return (
+    periodization.mesocycles.find(
+      (m) => today >= m.start_date && today <= m.end_date,
+    ) ??
+    [...periodization.mesocycles]
+      .filter((m) => m.start_date >= today)
+      .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ??
+    null
+  );
+}

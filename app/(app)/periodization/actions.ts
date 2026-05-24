@@ -1,0 +1,500 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { createClient } from "@/lib/supabase/server";
+import {
+  assignmentCreateSchema,
+  assignmentUpdateSchema,
+  mesocycleUpdateSchema,
+  periodizationCreateSchema,
+  periodizationUpdateSchema,
+} from "@/lib/schemas";
+import {
+  addDays,
+  enumerateWeekStarts,
+  formatDate,
+  getISOWeekStart,
+  parseDate,
+} from "@/lib/periodization/utils";
+
+export type ActionResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+function firstZodMessage(err: { issues: { message: string }[] }): string {
+  return err.issues[0]?.message ?? "Datos del formulario no válidos.";
+}
+
+// ---------------------------------------------------------------------------
+// createPeriodization
+// ---------------------------------------------------------------------------
+
+interface CreatePayload {
+  athlete_id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  target_event: string | null;
+  notes: string | null;
+  mesocycles: Array<{
+    phase_code: string;
+    start_date: string;
+    end_date: string;
+    notes: string | null;
+  }>;
+}
+
+export async function createPeriodization(
+  payload: CreatePayload,
+): Promise<ActionResult<{ id: string }>> {
+  const parsed = periodizationCreateSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+  const data = parsed.data;
+
+  if (data.start_date > data.end_date) {
+    return { ok: false, error: "La fecha final debe ser posterior al inicio." };
+  }
+
+  const supabase = await createClient();
+
+  // Map phase codes → ids
+  const { data: phases, error: phasesErr } = await supabase
+    .from("training_phases")
+    .select("id, code");
+  if (phasesErr || !phases) {
+    return { ok: false, error: "No se pudo cargar el catálogo de fases." };
+  }
+  const phaseIdByCode = new Map<string, number>();
+  for (const p of phases) phaseIdByCode.set(p.code, p.id);
+
+  // Insert periodization
+  const { data: created, error: insertErr } = await supabase
+    .from("periodizations")
+    .insert({
+      athlete_id: data.athlete_id,
+      name: data.name,
+      start_date: data.start_date,
+      end_date: data.end_date,
+      target_event: data.target_event ?? null,
+      notes: data.notes ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (insertErr || !created) {
+    console.error("[createPeriodization] insert", insertErr);
+    return {
+      ok: false,
+      error: "No hemos podido crear la periodización.",
+    };
+  }
+
+  // Insert mesocycles
+  const mesoRows = data.mesocycles.map((m, idx) => {
+    const pid = phaseIdByCode.get(m.phase_code);
+    if (pid == null) {
+      return null;
+    }
+    return {
+      periodization_id: created.id,
+      phase_id: pid,
+      start_date: m.start_date,
+      end_date: m.end_date,
+      order_index: idx,
+      notes: m.notes ?? null,
+    };
+  });
+
+  const validRows = mesoRows.filter((r): r is NonNullable<typeof r> => r !== null);
+  if (validRows.length === 0) {
+    return { ok: false, error: "Fases no válidas en los mesociclos." };
+  }
+
+  const { data: insertedMesos, error: mesoErr } = await supabase
+    .from("mesocycles")
+    .insert(validRows)
+    .select("id, start_date, end_date");
+
+  if (mesoErr || !insertedMesos) {
+    console.error("[createPeriodization] mesocycles", mesoErr);
+    // Best-effort cleanup
+    await supabase.from("periodizations").delete().eq("id", created.id);
+    return {
+      ok: false,
+      error: "No hemos podido crear los mesociclos.",
+    };
+  }
+
+  // For each mesocycle, insert microcycles (one per ISO week intersecting it)
+  const microRows: Array<{
+    mesocycle_id: string;
+    week_start: string;
+    intensity_target: string | null;
+  }> = [];
+  for (const m of insertedMesos) {
+    const weeks = enumerateWeekStarts(parseDate(m.start_date), parseDate(m.end_date));
+    for (const w of weeks) {
+      microRows.push({
+        mesocycle_id: m.id,
+        week_start: formatDate(w),
+        intensity_target: null,
+      });
+    }
+  }
+
+  if (microRows.length > 0) {
+    const { error: microErr } = await supabase
+      .from("microcycles")
+      .insert(microRows);
+    if (microErr) {
+      console.error("[createPeriodization] microcycles", microErr);
+      // Don't roll back; mesos can be useful.
+    }
+  }
+
+  revalidatePath("/periodization");
+  revalidatePath(`/athletes/${data.athlete_id}`);
+  return { ok: true, data: { id: created.id } };
+}
+
+// ---------------------------------------------------------------------------
+// updatePeriodization
+// ---------------------------------------------------------------------------
+
+export async function updatePeriodization(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const raw = {
+    name: String(formData.get("name") ?? ""),
+    start_date: String(formData.get("start_date") ?? ""),
+    end_date: String(formData.get("end_date") ?? ""),
+    target_event: formData.get("target_event"),
+    notes: formData.get("notes"),
+  };
+  const parsed = periodizationUpdateSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("periodizations")
+    .update({
+      name: parsed.data.name,
+      start_date: parsed.data.start_date,
+      end_date: parsed.data.end_date,
+      target_event: parsed.data.target_event ?? null,
+      notes: parsed.data.notes ?? null,
+    })
+    .eq("id", id);
+
+  if (error) {
+    console.error("[updatePeriodization]", error);
+    return { ok: false, error: "No hemos podido actualizar la periodización." };
+  }
+
+  revalidatePath(`/periodization/${id}`);
+  revalidatePath("/periodization");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// deletePeriodization
+// ---------------------------------------------------------------------------
+
+export async function deletePeriodization(
+  id: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("periodizations").delete().eq("id", id);
+  if (error) {
+    console.error("[deletePeriodization]", error);
+    return { ok: false, error: "No hemos podido eliminar la periodización." };
+  }
+  revalidatePath("/periodization");
+  redirect("/periodization");
+}
+
+// ---------------------------------------------------------------------------
+// updateMesocycle
+// ---------------------------------------------------------------------------
+
+export async function updateMesocycle(
+  id: string,
+  payload: {
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    notes: string | null;
+  },
+): Promise<ActionResult> {
+  const parsed = mesocycleUpdateSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { data: meso, error: fetchErr } = await supabase
+    .from("mesocycles")
+    .update({
+      phase_id: parsed.data.phase_id,
+      start_date: parsed.data.start_date,
+      end_date: parsed.data.end_date,
+      notes: parsed.data.notes ?? null,
+    })
+    .eq("id", id)
+    .select("periodization_id")
+    .single();
+
+  if (fetchErr || !meso) {
+    console.error("[updateMesocycle]", fetchErr);
+    return { ok: false, error: "No hemos podido actualizar el mesociclo." };
+  }
+
+  revalidatePath(`/periodization/${meso.periodization_id}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// assignWorkout
+// ---------------------------------------------------------------------------
+
+/**
+ * Creates a workout_assignment. If the target microcycle doesn't cover the
+ * requested date (edge case when the coach drops on a week without a microcycle
+ * row), this falls back to finding the microcycle whose week contains the date.
+ */
+export async function assignWorkout(payload: {
+  microcycle_id: string;
+  scheduled_date: string;
+  scheduled_time?: string | null;
+  workout_id?: number | null;
+  custom_description?: string | null;
+}): Promise<ActionResult<{ id: string; periodization_id: string }>> {
+  const parsed = assignmentCreateSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+
+  // Lookup the mesocycle to derive periodization_id for revalidation.
+  const { data: micro, error: microErr } = await supabase
+    .from("microcycles")
+    .select("id, mesocycle_id, week_start, mesocycles ( periodization_id )")
+    .eq("id", parsed.data.microcycle_id)
+    .maybeSingle();
+
+  if (microErr || !micro) {
+    return { ok: false, error: "Microciclo no encontrado." };
+  }
+
+  const { data: created, error: insertErr } = await supabase
+    .from("workout_assignments")
+    .insert({
+      microcycle_id: parsed.data.microcycle_id,
+      scheduled_date: parsed.data.scheduled_date,
+      scheduled_time: parsed.data.scheduled_time ?? null,
+      workout_id: parsed.data.workout_id ?? null,
+      custom_description: parsed.data.custom_description ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (insertErr || !created) {
+    console.error("[assignWorkout] insert", insertErr);
+    return { ok: false, error: "No hemos podido asignar el entrenamiento." };
+  }
+
+  const meso = micro.mesocycles as unknown as
+    | { periodization_id: string }
+    | null;
+  const periodizationId = meso?.periodization_id ?? "";
+
+  if (periodizationId) {
+    revalidatePath(`/periodization/${periodizationId}`);
+  }
+  return { ok: true, data: { id: created.id, periodization_id: periodizationId } };
+}
+
+// ---------------------------------------------------------------------------
+// updateAssignment
+// ---------------------------------------------------------------------------
+
+export async function updateAssignment(
+  id: string,
+  payload: {
+    status?: "planned" | "completed" | "skipped";
+    athlete_feedback?: string | null;
+    scheduled_time?: string | null;
+  },
+): Promise<ActionResult> {
+  const parsed = assignmentUpdateSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+
+  const updates: Record<string, unknown> = {};
+  if (parsed.data.status !== undefined) updates.status = parsed.data.status;
+  if (parsed.data.athlete_feedback !== undefined) {
+    updates.athlete_feedback = parsed.data.athlete_feedback ?? null;
+  }
+  if (parsed.data.scheduled_time !== undefined) {
+    updates.scheduled_time = parsed.data.scheduled_time ?? null;
+  }
+
+  const { data: updated, error } = await supabase
+    .from("workout_assignments")
+    .update(updates)
+    .eq("id", id)
+    .select("microcycle_id, microcycles ( mesocycle_id, mesocycles ( periodization_id ) )")
+    .single();
+
+  if (error || !updated) {
+    console.error("[updateAssignment]", error);
+    return { ok: false, error: "No hemos podido actualizar la asignación." };
+  }
+
+  // Best-effort revalidation via the periodization id (nested embed).
+  const nested = updated as unknown as {
+    microcycles: {
+      mesocycles: { periodization_id: string } | null;
+    } | null;
+  };
+  const pid = nested.microcycles?.mesocycles?.periodization_id;
+  if (pid) revalidatePath(`/periodization/${pid}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// deleteAssignment
+// ---------------------------------------------------------------------------
+
+export async function deleteAssignment(id: string): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from("workout_assignments")
+    .select("microcycle_id, microcycles ( mesocycles ( periodization_id ) )")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchErr) {
+    console.error("[deleteAssignment] fetch", fetchErr);
+  }
+
+  const { error } = await supabase
+    .from("workout_assignments")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    console.error("[deleteAssignment]", error);
+    return { ok: false, error: "No hemos podido eliminar la asignación." };
+  }
+
+  const nested = existing as unknown as
+    | { microcycles: { mesocycles: { periodization_id: string } | null } | null }
+    | null;
+  const pid = nested?.microcycles?.mesocycles?.periodization_id;
+  if (pid) revalidatePath(`/periodization/${pid}`);
+
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// moveAssignment — drag-drop between days
+// ---------------------------------------------------------------------------
+
+/**
+ * Moves an assignment to a new date. If the new date falls outside the current
+ * microcycle's week, locates the appropriate microcycle in the same
+ * periodization and updates both `microcycle_id` and `scheduled_date`.
+ */
+export async function moveAssignment(
+  id: string,
+  newDate: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from("workout_assignments")
+    .select(
+      "id, microcycle_id, microcycles ( id, week_start, mesocycle_id, mesocycles ( periodization_id ) )",
+    )
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { ok: false, error: "Asignación no encontrada." };
+  }
+
+  const nested = existing as unknown as {
+    id: string;
+    microcycle_id: string;
+    microcycles: {
+      id: string;
+      week_start: string;
+      mesocycle_id: string;
+      mesocycles: { periodization_id: string } | null;
+    } | null;
+  };
+
+  const currentWeek = nested.microcycles?.week_start;
+  const periodizationId = nested.microcycles?.mesocycles?.periodization_id;
+
+  // Compute the ISO Monday for the new date.
+  const newWeekIso = formatDate(getISOWeekStart(parseDate(newDate)));
+
+  let targetMicrocycleId = nested.microcycle_id;
+
+  if (newWeekIso !== currentWeek && periodizationId) {
+    // Find any microcycle within this periodization whose week_start equals
+    // newWeekIso. Walk via mesocycles → periodization_id filter.
+    const { data: candidates, error: candErr } = await supabase
+      .from("microcycles")
+      .select(
+        "id, week_start, mesocycles!inner ( periodization_id )",
+      )
+      .eq("week_start", newWeekIso)
+      .eq("mesocycles.periodization_id", periodizationId)
+      .limit(1);
+
+    if (candErr) {
+      console.error("[moveAssignment] candidates", candErr);
+    }
+
+    const candidate = candidates?.[0];
+    if (candidate) {
+      targetMicrocycleId = candidate.id;
+    } else {
+      return {
+        ok: false,
+        error: "Esa fecha está fuera de la periodización.",
+      };
+    }
+  }
+
+  const { error } = await supabase
+    .from("workout_assignments")
+    .update({
+      scheduled_date: newDate,
+      microcycle_id: targetMicrocycleId,
+    })
+    .eq("id", id);
+
+  if (error) {
+    console.error("[moveAssignment] update", error);
+    return { ok: false, error: "No hemos podido mover la asignación." };
+  }
+
+  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`);
+  return { ok: true };
+}

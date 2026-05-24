@@ -187,3 +187,117 @@ export const athleteLevelSchema = z.object({
 });
 
 export type AthleteLevelInput = z.infer<typeof athleteLevelSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Periodization                                                              */
+/* -------------------------------------------------------------------------- */
+
+const dateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha no válida (YYYY-MM-DD)");
+
+const optionalString = z
+  .preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.string().max(2000).nullable().optional(),
+  );
+
+const phaseCode = z.enum([
+  "base",
+  "especifico",
+  "pico",
+  "descarga",
+  "transicion",
+]);
+
+export const mesocyclePlanSchema = z.object({
+  phase_code: phaseCode,
+  start_date: dateOnly,
+  end_date: dateOnly,
+  notes: optionalString,
+});
+
+export type MesocyclePlanInput = z.infer<typeof mesocyclePlanSchema>;
+
+export const periodizationCreateSchema = z.object({
+  athlete_id: z.string().uuid("Selecciona un atleta"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "El nombre es obligatorio")
+    .max(120, "El nombre es demasiado largo"),
+  start_date: dateOnly,
+  end_date: dateOnly,
+  target_event: optionalString,
+  notes: optionalString,
+  mesocycles: z
+    .array(mesocyclePlanSchema)
+    .min(1, "Define al menos un mesociclo"),
+});
+
+export type PeriodizationCreateInput = z.infer<typeof periodizationCreateSchema>;
+
+export const periodizationUpdateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "El nombre es obligatorio")
+    .max(120, "El nombre es demasiado largo"),
+  start_date: dateOnly,
+  end_date: dateOnly,
+  target_event: optionalString,
+  notes: optionalString,
+});
+
+export type PeriodizationUpdateInput = z.infer<typeof periodizationUpdateSchema>;
+
+export const mesocycleUpdateSchema = z.object({
+  phase_id: z.number().int().positive(),
+  start_date: dateOnly,
+  end_date: dateOnly,
+  notes: optionalString,
+});
+
+export type MesocycleUpdateInput = z.infer<typeof mesocycleUpdateSchema>;
+
+const optionalTime = z
+  .preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z
+      .string()
+      .regex(/^\d{2}:\d{2}(:\d{2})?$/u, "Hora no válida (HH:MM)")
+      .nullable()
+      .optional(),
+  );
+
+export const assignmentCreateSchema = z
+  .object({
+    microcycle_id: z.string().uuid(),
+    scheduled_date: dateOnly,
+    scheduled_time: optionalTime,
+    workout_id: z
+      .union([z.number().int().positive(), z.null()])
+      .optional()
+      .transform((v) => (v === undefined ? null : v)),
+    custom_description: optionalString,
+  })
+  .refine(
+    (v) =>
+      v.workout_id != null ||
+      (typeof v.custom_description === "string" &&
+        v.custom_description.trim().length > 0),
+    {
+      message: "Indica un workout o una descripción libre",
+      path: ["workout_id"],
+    },
+  );
+
+export type AssignmentCreateInput = z.infer<typeof assignmentCreateSchema>;
+
+export const assignmentUpdateSchema = z.object({
+  status: z.enum(["planned", "completed", "skipped"]).optional(),
+  athlete_feedback: optionalString,
+  scheduled_time: optionalTime,
+});
+
+export type AssignmentUpdateInput = z.infer<typeof assignmentUpdateSchema>;

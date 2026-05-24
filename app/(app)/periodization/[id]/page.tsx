@@ -1,0 +1,276 @@
+import * as React from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, CalendarRange, Target, User } from "lucide-react";
+
+import { requireUser } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import {
+  fetchPeriodizationById,
+  fetchSuggestedWorkouts,
+  getCurrentPhase,
+} from "@/lib/periodization/queries";
+import {
+  daysBetween,
+  formatLongDate,
+  parseDate,
+  todayIso,
+  weeksBetween,
+} from "@/lib/periodization/utils";
+import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
+import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
+
+interface DetailPageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default async function PeriodizationDetailPage({
+  params,
+}: DetailPageProps) {
+  await requireUser();
+  const { id } = await params;
+
+  const periodization = await fetchPeriodizationById(id);
+  if (!periodization) {
+    notFound();
+  }
+
+  const today = todayIso();
+  const startMs = parseDate(periodization.start_date).getTime();
+  const endMs = parseDate(periodization.end_date).getTime();
+  const todayMs = parseDate(today).getTime();
+  const totalDays = daysBetween(
+    parseDate(periodization.start_date),
+    parseDate(periodization.end_date),
+  );
+  const totalWeeks = weeksBetween(
+    parseDate(periodization.start_date),
+    parseDate(periodization.end_date),
+  );
+  const currentWeekIdx =
+    todayMs < startMs
+      ? 0
+      : todayMs > endMs
+        ? totalWeeks
+        : Math.min(
+            totalWeeks,
+            Math.max(
+              1,
+              Math.ceil(((todayMs - startMs) / 86_400_000 + 1) / 7),
+            ),
+          );
+  const daysRemaining = Math.max(
+    0,
+    Math.ceil((endMs - todayMs) / 86_400_000),
+  );
+
+  // Completion %
+  let totalAssignments = 0;
+  let completedAssignments = 0;
+  for (const m of periodization.mesocycles) {
+    for (const mc of m.microcycles) {
+      for (const a of mc.assignments) {
+        totalAssignments += 1;
+        if (a.status === "completed") completedAssignments += 1;
+      }
+    }
+  }
+  const completionPct =
+    totalAssignments > 0
+      ? Math.round((completedAssignments / totalAssignments) * 100)
+      : 0;
+
+  // Pre-fetch workouts grouped by discipline. The athlete's level filters
+  // them when available; otherwise we return all matches (capped).
+  const [allWorkouts, natWorkouts, cycWorkouts, runWorkouts] = await Promise.all([
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: null,
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "natacion",
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "ciclismo",
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "carrera",
+      limit: 60,
+    }),
+  ]);
+
+  const workoutsByDiscipline = {
+    natacion: natWorkouts,
+    ciclismo: cycWorkouts,
+    carrera: runWorkouts,
+  };
+
+  const currentMeso = getCurrentPhase(periodization);
+
+  return (
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-6 py-6">
+      <div>
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<Link href="/periodization" />}
+          className="-ml-2"
+        >
+          <ArrowLeft aria-hidden="true" />
+          Volver a periodizaciones
+        </Button>
+      </div>
+
+      {/* Header */}
+      <div className="sticky top-[var(--header-height,56px)] z-30 -mx-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="flex min-w-0 items-center gap-3">
+          <AthleteAvatar
+            firstName={periodization.athlete.first_name}
+            lastName={periodization.athlete.last_name}
+            size="md"
+          />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
+              {periodization.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Link
+                href={`/athletes/${periodization.athlete.id}`}
+                className="inline-flex items-center gap-1 hover:text-foreground"
+              >
+                <User className="size-3" aria-hidden="true" />
+                {periodization.athlete.first_name}{" "}
+                {periodization.athlete.last_name}
+              </Link>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                <CalendarRange className="size-3" aria-hidden="true" />
+                {formatLongDate(periodization.start_date)} —{" "}
+                {formatLongDate(periodization.end_date)}
+              </span>
+              {periodization.target_event ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Target className="size-3" aria-hidden="true" />
+                    {periodization.target_event}
+                  </span>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <EditPeriodizationDialog
+          id={periodization.id}
+          defaultValues={{
+            name: periodization.name,
+            start_date: periodization.start_date,
+            end_date: periodization.end_date,
+            target_event: periodization.target_event,
+            notes: periodization.notes,
+          }}
+        />
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <KpiCard
+          label="Semana"
+          value={`${currentWeekIdx} / ${totalWeeks}`}
+          mono
+        />
+        <KpiCard
+          label="Días restantes"
+          value={daysRemaining.toLocaleString("es-ES")}
+          mono
+        />
+        <KpiCard
+          label="Completado"
+          value={`${completionPct}%`}
+          mono
+        />
+        <KpiCard
+          label="Fase actual"
+          value={currentMeso?.phase.name ?? "—"}
+          accentColor={currentMeso?.phase.color_hex}
+        />
+      </div>
+
+      {periodization.mesocycles.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+            <p className="text-sm font-medium text-foreground">
+              Esta periodización no tiene mesociclos.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Edita la periodización para definir su estructura.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <PeriodizationTimeline
+          mesocycles={periodization.mesocycles}
+          periodizationStart={periodization.start_date}
+          periodizationEnd={periodization.end_date}
+          athleteLevels={periodization.athlete.levels}
+          initialWorkouts={allWorkouts}
+          workoutsByDiscipline={workoutsByDiscipline}
+        />
+      )}
+
+      <p className="text-[11px] text-muted-foreground">
+        Total{" "}
+        <span className="font-mono tabular-nums text-foreground">
+          {totalDays}
+        </span>{" "}
+        días ·{" "}
+        <span className="font-mono tabular-nums text-foreground">
+          {totalAssignments}
+        </span>{" "}
+        asignaciones planificadas
+      </p>
+    </div>
+  );
+}
+
+interface KpiCardProps {
+  label: string;
+  value: string;
+  mono?: boolean;
+  accentColor?: string;
+}
+
+function KpiCard({ label, value, mono, accentColor }: KpiCardProps) {
+  return (
+    <div
+      className="flex flex-col gap-1 rounded-md border border-border bg-card p-3"
+      style={
+        accentColor
+          ? { borderColor: `${accentColor}55` }
+          : undefined
+      }
+    >
+      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <span
+        className={
+          mono
+            ? "font-mono text-xl tabular-nums text-foreground"
+            : "text-xl font-semibold"
+        }
+        style={accentColor ? { color: accentColor } : undefined}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}

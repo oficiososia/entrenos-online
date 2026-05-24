@@ -35,6 +35,8 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
+import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
+import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -42,7 +44,9 @@ import {
   fetchLevelIdToN,
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
+import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { formatDuration } from "@/lib/format";
+import { CalendarRange } from "lucide-react";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
@@ -72,12 +76,14 @@ export default async function AthleteProfilePage({
   await requireUser();
   const { id } = await params;
 
-  const [athlete, disciplines, levelIdToN, thresholds] = await Promise.all([
-    fetchAthleteById(id),
-    fetchDisciplines(),
-    fetchLevelIdToN(),
-    fetchLevelThresholds(),
-  ]);
+  const [athlete, disciplines, levelIdToN, thresholds, periodizations] =
+    await Promise.all([
+      fetchAthleteById(id),
+      fetchDisciplines(),
+      fetchLevelIdToN(),
+      fetchLevelThresholds(),
+      fetchPeriodizationsByAthlete(id),
+    ]);
 
   if (!athlete) {
     notFound();
@@ -310,16 +316,51 @@ export default async function AthleteProfilePage({
         </TabsContent>
 
         <TabsContent value="periodization" className="pt-4">
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-              <p className="text-sm font-medium text-foreground">
-                Próximamente en Fase 6
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                <span className="font-mono tabular-nums text-foreground">
+                  {periodizations.length}
+                </span>{" "}
+                periodizaciones para este atleta
               </p>
-              <p className="text-xs text-muted-foreground">
-                Aquí verás las periodizaciones del atleta y podrás crear nuevas.
-              </p>
-            </CardContent>
-          </Card>
+              <NewPeriodizationDialog
+                athletes={[
+                  {
+                    id: athlete.id,
+                    first_name: athlete.first_name,
+                    last_name: athlete.last_name,
+                  },
+                ]}
+                defaultAthleteId={athlete.id}
+                triggerLabel="Nueva periodización"
+                triggerSize="sm"
+                triggerVariant="outline"
+              />
+            </div>
+            {periodizations.length === 0 ? (
+              <Card>
+                <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+                  <CalendarRange
+                    className="size-8 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-medium text-foreground">
+                    Sin periodizaciones todavía.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Crea un plan para empezar a planificar mesociclos.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {periodizations.map((p) => (
+                  <PeriodizationListCard key={p.id} row={p} />
+                ))}
+              </div>
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="upcoming" className="pt-4">
