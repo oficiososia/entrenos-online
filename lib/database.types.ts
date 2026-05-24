@@ -1,0 +1,382 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  public: {
+    Tables: {
+      athlete_levels: {
+        Row: {
+          id: number
+          n: number
+        }
+        Insert: {
+          id?: never
+          n: number
+        }
+        Update: {
+          id?: never
+          n?: number
+        }
+        Relationships: []
+      }
+      disciplines: {
+        Row: {
+          code: string
+          id: number
+          name: string
+          order_index: number
+        }
+        Insert: {
+          code: string
+          id?: never
+          name: string
+          order_index?: number
+        }
+        Update: {
+          code?: string
+          id?: never
+          name?: string
+          order_index?: number
+        }
+        Relationships: []
+      }
+      level_thresholds: {
+        Row: {
+          discipline_id: number
+          id: number
+          level_id: number
+          z4_cycling_decimal: number | null
+          z4_pace_seconds: number | null
+          z6_cycling_decimal: number | null
+          z6_pace_seconds: number | null
+        }
+        Insert: {
+          discipline_id: number
+          id?: never
+          level_id: number
+          z4_cycling_decimal?: number | null
+          z4_pace_seconds?: number | null
+          z6_cycling_decimal?: number | null
+          z6_pace_seconds?: number | null
+        }
+        Update: {
+          discipline_id?: number
+          id?: never
+          level_id?: number
+          z4_cycling_decimal?: number | null
+          z4_pace_seconds?: number | null
+          z6_cycling_decimal?: number | null
+          z6_pace_seconds?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "level_thresholds_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "level_thresholds_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      objectives: {
+        Row: {
+          code: string
+          id: number
+          name: string
+          order_index: number
+          parent_code: string
+        }
+        Insert: {
+          code: string
+          id?: never
+          name: string
+          order_index?: number
+          parent_code: string
+        }
+        Update: {
+          code?: string
+          id?: never
+          name?: string
+          order_index?: number
+          parent_code?: string
+        }
+        Relationships: []
+      }
+      workout_blocks: {
+        Row: {
+          discipline_id: number
+          id: number
+          level_id: number
+          notes: string | null
+          objective_id: number
+          target_duration_seconds: number | null
+          target_volume_meters: number | null
+          zone_id: number
+        }
+        Insert: {
+          discipline_id: number
+          id?: never
+          level_id: number
+          notes?: string | null
+          objective_id: number
+          target_duration_seconds?: number | null
+          target_volume_meters?: number | null
+          zone_id: number
+        }
+        Update: {
+          discipline_id?: number
+          id?: never
+          level_id?: number
+          notes?: string | null
+          objective_id?: number
+          target_duration_seconds?: number | null
+          target_volume_meters?: number | null
+          zone_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_blocks_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_blocks_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_blocks_objective_id_fkey"
+            columns: ["objective_id"]
+            isOneToOne: false
+            referencedRelation: "objectives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_blocks_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workouts: {
+        Row: {
+          block_id: number
+          created_at: string
+          description: string
+          id: number
+          variation_index: number
+        }
+        Insert: {
+          block_id: number
+          created_at?: string
+          description: string
+          id?: never
+          variation_index: number
+        }
+        Update: {
+          block_id?: number
+          created_at?: string
+          description?: string
+          id?: never
+          variation_index?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workouts_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "workout_blocks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zones: {
+        Row: {
+          code: string
+          discipline_id: number
+          id: number
+          order_index: number
+        }
+        Insert: {
+          code: string
+          discipline_id: number
+          id?: never
+          order_index: number
+        }
+        Update: {
+          code?: string
+          discipline_id?: number
+          id?: never
+          order_index?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zones_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const
