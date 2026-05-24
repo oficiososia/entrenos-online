@@ -88,14 +88,9 @@ export function LoginForm() {
         )}
       </Button>
 
-      <p className="text-center text-sm text-muted-foreground">
-        ¿No tienes cuenta?{" "}
-        <Link
-          href="/register"
-          className="font-medium text-foreground hover:text-accent hover:underline"
-        >
-          Crear cuenta
-        </Link>
+      <p className="text-center text-xs text-muted-foreground">
+        El acceso es por invitación. Si necesitas una cuenta, contacta con el
+        administrador.
       </p>
     </form>
   );
