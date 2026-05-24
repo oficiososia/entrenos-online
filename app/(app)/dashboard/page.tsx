@@ -1,10 +1,339 @@
-export default function DashboardPage() {
+import * as React from "react";
+import { Inbox } from "lucide-react";
+
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile, requireUser } from "@/lib/auth";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+
+interface KpiProps {
+  label: string;
+  value: number | string;
+  sublabel?: string;
+}
+
+function Kpi({ label, value, sublabel }: KpiProps) {
   return (
-    <main className="flex flex-1 flex-col gap-2 px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Mi panel</h1>
-      <p className="text-muted-foreground">
-        Aquí verás tus entrenamientos y tu progreso.
-      </p>
-    </main>
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-1">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          {label}
+        </span>
+        <span className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+          {value}
+        </span>
+        {sublabel ? (
+          <span className="text-xs text-muted-foreground">{sublabel}</span>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function EmptyLibrary() {
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+        <Inbox className="size-8 text-muted-foreground" aria-hidden />
+        <p className="text-sm font-medium text-foreground">
+          Aún no hay workouts en la biblioteca.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Cuando añadas entrenos verás aquí las métricas globales.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+const KNOWN_DISCIPLINE_CODES: ReadonlySet<DisciplineCode> = new Set([
+  "natacion",
+  "ciclismo",
+  "carrera",
+]);
+
+function isDisciplineCode(value: string): value is DisciplineCode {
+  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
+}
+
+export default async function DashboardPage() {
+  await requireUser();
+  const supabase = await createClient();
+  const profile = await getCurrentProfile();
+  const displayName = profile?.display_name?.trim() || "coach";
+
+  // Catalogue queries — small enough to fetch directly. Joins via Supabase
+  // PostgREST embedding to avoid extra round trips.
+  const [
+    { count: workoutsCount },
+    { data: disciplinesData },
+    { data: objectivesData },
+    { data: workoutsForStats },
+  ] = await Promise.all([
+    supabase.from("workouts").select("*", { count: "exact", head: true }),
+    supabase
+      .from("disciplines")
+      .select("id, code, name, order_index")
+      .order("order_index", { ascending: true }),
+    supabase.from("objectives").select("id, code, parent_code"),
+    supabase
+      .from("workouts")
+      .select(
+        "id, workout_blocks!inner(discipline_id, level_id, objective_id, zone_id)",
+      ),
+  ]);
+
+  const totalWorkouts = workoutsCount ?? 0;
+  const disciplines = disciplinesData ?? [];
+  const objectives = objectivesData ?? [];
+
+  // Aggregate by discipline and by level on the server (avoids extra queries).
+  type Row = {
+    id: number;
+    workout_blocks: {
+      discipline_id: number;
+      level_id: number;
+      objective_id: number;
+      zone_id: number;
+    } | null;
+  };
+  const rows = (workoutsForStats as Row[] | null) ?? [];
+
+  const countsByDiscipline = new Map<number, number>();
+  const countsByLevel = new Map<number, number>();
+  const zonesByDiscipline = new Map<number, Set<number>>();
+  const objectivesByDiscipline = new Map<number, Set<number>>();
+
+  for (const row of rows) {
+    const block = row.workout_blocks;
+    if (!block) continue;
+    countsByDiscipline.set(
+      block.discipline_id,
+      (countsByDiscipline.get(block.discipline_id) ?? 0) + 1,
+    );
+    countsByLevel.set(
+      block.level_id,
+      (countsByLevel.get(block.level_id) ?? 0) + 1,
+    );
+    if (!zonesByDiscipline.has(block.discipline_id)) {
+      zonesByDiscipline.set(block.discipline_id, new Set());
+    }
+    zonesByDiscipline.get(block.discipline_id)!.add(block.zone_id);
+    if (!objectivesByDiscipline.has(block.discipline_id)) {
+      objectivesByDiscipline.set(block.discipline_id, new Set());
+    }
+    objectivesByDiscipline.get(block.discipline_id)!.add(block.objective_id);
+  }
+
+  // Parent objectives total (root categories) — useful for "cobertura" reference.
+  const rootObjectives = objectives.filter(
+    (o) => !o.parent_code || o.parent_code === o.code || o.parent_code === "",
+  );
+  const totalObjectives = rootObjectives.length || objectives.length;
+
+  const maxDisciplineCount = Math.max(
+    1,
+    ...Array.from(countsByDiscipline.values()),
+  );
+  const maxLevelCount = Math.max(1, ...Array.from(countsByLevel.values()));
+
+  const isEmpty = totalWorkouts === 0 || rows.length === 0;
+
+  return (
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Heading */}
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Inicio
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Bienvenido, <span className="text-foreground">{displayName}</span>.
+        </p>
+      </div>
+
+      {/* KPI row */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Kpi label="Atletas activos" value={0} sublabel="próximamente" />
+        <Kpi
+          label="Workouts en biblioteca"
+          value={totalWorkouts}
+          sublabel="catálogo global"
+        />
+        <Kpi
+          label="Periodizaciones activas"
+          value={0}
+          sublabel="próximamente"
+        />
+        <Kpi label="Próximas 7 días" value={0} sublabel="sesiones planificadas" />
+      </div>
+
+      {isEmpty ? (
+        <EmptyLibrary />
+      ) : (
+        <>
+          {/* Distribución por disciplina */}
+          <Card>
+            <CardContent className="flex flex-col gap-4 py-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  Distribución de la biblioteca
+                </h2>
+                <span className="text-xs text-muted-foreground">
+                  por disciplina
+                </span>
+              </div>
+              <ul className="flex flex-col gap-3">
+                {disciplines.map((d) => {
+                  const count = countsByDiscipline.get(d.id) ?? 0;
+                  const pct = Math.round((count / maxDisciplineCount) * 100);
+                  const code = isDisciplineCode(d.code) ? d.code : null;
+                  const barClass = code
+                    ? code === "natacion"
+                      ? "bg-discipline-natacion"
+                      : code === "ciclismo"
+                        ? "bg-discipline-ciclismo"
+                        : "bg-discipline-carrera"
+                    : "bg-muted-foreground";
+
+                  return (
+                    <li key={d.id} className="flex items-center gap-3">
+                      <div className="w-32 shrink-0">
+                        {code ? (
+                          <DisciplineBadge code={code} size="sm" />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {d.name}
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full ${barClass} transition-all`}
+                          style={{ width: `${pct}%` }}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <span className="w-16 shrink-0 text-right font-mono text-sm tabular-nums text-foreground">
+                        {count.toLocaleString("es-ES")}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CardContent>
+          </Card>
+
+          {/* Cobertura por nivel (1..10) */}
+          <Card>
+            <CardContent className="flex flex-col gap-4 py-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  Cobertura por nivel
+                </h2>
+                <span className="text-xs text-muted-foreground">
+                  intensidad = densidad de workouts
+                </span>
+              </div>
+              <div className="grid grid-cols-10 gap-1.5">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((level) => {
+                  const count = countsByLevel.get(level) ?? 0;
+                  const ratio = count / maxLevelCount;
+                  // Discrete opacity steps for readable colour ramp.
+                  const opacity = count === 0 ? 0.08 : 0.2 + ratio * 0.8;
+                  return (
+                    <div key={level} className="flex flex-col items-center gap-1">
+                      <div
+                        className="aspect-square w-full rounded-md bg-accent ring-1 ring-inset ring-border"
+                        style={{ opacity }}
+                        aria-hidden="true"
+                      />
+                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                        <LevelBadge n={level} size="sm" />
+                      </div>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Separator />
+
+          {/* Estado del catálogo */}
+          <Card>
+            <CardContent className="flex flex-col gap-3 py-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  Estado del catálogo
+                </h2>
+                <span className="text-xs text-muted-foreground">
+                  resumen por disciplina
+                </span>
+              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Disciplina</TableHead>
+                    <TableHead className="text-right">Workouts</TableHead>
+                    <TableHead className="text-right">Zonas cubiertas</TableHead>
+                    <TableHead className="text-right">
+                      Objetivos cubiertos
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {disciplines.map((d) => {
+                    const code = isDisciplineCode(d.code) ? d.code : null;
+                    const wc = countsByDiscipline.get(d.id) ?? 0;
+                    const zones = zonesByDiscipline.get(d.id)?.size ?? 0;
+                    const objs = objectivesByDiscipline.get(d.id)?.size ?? 0;
+                    return (
+                      <TableRow key={d.id}>
+                        <TableCell>
+                          {code ? (
+                            <DisciplineBadge code={code} size="sm" />
+                          ) : (
+                            <span className="text-sm text-foreground">
+                              {d.name}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {wc.toLocaleString("es-ES")}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {zones}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {objs}
+                          {totalObjectives ? (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              / {totalObjectives}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
   );
 }
