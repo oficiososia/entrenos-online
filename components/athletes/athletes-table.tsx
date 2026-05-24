@@ -1,0 +1,307 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  MoreHorizontal,
+  Eye,
+  UserCheck,
+  UserMinus,
+  Trash2,
+  Loader2,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { cn } from "@/lib/utils";
+import {
+  deleteAthlete,
+  setAthleteActive,
+} from "@/app/(app)/athletes/actions";
+
+interface AthleteRowVM {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  age: number | null;
+  is_active: boolean;
+  levels: Record<string, number>;
+}
+
+interface AthletesTableProps {
+  rows: AthleteRowVM[];
+}
+
+const DISCIPLINE_ORDER: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
+
+function isDisciplineCode(c: string): c is DisciplineCode {
+  return c === "natacion" || c === "ciclismo" || c === "carrera";
+}
+
+export function AthletesTable({ rows }: AthletesTableProps) {
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = React.useState<AthleteRowVM | null>(
+    null,
+  );
+  const [isPending, startTransition] = React.useTransition();
+
+  const navigateTo = React.useCallback(
+    (id: string) => {
+      router.push(`/athletes/${id}`);
+    },
+    [router],
+  );
+
+  function handleToggleActive(row: AthleteRowVM) {
+    const next = !row.is_active;
+    startTransition(async () => {
+      const result = await setAthleteActive(row.id, next);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        next
+          ? `${row.first_name} marcado como activo`
+          : `${row.first_name} marcado como inactivo`,
+      );
+      router.refresh();
+    });
+  }
+
+  function handleConfirmDelete() {
+    if (!confirmDelete) return;
+    const row = confirmDelete;
+    startTransition(async () => {
+      const result = await deleteAthlete(row.id);
+      // deleteAthlete redirects on success — anything other than error means OK.
+      if (result && !result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${row.first_name} eliminado`);
+      setConfirmDelete(null);
+    });
+  }
+
+  return (
+    <>
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Atleta</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead className="w-[80px] text-right">Edad</TableHead>
+              <TableHead className="w-[260px]">Niveles</TableHead>
+              <TableHead className="w-[100px]">Estado</TableHead>
+              <TableHead className="w-[48px]" aria-label="Acciones" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => {
+              const fullName = `${row.first_name} ${row.last_name}`.trim();
+              return (
+                <TableRow
+                  key={row.id}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Abrir perfil de ${fullName}`}
+                  onClick={() => navigateTo(row.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigateTo(row.id);
+                    }
+                  }}
+                  className={cn(
+                    "cursor-pointer outline-none focus-visible:bg-muted/60",
+                  )}
+                >
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <AthleteAvatar
+                        firstName={row.first_name}
+                        lastName={row.last_name}
+                        size="sm"
+                      />
+                      <span className="text-sm font-medium text-foreground">
+                        {fullName}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {row.email ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-sm tabular-nums text-foreground">
+                    {row.age != null ? row.age : "—"}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DISCIPLINE_ORDER.map((code) => {
+                        const n = row.levels[code];
+                        return (
+                          <div
+                            key={code}
+                            className="flex items-center gap-1"
+                            aria-label={`${code} nivel ${n ?? "sin definir"}`}
+                          >
+                            <DisciplineBadge
+                              code={code}
+                              size="sm"
+                              showLabel={false}
+                            />
+                            {n != null ? (
+                              <LevelBadge n={n} size="sm" />
+                            ) : (
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                —
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {row.is_active ? (
+                      <Badge variant="secondary">Activo</Badge>
+                    ) : (
+                      <Badge variant="outline">Inactivo</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Acciones para ${fullName}`}
+                          />
+                        }
+                      >
+                        <MoreHorizontal aria-hidden="true" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => navigateTo(row.id)}>
+                          <Eye aria-hidden="true" />
+                          Ver detalle
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => handleToggleActive(row)}
+                        >
+                          {row.is_active ? (
+                            <>
+                              <UserMinus aria-hidden="true" />
+                              Marcar inactivo
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck aria-hidden="true" />
+                              Marcar activo
+                            </>
+                          )}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => setConfirmDelete(row)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog
+        open={confirmDelete != null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar atleta</DialogTitle>
+            <DialogDescription>
+              ¿Seguro que quieres eliminar a{" "}
+              <span className="font-medium text-foreground">
+                {confirmDelete
+                  ? `${confirmDelete.first_name} ${confirmDelete.last_name}`
+                  : ""}
+              </span>
+              ? Esta acción es permanente y borrará también sus niveles.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDelete(null)}
+              disabled={isPending}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={isPending}
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Eliminando…
+                </>
+              ) : (
+                <>
+                  <Trash2 aria-hidden="true" />
+                  Eliminar
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

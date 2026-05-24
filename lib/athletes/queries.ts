@@ -1,0 +1,269 @@
+import "server-only";
+
+import { createClient } from "@/lib/supabase/server";
+
+export interface AthleteRow {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  birthdate: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  levels: Record<string, number>; // discipline_code → level n
+}
+
+export interface DisciplineLite {
+  id: number;
+  code: string;
+  name: string;
+  order_index: number;
+}
+
+export interface LevelThresholdRow {
+  discipline_id: number;
+  level_id: number;
+  z4_pace_seconds: number | null;
+  z6_pace_seconds: number | null;
+  z4_cycling_decimal: number | null;
+  z6_cycling_decimal: number | null;
+}
+
+interface AthleteRawLevel {
+  discipline_id: number;
+  level_id: number;
+}
+
+interface RawAthleteWithLevels {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  birthdate: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  athlete_discipline_levels: AthleteRawLevel[] | null;
+}
+
+export interface AthletesListFilters {
+  q: string;
+  onlyActive: boolean;
+}
+
+export interface AthletesListResult {
+  rows: AthleteRow[];
+  totalActive: number;
+  totalAll: number;
+}
+
+export async function fetchDisciplines(): Promise<DisciplineLite[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("disciplines")
+    .select("id, code, name, order_index")
+    .order("order_index", { ascending: true });
+  if (error || !data) {
+    if (error) console.error("[fetchDisciplines]", error);
+    return [];
+  }
+  return data as DisciplineLite[];
+}
+
+/**
+ * Map of `athlete_levels.id` → `n`. The `id` is the FK used in
+ * `athlete_discipline_levels.level_id` (NOT the visible 1..10 number).
+ */
+export async function fetchLevelIdToN(): Promise<Map<number, number>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("athlete_levels")
+    .select("id, n");
+  if (error || !data) return new Map();
+  const map = new Map<number, number>();
+  for (const r of data) {
+    map.set(r.id, r.n);
+  }
+  return map;
+}
+
+export async function fetchAthletesList(
+  filters: AthletesListFilters,
+): Promise<AthletesListResult> {
+  const supabase = await createClient();
+
+  // RLS scopes results to current coach automatically.
+  let query = supabase
+    .from("athletes")
+    .select(
+      `
+      id, first_name, last_name, email, birthdate, notes,
+      is_active, created_at,
+      athlete_discipline_levels (discipline_id, level_id)
+    `,
+    )
+    .order("created_at", { ascending: false });
+
+  if (filters.onlyActive) {
+    query = query.eq("is_active", true);
+  }
+
+  if (filters.q.trim().length > 0) {
+    const term = filters.q.trim().replace(/[%_]/gu, "\\$&");
+    const pattern = `%${term}%`;
+    query = query.or(
+      `first_name.ilike.${pattern},last_name.ilike.${pattern},email.ilike.${pattern}`,
+    );
+  }
+
+  const [{ data: rows, error }, levelMap, disciplineMap] = await Promise.all([
+    query,
+    fetchLevelIdToN(),
+    fetchDisciplinesById(),
+  ]);
+
+  if (error || !rows) {
+    if (error) console.error("[fetchAthletesList]", error);
+    return { rows: [], totalActive: 0, totalAll: 0 };
+  }
+
+  const list: AthleteRow[] = (rows as RawAthleteWithLevels[]).map((r) => {
+    const levels: Record<string, number> = {};
+    for (const lvl of r.athlete_discipline_levels ?? []) {
+      const discCode = disciplineMap.get(lvl.discipline_id);
+      const n = levelMap.get(lvl.level_id);
+      if (discCode && n != null) {
+        levels[discCode] = n;
+      }
+    }
+    return {
+      id: r.id,
+      first_name: r.first_name,
+      last_name: r.last_name,
+      email: r.email,
+      birthdate: r.birthdate,
+      notes: r.notes,
+      is_active: r.is_active,
+      created_at: r.created_at,
+      levels,
+    };
+  });
+
+  // Totals are over the coach's athletes (RLS-scoped). We need active vs all
+  // regardless of the q filter to keep the header counter stable.
+  const [{ count: activeCount }, { count: allCount }] = await Promise.all([
+    supabase
+      .from("athletes")
+      .select("id", { count: "exact", head: true })
+      .eq("is_active", true),
+    supabase.from("athletes").select("id", { count: "exact", head: true }),
+  ]);
+
+  return {
+    rows: list,
+    totalActive: activeCount ?? 0,
+    totalAll: allCount ?? 0,
+  };
+}
+
+async function fetchDisciplinesById(): Promise<Map<number, string>> {
+  const list = await fetchDisciplines();
+  const map = new Map<number, string>();
+  for (const d of list) {
+    map.set(d.id, d.code);
+  }
+  return map;
+}
+
+export interface AthleteDetail {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  birthdate: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  /** discipline_code → level n */
+  levels: Record<string, number>;
+}
+
+export async function fetchAthleteById(
+  id: string,
+): Promise<AthleteDetail | null> {
+  const supabase = await createClient();
+  const [{ data, error }, levelMap, disciplineMap] = await Promise.all([
+    supabase
+      .from("athletes")
+      .select(
+        `
+        id, first_name, last_name, email, birthdate, notes,
+        is_active, created_at,
+        athlete_discipline_levels (discipline_id, level_id)
+      `,
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    fetchLevelIdToN(),
+    fetchDisciplinesById(),
+  ]);
+
+  if (error) {
+    console.error("[fetchAthleteById]", error);
+    return null;
+  }
+  if (!data) return null;
+
+  const row = data as RawAthleteWithLevels;
+  const levels: Record<string, number> = {};
+  for (const lvl of row.athlete_discipline_levels ?? []) {
+    const discCode = disciplineMap.get(lvl.discipline_id);
+    const n = levelMap.get(lvl.level_id);
+    if (discCode && n != null) {
+      levels[discCode] = n;
+    }
+  }
+
+  return {
+    id: row.id,
+    first_name: row.first_name,
+    last_name: row.last_name,
+    email: row.email,
+    birthdate: row.birthdate,
+    notes: row.notes,
+    is_active: row.is_active,
+    created_at: row.created_at,
+    levels,
+  };
+}
+
+export async function fetchLevelThresholds(): Promise<LevelThresholdRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("level_thresholds")
+    .select(
+      "discipline_id, level_id, z4_pace_seconds, z6_pace_seconds, z4_cycling_decimal, z6_cycling_decimal",
+    );
+  if (error || !data) return [];
+  return data as LevelThresholdRow[];
+}
+
+export function computeAgeYears(birthdate: string | null): number | null {
+  if (!birthdate) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdate);
+  if (!m) return null;
+  const y = Number.parseInt(m[1], 10);
+  const mo = Number.parseInt(m[2], 10);
+  const d = Number.parseInt(m[3], 10);
+  if (!Number.isFinite(y) || !Number.isFinite(mo) || !Number.isFinite(d)) {
+    return null;
+  }
+  const today = new Date();
+  let age = today.getFullYear() - y;
+  const mDelta = today.getMonth() + 1 - mo;
+  if (mDelta < 0 || (mDelta === 0 && today.getDate() < d)) {
+    age -= 1;
+  }
+  return age >= 0 && age < 150 ? age : null;
+}

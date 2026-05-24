@@ -1,0 +1,96 @@
+"use client";
+
+import * as React from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { Search } from "lucide-react";
+
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+
+interface AthletesFiltersProps {
+  initialQ: string;
+  initialOnlyActive: boolean;
+}
+
+export function AthletesFilters({
+  initialQ,
+  initialOnlyActive,
+}: AthletesFiltersProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [searchValue, setSearchValue] = React.useState(initialQ);
+  const [lastInitialQ, setLastInitialQ] = React.useState(initialQ);
+  if (initialQ !== lastInitialQ) {
+    setLastInitialQ(initialQ);
+    setSearchValue(initialQ);
+  }
+
+  const updateParams = React.useCallback(
+    (mut: (params: URLSearchParams) => void) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      mut(params);
+      const query = params.toString();
+      router.push(query ? `${pathname}?${query}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
+
+  // Debounced search update.
+  React.useEffect(() => {
+    if (searchValue === initialQ) return;
+    const handle = window.setTimeout(() => {
+      updateParams((params) => {
+        if (searchValue.trim()) {
+          params.set("q", searchValue.trim());
+        } else {
+          params.delete("q");
+        }
+      });
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [searchValue, initialQ, updateParams]);
+
+  function handleToggleActive(checked: boolean) {
+    updateParams((params) => {
+      if (checked) {
+        // default = only active, so we drop the param
+        params.delete("active");
+      } else {
+        params.set("active", "0");
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="relative w-full sm:w-72">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          aria-label="Buscar atletas"
+          placeholder="Buscar por nombre o email…"
+          value={searchValue}
+          onChange={(e) => setSearchValue(e.target.value)}
+          className="pl-8"
+        />
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Switch
+          id="athletes-only-active"
+          checked={initialOnlyActive}
+          onCheckedChange={handleToggleActive}
+        />
+        <Label htmlFor="athletes-only-active" className="cursor-pointer">
+          Solo activos
+        </Label>
+      </div>
+    </div>
+  );
+}

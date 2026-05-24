@@ -1,0 +1,352 @@
+import * as React from "react";
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+
+import { requireUser } from "@/lib/auth";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
+import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
+import {
+  computeAgeYears,
+  fetchAthleteById,
+  fetchDisciplines,
+  fetchLevelIdToN,
+  fetchLevelThresholds,
+} from "@/lib/athletes/queries";
+import { formatDuration } from "@/lib/format";
+
+interface ProfilePageProps {
+  params: Promise<{ id: string }>;
+}
+
+function isDisciplineCode(c: string): c is DisciplineCode {
+  return c === "natacion" || c === "ciclismo" || c === "carrera";
+}
+
+function formatBirthdate(value: string | null): string {
+  if (!value) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return value;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function formatCyclingDecimal(v: number | null): string {
+  if (v == null) return "—";
+  // Cycling thresholds are stored as a decimal (km/h or W/kg depending on
+  // catalogue). Show with 1 decimal as a generic display.
+  return `${v.toFixed(1)}`;
+}
+
+export default async function AthleteProfilePage({
+  params,
+}: ProfilePageProps) {
+  await requireUser();
+  const { id } = await params;
+
+  const [athlete, disciplines, levelIdToN, thresholds] = await Promise.all([
+    fetchAthleteById(id),
+    fetchDisciplines(),
+    fetchLevelIdToN(),
+    fetchLevelThresholds(),
+  ]);
+
+  if (!athlete) {
+    notFound();
+  }
+
+  const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
+  const age = computeAgeYears(athlete.birthdate);
+
+  // For each discipline → current level n (or null) and its threshold row.
+  const physiologicalRows = disciplines.map((d) => {
+    const currentN = athlete.levels[d.code];
+    if (currentN == null) {
+      return {
+        discipline: d,
+        levelN: null as number | null,
+        thresholds: null,
+      };
+    }
+    // Find the level_id matching this n
+    let levelId: number | null = null;
+    for (const [lid, n] of levelIdToN.entries()) {
+      if (n === currentN) {
+        levelId = lid;
+        break;
+      }
+    }
+    const row =
+      levelId != null
+        ? thresholds.find(
+            (t) => t.discipline_id === d.id && t.level_id === levelId,
+          ) ?? null
+        : null;
+    return {
+      discipline: d,
+      levelN: currentN,
+      thresholds: row,
+    };
+  });
+
+  return (
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Back link */}
+      <div>
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<Link href="/athletes" />}
+          className="-ml-2"
+        >
+          <ArrowLeft aria-hidden="true" />
+          Volver a atletas
+        </Button>
+      </div>
+
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <AthleteAvatar
+            firstName={athlete.first_name}
+            lastName={athlete.last_name}
+            size="lg"
+          />
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              {fullName}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              {athlete.is_active ? (
+                <Badge variant="secondary">Activo</Badge>
+              ) : (
+                <Badge variant="outline">Inactivo</Badge>
+              )}
+              {age != null ? (
+                <span className="text-xs text-muted-foreground">
+                  {age} años
+                </span>
+              ) : null}
+              {athlete.email ? (
+                <span className="text-xs text-muted-foreground">
+                  · {athlete.email}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <EditAthleteDialog
+          athleteId={athlete.id}
+          defaultValues={{
+            first_name: athlete.first_name,
+            last_name: athlete.last_name,
+            email: athlete.email ?? "",
+            birthdate: athlete.birthdate ?? "",
+            notes: athlete.notes ?? "",
+          }}
+        />
+      </div>
+
+      <Tabs defaultValue="overview" className="w-full">
+        <TabsList>
+          <TabsTrigger value="overview">Resumen</TabsTrigger>
+          <TabsTrigger value="periodization">Periodizaciones</TabsTrigger>
+          <TabsTrigger value="upcoming">Próximas sesiones</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="pt-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Información */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Información</CardTitle>
+                <CardDescription>Datos básicos del atleta.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <InfoRow label="Email" value={athlete.email ?? "—"} />
+                  <InfoRow
+                    label="Fecha nac."
+                    value={formatBirthdate(athlete.birthdate)}
+                  />
+                  <InfoRow
+                    label="Edad"
+                    value={age != null ? `${age} años` : "—"}
+                  />
+                  <InfoRow
+                    label="Estado"
+                    value={athlete.is_active ? "Activo" : "Inactivo"}
+                  />
+                </dl>
+                {athlete.notes ? (
+                  <div className="mt-4 flex flex-col gap-1.5">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      Notas
+                    </span>
+                    <p className="whitespace-pre-wrap text-sm text-foreground">
+                      {athlete.notes}
+                    </p>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            {/* Niveles por disciplina */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Niveles por disciplina</CardTitle>
+                <CardDescription>
+                  Ajusta el nivel actual de cada disciplina.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteLevelsEditor
+                  athleteId={athlete.id}
+                  disciplines={disciplines}
+                  initialLevels={athlete.levels}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Niveles fisiológicos */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Niveles fisiológicos</CardTitle>
+                <CardDescription>
+                  Paces de referencia (Z4 / Z6) para el nivel actual de cada
+                  disciplina.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Disciplina</TableHead>
+                      <TableHead className="w-[80px]">Nivel</TableHead>
+                      <TableHead className="text-right">Z4</TableHead>
+                      <TableHead className="text-right">Z6</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {physiologicalRows.map(
+                      ({ discipline, levelN, thresholds: th }) => {
+                        const isCycling = discipline.code === "ciclismo";
+                        const z4 = th
+                          ? isCycling
+                            ? formatCyclingDecimal(th.z4_cycling_decimal)
+                            : formatDuration(th.z4_pace_seconds)
+                          : "—";
+                        const z6 = th
+                          ? isCycling
+                            ? formatCyclingDecimal(th.z6_cycling_decimal)
+                            : formatDuration(th.z6_pace_seconds)
+                          : "—";
+                        return (
+                          <TableRow key={discipline.id}>
+                            <TableCell>
+                              {isDisciplineCode(discipline.code) ? (
+                                <DisciplineBadge
+                                  code={discipline.code}
+                                  size="sm"
+                                />
+                              ) : (
+                                <span className="text-sm">
+                                  {discipline.name}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {levelN != null ? (
+                                <LevelBadge n={levelN} size="sm" />
+                              ) : (
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  —
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-mono tabular-nums text-foreground">
+                              {z4}
+                            </TableCell>
+                            <TableCell className="text-right font-mono tabular-nums text-foreground">
+                              {z6}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      },
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="periodization" className="pt-4">
+          <Card>
+            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+              <p className="text-sm font-medium text-foreground">
+                Próximamente en Fase 6
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Aquí verás las periodizaciones del atleta y podrás crear nuevas.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="upcoming" className="pt-4">
+          <Card>
+            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+              <p className="text-sm font-medium text-foreground">
+                Próximamente en Fase 6
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Las sesiones planificadas aparecerán cuando exista una
+                periodización activa.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="text-sm text-foreground">{value}</dd>
+    </div>
+  );
+}

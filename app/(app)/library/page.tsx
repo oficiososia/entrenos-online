@@ -16,6 +16,7 @@ import { LibraryTable } from "@/components/library/library-table";
 import { LibraryTableSkeleton } from "@/components/library/library-table-skeleton";
 import { LibraryCellsView } from "@/components/library/library-cells-view";
 import { LibraryViewTabs } from "@/components/library/library-view-tabs";
+import { NewWorkoutDialog } from "@/components/library/new-workout-dialog";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -103,6 +104,22 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-6 py-4">
         <div className="flex items-center justify-between gap-2">
           <LibraryViewTabs active={view} />
+          <NewWorkoutDialog
+            catalog={{
+              disciplines: catalog.disciplines.map((d) => ({
+                id: d.id,
+                code: d.code,
+                name: d.name,
+              })),
+              zonesByDiscipline: catalog.zonesByDiscipline,
+              objectives: catalog.objectives.map((o) => ({
+                id: o.id,
+                code: o.code,
+                name: o.name,
+              })),
+              levels: catalog.levelRows,
+            }}
+          />
         </div>
 
         {view === "list" ? (

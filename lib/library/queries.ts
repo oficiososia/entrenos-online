@@ -16,6 +16,7 @@ export interface LibraryCatalog {
   allZoneCodes: string[];
   objectives: Array<{ id: number; code: string; name: string; order_index: number }>;
   levels: number[];
+  levelRows: Array<{ id: number; n: number }>;
 }
 
 export interface LibraryFilters {
@@ -61,21 +62,29 @@ const PER_PAGE_DEFAULT = 50;
  */
 export async function fetchLibraryCatalog(): Promise<LibraryCatalog> {
   const supabase = await createClient();
-  const [{ data: disciplines }, { data: zones }, { data: objectives }] =
-    await Promise.all([
-      supabase
-        .from("disciplines")
-        .select("id, code, name, order_index")
-        .order("order_index", { ascending: true }),
-      supabase
-        .from("zones")
-        .select("id, code, discipline_id, order_index")
-        .order("order_index", { ascending: true }),
-      supabase
-        .from("objectives")
-        .select("id, code, name, order_index")
-        .order("order_index", { ascending: true }),
-    ]);
+  const [
+    { data: disciplines },
+    { data: zones },
+    { data: objectives },
+    { data: athleteLevels },
+  ] = await Promise.all([
+    supabase
+      .from("disciplines")
+      .select("id, code, name, order_index")
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("zones")
+      .select("id, code, discipline_id, order_index")
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("objectives")
+      .select("id, code, name, order_index")
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("athlete_levels")
+      .select("id, n")
+      .order("n", { ascending: true }),
+  ]);
 
   const disciplineRows = disciplines ?? [];
   const zoneRows = zones ?? [];
@@ -114,6 +123,7 @@ export async function fetchLibraryCatalog(): Promise<LibraryCatalog> {
     allZoneCodes,
     objectives: objectiveRows,
     levels: Array.from({ length: 10 }, (_, i) => i + 1),
+    levelRows: (athleteLevels ?? []).map((l) => ({ id: l.id, n: l.n })),
   };
 }
 
