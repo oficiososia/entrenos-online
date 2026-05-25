@@ -45,7 +45,12 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
-import { formatDuration, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/format";
+import {
+  formatCyclingPower,
+  formatPace,
+  WEEKDAY_LABELS,
+  WEEKDAYS,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CalendarRange } from "lucide-react";
 
@@ -62,13 +67,6 @@ function formatBirthdate(value: string | null): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!m) return value;
   return `${m[3]}/${m[2]}/${m[1]}`;
-}
-
-function formatCyclingDecimal(v: number | null): string {
-  if (v == null) return "—";
-  // Cycling thresholds are stored as a decimal (km/h or W/kg depending on
-  // catalogue). Show with 1 decimal as a generic display.
-  return `${v.toFixed(1)}`;
 }
 
 export default async function AthleteProfilePage({
@@ -282,15 +280,17 @@ export default async function AthleteProfilePage({
                     {physiologicalRows.map(
                       ({ discipline, levelN, thresholds: th }) => {
                         const isCycling = discipline.code === "ciclismo";
+                        const paceUnit =
+                          discipline.code === "natacion" ? "100m" : "km";
                         const z4 = th
                           ? isCycling
-                            ? formatCyclingDecimal(th.z4_cycling_decimal)
-                            : formatDuration(th.z4_pace_seconds)
+                            ? formatCyclingPower(th.z4_cycling_decimal)
+                            : formatPace(th.z4_pace_seconds, paceUnit)
                           : "—";
                         const z6 = th
                           ? isCycling
-                            ? formatCyclingDecimal(th.z6_cycling_decimal)
-                            : formatDuration(th.z6_pace_seconds)
+                            ? formatCyclingPower(th.z6_cycling_decimal)
+                            : formatPace(th.z6_pace_seconds, paceUnit)
                           : "—";
                         return (
                           <TableRow key={discipline.id}>

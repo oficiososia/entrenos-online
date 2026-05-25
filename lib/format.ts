@@ -24,6 +24,31 @@ export function formatDuration(seconds: number | null | undefined): string {
   return remMinutes === 0 ? `${hours}h` : `${hours}h ${remMinutes}'`;
 }
 
+/**
+ * Formatea un pace en segundos como `mm:ss /unidad`.
+ *   formatPace(120, "100m") → "2:00 /100m"
+ *   formatPace(360, "km")   → "6:00 /km"
+ */
+export function formatPace(
+  seconds: number | null | undefined,
+  unit: "100m" | "km",
+): string {
+  if (seconds == null || Number.isNaN(seconds) || seconds <= 0) return "—";
+  const s = Math.round(seconds);
+  const mm = Math.floor(s / 60);
+  const ss = s % 60;
+  return `${mm}:${String(ss).padStart(2, "0")} /${unit}`;
+}
+
+/**
+ * Ciclismo: W/kg sostenibles en una zona (Z4 = umbral funcional / FTP,
+ * Z6 = VO2max).
+ */
+export function formatCyclingPower(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  return `${v.toFixed(2)} W/kg`;
+}
+
 export function formatVolume(meters: number | null | undefined): string {
   if (meters == null || Number.isNaN(meters) || meters <= 0) return "—";
   if (meters >= 1000) {
