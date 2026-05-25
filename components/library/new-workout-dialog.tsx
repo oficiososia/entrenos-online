@@ -261,7 +261,7 @@ function NewWorkoutForm({ catalog, onClose }: NewWorkoutFormProps) {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="newworkout-discipline">Disciplina</Label>
           <Select
-            value={disciplineId != null ? String(disciplineId) : undefined}
+            value={disciplineId != null ? String(disciplineId) : ""}
             onValueChange={(v) =>
               setDisciplineId(v ? Number.parseInt(String(v), 10) : null)
             }
@@ -285,7 +285,7 @@ function NewWorkoutForm({ catalog, onClose }: NewWorkoutFormProps) {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="newworkout-zone">Zona</Label>
           <Select
-            value={zoneId != null ? String(zoneId) : undefined}
+            value={zoneId != null ? String(zoneId) : ""}
             onValueChange={(v) =>
               setZoneId(v ? Number.parseInt(String(v), 10) : null)
             }
@@ -318,7 +318,7 @@ function NewWorkoutForm({ catalog, onClose }: NewWorkoutFormProps) {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="newworkout-objective">Objetivo</Label>
           <Select
-            value={objectiveId != null ? String(objectiveId) : undefined}
+            value={objectiveId != null ? String(objectiveId) : ""}
             onValueChange={(v) =>
               setObjectiveId(v ? Number.parseInt(String(v), 10) : null)
             }
@@ -339,7 +339,7 @@ function NewWorkoutForm({ catalog, onClose }: NewWorkoutFormProps) {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="newworkout-level">Nivel</Label>
           <Select
-            value={levelId != null ? String(levelId) : undefined}
+            value={levelId != null ? String(levelId) : ""}
             onValueChange={(v) =>
               setLevelId(v ? Number.parseInt(String(v), 10) : null)
             }
