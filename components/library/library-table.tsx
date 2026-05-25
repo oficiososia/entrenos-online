@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, SearchX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 
 import {
   Table,
@@ -13,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   DisciplineBadge,
@@ -23,6 +22,9 @@ import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+import { EmptySearch } from "@/components/empty-states/empty-search";
+import { EmptyState } from "@/components/empty-states/empty-state";
 
 import {
   WorkoutDetailSheet,
@@ -120,25 +122,20 @@ export function LibraryTable({
   }, []);
 
   if (rows.length === 0) {
+    if (hasActiveFilters) {
+      return (
+        <EmptySearch
+          description="Ningún entrenamiento coincide con los filtros."
+          clearHref={clearHref}
+        />
+      );
+    }
     return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-          <SearchX className="size-8 text-muted-foreground" aria-hidden />
-          <p className="text-sm font-medium text-foreground">
-            {hasActiveFilters
-              ? "Ningún entrenamiento coincide con los filtros."
-              : "No hay entrenamientos en la biblioteca."}
-          </p>
-          {hasActiveFilters ? (
-            <Link
-              href={clearHref}
-              className="text-xs font-medium text-accent underline-offset-4 hover:underline"
-            >
-              Limpiar filtros
-            </Link>
-          ) : null}
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Inbox}
+        title="No hay entrenamientos en la biblioteca"
+        description="Añade tu primer workout para empezar a construir el catálogo."
+      />
     );
   }
 

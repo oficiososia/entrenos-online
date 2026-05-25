@@ -1,0 +1,365 @@
+"use client";
+
+import * as React from "react";
+import { CheckCircle2, Loader2, Sparkles, User as UserIcon, XCircle } from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { formatDuration, formatVolume } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { acceptAssignment } from "@/app/(app)/chat/actions";
+import type {
+  ProposeAssignmentOutput,
+  SearchWorkoutsOutput,
+} from "@/components/chat/types";
+
+const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
+  "natacion",
+  "ciclismo",
+  "carrera",
+]);
+
+function asDisciplineCode(code: string | null): DisciplineCode | null {
+  return code && KNOWN_DISC.has(code as DisciplineCode)
+    ? (code as DisciplineCode)
+    : null;
+}
+
+function asZoneCode(code: string | null): ZoneCode | null {
+  if (!code) return null;
+  if (/^Z[1-8]$/.test(code)) return code as ZoneCode;
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Message parts model                                                         */
+/* -------------------------------------------------------------------------- */
+
+export type MessagePart =
+  | { type: "text"; id?: string; text: string; state?: "streaming" | "done" }
+  | {
+      type: "tool";
+      toolName: string;
+      toolCallId: string;
+      state: "input-streaming" | "input-available" | "output-available" | "output-error";
+      input?: unknown;
+      output?: unknown;
+      errorText?: string;
+    };
+
+export interface UiMessage {
+  id: string;
+  role: "user" | "assistant";
+  parts: MessagePart[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Subcomponents                                                               */
+/* -------------------------------------------------------------------------- */
+
+function WorkoutInlineCard({
+  workout,
+}: {
+  workout: SearchWorkoutsOutput["workouts"][number];
+}) {
+  const disc = asDisciplineCode(workout.discipline);
+  const zone = asZoneCode(workout.zone);
+  const target = workout.target_volume_meters
+    ? formatVolume(workout.target_volume_meters)
+    : formatDuration(workout.target_duration_seconds);
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        {disc ? <DisciplineBadge code={disc} size="sm" /> : null}
+        {zone ? <ZoneBadge code={zone} size="sm" /> : null}
+        <LevelBadge n={workout.level} size="sm" />
+        <span className="ml-auto font-mono tabular-nums text-muted-foreground">
+          #{workout.id} · v{workout.variation_index}
+        </span>
+      </div>
+      <p className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-snug text-foreground">
+        {workout.description}
+      </p>
+      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <span className="font-mono tabular-nums">{target}</span>
+        <span className="uppercase tracking-wider">{workout.objective}</span>
+      </div>
+    </div>
+  );
+}
+
+function SearchWorkoutsResultPart({ output }: { output: SearchWorkoutsOutput }) {
+  if (output.error) {
+    return (
+      <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        {output.error}
+      </p>
+    );
+  }
+  if (!output.workouts || output.workouts.length === 0) {
+    return (
+      <p className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+        Sin resultados en la biblioteca para esa búsqueda.
+      </p>
+    );
+  }
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {output.workouts.map((w) => (
+        <WorkoutInlineCard key={w.id} workout={w} />
+      ))}
+    </div>
+  );
+}
+
+function ProposeAssignmentPart({
+  output,
+}: {
+  output: ProposeAssignmentOutput;
+}) {
+  const [pending, startTransition] = React.useTransition();
+  const [accepted, setAccepted] = React.useState(false);
+  const [cancelled, setCancelled] = React.useState(false);
+
+  const disc = asDisciplineCode(output.workout.discipline);
+  const zone = asZoneCode(output.workout.zone);
+  const target = output.workout.target_volume_meters
+    ? formatVolume(output.workout.target_volume_meters)
+    : formatDuration(output.workout.target_duration_seconds);
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Propuesta de asignación
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          {output.proposed.scheduled_date}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        {disc ? <DisciplineBadge code={disc} size="sm" /> : null}
+        {zone ? <ZoneBadge code={zone} size="sm" /> : null}
+        {output.workout.level != null ? (
+          <LevelBadge n={output.workout.level} size="sm" />
+        ) : null}
+        <span className="ml-auto font-mono tabular-nums text-muted-foreground">
+          #{output.workout.id} · v{output.workout.variation_index}
+        </span>
+      </div>
+      <p className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-snug text-foreground">
+        {output.workout.description}
+      </p>
+      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <span className="font-mono tabular-nums">{target}</span>
+        {output.workout.objective ? (
+          <span className="uppercase tracking-wider">
+            {output.workout.objective}
+          </span>
+        ) : null}
+      </div>
+      {output.proposed.reason ? (
+        <p className="rounded bg-muted px-2.5 py-1.5 text-xs italic text-muted-foreground">
+          {output.proposed.reason}
+        </p>
+      ) : null}
+
+      {accepted ? (
+        <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs text-foreground">
+          <CheckCircle2 className="size-3.5" aria-hidden />
+          Asignación creada.
+        </p>
+      ) : cancelled ? (
+        <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+          <XCircle className="size-3.5" aria-hidden />
+          Propuesta descartada.
+        </p>
+      ) : (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pending}
+            onClick={() => setCancelled(true)}
+          >
+            Cancelar
+          </Button>
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              startTransition(async () => {
+                const result = await acceptAssignment({
+                  microcycle_id: output.proposed.microcycle_id,
+                  scheduled_date: output.proposed.scheduled_date,
+                  workout_id: output.proposed.workout_id,
+                });
+                if (result.ok) {
+                  toast.success("Asignación creada.");
+                  setAccepted(true);
+                } else {
+                  toast.error(result.error);
+                }
+              });
+            }}
+          >
+            {pending ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            ) : null}
+            Aceptar y crear
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GenericToolPart({
+  toolName,
+  state,
+  output,
+  errorText,
+}: {
+  toolName: string;
+  state: string;
+  output?: unknown;
+  errorText?: string;
+}) {
+  const label = toolName.replace(/_/g, " ");
+  if (state === "output-error") {
+    return (
+      <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <span className="font-medium">{label}: </span>
+        {errorText ?? "Error ejecutando la tool."}
+      </div>
+    );
+  }
+  if (state !== "output-available") {
+    return (
+      <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        Ejecutando <span className="font-mono">{toolName}</span>…
+      </div>
+    );
+  }
+  return (
+    <details className="rounded-md border border-border bg-card text-xs">
+      <summary className="cursor-pointer px-3 py-2 font-mono text-muted-foreground">
+        {toolName}
+      </summary>
+      <pre className="max-h-64 overflow-auto px-3 pb-3 font-mono text-[11px] leading-snug text-muted-foreground">
+        {JSON.stringify(output, null, 2)}
+      </pre>
+    </details>
+  );
+}
+
+function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
+  if (part.state === "input-streaming" || part.state === "input-available") {
+    return (
+      <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        Ejecutando <span className="font-mono">{part.toolName}</span>…
+      </div>
+    );
+  }
+
+  if (part.state === "output-error") {
+    return (
+      <GenericToolPart
+        toolName={part.toolName}
+        state={part.state}
+        errorText={part.errorText}
+      />
+    );
+  }
+
+  // output-available
+  switch (part.toolName) {
+    case "search_workouts":
+      return (
+        <SearchWorkoutsResultPart
+          output={part.output as SearchWorkoutsOutput}
+        />
+      );
+    case "propose_assignment": {
+      const out = part.output as ProposeAssignmentOutput & { error?: string };
+      if (out?.error) {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      return <ProposeAssignmentPart output={out} />;
+    }
+    default:
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* ChatMessage                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export function ChatMessage({ message }: { message: UiMessage }) {
+  const isUser = message.role === "user";
+  return (
+    <div
+      className={cn(
+        "flex w-full gap-3",
+        isUser ? "justify-end" : "justify-start",
+      )}
+    >
+      {!isUser ? (
+        <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+          <Sparkles className="size-3.5" aria-hidden />
+        </div>
+      ) : null}
+      <div
+        className={cn(
+          "flex max-w-[min(75ch,calc(100%-3rem))] flex-col gap-2",
+          isUser ? "items-end" : "items-start",
+        )}
+      >
+        {message.parts.map((part, i) => {
+          if (part.type === "text") {
+            if (!part.text) return null;
+            return (
+              <div
+                key={i}
+                className={cn(
+                  "whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm",
+                  isUser
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-foreground",
+                )}
+              >
+                {part.text}
+              </div>
+            );
+          }
+          if (part.type === "tool") {
+            return <div key={i}>{renderToolPart(part)}</div>;
+          }
+          return null;
+        })}
+      </div>
+      {isUser ? (
+        <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+          <UserIcon className="size-3.5" aria-hidden />
+        </div>
+      ) : null}
+    </div>
+  );
+}

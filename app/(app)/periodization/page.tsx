@@ -1,11 +1,10 @@
 import * as React from "react";
-import { CalendarRange } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
-import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
+import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizations";
 import {
   fetchCoachAthletes,
   fetchPeriodizationsByCoach,
@@ -60,27 +59,7 @@ export default async function PeriodizationIndexPage() {
       </div>
 
       {rows.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <CalendarRange
-              className="size-10 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <p className="text-base font-medium text-foreground">
-              Aún no tienes periodizaciones.
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Crea la primera para empezar a planificar mesociclos y asignar
-              entrenamientos.
-            </p>
-            <div className="mt-2">
-              <NewPeriodizationDialog
-                athletes={athletes}
-                triggerLabel="Nueva periodización"
-              />
-            </div>
-          </CardContent>
-        </Card>
+        <EmptyPeriodizations />
       ) : (
         <div className="flex flex-col gap-6">
           {groups.map((g) => (

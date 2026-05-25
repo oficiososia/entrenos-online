@@ -377,3 +377,17 @@ export const assignmentUpdateSchema = z.object({
 });
 
 export type AssignmentUpdateInput = z.infer<typeof assignmentUpdateSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Settings                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export const profileUpdateSchema = z.object({
+  display_name: z
+    .string()
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres")
+    .max(80, "El nombre es demasiado largo"),
+});
+
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

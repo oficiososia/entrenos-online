@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Inbox } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile, requireUser } from "@/lib/auth";
@@ -15,6 +14,8 @@ import {
 } from "@/components/ui/table";
 import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
+import { EmptyLibrary } from "@/components/empty-states/empty-library";
+import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 
 interface KpiProps {
   label: string;
@@ -35,22 +36,6 @@ function Kpi({ label, value, sublabel }: KpiProps) {
         {sublabel ? (
           <span className="text-xs text-muted-foreground">{sublabel}</span>
         ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-function EmptyLibrary() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-        <Inbox className="size-8 text-muted-foreground" aria-hidden />
-        <p className="text-sm font-medium text-foreground">
-          Aún no hay workouts en la biblioteca.
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Cuando añadas entrenos verás aquí las métricas globales.
-        </p>
       </CardContent>
     </Card>
   );
@@ -79,6 +64,8 @@ export default async function DashboardPage() {
     { data: disciplinesData },
     { data: objectivesData },
     { data: workoutsForStats },
+    { count: athletesCount },
+    { count: periodizationsCount },
   ] = await Promise.all([
     supabase.from("workouts").select("*", { count: "exact", head: true }),
     supabase
@@ -91,6 +78,10 @@ export default async function DashboardPage() {
       .select(
         "id, workout_blocks!inner(discipline_id, level_id, objective_id, zone_id)",
       ),
+    supabase.from("athletes").select("*", { count: "exact", head: true }),
+    supabase
+      .from("periodizations")
+      .select("*", { count: "exact", head: true }),
   ]);
 
   const totalWorkouts = workoutsCount ?? 0;
@@ -149,8 +140,17 @@ export default async function DashboardPage() {
 
   const isEmpty = totalWorkouts === 0 || rows.length === 0;
 
+  const totalAthletes = athletesCount ?? 0;
+  const totalPeriodizations = periodizationsCount ?? 0;
+
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Onboarding (only when missing setup) */}
+      <OnboardingBanner
+        athletesCount={totalAthletes}
+        periodizationsCount={totalPeriodizations}
+      />
+
       {/* Heading */}
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -163,16 +163,20 @@ export default async function DashboardPage() {
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi label="Atletas activos" value={0} sublabel="próximamente" />
+        <Kpi
+          label="Atletas"
+          value={totalAthletes}
+          sublabel="en tu lista"
+        />
         <Kpi
           label="Workouts en biblioteca"
           value={totalWorkouts}
           sublabel="catálogo global"
         />
         <Kpi
-          label="Periodizaciones activas"
-          value={0}
-          sublabel="próximamente"
+          label="Periodizaciones"
+          value={totalPeriodizations}
+          sublabel="activas y pasadas"
         />
         <Kpi label="Próximas 7 días" value={0} sublabel="sesiones planificadas" />
       </div>

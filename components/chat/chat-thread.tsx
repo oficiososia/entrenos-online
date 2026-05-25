@@ -1,0 +1,423 @@
+"use client";
+
+import * as React from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { ChatComposer } from "@/components/chat/chat-composer";
+import {
+  ChatMessage,
+  type MessagePart,
+  type UiMessage,
+} from "@/components/chat/chat-message";
+import type { ChatStoredMessage } from "@/components/chat/types";
+
+interface ChatThreadProps {
+  conversationId: string;
+  initialMessages: ChatStoredMessage[];
+}
+
+interface UIRequestMessage {
+  id: string;
+  role: "user" | "assistant" | "system";
+  parts: Array<
+    | { type: "text"; text: string }
+    | { type: string; [key: string]: unknown }
+  >;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Hydration                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function hydrateInitialMessages(stored: ChatStoredMessage[]): UiMessage[] {
+  const out: UiMessage[] = [];
+  for (const m of stored) {
+    if (m.role === "tool") continue; // not rendered directly
+
+    if (m.role === "user") {
+      out.push({
+        id: m.id,
+        role: "user",
+        parts: [{ type: "text", text: m.content, state: "done" }],
+      });
+      continue;
+    }
+
+    // assistant
+    const parts: MessagePart[] = [];
+    if (m.content && m.content.trim().length > 0) {
+      parts.push({ type: "text", text: m.content, state: "done" });
+    }
+    // tool_calls is a JSON array of UI tool parts (we stored them that way
+    // server-side via onFinish). Best-effort render.
+    if (Array.isArray(m.tool_calls)) {
+      for (const raw of m.tool_calls as Array<Record<string, unknown>>) {
+        const rawType = typeof raw.type === "string" ? raw.type : "";
+        const toolName = rawType.startsWith("tool-")
+          ? rawType.slice("tool-".length)
+          : (raw.toolName as string | undefined) ?? "tool";
+        const storedState = raw.state as string | undefined;
+        const state: "input-streaming" | "input-available" | "output-available" | "output-error" =
+          storedState === "output-error" ||
+          storedState === "input-available" ||
+          storedState === "input-streaming"
+            ? storedState
+            : "output-available";
+        parts.push({
+          type: "tool",
+          toolName,
+          toolCallId: String(raw.toolCallId ?? ""),
+          state,
+          input: raw.input,
+          output: raw.output,
+          errorText: raw.errorText as string | undefined,
+        });
+      }
+    }
+    out.push({ id: m.id, role: "assistant", parts });
+  }
+  return out;
+}
+
+function toRequestMessages(messages: UiMessage[]): UIRequestMessage[] {
+  return messages.map((m) => {
+    const parts: UIRequestMessage["parts"] = [];
+    for (const p of m.parts) {
+      if (p.type === "text") {
+        parts.push({ type: "text", text: p.text });
+        continue;
+      }
+      if (p.type === "tool" && p.state === "output-available") {
+        parts.push({
+          type: `tool-${p.toolName}`,
+          toolCallId: p.toolCallId,
+          state: "output-available",
+          input: p.input,
+          output: p.output,
+        });
+      }
+    }
+    return { id: m.id, role: m.role, parts };
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* SSE parsing helpers                                                         */
+/* -------------------------------------------------------------------------- */
+
+type UIChunk = {
+  type: string;
+  id?: string;
+  delta?: string;
+  toolCallId?: string;
+  toolName?: string;
+  input?: unknown;
+  output?: unknown;
+  errorText?: string;
+  messageId?: string;
+};
+
+async function* readSseChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): AsyncGenerator<UIChunk, void, void> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    // SSE events separated by blank lines (\n\n). Each event may have one or
+    // more `data: <json>` lines that should be concatenated.
+    let sepIndex: number;
+    while ((sepIndex = buffer.indexOf("\n\n")) !== -1) {
+      const event = buffer.slice(0, sepIndex);
+      buffer = buffer.slice(sepIndex + 2);
+
+      const dataLines = event
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).trimStart());
+
+      if (dataLines.length === 0) continue;
+      const dataStr = dataLines.join("\n");
+      if (dataStr === "[DONE]") return;
+
+      try {
+        const parsed = JSON.parse(dataStr) as UIChunk;
+        yield parsed;
+      } catch {
+        // ignore malformed events
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reducer to apply chunks to the streaming assistant message                  */
+/* -------------------------------------------------------------------------- */
+
+function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
+  const parts = [...message.parts];
+
+  const upsertTextPart = (id: string, mutate: (p: MessagePart) => MessagePart) => {
+    const idx = parts.findIndex((p) => p.type === "text" && p.id === id);
+    if (idx === -1) {
+      parts.push(mutate({ type: "text", id, text: "", state: "streaming" }));
+    } else {
+      parts[idx] = mutate(parts[idx]);
+    }
+  };
+
+  const upsertToolPart = (
+    toolCallId: string,
+    mutate: (p: Extract<MessagePart, { type: "tool" }>) => Extract<
+      MessagePart,
+      { type: "tool" }
+    >,
+  ) => {
+    const idx = parts.findIndex(
+      (p) => p.type === "tool" && p.toolCallId === toolCallId,
+    );
+    if (idx === -1) {
+      parts.push(
+        mutate({
+          type: "tool",
+          toolName: "",
+          toolCallId,
+          state: "input-streaming",
+        }),
+      );
+    } else {
+      parts[idx] = mutate(
+        parts[idx] as Extract<MessagePart, { type: "tool" }>,
+      );
+    }
+  };
+
+  switch (chunk.type) {
+    case "text-start": {
+      const id = chunk.id ?? "text";
+      upsertTextPart(id, (p) => ({
+        type: "text",
+        id,
+        text: p.type === "text" ? p.text : "",
+        state: "streaming",
+      }));
+      break;
+    }
+    case "text-delta": {
+      const id = chunk.id ?? "text";
+      const delta = chunk.delta ?? "";
+      upsertTextPart(id, (p) => ({
+        type: "text",
+        id,
+        text: (p.type === "text" ? p.text : "") + delta,
+        state: "streaming",
+      }));
+      break;
+    }
+    case "text-end": {
+      const id = chunk.id ?? "text";
+      upsertTextPart(id, (p) => ({
+        type: "text",
+        id,
+        text: p.type === "text" ? p.text : "",
+        state: "done",
+      }));
+      break;
+    }
+    case "tool-input-start": {
+      if (!chunk.toolCallId) break;
+      upsertToolPart(chunk.toolCallId, (p) => ({
+        ...p,
+        toolName: chunk.toolName ?? p.toolName,
+        state: "input-streaming",
+      }));
+      break;
+    }
+    case "tool-input-delta": {
+      // We don't render partial input — ignore.
+      break;
+    }
+    case "tool-input-available": {
+      if (!chunk.toolCallId) break;
+      upsertToolPart(chunk.toolCallId, (p) => ({
+        ...p,
+        toolName: chunk.toolName ?? p.toolName,
+        state: "input-available",
+        input: chunk.input,
+      }));
+      break;
+    }
+    case "tool-output-available": {
+      if (!chunk.toolCallId) break;
+      upsertToolPart(chunk.toolCallId, (p) => ({
+        ...p,
+        state: "output-available",
+        output: chunk.output,
+      }));
+      break;
+    }
+    case "tool-output-error":
+    case "tool-input-error": {
+      if (!chunk.toolCallId) break;
+      upsertToolPart(chunk.toolCallId, (p) => ({
+        ...p,
+        state: "output-error",
+        errorText: chunk.errorText ?? "Error en la tool.",
+      }));
+      break;
+    }
+    case "error": {
+      // Surface as a synthetic text part — better than swallowing it.
+      parts.push({
+        type: "text",
+        text: chunk.errorText ?? "Error en el stream.",
+        state: "done",
+      });
+      break;
+    }
+    default:
+      break;
+  }
+
+  return { ...message, parts };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Component                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function ChatThread({
+  conversationId,
+  initialMessages,
+}: ChatThreadProps) {
+  const [messages, setMessages] = React.useState<UiMessage[]>(() =>
+    hydrateInitialMessages(initialMessages),
+  );
+  const [streaming, setStreaming] = React.useState(false);
+  const abortRef = React.useRef<AbortController | null>(null);
+  const scrollerRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Auto-scroll on new content.
+  React.useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  React.useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const handleSend = React.useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (trimmed.length === 0 || streaming) return;
+
+      const userMessage: UiMessage = {
+        id: `local-${Date.now()}`,
+        role: "user",
+        parts: [{ type: "text", text: trimmed, state: "done" }],
+      };
+
+      const assistantId = `assistant-${Date.now()}`;
+      const assistantMessage: UiMessage = {
+        id: assistantId,
+        role: "assistant",
+        parts: [],
+      };
+
+      const nextHistory = [...messages, userMessage];
+      setMessages([...nextHistory, assistantMessage]);
+      setStreaming(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            conversationId,
+            messages: toRequestMessages(nextHistory),
+          }),
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(
+            errText.length > 0
+              ? errText
+              : `El servidor respondió ${response.status}.`,
+          );
+        }
+
+        const reader = response.body.getReader();
+
+        for await (const chunk of readSseChunks(reader)) {
+          setMessages((prev) => {
+            const idx = prev.findIndex((m) => m.id === assistantId);
+            if (idx === -1) return prev;
+            const updated = applyChunk(prev[idx], chunk);
+            const copy = [...prev];
+            copy[idx] = updated;
+            return copy;
+          });
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          // Expected on unmount.
+        } else {
+          const message =
+            err instanceof Error ? err.message : "Error desconocido.";
+          toast.error(message);
+        }
+      } finally {
+        setStreaming(false);
+        abortRef.current = null;
+      }
+    },
+    [conversationId, messages, streaming],
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollerRef}
+        className="flex-1 overflow-y-auto"
+        role="log"
+        aria-live="polite"
+      >
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
+          {messages.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              Empieza escribiendo abajo. Pídeme workouts de la biblioteca,
+              resúmenes de microciclos o propuestas de asignación.
+            </div>
+          ) : (
+            messages.map((m) => <ChatMessage key={m.id} message={m} />)
+          )}
+          {streaming ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Pensando…
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <ChatComposer
+        disabled={streaming}
+        onSubmit={handleSend}
+        onStop={() => abortRef.current?.abort()}
+        streaming={streaming}
+      />
+    </div>
+  );
+}

@@ -43,6 +43,7 @@ import {
 } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { EmptySearch } from "@/components/empty-states/empty-search";
 import { cn } from "@/lib/utils";
 import {
   deleteAthlete,
@@ -63,6 +64,7 @@ interface AthleteRowVM {
 
 interface AthletesTableProps {
   rows: AthleteRowVM[];
+  hasActiveFilters?: boolean;
 }
 
 const DISCIPLINE_ORDER: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
@@ -71,7 +73,10 @@ function isDisciplineCode(c: string): c is DisciplineCode {
   return c === "natacion" || c === "ciclismo" || c === "carrera";
 }
 
-export function AthletesTable({ rows }: AthletesTableProps) {
+export function AthletesTable({
+  rows,
+  hasActiveFilters = false,
+}: AthletesTableProps) {
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = React.useState<AthleteRowVM | null>(
     null,
@@ -115,6 +120,19 @@ export function AthletesTable({ rows }: AthletesTableProps) {
       toast.success(`${row.first_name} eliminado`);
       setConfirmDelete(null);
     });
+  }
+
+  function handleClearFilters() {
+    router.push("/athletes");
+  }
+
+  if (rows.length === 0 && hasActiveFilters) {
+    return (
+      <EmptySearch
+        description="Ningún atleta coincide con los filtros actuales."
+        onClear={handleClearFilters}
+      />
+    );
   }
 
   return (

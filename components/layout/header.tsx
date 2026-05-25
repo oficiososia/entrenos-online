@@ -1,11 +1,10 @@
 import * as React from "react";
-import { Search } from "lucide-react";
 
-import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/auth/user-menu";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
+import { HeaderSearchButton } from "@/components/layout/header-search-button";
 
 interface HeaderProps {
   displayName: string;
@@ -25,20 +24,8 @@ export function Header({ displayName, email }: HeaderProps) {
         <Breadcrumbs />
       </div>
 
-      {/* Search (placeholder, Fase 8) */}
-      <div className="relative hidden md:block md:w-72 lg:w-80">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          aria-label="Buscar"
-          placeholder="Buscar… (próximamente)"
-          disabled
-          className="pl-8"
-        />
-      </div>
+      {/* Search → command palette */}
+      <HeaderSearchButton />
 
       {/* Right cluster */}
       <div className="flex items-center gap-2">

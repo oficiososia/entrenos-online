@@ -1,8 +1,6 @@
 import * as React from "react";
-import { Users } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   computeAgeYears,
   fetchAthletesList,
@@ -10,6 +8,7 @@ import {
 import { AthletesFilters } from "@/components/athletes/athletes-filters";
 import { AthletesTable } from "@/components/athletes/athletes-table";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
+import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -50,6 +49,8 @@ export default async function AthletesPage({
     weekly_hours_target: r.weekly_hours_target,
   }));
 
+  const hasActiveFilters = filters.q.length > 0 || !filters.onlyActive;
+
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       {/* Heading */}
@@ -73,47 +74,17 @@ export default async function AthletesPage({
       </div>
 
       {totalAll === 0 ? (
-        <EmptyState />
+        <AthletesEmptyTrigger />
       ) : (
-        <>
-          <AthletesFilters
-            initialQ={filters.q}
-            initialOnlyActive={filters.onlyActive}
-          />
-
-          {rowsVM.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-                <Users className="size-8 text-muted-foreground" aria-hidden />
-                <p className="text-sm font-medium text-foreground">
-                  Ningún atleta coincide con los filtros.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <AthletesTable rows={rowsVM} />
-          )}
-        </>
+        <AthletesFilters
+          initialQ={filters.q}
+          initialOnlyActive={filters.onlyActive}
+        />
       )}
-    </div>
-  );
-}
 
-function EmptyState() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-        <Users className="size-10 text-muted-foreground" aria-hidden />
-        <p className="text-base font-medium text-foreground">
-          Aún no tienes atletas
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Añade el primero para empezar a planificar entrenamientos.
-        </p>
-        <div className="mt-2">
-          <NewAthleteDialog triggerLabel="Nuevo atleta" />
-        </div>
-      </CardContent>
-    </Card>
+      {totalAll > 0 ? (
+        <AthletesTable rows={rowsVM} hasActiveFilters={hasActiveFilters} />
+      ) : null}
+    </div>
   );
 }

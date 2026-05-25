@@ -22,14 +22,28 @@ interface NewAthleteDialogProps {
   triggerLabel?: string;
   variant?: "default" | "outline";
   size?: "sm" | "default";
+  /** Controlled open state. When set, no trigger button is rendered. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function NewAthleteDialog({
   triggerLabel = "Nuevo atleta",
   variant = "default",
   size = "default",
+  open: openProp,
+  onOpenChange,
 }: NewAthleteDialogProps) {
-  const [open, setOpen] = React.useState(false);
+  const isControlled = openProp !== undefined;
+  const [openState, setOpenState] = React.useState(false);
+  const open = isControlled ? openProp : openState;
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (!isControlled) setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange],
+  );
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const formRef = React.useRef<HTMLFormElement | null>(null);
@@ -56,14 +70,16 @@ export function NewAthleteDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button variant={variant} size={size}>
-            <Plus aria-hidden="true" />
-            {triggerLabel}
-          </Button>
-        }
-      />
+      {isControlled ? null : (
+        <DialogTrigger
+          render={
+            <Button variant={variant} size={size}>
+              <Plus aria-hidden="true" />
+              {triggerLabel}
+            </Button>
+          }
+        />
+      )}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Nuevo atleta</DialogTitle>
