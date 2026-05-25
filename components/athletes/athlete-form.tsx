@@ -19,6 +19,10 @@ import {
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { WEEKDAY_LABELS, WEEKDAYS } from "@/lib/format";
+import {
+  AthletePhotoPlaceholder,
+  AthletePhotoUploader,
+} from "@/components/athletes/athlete-photo-uploader";
 
 export interface AthleteFormValues {
   first_name: string;
@@ -41,6 +45,10 @@ interface AthleteFormProps {
   defaultValues?: Partial<AthleteFormValues>;
   formId: string;
   disabled?: boolean;
+  /** Solo se usa en modo edit — id del atleta para subir/borrar la foto. */
+  athleteId?: string;
+  /** URL pública actual de la foto (modo edit). */
+  photoUrl?: string | null;
 }
 
 const DISCIPLINES_FOR_LEVELS: DisciplineCode[] = [
@@ -58,6 +66,8 @@ export function AthleteForm({
   defaultValues,
   formId,
   disabled,
+  athleteId,
+  photoUrl,
 }: AthleteFormProps) {
   const initialDays =
     defaultValues?.available_days && defaultValues.available_days.length > 0
@@ -73,6 +83,20 @@ export function AthleteForm({
 
   return (
     <div id={formId} className="flex flex-col gap-4">
+      {mode === "edit" && athleteId ? (
+        <AthletePhotoUploader
+          athleteId={athleteId}
+          firstName={defaultValues?.first_name ?? ""}
+          lastName={defaultValues?.last_name ?? ""}
+          initialPhotoUrl={photoUrl ?? null}
+        />
+      ) : mode === "create" ? (
+        <AthletePhotoPlaceholder
+          firstName={defaultValues?.first_name ?? ""}
+          lastName={defaultValues?.last_name ?? ""}
+        />
+      ) : null}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${formId}-first_name`}>Nombre</Label>

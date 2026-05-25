@@ -21,11 +21,13 @@ import { AthleteForm, type AthleteFormValues } from "./athlete-form";
 interface EditAthleteDialogProps {
   athleteId: string;
   defaultValues: Partial<AthleteFormValues>;
+  photoUrl?: string | null;
 }
 
 export function EditAthleteDialog({
   athleteId,
   defaultValues,
+  photoUrl,
 }: EditAthleteDialogProps) {
   const [open, setOpen] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
@@ -73,6 +75,8 @@ export function EditAthleteDialog({
             formId="edit-athlete-form"
             defaultValues={defaultValues}
             disabled={isPending}
+            athleteId={athleteId}
+            photoUrl={photoUrl ?? null}
           />
 
           {error ? (

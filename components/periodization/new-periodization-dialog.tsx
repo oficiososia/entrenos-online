@@ -318,7 +318,18 @@ export function NewPeriodizationDialog({
                   disabled={!!defaultAthleteId}
                 >
                   <SelectTrigger id="np-athlete">
-                    <SelectValue placeholder="Selecciona un atleta" />
+                    <SelectValue placeholder="Selecciona un atleta">
+                      {athleteId
+                        ? (() => {
+                            const a = athletesSorted.find(
+                              (x) => x.id === athleteId,
+                            );
+                            return a
+                              ? `${a.first_name} ${a.last_name}`
+                              : null;
+                          })()
+                        : null}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {athletesSorted.map((a) => (

@@ -144,6 +144,7 @@ export default async function AthleteProfilePage({
             firstName={athlete.first_name}
             lastName={athlete.last_name}
             size="lg"
+            photoUrl={athlete.photo_url}
           />
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -170,6 +171,7 @@ export default async function AthleteProfilePage({
         </div>
         <EditAthleteDialog
           athleteId={athlete.id}
+          photoUrl={athlete.photo_url}
           defaultValues={{
             first_name: athlete.first_name,
             last_name: athlete.last_name,

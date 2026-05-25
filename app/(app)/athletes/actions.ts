@@ -301,6 +301,170 @@ export async function setAthleteActive(
 }
 
 // ---------------------------------------------------------------------------
+// uploadAthletePhoto / removeAthletePhoto
+// ---------------------------------------------------------------------------
+
+const ALLOWED_PHOTO_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5MB
+
+export async function uploadAthletePhoto(
+  athleteId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) {
+    return { ok: false, error: "Selecciona un archivo de imagen." };
+  }
+
+  const ext = ALLOWED_PHOTO_MIME[file.type];
+  if (!ext) {
+    return {
+      ok: false,
+      error: "Formato no soportado. Usa JPG, PNG, WEBP o AVIF.",
+    };
+  }
+
+  if (file.size > MAX_PHOTO_BYTES) {
+    return {
+      ok: false,
+      error: "La imagen supera el límite de 5 MB.",
+    };
+  }
+
+  const supabase = await createClient();
+
+  // RLS comprueba la propiedad — si el atleta no es del coach, no devuelve fila.
+  const { data: athlete, error: ownerErr } = await supabase
+    .from("athletes")
+    .select("id")
+    .eq("id", athleteId)
+    .maybeSingle();
+  if (ownerErr || !athlete) {
+    return { ok: false, error: "No hemos encontrado el atleta." };
+  }
+
+  const folder = `${user.id}/${athleteId}`;
+  const newPath = `${folder}/avatar.${ext}`;
+
+  // Limpiamos cualquier foto previa para evitar dejar variantes huérfanas con
+  // otras extensiones (jpg vs png) cuando el coach cambia el formato.
+  const { data: existing } = await supabase.storage
+    .from("athlete-photos")
+    .list(folder);
+  if (existing && existing.length > 0) {
+    const toRemove = existing.map((o) => `${folder}/${o.name}`);
+    const { error: removeErr } = await supabase.storage
+      .from("athlete-photos")
+      .remove(toRemove);
+    if (removeErr) {
+      console.error("[uploadAthletePhoto] remove previous", removeErr);
+    }
+  }
+
+  const { error: uploadErr } = await supabase.storage
+    .from("athlete-photos")
+    .upload(newPath, file, {
+      contentType: file.type,
+      upsert: true,
+      cacheControl: "3600",
+    });
+
+  if (uploadErr) {
+    console.error("[uploadAthletePhoto] upload", uploadErr);
+    return {
+      ok: false,
+      error: "No hemos podido subir la foto. Inténtalo de nuevo.",
+    };
+  }
+
+  const { error: updateErr } = await supabase
+    .from("athletes")
+    .update({ photo_path: newPath })
+    .eq("id", athleteId);
+
+  if (updateErr) {
+    console.error("[uploadAthletePhoto] update path", updateErr);
+    return {
+      ok: false,
+      error: "No hemos podido guardar la referencia de la foto.",
+    };
+  }
+
+  revalidatePath("/athletes");
+  revalidatePath(`/athletes/${athleteId}`);
+  return { ok: true };
+}
+
+export async function removeAthletePhoto(
+  athleteId: string,
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
+  const supabase = await createClient();
+
+  const { data: athlete, error: ownerErr } = await supabase
+    .from("athletes")
+    .select("id")
+    .eq("id", athleteId)
+    .maybeSingle();
+  if (ownerErr || !athlete) {
+    return { ok: false, error: "No hemos encontrado el atleta." };
+  }
+
+  const folder = `${user.id}/${athleteId}`;
+  const { data: existing, error: listErr } = await supabase.storage
+    .from("athlete-photos")
+    .list(folder);
+
+  if (listErr) {
+    console.error("[removeAthletePhoto] list", listErr);
+    return { ok: false, error: "No hemos podido leer la foto actual." };
+  }
+
+  if (existing && existing.length > 0) {
+    const toRemove = existing.map((o) => `${folder}/${o.name}`);
+    const { error: removeErr } = await supabase.storage
+      .from("athlete-photos")
+      .remove(toRemove);
+    if (removeErr) {
+      console.error("[removeAthletePhoto] remove", removeErr);
+      return { ok: false, error: "No hemos podido eliminar la foto." };
+    }
+  }
+
+  const { error: updateErr } = await supabase
+    .from("athletes")
+    .update({ photo_path: null })
+    .eq("id", athleteId);
+
+  if (updateErr) {
+    console.error("[removeAthletePhoto] update path", updateErr);
+    return {
+      ok: false,
+      error: "No hemos podido limpiar la referencia de la foto.",
+    };
+  }
+
+  revalidatePath("/athletes");
+  revalidatePath(`/athletes/${athleteId}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
 // deleteAthlete
 // ---------------------------------------------------------------------------
 

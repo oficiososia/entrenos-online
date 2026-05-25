@@ -136,6 +136,7 @@ export type Database = {
           is_active: boolean
           last_name: string
           notes: string | null
+          photo_path: string | null
           weekly_hours_target: number | null
         }
         Insert: {
@@ -150,6 +151,7 @@ export type Database = {
           is_active?: boolean
           last_name: string
           notes?: string | null
+          photo_path?: string | null
           weekly_hours_target?: number | null
         }
         Update: {
@@ -164,6 +166,7 @@ export type Database = {
           is_active?: boolean
           last_name?: string
           notes?: string | null
+          photo_path?: string | null
           weekly_hours_target?: number | null
         }
         Relationships: [

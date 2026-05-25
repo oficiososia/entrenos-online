@@ -47,6 +47,7 @@ export default async function AthletesPage({
     levels: r.levels,
     available_days: r.available_days,
     weekly_hours_target: r.weekly_hours_target,
+    photo_url: r.photo_url,
   }));
 
   const hasActiveFilters = filters.q.length > 0 || !filters.onlyActive;

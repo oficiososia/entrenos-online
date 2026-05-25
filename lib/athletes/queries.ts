@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { getAthletePhotoUrl } from "@/lib/athletes/photo";
 
 export interface AthleteRow {
   id: string;
@@ -15,6 +16,8 @@ export interface AthleteRow {
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
+  photo_path: string | null;
+  photo_url: string | null;
 }
 
 export interface DisciplineLite {
@@ -50,6 +53,7 @@ interface RawAthleteWithLevels {
   available_days: number[] | null;
   weekly_hours_target: number | null;
   constraints_notes: string | null;
+  photo_path: string | null;
   athlete_discipline_levels: AthleteRawLevel[] | null;
 }
 
@@ -107,6 +111,7 @@ export async function fetchAthletesList(
       id, first_name, last_name, email, birthdate, notes,
       is_active, created_at,
       available_days, weekly_hours_target, constraints_notes,
+      photo_path,
       athlete_discipline_levels (discipline_id, level_id)
     `,
     )
@@ -135,30 +140,35 @@ export async function fetchAthletesList(
     return { rows: [], totalActive: 0, totalAll: 0 };
   }
 
-  const list: AthleteRow[] = (rows as RawAthleteWithLevels[]).map((r) => {
-    const levels: Record<string, number> = {};
-    for (const lvl of r.athlete_discipline_levels ?? []) {
-      const discCode = disciplineMap.get(lvl.discipline_id);
-      const n = levelMap.get(lvl.level_id);
-      if (discCode && n != null) {
-        levels[discCode] = n;
+  const list: AthleteRow[] = await Promise.all(
+    (rows as RawAthleteWithLevels[]).map(async (r) => {
+      const levels: Record<string, number> = {};
+      for (const lvl of r.athlete_discipline_levels ?? []) {
+        const discCode = disciplineMap.get(lvl.discipline_id);
+        const n = levelMap.get(lvl.level_id);
+        if (discCode && n != null) {
+          levels[discCode] = n;
+        }
       }
-    }
-    return {
-      id: r.id,
-      first_name: r.first_name,
-      last_name: r.last_name,
-      email: r.email,
-      birthdate: r.birthdate,
-      notes: r.notes,
-      is_active: r.is_active,
-      created_at: r.created_at,
-      levels,
-      available_days: r.available_days ?? [1, 2, 3, 4, 5, 6, 7],
-      weekly_hours_target: r.weekly_hours_target,
-      constraints_notes: r.constraints_notes,
-    };
-  });
+      const photo_url = await getAthletePhotoUrl(r.photo_path);
+      return {
+        id: r.id,
+        first_name: r.first_name,
+        last_name: r.last_name,
+        email: r.email,
+        birthdate: r.birthdate,
+        notes: r.notes,
+        is_active: r.is_active,
+        created_at: r.created_at,
+        levels,
+        available_days: r.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+        weekly_hours_target: r.weekly_hours_target,
+        constraints_notes: r.constraints_notes,
+        photo_path: r.photo_path,
+        photo_url,
+      };
+    }),
+  );
 
   // Totals are over the coach's athletes (RLS-scoped). We need active vs all
   // regardless of the q filter to keep the header counter stable.
@@ -200,6 +210,8 @@ export interface AthleteDetail {
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
+  photo_path: string | null;
+  photo_url: string | null;
 }
 
 export async function fetchAthleteById(
@@ -213,6 +225,8 @@ export async function fetchAthleteById(
         `
         id, first_name, last_name, email, birthdate, notes,
         is_active, created_at,
+        available_days, weekly_hours_target, constraints_notes,
+        photo_path,
         athlete_discipline_levels (discipline_id, level_id)
       `,
       )
@@ -238,6 +252,8 @@ export async function fetchAthleteById(
     }
   }
 
+  const photo_url = await getAthletePhotoUrl(row.photo_path);
+
   return {
     id: row.id,
     first_name: row.first_name,
@@ -251,6 +267,8 @@ export async function fetchAthleteById(
     available_days: row.available_days ?? [1, 2, 3, 4, 5, 6, 7],
     weekly_hours_target: row.weekly_hours_target,
     constraints_notes: row.constraints_notes,
+    photo_path: row.photo_path,
+    photo_url,
   };
 }
 

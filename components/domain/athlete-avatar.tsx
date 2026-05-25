@@ -1,13 +1,19 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface AthleteAvatarProps {
   firstName: string;
   lastName: string;
   size?: "sm" | "md" | "lg";
   className?: string;
+  /**
+   * URL pública de la foto del atleta. Si está presente se renderiza la
+   * imagen y el fallback con iniciales solo se muestra mientras carga o si
+   * la carga falla.
+   */
+  photoUrl?: string | null;
 }
 
 // 10 paletas con buen contraste sobre el texto blanco. No usamos paletas
@@ -45,6 +51,7 @@ export function AthleteAvatar({
   lastName,
   size = "md",
   className,
+  photoUrl,
 }: AthleteAvatarProps) {
   const initials = getInitials(firstName, lastName);
   const fullName = `${firstName} ${lastName}`.trim();
@@ -59,6 +66,9 @@ export function AthleteAvatar({
       aria-label={fullName || "Atleta"}
       className={className}
     >
+      {photoUrl ? (
+        <AvatarImage src={photoUrl} alt={fullName || "Atleta"} />
+      ) : null}
       <AvatarFallback
         className={cn(
           palette,

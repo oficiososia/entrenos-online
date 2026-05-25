@@ -60,6 +60,7 @@ interface AthleteRowVM {
   levels: Record<string, number>;
   available_days: number[];
   weekly_hours_target: number | null;
+  photo_url: string | null;
 }
 
 interface AthletesTableProps {
@@ -176,6 +177,7 @@ export function AthletesTable({
                         firstName={row.first_name}
                         lastName={row.last_name}
                         size="sm"
+                        photoUrl={row.photo_url}
                       />
                       <span className="text-sm font-medium text-foreground">
                         {fullName}
