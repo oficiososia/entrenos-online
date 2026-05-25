@@ -148,6 +148,49 @@ const optionalLevelId = z
     z.number().int().min(1).max(10).nullable().optional(),
   );
 
+// Atleta — días disponibles (1=L .. 7=D).
+// FormData devuelve un array de strings cuando hay varios checkboxes/inputs con
+// mismo name; aquí normalizamos a number[] saneando duplicados y rangos.
+const availableDaysSchema = z.preprocess(
+  (v) => {
+    const toInts = (xs: unknown[]): number[] =>
+      xs
+        .map((d) => Number.parseInt(String(d), 10))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= 7);
+
+    if (Array.isArray(v)) {
+      return Array.from(new Set(toInts(v))).sort((a, b) => a - b);
+    }
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number.parseInt(v, 10);
+      return Number.isFinite(n) && n >= 1 && n <= 7 ? [n] : [];
+    }
+    return [];
+  },
+  z
+    .array(z.number().int().min(1).max(7))
+    .min(1, "Selecciona al menos un día")
+    .default([1, 2, 3, 4, 5, 6, 7]),
+);
+
+// Horas/semana objetivo (0..40, opcional).
+const weeklyHoursSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseFloat(v.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .min(0, "Tiene que ser positivo")
+    .max(40, "Máximo 40h/semana")
+    .nullable()
+    .optional(),
+);
+
 export const athleteCreateSchema = z.object({
   first_name: z
     .string()
@@ -166,6 +209,10 @@ export const athleteCreateSchema = z.object({
   level_natacion: optionalLevelId,
   level_ciclismo: optionalLevelId,
   level_carrera: optionalLevelId,
+  // Disponibilidad
+  available_days: availableDaysSchema,
+  weekly_hours_target: weeklyHoursSchema,
+  constraints_notes: optionalText,
 });
 
 export type AthleteCreateInput = z.infer<typeof athleteCreateSchema>;
@@ -176,6 +223,10 @@ export const athleteUpdateSchema = z.object({
   email: optionalEmail,
   birthdate: optionalDate,
   notes: optionalText,
+  // Disponibilidad
+  available_days: availableDaysSchema,
+  weekly_hours_target: weeklyHoursSchema,
+  constraints_notes: optionalText,
 });
 
 export type AthleteUpdateInput = z.infer<typeof athleteUpdateSchema>;
@@ -210,11 +261,31 @@ const phaseCode = z.enum([
   "transicion",
 ]);
 
+// Tipo de evento de la periodización.
+const eventTypeSchema = z
+  .preprocess(
+    (v) => {
+      if (v === "" || v === null || v === undefined) return null;
+      return v;
+    },
+    z.enum(["sprint", "olimpico", "medio", "iron", "otro"]).nullable().optional(),
+  );
+
+const optionalDateOnly = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha no válida (YYYY-MM-DD)")
+    .nullable()
+    .optional(),
+);
+
 export const mesocyclePlanSchema = z.object({
   phase_code: phaseCode,
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  weekly_hours_target: weeklyHoursSchema,
 });
 
 export type MesocyclePlanInput = z.infer<typeof mesocyclePlanSchema>;
@@ -230,6 +301,8 @@ export const periodizationCreateSchema = z.object({
   end_date: dateOnly,
   target_event: optionalString,
   notes: optionalString,
+  event_type: eventTypeSchema,
+  event_date: optionalDateOnly,
   mesocycles: z
     .array(mesocyclePlanSchema)
     .min(1, "Define al menos un mesociclo"),
@@ -247,6 +320,8 @@ export const periodizationUpdateSchema = z.object({
   end_date: dateOnly,
   target_event: optionalString,
   notes: optionalString,
+  event_type: eventTypeSchema,
+  event_date: optionalDateOnly,
 });
 
 export type PeriodizationUpdateInput = z.infer<typeof periodizationUpdateSchema>;
@@ -256,6 +331,7 @@ export const mesocycleUpdateSchema = z.object({
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  weekly_hours_target: weeklyHoursSchema,
 });
 
 export type MesocycleUpdateInput = z.infer<typeof mesocycleUpdateSchema>;

@@ -17,6 +17,8 @@ import {
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
+import { cn } from "@/lib/utils";
+import { WEEKDAY_LABELS, WEEKDAYS } from "@/lib/format";
 
 export interface AthleteFormValues {
   first_name: string;
@@ -28,6 +30,10 @@ export interface AthleteFormValues {
   level_natacion: string;
   level_ciclismo: string;
   level_carrera: string;
+  /** Disponibilidad */
+  available_days: number[];
+  weekly_hours_target: string;
+  constraints_notes: string;
 }
 
 interface AthleteFormProps {
@@ -53,6 +59,18 @@ export function AthleteForm({
   formId,
   disabled,
 }: AthleteFormProps) {
+  const initialDays =
+    defaultValues?.available_days && defaultValues.available_days.length > 0
+      ? defaultValues.available_days
+      : [1, 2, 3, 4, 5, 6, 7];
+  const [days, setDays] = React.useState<number[]>(initialDays);
+
+  function toggleDay(d: number) {
+    setDays((curr) =>
+      curr.includes(d) ? curr.filter((x) => x !== d) : [...curr, d].sort(),
+    );
+  }
+
   return (
     <div id={formId} className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -148,6 +166,87 @@ export function AthleteForm({
           </div>
         </div>
       ) : null}
+
+      {/* ---------------------- Disponibilidad ---------------------- */}
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Disponibilidad
+        </span>
+
+        <div className="flex flex-col gap-1.5">
+          <Label>Días disponibles</Label>
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Días disponibles"
+          >
+            {WEEKDAYS.map((d) => {
+              const selected = days.includes(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => toggleDay(d)}
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selected
+                      ? "border-foreground/30 bg-foreground text-background"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                    disabled && "cursor-not-allowed opacity-50",
+                  )}
+                >
+                  {WEEKDAY_LABELS[d - 1]}
+                </button>
+              );
+            })}
+          </div>
+          {/* Inputs ocultos para que FormData coleccione los días seleccionados. */}
+          {days.map((d) => (
+            <input
+              key={d}
+              type="hidden"
+              name="available_days"
+              value={String(d)}
+            />
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-weekly_hours_target`}>
+              Horas/semana objetivo
+            </Label>
+            <Input
+              id={`${formId}-weekly_hours_target`}
+              name="weekly_hours_target"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={40}
+              step={0.5}
+              placeholder="p.ej. 8"
+              defaultValue={defaultValues?.weekly_hours_target ?? ""}
+              disabled={disabled}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${formId}-constraints_notes`}>
+            Restricciones / notas físicas
+          </Label>
+          <Textarea
+            id={`${formId}-constraints_notes`}
+            name="constraints_notes"
+            rows={3}
+            placeholder="Lesiones, restricciones, comentarios para tener en cuenta…"
+            defaultValue={defaultValues?.constraints_notes ?? ""}
+            disabled={disabled}
+          />
+        </div>
+      </div>
     </div>
   );
 }

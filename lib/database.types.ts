@@ -63,8 +63,10 @@ export type Database = {
       }
       athletes: {
         Row: {
+          available_days: number[]
           birthdate: string | null
           coach_id: string
+          constraints_notes: string | null
           created_at: string
           email: string | null
           first_name: string
@@ -72,10 +74,13 @@ export type Database = {
           is_active: boolean
           last_name: string
           notes: string | null
+          weekly_hours_target: number | null
         }
         Insert: {
+          available_days?: number[]
           birthdate?: string | null
           coach_id: string
+          constraints_notes?: string | null
           created_at?: string
           email?: string | null
           first_name: string
@@ -83,10 +88,13 @@ export type Database = {
           is_active?: boolean
           last_name: string
           notes?: string | null
+          weekly_hours_target?: number | null
         }
         Update: {
+          available_days?: number[]
           birthdate?: string | null
           coach_id?: string
+          constraints_notes?: string | null
           created_at?: string
           email?: string | null
           first_name?: string
@@ -94,6 +102,7 @@ export type Database = {
           is_active?: boolean
           last_name?: string
           notes?: string | null
+          weekly_hours_target?: number | null
         }
         Relationships: [
           {
@@ -165,6 +174,7 @@ export type Database = {
           periodization_id: string
           phase_id: number
           start_date: string
+          weekly_hours_target: number | null
         }
         Insert: {
           end_date: string
@@ -174,6 +184,7 @@ export type Database = {
           periodization_id: string
           phase_id: number
           start_date: string
+          weekly_hours_target?: number | null
         }
         Update: {
           end_date?: string
@@ -183,6 +194,7 @@ export type Database = {
           periodization_id?: string
           phase_id?: number
           start_date?: string
+          weekly_hours_target?: number | null
         }
         Relationships: [
           {
@@ -262,6 +274,8 @@ export type Database = {
           athlete_id: string
           created_at: string
           end_date: string
+          event_date: string | null
+          event_type: string | null
           id: string
           name: string
           notes: string | null
@@ -272,6 +286,8 @@ export type Database = {
           athlete_id: string
           created_at?: string
           end_date: string
+          event_date?: string | null
+          event_type?: string | null
           id?: string
           name: string
           notes?: string | null
@@ -282,6 +298,8 @@ export type Database = {
           athlete_id?: string
           created_at?: string
           end_date?: string
+          event_date?: string | null
+          event_type?: string | null
           id?: string
           name?: string
           notes?: string | null

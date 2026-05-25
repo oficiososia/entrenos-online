@@ -3,12 +3,14 @@ import Link from "next/link";
 import { CalendarRange, Target } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   formatLongDate,
   parseDate,
   todayIso,
 } from "@/lib/periodization/utils";
 import type { PeriodizationListRow } from "@/lib/periodization/queries";
+import { eventTypeLabel } from "@/lib/format";
 
 interface PeriodizationListCardProps {
   row: PeriodizationListRow;
@@ -36,9 +38,16 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
-              <h3 className="truncate text-base font-semibold text-foreground">
-                {row.name}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="truncate text-base font-semibold text-foreground">
+                  {row.name}
+                </h3>
+                {row.event_type ? (
+                  <Badge variant="secondary" className="shrink-0 text-[10px]">
+                    {eventTypeLabel(row.event_type)}
+                  </Badge>
+                ) : null}
+              </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
                   <CalendarRange className="size-3" aria-hidden="true" />

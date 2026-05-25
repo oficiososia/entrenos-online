@@ -46,6 +46,8 @@ export default async function AthletesPage({
     age: computeAgeYears(r.birthdate),
     is_active: r.is_active,
     levels: r.levels,
+    available_days: r.available_days,
+    weekly_hours_target: r.weekly_hours_target,
   }));
 
   return (

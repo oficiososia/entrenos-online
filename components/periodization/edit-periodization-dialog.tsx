@@ -29,9 +29,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   deletePeriodization,
   updatePeriodization,
 } from "@/app/(app)/periodization/actions";
+import {
+  EVENT_TYPE_CODES,
+  eventTypeLabel,
+  type EventTypeCode,
+} from "@/lib/format";
 
 interface EditPeriodizationDialogProps {
   id: string;
@@ -41,6 +53,8 @@ interface EditPeriodizationDialogProps {
     end_date: string;
     target_event: string | null;
     notes: string | null;
+    event_type: string | null;
+    event_date: string | null;
   };
 }
 
@@ -53,9 +67,26 @@ export function EditPeriodizationDialog({
   const [pending, startTransition] = React.useTransition();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [eventType, setEventType] = React.useState<EventTypeCode | "">(
+    (defaultValues.event_type as EventTypeCode | null) ?? "",
+  );
+  const [startDate, setStartDate] = React.useState(defaultValues.start_date);
+  const [endDate, setEndDate] = React.useState(defaultValues.end_date);
+  const [eventDate, setEventDate] = React.useState(
+    defaultValues.event_date ?? "",
+  );
+
+  const eventDateOutOfRange =
+    !!eventDate && (eventDate < startDate || eventDate > endDate);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (eventDateOutOfRange) {
+      toast.error(
+        "La fecha del evento debe estar dentro del rango de la periodización.",
+      );
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
       const res = await updatePeriodization(id, formData);
@@ -121,7 +152,8 @@ export function EditPeriodizationDialog({
                   id="ep-start"
                   name="start_date"
                   type="date"
-                  defaultValue={defaultValues.start_date}
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
                   required
                 />
               </div>
@@ -131,7 +163,8 @@ export function EditPeriodizationDialog({
                   id="ep-end"
                   name="end_date"
                   type="date"
-                  defaultValue={defaultValues.end_date}
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
                   required
                 />
               </div>
@@ -143,6 +176,51 @@ export function EditPeriodizationDialog({
                 name="target_event"
                 defaultValue={defaultValues.target_event ?? ""}
               />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-event-type">Tipo de evento</Label>
+                <Select
+                  value={eventType}
+                  onValueChange={(v) =>
+                    setEventType((v as EventTypeCode | null) ?? "")
+                  }
+                >
+                  <SelectTrigger id="ep-event-type">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EVENT_TYPE_CODES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {eventTypeLabel(c)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {/* Espejo oculto para FormData. */}
+                <input
+                  type="hidden"
+                  name="event_type"
+                  value={eventType}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-event-date">Fecha del evento</Label>
+                <Input
+                  id="ep-event-date"
+                  name="event_date"
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  min={startDate || undefined}
+                  max={endDate || undefined}
+                />
+                {eventDateOutOfRange ? (
+                  <span className="text-xs text-destructive">
+                    La fecha debe estar dentro del rango.
+                  </span>
+                ) : null}
+              </div>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ep-notes">Notas</Label>
@@ -173,7 +251,7 @@ export function EditPeriodizationDialog({
                 >
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={pending}>
+                <Button type="submit" disabled={pending || eventDateOutOfRange}>
                   {pending ? (
                     <Loader2
                       className="size-4 animate-spin"

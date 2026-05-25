@@ -21,6 +21,8 @@ import {
 } from "@/lib/periodization/utils";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
+import { Badge } from "@/components/ui/badge";
+import { eventTypeLabel } from "@/lib/format";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -138,9 +140,16 @@ export default async function PeriodizationDetailPage({
             size="md"
           />
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
-              {periodization.name}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
+                {periodization.name}
+              </h1>
+              {periodization.event_type ? (
+                <Badge variant="secondary" className="shrink-0">
+                  {eventTypeLabel(periodization.event_type)}
+                </Badge>
+              ) : null}
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Link
                 href={`/athletes/${periodization.athlete.id}`}
@@ -156,7 +165,18 @@ export default async function PeriodizationDetailPage({
                 {formatLongDate(periodization.start_date)} —{" "}
                 {formatLongDate(periodization.end_date)}
               </span>
-              {periodization.target_event ? (
+              {periodization.event_date ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Target className="size-3" aria-hidden="true" />
+                    Evento: {formatLongDate(periodization.event_date)}
+                    {periodization.event_type
+                      ? ` — ${eventTypeLabel(periodization.event_type)}`
+                      : ""}
+                  </span>
+                </>
+              ) : periodization.target_event ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1">
@@ -176,6 +196,8 @@ export default async function PeriodizationDetailPage({
             end_date: periodization.end_date,
             target_event: periodization.target_event,
             notes: periodization.notes,
+            event_type: periodization.event_type,
+            event_date: periodization.event_date,
           }}
         />
       </div>
@@ -221,6 +243,7 @@ export default async function PeriodizationDetailPage({
           periodizationStart={periodization.start_date}
           periodizationEnd={periodization.end_date}
           athleteLevels={periodization.athlete.levels}
+          athleteWeeklyHoursTarget={periodization.athlete.weekly_hours_target}
           initialWorkouts={allWorkouts}
           workoutsByDiscipline={workoutsByDiscipline}
         />

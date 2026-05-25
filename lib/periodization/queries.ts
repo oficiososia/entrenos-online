@@ -17,6 +17,8 @@ export interface PeriodizationListRow {
   start_date: string;
   end_date: string;
   target_event: string | null;
+  event_type: string | null;
+  event_date: string | null;
   created_at: string;
   athlete: {
     id: string;
@@ -69,6 +71,7 @@ export interface MesocycleRow {
   end_date: string;
   order_index: number;
   notes: string | null;
+  weekly_hours_target: number | null;
   phase: TrainingPhaseRow;
   microcycles: MicrocycleRow[];
 }
@@ -79,6 +82,8 @@ export interface PeriodizationDetail {
   start_date: string;
   end_date: string;
   target_event: string | null;
+  event_type: string | null;
+  event_date: string | null;
   notes: string | null;
   created_at: string;
   athlete: {
@@ -86,6 +91,7 @@ export interface PeriodizationDetail {
     first_name: string;
     last_name: string;
     levels: Record<string, number>;
+    weekly_hours_target: number | null;
   };
   mesocycles: MesocycleRow[];
 }
@@ -109,6 +115,8 @@ interface RawListRow {
   start_date: string;
   end_date: string;
   target_event: string | null;
+  event_type: string | null;
+  event_date: string | null;
   created_at: string;
   athletes: {
     id: string;
@@ -134,7 +142,7 @@ export async function fetchPeriodizationsByCoach(): Promise<
     .from("periodizations")
     .select(
       `
-      id, name, start_date, end_date, target_event, created_at,
+      id, name, start_date, end_date, target_event, event_type, event_date, created_at,
       athletes!inner ( id, first_name, last_name ),
       mesocycles ( start_date, end_date, phase_id )
     `,
@@ -168,6 +176,8 @@ export async function fetchPeriodizationsByCoach(): Promise<
         start_date: r.start_date,
         end_date: r.end_date,
         target_event: r.target_event,
+        event_type: r.event_type,
+        event_date: r.event_date,
         created_at: r.created_at,
         athlete: {
           id: r.athletes!.id,
@@ -188,12 +198,15 @@ interface RawDetail {
   start_date: string;
   end_date: string;
   target_event: string | null;
+  event_type: string | null;
+  event_date: string | null;
   notes: string | null;
   created_at: string;
   athletes: {
     id: string;
     first_name: string;
     last_name: string;
+    weekly_hours_target: number | null;
     athlete_discipline_levels: Array<{
       discipline_id: number;
       level_id: number;
@@ -206,6 +219,7 @@ interface RawDetail {
     end_date: string;
     order_index: number;
     notes: string | null;
+    weekly_hours_target: number | null;
     microcycles: Array<{
       id: string;
       week_start: string;
@@ -249,13 +263,13 @@ export async function fetchPeriodizationById(
       .from("periodizations")
       .select(
         `
-        id, name, start_date, end_date, target_event, notes, created_at,
+        id, name, start_date, end_date, target_event, event_type, event_date, notes, created_at,
         athletes!inner (
-          id, first_name, last_name,
+          id, first_name, last_name, weekly_hours_target,
           athlete_discipline_levels ( discipline_id, level_id )
         ),
         mesocycles (
-          id, phase_id, start_date, end_date, order_index, notes,
+          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target,
           microcycles (
             id, week_start, intensity_target, notes,
             workout_assignments (
@@ -359,6 +373,7 @@ export async function fetchPeriodizationById(
         end_date: m.end_date,
         order_index: m.order_index,
         notes: m.notes,
+        weekly_hours_target: m.weekly_hours_target ?? null,
         phase,
         microcycles,
       } satisfies MesocycleRow;
@@ -372,6 +387,8 @@ export async function fetchPeriodizationById(
     start_date: raw.start_date,
     end_date: raw.end_date,
     target_event: raw.target_event,
+    event_type: raw.event_type,
+    event_date: raw.event_date,
     notes: raw.notes,
     created_at: raw.created_at,
     athlete: {
@@ -379,6 +396,7 @@ export async function fetchPeriodizationById(
       first_name: raw.athletes.first_name,
       last_name: raw.athletes.last_name,
       levels: athleteLevels,
+      weekly_hours_target: raw.athletes.weekly_hours_target ?? null,
     },
     mesocycles,
   };
@@ -412,7 +430,7 @@ export async function fetchPeriodizationsByAthlete(
     .from("periodizations")
     .select(
       `
-      id, name, start_date, end_date, target_event, created_at,
+      id, name, start_date, end_date, target_event, event_type, event_date, created_at,
       athletes!inner ( id, first_name, last_name ),
       mesocycles ( start_date, end_date, phase_id )
     `,
@@ -445,6 +463,8 @@ export async function fetchPeriodizationsByAthlete(
         start_date: r.start_date,
         end_date: r.end_date,
         target_event: r.target_event,
+        event_type: r.event_type,
+        event_date: r.event_date,
         created_at: r.created_at,
         athlete: {
           id: r.athletes!.id,

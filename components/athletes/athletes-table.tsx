@@ -57,6 +57,8 @@ interface AthleteRowVM {
   age: number | null;
   is_active: boolean;
   levels: Record<string, number>;
+  available_days: number[];
+  weekly_hours_target: number | null;
 }
 
 interface AthletesTableProps {
@@ -125,6 +127,7 @@ export function AthletesTable({ rows }: AthletesTableProps) {
               <TableHead>Email</TableHead>
               <TableHead className="w-[80px] text-right">Edad</TableHead>
               <TableHead className="w-[260px]">Niveles</TableHead>
+              <TableHead className="w-[120px]">Disponibilidad</TableHead>
               <TableHead className="w-[100px]">Estado</TableHead>
               <TableHead className="w-[48px]" aria-label="Acciones" />
             </TableRow>
@@ -193,6 +196,14 @@ export function AthletesTable({ rows }: AthletesTableProps) {
                         );
                       })}
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {row.available_days.length}d
+                      {row.weekly_hours_target != null
+                        ? ` · ${row.weekly_hours_target}h`
+                        : ""}
+                    </span>
                   </TableCell>
                   <TableCell>
                     {row.is_active ? (

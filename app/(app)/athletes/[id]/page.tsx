@@ -45,7 +45,8 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { CalendarRange } from "lucide-react";
 
 interface ProfilePageProps {
@@ -177,6 +178,15 @@ export default async function AthleteProfilePage({
             email: athlete.email ?? "",
             birthdate: athlete.birthdate ?? "",
             notes: athlete.notes ?? "",
+            available_days:
+              athlete.available_days.length > 0
+                ? athlete.available_days
+                : [1, 2, 3, 4, 5, 6, 7],
+            weekly_hours_target:
+              athlete.weekly_hours_target != null
+                ? String(athlete.weekly_hours_target)
+                : "",
+            constraints_notes: athlete.constraints_notes ?? "",
           }}
         />
       </div>
@@ -222,6 +232,13 @@ export default async function AthleteProfilePage({
                     </p>
                   </div>
                 ) : null}
+
+                {/* Disponibilidad */}
+                <AvailabilitySection
+                  availableDays={athlete.available_days}
+                  weeklyHoursTarget={athlete.weekly_hours_target}
+                  constraintsNotes={athlete.constraints_notes}
+                />
               </CardContent>
             </Card>
 
@@ -388,6 +405,85 @@ function InfoRow({ label, value }: { label: string; value: string }) {
         {label}
       </dt>
       <dd className="text-sm text-foreground">{value}</dd>
+    </div>
+  );
+}
+
+interface AvailabilitySectionProps {
+  availableDays: number[];
+  weeklyHoursTarget: number | null;
+  constraintsNotes: string | null;
+}
+
+function AvailabilitySection({
+  availableDays,
+  weeklyHoursTarget,
+  constraintsNotes,
+}: AvailabilitySectionProps) {
+  const allSeven =
+    availableDays.length === 7 &&
+    WEEKDAYS.every((d) => availableDays.includes(d));
+  const isDefault = allSeven && weeklyHoursTarget == null && !constraintsNotes;
+
+  return (
+    <div className="mt-4 flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Disponibilidad
+      </span>
+      {isDefault ? (
+        <p className="text-sm text-muted-foreground">
+          No configurada. Edita el atleta para definir días y horas objetivo.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex items-center gap-1"
+              role="group"
+              aria-label="Días disponibles"
+            >
+              {WEEKDAYS.map((d) => {
+                const active = availableDays.includes(d);
+                return (
+                  <span
+                    key={d}
+                    className={cn(
+                      "inline-flex h-6 w-6 items-center justify-center rounded text-[11px] font-medium",
+                      active
+                        ? "bg-foreground text-background"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {WEEKDAY_LABELS[d - 1]}
+                  </span>
+                );
+              })}
+            </div>
+            {weeklyHoursTarget != null ? (
+              <div className="flex items-baseline gap-1">
+                <span className="font-mono text-lg tabular-nums text-foreground">
+                  {weeklyHoursTarget}
+                </span>
+                <span className="text-xs text-muted-foreground">h/sem</span>
+              </div>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Horas/semana no definidas
+              </span>
+            )}
+          </div>
+          {constraintsNotes ? (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Restricciones
+              </span>
+              <p className="whitespace-pre-wrap text-sm text-foreground">
+                {constraintsNotes}
+              </p>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

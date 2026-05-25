@@ -39,6 +39,7 @@ import {
   type PhaseCode,
 } from "@/lib/periodization/utils";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
+import { EVENT_TYPE_CODES, eventTypeLabel, type EventTypeCode } from "@/lib/format";
 
 interface AthleteLite {
   id: string;
@@ -92,6 +93,8 @@ export function NewPeriodizationDialog({
   const [startDate, setStartDate] = React.useState("");
   const [endDate, setEndDate] = React.useState("");
   const [targetEvent, setTargetEvent] = React.useState("");
+  const [eventType, setEventType] = React.useState<EventTypeCode | "">("");
+  const [eventDate, setEventDate] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
   /** Tracks the (start,end) pair that mesos were generated from. */
@@ -115,6 +118,8 @@ export function NewPeriodizationDialog({
     setStartDate("");
     setEndDate("");
     setTargetEvent("");
+    setEventType("");
+    setEventDate("");
     setNotes("");
     setMesos([]);
     setMesosSource("");
@@ -216,6 +221,14 @@ export function NewPeriodizationDialog({
       return;
     }
 
+    // Validar event_date dentro del rango.
+    if (eventDate && (eventDate < startDate || eventDate > endDate)) {
+      toast.error(
+        "La fecha del evento debe estar dentro del rango de la periodización.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await createPeriodization({
@@ -225,11 +238,14 @@ export function NewPeriodizationDialog({
         end_date: endDate,
         target_event: targetEvent.trim() ? targetEvent.trim() : null,
         notes: notes.trim() ? notes.trim() : null,
+        event_type: eventType === "" ? null : eventType,
+        event_date: eventDate ? eventDate : null,
         mesocycles: mesos.map((m) => ({
           phase_code: m.phase_code,
           start_date: m.start_date,
           end_date: m.end_date,
           notes: m.notes.trim() ? m.notes.trim() : null,
+          weekly_hours_target: null,
         })),
       });
 
@@ -349,6 +365,45 @@ export function NewPeriodizationDialog({
                   onChange={(e) => setTargetEvent(e.target.value)}
                   placeholder="P. ej. Triatlón Madrid 2026-09-15"
                 />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="np-event-type">Tipo de evento</Label>
+                <Select
+                  value={eventType}
+                  onValueChange={(v) =>
+                    setEventType((v as EventTypeCode | null) ?? "")
+                  }
+                >
+                  <SelectTrigger id="np-event-type">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EVENT_TYPE_CODES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {eventTypeLabel(c)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="np-event-date">Fecha del evento</Label>
+                <Input
+                  id="np-event-date"
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  min={startDate || undefined}
+                  max={endDate || undefined}
+                />
+                {eventDate &&
+                startDate &&
+                endDate &&
+                (eventDate < startDate || eventDate > endDate) ? (
+                  <span className="text-xs text-destructive">
+                    La fecha debe estar dentro del rango.
+                  </span>
+                ) : null}
               </div>
               <div className="sm:col-span-2 flex flex-col gap-1.5">
                 <Label htmlFor="np-notes">Notas (opcional)</Label>

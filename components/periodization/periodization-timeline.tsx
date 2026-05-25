@@ -33,6 +33,8 @@ interface PeriodizationTimelineProps {
   periodizationStart: string;
   periodizationEnd: string;
   athleteLevels: Record<string, number>;
+  /** Horas/semana objetivo del atleta (para herencia en mesociclos sin override). */
+  athleteWeeklyHoursTarget?: number | null;
   initialWorkouts: SuggestedWorkout[];
   /** Workouts grouped by discipline for client-side filtering, when no level. */
   workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
@@ -43,6 +45,7 @@ export function PeriodizationTimeline({
   periodizationStart,
   periodizationEnd,
   athleteLevels,
+  athleteWeeklyHoursTarget,
   initialWorkouts,
   workoutsByDiscipline,
 }: PeriodizationTimelineProps) {
@@ -118,6 +121,8 @@ export function PeriodizationTimeline({
                     start={m.start_date}
                     end={m.end_date}
                     widthPct={pct}
+                    weeklyHoursTarget={m.weekly_hours_target}
+                    athleteWeeklyHoursTarget={athleteWeeklyHoursTarget}
                   />
                 );
               })}

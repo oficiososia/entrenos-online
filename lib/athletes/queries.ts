@@ -12,6 +12,9 @@ export interface AthleteRow {
   is_active: boolean;
   created_at: string;
   levels: Record<string, number>; // discipline_code → level n
+  available_days: number[];
+  weekly_hours_target: number | null;
+  constraints_notes: string | null;
 }
 
 export interface DisciplineLite {
@@ -44,6 +47,9 @@ interface RawAthleteWithLevels {
   notes: string | null;
   is_active: boolean;
   created_at: string;
+  available_days: number[] | null;
+  weekly_hours_target: number | null;
+  constraints_notes: string | null;
   athlete_discipline_levels: AthleteRawLevel[] | null;
 }
 
@@ -100,6 +106,7 @@ export async function fetchAthletesList(
       `
       id, first_name, last_name, email, birthdate, notes,
       is_active, created_at,
+      available_days, weekly_hours_target, constraints_notes,
       athlete_discipline_levels (discipline_id, level_id)
     `,
     )
@@ -147,6 +154,9 @@ export async function fetchAthletesList(
       is_active: r.is_active,
       created_at: r.created_at,
       levels,
+      available_days: r.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+      weekly_hours_target: r.weekly_hours_target,
+      constraints_notes: r.constraints_notes,
     };
   });
 
@@ -187,6 +197,9 @@ export interface AthleteDetail {
   created_at: string;
   /** discipline_code → level n */
   levels: Record<string, number>;
+  available_days: number[];
+  weekly_hours_target: number | null;
+  constraints_notes: string | null;
 }
 
 export async function fetchAthleteById(
@@ -235,6 +248,9 @@ export async function fetchAthleteById(
     is_active: row.is_active,
     created_at: row.created_at,
     levels,
+    available_days: row.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+    weekly_hours_target: row.weekly_hours_target,
+    constraints_notes: row.constraints_notes,
   };
 }
 

@@ -64,6 +64,10 @@ export async function createAthlete(
     level_natacion: formData.get("level_natacion"),
     level_ciclismo: formData.get("level_ciclismo"),
     level_carrera: formData.get("level_carrera"),
+    // Disponibilidad — `getAll` colecta los <input type="hidden" name="available_days">
+    available_days: formData.getAll("available_days"),
+    weekly_hours_target: formData.get("weekly_hours_target"),
+    constraints_notes: formData.get("constraints_notes"),
   };
 
   const parsed = athleteCreateSchema.safeParse(raw);
@@ -85,6 +89,9 @@ export async function createAthlete(
     email: parsed.data.email ?? null,
     birthdate: parsed.data.birthdate ?? null,
     notes: parsed.data.notes ?? null,
+    available_days: parsed.data.available_days,
+    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
+    constraints_notes: parsed.data.constraints_notes ?? null,
   };
 
   const { data: created, error: insertErr } = await supabase
@@ -170,6 +177,9 @@ export async function updateAthlete(
     email: formData.get("email"),
     birthdate: formData.get("birthdate"),
     notes: formData.get("notes"),
+    available_days: formData.getAll("available_days"),
+    weekly_hours_target: formData.get("weekly_hours_target"),
+    constraints_notes: formData.get("constraints_notes"),
   };
 
   const parsed = athleteUpdateSchema.safeParse(raw);
@@ -186,6 +196,9 @@ export async function updateAthlete(
       email: parsed.data.email ?? null,
       birthdate: parsed.data.birthdate ?? null,
       notes: parsed.data.notes ?? null,
+      available_days: parsed.data.available_days,
+      weekly_hours_target: parsed.data.weekly_hours_target ?? null,
+      constraints_notes: parsed.data.constraints_notes ?? null,
     })
     .eq("id", athleteId);
 

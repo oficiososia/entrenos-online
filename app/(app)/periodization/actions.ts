@@ -38,11 +38,14 @@ interface CreatePayload {
   end_date: string;
   target_event: string | null;
   notes: string | null;
+  event_type: "sprint" | "olimpico" | "medio" | "iron" | "otro" | null;
+  event_date: string | null;
   mesocycles: Array<{
     phase_code: string;
     start_date: string;
     end_date: string;
     notes: string | null;
+    weekly_hours_target: number | null;
   }>;
 }
 
@@ -57,6 +60,16 @@ export async function createPeriodization(
 
   if (data.start_date > data.end_date) {
     return { ok: false, error: "La fecha final debe ser posterior al inicio." };
+  }
+
+  // Si hay event_date, debe caer dentro del rango.
+  if (data.event_date) {
+    if (data.event_date < data.start_date || data.event_date > data.end_date) {
+      return {
+        ok: false,
+        error: "La fecha del evento debe estar dentro del rango de la periodización.",
+      };
+    }
   }
 
   const supabase = await createClient();
@@ -81,6 +94,8 @@ export async function createPeriodization(
       end_date: data.end_date,
       target_event: data.target_event ?? null,
       notes: data.notes ?? null,
+      event_type: data.event_type ?? null,
+      event_date: data.event_date ?? null,
     })
     .select("id")
     .single();
@@ -106,6 +121,7 @@ export async function createPeriodization(
       end_date: m.end_date,
       order_index: idx,
       notes: m.notes ?? null,
+      weekly_hours_target: m.weekly_hours_target ?? null,
     };
   });
 
@@ -175,10 +191,25 @@ export async function updatePeriodization(
     end_date: String(formData.get("end_date") ?? ""),
     target_event: formData.get("target_event"),
     notes: formData.get("notes"),
+    event_type: formData.get("event_type"),
+    event_date: formData.get("event_date"),
   };
   const parsed = periodizationUpdateSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  // Validar event_date dentro del rango.
+  if (parsed.data.event_date) {
+    if (
+      parsed.data.event_date < parsed.data.start_date ||
+      parsed.data.event_date > parsed.data.end_date
+    ) {
+      return {
+        ok: false,
+        error: "La fecha del evento debe estar dentro del rango de la periodización.",
+      };
+    }
   }
 
   const supabase = await createClient();
@@ -190,6 +221,8 @@ export async function updatePeriodization(
       end_date: parsed.data.end_date,
       target_event: parsed.data.target_event ?? null,
       notes: parsed.data.notes ?? null,
+      event_type: parsed.data.event_type ?? null,
+      event_date: parsed.data.event_date ?? null,
     })
     .eq("id", id);
 
@@ -231,6 +264,7 @@ export async function updateMesocycle(
     start_date: string;
     end_date: string;
     notes: string | null;
+    weekly_hours_target?: number | null;
   },
 ): Promise<ActionResult> {
   const parsed = mesocycleUpdateSchema.safeParse(payload);
@@ -246,6 +280,7 @@ export async function updateMesocycle(
       start_date: parsed.data.start_date,
       end_date: parsed.data.end_date,
       notes: parsed.data.notes ?? null,
+      weekly_hours_target: parsed.data.weekly_hours_target ?? null,
     })
     .eq("id", id)
     .select("periodization_id")
