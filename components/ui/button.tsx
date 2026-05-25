@@ -46,11 +46,21 @@ function Button({
   size = "default",
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // Base UI's <Button> defaults to `nativeButton: true`, which warns when
+  // `render` is something other than a native <button> (e.g. <Link> / <a>).
+  // When a render prop is provided and the consumer hasn't set the flag
+  // explicitly, we opt out of native-button semantics for them.
+  const hasRender = props.render !== undefined && props.render !== null
+  const finalProps =
+    hasRender && props.nativeButton === undefined
+      ? { ...props, nativeButton: false as const }
+      : props
+
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
+      {...finalProps}
     />
   )
 }
