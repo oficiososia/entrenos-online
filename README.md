@@ -1,35 +1,84 @@
 # Entrenos Online
 
-Proyecto personal — aplicación de entrenamiento.
+Panel SaaS para entrenadores de triatlón. Gestiona atletas, construye sesiones, planifica periodizaciones y deja que la IA proponga entrenos por voz.
 
-## Estado
+Registro **cerrado por invitación** — esta app es de uso privado para el equipo del entrenador.
 
-Fase de **diseño y discovery**. Aún no hay código de producto.
+## Stack
 
-## Fuente de verdad
+- **Next.js 16.2.6** App Router (Turbopack) — APIs y convenciones distintas a versiones anteriores; ver `AGENTS.md`.
+- **React 19** + **TypeScript** estricto.
+- **Tailwind v4** + **shadcn/ui** (preset Nova, Base UI primitives).
+- **Supabase** — Postgres + Auth + Storage + RLS.
+- **AI SDK v6** + `@ai-sdk/openai` — GPT-5 para chat/tools y Whisper para dictado.
+- **@dnd-kit** — drag & drop en periodización y editor de sesiones.
+- **Vitest** (unit) + **Playwright** (E2E).
+- **Vercel Analytics**.
 
-Toda la documentación de producto, diseño y planning vive en **Notion**.
-Este repositorio se reserva para código, assets y configuración técnica cuando el proyecto entre en fase de implementación.
+## Features
 
-- Workspace de Notion: _(pendiente de enlazar)_
+- **Auth** — login/registro por invitación con Supabase Auth.
+- **Biblioteca** — 2374 workouts + 15 plantillas (calentamientos / suaves), agrupados por disciplina y zona/nivel/objetivo, con cards de dos niveles y filtros.
+- **Sesiones compuestas** — editor `/sessions/new` con DnD: warm-up + main + cool-down.
+- **Atletas** — perfiles con foto, niveles por disciplina (natación / ciclismo / carrera), disponibilidad y umbrales (pace, FTP, FCmax).
+- **Periodización** — timeline mesociclos/microciclos, assignments por día (workout o sesión), DnD para mover/copiar, panel lateral con biblioteca filtrada.
+- **Chat IA** — GPT-5 con tools (`propose_session`, `propose_workout`, lecturas de catálogo, periodización y atletas). Propuestas se aceptan/rechazan desde el hilo.
+- **Voz** — Whisper transcribe dictado, GPT-5 propone sesiones. FAB inline en periodización (drawer, no navega).
+- **Visor `/usage`** — coste real de GPT-5 vs hipotético Sonnet, por mensaje y agregado.
+- **Settings + ⌘K** — paleta de comandos, atajos y configuración de cuenta.
 
-## Colaboración
+## Quick start
 
-- **Negocio / diseño** → trabaja en Notion.
-- **Técnico** → este repo (cuando aplique) + Notion vía integración.
+1. Clonar el repo.
+2. Copiar y completar variables de entorno:
 
-## Stack previsto
+   ```bash
+   cp .env.example .env.local
+   ```
 
-- Backend / datos: **Supabase** (Postgres + Auth)
-- Frontend: por decidir (no antes de cerrar el diseño)
+   Variables clave: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`.
+
+3. Instalar dependencias:
+
+   ```bash
+   npm install
+   ```
+
+4. Levantar dev server:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Abrir [http://localhost:3000](http://localhost:3000).
+
+## Tests
+
+- `npm run test` — unit tests con Vitest.
+- `npm run test:watch` — Vitest en modo watch.
+- `npm run test:e2e` — Playwright E2E (requiere dev server vivo y variables E2E configuradas).
+- `npm run test:e2e:ui` — Playwright UI mode.
 
 ## Estructura del repo
 
 ```
-.
-├── README.md          # este archivo
-├── .mcp.json          # configuración de MCP servers (Notion, Supabase, ...)
-└── .claude/           # configuración de Claude Code
+app/                  # App Router (rutas + server actions)
+  (app)/              # Rutas protegidas: dashboard, library, athletes, periodization, chat, sessions, usage, settings
+  api/                # Route handlers: /api/chat, /api/voice
+components/           # UI: chat, library, periodization, sessions, layout, etc.
+lib/                  # Lógica server: ai/, supabase/, queries por feature, schemas
+docs/                 # Documentación de deploy y KPIs
+tests/                # Vitest + Playwright
 ```
 
-Esta estructura se ampliará cuando entremos en fase de código.
+## Documentación
+
+- [`AGENTS.md`](./AGENTS.md) — reglas para agentes IA que trabajan en este repo.
+- [`docs/DEPLOY.md`](./docs/DEPLOY.md) — guía de despliegue a Vercel.
+- [`docs/SESSIONS_KPIS.md`](./docs/SESSIONS_KPIS.md) — KPIs y métricas de la feature de sesiones.
+- [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) — plan de implementación por fases.
+- [`CHANGELOG.md`](./CHANGELOG.md) — historial de hitos.
+
+## Licencia
+
+Privado — uso interno.

@@ -2,6 +2,7 @@ import {
   CalendarRange,
   LayoutDashboard,
   Library,
+  LineChart,
   MessagesSquare,
   Settings,
   Users,
@@ -23,6 +24,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
 ];
 
 export const SECONDARY_NAV_ITEMS: NavItem[] = [
+  { href: "/usage", label: "Consumo IA", icon: LineChart },
   { href: "/settings", label: "Ajustes", icon: Settings },
 ];
 
@@ -32,5 +34,6 @@ export const ROUTE_LABELS: Record<string, string> = {
   library: "Biblioteca",
   periodization: "Periodización",
   chat: "Chat IA",
+  usage: "Consumo IA",
   settings: "Ajustes",
 };

@@ -1,0 +1,180 @@
+# Deploy a Vercel — Entrenos Online
+
+Guía paso a paso para desplegar el proyecto a Vercel.
+
+## Stack relevante
+
+- Next.js 16.2.6 (App Router + Turbopack)
+- Supabase SSR (cookies async)
+- AI SDK v6 + `@ai-sdk/openai` directo (sin Vercel AI Gateway)
+- Whisper directo a OpenAI
+- Vercel Analytics (`@vercel/analytics`) ya instalado
+
+## Archivo de configuración
+
+Hoy el proyecto usa **`vercel.json`** (formato legacy estable) con:
+
+- `framework: "nextjs"`
+- `buildCommand: "npm run build"`
+- `installCommand: "npm install"`
+- `Cache-Control: public, max-age=31536000, immutable` para `/_next/static/*`
+
+### TODO: migrar a `vercel.ts` (nueva sintaxis tipada)
+
+Cuando se quiera tener config tipada con TypeScript:
+
+```bash
+npm install --save-dev @vercel/config
+```
+
+Luego reemplazar `vercel.json` por `vercel.ts` en la raíz:
+
+```ts
+import { type VercelConfig } from "@vercel/config/v1";
+
+export const config: VercelConfig = {
+  framework: "nextjs",
+  buildCommand: "npm run build",
+  installCommand: "npm install",
+  headers: [
+    {
+      source: "/_next/static/(.*)",
+      headers: [
+        { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+      ],
+    },
+  ],
+};
+```
+
+Borrar `vercel.json` tras confirmar que el build pasa en preview con `vercel.ts`.
+
+---
+
+## 1. Pre-deploy local
+
+```bash
+npm install
+npm run build
+```
+
+El build debe pasar limpio en local antes de deployar. Si falla, fix local primero — no es problema de Vercel.
+
+## 2. Crear proyecto en Vercel
+
+**Team correcto: `Miguel's projects` (team_obef2IJ6ybXDfBaz7Dj9Wjei).** NO usar `OficiososIA's projects`.
+
+### Opción A — CLI (recomendado)
+
+```bash
+npm i -g vercel
+vercel login
+vercel link
+# Seleccionar: team Miguel's projects → crear proyecto nuevo "entrenos-online"
+```
+
+### Opción B — Dashboard
+
+1. https://vercel.com/new
+2. Importar repo de GitHub `entrenos-online`
+3. Seleccionar team `Miguel's projects`
+4. Framework: Next.js (autodetectado)
+5. Build command / Install command: dejar default (los lee de `vercel.json`)
+
+## 3. Environment variables
+
+En Vercel: **Settings → Environment Variables**. Marcar `Production` + `Preview` + `Development` salvo que se indique otra cosa.
+
+| Variable | Scope | Notas |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | All | URL pública del proyecto Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | All | Anon key (público, RLS protege) |
+| `OPENAI_API_KEY` | All | Server-only. Se usa en `/api/chat` y `/api/voice/transcribe` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Production + Preview | Opcional. Solo si se añaden edge functions o admin actions. **Nunca** marcar como `NEXT_PUBLIC_` |
+
+Tras añadir/cambiar env vars: **redeploy** (las env vars se bakean en build).
+
+## 4. Conectar GitHub
+
+- Branch de producción: `main`
+- Auto-deploy on push: ✅ habilitado (default de Vercel)
+- Preview deploys: cada PR genera un preview URL automático
+
+## 5. Primer deploy
+
+1. Push a una rama feature → Vercel crea preview en `entrenos-online-<hash>-miguels-projects.vercel.app`
+2. Merge a `main` → deploy a producción
+
+## 6. Post-deploy checklist
+
+- [ ] Configurar dominio custom si aplica (Settings → Domains)
+- [ ] Verificar Vercel Analytics activo (Settings → Analytics → Web Analytics ON)
+- [ ] Smoke test de rutas críticas:
+  - [ ] `/library` carga ejercicios
+  - [ ] `/chat` responde con streaming
+  - [ ] `/api/voice/transcribe` acepta audio multipart
+  - [ ] `/dashboard` lee de Supabase con sesión
+- [ ] **Supabase Auth Allowed Origins**: añadir el dominio Vercel (production + dominios preview wildcard) en Supabase → Auth → URL Configuration
+
+## 7. Troubleshooting
+
+| Síntoma | Causa probable | Fix |
+|---|---|---|
+| OpenAI devuelve 401 | `OPENAI_API_KEY` no propagada | Redeploy desde Vercel dashboard (no basta con cambiar env var) |
+| Supabase auth falla en preview | Dominio preview no está en Allowed Origins | Añadir `https://*.vercel.app` o el dominio exacto en Supabase Auth settings |
+| Build falla con "module not found" | Dep en `devDependencies` que se usa en runtime | Mover a `dependencies` |
+| Build falla con OOM | Heap insuficiente | Añadir env var `NODE_OPTIONS=--max-old-space-size=4096` |
+| `/api/voice/transcribe` timeout | Audio largo + límite Hobby 10s | Pasar a Pro (300s) o usar Fluid Compute |
+| Cookies de Supabase no persisten | Middleware mal configurado en Edge | Verificar `middleware.ts` y `lib/supabase/server.ts` (cookies async) |
+
+Build logs en: `vercel logs <deployment-url>` o Dashboard → Deployments → Build Logs.
+Runtime logs en: Dashboard → Deployments → Functions → Logs.
+
+## 8. Rollback (Rolling Releases, GA junio 2025)
+
+Vercel soporta Rolling Releases nativamente. Para hacer rollback:
+
+### Opción A — Promote previous deployment (instantáneo, sin rebuild)
+
+```bash
+vercel rollback           # vuelve al deployment anterior de producción
+vercel rollback <url>     # vuelve a un deployment específico
+```
+
+Esto re-apunta el alias de producción al deployment anterior. No reconstruye nada — el deployment ya está en frío listo para servir.
+
+### Opción B — Promote un preview validado
+
+```bash
+vercel promote <preview-deployment-url>
+```
+
+Usar cuando un preview ya pasó QA y queremos mandarlo a producción sin pasar por `main`.
+
+### Opción C — Git revert (más lento, deja history)
+
+```bash
+git revert HEAD
+git push origin main
+```
+
+Trigger nuevo build. Más lento pero deja audit trail en git.
+
+### Opción D — Rolling Release con traffic split
+
+En Vercel Dashboard → Deployments → habilitar Rolling Release para hacer canary:
+
+1. Nuevo deployment recibe X% del tráfico
+2. Monitorear error rate / latencia en Observability
+3. Aumentar gradualmente al 100% o rollback si hay regresión
+
+Recomendado para cambios de schema, migraciones de DB o features de pago.
+
+---
+
+## Referencias
+
+- [Vercel — Next.js framework](https://vercel.com/docs/frameworks/full-stack/nextjs)
+- [Vercel — Rolling Releases](https://vercel.com/docs/rolling-releases)
+- [Vercel — Environment Variables](https://vercel.com/docs/environment-variables)
+- [Supabase — Auth URL Configuration](https://supabase.com/docs/guides/auth/redirect-urls)

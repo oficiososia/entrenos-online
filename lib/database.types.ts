@@ -7,6 +7,8 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
@@ -74,6 +76,177 @@ export type Database = {
           },
         ]
       }
+      ai_usage: {
+        Row: {
+          audio_duration_ms: number | null
+          cached_input_tokens: number | null
+          completion_tokens: number | null
+          conversation_id: string | null
+          cost_sonnet_usd: number | null
+          cost_usd: number | null
+          created_at: string
+          id: string
+          kind: string
+          metadata: Json | null
+          model: string
+          prompt_tokens: number | null
+          total_tokens: number | null
+          user_id: string
+        }
+        Insert: {
+          audio_duration_ms?: number | null
+          cached_input_tokens?: number | null
+          completion_tokens?: number | null
+          conversation_id?: string | null
+          cost_sonnet_usd?: number | null
+          cost_usd?: number | null
+          created_at?: string
+          id?: string
+          kind: string
+          metadata?: Json | null
+          model: string
+          prompt_tokens?: number | null
+          total_tokens?: number | null
+          user_id: string
+        }
+        Update: {
+          audio_duration_ms?: number | null
+          cached_input_tokens?: number | null
+          completion_tokens?: number | null
+          conversation_id?: string | null
+          cost_sonnet_usd?: number | null
+          cost_usd?: number | null
+          created_at?: string
+          id?: string
+          kind?: string
+          metadata?: Json | null
+          model?: string
+          prompt_tokens?: number | null
+          total_tokens?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_voice_transcripts: {
+        Row: {
+          conversation_id: string | null
+          created_at: string
+          duration_ms: number | null
+          id: string
+          text: string
+          user_id: string
+        }
+        Insert: {
+          conversation_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          id?: string
+          text: string
+          user_id: string
+        }
+        Update: {
+          conversation_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          id?: string
+          text?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_voice_transcripts_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_workout_proposals: {
+        Row: {
+          assignment_id: string | null
+          batch_id: string | null
+          conversation_id: string | null
+          created_at: string
+          decided_at: string | null
+          id: string
+          microcycle_id: string
+          rationale: string | null
+          scheduled_date: string
+          scheduled_time: string | null
+          status: string
+          user_id: string
+          workout_id: number
+        }
+        Insert: {
+          assignment_id?: string | null
+          batch_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          microcycle_id: string
+          rationale?: string | null
+          scheduled_date: string
+          scheduled_time?: string | null
+          status?: string
+          user_id: string
+          workout_id: number
+        }
+        Update: {
+          assignment_id?: string | null
+          batch_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          microcycle_id?: string
+          rationale?: string | null
+          scheduled_date?: string
+          scheduled_time?: string | null
+          status?: string
+          user_id?: string
+          workout_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_workout_proposals_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "workout_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_workout_proposals_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_workout_proposals_microcycle_id_fkey"
+            columns: ["microcycle_id"]
+            isOneToOne: false
+            referencedRelation: "microcycles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_workout_proposals_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_discipline_levels: {
         Row: {
           athlete_id: string
@@ -118,9 +291,18 @@ export type Database = {
         ]
       }
       athlete_levels: {
-        Row: { id: number; n: number }
-        Insert: { id?: never; n: number }
-        Update: { id?: never; n?: number }
+        Row: {
+          id: number
+          n: number
+        }
+        Insert: {
+          id?: never
+          n: number
+        }
+        Update: {
+          id?: never
+          n?: number
+        }
         Relationships: []
       }
       athletes: {
@@ -180,9 +362,24 @@ export type Database = {
         ]
       }
       disciplines: {
-        Row: { code: string; id: number; name: string; order_index: number }
-        Insert: { code: string; id?: never; name: string; order_index?: number }
-        Update: { code?: string; id?: never; name?: string; order_index?: number }
+        Row: {
+          code: string
+          id: number
+          name: string
+          order_index: number
+        }
+        Insert: {
+          code: string
+          id?: never
+          name: string
+          order_index?: number
+        }
+        Update: {
+          code?: string
+          id?: never
+          name?: string
+          order_index?: number
+        }
         Relationships: []
       }
       level_thresholds: {
@@ -387,20 +584,74 @@ export type Database = {
           display_name: string | null
           id: string
           role: string
+          voice_provider: string
         }
         Insert: {
           created_at?: string
           display_name?: string | null
           id: string
           role?: string
+          voice_provider?: string
         }
         Update: {
           created_at?: string
           display_name?: string | null
           id?: string
           role?: string
+          voice_provider?: string
         }
         Relationships: []
+      }
+      session_segments: {
+        Row: {
+          custom_description: string | null
+          duration_seconds: number | null
+          id: string
+          notes: string | null
+          position: number
+          segment_kind: string
+          session_id: string
+          volume_meters: number | null
+          workout_id: number | null
+        }
+        Insert: {
+          custom_description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          notes?: string | null
+          position: number
+          segment_kind: string
+          session_id: string
+          volume_meters?: number | null
+          workout_id?: number | null
+        }
+        Update: {
+          custom_description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          notes?: string | null
+          position?: number
+          segment_kind?: string
+          session_id?: string
+          volume_meters?: number | null
+          workout_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_segments_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "workout_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_segments_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       training_phases: {
         Row: {
@@ -435,6 +686,7 @@ export type Database = {
           microcycle_id: string
           scheduled_date: string
           scheduled_time: string | null
+          session_id: string | null
           status: string
           workout_id: number | null
         }
@@ -446,6 +698,7 @@ export type Database = {
           microcycle_id: string
           scheduled_date: string
           scheduled_time?: string | null
+          session_id?: string | null
           status?: string
           workout_id?: number | null
         }
@@ -457,6 +710,7 @@ export type Database = {
           microcycle_id?: string
           scheduled_date?: string
           scheduled_time?: string | null
+          session_id?: string | null
           status?: string
           workout_id?: number | null
         }
@@ -466,6 +720,13 @@ export type Database = {
             columns: ["microcycle_id"]
             isOneToOne: false
             referencedRelation: "microcycles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_assignments_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "workout_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -539,6 +800,57 @@ export type Database = {
           },
         ]
       }
+      workout_sessions: {
+        Row: {
+          created_at: string
+          discipline_id: number
+          id: string
+          kind: string
+          level_id: number | null
+          name: string
+          notes: string | null
+          owner_user_id: string | null
+          total_duration_estimate_s: number | null
+        }
+        Insert: {
+          created_at?: string
+          discipline_id: number
+          id?: string
+          kind?: string
+          level_id?: number | null
+          name: string
+          notes?: string | null
+          owner_user_id?: string | null
+          total_duration_estimate_s?: number | null
+        }
+        Update: {
+          created_at?: string
+          discipline_id?: number
+          id?: string
+          kind?: string
+          level_id?: number | null
+          name?: string
+          notes?: string | null
+          owner_user_id?: string | null
+          total_duration_estimate_s?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_sessions_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_sessions_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_levels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workouts: {
         Row: {
           block_id: number
@@ -601,8 +913,21 @@ export type Database = {
         ]
       }
     }
-    Views: { [_ in never]: never }
+    Views: {
+      [_ in never]: never
+    }
     Functions: {
+      accept_batch_atomic: {
+        Args: { p_batch_id: string }
+        Returns: {
+          assignment_id: string
+          proposal_id: string
+        }[]
+      }
+      accept_proposal_atomic: {
+        Args: { p_proposal_id: string }
+        Returns: string
+      }
       filter_workouts: {
         Args: {
           p_disc?: string[]
@@ -633,13 +958,55 @@ export type Database = {
           zone_order: number
         }[]
       }
+      filter_workouts_grouped: {
+        Args: {
+          p_disc?: string[]
+          p_group?: string
+          p_lvl?: number[]
+          p_obj?: string[]
+          p_per_group_limit?: number
+          p_q?: string
+          p_zones?: string[]
+        }
+        Returns: {
+          block_id: number
+          description: string
+          disc_code: string
+          disc_name: string
+          disc_order: number
+          group_count: number
+          group_key: string
+          group_label: string
+          group_order: number
+          id: number
+          level_n: number
+          notes: string
+          obj_code: string
+          obj_name: string
+          obj_order: number
+          target_duration_seconds: number
+          target_volume_meters: number
+          total_count: number
+          variation_index: number
+          zone_code: string
+          zone_order: number
+        }[]
+      }
+      undo_accept_proposal: {
+        Args: { p_proposal_id: string }
+        Returns: boolean
+      }
       workout_block_variation_count: {
         Args: { p_block_id: number }
         Returns: number
       }
     }
-    Enums: { [_ in never]: never }
-    CompositeTypes: { [_ in never]: never }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
 }
 
