@@ -15,6 +15,14 @@ import type {
   ProposeAssignmentOutput,
   SearchWorkoutsOutput,
 } from "@/components/chat/types";
+import {
+  ProposalCard,
+  type ProposalCardData,
+} from "@/components/chat/proposal-card";
+import {
+  ProposalBatchCard,
+  type ProposalBatchCardData,
+} from "@/components/chat/proposal-batch-card";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
   "natacion",
@@ -258,6 +266,144 @@ function GenericToolPart({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Parsers for new propose_* tool outputs                                      */
+/* -------------------------------------------------------------------------- */
+
+interface ProposeSessionSegmentOutput {
+  kind: "warmup" | "main" | "cooldown" | "transition" | "free";
+  description: string;
+  duration_minutes: number | null;
+  workout_id: number | null;
+}
+
+interface ProposeSessionSummary {
+  discipline: string | null;
+  total_duration_minutes: number;
+  segments: ProposeSessionSegmentOutput[];
+}
+
+interface ProposeAssignmentNewOutput {
+  proposal_id: string;
+  scheduled_date: string;
+  scheduled_time?: string | null;
+  microcycle_id?: string;
+  batch_id?: string | null;
+  rationale?: string | null;
+  workout_summary?: {
+    id: number;
+    description: string;
+    variation_index?: number;
+    discipline: string | null;
+    zone: string | null;
+    objective?: string | null;
+    level: number | null;
+    target_duration_seconds?: number | null;
+    target_volume_meters?: number | null;
+  };
+  session_id?: string;
+  session_summary?: ProposeSessionSummary;
+}
+
+interface ProposeBatchOutput {
+  batch_id: string;
+  microcycle_id?: string;
+  week_start?: string;
+  proposals: Array<{
+    proposal_id: string;
+    scheduled_date: string;
+    workout_id: number | null;
+    session_id?: string | null;
+    rationale?: string | null;
+    session_summary?: ProposeSessionSummary | null;
+  }>;
+  hours_total: number;
+  target_hours?: number | null;
+  distribution_by_discipline: Record<string, number>;
+  notes?: string | null;
+  warnings?: string[] | null;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseProposeAssignmentNew(
+  output: unknown,
+): ProposeAssignmentNewOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.proposal_id !== "string") return null;
+  if (typeof output.scheduled_date !== "string") return null;
+  const hasWorkout =
+    isObject(output.workout_summary) &&
+    typeof output.workout_summary.id === "number" &&
+    typeof output.workout_summary.description === "string";
+  const hasSession =
+    isObject(output.session_summary) &&
+    Array.isArray((output.session_summary as Record<string, unknown>).segments);
+  if (!hasWorkout && !hasSession) return null;
+  return output as unknown as ProposeAssignmentNewOutput;
+}
+
+function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.batch_id !== "string") return null;
+  if (!Array.isArray(output.proposals)) return null;
+  if (typeof output.hours_total !== "number") return null;
+  if (!isObject(output.distribution_by_discipline)) return null;
+  return output as unknown as ProposeBatchOutput;
+}
+
+function toProposalCardData(
+  out: ProposeAssignmentNewOutput,
+): ProposalCardData {
+  return {
+    proposal_id: out.proposal_id,
+    scheduled_date: out.scheduled_date,
+    rationale: out.rationale ?? null,
+    workout_summary: out.workout_summary
+      ? {
+          id: out.workout_summary.id,
+          description: out.workout_summary.description,
+          discipline: out.workout_summary.discipline,
+          zone: out.workout_summary.zone,
+          objective: out.workout_summary.objective ?? null,
+          level: out.workout_summary.level,
+          variation_index: out.workout_summary.variation_index,
+          target_duration_seconds:
+            out.workout_summary.target_duration_seconds ?? null,
+          target_volume_meters:
+            out.workout_summary.target_volume_meters ?? null,
+        }
+      : undefined,
+    session_summary: out.session_summary
+      ? {
+          discipline: out.session_summary.discipline,
+          total_duration_minutes: out.session_summary.total_duration_minutes,
+          segments: out.session_summary.segments,
+        }
+      : undefined,
+  };
+}
+
+function toBatchCardData(out: ProposeBatchOutput): ProposalBatchCardData {
+  return {
+    batch_id: out.batch_id,
+    proposals: out.proposals.map((p) => ({
+      proposal_id: p.proposal_id,
+      scheduled_date: p.scheduled_date,
+      workout_id: p.workout_id,
+      session_id: p.session_id ?? null,
+      rationale: p.rationale ?? null,
+      session_summary: p.session_summary ?? undefined,
+    })),
+    hours_total: out.hours_total,
+    distribution_by_discipline: out.distribution_by_discipline,
+    warnings: out.warnings ?? null,
+    notes: out.notes ?? null,
+  };
+}
+
 function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
   if (part.state === "input-streaming" || part.state === "input-available") {
     return (
@@ -286,16 +432,74 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
           output={part.output as SearchWorkoutsOutput}
         />
       );
-    case "propose_assignment": {
-      const out = part.output as ProposeAssignmentOutput & { error?: string };
-      if (out?.error) {
+    case "propose_session": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
         return (
           <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {out.error}
           </p>
         );
       }
-      return <ProposeAssignmentPart output={out} />;
+      const newShape = parseProposeAssignmentNew(part.output);
+      if (newShape) {
+        return <ProposalCard proposal={toProposalCardData(newShape)} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "propose_assignment": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      // Nuevo shape (F1): { proposal_id, scheduled_date, workout_summary, rationale }
+      const newShape = parseProposeAssignmentNew(part.output);
+      if (newShape) {
+        return <ProposalCard proposal={toProposalCardData(newShape)} />;
+      }
+      // Legacy shape (chat antiguo): { proposed: {...}, workout: {...} }
+      const legacy = part.output as ProposeAssignmentOutput | undefined;
+      if (legacy && legacy.proposed && legacy.workout) {
+        return <ProposeAssignmentPart output={legacy} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "propose_microcycle_plan": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const batch = parseProposeBatch(part.output);
+      if (batch) {
+        return <ProposalBatchCard batch={toBatchCardData(batch)} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
     }
     default:
       return (

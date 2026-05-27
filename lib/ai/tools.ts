@@ -1,9 +1,27 @@
 import "server-only";
 
-import { tool } from "ai";
+import { tool, generateObject } from "ai";
+import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
+import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { logEvent } from "@/lib/logger";
+import {
+  ACTIVE_MODEL,
+  COMPARISON_MODEL,
+  computeCost,
+} from "@/lib/ai/pricing";
+import {
+  createSessionFromMain,
+  type CreateSessionResult,
+  type SegmentSummary,
+} from "@/lib/ai/sessions-helper";
+import type { Database } from "@/lib/database.types";
+
+const PLAN_RATE_MAX = 5;
+const PLAN_RATE_WINDOW_MS = 60_000;
 
 /* -------------------------------------------------------------------------- */
 /* Shared input types                                                          */
@@ -18,6 +36,11 @@ const objectiveEnum = z.enum([
   "desarrollo_progresion",
   "desarrollo_generico",
 ]);
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+
+const PLANNER_MODEL = openai("gpt-5");
 
 /* -------------------------------------------------------------------------- */
 /* Tool: search_workouts                                                       */
@@ -436,91 +459,1169 @@ const summarizeMicrocycle = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Internal helpers                                                            */
+/* -------------------------------------------------------------------------- */
+
+type WorkoutBlockShape = {
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+  disciplines: { code: string } | null;
+  zones: { code: string } | null;
+  objectives: { code: string } | null;
+  athlete_levels: { n: number } | null;
+};
+
+type WorkoutSummary = {
+  id: number;
+  description: string;
+  discipline: string | null;
+  zone: string | null;
+  objective: string | null;
+  level: number | null;
+  variation_index: number;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+};
+
+async function fetchWorkoutSummary(
+  workout_id: number,
+): Promise<WorkoutSummary | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("workouts")
+    .select(
+      `id, description, variation_index,
+       workout_blocks (
+         target_duration_seconds, target_volume_meters,
+         disciplines ( code ),
+         zones ( code ),
+         objectives ( code ),
+         athlete_levels ( n )
+       )`,
+    )
+    .eq("id", workout_id)
+    .maybeSingle();
+
+  if (!data) return null;
+  const block = data.workout_blocks as unknown as WorkoutBlockShape | null;
+  return {
+    id: data.id,
+    description: data.description,
+    variation_index: data.variation_index,
+    discipline: block?.disciplines?.code ?? null,
+    zone: block?.zones?.code ?? null,
+    objective: block?.objectives?.code ?? null,
+    level: block?.athlete_levels?.n ?? null,
+    target_duration_seconds: block?.target_duration_seconds ?? null,
+    target_volume_meters: block?.target_volume_meters ?? null,
+  };
+}
+
+/**
+ * Encuentra el microciclo del atleta cuya semana contiene `scheduled_date`.
+ * Devuelve `null` si no hay periodización activa en ese día.
+ */
+async function findMicrocycleForDate(
+  athlete_id: string,
+  scheduled_date: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("periodizations")
+    .select(
+      `id,
+       mesocycles (
+         id,
+         microcycles ( id, week_start )
+       )`,
+    )
+    .eq("athlete_id", athlete_id)
+    .lte("start_date", scheduled_date)
+    .gte("end_date", scheduled_date)
+    .limit(1)
+    .maybeSingle();
+
+  if (!data) return null;
+
+  const target = new Date(scheduled_date + "T00:00:00Z").getTime();
+  const mesocycles = data.mesocycles as unknown as Array<{
+    microcycles: Array<{ id: string; week_start: string }>;
+  }>;
+
+  for (const meso of mesocycles ?? []) {
+    for (const micro of meso.microcycles ?? []) {
+      const start = new Date(micro.week_start + "T00:00:00Z").getTime();
+      const end = start + 7 * 24 * 60 * 60 * 1000;
+      if (target >= start && target < end) return micro.id;
+    }
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Tool: propose_assignment                                                    */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Convierte la salida de `createSessionFromMain` en un payload listo para
+ * embeber en `session_summary` que la UI renderiza.
+ */
+function buildSessionSummary(
+  res: CreateSessionResult,
+  disciplineCode: string,
+) {
+  return {
+    discipline: disciplineCode,
+    total_duration_minutes: Math.round(res.total_duration_seconds / 60),
+    segments: res.segments.map((s: SegmentSummary) => ({
+      kind: s.kind,
+      description: s.description,
+      duration_minutes: s.duration_minutes,
+      workout_id: s.workout_id,
+    })),
+  };
+}
+
 const proposeAssignment = tool({
   description:
-    "Propone (NO crea) la asignación de un workout a un día concreto dentro de un microciclo. El cliente renderiza una tarjeta con botones Aceptar/Cancelar; el coach debe confirmar manualmente. NUNCA inventes el workout_id: úsalo siempre desde search_workouts.",
+    "Crea una PROPUESTA de asignación de un workout a un día (estado pending). NUNCA crea el workout_assignment real — eso lo hace el coach pulsando Aceptar. Si no conoces el microcycle_id, pasa athlete_id y se infiere a partir de scheduled_date. Por defecto envuelve el workout en una sesión completa (warmup + main + cooldown). Pasa wrap_in_session=false si quieres solo el bloque suelto.",
   inputSchema: z.object({
-    microcycle_id: z.string().uuid().describe("UUID del microciclo (semana)"),
-    scheduled_date: z
+    athlete_id: z.string().uuid().describe("UUID del atleta dueño del plan"),
+    scheduled_date: isoDate.describe("Fecha en formato YYYY-MM-DD"),
+    workout_id: z.number().int().positive().describe("ID del workout en la biblioteca"),
+    rationale: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe("Fecha en formato YYYY-MM-DD"),
-    workout_id: z
-      .number()
-      .int()
-      .positive()
-      .describe("ID del workout en la biblioteca"),
-    reason: z
-      .string()
-      .optional()
       .describe(
         "Frase corta que explica al coach por qué propones este workout en este día",
       ),
+    microcycle_id: z.string().uuid().optional(),
+    batch_id: z.string().uuid().optional(),
+    scheduled_time: hhmm.optional(),
+    conversation_id: z.string().uuid().optional(),
+    wrap_in_session: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Si true (default), envuelve el workout en una sesión completa con calentamiento y vuelta a la calma. Si false, propone solo el bloque suelto.",
+      ),
   }),
-  execute: async ({ microcycle_id, scheduled_date, workout_id, reason }) => {
+  execute: async ({
+    athlete_id,
+    scheduled_date,
+    workout_id,
+    rationale,
+    microcycle_id,
+    batch_id,
+    scheduled_time,
+    conversation_id,
+    wrap_in_session,
+  }) => {
+    const user = await requireUser();
     const supabase = await createClient();
 
-    // Verify the microcycle exists and is readable for this user (RLS).
-    const { data: micro } = await supabase
-      .from("microcycles")
-      .select("id, week_start, mesocycles ( periodization_id )")
-      .eq("id", microcycle_id)
-      .maybeSingle();
-
-    if (!micro) {
-      return { error: "Microciclo no encontrado o sin acceso." };
+    // Resolve microcycle if not provided.
+    let resolvedMicro = microcycle_id ?? null;
+    if (!resolvedMicro) {
+      resolvedMicro = await findMicrocycleForDate(athlete_id, scheduled_date);
+      if (!resolvedMicro) {
+        return {
+          error:
+            "No hay microciclo que contenga esa fecha. Pide al coach que cree una periodización primero, o pasa microcycle_id explícito.",
+        };
+      }
     }
 
-    // Fetch workout summary so the UI card can render decent info.
-    const { data: workout } = await supabase
-      .from("workouts")
-      .select(
-        `id, description, variation_index,
-         workout_blocks (
-           target_duration_seconds, target_volume_meters,
-           disciplines ( code ),
-           zones ( code ),
-           objectives ( code ),
-           athlete_levels ( n )
-         )`,
-      )
-      .eq("id", workout_id)
-      .maybeSingle();
-
+    const workout = await fetchWorkoutSummary(workout_id);
     if (!workout) {
       return { error: "Workout no encontrado." };
     }
 
-    const block = workout.workout_blocks as unknown as {
-      target_duration_seconds: number | null;
-      target_volume_meters: number | null;
-      disciplines: { code: string } | null;
-      zones: { code: string } | null;
-      objectives: { code: string } | null;
-      athlete_levels: { n: number } | null;
+    // --- Rama A: envolver en sesión completa ---------------------------
+    if (wrap_in_session) {
+      const disc = workout.discipline;
+      if (disc !== "natacion" && disc !== "ciclismo" && disc !== "carrera") {
+        return {
+          error: `No podemos envolver en sesión un workout sin disciplina válida (${disc ?? "null"}).`,
+        };
+      }
+      let sessionResult: CreateSessionResult;
+      try {
+        sessionResult = await createSessionFromMain({
+          userId: user.id,
+          disciplineCode: disc,
+          mainWorkoutId: workout_id,
+          durationTargetMinutes:
+            workout.target_duration_seconds != null
+              ? Math.round(workout.target_duration_seconds / 60)
+              : null,
+        });
+      } catch (err) {
+        return {
+          error: `No hemos podido crear la sesión: ${err instanceof Error ? err.message : "desconocido"}`,
+        };
+      }
+
+      type ProposalInsertWithSession = Omit<
+        Database["public"]["Tables"]["ai_workout_proposals"]["Insert"],
+        "workout_id"
+      > & {
+        session_id?: string | null;
+        workout_id?: number | null;
+      };
+      const insertPayload: ProposalInsertWithSession = {
+        user_id: user.id,
+        conversation_id: conversation_id ?? null,
+        microcycle_id: resolvedMicro,
+        // workout_id se omite (la migración lo hizo nullable y el check XOR lo permite con session_id)
+        workout_id: null,
+        session_id: sessionResult.session_id,
+        scheduled_date,
+        scheduled_time: scheduled_time ?? null,
+        rationale,
+        batch_id: batch_id ?? null,
+      };
+
+      const { data: inserted, error: insertErr } = await supabase
+        .from("ai_workout_proposals")
+        .insert(insertPayload as never)
+        .select("id")
+        .single();
+
+      if (insertErr || !inserted) {
+        return {
+          error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+        };
+      }
+
+      return {
+        proposal_id: inserted.id,
+        session_id: sessionResult.session_id,
+        scheduled_date,
+        scheduled_time: scheduled_time ?? null,
+        microcycle_id: resolvedMicro,
+        batch_id: batch_id ?? null,
+        rationale,
+        session_summary: buildSessionSummary(sessionResult, disc),
+      };
+    }
+
+    // --- Rama B: bloque suelto (compat) --------------------------------
+    const { data: inserted, error: insertErr } = await supabase
+      .from("ai_workout_proposals")
+      .insert({
+        user_id: user.id,
+        conversation_id: conversation_id ?? null,
+        microcycle_id: resolvedMicro,
+        workout_id,
+        scheduled_date,
+        scheduled_time: scheduled_time ?? null,
+        rationale,
+        batch_id: batch_id ?? null,
+      })
+      .select("id")
+      .single();
+
+    if (insertErr || !inserted) {
+      return {
+        error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+      };
+    }
+
+    return {
+      proposal_id: inserted.id,
+      scheduled_date,
+      scheduled_time: scheduled_time ?? null,
+      microcycle_id: resolvedMicro,
+      batch_id: batch_id ?? null,
+      rationale,
+      workout_summary: workout,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: list_recent_assignments                                               */
+/* -------------------------------------------------------------------------- */
+
+const listRecentAssignments = tool({
+  description:
+    "Lista los workouts asignados a un atleta en los últimos N días. Útil para evitar repetir entrenos al proponer un plan semanal.",
+  inputSchema: z.object({
+    athlete_id: z.string().uuid(),
+    days_back: z.number().int().min(1).max(180).default(30),
+    discipline: disciplineEnum.optional(),
+  }),
+  execute: async ({ athlete_id, days_back, discipline }) => {
+    const supabase = await createClient();
+
+    const today = new Date();
+    const from = new Date(today);
+    from.setDate(from.getDate() - days_back);
+    const fromIso = from.toISOString().slice(0, 10);
+    const toIso = today.toISOString().slice(0, 10);
+
+    const { data, error } = await supabase
+      .from("workout_assignments")
+      .select(
+        `id, scheduled_date, status, workout_id,
+         microcycles!inner (
+           mesocycles!inner ( periodization_id, periodizations!inner ( athlete_id ) )
+         ),
+         workouts (
+           id,
+           workout_blocks (
+             disciplines ( code ),
+             zones ( code ),
+             athlete_levels ( n )
+           )
+         )`,
+      )
+      .gte("scheduled_date", fromIso)
+      .lte("scheduled_date", toIso)
+      .order("scheduled_date", { ascending: false })
+      .limit(200);
+
+    if (error) {
+      return { error: "No hemos podido cargar las asignaciones.", assignments: [] };
+    }
+
+    type Row = {
+      id: string;
+      scheduled_date: string;
+      status: string;
+      workout_id: number | null;
+      microcycles: {
+        mesocycles: {
+          periodization_id: string;
+          periodizations: { athlete_id: string };
+        };
+      };
+      workouts: {
+        id: number;
+        workout_blocks: {
+          disciplines: { code: string } | null;
+          zones: { code: string } | null;
+          athlete_levels: { n: number } | null;
+        } | null;
+      } | null;
+    };
+
+    const rows = (data as unknown as Row[]) ?? [];
+
+    const filtered = rows
+      .filter(
+        (r) =>
+          r.microcycles?.mesocycles?.periodizations?.athlete_id === athlete_id,
+      )
+      .map((r) => ({
+        scheduled_date: r.scheduled_date,
+        workout_id: r.workout_id,
+        disc_code: r.workouts?.workout_blocks?.disciplines?.code ?? null,
+        zone_code: r.workouts?.workout_blocks?.zones?.code ?? null,
+        level_n: r.workouts?.workout_blocks?.athlete_levels?.n ?? null,
+        status: r.status,
+      }))
+      .filter((r) => (discipline ? r.disc_code === discipline : true));
+
+    return { assignments: filtered };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: get_mesocycle_targets                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Heurística de distribución de intensidad por fase (proporciones aproximadas
+ * del tiempo total). Se documenta aquí porque la IA la usa para construir
+ * planes coherentes. NO es validación dura.
+ *  - base: aerobic-dominant — 80% Z1-Z3 / 15% Z4-Z5 / 5% Z6+
+ *  - build: introduce umbral — 60% Z1-Z3 / 30% Z4-Z5 / 10% Z6+
+ *  - peak: alta intensidad — 50% Z1-Z3 / 30% Z4-Z5 / 20% Z6+
+ *  - taper: reduce volumen pero mantiene chispa — 60% Z1-Z3 / 30% Z4-Z5 / 10% Z6+
+ *  - recovery: todo aeróbico — 95% Z1-Z3 / 5% Z4-Z5 / 0% Z6+
+ */
+function intensityDistributionForPhase(code: string | null): {
+  z1_3: number;
+  z4_5: number;
+  z6_plus: number;
+} {
+  switch ((code ?? "").toLowerCase()) {
+    case "base":
+      return { z1_3: 0.8, z4_5: 0.15, z6_plus: 0.05 };
+    case "build":
+      return { z1_3: 0.6, z4_5: 0.3, z6_plus: 0.1 };
+    case "peak":
+      return { z1_3: 0.5, z4_5: 0.3, z6_plus: 0.2 };
+    case "taper":
+      return { z1_3: 0.6, z4_5: 0.3, z6_plus: 0.1 };
+    case "recovery":
+      return { z1_3: 0.95, z4_5: 0.05, z6_plus: 0 };
+    default:
+      return { z1_3: 0.75, z4_5: 0.2, z6_plus: 0.05 };
+  }
+}
+
+const getMesocycleTargets = tool({
+  description:
+    "Obtiene los objetivos del mesociclo: fase, horas semanales objetivo, distribución estimada de intensidad y atleta dueño. Úsalo ANTES de proponer un plan semanal.",
+  inputSchema: z.object({ mesocycle_id: z.string().uuid() }),
+  execute: async ({ mesocycle_id }) => {
+    const supabase = await createClient();
+
+    const { data, error } = await supabase
+      .from("mesocycles")
+      .select(
+        `id, start_date, end_date, weekly_hours_target, periodization_id,
+         training_phases ( code, name ),
+         periodizations ( athlete_id )`,
+      )
+      .eq("id", mesocycle_id)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { error: "Mesociclo no encontrado." };
+    }
+
+    const phase = data.training_phases as unknown as {
+      code: string;
+      name: string;
+    } | null;
+    const periodization = data.periodizations as unknown as {
+      athlete_id: string;
     } | null;
 
     return {
-      proposed: {
+      mesocycle_id: data.id,
+      phase: phase ? { code: phase.code, name: phase.name } : null,
+      weekly_hours_target: data.weekly_hours_target,
+      intensity_distribution: intensityDistributionForPhase(phase?.code ?? null),
+      start_date: data.start_date,
+      end_date: data.end_date,
+      periodization_id: data.periodization_id,
+      athlete_id: periodization?.athlete_id ?? null,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: cancel_proposals_in_batch                                             */
+/* -------------------------------------------------------------------------- */
+
+const cancelProposalsInBatch = tool({
+  description:
+    "Cancela (status='rejected') todas las propuestas pendientes de un batch. Útil cuando el coach descarta un plan semanal entero.",
+  inputSchema: z.object({ batch_id: z.string().uuid() }),
+  execute: async ({ batch_id }) => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("ai_workout_proposals")
+      .update({ status: "rejected", decided_at: new Date().toISOString() })
+      .eq("batch_id", batch_id)
+      .eq("status", "pending")
+      .select("id");
+
+    if (error) {
+      return { error: `No hemos podido cancelar: ${error.message}`, cancelled: 0 };
+    }
+    return { cancelled: (data ?? []).length };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: propose_microcycle_plan                                               */
+/* -------------------------------------------------------------------------- */
+
+const microPlanSchema = z.object({
+  proposals: z
+    .array(
+      z.object({
+        scheduled_date: isoDate.describe("Fecha del día asignado (YYYY-MM-DD)"),
+        scheduled_time: hhmm.optional().describe("Hora HH:MM (opcional)"),
+        workout_id: z.number().int().positive(),
+        rationale: z
+          .string()
+          .min(8)
+          .describe("Justificación breve y específica para este día"),
+      }),
+    )
+    .min(1)
+    .max(14),
+  notes: z
+    .string()
+    .optional()
+    .describe("Comentario global del plan para el coach"),
+});
+
+const proposeMicrocyclePlan = tool({
+  description:
+    "Genera un PLAN COMPLETO para un microciclo (semana entera) respetando la disponibilidad del atleta, las horas objetivo del mesociclo y los entrenos ya asignados recientemente. Crea N propuestas en estado pending agrupadas por un batch_id. Por defecto cada propuesta es una sesión completa (warmup + main + cooldown). Pasa wrap_in_session=false si quieres solo bloques sueltos. El coach las acepta/rechaza desde la UI.",
+  inputSchema: z.object({
+    microcycle_id: z.string().uuid(),
+    hours_target: z.number().positive().optional(),
+    allowed_days: z
+      .array(z.number().int().min(1).max(7))
+      .optional()
+      .describe("Días permitidos (1=L .. 7=D). Si no llega, usa disponibilidad del atleta."),
+    exclude_workout_ids: z.array(z.number().int().positive()).optional(),
+    conversation_id: z.string().uuid().optional(),
+    wrap_in_session: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Si true (default), cada propuesta se materializa como sesión completa. Si false, cada propuesta es un bloque suelto.",
+      ),
+  }),
+  execute: async ({
+    microcycle_id,
+    hours_target,
+    allowed_days,
+    exclude_workout_ids,
+    conversation_id,
+    wrap_in_session,
+  }) => {
+    const user = await requireUser();
+
+    // Rate-limit interno para generación de plan: 5/min/user. Si se rebasa,
+    // se devuelve un error claro que el modelo verá y comunicará al usuario.
+    const rl = checkRateLimit(
+      `${user.id}:plan`,
+      PLAN_RATE_MAX,
+      PLAN_RATE_WINDOW_MS,
+    );
+    if (!rl.ok) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((rl.retryAfterMs ?? 1000) / 1000),
+      );
+      logEvent({
+        event: "chat.plan.rate_limited",
+        level: "warn",
+        user_id: user.id,
+        status: "rate_limited",
+        retry_after_s: retryAfterSec,
+      });
+      return {
+        error: `Has alcanzado el límite de generación de planes semanales (${PLAN_RATE_MAX}/min). Espera ${retryAfterSec}s y vuelve a intentarlo.`,
+      };
+    }
+
+    const supabase = await createClient();
+
+    // --- 1) Recoger contexto: microciclo + mesociclo + atleta -------------
+    const { data: micro, error: microErr } = await supabase
+      .from("microcycles")
+      .select(
+        `id, week_start, intensity_target, notes,
+         mesocycles (
+           id, weekly_hours_target, start_date, end_date,
+           training_phases ( code, name ),
+           periodizations (
+             id, target_event, event_date, event_type,
+             athletes (
+               id, first_name, last_name, available_days, weekly_hours_target,
+               constraints_notes,
+               athlete_discipline_levels (
+                 disciplines ( code ),
+                 athlete_levels ( n )
+               )
+             )
+           )
+         )`,
+      )
+      .eq("id", microcycle_id)
+      .maybeSingle();
+
+    if (microErr || !micro) {
+      return { error: "Microciclo no encontrado." };
+    }
+
+    type MesoCtx = {
+      id: string;
+      weekly_hours_target: number | null;
+      training_phases: { code: string; name: string } | null;
+      periodizations: {
+        id: string;
+        target_event: string | null;
+        event_date: string | null;
+        event_type: string | null;
+        athletes: {
+          id: string;
+          first_name: string;
+          last_name: string;
+          available_days: number[];
+          weekly_hours_target: number | null;
+          constraints_notes: string | null;
+          athlete_discipline_levels: Array<{
+            disciplines: { code: string } | null;
+            athlete_levels: { n: number } | null;
+          }>;
+        };
+      };
+    };
+    const meso = micro.mesocycles as unknown as MesoCtx | null;
+    if (!meso) {
+      return { error: "Microciclo sin mesociclo asociado." };
+    }
+    const athlete = meso.periodizations.athletes;
+    const phaseCode = meso.training_phases?.code ?? null;
+    const intensity = intensityDistributionForPhase(phaseCode);
+    const hours =
+      hours_target ??
+      meso.weekly_hours_target ??
+      athlete.weekly_hours_target ??
+      6;
+    const days = allowed_days && allowed_days.length > 0
+      ? allowed_days
+      : athlete.available_days;
+
+    const levelsByDiscipline = athlete.athlete_discipline_levels
+      .map((l) => ({
+        discipline: l.disciplines?.code ?? null,
+        level: l.athlete_levels?.n ?? null,
+      }))
+      .filter((l): l is { discipline: string; level: number } =>
+        Boolean(l.discipline && l.level !== null),
+      );
+
+    // --- 2) Recoger asignaciones recientes para evitar repetir ----------
+    const recentFrom = new Date();
+    recentFrom.setDate(recentFrom.getDate() - 30);
+    const { data: recent } = await supabase
+      .from("workout_assignments")
+      .select(
+        `workout_id, scheduled_date,
+         microcycles!inner ( mesocycles!inner ( periodization_id ) )`,
+      )
+      .gte("scheduled_date", recentFrom.toISOString().slice(0, 10))
+      .eq("microcycles.mesocycles.periodization_id", meso.periodizations.id)
+      .limit(200);
+
+    const recentWorkoutIds = new Set<number>();
+    for (const r of (recent as Array<{ workout_id: number | null }> | null) ?? []) {
+      if (r.workout_id != null) recentWorkoutIds.add(r.workout_id);
+    }
+    for (const id of exclude_workout_ids ?? []) recentWorkoutIds.add(id);
+
+    // --- 3) Construir un set de workouts candidatos ---------------------
+    // Para cada disciplina del atleta: traer una muestra ancha por nivel
+    // (un buffer de hasta 30 workouts por disciplina) para que el modelo elija.
+    type Candidate = {
+      id: number;
+      description: string;
+      discipline: string;
+      zone: string;
+      objective: string;
+      level: number;
+      target_duration_seconds: number | null;
+    };
+    const candidates: Candidate[] = [];
+
+    for (const { discipline, level } of levelsByDiscipline) {
+      const args: FilterWorkoutsArgs = {
+        p_disc: [discipline],
+        p_zone: null,
+        p_obj: null,
+        p_lvl: [level, Math.max(1, level - 1), Math.min(10, level + 1)],
+        p_q: null,
+        p_limit: 30,
+        p_offset: 0,
+      };
+      const { data: rows } = await supabase.rpc(
+        "filter_workouts",
+        args as unknown as Record<string, unknown>,
+      );
+      for (const r of (rows as FilterWorkoutsRow[] | null) ?? []) {
+        if (recentWorkoutIds.has(r.id)) continue;
+        candidates.push({
+          id: r.id,
+          description: r.description,
+          discipline: r.disc_code,
+          zone: r.zone_code,
+          objective: r.obj_code,
+          level: r.level_n,
+          target_duration_seconds: r.target_duration_seconds,
+        });
+      }
+    }
+
+    if (candidates.length === 0) {
+      return {
+        error:
+          "No hay workouts candidatos disponibles tras filtrar disciplinas/niveles/recientes.",
+      };
+    }
+
+    // --- 4) Llamar a la IA con un schema estricto -----------------------
+    const weekStart = micro.week_start;
+    const candidatesForPrompt = candidates.slice(0, 90); // limitar contexto
+
+    let plan: z.infer<typeof microPlanSchema>;
+    const planStartedAt = Date.now();
+    let planUsage: {
+      inputTokens?: number;
+      outputTokens?: number;
+      cachedInputTokens?: number;
+    } | null = null;
+    try {
+      const result = await generateObject({
+        model: PLANNER_MODEL,
+        schema: microPlanSchema,
+        schemaName: "WeeklyTrainingPlan",
+        schemaDescription:
+          "Plan semanal de entrenamiento: una lista de propuestas (workout en un día con justificación).",
+        system: [
+          "Eres un planificador experto de triatlón. Recibes contexto del atleta",
+          "y la fase del mesociclo, y devuelves un plan de la semana eligiendo",
+          "workouts del catálogo proporcionado.",
+          "REGLAS DURAS:",
+          "- Usa ÚNICAMENTE workout_id de la lista de candidatos.",
+          "- Respeta `available_days` (1=L..7=D). No propongas en días no disponibles.",
+          "- Respeta `hours_target` semanal con +/- 15% de margen.",
+          "- Equilibra disciplinas según niveles del atleta.",
+          "- Reparte intensidad según la distribución indicada.",
+          "- Cada día puede tener 1 o 2 sesiones (max 2).",
+          "- Cada propuesta lleva `rationale` (1-2 frases) específico para ese día.",
+          "- Si hay constraints_notes, tenlas en cuenta.",
+        ].join(" "),
+        prompt: JSON.stringify(
+          {
+            week_start: weekStart,
+            athlete: {
+              name: `${athlete.first_name} ${athlete.last_name}`,
+              available_days: days,
+              weekly_hours_target: hours,
+              constraints_notes: athlete.constraints_notes,
+              levels: levelsByDiscipline,
+            },
+            mesocycle: {
+              phase: meso.training_phases,
+              intensity_distribution: intensity,
+              event: {
+                target_event: meso.periodizations.target_event,
+                event_date: meso.periodizations.event_date,
+                event_type: meso.periodizations.event_type,
+              },
+            },
+            candidate_workouts: candidatesForPrompt,
+          },
+          null,
+          2,
+        ),
+      });
+      plan = result.object;
+      planUsage = {
+        inputTokens: result.usage?.inputTokens,
+        outputTokens: result.usage?.outputTokens,
+        cachedInputTokens:
+          result.usage?.inputTokenDetails?.cacheReadTokens ??
+          result.usage?.cachedInputTokens,
+      };
+    } catch (err) {
+      console.error("[propose_microcycle_plan] generateObject error:", err);
+      return { error: "No hemos podido generar el plan con la IA." };
+    }
+
+    // Captura de coste (best-effort, no rompe la operación si falla).
+    try {
+      const promptTokens = planUsage?.inputTokens ?? 0;
+      const completionTokens = planUsage?.outputTokens ?? 0;
+      const cachedInputTokens = planUsage?.cachedInputTokens ?? 0;
+      const cost_usd = computeCost(
+        ACTIVE_MODEL,
+        promptTokens,
+        completionTokens,
+        cachedInputTokens,
+      );
+      const cost_sonnet_usd = computeCost(
+        COMPARISON_MODEL,
+        promptTokens,
+        completionTokens,
+        cachedInputTokens,
+      );
+      const { error: usageErr } = await supabase.from("ai_usage").insert({
+        user_id: user.id,
+        conversation_id: conversation_id ?? null,
+        kind: "plan",
+        model: ACTIVE_MODEL,
+        prompt_tokens: promptTokens,
+        completion_tokens: completionTokens,
+        cached_input_tokens: cachedInputTokens,
+        cost_usd,
+        cost_sonnet_usd,
+        metadata: {
+          microcycle_id,
+          duration_ms: Date.now() - planStartedAt,
+        },
+      });
+      if (usageErr) {
+        console.warn(
+          "[propose_microcycle_plan] ai_usage insert error:",
+          usageErr.message,
+        );
+      }
+    } catch (err) {
+      console.warn(
+        "[propose_microcycle_plan] usage capture error:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+
+    // --- 5) Validar que los workout_id están en candidatos --------------
+    const candidateIds = new Set(candidates.map((c) => c.id));
+    const invalid = plan.proposals.filter((p) => !candidateIds.has(p.workout_id));
+    if (invalid.length > 0) {
+      return {
+        error: `La IA propuso workout_ids fuera del catálogo candidato: ${invalid
+          .map((p) => p.workout_id)
+          .join(", ")}`,
+      };
+    }
+
+    // --- 6) Warnings: días fuera de disponibilidad ----------------------
+    const warnings: string[] = [];
+    for (const p of plan.proposals) {
+      const dayOfWeek = new Date(p.scheduled_date + "T00:00:00Z").getUTCDay();
+      // JS: 0=domingo..6=sabado | nuestro convenio: 1=L..7=D
+      const ourDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+      if (!days.includes(ourDay)) {
+        warnings.push(
+          `Propuesta el ${p.scheduled_date} cae en día ${ourDay} no incluido en available_days.`,
+        );
+      }
+    }
+    if (warnings.length > 0) {
+      console.warn("[propose_microcycle_plan] warnings:", warnings);
+    }
+
+    // --- 7) Insertar las propuestas en batch ----------------------------
+    const batch_id = crypto.randomUUID();
+    const candidatesById = new Map(candidates.map((c) => [c.id, c]));
+
+    type ProposalInsertWithSession = Omit<
+      Database["public"]["Tables"]["ai_workout_proposals"]["Insert"],
+      "workout_id"
+    > & {
+      session_id?: string | null;
+      workout_id?: number | null;
+    };
+    type BatchRowOut = {
+      proposal_id: string;
+      scheduled_date: string;
+      workout_id: number | null;
+      session_id: string | null;
+      rationale: string;
+      session_summary: ReturnType<typeof buildSessionSummary> | null;
+      workout_summary: WorkoutSummary | null;
+    };
+    const outRows: BatchRowOut[] = [];
+
+    if (wrap_in_session) {
+      // Crear una sesión por propuesta y guardar session_id en cada row.
+      for (const p of plan.proposals) {
+        const cand = candidatesById.get(p.workout_id);
+        const disc = cand?.discipline ?? null;
+        if (
+          disc !== "natacion" &&
+          disc !== "ciclismo" &&
+          disc !== "carrera"
+        ) {
+          // Fallback: si la disciplina no es válida, insertar como bloque suelto.
+          const payload: ProposalInsertWithSession = {
+            user_id: user.id,
+            conversation_id: conversation_id ?? null,
+            microcycle_id,
+            workout_id: p.workout_id,
+            scheduled_date: p.scheduled_date,
+            scheduled_time: p.scheduled_time ?? null,
+            rationale: p.rationale,
+            batch_id,
+          };
+          const { data: ins, error: insErr } = await supabase
+            .from("ai_workout_proposals")
+            .insert(payload as never)
+            .select("id")
+            .single();
+          if (insErr || !ins) {
+            return {
+              error: `No hemos podido insertar las propuestas: ${insErr?.message ?? "desconocido"}`,
+            };
+          }
+          outRows.push({
+            proposal_id: ins.id,
+            scheduled_date: p.scheduled_date,
+            workout_id: p.workout_id,
+            session_id: null,
+            rationale: p.rationale,
+            session_summary: null,
+            workout_summary: null,
+          });
+          continue;
+        }
+
+        let sessionResult: CreateSessionResult;
+        try {
+          sessionResult = await createSessionFromMain({
+            userId: user.id,
+            disciplineCode: disc,
+            mainWorkoutId: p.workout_id,
+            durationTargetMinutes:
+              cand?.target_duration_seconds != null
+                ? Math.round(cand.target_duration_seconds / 60)
+                : null,
+          });
+        } catch (err) {
+          return {
+            error: `No hemos podido crear una sesión del plan: ${err instanceof Error ? err.message : "desconocido"}`,
+          };
+        }
+
+        const payload: ProposalInsertWithSession = {
+          user_id: user.id,
+          conversation_id: conversation_id ?? null,
+          microcycle_id,
+          workout_id: null,
+          session_id: sessionResult.session_id,
+          scheduled_date: p.scheduled_date,
+          scheduled_time: p.scheduled_time ?? null,
+          rationale: p.rationale,
+          batch_id,
+        };
+        const { data: ins, error: insErr } = await supabase
+          .from("ai_workout_proposals")
+          .insert(payload as never)
+          .select("id")
+          .single();
+        if (insErr || !ins) {
+          return {
+            error: `No hemos podido insertar las propuestas: ${insErr?.message ?? "desconocido"}`,
+          };
+        }
+        outRows.push({
+          proposal_id: ins.id,
+          scheduled_date: p.scheduled_date,
+          workout_id: p.workout_id,
+          session_id: sessionResult.session_id,
+          rationale: p.rationale,
+          session_summary: buildSessionSummary(sessionResult, disc),
+          workout_summary: null,
+        });
+      }
+    } else {
+      // Rama clásica: bloques sueltos vía insert único.
+      const insertRows = plan.proposals.map((p) => ({
+        user_id: user.id,
+        conversation_id: conversation_id ?? null,
         microcycle_id,
-        scheduled_date,
-        workout_id,
-        reason: reason ?? null,
-      },
-      workout: {
-        id: workout.id,
-        description: workout.description,
-        variation_index: workout.variation_index,
-        discipline: block?.disciplines?.code ?? null,
-        zone: block?.zones?.code ?? null,
-        objective: block?.objectives?.code ?? null,
-        level: block?.athlete_levels?.n ?? null,
-        target_duration_seconds: block?.target_duration_seconds ?? null,
-        target_volume_meters: block?.target_volume_meters ?? null,
-      },
+        workout_id: p.workout_id,
+        scheduled_date: p.scheduled_date,
+        scheduled_time: p.scheduled_time ?? null,
+        rationale: p.rationale,
+        batch_id,
+      }));
+
+      const { data: inserted, error: insertErr } = await supabase
+        .from("ai_workout_proposals")
+        .insert(insertRows)
+        .select("id, scheduled_date, workout_id, rationale");
+
+      if (insertErr || !inserted) {
+        return {
+          error: `No hemos podido insertar las propuestas: ${insertErr?.message ?? "desconocido"}`,
+        };
+      }
+      for (const row of inserted) {
+        outRows.push({
+          proposal_id: row.id,
+          scheduled_date: row.scheduled_date,
+          workout_id: row.workout_id,
+          session_id: null,
+          rationale: row.rationale ?? "",
+          session_summary: null,
+          workout_summary: null,
+        });
+      }
+    }
+
+    // --- 8) Construir distribución por disciplina y horas totales -------
+    let hoursTotalSeconds = 0;
+    const byDiscipline: Record<string, number> = {};
+    for (const row of outRows) {
+      if (row.workout_id == null) {
+        // Sesión: estimar via session_summary (suma de duraciones)
+        const total = (row.session_summary?.total_duration_minutes ?? 0) * 60;
+        hoursTotalSeconds += total;
+        const disc = row.session_summary?.discipline ?? "otros";
+        byDiscipline[disc] = (byDiscipline[disc] ?? 0) + total;
+      } else {
+        const c = candidatesById.get(row.workout_id);
+        const secs = c?.target_duration_seconds ?? 0;
+        hoursTotalSeconds += secs;
+        const disc = c?.discipline ?? "otros";
+        byDiscipline[disc] = (byDiscipline[disc] ?? 0) + secs;
+      }
+    }
+
+    return {
+      batch_id,
+      microcycle_id,
+      week_start: weekStart,
+      proposals: outRows.map((row) => ({
+        proposal_id: row.proposal_id,
+        scheduled_date: row.scheduled_date,
+        workout_id: row.workout_id,
+        session_id: row.session_id,
+        rationale: row.rationale,
+        session_summary: row.session_summary,
+      })),
+      hours_total: Math.round((hoursTotalSeconds / 3600) * 10) / 10,
+      target_hours: hours,
+      distribution_by_discipline: Object.fromEntries(
+        Object.entries(byDiscipline).map(([k, v]) => [
+          k,
+          Math.round((v / 3600) * 10) / 10,
+        ]),
+      ),
+      notes: plan.notes ?? null,
+      warnings,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: propose_session                                                       */
+/* -------------------------------------------------------------------------- */
+
+const proposeSession = tool({
+  description:
+    "Crea una PROPUESTA de SESIÓN COMPLETA (warmup + main + cooldown) para un día (estado pending). Es la forma preferida por defecto: el atleta ve una unidad coherente con calentamiento y vuelta a la calma. Si no llega main_workout_id, se elige el primer candidato vía búsqueda con discipline + objective + zone + duration_target. NUNCA crea workout_assignment real — el coach acepta desde la UI.",
+  inputSchema: z.object({
+    athlete_id: z.string().uuid(),
+    scheduled_date: isoDate,
+    discipline: disciplineEnum,
+    main_workout_id: z.number().int().positive().optional(),
+    objective_code: objectiveEnum.optional(),
+    zone_code: zoneRegex.optional(),
+    duration_target_minutes: z.number().int().min(15).max(360).optional(),
+    rationale: z
+      .string()
+      .min(10)
+      .describe("Justificación específica (>=10 chars) para esta sesión en este día"),
+    microcycle_id: z.string().uuid().optional(),
+    scheduled_time: hhmm.optional(),
+    batch_id: z.string().uuid().optional(),
+    conversation_id: z.string().uuid().optional(),
+  }),
+  execute: async ({
+    athlete_id,
+    scheduled_date,
+    discipline,
+    main_workout_id,
+    objective_code,
+    zone_code,
+    duration_target_minutes,
+    rationale,
+    microcycle_id,
+    scheduled_time,
+    batch_id,
+    conversation_id,
+  }) => {
+    const user = await requireUser();
+    const supabase = await createClient();
+
+    // 1) Resolve microcycle si no llega
+    let resolvedMicro = microcycle_id ?? null;
+    if (!resolvedMicro) {
+      resolvedMicro = await findMicrocycleForDate(athlete_id, scheduled_date);
+      if (!resolvedMicro) {
+        return {
+          error:
+            "No hay microciclo que contenga esa fecha. Crea una periodización antes, o pasa microcycle_id.",
+        };
+      }
+    }
+
+    // 2) Resolve main_workout_id si falta — vía filter_workouts
+    let resolvedMain = main_workout_id ?? null;
+    if (!resolvedMain) {
+      const args: FilterWorkoutsArgs = {
+        p_disc: [discipline],
+        p_zone: zone_code ? [zone_code] : null,
+        p_obj: objective_code ? [objective_code] : null,
+        p_lvl: null,
+        p_q: null,
+        p_limit: 5,
+        p_offset: 0,
+      };
+      const { data } = await supabase.rpc(
+        "filter_workouts",
+        args as unknown as Record<string, unknown>,
+      );
+      const rows = (data as FilterWorkoutsRow[] | null) ?? [];
+      if (rows.length === 0) {
+        return {
+          error: "No hay workouts candidatos para el filtro propuesto.",
+        };
+      }
+      resolvedMain = rows[0].id;
+    }
+
+    // 3) Crear la sesión completa
+    let sessionResult: CreateSessionResult;
+    try {
+      sessionResult = await createSessionFromMain({
+        userId: user.id,
+        disciplineCode: discipline,
+        mainWorkoutId: resolvedMain,
+        durationTargetMinutes: duration_target_minutes ?? null,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido crear la sesión: ${err instanceof Error ? err.message : "desconocido"}`,
+      };
+    }
+
+    // 4) Insertar la propuesta apuntando a session_id
+    type ProposalInsertWithSession = Omit<
+      Database["public"]["Tables"]["ai_workout_proposals"]["Insert"],
+      "workout_id"
+    > & {
+      session_id?: string | null;
+      workout_id?: number | null;
+    };
+    const insertPayload: ProposalInsertWithSession = {
+      user_id: user.id,
+      conversation_id: conversation_id ?? null,
+      microcycle_id: resolvedMicro,
+      workout_id: null,
+      session_id: sessionResult.session_id,
+      scheduled_date,
+      scheduled_time: scheduled_time ?? null,
+      rationale,
+      batch_id: batch_id ?? null,
+    };
+
+    const { data: inserted, error: insertErr } = await supabase
+      .from("ai_workout_proposals")
+      .insert(insertPayload as never)
+      .select("id")
+      .single();
+
+    if (insertErr || !inserted) {
+      return {
+        error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+      };
+    }
+
+    return {
+      proposal_id: inserted.id,
+      session_id: sessionResult.session_id,
+      scheduled_date,
+      scheduled_time: scheduled_time ?? null,
+      microcycle_id: resolvedMicro,
+      batch_id: batch_id ?? null,
+      rationale,
+      session_summary: buildSessionSummary(sessionResult, discipline),
     };
   },
 });
@@ -536,6 +1637,11 @@ export const chatTools = {
   get_active_periodization: getActivePeriodization,
   summarize_microcycle: summarizeMicrocycle,
   propose_assignment: proposeAssignment,
+  propose_session: proposeSession,
+  propose_microcycle_plan: proposeMicrocyclePlan,
+  list_recent_assignments: listRecentAssignments,
+  get_mesocycle_targets: getMesocycleTargets,
+  cancel_proposals_in_batch: cancelProposalsInBatch,
 } as const;
 
 export type ChatTools = typeof chatTools;

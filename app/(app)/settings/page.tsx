@@ -18,6 +18,8 @@ import {
 import { AccountCard } from "@/components/settings/account-card";
 import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
+import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
+import type { VoiceProvider } from "@/app/(app)/settings/actions";
 
 export const metadata = {
   title: "Ajustes",
@@ -34,6 +36,8 @@ export default async function SettingsPage() {
   const email = user.email ?? "";
   const role = profile?.role ?? "coach";
   const emailConfirmed = Boolean(user.email_confirmed_at);
+  const voiceProvider: VoiceProvider =
+    profile?.voice_provider === "browser" ? "browser" : "server";
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6">
@@ -70,7 +74,7 @@ export default async function SettingsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="preferences" className="mt-4">
+        <TabsContent value="preferences" className="mt-4 flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle>Preferencias</CardTitle>
@@ -80,6 +84,18 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <PreferencesCard />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Voz</CardTitle>
+              <CardDescription>
+                Cómo se reconoce el dictado por voz en el chat.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <VoiceProviderCard initialValue={voiceProvider} />
             </CardContent>
           </Card>
         </TabsContent>

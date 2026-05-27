@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ChatComposer } from "@/components/chat/chat-composer";
+import { ChatEmptyState } from "@/components/chat/empty-state";
 import {
   ChatMessage,
   type MessagePart,
@@ -298,8 +299,15 @@ export function ChatThread({
     hydrateInitialMessages(initialMessages),
   );
   const [streaming, setStreaming] = React.useState(false);
+  const [composerPrefill, setComposerPrefill] = React.useState<string>("");
   const abortRef = React.useRef<AbortController | null>(null);
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const handleStarterPick = React.useCallback((prompt: string) => {
+    // Append a unique suffix to ensure useEffect in composer fires even if
+    // the same prompt is clicked twice in a row.
+    setComposerPrefill(prompt);
+  }, []);
 
   // Auto-scroll on new content.
   React.useEffect(() => {
@@ -397,10 +405,7 @@ export function ChatThread({
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
           {messages.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              Empieza escribiendo abajo. Pídeme workouts de la biblioteca,
-              resúmenes de microciclos o propuestas de asignación.
-            </div>
+            <ChatEmptyState onPick={handleStarterPick} />
           ) : (
             messages.map((m) => <ChatMessage key={m.id} message={m} />)
           )}
@@ -413,10 +418,12 @@ export function ChatThread({
         </div>
       </div>
       <ChatComposer
+        conversationId={conversationId}
         disabled={streaming}
         onSubmit={handleSend}
         onStop={() => abortRef.current?.abort()}
         streaming={streaming}
+        prefill={composerPrefill}
       />
     </div>
   );

@@ -180,3 +180,81 @@ export async function acceptAssignment(payload: {
     periodization_id: periodizationId,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* getWorkoutSummary                                                           */
+/* -------------------------------------------------------------------------- */
+
+export interface WorkoutSummary {
+  id: number;
+  description: string;
+  variation_index: number;
+  discipline: string | null;
+  zone: string | null;
+  objective: string | null;
+  level: number | null;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+}
+
+const workoutIdSchema = z.number().int().positive();
+
+/**
+ * Lectura ligera de un workout para hidratar tarjetas en el chat (p.ej.
+ * propuestas de un batch que no embeben el resumen del workout). RLS aplica.
+ */
+export async function getWorkoutSummary(
+  workoutId: number,
+): Promise<ActionResult<{ workout: WorkoutSummary }>> {
+  await requireUser();
+
+  const parsed = workoutIdSchema.safeParse(workoutId);
+  if (!parsed.success) {
+    return { ok: false, error: "ID de workout no válido." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("workouts")
+    .select(
+      `id, description, variation_index,
+       workout_blocks (
+         target_duration_seconds, target_volume_meters,
+         disciplines ( code ),
+         zones ( code ),
+         objectives ( code ),
+         athlete_levels ( n )
+       )`,
+    )
+    .eq("id", parsed.data)
+    .maybeSingle();
+
+  if (error || !data) {
+    console.error("[getWorkoutSummary]", error);
+    return { ok: false, error: "Workout no encontrado." };
+  }
+
+  const block = data.workout_blocks as unknown as {
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    disciplines: { code: string } | null;
+    zones: { code: string } | null;
+    objectives: { code: string } | null;
+    athlete_levels: { n: number } | null;
+  } | null;
+
+  return {
+    ok: true,
+    workout: {
+      id: data.id,
+      description: data.description,
+      variation_index: data.variation_index,
+      discipline: block?.disciplines?.code ?? null,
+      zone: block?.zones?.code ?? null,
+      objective: block?.objectives?.code ?? null,
+      level: block?.athlete_levels?.n ?? null,
+      target_duration_seconds: block?.target_duration_seconds ?? null,
+      target_volume_meters: block?.target_volume_meters ?? null,
+    },
+  };
+}

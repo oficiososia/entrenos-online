@@ -6,22 +6,40 @@ import { Send, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { VoiceButton } from "@/components/voice/voice-button";
+
+/**
+ * Key shared with `PeriodizationVoiceFab`. When the FAB stashes a dictated
+ * message here, the composer picks it up on mount and pre-fills the textarea
+ * so the coach can review and send it.
+ */
+const VOICE_PREFILL_STORAGE_KEY = "entrenos.voice.prefill";
 
 interface ChatComposerProps {
+  conversationId?: string;
   disabled?: boolean;
   streaming?: boolean;
   onSubmit: (text: string) => void;
   onStop?: () => void;
+  /**
+   * Texto a precargar en el textarea (controlado por el padre). Cuando cambia
+   * y no está vacío, sustituye el valor actual y enfoca. Útil para los
+   * starter prompts del empty state.
+   */
+  prefill?: string;
 }
 
 export function ChatComposer({
+  conversationId,
   disabled,
   streaming,
   onSubmit,
   onStop,
+  prefill,
 }: ChatComposerProps) {
   const [value, setValue] = React.useState("");
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const lastPrefillRef = React.useRef<string | undefined>(undefined);
 
   // Auto-grow up to ~6 lines.
   const autoResize = React.useCallback(() => {
@@ -36,17 +54,57 @@ export function ChatComposer({
     autoResize();
   }, [value, autoResize]);
 
+  // Prefill controlado por el padre (starter prompts). Solo aplica cuando el
+  // valor cambia y es no vacío. Sustituye el valor actual y enfoca.
+  React.useEffect(() => {
+    if (prefill === undefined) return;
+    if (prefill === lastPrefillRef.current) return;
+    lastPrefillRef.current = prefill;
+    if (prefill.trim().length === 0) return;
+    setValue(prefill);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [prefill]);
+
+  // One-time: pick up any voice dictation parked in sessionStorage by the
+  // periodization FAB. We clear the key so it doesn't leak across pages.
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const stashed = sessionStorage.getItem(VOICE_PREFILL_STORAGE_KEY);
+      if (stashed && stashed.trim().length > 0) {
+        setValue((prev) => (prev.length > 0 ? prev : stashed));
+        sessionStorage.removeItem(VOICE_PREFILL_STORAGE_KEY);
+        sessionStorage.removeItem("entrenos.voice.prefill.context");
+        // Focus the textarea so the user is one Enter away from sending.
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
+    } catch (err) {
+      console.warn("[ChatComposer] prefill read failed", err);
+    }
+  }, []);
+
   const submit = React.useCallback(() => {
     const text = value.trim();
     if (text.length === 0 || disabled) return;
     onSubmit(text);
     setValue("");
+    // Permite repetir el mismo prefill después de enviar.
+    lastPrefillRef.current = undefined;
     const el = textareaRef.current;
     if (el) {
       el.style.height = "auto";
       el.focus();
     }
   }, [value, disabled, onSubmit]);
+
+  const handleVoiceTranscript = React.useCallback((text: string) => {
+    setValue((prev) => {
+      const trimmed = text.trim();
+      if (trimmed.length === 0) return prev;
+      return prev.length > 0 ? `${prev} ${trimmed}` : trimmed;
+    });
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, []);
 
   return (
     <div className="shrink-0 border-t border-border bg-background">
@@ -57,6 +115,12 @@ export function ChatComposer({
           submit();
         }}
       >
+        <VoiceButton
+          variant="inline"
+          conversationId={conversationId}
+          onTranscript={handleVoiceTranscript}
+          disabled={disabled && !streaming}
+        />
         <Textarea
           ref={textareaRef}
           rows={1}

@@ -5,16 +5,27 @@ import {
   stepCountIs,
   type UIMessage,
 } from "ai";
+import { openai } from "@ai-sdk/openai";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
 import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { logEvent } from "@/lib/logger";
+import {
+  ACTIVE_MODEL,
+  COMPARISON_MODEL,
+  computeCost,
+} from "@/lib/ai/pricing";
 
 interface ChatRequestBody {
   conversationId: string;
   messages: UIMessage[];
 }
+
+const CHAT_RATE_MAX = 20;
+const CHAT_RATE_WINDOW_MS = 60_000;
 
 function extractUserText(message: UIMessage): string {
   if (!message || message.role !== "user") return "";
@@ -27,7 +38,32 @@ function extractUserText(message: UIMessage): string {
 }
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const user = await requireUser();
+
+  // Rate-limit per user: 20 mensajes/min.
+  const rl = checkRateLimit(
+    `${user.id}:chat`,
+    CHAT_RATE_MAX,
+    CHAT_RATE_WINDOW_MS,
+  );
+  if (!rl.ok) {
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((rl.retryAfterMs ?? 1000) / 1000),
+    );
+    logEvent({
+      event: "chat.rate_limited",
+      level: "warn",
+      user_id: user.id,
+      status: "rate_limited",
+      duration_ms: Date.now() - startedAt,
+    });
+    return NextResponse.json(
+      { error: "Demasiados mensajes, intenta en un momento." },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+    );
+  }
 
   let body: ChatRequestBody;
   try {
@@ -63,6 +99,13 @@ export async function POST(req: Request) {
       { status: 404 },
     );
   }
+
+  logEvent({
+    event: "chat.request.start",
+    user_id: user.id,
+    conv_id: conversationId,
+    status: "ok",
+  });
 
   // Persist the latest user message before kicking off the stream so it
   // survives even if the stream is cancelled mid-flight.
@@ -100,11 +143,63 @@ export async function POST(req: Request) {
   const modelMessages = await convertToModelMessages(messages);
 
   const result = streamText({
-    model: "anthropic/claude-sonnet-4-7",
+    model: openai("gpt-5"),
     system: SYSTEM_PROMPT,
     messages: modelMessages,
     tools: chatTools,
     stopWhen: stepCountIs(8),
+    providerOptions: {
+      openai: {
+        reasoningEffort: "minimal",
+      },
+    },
+    onFinish: async ({ totalUsage }) => {
+      try {
+        const promptTokens = totalUsage.inputTokens ?? 0;
+        const completionTokens = totalUsage.outputTokens ?? 0;
+        const cachedInputTokens =
+          totalUsage.inputTokenDetails?.cacheReadTokens ??
+          totalUsage.cachedInputTokens ??
+          0;
+        const cost_usd = computeCost(
+          ACTIVE_MODEL,
+          promptTokens,
+          completionTokens,
+          cachedInputTokens,
+        );
+        const cost_sonnet_usd = computeCost(
+          COMPARISON_MODEL,
+          promptTokens,
+          completionTokens,
+          cachedInputTokens,
+        );
+        const { error: usageErr } = await supabase.from("ai_usage").insert({
+          user_id: user.id,
+          conversation_id: conversationId,
+          kind: "chat",
+          model: ACTIVE_MODEL,
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          cached_input_tokens: cachedInputTokens,
+          cost_usd,
+          cost_sonnet_usd,
+          metadata: {
+            duration_ms: Date.now() - startedAt,
+          },
+        });
+        if (usageErr) {
+          console.warn(
+            "[/api/chat] ai_usage insert error:",
+            usageErr.message,
+          );
+        }
+      } catch (err) {
+        console.warn(
+          "[/api/chat] usage capture error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    },
   });
 
   return result.toUIMessageStreamResponse({
@@ -124,6 +219,23 @@ export async function POST(req: Request) {
           (p) => typeof p.type === "string" && p.type.startsWith("tool-"),
         );
 
+        // Log each tool invocation (metadatos, sin PII).
+        for (const tp of toolParts) {
+          const rawType = typeof tp.type === "string" ? tp.type : "";
+          const toolName = rawType.startsWith("tool-")
+            ? rawType.slice("tool-".length)
+            : "unknown";
+          const state =
+            (tp as { state?: string }).state ?? "output-available";
+          logEvent({
+            event: "chat.tool_call",
+            user_id: user.id,
+            conv_id: conversationId,
+            tool_name: toolName,
+            status: state === "output-error" ? "error" : "ok",
+          });
+        }
+
         const { error: insertErr } = await supabase.from("ai_messages").insert({
           conversation_id: conversationId,
           role: "assistant",
@@ -139,11 +251,39 @@ export async function POST(req: Request) {
           .from("ai_conversations")
           .update({ updated_at: new Date().toISOString() })
           .eq("id", conversationId);
+
+        logEvent({
+          event: "chat.request.end",
+          user_id: user.id,
+          conv_id: conversationId,
+          duration_ms: Date.now() - startedAt,
+          status: "ok",
+          tool_count: toolParts.length,
+          text_len: text.length,
+        });
       } catch (err) {
+        logEvent({
+          event: "chat.request.end",
+          level: "error",
+          user_id: user.id,
+          conv_id: conversationId,
+          duration_ms: Date.now() - startedAt,
+          status: "error",
+          error: err instanceof Error ? err.message : String(err),
+        });
         console.error("[/api/chat] onFinish error:", err);
       }
     },
     onError: (error) => {
+      logEvent({
+        event: "chat.stream.error",
+        level: "error",
+        user_id: user.id,
+        conv_id: conversationId,
+        duration_ms: Date.now() - startedAt,
+        status: "error",
+        error: error instanceof Error ? error.message : String(error),
+      });
       console.error("[/api/chat] stream error:", error);
       return "Ha ocurrido un error con el modelo. Inténtalo de nuevo.";
     },
