@@ -3,7 +3,9 @@
 import * as React from "react";
 import {
   DndContext,
+  DragOverlay,
   type DragEndEvent,
+  type DragStartEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -20,13 +22,18 @@ import {
 import type {
   MesocycleRow,
   SuggestedWorkout,
+  UserSessionSummary,
 } from "@/lib/periodization/queries";
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
-import { WorkoutsSidePanel } from "./workouts-side-panel";
+import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { WeeklyTotals } from "./weekly-totals";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
+import { AddAssignmentSheet } from "./add-assignment-sheet";
+import { AssignmentDetailSheet } from "./assignment-detail-sheet";
+import { TimelineProvider } from "./timeline-context";
+import type { AssignmentRow } from "@/lib/periodization/queries";
 
 interface PeriodizationTimelineProps {
   mesocycles: MesocycleRow[];
@@ -38,6 +45,8 @@ interface PeriodizationTimelineProps {
   initialWorkouts: SuggestedWorkout[];
   /** Workouts grouped by discipline for client-side filtering, when no level. */
   workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
+  /** Coach's own sessions, for "Sesión completa" tab in AddAssignmentSheet. */
+  userSessions: UserSessionSummary[];
 }
 
 export function PeriodizationTimeline({
@@ -48,11 +57,39 @@ export function PeriodizationTimeline({
   athleteWeeklyHoursTarget,
   initialWorkouts,
   workoutsByDiscipline,
+  userSessions,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [selectedDisc, setSelectedDisc] = React.useState<
     DisciplineCode | "all"
   >("all");
+
+  // Add-assignment sheet state (open via day-cell "+" button)
+  const [addTarget, setAddTarget] = React.useState<{
+    microcycleId: string;
+    date: string;
+  } | null>(null);
+
+  // Assignment detail sheet state (open via click on assignment card)
+  const [detailTarget, setDetailTarget] = React.useState<AssignmentRow | null>(
+    null,
+  );
+
+  // Active workout being dragged — rendered inside <DragOverlay> at body root
+  // so the ghost is not clipped by the side panel's `overflow-y-auto`.
+  const [activeWorkout, setActiveWorkout] = React.useState<SuggestedWorkout | null>(
+    null,
+  );
+
+  const timelineCtx = React.useMemo(
+    () => ({
+      openAddSheet: (microcycleId: string, date: string) =>
+        setAddTarget({ microcycleId, date }),
+      openDetailSheet: (assignment: AssignmentRow) =>
+        setDetailTarget(assignment),
+    }),
+    [],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -71,15 +108,23 @@ export function PeriodizationTimeline({
       ? initialWorkouts
       : workoutsByDiscipline[selectedDisc] ?? [];
 
+  function handleDragStart(event: DragStartEvent) {
+    const data = event.active.data.current as
+      | { workoutId: number; workout: SuggestedWorkout }
+      | undefined;
+    setActiveWorkout(data?.workout ?? null);
+  }
+
   async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
+    setActiveWorkout(null);
     if (!over) return;
 
     const overData = over.data.current as
       | { microcycleId: string; date: string }
       | undefined;
     const activeData = active.data.current as
-      | { workoutId: number }
+      | { workoutId: number; workout: SuggestedWorkout }
       | undefined;
 
     if (!overData || !activeData) return;
@@ -98,8 +143,18 @@ export function PeriodizationTimeline({
     router.refresh();
   }
 
+  function handleDragCancel() {
+    setActiveWorkout(null);
+  }
+
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <TimelineProvider value={timelineCtx}>
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* Gantt-like overview */}
@@ -189,6 +244,44 @@ export function PeriodizationTimeline({
           />
         </div>
       </div>
+
+      {/* Add-assignment sheet */}
+      {addTarget ? (
+        <AddAssignmentSheet
+          open={true}
+          onOpenChange={(o) => {
+            if (!o) setAddTarget(null);
+          }}
+          microcycleId={addTarget.microcycleId}
+          date={addTarget.date}
+          workoutsByDiscipline={workoutsByDiscipline}
+          initialWorkouts={initialWorkouts}
+          userSessions={userSessions}
+        />
+      ) : null}
+
+      {/* Assignment detail sheet */}
+      <AssignmentDetailSheet
+        assignment={detailTarget}
+        open={detailTarget !== null}
+        onOpenChange={(o) => {
+          if (!o) setDetailTarget(null);
+        }}
+      />
+
+      {/*
+        Floating ghost during drag. <DragOverlay> portals to document.body by
+        default, so the preview escapes any ancestor `overflow-*` / `transform`
+        and floats above sticky headers/sidebars.
+      */}
+      <DragOverlay dropAnimation={null} zIndex={9999}>
+        {activeWorkout ? (
+          <div className="w-64 max-w-xs">
+            <WorkoutItemPreview workout={activeWorkout} isOverlay />
+          </div>
+        ) : null}
+      </DragOverlay>
     </DndContext>
+    </TimelineProvider>
   );
 }

@@ -1,0 +1,619 @@
+"use client";
+
+import * as React from "react";
+import {
+  Check,
+  ChevronDown,
+  CircleSlash,
+  Flame,
+  Loader2,
+  Snowflake,
+  Target,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useRouter } from "next/navigation";
+
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { cn } from "@/lib/utils";
+import { formatDuration, formatVolume } from "@/lib/format";
+import { formatLongDate } from "@/lib/periodization/utils";
+import type {
+  AssignmentRow,
+  SessionSegmentSummary,
+  WorkoutSummary,
+} from "@/lib/periodization/queries";
+import {
+  deleteAssignment,
+  updateAssignment,
+} from "@/app/(app)/periodization/actions";
+
+interface AssignmentDetailSheetProps {
+  assignment: AssignmentRow | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+function isDisciplineCode(s: string | undefined): s is DisciplineCode {
+  return s === "natacion" || s === "ciclismo" || s === "carrera";
+}
+function isZoneCode(s: string | undefined): s is ZoneCode {
+  return (
+    s === "Z1" ||
+    s === "Z2" ||
+    s === "Z3" ||
+    s === "Z4" ||
+    s === "Z5" ||
+    s === "Z6" ||
+    s === "Z7" ||
+    s === "Z8"
+  );
+}
+
+function statusLabel(status: AssignmentRow["status"]): string {
+  switch (status) {
+    case "completed":
+      return "Completado";
+    case "skipped":
+      return "Saltado";
+    default:
+      return "Planificado";
+  }
+}
+
+export function AssignmentDetailSheet({
+  assignment,
+  open,
+  onOpenChange,
+}: AssignmentDetailSheetProps) {
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+
+  // Close the confirm dialog when the sheet closes (reset during render).
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setConfirmDelete(false);
+  }
+
+  async function setStatus(next: AssignmentRow["status"]) {
+    if (!assignment || pending) return;
+    setPending(true);
+    try {
+      const res = await updateAssignment(assignment.id, { status: next });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Estado actualizado.");
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!assignment || pending) return;
+    setPending(true);
+    try {
+      const res = await deleteAssignment(assignment.id);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Asignación eliminada.");
+      setConfirmDelete(false);
+      onOpenChange(false);
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const hasSession = assignment?.session != null;
+  const block = assignment?.workout?.block ?? null;
+  const desc =
+    assignment?.workout?.description ?? assignment?.custom_description ?? "—";
+  const isCustom = !assignment?.workout && !hasSession;
+
+  return (
+    <>
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 sm:max-w-xl"
+        >
+          {assignment ? (
+            <>
+              <SheetHeader className="sticky top-0 z-10 border-b border-border bg-popover">
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasSession ? (
+                    <SessionHeaderBadges assignment={assignment} />
+                  ) : (
+                    <>
+                      {isDisciplineCode(block?.disc_code) ? (
+                        <DisciplineBadge
+                          code={block!.disc_code as DisciplineCode}
+                          size="sm"
+                        />
+                      ) : null}
+                      {isZoneCode(block?.zone_code) ? (
+                        <ZoneBadge
+                          code={block!.zone_code as ZoneCode}
+                          size="sm"
+                        />
+                      ) : null}
+                      {block?.level_n ? (
+                        <LevelBadge n={block.level_n} size="sm" />
+                      ) : null}
+                      {block?.obj_name ? (
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                          {block.obj_name}
+                        </span>
+                      ) : null}
+                      {isCustom ? (
+                        <Badge variant="secondary" className="shrink-0">
+                          Libre
+                        </Badge>
+                      ) : null}
+                    </>
+                  )}
+                  <Badge
+                    variant={
+                      assignment.status === "completed"
+                        ? "default"
+                        : assignment.status === "skipped"
+                          ? "outline"
+                          : "secondary"
+                    }
+                    className="ml-auto"
+                  >
+                    {statusLabel(assignment.status)}
+                  </Badge>
+                </div>
+                <SheetTitle>
+                  {hasSession
+                    ? assignment.session!.name
+                    : assignment.workout
+                      ? `Entrenamiento #${assignment.workout.id} · variación ${assignment.workout.variation_index}`
+                      : "Entrenamiento libre"}
+                </SheetTitle>
+                <SheetDescription>
+                  {formatLongDate(assignment.scheduled_date)}
+                  {assignment.scheduled_time
+                    ? ` · ${assignment.scheduled_time}`
+                    : null}
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                {hasSession ? (
+                  <SessionBody assignment={assignment} />
+                ) : (
+                  <WorkoutBody desc={desc} block={block} />
+                )}
+
+                {assignment.athlete_feedback ? (
+                  <>
+                    <Separator />
+                    <section className="flex flex-col gap-1.5">
+                      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Feedback del atleta
+                      </h3>
+                      <p className="text-sm text-foreground">
+                        {assignment.athlete_feedback}
+                      </p>
+                    </section>
+                  </>
+                ) : null}
+              </div>
+
+              <SheetFooter className="border-t border-border">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant={
+                      assignment.status === "completed" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() =>
+                      setStatus(
+                        assignment.status === "completed"
+                          ? "planned"
+                          : "completed",
+                      )
+                    }
+                    disabled={pending}
+                  >
+                    <Check aria-hidden="true" />
+                    {assignment.status === "completed"
+                      ? "Quitar completado"
+                      : "Completar"}
+                  </Button>
+                  <Button
+                    variant={
+                      assignment.status === "skipped" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() =>
+                      setStatus(
+                        assignment.status === "skipped" ? "planned" : "skipped",
+                      )
+                    }
+                    disabled={pending}
+                  >
+                    <CircleSlash aria-hidden="true" />
+                    {assignment.status === "skipped"
+                      ? "Quitar saltado"
+                      : "Saltar"}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setConfirmDelete(true)}
+                    disabled={pending}
+                    className="ml-auto"
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Eliminar
+                  </Button>
+                </div>
+              </SheetFooter>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar esta asignación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={pending}
+            >
+              {pending ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Trash2 aria-hidden="true" />
+              )}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sub-components                                                             */
+/* -------------------------------------------------------------------------- */
+
+function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
+  const session = assignment.session!;
+  const total =
+    session.total_duration_estimate_s ??
+    session.segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
+  return (
+    <>
+      {isDisciplineCode(session.discipline.code) ? (
+        <DisciplineBadge code={session.discipline.code} size="sm" />
+      ) : null}
+      <Badge variant="outline" className="shrink-0">
+        Sesión
+      </Badge>
+      {total > 0 ? (
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          {formatDuration(total)}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+interface BlockInfo {
+  id: number;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+  disc_code: string;
+  zone_code: string;
+  obj_code: string;
+  obj_name: string;
+  level_n: number;
+}
+
+function WorkoutBody({
+  desc,
+  block,
+}: {
+  desc: string;
+  block: BlockInfo | null;
+}) {
+  return (
+    <>
+      <section className="flex flex-col gap-1.5">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Descripción
+        </h3>
+        <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground">
+          {desc}
+        </pre>
+      </section>
+
+      {block ? (
+        <>
+          <Separator />
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Bloque
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Duración objetivo
+                </span>
+                <span className="font-mono text-lg tabular-nums text-foreground">
+                  {formatDuration(block.target_duration_seconds)}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Volumen objetivo
+                </span>
+                <span className="font-mono text-lg tabular-nums text-foreground">
+                  {formatVolume(block.target_volume_meters)}
+                </span>
+              </div>
+            </div>
+          </section>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const SEGMENT_META: Record<
+  "warmup" | "main" | "cooldown",
+  { label: string; icon: React.ReactNode }
+> = {
+  warmup: {
+    label: "Calentamiento",
+    icon: <Flame className="size-4" aria-hidden="true" />,
+  },
+  main: {
+    label: "Principal",
+    icon: <Target className="size-4" aria-hidden="true" />,
+  },
+  cooldown: {
+    label: "Vuelta a la calma",
+    icon: <Snowflake className="size-4" aria-hidden="true" />,
+  },
+};
+
+function SessionBody({ assignment }: { assignment: AssignmentRow }) {
+  const session = assignment.session!;
+  const ordered = [...session.segments].sort((a, b) => a.position - b.position);
+
+  // Group: warmup / main / cooldown / others (transition, free)
+  const warmup = ordered.filter((s) => s.segment_kind === "warmup");
+  const main = ordered.filter((s) => s.segment_kind === "main");
+  const cooldown = ordered.filter((s) => s.segment_kind === "cooldown");
+  const others = ordered.filter(
+    (s) => s.segment_kind === "transition" || s.segment_kind === "free",
+  );
+
+  return (
+    <section className="flex flex-col gap-2">
+      {session.notes ? (
+        <p className="rounded-md border border-border bg-muted/30 p-2 text-[12px] text-muted-foreground">
+          {session.notes}
+        </p>
+      ) : null}
+      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Segmentos
+      </h3>
+      <div className="flex flex-col gap-2">
+        <SegmentAccordionItem kind="warmup" segments={warmup} defaultOpen />
+        <SegmentAccordionItem kind="main" segments={main} defaultOpen />
+        <SegmentAccordionItem kind="cooldown" segments={cooldown} defaultOpen />
+        {others.map((s) => (
+          <SegmentAccordionItem
+            key={s.id}
+            kind={s.segment_kind === "transition" ? "main" : "main"}
+            label={s.segment_kind === "transition" ? "Transición" : "Libre"}
+            segments={[s]}
+            defaultOpen={false}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+interface SegmentAccordionItemProps {
+  kind: "warmup" | "main" | "cooldown";
+  label?: string;
+  segments: SessionSegmentSummary[];
+  defaultOpen: boolean;
+}
+
+function SegmentAccordionItem({
+  kind,
+  label,
+  segments,
+  defaultOpen,
+}: SegmentAccordionItemProps) {
+  const meta = SEGMENT_META[kind];
+  const [open, setOpen] = React.useState(defaultOpen && segments.length > 0);
+  const empty = segments.length === 0;
+
+  const totalDuration = segments.reduce(
+    (acc, s) => acc + (s.duration_seconds ?? 0),
+    0,
+  );
+  const totalVolume = segments.reduce(
+    (acc, s) => acc + (s.volume_meters ?? 0),
+    0,
+  );
+
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-md border border-border bg-card",
+        empty && "opacity-50",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => !empty && setOpen((v) => !v)}
+        disabled={empty}
+        aria-expanded={open}
+        className={cn(
+          "flex w-full items-center gap-2 px-3 py-2 text-left transition-colors",
+          !empty && "hover:bg-muted/50",
+          empty && "cursor-not-allowed",
+        )}
+      >
+        <span className="text-foreground">{meta.icon}</span>
+        <span className="text-sm font-medium text-foreground">
+          {label ?? meta.label}
+        </span>
+        <span className="ml-auto flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+          {totalDuration > 0 ? formatDuration(totalDuration) : null}
+          {totalVolume > 0 ? <span>· {formatVolume(totalVolume)}</span> : null}
+          {empty ? (
+            <span className="italic">—</span>
+          ) : (
+            <ChevronDown
+              className={cn(
+                "size-4 transition-transform",
+                open && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+          )}
+        </span>
+      </button>
+      {open && !empty ? (
+        <div className="flex flex-col gap-2 border-t border-border p-3">
+          {segments.map((s) => (
+            <SegmentDetail key={s.id} segment={s} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SegmentDetail({ segment }: { segment: SessionSegmentSummary }) {
+  const w = segment.workout;
+  const block = w?.block ?? null;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {block && isDisciplineCode(block.disc_code) ? (
+          <DisciplineBadge code={block.disc_code} size="sm" showLabel={false} />
+        ) : null}
+        {block && isZoneCode(block.zone_code) ? (
+          <ZoneBadge code={block.zone_code} size="sm" />
+        ) : null}
+        {block?.level_n ? <LevelBadge n={block.level_n} size="sm" /> : null}
+        {block?.obj_name ? (
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            {block.obj_name}
+          </span>
+        ) : null}
+        <span className="ml-auto flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+          {segment.duration_seconds
+            ? formatDuration(segment.duration_seconds)
+            : null}
+          {segment.volume_meters
+            ? `· ${formatVolume(segment.volume_meters)}`
+            : null}
+        </span>
+      </div>
+      {w?.description ? (
+        <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground">
+          {w.description}
+        </pre>
+      ) : segment.custom_description ? (
+        <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground">
+          {segment.custom_description}
+        </pre>
+      ) : (
+        <p className="text-[11px] italic text-muted-foreground">
+          Sin descripción.
+        </p>
+      )}
+      {segment.notes ? (
+        <p className="text-[11px] text-muted-foreground">{segment.notes}</p>
+      ) : null}
+      {block ? <WorkoutTargets workout={w!} /> : null}
+    </div>
+  );
+}
+
+function WorkoutTargets({ workout }: { workout: WorkoutSummary }) {
+  const b = workout.block;
+  if (!b) return null;
+  if (!b.target_duration_seconds && !b.target_volume_meters) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {b.target_duration_seconds ? (
+        <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
+          <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+            Duración
+          </span>
+          <span className="font-mono text-xs tabular-nums text-foreground">
+            {formatDuration(b.target_duration_seconds)}
+          </span>
+        </div>
+      ) : null}
+      {b.target_volume_meters ? (
+        <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
+          <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+            Volumen
+          </span>
+          <span className="font-mono text-xs tabular-nums text-foreground">
+            {formatVolume(b.target_volume_meters)}
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}

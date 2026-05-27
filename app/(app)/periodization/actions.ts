@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import {
+  assignSessionSchema,
   assignmentCreateSchema,
   assignmentUpdateSchema,
   mesocycleUpdateSchema,
@@ -355,6 +356,64 @@ export async function assignWorkout(payload: {
     revalidatePath(`/periodization/${periodizationId}`);
   }
   return { ok: true, data: { id: created.id, periodization_id: periodizationId } };
+}
+
+// ---------------------------------------------------------------------------
+// assignSession — assigns a full workout_session to a day
+// ---------------------------------------------------------------------------
+
+export async function assignSession(payload: {
+  microcycle_id: string;
+  scheduled_date: string;
+  scheduled_time?: string | null;
+  session_id: string;
+}): Promise<ActionResult<{ assignment_id: string; periodization_id: string }>> {
+  const parsed = assignSessionSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+
+  const { data: micro, error: microErr } = await supabase
+    .from("microcycles")
+    .select("id, mesocycle_id, week_start, mesocycles ( periodization_id )")
+    .eq("id", parsed.data.microcycle_id)
+    .maybeSingle();
+
+  if (microErr || !micro) {
+    return { ok: false, error: "Microciclo no encontrado." };
+  }
+
+  const { data: created, error: insertErr } = await supabase
+    .from("workout_assignments")
+    .insert({
+      microcycle_id: parsed.data.microcycle_id,
+      scheduled_date: parsed.data.scheduled_date,
+      scheduled_time: parsed.data.scheduled_time ?? null,
+      session_id: parsed.data.session_id,
+      status: "planned",
+    })
+    .select("id")
+    .single();
+
+  if (insertErr || !created) {
+    console.error("[assignSession] insert", insertErr);
+    return { ok: false, error: "No hemos podido asignar la sesión." };
+  }
+
+  const meso = micro.mesocycles as unknown as
+    | { periodization_id: string }
+    | null;
+  const periodizationId = meso?.periodization_id ?? "";
+
+  if (periodizationId) {
+    revalidatePath(`/periodization/${periodizationId}`);
+  }
+  return {
+    ok: true,
+    data: { assignment_id: created.id, periodization_id: periodizationId },
+  };
 }
 
 // ---------------------------------------------------------------------------

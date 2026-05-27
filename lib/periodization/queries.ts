@@ -30,30 +30,65 @@ export interface PeriodizationListRow {
   current_phase: TrainingPhaseRow | null;
 }
 
+export interface WorkoutSummary {
+  id: number;
+  description: string;
+  variation_index: number;
+  block: {
+    id: number;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    disc_code: string;
+    zone_code: string;
+    obj_code: string;
+    obj_name: string;
+    level_n: number;
+  } | null;
+}
+
+export type SegmentKindCode =
+  | "warmup"
+  | "main"
+  | "cooldown"
+  | "transition"
+  | "free";
+
+export interface SessionSegmentSummary {
+  id: string;
+  position: number;
+  segment_kind: SegmentKindCode;
+  workout: WorkoutSummary | null;
+  custom_description: string | null;
+  duration_seconds: number | null;
+  volume_meters: number | null;
+  notes: string | null;
+}
+
+export interface SessionSummary {
+  id: string;
+  name: string;
+  notes: string | null;
+  total_duration_estimate_s: number | null;
+  discipline: {
+    id: number;
+    code: string;
+    name: string;
+  };
+  segments: SessionSegmentSummary[];
+}
+
 export interface AssignmentRow {
   id: string;
   microcycle_id: string;
   scheduled_date: string;
   scheduled_time: string | null;
   workout_id: number | null;
+  session_id: string | null;
   custom_description: string | null;
   status: "planned" | "completed" | "skipped";
   athlete_feedback: string | null;
-  workout: {
-    id: number;
-    description: string;
-    variation_index: number;
-    block: {
-      id: number;
-      target_duration_seconds: number | null;
-      target_volume_meters: number | null;
-      disc_code: string;
-      zone_code: string;
-      obj_code: string;
-      obj_name: string;
-      level_n: number;
-    } | null;
-  } | null;
+  workout: WorkoutSummary | null;
+  session: SessionSummary | null;
 }
 
 export interface MicrocycleRow {
@@ -231,6 +266,7 @@ interface RawDetail {
         scheduled_date: string;
         scheduled_time: string | null;
         workout_id: number | null;
+        session_id: string | null;
         custom_description: string | null;
         status: string;
         athlete_feedback: string | null;
@@ -247,6 +283,40 @@ interface RawDetail {
             objectives: { code: string; name: string } | null;
             athlete_levels: { n: number } | null;
           } | null;
+        } | null;
+        workout_sessions: {
+          id: string;
+          name: string;
+          notes: string | null;
+          total_duration_estimate_s: number | null;
+          disciplines: {
+            id: number;
+            code: string;
+            name: string;
+          } | null;
+          session_segments: Array<{
+            id: string;
+            position: number;
+            segment_kind: string;
+            custom_description: string | null;
+            duration_seconds: number | null;
+            volume_meters: number | null;
+            notes: string | null;
+            workouts: {
+              id: number;
+              description: string;
+              variation_index: number;
+              workout_blocks: {
+                id: number;
+                target_duration_seconds: number | null;
+                target_volume_meters: number | null;
+                disciplines: { code: string } | null;
+                zones: { code: string } | null;
+                objectives: { code: string; name: string } | null;
+                athlete_levels: { n: number } | null;
+              } | null;
+            } | null;
+          }>;
         } | null;
       }>;
     }>;
@@ -274,7 +344,7 @@ export async function fetchPeriodizationById(
             id, week_start, intensity_target, notes,
             workout_assignments (
               id, microcycle_id, scheduled_date, scheduled_time,
-              workout_id, custom_description, status, athlete_feedback,
+              workout_id, session_id, custom_description, status, athlete_feedback,
               workouts (
                 id, description, variation_index,
                 workout_blocks (
@@ -283,6 +353,24 @@ export async function fetchPeriodizationById(
                   zones ( code ),
                   objectives ( code, name ),
                   athlete_levels ( n )
+                )
+              ),
+              workout_sessions (
+                id, name, notes, total_duration_estimate_s,
+                disciplines ( id, code, name ),
+                session_segments (
+                  id, position, segment_kind, custom_description,
+                  duration_seconds, volume_meters, notes,
+                  workouts (
+                    id, description, variation_index,
+                    workout_blocks (
+                      id, target_duration_seconds, target_volume_meters,
+                      disciplines ( code ),
+                      zones ( code ),
+                      objectives ( code, name ),
+                      athlete_levels ( n )
+                    )
+                  )
                 )
               )
             )
@@ -333,33 +421,35 @@ export async function fetchPeriodizationById(
             scheduled_date: a.scheduled_date,
             scheduled_time: a.scheduled_time,
             workout_id: a.workout_id,
+            session_id: a.session_id,
             custom_description: a.custom_description,
             status: (a.status as AssignmentRow["status"]) ?? "planned",
             athlete_feedback: a.athlete_feedback,
-            workout: a.workouts
+            workout: mapWorkoutSummary(a.workouts),
+            session: a.workout_sessions
               ? {
-                  id: a.workouts.id,
-                  description: a.workouts.description,
-                  variation_index: a.workouts.variation_index,
-                  block: a.workouts.workout_blocks
-                    ? {
-                        id: a.workouts.workout_blocks.id,
-                        target_duration_seconds:
-                          a.workouts.workout_blocks.target_duration_seconds,
-                        target_volume_meters:
-                          a.workouts.workout_blocks.target_volume_meters,
-                        disc_code:
-                          a.workouts.workout_blocks.disciplines?.code ?? "",
-                        zone_code:
-                          a.workouts.workout_blocks.zones?.code ?? "",
-                        obj_code:
-                          a.workouts.workout_blocks.objectives?.code ?? "",
-                        obj_name:
-                          a.workouts.workout_blocks.objectives?.name ?? "",
-                        level_n:
-                          a.workouts.workout_blocks.athlete_levels?.n ?? 0,
-                      }
-                    : null,
+                  id: a.workout_sessions.id,
+                  name: a.workout_sessions.name,
+                  notes: a.workout_sessions.notes,
+                  total_duration_estimate_s:
+                    a.workout_sessions.total_duration_estimate_s,
+                  discipline: {
+                    id: a.workout_sessions.disciplines?.id ?? 0,
+                    code: a.workout_sessions.disciplines?.code ?? "",
+                    name: a.workout_sessions.disciplines?.name ?? "",
+                  },
+                  segments: (a.workout_sessions.session_segments ?? [])
+                    .map<SessionSegmentSummary>((s) => ({
+                      id: s.id,
+                      position: s.position,
+                      segment_kind: (s.segment_kind as SegmentKindCode) ?? "free",
+                      workout: mapWorkoutSummary(s.workouts),
+                      custom_description: s.custom_description,
+                      duration_seconds: s.duration_seconds,
+                      volume_meters: s.volume_meters,
+                      notes: s.notes,
+                    }))
+                    .sort((s1, s2) => s1.position - s2.position),
                 }
               : null,
           })),
@@ -399,6 +489,42 @@ export async function fetchPeriodizationById(
       weekly_hours_target: raw.athletes.weekly_hours_target ?? null,
     },
     mesocycles,
+  };
+}
+
+type RawWorkoutFromJoin = {
+  id: number;
+  description: string;
+  variation_index: number;
+  workout_blocks: {
+    id: number;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    disciplines: { code: string } | null;
+    zones: { code: string } | null;
+    objectives: { code: string; name: string } | null;
+    athlete_levels: { n: number } | null;
+  } | null;
+} | null;
+
+function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
+  if (!w) return null;
+  return {
+    id: w.id,
+    description: w.description,
+    variation_index: w.variation_index,
+    block: w.workout_blocks
+      ? {
+          id: w.workout_blocks.id,
+          target_duration_seconds: w.workout_blocks.target_duration_seconds,
+          target_volume_meters: w.workout_blocks.target_volume_meters,
+          disc_code: w.workout_blocks.disciplines?.code ?? "",
+          zone_code: w.workout_blocks.zones?.code ?? "",
+          obj_code: w.workout_blocks.objectives?.code ?? "",
+          obj_name: w.workout_blocks.objectives?.name ?? "",
+          level_n: w.workout_blocks.athlete_levels?.n ?? 0,
+        }
+      : null,
   };
 }
 
@@ -580,6 +706,59 @@ export async function fetchSuggestedWorkouts(args: {
       };
     })
     .filter((r): r is SuggestedWorkout => r !== null);
+}
+
+export interface UserSessionSummary {
+  id: string;
+  name: string;
+  notes: string | null;
+  total_duration_estimate_s: number | null;
+  discipline_code: string;
+  discipline_name: string;
+  segments_count: number;
+}
+
+/**
+ * Lists sessions owned by the current user (kind = 'session'), for assignment.
+ * RLS scopes to owner_user_id = auth.uid().
+ */
+export async function fetchUserSessions(): Promise<UserSessionSummary[]> {
+  const supabase = await createClient();
+  interface Row {
+    id: string;
+    name: string;
+    notes: string | null;
+    total_duration_estimate_s: number | null;
+    disciplines: { code: string; name: string } | null;
+    session_segments: Array<{ id: string }>;
+  }
+  const { data, error } = await supabase
+    .from("workout_sessions")
+    .select(
+      `
+      id, name, notes, total_duration_estimate_s,
+      disciplines ( code, name ),
+      session_segments ( id )
+    `,
+    )
+    .eq("kind", "session")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error || !data) {
+    if (error) console.error("[fetchUserSessions]", error);
+    return [];
+  }
+
+  return (data as unknown as Row[]).map<UserSessionSummary>((r) => ({
+    id: r.id,
+    name: r.name,
+    notes: r.notes,
+    total_duration_estimate_s: r.total_duration_estimate_s,
+    discipline_code: r.disciplines?.code ?? "",
+    discipline_name: r.disciplines?.name ?? "",
+    segments_count: r.session_segments?.length ?? 0,
+  }));
 }
 
 /** Returns the current phase for a periodization (or next upcoming). */

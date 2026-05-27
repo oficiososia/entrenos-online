@@ -1,0 +1,611 @@
+"use client";
+
+import * as React from "react";
+import {
+  Bike,
+  File as FileIcon,
+  Footprints,
+  Layers,
+  Loader2,
+  Plus,
+  Search,
+  Waves,
+} from "lucide-react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { useRouter } from "next/navigation";
+
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { cn } from "@/lib/utils";
+import { formatDuration, formatVolume } from "@/lib/format";
+import { formatLongDate } from "@/lib/periodization/utils";
+import type {
+  SuggestedWorkout,
+  UserSessionSummary,
+} from "@/lib/periodization/queries";
+import {
+  assignSession,
+  assignWorkout,
+} from "@/app/(app)/periodization/actions";
+
+interface AddAssignmentSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  microcycleId: string;
+  date: string; // YYYY-MM-DD
+  workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
+  initialWorkouts: SuggestedWorkout[];
+  userSessions: UserSessionSummary[];
+}
+
+type DiscFilter = DisciplineCode | "all";
+type SourceMode = "workout" | "session";
+type WorkoutTab = "catalogo" | "libre";
+
+const DISCIPLINE_TABS: Array<{
+  code: DiscFilter;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { code: "all", label: "Todas", icon: null },
+  {
+    code: "natacion",
+    label: "Natación",
+    icon: <Waves className="size-3.5" aria-hidden="true" />,
+  },
+  {
+    code: "ciclismo",
+    label: "Ciclismo",
+    icon: <Bike className="size-3.5" aria-hidden="true" />,
+  },
+  {
+    code: "carrera",
+    label: "Carrera",
+    icon: <Footprints className="size-3.5" aria-hidden="true" />,
+  },
+];
+
+function isDisciplineCode(s: string): s is DisciplineCode {
+  return s === "natacion" || s === "ciclismo" || s === "carrera";
+}
+
+function isZoneCode(s: string): s is ZoneCode {
+  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s);
+}
+
+export function AddAssignmentSheet({
+  open,
+  onOpenChange,
+  microcycleId,
+  date,
+  workoutsByDiscipline,
+  initialWorkouts,
+  userSessions,
+}: AddAssignmentSheetProps) {
+  const router = useRouter();
+  const [mode, setMode] = React.useState<SourceMode>("workout");
+  const [workoutTab, setWorkoutTab] = React.useState<WorkoutTab>("catalogo");
+  const [selectedDisc, setSelectedDisc] = React.useState<DiscFilter>("all");
+  const [selectedZone, setSelectedZone] = React.useState<ZoneCode | "all">(
+    "all",
+  );
+  const [query, setQuery] = React.useState("");
+  const [customDesc, setCustomDesc] = React.useState("");
+  const [pendingId, setPendingId] = React.useState<
+    number | string | "custom" | null
+  >(null);
+
+  // Reset state when the sheet transitions to closed (during render —
+  // avoids cascading effects).
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) {
+      setQuery("");
+      setSelectedDisc("all");
+      setSelectedZone("all");
+      setCustomDesc("");
+      setWorkoutTab("catalogo");
+      setMode("workout");
+    }
+  }
+
+  const sourceWorkouts = React.useMemo<SuggestedWorkout[]>(
+    () =>
+      selectedDisc === "all"
+        ? initialWorkouts
+        : workoutsByDiscipline[selectedDisc] ?? [],
+    [selectedDisc, initialWorkouts, workoutsByDiscipline],
+  );
+
+  const availableZones = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const w of sourceWorkouts) {
+      if (w.zone_code) set.add(w.zone_code);
+    }
+    return [...set].sort();
+  }, [sourceWorkouts]);
+
+  const filteredWorkouts = React.useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return sourceWorkouts.filter((w) => {
+      if (selectedZone !== "all" && w.zone_code !== selectedZone) return false;
+      if (!term) return true;
+      return (
+        w.description.toLowerCase().includes(term) ||
+        w.obj_name.toLowerCase().includes(term)
+      );
+    });
+  }, [sourceWorkouts, selectedZone, query]);
+
+  const filteredSessions = React.useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return userSessions.filter((s) => {
+      if (
+        selectedDisc !== "all" &&
+        s.discipline_code !== selectedDisc
+      )
+        return false;
+      if (!term) return true;
+      return (
+        s.name.toLowerCase().includes(term) ||
+        (s.notes ?? "").toLowerCase().includes(term)
+      );
+    });
+  }, [userSessions, selectedDisc, query]);
+
+  async function handlePickWorkout(workout: SuggestedWorkout) {
+    if (pendingId !== null) return;
+    setPendingId(workout.id);
+    try {
+      const res = await assignWorkout({
+        microcycle_id: microcycleId,
+        scheduled_date: date,
+        workout_id: workout.id,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Entrenamiento asignado.");
+      onOpenChange(false);
+      router.refresh();
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  async function handlePickSession(session: UserSessionSummary) {
+    if (pendingId !== null) return;
+    setPendingId(session.id);
+    try {
+      const res = await assignSession({
+        microcycle_id: microcycleId,
+        scheduled_date: date,
+        session_id: session.id,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Sesión asignada.");
+      onOpenChange(false);
+      router.refresh();
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  async function handleCustom() {
+    if (pendingId !== null) return;
+    if (customDesc.trim().length === 0) {
+      toast.error("Escribe una descripción.");
+      return;
+    }
+    setPendingId("custom");
+    try {
+      const res = await assignWorkout({
+        microcycle_id: microcycleId,
+        scheduled_date: date,
+        custom_description: customDesc.trim(),
+        workout_id: null,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Asignación creada.");
+      onOpenChange(false);
+      router.refresh();
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 sm:max-w-xl"
+      >
+        <SheetHeader className="border-b border-border">
+          <SheetTitle>Añadir entrenamiento</SheetTitle>
+          <SheetDescription>{formatLongDate(date)}</SheetDescription>
+        </SheetHeader>
+
+        {/* Mode toggle: Workout suelto / Sesión completa */}
+        <div className="border-b border-border px-4 py-2">
+          <div
+            role="tablist"
+            aria-label="Tipo de asignación"
+            className="inline-flex rounded-md border border-border bg-card p-0.5"
+          >
+            <button
+              role="tab"
+              type="button"
+              aria-selected={mode === "workout"}
+              onClick={() => {
+                setMode("workout");
+                setQuery("");
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                mode === "workout"
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <FileIcon className="size-3.5" aria-hidden="true" />
+              Workout suelto
+            </button>
+            <button
+              role="tab"
+              type="button"
+              aria-selected={mode === "session"}
+              onClick={() => {
+                setMode("session");
+                setQuery("");
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                mode === "session"
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Layers className="size-3.5" aria-hidden="true" />
+              Sesión completa
+            </button>
+          </div>
+        </div>
+
+        {mode === "workout" ? (
+          <>
+            {/* Sub-tabs: Catálogo / Libre */}
+            <div className="flex items-center gap-1 border-b border-border px-4 py-2">
+              <button
+                type="button"
+                onClick={() => setWorkoutTab("catalogo")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  workoutTab === "catalogo"
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
+                Del catálogo
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkoutTab("libre")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  workoutTab === "libre"
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
+                Libre
+              </button>
+            </div>
+
+            {workoutTab === "catalogo" ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+                {/* Disciplinas */}
+                <div className="flex flex-wrap gap-1">
+                  {DISCIPLINE_TABS.map((t) => (
+                    <Button
+                      key={t.code}
+                      type="button"
+                      variant={selectedDisc === t.code ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setSelectedDisc(t.code);
+                        setSelectedZone("all");
+                      }}
+                      className="h-7 px-2 text-[11px]"
+                    >
+                      {t.icon}
+                      {t.label}
+                    </Button>
+                  ))}
+                </div>
+
+                {/* Zonas */}
+                {availableZones.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      type="button"
+                      variant={selectedZone === "all" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSelectedZone("all")}
+                      className="h-6 px-2 text-[10px]"
+                    >
+                      Todas las zonas
+                    </Button>
+                    {availableZones.map((z) =>
+                      isZoneCode(z) ? (
+                        <Button
+                          key={z}
+                          type="button"
+                          variant={selectedZone === z ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setSelectedZone(z)}
+                          className="h-6 px-2 font-mono text-[10px]"
+                        >
+                          {z}
+                        </Button>
+                      ) : null,
+                    )}
+                  </div>
+                ) : null}
+
+                {/* Buscador */}
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar por descripción u objetivo…"
+                    className="h-8 pl-7 text-xs"
+                    autoFocus
+                  />
+                </div>
+
+                <Separator />
+
+                {/* Lista de workouts */}
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
+                  {filteredWorkouts.length === 0 ? (
+                    <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
+                      No hay entrenamientos que coincidan.
+                    </p>
+                  ) : (
+                    filteredWorkouts.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => handlePickWorkout(w)}
+                        disabled={pendingId !== null}
+                        className={cn(
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          pendingId === w.id && "opacity-60",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center gap-1">
+                          {isDisciplineCode(w.disc_code) ? (
+                            <DisciplineBadge
+                              code={w.disc_code}
+                              size="sm"
+                              showLabel={false}
+                            />
+                          ) : null}
+                          {isZoneCode(w.zone_code) ? (
+                            <ZoneBadge code={w.zone_code} size="sm" />
+                          ) : null}
+                          <LevelBadge n={w.level_n} size="sm" />
+                          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+                            {w.target_volume_meters
+                              ? formatVolume(w.target_volume_meters)
+                              : formatDuration(w.target_duration_seconds)}
+                          </span>
+                          {pendingId === w.id ? (
+                            <Loader2
+                              className="size-3 animate-spin text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </div>
+                        <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
+                          {w.description}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {w.obj_name}
+                        </p>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="custom-desc"
+                    className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                  >
+                    Descripción
+                  </label>
+                  <Textarea
+                    id="custom-desc"
+                    value={customDesc}
+                    onChange={(e) => setCustomDesc(e.target.value)}
+                    placeholder="Descripción libre del entrenamiento…"
+                    rows={6}
+                    className="font-mono text-[13px]"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Útil para entrenos puntuales no presentes en el catálogo.
+                  </p>
+                </div>
+                <div className="mt-auto flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onOpenChange(false)}
+                    disabled={pendingId !== null}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleCustom}
+                    disabled={pendingId !== null}
+                  >
+                    {pendingId === "custom" ? (
+                      <Loader2
+                        className="size-3 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    Añadir
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+            {userSessions.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+                <Layers
+                  className="size-8 text-muted-foreground/50"
+                  aria-hidden="true"
+                />
+                <p className="text-sm font-medium text-foreground">
+                  Aún no has creado sesiones.
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Las sesiones son entrenos compuestos (warm-up + main +
+                  cool-down) reutilizables.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<Link href="/sessions/new" />}
+                  className="mt-2"
+                >
+                  <Plus aria-hidden="true" />
+                  Crear sesión
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {DISCIPLINE_TABS.map((t) => (
+                    <Button
+                      key={t.code}
+                      type="button"
+                      variant={selectedDisc === t.code ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSelectedDisc(t.code)}
+                      className="h-7 px-2 text-[11px]"
+                    >
+                      {t.icon}
+                      {t.label}
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar sesión por nombre…"
+                    className="h-8 pl-7 text-xs"
+                    autoFocus
+                  />
+                </div>
+
+                <Separator />
+
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
+                  {filteredSessions.length === 0 ? (
+                    <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
+                      No hay sesiones que coincidan.
+                    </p>
+                  ) : (
+                    filteredSessions.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => handlePickSession(s)}
+                        disabled={pendingId !== null}
+                        className={cn(
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          pendingId === s.id && "opacity-60",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center gap-1">
+                          {isDisciplineCode(s.discipline_code) ? (
+                            <DisciplineBadge
+                              code={s.discipline_code}
+                              size="sm"
+                              showLabel={false}
+                            />
+                          ) : null}
+                          <span className="truncate text-[12px] font-medium text-foreground">
+                            {s.name}
+                          </span>
+                          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+                            {s.total_duration_estimate_s
+                              ? formatDuration(s.total_duration_estimate_s)
+                              : `${s.segments_count} seg.`}
+                          </span>
+                          {pendingId === s.id ? (
+                            <Loader2
+                              className="size-3 animate-spin text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </div>
+                        {s.notes ? (
+                          <p className="line-clamp-2 text-[10px] text-muted-foreground">
+                            {s.notes}
+                          </p>
+                        ) : null}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}

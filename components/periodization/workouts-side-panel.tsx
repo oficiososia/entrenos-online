@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import { Bike, Footprints, Search, Waves } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -130,32 +129,36 @@ export function WorkoutsSidePanel({
   );
 }
 
-function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: `wk:${workout.id}`,
-      data: { workoutId: workout.id },
-    });
-  const style: React.CSSProperties = {
-    transform: CSS.Translate.toString(transform),
-    zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.7 : 1,
-  };
+/**
+ * Visual preview of a workout item (no DnD wiring).
+ *
+ * Used both as the source list item (wrapped by `DraggableWorkoutItem`) and
+ * as the floating ghost rendered inside `<DragOverlay>` at the document body.
+ * Keeping the markup identical avoids layout shift between the source row
+ * and the overlay clone.
+ */
+export function WorkoutItemPreview({
+  workout,
+  isOverlay = false,
+  isDragging = false,
+}: {
+  workout: SuggestedWorkout;
+  isOverlay?: boolean;
+  isDragging?: boolean;
+}) {
   const target = workout.target_volume_meters
     ? formatVolume(workout.target_volume_meters)
     : formatDuration(workout.target_duration_seconds);
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
       className={cn(
-        "flex cursor-grab flex-col gap-1 rounded-md border border-border bg-background p-2 text-[11px] shadow-sm hover:bg-muted/40 active:cursor-grabbing",
-        isDragging && "ring-2 ring-accent",
+        "flex flex-col gap-1 rounded-md border border-border bg-background p-2 text-[11px] shadow-sm",
+        !isOverlay && "cursor-grab hover:bg-muted/40 active:cursor-grabbing",
+        isOverlay && "cursor-grabbing shadow-lg ring-2 ring-accent",
+        isDragging && !isOverlay && "opacity-30",
       )}
-      aria-roledescription="Arrastrable. Suelta sobre un día."
+      aria-roledescription={isOverlay ? undefined : "Arrastrable. Suelta sobre un día."}
     >
       <div className="flex flex-wrap items-center gap-1">
         {isDisciplineCode(workout.disc_code) ? (
@@ -177,6 +180,29 @@ function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
         {workout.description}
       </p>
       <p className="text-[10px] text-muted-foreground">{workout.obj_name}</p>
+    </div>
+  );
+}
+
+function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `wk:${workout.id}`,
+    data: { workoutId: workout.id, workout },
+  });
+
+  // No `transform` style here: the floating ghost is rendered by
+  // <DragOverlay> at body root (see periodization-timeline). Applying
+  // a transform on the source would (a) get clipped by the side panel's
+  // overflow-y-auto scroll container and (b) create a stacking context
+  // that sits under the sticky header/sidebar.
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      data-dragging={isDragging || undefined}
+    >
+      <WorkoutItemPreview workout={workout} isDragging={isDragging} />
     </div>
   );
 }
