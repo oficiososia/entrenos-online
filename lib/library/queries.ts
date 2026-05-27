@@ -2,60 +2,58 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 
-export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
-export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
+// Importar los tipos puros (también re-exportados a continuación para no romper
+// imports server existentes). Los componentes "use client" deben importar
+// directamente desde "@/lib/library/types" para evitar arrastrar este módulo
+// server-only.
+import {
+  CONTENT_TYPE_DEFAULT,
+  CONTENT_TYPE_VALUES,
+  GROUP_BY_VALUES,
+  GROUP_BY_DEFAULT,
+  type ContentType,
+  type DisciplineCode,
+  type ZoneCode,
+  type GroupBy,
+  type LibraryCatalog,
+  type LibraryFilters,
+  type LibraryRow,
+  type LibraryQueryResult,
+  type GroupedWorkoutCard,
+  type GroupedWorkoutGroup,
+  type GroupedWorkoutsByDiscipline,
+  type SessionCardData,
+  type SessionsByDiscipline,
+  type TemplateCardData,
+  type TemplatesByDiscipline,
+} from "@/lib/library/types";
 
-export interface LibraryCatalog {
-  disciplines: Array<{
-    id: number;
-    code: string;
-    name: string;
-    order_index: number;
-  }>;
-  zonesByDiscipline: Record<string, Array<{ id: number; code: string; order_index: number }>>;
-  allZoneCodes: string[];
-  objectives: Array<{ id: number; code: string; name: string; order_index: number }>;
-  levels: number[];
-  levelRows: Array<{ id: number; n: number }>;
-}
-
-export interface LibraryFilters {
-  disc: string[];
-  zone: string[];
-  obj: string[];
-  lvl: number[];
-  q: string;
-  page: number;
-  perPage: number;
-}
-
-export interface LibraryRow {
-  id: number;
-  variation_index: number;
-  description: string;
-  block_id: number;
-  target_duration_seconds: number | null;
-  target_volume_meters: number | null;
-  notes: string | null;
-  disc_code: string;
-  disc_name: string;
-  disc_order: number;
-  zone_code: string;
-  zone_order: number;
-  obj_code: string;
-  obj_name: string;
-  obj_order: number;
-  level_n: number;
-  total_count: number;
-}
-
-export interface LibraryQueryResult {
-  rows: LibraryRow[];
-  total: number;
-  totalGlobal: number;
-}
+export type {
+  ContentType,
+  DisciplineCode,
+  ZoneCode,
+  GroupBy,
+  LibraryCatalog,
+  LibraryFilters,
+  LibraryRow,
+  LibraryQueryResult,
+  GroupedWorkoutCard,
+  GroupedWorkoutGroup,
+  GroupedWorkoutsByDiscipline,
+  SessionCardData,
+  SessionsByDiscipline,
+  TemplateCardData,
+  TemplatesByDiscipline,
+};
+export {
+  CONTENT_TYPE_DEFAULT,
+  CONTENT_TYPE_VALUES,
+  GROUP_BY_VALUES,
+  GROUP_BY_DEFAULT,
+};
 
 const PER_PAGE_DEFAULT = 50;
+const PER_GROUP_LIMIT_DEFAULT = 24;
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.
@@ -149,8 +147,9 @@ interface FilterWorkoutsRpcArgs {
 }
 
 /**
- * Calls the `filter_workouts` Postgres RPC with all filters applied.
- * Returns the paginated rows plus the total count of matching workouts.
+ * Calls the legacy `filter_workouts` RPC. Kept available for callers that
+ * still need flat paginated results (e.g. server-side debug tools). The UI
+ * uses `getGroupedWorkouts` exclusively.
  */
 export async function queryLibrary(
   filters: LibraryFilters,
@@ -170,14 +169,12 @@ export async function queryLibrary(
     p_offset: offset,
   };
 
-  // The RPC is not in the generated TS types. Cast args + result locally.
   const { data, error } = await supabase.rpc(
     "filter_workouts",
     args as unknown as Record<string, unknown>,
   );
 
   if (error) {
-    // Surface a useful message but don't crash the page — render zero results.
     console.error("[queryLibrary] filter_workouts RPC error:", error);
     return { rows: [], total: 0, totalGlobal: await fetchTotalWorkoutsCount() };
   }
@@ -189,115 +186,324 @@ export async function queryLibrary(
   return { rows, total, totalGlobal };
 }
 
-/**
- * Aggregate counts grouped by (zone, objective) for a given discipline+level.
- * Used by the "Por celda" view.
- */
-export interface CellAggregate {
+/* -------------------------------------------------------------------------- */
+/* Grouped query (new design)                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface GroupedRowRpc {
+  id: number;
+  variation_index: number;
+  description: string;
+  block_id: number;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+  notes: string | null;
+  disc_code: string;
+  disc_name: string;
+  disc_order: number;
   zone_code: string;
   zone_order: number;
   obj_code: string;
+  obj_name: string;
   obj_order: number;
-  count: number;
-  workout_ids: number[];
+  level_n: number;
+  group_key: string;
+  group_label: string;
+  group_order: number;
+  group_count: number;
+  total_count: number;
 }
 
-export async function fetchCellAggregates(args: {
-  disciplineCode: string;
-  levelN: number;
-}): Promise<CellAggregate[]> {
-  const supabase = await createClient();
+export interface GroupedQueryResult {
+  group: GroupBy;
+  /**
+   * Two-level grouping: by discipline first, then by the chosen axis
+   * (zone / level / objective) inside each discipline.
+   */
+  byDiscipline: GroupedWorkoutsByDiscipline[];
+  /** Total workouts matching filters across all groups. */
+  total: number;
+  /** Global catalogue size, for the "X de Y" header. */
+  totalGlobal: number;
+  /** Per-group limit applied by the RPC (informational). */
+  perGroupLimit: number;
+}
 
-  // Use the RPC with discipline+level filters, no pagination ceiling: 10k cap is safe (302 blocks max).
-  const filtered = await queryLibrary({
-    disc: [args.disciplineCode],
-    zone: [],
-    obj: [],
-    lvl: [args.levelN],
-    q: "",
+export interface GetGroupedWorkoutsArgs {
+  group: GroupBy;
+  disciplines: string[];
+  zones: string[];
+  objectives: string[];
+  levels: number[];
+  q: string;
+  /**
+   * Maximum number of cards per group sent to the client. 0 = no limit.
+   * Defaults to PER_GROUP_LIMIT_DEFAULT.
+   */
+  perGroupLimit?: number;
+}
+
+interface FilterWorkoutsGroupedRpcArgs {
+  p_group: GroupBy;
+  p_disc: string[] | null;
+  p_zones: string[] | null;
+  p_obj: string[] | null;
+  p_lvl: number[] | null;
+  p_q: string | null;
+  p_per_group_limit: number;
+}
+
+/**
+ * Server-side grouped query. Returns up to `perGroupLimit` workouts per group
+ * plus the total count per group, so the UI can show "Ver más" without
+ * shipping all rows.
+ *
+ * Falls back to flat `queryLibrary` + client-side grouping if the grouped RPC
+ * is unavailable (e.g. migration not yet applied).
+ */
+export async function getGroupedWorkouts(
+  args: GetGroupedWorkoutsArgs,
+): Promise<GroupedQueryResult> {
+  const supabase = await createClient();
+  const perGroupLimit = args.perGroupLimit ?? PER_GROUP_LIMIT_DEFAULT;
+
+  const rpcArgs: FilterWorkoutsGroupedRpcArgs = {
+    p_group: args.group,
+    p_disc: args.disciplines.length > 0 ? args.disciplines : null,
+    p_zones: args.zones.length > 0 ? args.zones : null,
+    p_obj: args.objectives.length > 0 ? args.objectives : null,
+    p_lvl: args.levels.length > 0 ? args.levels : null,
+    p_q: args.q.trim() ? args.q.trim() : null,
+    p_per_group_limit: perGroupLimit,
+  };
+
+  const { data, error } = await supabase.rpc(
+    "filter_workouts_grouped",
+    rpcArgs as unknown as Record<string, unknown>,
+  );
+
+  if (error) {
+    console.error(
+      "[getGroupedWorkouts] filter_workouts_grouped RPC error — falling back to client grouping:",
+      error,
+    );
+    return groupClientSide(args);
+  }
+
+  const rows = (data as GroupedRowRpc[] | null) ?? [];
+  const totalGlobal = await fetchTotalWorkoutsCount();
+  const total = rows.length > 0 ? Number(rows[0].total_count) : 0;
+
+  const byDiscipline = pivotRowsByDiscipline(rows, perGroupLimit);
+
+  return {
+    group: args.group,
+    byDiscipline,
+    total,
+    totalGlobal,
+    perGroupLimit,
+  };
+}
+
+interface DisciplineAccumulator {
+  discipline: { code: string; name: string; order: number };
+  groupsMap: Map<string, GroupedWorkoutGroup>;
+}
+
+function pivotRowsByDiscipline(
+  rows: GroupedRowRpc[],
+  perGroupLimit: number,
+): GroupedWorkoutsByDiscipline[] {
+  const byDisc = new Map<string, DisciplineAccumulator>();
+
+  for (const r of rows) {
+    let acc = byDisc.get(r.disc_code);
+    if (!acc) {
+      acc = {
+        discipline: {
+          code: r.disc_code,
+          name: r.disc_name,
+          order: Number(r.disc_order),
+        },
+        groupsMap: new Map(),
+      };
+      byDisc.set(r.disc_code, acc);
+    }
+
+    let group = acc.groupsMap.get(r.group_key);
+    if (!group) {
+      const groupCount = Number(r.group_count);
+      group = {
+        key: r.group_key,
+        label: r.group_label,
+        order: Number(r.group_order),
+        totalInGroup: groupCount,
+        truncated: perGroupLimit > 0 && groupCount > perGroupLimit,
+        workouts: [],
+      };
+      acc.groupsMap.set(r.group_key, group);
+    }
+    group.workouts.push({
+      id: r.id,
+      variation_index: r.variation_index,
+      description: r.description,
+      block_id: r.block_id,
+      target_duration_seconds: r.target_duration_seconds,
+      target_volume_meters: r.target_volume_meters,
+      notes: r.notes,
+      disc_code: r.disc_code,
+      zone_code: r.zone_code,
+      obj_code: r.obj_code,
+      obj_name: r.obj_name,
+      level_n: r.level_n,
+    });
+  }
+
+  const out: GroupedWorkoutsByDiscipline[] = [];
+  for (const acc of byDisc.values()) {
+    const groups = Array.from(acc.groupsMap.values()).sort(
+      (a, b) => a.order - b.order || a.label.localeCompare(b.label, "es"),
+    );
+    const total = groups.reduce((sum, g) => sum + g.totalInGroup, 0);
+    out.push({
+      discipline: acc.discipline,
+      total,
+      groups,
+    });
+  }
+
+  out.sort(
+    (a, b) =>
+      a.discipline.order - b.discipline.order ||
+      a.discipline.name.localeCompare(b.discipline.name, "es"),
+  );
+  return out;
+}
+
+/**
+ * Fallback for when the grouped RPC is unavailable. Uses the legacy
+ * `filter_workouts` RPC with a high `perPage` and groups in memory by
+ * (discipline, group_key).
+ */
+async function groupClientSide(
+  args: GetGroupedWorkoutsArgs,
+): Promise<GroupedQueryResult> {
+  const perGroupLimit = args.perGroupLimit ?? PER_GROUP_LIMIT_DEFAULT;
+  const flat = await queryLibrary({
+    disc: args.disciplines,
+    zone: args.zones,
+    obj: args.objectives,
+    lvl: args.levels,
+    q: args.q,
     page: 1,
     perPage: 5000,
   });
 
-  // Defensive fallback: if the RPC didn't return the rows we expected, query
-  // workouts directly with the same filters.
-  let rows: Array<{
-    zone_code: string;
-    zone_order: number;
-    obj_code: string;
-    obj_order: number;
-    id: number;
-  }> = filtered.rows.map((r) => ({
-    zone_code: r.zone_code,
-    zone_order: r.zone_order,
-    obj_code: r.obj_code,
-    obj_order: r.obj_order,
-    id: r.id,
-  }));
-
-  if (rows.length === 0) {
-    // The RPC may be unavailable; fall back to a typed embedding so the
-    // "Por celda" view still shows something usable.
-    const { data } = await supabase
-      .from("workouts")
-      .select(
-        `
-          id,
-          workout_blocks!inner (
-            disciplines!inner ( code ),
-            zones!inner ( code, order_index ),
-            objectives!inner ( code, order_index ),
-            athlete_levels!inner ( n )
-          )
-        `,
-      )
-      .eq("workout_blocks.disciplines.code", args.disciplineCode)
-      .eq("workout_blocks.athlete_levels.n", args.levelN);
-
-    type Embedded = {
-      id: number;
-      workout_blocks: {
-        zones: { code: string; order_index: number } | null;
-        objectives: { code: string; order_index: number } | null;
-      } | null;
-    };
-    rows = ((data as unknown as Embedded[] | null) ?? [])
-      .map((w) => {
-        const z = w.workout_blocks?.zones;
-        const o = w.workout_blocks?.objectives;
-        if (!z || !o) return null;
-        return {
-          zone_code: z.code,
-          zone_order: z.order_index,
-          obj_code: o.code,
-          obj_order: o.order_index,
-          id: w.id,
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
+  interface DiscAcc {
+    discipline: { code: string; name: string; order: number };
+    groupsMap: Map<string, GroupedWorkoutGroup>;
   }
+  const byDisc = new Map<string, DiscAcc>();
 
-  const grouped = new Map<string, CellAggregate>();
-  for (const r of rows) {
-    const key = `${r.zone_code}::${r.obj_code}`;
-    const existing = grouped.get(key);
-    if (existing) {
-      existing.count += 1;
-      existing.workout_ids.push(r.id);
-    } else {
-      grouped.set(key, {
+  for (const r of flat.rows) {
+    let acc = byDisc.get(r.disc_code);
+    if (!acc) {
+      acc = {
+        discipline: {
+          code: r.disc_code,
+          name: r.disc_name,
+          order: r.disc_order,
+        },
+        groupsMap: new Map(),
+      };
+      byDisc.set(r.disc_code, acc);
+    }
+    const { key, label, order } = computeGroupMeta(args.group, r);
+    let group = acc.groupsMap.get(key);
+    if (!group) {
+      group = {
+        key,
+        label,
+        order,
+        totalInGroup: 0,
+        truncated: false,
+        workouts: [],
+      };
+      acc.groupsMap.set(key, group);
+    }
+    group.totalInGroup += 1;
+    if (perGroupLimit <= 0 || group.workouts.length < perGroupLimit) {
+      group.workouts.push({
+        id: r.id,
+        variation_index: r.variation_index,
+        description: r.description,
+        block_id: r.block_id,
+        target_duration_seconds: r.target_duration_seconds,
+        target_volume_meters: r.target_volume_meters,
+        notes: r.notes,
+        disc_code: r.disc_code,
         zone_code: r.zone_code,
-        zone_order: r.zone_order,
         obj_code: r.obj_code,
-        obj_order: r.obj_order,
-        count: 1,
-        workout_ids: [r.id],
+        obj_name: r.obj_name,
+        level_n: r.level_n,
       });
     }
   }
-  return Array.from(grouped.values()).sort(
-    (a, b) => a.zone_order - b.zone_order || a.obj_order - b.obj_order,
+
+  const byDiscipline: GroupedWorkoutsByDiscipline[] = [];
+  for (const acc of byDisc.values()) {
+    const groups = Array.from(acc.groupsMap.values());
+    for (const g of groups) {
+      g.truncated = perGroupLimit > 0 && g.totalInGroup > g.workouts.length;
+    }
+    groups.sort(
+      (a, b) => a.order - b.order || a.label.localeCompare(b.label, "es"),
+    );
+    const total = groups.reduce((sum, g) => sum + g.totalInGroup, 0);
+    byDiscipline.push({
+      discipline: acc.discipline,
+      total,
+      groups,
+    });
+  }
+  byDiscipline.sort(
+    (a, b) =>
+      a.discipline.order - b.discipline.order ||
+      a.discipline.name.localeCompare(b.discipline.name, "es"),
   );
+
+  return {
+    group: args.group,
+    byDiscipline,
+    total: flat.total,
+    totalGlobal: flat.totalGlobal,
+    perGroupLimit,
+  };
+}
+
+function computeGroupMeta(
+  group: GroupBy,
+  row: LibraryRow,
+): { key: string; label: string; order: number } {
+  if (group === "level") {
+    return {
+      key: `L${String(row.level_n).padStart(2, "0")}`,
+      label: `Nivel ${row.level_n}`,
+      order: row.level_n,
+    };
+  }
+  if (group === "objective") {
+    return {
+      key: row.obj_code,
+      label: row.obj_name,
+      order: row.obj_order,
+    };
+  }
+  return {
+    key: row.zone_code,
+    label: row.zone_code,
+    order: row.zone_order,
+  };
 }
 
 /**
@@ -338,4 +544,352 @@ export function parseLibrarySearchParams(
     page,
     perPage: PER_PAGE_DEFAULT,
   };
+}
+
+/**
+ * Parses `?group=` from URL searchParams. Falls back to `zone` for any
+ * unrecognised value.
+ */
+export function parseGroupBy(
+  raw: Record<string, string | string[] | undefined>,
+): GroupBy {
+  const v = raw["group"];
+  const value = Array.isArray(v) ? v[0] : v;
+  if (value && (GROUP_BY_VALUES as ReadonlyArray<string>).includes(value)) {
+    return value as GroupBy;
+  }
+  return GROUP_BY_DEFAULT;
+}
+
+/**
+ * Parses `?content=` from URL searchParams. Falls back to `main` for any
+ * unrecognised value.
+ */
+export function parseContentType(
+  raw: Record<string, string | string[] | undefined>,
+): ContentType {
+  const v = raw["content"];
+  const value = Array.isArray(v) ? v[0] : v;
+  if (
+    value &&
+    (CONTENT_TYPE_VALUES as ReadonlyArray<string>).includes(value)
+  ) {
+    return value as ContentType;
+  }
+  return CONTENT_TYPE_DEFAULT;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Templates (warmup / cooldown) — system + user                              */
+/* -------------------------------------------------------------------------- */
+
+interface TemplateQueryArgs {
+  segmentKind: "warmup" | "cooldown";
+  disciplines: string[]; // codes
+  q: string;
+}
+
+/**
+ * Lista las plantillas (sistema + del coach actual) cuyos segmentos coinciden
+ * con `segmentKind`. Filtra por disciplina vía join.
+ *
+ * RLS: la política `SELECT owner is null OR owner = auth.uid()` ya entrega
+ * tanto el seed (owner_user_id NULL) como las sesiones del coach.
+ *
+ * Las sesiones del coach que sirven como "calentamiento personalizado" tienen
+ * `kind='session'` con un único segmento `segment_kind='warmup'` (idem cooldown).
+ * Las plantillas del sistema tienen `kind='template'` y un único segmento.
+ *
+ * Ambas se incluyen en la misma lista. `source` permite distinguir en la UI.
+ */
+export async function getWarmupOrCooldownTemplates(
+  args: TemplateQueryArgs,
+): Promise<{ byDiscipline: TemplatesByDiscipline[]; total: number }> {
+  const supabase = await createClient();
+
+  // Filtro disciplina (códigos → ids).
+  let disciplineIdsFilter: number[] | null = null;
+  if (args.disciplines.length > 0) {
+    const { data: discRows } = await supabase
+      .from("disciplines")
+      .select("id, code")
+      .in("code", args.disciplines);
+    disciplineIdsFilter = (discRows ?? []).map((d) => d.id);
+    if (disciplineIdsFilter.length === 0) {
+      // ningún code coincide
+      return { byDiscipline: [], total: 0 };
+    }
+  }
+
+  // 1. Trae los segmentos del kind solicitado.
+  let segQuery = supabase
+    .from("session_segments")
+    .select(
+      "session_id, segment_kind, custom_description, duration_seconds, volume_meters",
+    )
+    .eq("segment_kind", args.segmentKind);
+
+  // Filtro de búsqueda en custom_description del segmento.
+  const qTrim = args.q.trim();
+  if (qTrim.length > 0) {
+    segQuery = segQuery.ilike("custom_description", `%${qTrim}%`);
+  }
+
+  const { data: segs, error: segErr } = await segQuery;
+  if (segErr) {
+    console.error("[getWarmupOrCooldownTemplates] segs error:", segErr);
+    return { byDiscipline: [], total: 0 };
+  }
+  const segRows = segs ?? [];
+  if (segRows.length === 0) {
+    return { byDiscipline: [], total: 0 };
+  }
+
+  const sessionIds = Array.from(new Set(segRows.map((s) => s.session_id)));
+
+  // 2. Trae las sesiones referenciadas (RLS aplica).
+  let sessQuery = supabase
+    .from("workout_sessions")
+    .select(
+      "id, name, kind, owner_user_id, discipline_id, total_duration_estimate_s",
+    )
+    .in("id", sessionIds);
+  if (disciplineIdsFilter !== null) {
+    sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
+  }
+
+  const { data: sessions, error: sessErr } = await sessQuery;
+  if (sessErr) {
+    console.error("[getWarmupOrCooldownTemplates] sessions error:", sessErr);
+    return { byDiscipline: [], total: 0 };
+  }
+  const sessionRows = sessions ?? [];
+
+  // 3. Catálogo de disciplinas para denormalizar code/name/order.
+  const { data: discAll } = await supabase
+    .from("disciplines")
+    .select("id, code, name, order_index");
+  const discById = new Map<
+    number,
+    { code: string; name: string; order: number }
+  >();
+  for (const d of discAll ?? []) {
+    discById.set(d.id, {
+      code: d.code,
+      name: d.name,
+      order: d.order_index,
+    });
+  }
+
+  // 4. Join + pivot por disciplina.
+  const segBySession = new Map<string, (typeof segRows)[number]>();
+  for (const s of segRows) {
+    // Cada plantilla tiene exactamente 1 segmento del kind; sesiones del coach
+    // también: el dialog crea sesiones de 1 segmento.
+    segBySession.set(s.session_id, s);
+  }
+
+  const byDiscMap = new Map<string, TemplatesByDiscipline>();
+  let total = 0;
+  for (const s of sessionRows) {
+    const seg = segBySession.get(s.id);
+    if (!seg) continue;
+    const disc = discById.get(s.discipline_id);
+    if (!disc) continue;
+    const card: TemplateCardData = {
+      session_id: s.id,
+      name: s.name,
+      source: s.owner_user_id === null ? "system" : "user",
+      segment_kind: args.segmentKind,
+      disc_code: disc.code,
+      disc_name: disc.name,
+      total_duration_estimate_s: s.total_duration_estimate_s,
+      custom_description: seg.custom_description,
+      volume_meters: seg.volume_meters,
+    };
+    let bucket = byDiscMap.get(disc.code);
+    if (!bucket) {
+      bucket = {
+        discipline: {
+          code: disc.code,
+          name: disc.name,
+          order: disc.order,
+        },
+        total: 0,
+        cards: [],
+      };
+      byDiscMap.set(disc.code, bucket);
+    }
+    bucket.cards.push(card);
+    bucket.total += 1;
+    total += 1;
+  }
+
+  const byDiscipline = Array.from(byDiscMap.values());
+  // Ordenar disciplinas por order, cards por (source asc => system primero, luego user) y nombre.
+  byDiscipline.sort(
+    (a, b) =>
+      a.discipline.order - b.discipline.order ||
+      a.discipline.name.localeCompare(b.discipline.name, "es"),
+  );
+  for (const d of byDiscipline) {
+    d.cards.sort((a, b) => {
+      if (a.source !== b.source) {
+        return a.source === "system" ? -1 : 1;
+      }
+      const aDur = a.total_duration_estimate_s ?? 0;
+      const bDur = b.total_duration_estimate_s ?? 0;
+      if (aDur !== bDur) return aDur - bDur;
+      return a.name.localeCompare(b.name, "es");
+    });
+  }
+
+  return { byDiscipline, total };
+}
+
+/* -------------------------------------------------------------------------- */
+/* User sessions (compuestas)                                                 */
+/* -------------------------------------------------------------------------- */
+
+interface SessionQueryArgs {
+  disciplines: string[];
+  q: string;
+}
+
+/**
+ * Lista las sesiones compuestas (`kind='session'`) del usuario actual. Excluye
+ * las sesiones que el dialog crea como "calentamiento/suave personalizado"
+ * (heurística: sesión con 1 único segmento warmup|cooldown) — esas aparecen en
+ * sus respectivos toggles.
+ *
+ * RLS ya filtra por `owner_user_id = auth.uid() OR owner_user_id IS NULL`.
+ * Forzamos `owner_user_id` no nulo para excluir el seed.
+ */
+export async function getUserSessions(
+  args: SessionQueryArgs,
+): Promise<{ byDiscipline: SessionsByDiscipline[]; total: number }> {
+  const supabase = await createClient();
+
+  let disciplineIdsFilter: number[] | null = null;
+  if (args.disciplines.length > 0) {
+    const { data: discRows } = await supabase
+      .from("disciplines")
+      .select("id, code")
+      .in("code", args.disciplines);
+    disciplineIdsFilter = (discRows ?? []).map((d) => d.id);
+    if (disciplineIdsFilter.length === 0) {
+      return { byDiscipline: [], total: 0 };
+    }
+  }
+
+  let sessQuery = supabase
+    .from("workout_sessions")
+    .select(
+      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id",
+    )
+    .eq("kind", "session")
+    .not("owner_user_id", "is", null);
+  if (disciplineIdsFilter !== null) {
+    sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
+  }
+  const qTrim = args.q.trim();
+  if (qTrim.length > 0) {
+    sessQuery = sessQuery.ilike("name", `%${qTrim}%`);
+  }
+
+  const { data: sessions, error: sessErr } = await sessQuery;
+  if (sessErr) {
+    console.error("[getUserSessions] error:", sessErr);
+    return { byDiscipline: [], total: 0 };
+  }
+  const sessionRows = sessions ?? [];
+  if (sessionRows.length === 0) {
+    return { byDiscipline: [], total: 0 };
+  }
+
+  const sessionIds = sessionRows.map((s) => s.id);
+
+  // Cuenta de segmentos y detección de "calentamiento/suave personalizado".
+  const { data: segRows } = await supabase
+    .from("session_segments")
+    .select("session_id, segment_kind")
+    .in("session_id", sessionIds);
+
+  const segmentsBySession = new Map<
+    string,
+    { count: number; kinds: Set<string> }
+  >();
+  for (const seg of segRows ?? []) {
+    let entry = segmentsBySession.get(seg.session_id);
+    if (!entry) {
+      entry = { count: 0, kinds: new Set() };
+      segmentsBySession.set(seg.session_id, entry);
+    }
+    entry.count += 1;
+    entry.kinds.add(seg.segment_kind);
+  }
+
+  // Catálogo de disciplinas.
+  const { data: discAll } = await supabase
+    .from("disciplines")
+    .select("id, code, name, order_index");
+  const discById = new Map<
+    number,
+    { code: string; name: string; order: number }
+  >();
+  for (const d of discAll ?? []) {
+    discById.set(d.id, { code: d.code, name: d.name, order: d.order_index });
+  }
+
+  const byDiscMap = new Map<string, SessionsByDiscipline>();
+  let total = 0;
+  for (const s of sessionRows) {
+    const seg = segmentsBySession.get(s.id);
+    // Excluye sesiones-de-1-segmento warmup|cooldown (son los "personalizados").
+    if (
+      seg &&
+      seg.count === 1 &&
+      (seg.kinds.has("warmup") || seg.kinds.has("cooldown"))
+    ) {
+      continue;
+    }
+    const disc = discById.get(s.discipline_id);
+    if (!disc) continue;
+    const card: SessionCardData = {
+      session_id: s.id,
+      name: s.name,
+      disc_code: disc.code,
+      disc_name: disc.name,
+      total_duration_estimate_s: s.total_duration_estimate_s,
+      segment_count: seg?.count ?? 0,
+      notes: s.notes,
+    };
+    let bucket = byDiscMap.get(disc.code);
+    if (!bucket) {
+      bucket = {
+        discipline: {
+          code: disc.code,
+          name: disc.name,
+          order: disc.order,
+        },
+        total: 0,
+        cards: [],
+      };
+      byDiscMap.set(disc.code, bucket);
+    }
+    bucket.cards.push(card);
+    bucket.total += 1;
+    total += 1;
+  }
+
+  const byDiscipline = Array.from(byDiscMap.values());
+  byDiscipline.sort(
+    (a, b) =>
+      a.discipline.order - b.discipline.order ||
+      a.discipline.name.localeCompare(b.discipline.name, "es"),
+  );
+  for (const d of byDiscipline) {
+    d.cards.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }
+  return { byDiscipline, total };
 }

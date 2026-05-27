@@ -1,4 +1,4 @@
-import { LibraryTableSkeleton } from "@/components/library/library-table-skeleton";
+import { LibraryGroupedGridSkeleton } from "@/components/library/library-table-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
@@ -15,7 +15,7 @@ export default function Loading() {
         </div>
       </div>
       <div className="mx-auto w-full max-w-screen-2xl px-6 py-4">
-        <LibraryTableSkeleton rows={10} />
+        <LibraryGroupedGridSkeleton groups={3} cardsPerGroup={4} />
       </div>
     </div>
   );

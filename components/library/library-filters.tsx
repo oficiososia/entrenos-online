@@ -18,6 +18,7 @@ import {
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
+import type { ContentType } from "@/lib/library/types";
 
 interface CatalogProp {
   disciplines: Array<{ id: number; code: string; name: string }>;
@@ -35,9 +36,12 @@ interface LibraryFiltersProps {
     obj: string[];
     lvl: number[];
     q: string;
-    view: "list" | "cells";
-    cellLvl: number;
   };
+  /**
+   * Tipo de contenido activo. Cuando no es `main` ocultamos zona, objetivo y
+   * nivel (no aplican a plantillas / sesiones).
+   */
+  content: ContentType;
 }
 
 const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
@@ -63,16 +67,18 @@ function isZoneCode(value: string): value is ZoneCode {
   return KNOWN_ZONE_CODES.has(value as ZoneCode);
 }
 
-export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
+export function LibraryFilters({
+  catalog,
+  initial,
+  content,
+}: LibraryFiltersProps) {
+  const showZoneObjLevel = content === "main";
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Local controlled state for the search box, with debounce. The previous
-  // url-derived value is tracked so we can resync when navigation arrives
-  // from outside this component (e.g. "Limpiar filtros") without using an
-  // effect + setState pattern.
+  // Local controlled state for the search box, with debounce.
   const [searchValue, setSearchValue] = React.useState(initial.q);
   const [lastInitialQ, setLastInitialQ] = React.useState(initial.q);
   if (initial.q !== lastInitialQ) {
@@ -84,7 +90,6 @@ export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
     (mut: (params: URLSearchParams) => void) => {
       const params = new URLSearchParams(searchParams?.toString() ?? "");
       mut(params);
-      // Any filter change should reset pagination.
       params.delete("page");
       const query = params.toString();
       router.push(query ? `${pathname}?${query}` : pathname);
@@ -129,14 +134,15 @@ export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
 
   const clearAll = React.useCallback(() => {
     setSearchValue("");
-    // Preserve view + cellLvl, drop everything else.
+    // Preserve `group` y `content` (los dos params no-filtro) y dropea el resto.
+    const groupParam = searchParams?.get("group");
+    const contentParam = searchParams?.get("content");
     const params = new URLSearchParams();
-    if (initial.view === "cells") params.set("view", "cells");
-    if (initial.cellLvl && initial.cellLvl !== 5)
-      params.set("cellLvl", String(initial.cellLvl));
+    if (groupParam) params.set("group", groupParam);
+    if (contentParam) params.set("content", contentParam);
     const query = params.toString();
     router.push(query ? `${pathname}?${query}` : pathname);
-  }, [initial.view, initial.cellLvl, pathname, router]);
+  }, [pathname, router, searchParams]);
 
   // Keyboard: "/" focuses search (skip when typing).
   React.useEffect(() => {
@@ -173,10 +179,10 @@ export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
 
   return (
     <div className="sticky top-[var(--header-height)] z-20 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-6 py-3">
-        {/* Row 1: search + clear */}
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-2 px-6 py-3">
+        {/* Row 1: search + disciplines + objective + clear */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-80">
+          <div className="relative w-full sm:w-72">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -185,33 +191,14 @@ export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
               ref={searchInputRef}
               type="search"
               aria-label="Buscar en descripción"
-              placeholder="Buscar en descripción…  ( / )"
+              placeholder="Buscar…  ( / )"
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
               className="pl-8"
             />
           </div>
 
-          {hasActiveFilters ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={clearAll}
-              aria-label="Limpiar filtros"
-            >
-              <X aria-hidden="true" />
-              Limpiar filtros
-            </Button>
-          ) : null}
-        </div>
-
-        {/* Row 2: discipline chips + objective dropdown */}
-        <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Disciplina
-            </span>
             {catalog.disciplines.map((d) => {
               if (!isDisciplineCode(d.code)) return null;
               const active = initial.disc.includes(d.code);
@@ -234,120 +221,136 @@ export function LibraryFilters({ catalog, initial }: LibraryFiltersProps) {
             })}
           </div>
 
-          <Popover>
-            <PopoverTrigger
-              render={
-                <Button variant="outline" size="sm">
-                  Objetivo
-                  {initial.obj.length > 0 ? (
-                    <span className="ml-1 font-mono tabular-nums text-accent">
-                      ({initial.obj.length})
-                    </span>
-                  ) : null}
-                  <ChevronDown aria-hidden="true" />
-                </Button>
-              }
-            />
-            <PopoverContent align="start" className="w-64 p-2">
-              <ul className="flex flex-col gap-0.5">
-                {catalog.objectives.map((o) => {
-                  const checked = initial.obj.includes(o.code);
-                  return (
-                    <li key={o.id}>
-                      <label
-                        className={cn(
-                          "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
-                          checked && "bg-muted",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleCsv("obj", o.code)}
-                          className="size-4 rounded border-input accent-accent"
-                        />
-                        <span className="flex-1 text-foreground">{o.name}</span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </PopoverContent>
-          </Popover>
+          {showZoneObjLevel ? (
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    Objetivo
+                    {initial.obj.length > 0 ? (
+                      <span className="ml-1 font-mono tabular-nums text-accent">
+                        ({initial.obj.length})
+                      </span>
+                    ) : null}
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                }
+              />
+              <PopoverContent align="start" className="w-64 p-2">
+                <ul className="flex flex-col gap-0.5">
+                  {catalog.objectives.map((o) => {
+                    const checked = initial.obj.includes(o.code);
+                    return (
+                      <li key={o.id}>
+                        <label
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
+                            checked && "bg-muted",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCsv("obj", o.code)}
+                            className="size-4 rounded border-input accent-accent"
+                          />
+                          <span className="flex-1 text-foreground">{o.name}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </PopoverContent>
+            </Popover>
+          ) : null}
+
+          {hasActiveFilters ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearAll}
+              aria-label="Limpiar filtros"
+              className="ml-auto"
+            >
+              <X aria-hidden="true" />
+              Limpiar filtros
+            </Button>
+          ) : null}
         </div>
 
-        {/* Row 3: zone chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Zona
-          </span>
-          {catalog.allZoneCodes.map((code) => {
-            if (!isZoneCode(code)) return null;
-            const active = initial.zone.includes(code);
-            return (
-              <button
-                key={code}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleCsv("zone", code)}
-                className={cn(
-                  "rounded-md transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  active
-                    ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                    : "opacity-80 hover:opacity-100",
-                )}
-              >
-                <ZoneBadge code={code} size="sm" />
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Row 4: level chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Nivel
-          </span>
-          {catalog.levels.map((n) => {
-            const active = initial.lvl.includes(n);
-            return (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleCsv("lvl", String(n))}
-                className={cn(
-                  "rounded-full transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  active
-                    ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                    : "opacity-80 hover:opacity-100",
-                )}
-              >
-                <LevelBadge n={n} size="sm" />
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active objective chips summary */}
-        {initial.obj.length > 0 ? (
+        {/* Row 2: zone chips + level chips — sólo aplican a workouts main */}
+        {showZoneObjLevel ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Activo
+              Zona
             </span>
-            {initial.obj.map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => toggleCsv("obj", code)}
-                className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent hover:bg-accent/20"
-                aria-label={`Quitar objetivo ${objectiveLabels.get(code) ?? code}`}
-              >
-                {objectiveLabels.get(code) ?? code}
-                <X className="size-3" aria-hidden="true" />
-              </button>
-            ))}
+            {catalog.allZoneCodes.map((code) => {
+              if (!isZoneCode(code)) return null;
+              const active = initial.zone.includes(code);
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleCsv("zone", code)}
+                  className={cn(
+                    "rounded-md transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    active
+                      ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
+                      : "opacity-80 hover:opacity-100",
+                  )}
+                >
+                  <ZoneBadge code={code} size="sm" />
+                </button>
+              );
+            })}
           </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Nivel
+            </span>
+            {catalog.levels.map((n) => {
+              const active = initial.lvl.includes(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleCsv("lvl", String(n))}
+                  className={cn(
+                    "rounded-full transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    active
+                      ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
+                      : "opacity-80 hover:opacity-100",
+                  )}
+                >
+                  <LevelBadge n={n} size="sm" />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active objective chips summary, inline. */}
+          {initial.obj.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {initial.obj.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => toggleCsv("obj", code)}
+                  className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent hover:bg-accent/20"
+                  aria-label={`Quitar objetivo ${objectiveLabels.get(code) ?? code}`}
+                >
+                  {objectiveLabels.get(code) ?? code}
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         ) : null}
       </div>
     </div>

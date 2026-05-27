@@ -59,11 +59,19 @@ export default async function DashboardPage() {
 
   // Catalogue queries — small enough to fetch directly. Joins via Supabase
   // PostgREST embedding to avoid extra round trips.
+  //
+  // NOTE: previously aggregated stats by fetching every workout row joined
+  // with workout_blocks. PostgREST applies a default 1000-row cap, which
+  // silently dropped data once the catalog exceeded ~1000 entries (e.g. the
+  // dashboard showed 0/2 workouts for carrera even though the DB has 1016).
+  // We now fetch the workout_blocks rows directly: there is exactly one row
+  // per (discipline, zone, objective, level) tuple (currently ~302 rows),
+  // and we weight each tuple by the number of workouts attached to it.
   const [
     { count: workoutsCount },
     { data: disciplinesData },
     { data: objectivesData },
-    { data: workoutsForStats },
+    { data: blockStats },
     { count: athletesCount },
     { count: periodizationsCount },
   ] = await Promise.all([
@@ -74,9 +82,9 @@ export default async function DashboardPage() {
       .order("order_index", { ascending: true }),
     supabase.from("objectives").select("id, code, parent_code"),
     supabase
-      .from("workouts")
+      .from("workout_blocks")
       .select(
-        "id, workout_blocks!inner(discipline_id, level_id, objective_id, zone_id)",
+        "id, discipline_id, level_id, objective_id, zone_id, workouts(id)",
       ),
     supabase.from("athletes").select("*", { count: "exact", head: true }),
     supabase
@@ -89,32 +97,33 @@ export default async function DashboardPage() {
   const objectives = objectivesData ?? [];
 
   // Aggregate by discipline and by level on the server (avoids extra queries).
-  type Row = {
+  // Each block has N child workouts (variations); we weight counts by N so
+  // the totals match the global workouts count exactly.
+  type BlockRow = {
     id: number;
-    workout_blocks: {
-      discipline_id: number;
-      level_id: number;
-      objective_id: number;
-      zone_id: number;
-    } | null;
+    discipline_id: number;
+    level_id: number;
+    objective_id: number;
+    zone_id: number;
+    workouts: Array<{ id: number }> | null;
   };
-  const rows = (workoutsForStats as Row[] | null) ?? [];
+  const blocks = (blockStats as BlockRow[] | null) ?? [];
 
   const countsByDiscipline = new Map<number, number>();
   const countsByLevel = new Map<number, number>();
   const zonesByDiscipline = new Map<number, Set<number>>();
   const objectivesByDiscipline = new Map<number, Set<number>>();
 
-  for (const row of rows) {
-    const block = row.workout_blocks;
-    if (!block) continue;
+  for (const block of blocks) {
+    const workoutsInBlock = block.workouts?.length ?? 0;
+    if (workoutsInBlock === 0) continue;
     countsByDiscipline.set(
       block.discipline_id,
-      (countsByDiscipline.get(block.discipline_id) ?? 0) + 1,
+      (countsByDiscipline.get(block.discipline_id) ?? 0) + workoutsInBlock,
     );
     countsByLevel.set(
       block.level_id,
-      (countsByLevel.get(block.level_id) ?? 0) + 1,
+      (countsByLevel.get(block.level_id) ?? 0) + workoutsInBlock,
     );
     if (!zonesByDiscipline.has(block.discipline_id)) {
       zonesByDiscipline.set(block.discipline_id, new Set());
@@ -138,7 +147,7 @@ export default async function DashboardPage() {
   );
   const maxLevelCount = Math.max(1, ...Array.from(countsByLevel.values()));
 
-  const isEmpty = totalWorkouts === 0 || rows.length === 0;
+  const isEmpty = totalWorkouts === 0 || blocks.length === 0;
 
   const totalAthletes = athletesCount ?? 0;
   const totalPeriodizations = periodizationsCount ?? 0;

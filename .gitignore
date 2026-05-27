@@ -42,3 +42,8 @@ pnpm-debug.log*
 __pycache__/
 *.pyc
 tsconfig.tsbuildinfo
+
+# Test artifacts
+test-results/
+playwright-report/
+.playwright/

@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   blockTargetsSchema,
+  warmupCooldownInsertSchema,
   workoutInsertSchema,
   workoutUpdateSchema,
   type BlockTargetsInput,
@@ -159,6 +160,95 @@ export async function createWorkout(
 
   revalidatePath("/library");
   return { ok: true, id: created.id };
+}
+
+/* -------------------------------------------------------------------------- */
+/* createWarmupCooldownSession                                                */
+/* -------------------------------------------------------------------------- */
+
+export type CreateWarmupCooldownResult =
+  | { ok: true; sessionId: string }
+  | { ok: false; error: string };
+
+/**
+ * Crea una "sesión de 1 segmento" que representa un calentamiento o vuelta a
+ * la calma personalizado del coach. Aparece en el toggle correspondiente al
+ * lado de las plantillas del sistema (heurística: 1 segmento warmup|cooldown).
+ */
+export async function createWarmupCooldownSession(
+  formData: FormData,
+): Promise<CreateWarmupCooldownResult> {
+  const user = await requireUser();
+
+  const rawTemplateId = formData.get("template_id");
+  const templateIdValue =
+    rawTemplateId == null || String(rawTemplateId).trim().length === 0
+      ? null
+      : String(rawTemplateId);
+
+  const raw = {
+    disciplineId: parseRequiredInt(formData.get("disciplineId")),
+    segmentKind: String(formData.get("segmentKind") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    duration_seconds: parseOptionalInt(formData.get("duration_seconds")),
+    volume_meters: parseOptionalInt(formData.get("volume_meters")),
+    notes:
+      formData.get("notes") == null ? null : String(formData.get("notes")),
+    template_id: templateIdValue,
+  };
+
+  const parsed = warmupCooldownInsertSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        parsed.error.issues[0]?.message ?? "Datos del formulario no válidos.",
+    };
+  }
+
+  const supabase = await createClient();
+
+  // 1. Insertar workout_sessions (kind='session', owner = current user).
+  const { data: sessionRow, error: sessErr } = await supabase
+    .from("workout_sessions")
+    .insert({
+      kind: "session",
+      owner_user_id: user.id,
+      discipline_id: parsed.data.disciplineId,
+      name: parsed.data.name,
+      total_duration_estimate_s: parsed.data.duration_seconds ?? null,
+      notes: parsed.data.notes,
+    })
+    .select("id")
+    .single();
+
+  if (sessErr || !sessionRow) {
+    console.error("[createWarmupCooldownSession] session insert error:", sessErr);
+    return { ok: false, error: readableSupabaseError(sessErr?.message) };
+  }
+
+  // 2. Insertar el único session_segments.
+  const { error: segErr } = await supabase.from("session_segments").insert({
+    session_id: sessionRow.id,
+    position: 1,
+    segment_kind: parsed.data.segmentKind,
+    workout_id: null,
+    custom_description: parsed.data.description,
+    duration_seconds: parsed.data.duration_seconds,
+    volume_meters: parsed.data.volume_meters,
+    notes: null,
+  });
+
+  if (segErr) {
+    console.error("[createWarmupCooldownSession] segment insert error:", segErr);
+    // Limpia la sesión huérfana.
+    await supabase.from("workout_sessions").delete().eq("id", sessionRow.id);
+    return { ok: false, error: readableSupabaseError(segErr.message) };
+  }
+
+  revalidatePath("/library");
+  return { ok: true, sessionId: sessionRow.id };
 }
 
 /* -------------------------------------------------------------------------- */
