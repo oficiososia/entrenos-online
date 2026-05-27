@@ -1,0 +1,176 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+
+import { createClient } from "@/lib/supabase/server"
+import { requireUser } from "@/lib/auth"
+import {
+  createAndAssignSessionSchema,
+  createSessionSchema,
+  type CreateAndAssignSessionInput,
+  type CreateSessionInput,
+} from "@/lib/schemas/sessions"
+import { totalDurationSeconds } from "@/lib/sessions/duration"
+import type {
+  SessionSegmentInsert,
+} from "@/lib/sessions/types"
+
+export type ActionResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string }
+
+function firstZodMessage(err: { issues: { message: string }[] }): string {
+  return err.issues[0]?.message ?? "Datos del formulario no válidos."
+}
+
+/* -------------------------------------------------------------------------- */
+/* createSession                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Crea una sesión completa (`workout_sessions` + N `session_segments`).
+ *
+ * Atomicidad: no existe RPC todavía, por lo que se hace en dos pasos. Si el
+ * segundo paso falla, se borra la sesión recién creada (best-effort rollback).
+ * El borrado en cascada (`ON DELETE CASCADE`) limpia cualquier segmento que
+ * sí se hubiese llegado a insertar.
+ */
+export async function createSession(
+  input: CreateSessionInput,
+): Promise<ActionResult<{ session_id: string }>> {
+  const parsed = createSessionSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) }
+  }
+  const data = parsed.data
+
+  const user = await requireUser()
+  const supabase = await createClient()
+
+  const total = totalDurationSeconds(data.segments)
+
+  const { data: created, error: insertErr } = await supabase
+    .from("workout_sessions")
+    .insert({
+      name: data.name,
+      discipline_id: data.discipline_id,
+      level_id: data.level_id ?? null,
+      kind: "session",
+      owner_user_id: user.id,
+      notes: data.notes ?? null,
+      total_duration_estimate_s: total > 0 ? total : null,
+    })
+    .select("id")
+    .single()
+
+  if (insertErr || !created) {
+    console.error("[createSession] insert workout_sessions", insertErr)
+    return {
+      ok: false,
+      error: "No hemos podido crear la sesión.",
+    }
+  }
+
+  const segmentRows: SessionSegmentInsert[] = data.segments.map((s) => ({
+    session_id: created.id,
+    position: s.position,
+    segment_kind: s.segment_kind,
+    workout_id: s.workout_id ?? null,
+    custom_description: s.custom_description ?? null,
+    duration_seconds: s.duration_seconds ?? null,
+    volume_meters: s.volume_meters ?? null,
+    notes: s.notes ?? null,
+  }))
+
+  const { error: segErr } = await supabase
+    .from("session_segments")
+    .insert(segmentRows)
+
+  if (segErr) {
+    console.error("[createSession] insert session_segments", segErr)
+    // Best-effort rollback: borra la sesión recién creada (CASCADE limpia
+    // los segmentos parciales).
+    await supabase.from("workout_sessions").delete().eq("id", created.id)
+    return {
+      ok: false,
+      error: "No hemos podido guardar los segmentos de la sesión.",
+    }
+  }
+
+  revalidatePath("/library")
+  revalidatePath("/sessions")
+  return { ok: true, data: { session_id: created.id } }
+}
+
+/* -------------------------------------------------------------------------- */
+/* createAndAssignSession                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Crea la sesión y, a continuación, una `workout_assignments` enlazada al
+ * microciclo y la fecha indicados. Si la asignación falla, deja la sesión
+ * creada (utilizable desde la biblioteca) y devuelve un error.
+ */
+export async function createAndAssignSession(
+  input: CreateAndAssignSessionInput,
+): Promise<ActionResult<{ session_id: string; assignment_id: string }>> {
+  const parsed = createAndAssignSessionSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) }
+  }
+  const data = parsed.data
+
+  // Re-usamos `createSession` (validación + insert) para no duplicar lógica.
+  const sessionResult = await createSession({
+    name: data.name,
+    discipline_id: data.discipline_id,
+    level_id: data.level_id ?? null,
+    notes: data.notes ?? null,
+    segments: data.segments,
+  })
+
+  if (!sessionResult.ok) {
+    return sessionResult
+  }
+  const sessionId = sessionResult.data?.session_id
+  if (!sessionId) {
+    return { ok: false, error: "Sesión creada sin ID — estado inconsistente." }
+  }
+
+  const supabase = await createClient()
+  const { data: assignment, error: assignErr } = await supabase
+    .from("workout_assignments")
+    .insert({
+      microcycle_id: data.microcycle_id,
+      scheduled_date: data.scheduled_date,
+      session_id: sessionId,
+      status: "planned",
+    })
+    .select("id, microcycles ( mesocycles ( periodization_id ) )")
+    .single()
+
+  if (assignErr || !assignment) {
+    console.error("[createAndAssignSession] insert assignment", assignErr)
+    return {
+      ok: false,
+      error:
+        "Hemos guardado la sesión, pero no hemos podido asignarla al calendario.",
+    }
+  }
+
+  const nested = assignment as unknown as {
+    id: string
+    microcycles: {
+      mesocycles: { periodization_id: string } | null
+    } | null
+  }
+  const periodizationId = nested.microcycles?.mesocycles?.periodization_id
+  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`)
+  revalidatePath("/library")
+  revalidatePath("/sessions")
+
+  return {
+    ok: true,
+    data: { session_id: sessionId, assignment_id: nested.id },
+  }
+}
