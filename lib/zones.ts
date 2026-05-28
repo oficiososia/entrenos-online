@@ -19,6 +19,17 @@ import { formatPace, formatCyclingPower } from "@/lib/format";
 
 export type DisciplineKind = "natacion" | "ciclismo" | "carrera";
 
+/**
+ * De dónde sale el rango de una zona concreta:
+ *   - "level": derivado del nivel del atleta (level_thresholds).
+ *   - "athlete_threshold": derivado del umbral manual del atleta.
+ *   - "override": valor manual editado para esa zona concreta.
+ */
+export type ZoneSource = "level" | "athlete_threshold" | "override";
+
+/** Origen del umbral efectivo de una disciplina (cascada de precedencia). */
+export type ThresholdSource = "athlete" | "level" | "none";
+
 /** Mapa de discipline_id (DB) → kind. natacion=1, ciclismo=2, carrera=3. */
 export const DISCIPLINE_KIND_BY_ID: Record<number, DisciplineKind> = {
   1: "natacion",
@@ -33,6 +44,12 @@ export interface ZoneRange {
   // rápido = nº menor). Para W/kg: low/high en W/kg (low < high).
   low: number;
   high: number;
+  /**
+   * De dónde sale este rango concreto. Opcional para no romper consumidores
+   * que solo leen low/high (p.ej. TP-export). Cuando lo rellena la cascada de
+   * `getAthleteZones`, indica el nivel de precedencia que ganó esta zona.
+   */
+  source?: ZoneSource;
 }
 
 interface ZoneDefinitionInput {

@@ -9,6 +9,7 @@ import {
   parseDate,
 } from "@/lib/periodization/utils";
 import { DayCell } from "./day-cell";
+import { CsvExportButton } from "@/components/export/export-buttons";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
 
 interface MicrocycleGridProps {
@@ -16,12 +17,15 @@ interface MicrocycleGridProps {
   /** Date range of the mesocycle this microcycle belongs to (clamp visuals). */
   mesoStart: string;
   mesoEnd: string;
+  /** Id de la periodización (para el botón de export de la semana). */
+  periodizationId: string;
 }
 
 export function MicrocycleGrid({
   microcycle,
   mesoStart,
   mesoEnd,
+  periodizationId,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
@@ -52,6 +56,18 @@ export function MicrocycleGrid({
         <span className="ml-auto font-mono tabular-nums">
           {microcycle.assignments.length} sesiones
         </span>
+        {microcycle.assignments.length > 0 ? (
+          <CsvExportButton
+            type="microcycle"
+            periodizationId={periodizationId}
+            microcycleId={microcycle.id}
+            label="Exportar semana"
+            icon="download"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          />
+        ) : null}
       </div>
       <div className="grid grid-cols-7 gap-1">
         {days.map((day) => (

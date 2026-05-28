@@ -402,6 +402,7 @@ export default async function AthleteProfilePage({
               </CardHeader>
               <CardContent>
                 <AthleteZonesTable
+                  athleteId={athlete.id}
                   disciplines={zonesDisciplines}
                   zonesByDiscipline={athleteZones}
                 />

@@ -351,6 +351,53 @@ export const athleteThresholdSchema = z
 export type AthleteThresholdInput = z.infer<typeof athleteThresholdSchema>;
 
 /* -------------------------------------------------------------------------- */
+/* Athlete zone overrides (Zonas-cascada)                                      */
+/* -------------------------------------------------------------------------- */
+
+const zoneCodeSchema = z
+  .string()
+  .regex(/^Z[1-8]$/u, "Zona no válida (Z1..Z8)");
+
+// low/high de un override: numérico positivo. Para pace son segundos
+// (low = más lento = mayor seg, high = más rápido = menor seg); para ciclismo
+// son W/kg (low < high). La coherencia low/high según disciplina la valida la
+// UI/action; aquí solo exigimos números positivos no nulos.
+const overrideValue = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseFloat(v.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .positive("El valor debe ser mayor que cero")
+    .max(100000, "Valor fuera de rango"),
+);
+
+/** Input para `upsertZoneOverride`: sustituye el rango de UNA zona concreta. */
+export const zoneOverrideSchema = z.object({
+  athleteId: z.string().uuid("Atleta no válido"),
+  disciplineId: z.number().int().positive("Disciplina no válida"),
+  zoneCode: zoneCodeSchema,
+  lowValue: overrideValue,
+  highValue: overrideValue,
+});
+
+export type ZoneOverrideInput = z.infer<typeof zoneOverrideSchema>;
+
+/** Input para `resetZoneOverride`: borra el override de UNA zona concreta. */
+export const zoneOverrideResetSchema = z.object({
+  athleteId: z.string().uuid("Atleta no válido"),
+  disciplineId: z.number().int().positive("Disciplina no válida"),
+  zoneCode: zoneCodeSchema,
+});
+
+export type ZoneOverrideResetInput = z.infer<typeof zoneOverrideResetSchema>;
+
+/* -------------------------------------------------------------------------- */
 /* Periodization                                                              */
 /* -------------------------------------------------------------------------- */
 

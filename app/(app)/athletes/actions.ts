@@ -10,6 +10,8 @@ import {
   athleteLevelSchema,
   athleteThresholdSchema,
   athleteUpdateSchema,
+  zoneOverrideResetSchema,
+  zoneOverrideSchema,
 } from "@/lib/schemas";
 
 export type ActionResult<T = void> =
@@ -315,6 +317,83 @@ export async function upsertAthleteThreshold(input: {
   if (error) {
     console.error("[upsertAthleteThreshold]", error);
     return { ok: false, error: "No hemos podido guardar el umbral." };
+  }
+
+  revalidatePath(`/athletes/${parsed.data.athleteId}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// upsertZoneOverride / resetZoneOverride (Zonas-cascada — nivel 3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Crea o actualiza el override manual de UNA zona concreta de un atleta.
+ * Este valor MANDA sobre el cálculo derivado del umbral (nivel/atleta).
+ * - Natación (1) / carrera (3): low/high en segundos (low = más lento = mayor
+ *   seg; high = más rápido = menor seg).
+ * - Ciclismo (2): low/high en W/kg (low < high).
+ * RLS garantiza que solo el coach dueño del atleta puede escribir.
+ */
+export async function upsertZoneOverride(input: {
+  athleteId: string;
+  disciplineId: number;
+  zoneCode: string;
+  lowValue: number | string;
+  highValue: number | string;
+}): Promise<ActionResult> {
+  const parsed = zoneOverrideSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("athlete_zone_overrides").upsert(
+    {
+      athlete_id: parsed.data.athleteId,
+      discipline_id: parsed.data.disciplineId,
+      zone_code: parsed.data.zoneCode,
+      low_value: parsed.data.lowValue,
+      high_value: parsed.data.highValue,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "athlete_id,discipline_id,zone_code" },
+  );
+
+  if (error) {
+    console.error("[upsertZoneOverride]", error);
+    return { ok: false, error: "No hemos podido guardar la zona." };
+  }
+
+  revalidatePath(`/athletes/${parsed.data.athleteId}`);
+  return { ok: true };
+}
+
+/**
+ * Borra el override de UNA zona concreta → la zona vuelve a calcularse desde
+ * el umbral efectivo (umbral del atleta o, en su defecto, su nivel).
+ */
+export async function resetZoneOverride(input: {
+  athleteId: string;
+  disciplineId: number;
+  zoneCode: string;
+}): Promise<ActionResult> {
+  const parsed = zoneOverrideResetSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("athlete_zone_overrides")
+    .delete()
+    .eq("athlete_id", parsed.data.athleteId)
+    .eq("discipline_id", parsed.data.disciplineId)
+    .eq("zone_code", parsed.data.zoneCode);
+
+  if (error) {
+    console.error("[resetZoneOverride]", error);
+    return { ok: false, error: "No hemos podido restablecer la zona." };
   }
 
   revalidatePath(`/athletes/${parsed.data.athleteId}`);

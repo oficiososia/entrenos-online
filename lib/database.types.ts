@@ -357,6 +357,48 @@ export type Database = {
           },
         ]
       }
+      athlete_zone_overrides: {
+        Row: {
+          athlete_id: string
+          discipline_id: number
+          high_value: number | null
+          low_value: number | null
+          updated_at: string
+          zone_code: string
+        }
+        Insert: {
+          athlete_id: string
+          discipline_id: number
+          high_value?: number | null
+          low_value?: number | null
+          updated_at?: string
+          zone_code: string
+        }
+        Update: {
+          athlete_id?: string
+          discipline_id?: number
+          high_value?: number | null
+          low_value?: number | null
+          updated_at?: string
+          zone_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_zone_overrides_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_zone_overrides_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athletes: {
         Row: {
           available_days: number[]

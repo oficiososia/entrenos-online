@@ -26,6 +26,7 @@ import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
+import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { eventTypeLabel } from "@/lib/format";
 
@@ -202,18 +203,25 @@ export default async function PeriodizationDetailPage({
             </div>
           </div>
         </div>
-        <EditPeriodizationDialog
-          id={periodization.id}
-          defaultValues={{
-            name: periodization.name,
-            start_date: periodization.start_date,
-            end_date: periodization.end_date,
-            target_event: periodization.target_event,
-            notes: periodization.notes,
-            event_type: periodization.event_type,
-            event_date: periodization.event_date,
-          }}
-        />
+        <div className="flex items-center gap-2">
+          <CsvExportButton
+            type="periodization"
+            periodizationId={periodization.id}
+            label="Exportar periodización (CSV)"
+          />
+          <EditPeriodizationDialog
+            id={periodization.id}
+            defaultValues={{
+              name: periodization.name,
+              start_date: periodization.start_date,
+              end_date: periodization.end_date,
+              target_event: periodization.target_event,
+              notes: periodization.notes,
+              event_type: periodization.event_type,
+              event_date: periodization.event_date,
+            }}
+          />
+        </div>
       </div>
 
       {/* KPIs */}
@@ -253,6 +261,7 @@ export default async function PeriodizationDetailPage({
         </Card>
       ) : (
         <PeriodizationTimeline
+          periodizationId={periodization.id}
           mesocycles={periodization.mesocycles}
           periodizationStart={periodization.start_date}
           periodizationEnd={periodization.end_date}

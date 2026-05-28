@@ -1,0 +1,239 @@
+import "server-only";
+
+import {
+  fetchPeriodizationById,
+  type AssignmentRow,
+  type MesocycleRow,
+  type PeriodizationDetail,
+  type SessionSegmentSummary,
+  type WorkoutSummary,
+} from "@/lib/periodization/queries";
+import { getAthleteZones } from "@/lib/athletes/zones-queries";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import { disciplineLabel } from "@/lib/format";
+import {
+  rowsToCsv,
+  sessionToTPRow,
+  type ExportSegment,
+  type ExportSession,
+  type TPWorkoutRow,
+} from "@/lib/export/trainingpeaks";
+
+/** Resultado de un export: filas + zonas usadas + metadatos para el filename. */
+export interface ExportResult {
+  rows: TPWorkoutRow[];
+  csv: string;
+  /** Nombre de archivo sugerido (sin path). */
+  filename: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mapeo dominio → ExportSession                                              */
+/* -------------------------------------------------------------------------- */
+
+function segmentFromSummary(s: SessionSegmentSummary): ExportSegment {
+  const block = s.workout?.block ?? null;
+  const description = s.workout?.description ?? s.custom_description ?? null;
+  return {
+    kind: s.segment_kind,
+    description,
+    disciplineCode: block?.disc_code ?? null,
+    zoneCode: block?.zone_code ?? null,
+    objectiveName: block?.obj_name ?? null,
+    durationSeconds: s.duration_seconds ?? block?.target_duration_seconds ?? null,
+    volumeMeters: s.volume_meters ?? block?.target_volume_meters ?? null,
+  };
+}
+
+/** Segmento sintético `main` para un workout suelto (assignment sin sesión). */
+function segmentFromWorkout(
+  workout: WorkoutSummary,
+  fallbackDescription: string | null,
+): ExportSegment {
+  const block = workout.block;
+  return {
+    kind: "main",
+    description: workout.description ?? fallbackDescription,
+    disciplineCode: block?.disc_code ?? null,
+    zoneCode: block?.zone_code ?? null,
+    objectiveName: block?.obj_name ?? null,
+    durationSeconds: block?.target_duration_seconds ?? null,
+    volumeMeters: block?.target_volume_meters ?? null,
+  };
+}
+
+/**
+ * Convierte un assignment (sesión, workout suelto o libre) en una ExportSession,
+ * resolviendo la fase del mesociclo al que pertenece. Devuelve null si el
+ * assignment no tiene contenido exportable.
+ */
+function assignmentToExportSession(
+  assignment: AssignmentRow,
+  phaseName: string | null,
+): ExportSession | null {
+  // 1. Sesión compuesta.
+  if (assignment.session) {
+    const session = assignment.session;
+    return {
+      day: assignment.scheduled_date,
+      disciplineCode: session.discipline.code,
+      name: session.name,
+      notes: session.notes,
+      totalDurationSeconds: session.total_duration_estimate_s,
+      phaseName,
+      objectiveName: session.segments.find((s) => s.segment_kind === "main")
+        ?.workout?.block?.obj_name ?? null,
+      segments: session.segments.map(segmentFromSummary),
+    };
+  }
+
+  // 2. Workout suelto.
+  if (assignment.workout) {
+    const w = assignment.workout;
+    const discCode = w.block?.disc_code ?? "";
+    const segment = segmentFromWorkout(w, assignment.custom_description);
+    const objName = w.block?.obj_name ?? null;
+    const title = objName
+      ? `${disciplineLabel(discCode)} · ${objName}`
+      : `Entrenamiento #${w.id}`;
+    return {
+      day: assignment.scheduled_date,
+      disciplineCode: discCode,
+      name: title,
+      notes: null,
+      totalDurationSeconds: w.block?.target_duration_seconds ?? null,
+      phaseName,
+      objectiveName: objName,
+      segments: [segment],
+    };
+  }
+
+  // 3. Entrenamiento libre (solo custom_description).
+  if (assignment.custom_description) {
+    return {
+      day: assignment.scheduled_date,
+      disciplineCode: "",
+      name: "Entrenamiento libre",
+      notes: null,
+      totalDurationSeconds: null,
+      phaseName,
+      objectiveName: null,
+      segments: [
+        {
+          kind: "free",
+          description: assignment.custom_description,
+          disciplineCode: null,
+          zoneCode: null,
+          objectiveName: null,
+          durationSeconds: null,
+          volumeMeters: null,
+        },
+      ],
+    };
+  }
+
+  return null;
+}
+
+/** Recoge todas las ExportSession del periodization, ordenadas por fecha. */
+function collectSessions(
+  periodization: PeriodizationDetail,
+  predicate?: (microcycleId: string) => boolean,
+): ExportSession[] {
+  const sessions: ExportSession[] = [];
+  for (const meso of periodization.mesocycles) {
+    const phaseName = meso.phase?.name ?? null;
+    for (const mc of meso.microcycles) {
+      if (predicate && !predicate(mc.id)) continue;
+      for (const a of mc.assignments) {
+        const es = assignmentToExportSession(a, phaseName);
+        if (es) sessions.push(es);
+      }
+    }
+  }
+  sessions.sort((a, b) => a.day.localeCompare(b.day));
+  return sessions;
+}
+
+/** Encuentra el mesociclo que contiene un microciclo dado. */
+function findMesocycleByMicrocycle(
+  periodization: PeriodizationDetail,
+  microcycleId: string,
+): MesocycleRow | null {
+  for (const meso of periodization.mesocycles) {
+    if (meso.microcycles.some((mc) => mc.id === microcycleId)) return meso;
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Builders de resultado                                                      */
+/* -------------------------------------------------------------------------- */
+
+function isoToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function build(
+  sessions: ExportSession[],
+  zones: ReadonlyArray<AthleteDisciplineZones>,
+  filename: string,
+): ExportResult {
+  const rows = sessions.map((session) => sessionToTPRow({ session, zones }));
+  return { rows, csv: rowsToCsv(rows), filename };
+}
+
+/* -------------------------------------------------------------------------- */
+/* API pública                                                                */
+/* -------------------------------------------------------------------------- */
+
+/** Periodización entera → CSV TrainingPeaks. RLS limita a periodizaciones del coach. */
+export async function getPeriodizationExport(
+  periodizationId: string,
+): Promise<ExportResult | null> {
+  const periodization = await fetchPeriodizationById(periodizationId);
+  if (!periodization) return null;
+  const zones = await getAthleteZones(periodization.athlete.id);
+  const sessions = collectSessions(periodization);
+  return build(sessions, zones, `entrenos-periodizacion-${isoToday()}.csv`);
+}
+
+/** Un microciclo (semana) concreto → CSV TrainingPeaks. */
+export async function getMicrocycleExport(
+  periodizationId: string,
+  microcycleId: string,
+): Promise<ExportResult | null> {
+  const periodization = await fetchPeriodizationById(periodizationId);
+  if (!periodization) return null;
+  // Verifica que el microciclo pertenece a esta periodización.
+  if (!findMesocycleByMicrocycle(periodization, microcycleId)) return null;
+  const zones = await getAthleteZones(periodization.athlete.id);
+  const sessions = collectSessions(
+    periodization,
+    (mcId) => mcId === microcycleId,
+  );
+  return build(sessions, zones, `entrenos-semana-${isoToday()}.csv`);
+}
+
+/** Una sesión/assignment concreta → CSV TrainingPeaks. */
+export async function getSessionExport(
+  periodizationId: string,
+  assignmentId: string,
+): Promise<ExportResult | null> {
+  const periodization = await fetchPeriodizationById(periodizationId);
+  if (!periodization) return null;
+  const zones = await getAthleteZones(periodization.athlete.id);
+
+  for (const meso of periodization.mesocycles) {
+    const phaseName = meso.phase?.name ?? null;
+    for (const mc of meso.microcycles) {
+      const assignment = mc.assignments.find((a) => a.id === assignmentId);
+      if (assignment) {
+        const es = assignmentToExportSession(assignment, phaseName);
+        if (!es) return null;
+        return build([es], zones, `entrenos-sesion-${isoToday()}.csv`);
+      }
+    }
+  }
+  return null;
+}

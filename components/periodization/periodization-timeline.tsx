@@ -37,6 +37,8 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 interface PeriodizationTimelineProps {
+  /** Id de la periodización (para los botones de export CSV). */
+  periodizationId: string;
   mesocycles: MesocycleRow[];
   periodizationStart: string;
   periodizationEnd: string;
@@ -53,6 +55,7 @@ interface PeriodizationTimelineProps {
 }
 
 export function PeriodizationTimeline({
+  periodizationId,
   mesocycles,
   periodizationStart,
   periodizationEnd,
@@ -228,6 +231,7 @@ export function PeriodizationTimeline({
                       microcycle={mc}
                       mesoStart={m.start_date}
                       mesoEnd={m.end_date}
+                      periodizationId={periodizationId}
                     />
                   ))}
                 </div>
@@ -272,6 +276,8 @@ export function PeriodizationTimeline({
         onOpenChange={(o) => {
           if (!o) setDetailTarget(null);
         }}
+        periodizationId={periodizationId}
+        athleteZones={athleteZones}
       />
 
       {/*

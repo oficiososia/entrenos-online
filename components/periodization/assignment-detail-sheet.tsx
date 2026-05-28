@@ -11,6 +11,15 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import {
+  buildExportSessionFromAssignment,
+  sessionToPlainText,
+} from "@/lib/export/trainingpeaks";
+import {
+  CopyTextButton,
+  CsvExportButton,
+} from "@/components/export/export-buttons";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -58,6 +67,10 @@ interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Id de la periodización (ancla para el endpoint de export CSV). */
+  periodizationId: string;
+  /** Zonas del atleta — para traducir las zonas al ritmo real al exportar. */
+  athleteZones: AthleteDisciplineZones[];
 }
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
@@ -91,6 +104,8 @@ export function AssignmentDetailSheet({
   assignment,
   open,
   onOpenChange,
+  periodizationId,
+  athleteZones,
 }: AssignmentDetailSheetProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -233,6 +248,13 @@ export function AssignmentDetailSheet({
                     </section>
                   </>
                 ) : null}
+
+                <Separator />
+                <ExportSection
+                  assignment={assignment}
+                  periodizationId={periodizationId}
+                  athleteZones={athleteZones}
+                />
               </div>
 
               <SheetFooter className="border-t border-border">
@@ -322,6 +344,43 @@ export function AssignmentDetailSheet({
 /* -------------------------------------------------------------------------- */
 /* Sub-components                                                             */
 /* -------------------------------------------------------------------------- */
+
+function ExportSection({
+  assignment,
+  periodizationId,
+  athleteZones,
+}: {
+  assignment: AssignmentRow;
+  periodizationId: string;
+  athleteZones: AthleteDisciplineZones[];
+}) {
+  const exportSession = React.useMemo(
+    () => buildExportSessionFromAssignment(assignment),
+    [assignment],
+  );
+  const plainText = React.useMemo(() => {
+    if (!exportSession) return "";
+    return sessionToPlainText({ session: exportSession, zones: athleteZones });
+  }, [exportSession, athleteZones]);
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Exportar a TrainingPeaks
+      </h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyTextButton text={plainText} />
+        <CsvExportButton
+          type="session"
+          periodizationId={periodizationId}
+          assignmentId={assignment.id}
+          label="Descargar CSV"
+          icon="download"
+        />
+      </div>
+    </section>
+  );
+}
 
 function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
   const session = assignment.session!;
