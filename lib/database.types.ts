@@ -951,6 +951,8 @@ export type Database = {
           created_at: string
           description: string
           id: number
+          structure: Json | null
+          structure_status: string
           variation_index: number
         }
         Insert: {
@@ -958,6 +960,8 @@ export type Database = {
           created_at?: string
           description: string
           id?: never
+          structure?: Json | null
+          structure_status?: string
           variation_index: number
         }
         Update: {
@@ -965,6 +969,8 @@ export type Database = {
           created_at?: string
           description?: string
           id?: never
+          structure?: Json | null
+          structure_status?: string
           variation_index?: number
         }
         Relationships: [

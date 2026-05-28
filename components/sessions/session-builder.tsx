@@ -47,6 +47,7 @@ import {
   createAndAssignSession,
   createSession,
 } from "@/app/(app)/sessions/actions"
+import { emptyStructure, type WorkoutStructure } from "@/lib/workouts/structure"
 import { SessionSlot } from "./session-slot"
 import {
   emptySlot,
@@ -104,6 +105,14 @@ export function SessionBuilder({
   // Filtro del panel izquierdo
   const [sidePanelDisc, setSidePanelDisc] = React.useState<DiscCode | "all">(
     "all",
+  )
+
+  // E6: estructura de pasos del bloque principal (editor visual).
+  // NOTA: el guardado a DB (workouts.structure jsonb) queda PENDIENTE — esta
+  // estructura vive solo en estado local; conectar a una server action es una
+  // iteración posterior (no es boundary de E6).
+  const [mainStructure, setMainStructure] = React.useState<WorkoutStructure>(
+    emptyStructure(),
   )
 
   const sensors = useSensors(
@@ -484,6 +493,11 @@ export function SessionBuilder({
                 onSetVolumeMeters={(m) => updateSlot(kind, { volume_meters: m })}
                 onClear={() => clearSlot(kind)}
                 onToggleFreeText={() => toggleFreeText(kind)}
+                structure={kind === "main" ? mainStructure : null}
+                onStructureChange={
+                  kind === "main" ? setMainStructure : undefined
+                }
+                disciplineForStructure={discipline}
               />
             ))}
           </div>

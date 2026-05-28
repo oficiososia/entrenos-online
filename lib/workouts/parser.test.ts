@@ -1,0 +1,252 @@
+import { describe, it, expect } from "vitest"
+import { parseWorkoutDescription } from "@/lib/workouts/parser"
+import { isValidStructure, type Step } from "@/lib/workouts/structure"
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function firstStep(desc: string, disc: "natacion" | "ciclismo" | "carrera"): Step {
+  const r = parseWorkoutDescription(desc, disc)
+  expect(r.structure).not.toBeNull()
+  return r.structure!.steps[0]
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reps + distancia + zona pegada                                             */
+/* -------------------------------------------------------------------------- */
+
+describe("reps + distancia + zona", () => {
+  it("15x1000Z4 r=1'30\"", () => {
+    const r = parseWorkoutDescription(`15x1000Z4 r=1'30"`, "natacion")
+    expect(r.status).toBe("parsed")
+    expect(r.ok).toBe(true)
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(15)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 1000,
+      target: { zone: "Z4" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 90 })
+  })
+
+  it("4x2500Z4 sin recuperación", () => {
+    const rep = firstStep("4x2500Z4", "natacion")
+    expect(rep.reps).toBe(4)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 2500,
+      target: { zone: "Z4" },
+    })
+  })
+
+  it("zona en minúscula z6 se normaliza a Z6", () => {
+    const rep = firstStep("10x100z6", "natacion")
+    expect(rep.children![0].target).toEqual({ zone: "Z6" })
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Tiempos                                                                    */
+/* -------------------------------------------------------------------------- */
+
+describe("tiempos '/\"", () => {
+  it("10x4'Z4 → duration 240s", () => {
+    const rep = firstStep("10x4'Z4", "carrera")
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 240,
+      target: { zone: "Z4" },
+    })
+  })
+
+  it("1'30\" = 90s, 30\" = 30s, 2' = 120s", () => {
+    const a = parseWorkoutDescription(`1x100 r=1'30"`, "natacion")
+    expect(a.structure!.steps[0].children![1]).toEqual({
+      type: "rest",
+      duration_s: 90,
+    })
+    const b = parseWorkoutDescription(`1x100 r=30"`, "natacion")
+    expect(b.structure!.steps[0].children![1].duration_s).toBe(30)
+    const c = parseWorkoutDescription(`1x100 r=2'`, "natacion")
+    expect(c.structure!.steps[0].children![1].duration_s).toBe(120)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Concatenación con +                                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("concatenación +", () => {
+  it("200Z6 r=100Z1 + 2x150Z6 r=100Z1 + 1x100", () => {
+    const r = parseWorkoutDescription(
+      "200Z6 r=100Z1 + 2x150Z6 r=100Z1 + 1x100",
+      "natacion",
+    )
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    // 200Z6 (interval) + rest100Z1 + repeat2(150Z6 + rest100Z1) + repeat1(100)
+    expect(steps[0]).toEqual({
+      type: "interval",
+      distance_m: 200,
+      target: { zone: "Z6" },
+    })
+    expect(steps[1]).toEqual({
+      type: "rest",
+      distance_m: 100,
+      target: { zone: "Z1" },
+    })
+    expect(steps[2].type).toBe("repeat")
+    expect(steps[2].reps).toBe(2)
+    expect(steps[3].type).toBe("repeat")
+    expect(steps[3].children![0]).toEqual({ type: "interval", distance_m: 100 })
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Anidado con paréntesis + R= entre series                                   */
+/* -------------------------------------------------------------------------- */
+
+describe("anidado + R=", () => {
+  it("3x(2x100Z6 C/1'45 + 4x50z6 C/1')R=200Z1", () => {
+    const r = parseWorkoutDescription(
+      "3x(2x100Z6 C/1'45 + 4x50z6 C/1')R=200Z1",
+      "natacion",
+    )
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    // [repeat3{ repeat2(100Z6 sendoff105), repeat4(50Z6 sendoff60) }, rest200Z1]
+    expect(steps[0].type).toBe("repeat")
+    expect(steps[0].reps).toBe(3)
+    const inner = steps[0].children!
+    expect(inner[0].reps).toBe(2)
+    expect(inner[0].children![0]).toEqual({
+      type: "interval",
+      distance_m: 100,
+      target: { zone: "Z6" },
+      send_off_s: 105,
+    })
+    expect(inner[1].reps).toBe(4)
+    expect(inner[1].children![0].send_off_s).toBe(60)
+    expect(steps[1]).toEqual({
+      type: "rest",
+      distance_m: 200,
+      target: { zone: "Z1" },
+    })
+  })
+
+  it("anidado con recuperación intra: 2x(3x200Z6 r=100Z1 + 2x75)200Z1", () => {
+    const r = parseWorkoutDescription(
+      "2x(3x200Z6 r=100Z1 + 2x75)200Z1",
+      "natacion",
+    )
+    expect(r.structure).not.toBeNull()
+    const top = r.structure!.steps
+    expect(top[0].type).toBe("repeat")
+    expect(top[0].reps).toBe(2)
+    // cola "200Z1" pegada tras grupo → rest
+    expect(top[1].type).toBe("rest")
+    expect(top[1].distance_m).toBe(200)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Natación: send_off c/ y sub-series ;                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("natación c/ y ;", () => {
+  it("1x100 c/4';1x75 c/2'", () => {
+    const r = parseWorkoutDescription("1x100 c/4';1x75 c/2'", "natacion")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    expect(steps[0].type).toBe("repeat")
+    expect(steps[0].children![0]).toEqual({
+      type: "interval",
+      distance_m: 100,
+      send_off_s: 240,
+    })
+    expect(steps[1].children![0]).toEqual({
+      type: "interval",
+      distance_m: 75,
+      send_off_s: 120,
+    })
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Ambigüedad por disciplina                                                  */
+/* -------------------------------------------------------------------------- */
+
+describe("ambigüedad metros vs tiempo por disciplina", () => {
+  it("ciclismo: número desnudo = minutos", () => {
+    const rep = firstStep("4x5Z4", "ciclismo")
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 300, // 5 min
+      target: { zone: "Z4" },
+    })
+  })
+
+  it("carrera: número desnudo = metros", () => {
+    const rep = firstStep("4x400Z4", "carrera")
+    expect(rep.children![0].distance_m).toBe(400)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Casos que caen a unparsed / partial                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("texto libre → unparsed", () => {
+  it("ciclismo progresivo + cuesta → unparsed", () => {
+    const r = parseWorkoutDescription(
+      "5x3' progresivo PZ5 a PZ6 cuesta 5-7%",
+      "ciclismo",
+    )
+    expect(r.status).toBe("unparsed")
+    expect(r.ok).toBe(false)
+    expect(r.unparsedRemainder).toBeTruthy()
+  })
+
+  it("alternativa ' o ' → unparsed", () => {
+    const r = parseWorkoutDescription("R':3' o 200Z1", "natacion")
+    expect(r.status).toBe("unparsed")
+    expect(r.ok).toBe(false)
+  })
+
+  it("descripción vacía → unparsed", () => {
+    const r = parseWorkoutDescription("   ", "natacion")
+    expect(r.status).toBe("unparsed")
+    expect(r.structure).toBeNull()
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Robustez: nunca lanza, siempre estructura válida cuando ok                 */
+/* -------------------------------------------------------------------------- */
+
+describe("robustez", () => {
+  it("paréntesis sin cerrar no lanza", () => {
+    const r = parseWorkoutDescription("3x(2x100Z6", "natacion")
+    expect(r.ok).toBe(false)
+    // no debe lanzar; status definido
+    expect(["partial", "unparsed"]).toContain(r.status)
+  })
+
+  it("toda estructura ok:true es válida contra el schema E1", () => {
+    const cases: Array<[string, "natacion" | "ciclismo" | "carrera"]> = [
+      ['15x1000Z4 r=1\'30"', "natacion"],
+      ["4x2500Z4", "natacion"],
+      ["3x(2x100Z6 C/1'45 + 4x50z6 C/1')R=200Z1", "natacion"],
+      ["200Z6 r=100Z1 + 2x150Z6 r=100Z1 + 1x100", "natacion"],
+    ]
+    for (const [desc, disc] of cases) {
+      const r = parseWorkoutDescription(desc, disc)
+      if (r.ok) {
+        expect(isValidStructure(r.structure)).toBe(true)
+      }
+    }
+  })
+})

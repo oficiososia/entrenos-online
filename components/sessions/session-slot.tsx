@@ -15,11 +15,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge"
 import { formatDuration, formatVolume } from "@/lib/format"
 import type { SuggestedWorkout } from "@/lib/periodization/queries"
 import type { SystemTemplateRow } from "@/lib/sessions/template-queries"
 import { formatSessionDuration } from "@/lib/sessions/duration"
+import type { WorkoutStructure } from "@/lib/workouts/structure"
+import { StepEditor } from "@/components/workouts/step-editor"
 import type {
   SlotState,
   SessionSlotKind,
@@ -42,6 +45,11 @@ interface SessionSlotProps {
   onSetVolumeMeters: (meters: number | null) => void
   onClear: () => void
   onToggleFreeText: () => void
+  /** E6: estructura de pasos (solo slot `main`). `null` si no aplica. */
+  structure?: WorkoutStructure | null
+  onStructureChange?: (next: WorkoutStructure) => void
+  /** Disciplina para el editor de pasos (fallback natación). */
+  disciplineForStructure?: DisciplineCode | null
 }
 
 const SLOT_META: Record<
@@ -89,6 +97,9 @@ export function SessionSlot({
   onSetVolumeMeters,
   onClear,
   onToggleFreeText,
+  structure = null,
+  onStructureChange,
+  disciplineForStructure = null,
 }: SessionSlotProps) {
   const meta = SLOT_META[kind]
   const Icon = meta.icon
@@ -97,6 +108,10 @@ export function SessionSlot({
     id: `slot:${kind}`,
     data: { slotKind: kind },
   })
+
+  // E6: el slot principal ofrece pestaña "Construir pasos" (editor visual).
+  const supportsStructure = kind === "main" && onStructureChange != null
+  const [mainTab, setMainTab] = React.useState<string>("catalog")
 
   const filteredTemplates = React.useMemo(() => {
     if (!templates || templates.length === 0) return []
@@ -166,34 +181,80 @@ export function SessionSlot({
         </div>
       </header>
 
-      <div
-        ref={setNodeRef}
-        className={cn(
-          "flex min-h-24 flex-col gap-2 rounded-md border border-dashed border-border bg-background/60 p-3",
-          isEmpty && "items-stretch",
-          isOver && "border-accent bg-accent/5",
-        )}
-      >
-        {isEmpty ? (
-          <SlotEmptyState
-            kind={kind}
-            templates={filteredTemplates}
-            onApplyTemplate={onApplyTemplate}
-            onSwitchToFreeText={onToggleFreeText}
-          />
-        ) : state.mode === "workout" && state.workout ? (
-          <WorkoutPreview workout={state.workout} />
-        ) : state.mode === "free" ? (
-          <FreeTextEditor
-            value={state.free_text ?? ""}
-            durationSeconds={state.duration_seconds ?? null}
-            volumeMeters={state.volume_meters ?? null}
-            onChangeText={onSetFreeText}
-            onChangeDurationSeconds={onSetDurationSeconds}
-            onChangeVolumeMeters={onSetVolumeMeters}
-          />
-        ) : null}
-      </div>
+      {supportsStructure && onStructureChange ? (
+        <Tabs value={mainTab} onValueChange={(v) => setMainTab(v ?? "catalog")}>
+          <TabsList variant="line" className="self-start">
+            <TabsTrigger value="catalog">Workout del catálogo</TabsTrigger>
+            <TabsTrigger value="structure">Construir pasos</TabsTrigger>
+          </TabsList>
+          <TabsContent value="catalog">
+            <div
+              ref={setNodeRef}
+              className={cn(
+                "flex min-h-24 flex-col gap-2 rounded-md border border-dashed border-border bg-background/60 p-3",
+                isEmpty && "items-stretch",
+                isOver && "border-accent bg-accent/5",
+              )}
+            >
+              {isEmpty ? (
+                <SlotEmptyState
+                  kind={kind}
+                  templates={filteredTemplates}
+                  onApplyTemplate={onApplyTemplate}
+                  onSwitchToFreeText={onToggleFreeText}
+                />
+              ) : state.mode === "workout" && state.workout ? (
+                <WorkoutPreview workout={state.workout} />
+              ) : state.mode === "free" ? (
+                <FreeTextEditor
+                  value={state.free_text ?? ""}
+                  durationSeconds={state.duration_seconds ?? null}
+                  volumeMeters={state.volume_meters ?? null}
+                  onChangeText={onSetFreeText}
+                  onChangeDurationSeconds={onSetDurationSeconds}
+                  onChangeVolumeMeters={onSetVolumeMeters}
+                />
+              ) : null}
+            </div>
+          </TabsContent>
+          <TabsContent value="structure">
+            <StepEditor
+              value={structure ?? { version: 1, steps: [] }}
+              onChange={onStructureChange}
+              disciplineCode={disciplineForStructure ?? "natacion"}
+            />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div
+          ref={setNodeRef}
+          className={cn(
+            "flex min-h-24 flex-col gap-2 rounded-md border border-dashed border-border bg-background/60 p-3",
+            isEmpty && "items-stretch",
+            isOver && "border-accent bg-accent/5",
+          )}
+        >
+          {isEmpty ? (
+            <SlotEmptyState
+              kind={kind}
+              templates={filteredTemplates}
+              onApplyTemplate={onApplyTemplate}
+              onSwitchToFreeText={onToggleFreeText}
+            />
+          ) : state.mode === "workout" && state.workout ? (
+            <WorkoutPreview workout={state.workout} />
+          ) : state.mode === "free" ? (
+            <FreeTextEditor
+              value={state.free_text ?? ""}
+              durationSeconds={state.duration_seconds ?? null}
+              volumeMeters={state.volume_meters ?? null}
+              onChangeText={onSetFreeText}
+              onChangeDurationSeconds={onSetDurationSeconds}
+              onChangeVolumeMeters={onSetVolumeMeters}
+            />
+          ) : null}
+        </div>
+      )}
 
       {!isEmpty && state.mode === "workout" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
