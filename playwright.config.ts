@@ -1,24 +1,44 @@
 import { defineConfig, devices } from "@playwright/test";
+import path from "node:path";
+import dotenv from "dotenv";
+
+// Carga credenciales E2E desde .env.test (gitignored).
+dotenv.config({ path: path.resolve(process.cwd(), ".env.test") });
 
 /**
  * Playwright config para tests E2E del MVP v1.
  *
  * - baseURL: http://localhost:3000 (dev server local).
- * - testDir: ./tests/e2e.
+ * - testDir: ./tests (incluye `auth.setup.ts` y `e2e/*.spec.ts`).
  * - workers: 1 (entorno local single-dev, evita carreras en BD).
  * - retries: 0 en local; CI puede sobrescribir.
- * - storageState opcional: si existe `tests/.auth/coach.json` (generado por el
- *   helper `loginAs`), los specs autenticados lo usan automáticamente.
+ *
+ * Auth (project dependencies):
+ *   - El proyecto `setup` corre `tests/auth.setup.ts`, hace login vía UI con
+ *     E2E_USER_EMAIL/E2E_USER_PASSWORD y guarda el storageState en
+ *     `tests/.auth/coach.json`.
+ *   - El proyecto `chromium` depende de `setup` y reutiliza ese storageState,
+ *     así que todos los specs arrancan ya autenticados (si hay credenciales).
+ *   - Sin credenciales, `setup` deja un storageState vacío válido y los specs
+ *     `@auth-required` se autoskippean.
  *
  * Tags soportados:
+ *   @flow          → flujo barato (mock de /api/voice y/o /api/chat, no gasta $)
  *   @auth-required → necesita usuario test + E2E_USER_EMAIL / E2E_USER_PASSWORD
  *   @ai-required   → además, requiere RUN_AI_TESTS=true (gasta crédito OpenAI)
  *
  * Para correr solo tests "verdes" sin auth/IA:
  *   npx playwright test --grep-invert "@auth-required|@ai-required"
  */
+const STORAGE_STATE = path.resolve(
+  process.cwd(),
+  "tests",
+  ".auth",
+  "coach.json",
+);
+
 export default defineConfig({
-  testDir: "./tests/e2e",
+  testDir: "./tests",
   fullyParallel: false,
   forbidOnly: !!process.env["CI"],
   retries: process.env["CI"] ? 1 : 0,
@@ -36,8 +56,17 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "setup",
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      testMatch: /e2e\/.*\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: STORAGE_STATE,
+      },
+      dependencies: ["setup"],
     },
   ],
   webServer: {

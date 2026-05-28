@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.test.example
 *.key
 *.pem
 
@@ -47,3 +48,11 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 .playwright/
+
+# Playwright auth storageState (contiene cookies de sesión — NUNCA commitear)
+tests/.auth/
+
+.vercel
+.env*
+!.env.example
+!.env.test.example

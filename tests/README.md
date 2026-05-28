@@ -5,7 +5,7 @@ Dos baterías independientes:
 | Batería | Tooling | Propósito |
 |---------|---------|-----------|
 | **Unit** | Vitest + jsdom | Helpers puros (`lib/format`, `lib/ai/pricing`, schemas zod, `lib/library/types`). Sin DB, sin red. |
-| **E2E** | Playwright (chromium) | Flujos de usuario reales contra el dev server. |
+| **E2E** | Playwright (chromium) | Flujos de usuario reales contra el dev server, incluida la feature IA + voz. |
 
 ---
 
@@ -14,11 +14,9 @@ Dos baterías independientes:
 Sin prerrequisitos. Cubren:
 
 - `lib/format.test.ts` — `formatDuration`, `formatPace`, `formatCyclingPower`, `formatVolume`, `formatDays`, `eventTypeLabel`, `disciplineLabel`.
-- `lib/ai/pricing.test.ts` — `computeCost` (incluye descuento prompt cache, modelos GPT-5/Sonnet), `computeWhisperCost`, integridad de `MODEL_PRICING`.
-- `lib/schemas.test.ts` — `signInSchema`, `signUpSchema`, `workoutInsertSchema`, `workoutUpdateSchema`, `athleteCreateSchema`, `periodizationCreateSchema`, `assignmentCreateSchema`.
-- `lib/library/types.test.ts` — `CONTENT_TYPE_DEFAULT`, `CONTENT_TYPE_VALUES`, `GROUP_BY_DEFAULT`, `GROUP_BY_VALUES`.
-
-Ejecución:
+- `lib/ai/pricing.test.ts` — `computeCost`, `computeWhisperCost`, integridad de `MODEL_PRICING`.
+- `lib/schemas.test.ts` — schemas zod de auth, workout, athlete, periodization, assignment.
+- `lib/library/types.test.ts` — constantes de content-type / group-by.
 
 ```bash
 npm run test           # run único
@@ -29,75 +27,132 @@ npm run test:watch     # modo watch
 
 ## 2. E2E tests (Playwright)
 
-Cubren los flujos críticos del MVP v1:
+### Tags
 
-| Spec | Cubre | Tag |
-|------|-------|-----|
-| `auth.spec.ts` | Redirect sin sesión, copy /login, logout | parcial `@auth-required` |
-| `library.spec.ts` | Total global, toggles content type (main/warmup/cooldown/sessions), toggle group-by, filtro disciplina, dialog Nuevo workout | `@auth-required` |
-| `periodization.spec.ts` | Lista, detalle con timeline, botón `+` día abre sheet de 2 tabs | `@auth-required` |
-| `chat.spec.ts` | Empty state + starter prompts, prefill composer, mensaje real | `@auth-required` + `@ai-required` (uno) |
-| `sessions-builder.spec.ts` | `/sessions/new` con 3 slots, validación al guardar vacío | `@auth-required` |
-| `usage-viewer.spec.ts` | `/usage` renderiza, toggle de rango cambia URL | `@auth-required` |
+| Tag | Qué significa | Cuesta dinero |
+|-----|---------------|---------------|
+| _(sin tag)_ | Público (redirect sin sesión, copy de /login) | No |
+| `@flow` | Flujo con **mocks** de `/api/voice` y `/api/chat`. Verifica voz→IA→ProposalCard sin micrófono, sin Whisper y sin tokens. Necesita auth (storageState). | **No** |
+| `@auth-required` | Necesita usuario test logueado (storageState). | No |
+| `@ai-required` | Llama a **GPT-5 real**. Requiere `RUN_AI_TESTS=true`. | **Sí** |
 
-### Prerrequisitos
+> Un test puede llevar varios tags en su título (p.ej. `@flow @auth-required`).
 
-1. **Dev server corriendo**: `npm run dev` en otra terminal (puerto 3000).
-2. **Datos de BD**: el atleta "Miguel", la periodización "Vichy 2026" y los 2374 workouts sembrados deben existir. Si no, los specs marcados `@auth-required` se skippean o fallan asserts específicos.
-3. **Usuario de tests autenticado**. Tres estrategias (elige una):
+### Specs
 
-   **A. storageState pre-grabado (recomendado, una vez)**
-   - Loguéate en el navegador como coach de tests vía magic-link.
-   - Exporta el state: `npx playwright codegen --save-storage=tests/.auth/coach.json`.
-   - Añade en `playwright.config.ts` dentro de `use`: `storageState: 'tests/.auth/coach.json'`.
-   - `tests/.auth/` está fuera del repo (gitignore).
+| Spec | Cubre |
+|------|-------|
+| `auth.spec.ts` | Redirect sin sesión, copy /login, logout |
+| `library.spec.ts` | Total global, toggles content type, group-by, filtro disciplina, dialog nuevo workout |
+| `periodization.spec.ts` | Lista, detalle con timeline, botón `+` abre sheet |
+| `chat.spec.ts` | Empty state + starter prompts, prefill composer, mensaje real (`@ai-required`) |
+| `sessions-builder.spec.ts` | `/sessions/new` con 3 slots, validación al guardar vacío |
+| `usage-viewer.spec.ts` | `/usage` renderiza, toggle de rango cambia URL |
+| **`ai-flows.spec.ts`** | **Los 5 escenarios IA+voz**, en versión `@flow` (mock, gratis) y `@ai-required` (real, caro) |
 
-   **B. Variables de entorno con sign-in por password**
-   - Sólo si el usuario test tiene password en `auth.users` (vía SQL admin o `auth.admin.updateUserById`).
-   - `export E2E_USER_EMAIL=coach-test@... E2E_USER_PASSWORD=...`
-   - Los specs con `@auth-required` detectarán las envs y NO se skippearán.
+### Estrategia de auth (Opción A — login vía UI)
 
-   **C. service_role JWT directo (CI)**
-   - TODO — generar access_token con la admin API y setearlo como cookie en un `global-setup`. No implementado aún.
+`playwright.config.ts` define dos proyectos con **project dependencies**:
 
-4. **Tests IA**: ejecutar `RUN_AI_TESTS=true` para no skippear los tests `@ai-required` (cuestan crédito OpenAI).
+1. `setup` → corre `tests/auth.setup.ts`: navega a `/login`, hace login con
+   `E2E_USER_EMAIL`/`E2E_USER_PASSWORD`, espera el redirect a `/dashboard` y
+   guarda el `storageState` en `tests/.auth/coach.json`.
+2. `chromium` → depende de `setup` y reutiliza ese storageState, así que **todos
+   los specs arrancan ya autenticados**.
+
+Si NO hay credenciales, `setup` genera un storageState vacío válido y los specs
+`@auth-required` / `@flow` se **autoskippean** (no fallan).
+
+`tests/.auth/` está en `.gitignore` (contiene cookies de sesión).
+
+### Mocks (cómo los `@flow` no gastan dinero)
+
+`tests/helpers/mocks.ts`:
+
+- `mockVoiceTranscribe(page)` → intercepta `POST /api/voice/transcribe` y
+  devuelve `{ text, duration_ms }` fijo. Evita micrófono + Whisper.
+- `mockChatStream(page, events)` → intercepta `POST /api/chat` y responde con un
+  **UIMessageStream SSE pregrabado** (`data: {json}\n\n`), idéntico en forma al
+  que produce `streamText().toUIMessageStreamResponse()`. Builders disponibles:
+  - `textOnlyEvents(text)` — respuesta de solo texto (resumen).
+  - `singleProposalEvents(fixture)` — texto + tool `propose_assignment` → render de `ProposalCard`.
+  - `batchProposalEvents(fixture)` — texto + tool `propose_microcycle_plan` → render de `ProposalBatchCard`.
+
+**Decisión `@flow` vs `@ai-required`:** los 5 escenarios se cubren como `@flow`
+(mock, coste 0) verificando el render del flujo hasta la card de propuesta. NO
+pulsan "Aceptar" porque eso dispara una **server action** real que muta la BD.
+La aceptación end-to-end real + las llamadas reales a GPT-5 viven en los 5
+`@ai-required`, que solo corren con `RUN_AI_TESTS=true`.
+
+### Variables de entorno
+
+Crea `.env.test` a partir de la plantilla de abajo (el archivo
+`.env.test.example` **no se puede commitear** por restricciones del entorno;
+usa esta plantilla). Playwright **no** carga `.env.test` automáticamente: expórtalas.
+
+```bash
+# --- .env.test (NO commitear) ---
+E2E_BASE_URL=http://localhost:3000          # o https://entrenos-online.vercel.app para smoke en prod
+E2E_USER_EMAIL=miguelbenito2003@gmail.com
+E2E_USER_PASSWORD=...                        # password del coach en Supabase Auth
+# RUN_AI_TESTS=true                          # solo para @ai-required (gasta $); el script test:e2e:ai ya lo pone
+# SUPABASE_SERVICE_ROLE_KEY=...              # opcional, habilita cleanup (bypassa RLS). NO commitear.
+# E2E_COACH_USER_ID=9388b85d-83e4-49c9-8627-af64c789cb37   # defaults ya en tests/helpers/db.ts
+# E2E_ATHLETE_ID=f9c80290-70b2-4c30-8bfd-158a38746fd5
+# E2E_PERIODIZATION_ID=54104a15-cb37-4edf-a1f6-3c27d6087576
+```
+
+Cargar las envs antes de correr:
+
+```bash
+# bash / zsh
+export $(grep -v '^#' .env.test | xargs)
+
+# PowerShell
+Get-Content .env.test | Where-Object { $_ -and $_ -notmatch '^\s*#' } | ForEach-Object {
+  $k,$v = $_ -split '=',2; [Environment]::SetEnvironmentVariable($k.Trim(), $v.Trim())
+}
+```
 
 ### Ejecución
 
 ```bash
-# Toda la suite (skippea auth-required si no hay envs)
+# Instalar navegadores (primera vez)
+npx playwright install chromium
+
+# Listar los tests sin ejecutarlos
+npm run test:e2e:list
+
+# Toda la suite (skippea auth-required/flow si no hay credenciales)
 npm run test:e2e
 
-# UI interactiva
-npm run test:e2e:ui
+# Solo los flujos baratos con mock (necesita credenciales para el storageState)
+npm run test:e2e:flows
 
-# Sólo tests sin auth (smoke público)
-npx playwright test --grep-invert "@auth-required|@ai-required"
+# Solo los tests de IA real (GASTAN crédito OpenAI; pone RUN_AI_TESTS=true)
+npm run test:e2e:ai
 
-# Excluir solo los caros de IA
+# Excluir los caros de IA
 npx playwright test --grep-invert "@ai-required"
+
+# Solo tests públicos sin sesión
+npx playwright test --grep-invert "@auth-required|@ai-required|@flow"
 ```
 
-### Variables de entorno (resumen)
+### Cleanup de datos (idempotente)
 
-```bash
-E2E_BASE_URL=http://localhost:3000   # opcional, default localhost:3000
-E2E_USER_EMAIL=...                   # habilita @auth-required vía password sign-in
-E2E_USER_PASSWORD=...
-RUN_AI_TESTS=true                    # habilita @ai-required (gasta $)
-```
-
-### Instalar navegadores Playwright (primera vez)
-
-```bash
-npx playwright install chromium
-```
+`tests/helpers/db.ts` expone `cleanupTestProposals(userId)`,
+`cleanupTestSessions(userId)` y `cleanupAll(userId)`. Usan un cliente
+`service_role` (bypassa RLS) **solo si** `SUPABASE_SERVICE_ROLE_KEY` está
+presente; si falta, devuelven `{ skipped: true }` con aviso en vez de fallar.
+Borran únicamente propuestas `pending` y sesiones `kind='session'` del coach
+(nunca plantillas ni catálogo).
 
 ---
 
 ## 3. Notas de diseño
 
-- **Selectores robustos**: `getByRole`, `getByText` con regex. Evitar selectores CSS frágiles.
-- **AAA**: cada test tiene comentarios `// Arrange / Act / Assert` cuando aporta claridad.
-- **No mutamos datos sin limpiar**: ningún spec crea workouts/atletas/periodizaciones nuevos. Los tests son read-only sobre la BD semilla.
-- **TS estricto, sin `any`**. Lint pasa.
+- **Selectores robustos**: `getByRole`, `getByLabel`, `getByText` con regex.
+- **TS estricto, sin `any`**.
+- Los `@flow` no mutan la BD; los `@ai-required` sí (y por eso conviene correr
+  un cleanup después si se ejecutan a menudo).

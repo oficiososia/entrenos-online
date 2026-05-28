@@ -10,7 +10,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:flows": "playwright test --grep @flow",
+    "test:e2e:ai": "cross-env RUN_AI_TESTS=true playwright test --grep @ai-required",
+    "test:e2e:list": "playwright test --list"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.65",
@@ -45,6 +48,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.2",
+    "cross-env": "^7.0.3",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "jsdom": "^29.1.1",

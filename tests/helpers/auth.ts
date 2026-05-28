@@ -3,23 +3,20 @@ import type { Page, BrowserContext } from "@playwright/test";
 /**
  * Helpers de autenticación para tests E2E.
  *
- * Estrategias soportadas:
+ * Estrategia ACTIVA (Opción A): login vía UI en `tests/auth.setup.ts`, que es
+ * un proyecto `setup` (dependency del proyecto `chromium`). Hace login con
+ * E2E_USER_EMAIL/E2E_USER_PASSWORD y guarda el storageState en
+ * `tests/.auth/coach.json`. Todos los specs arrancan ya autenticados.
  *
- * 1. STORAGE_STATE — preferida. `playwright.config.ts` puede cargar
- *    `tests/.auth/coach.json` como `storageState`. El JSON se genera una vez
- *    a mano (loging via magic-link en navegador, luego `npx playwright
- *    codegen` exporta el state) y se commitea cifrado o se mantiene fuera de
- *    git (ya está en .gitignore implícito).
+ * Estos helpers cubren utilidades complementarias:
+ * - `getCredentialsFromEnv` / `authSetupAvailable`: detección de credenciales
+ *   para que los specs @auth-required se autoskippeen cuando faltan.
+ * - `loginAs`: login manual vía form /login (usado por auth.setup.ts y por
+ *   tests que quieran loguearse explícitamente, p.ej. tras un logout).
+ * - `clearSession`: limpia cookies/permits para tests de "sin sesión".
  *
- * 2. ADMIN JWT — para CI. Si existe la env `SUPABASE_SERVICE_ROLE_KEY`, se
- *    puede generar un access_token vía `auth.admin.generateLink` y setearlo
- *    como cookie `sb-access-token`. NO implementado aquí porque depende del
- *    proyecto Supabase del usuario; queda como TODO.
- *
- * 3. PASSWORD — la app es invitación-only (magic-link), así que esta vía no
- *    aplica salvo que el usuario de tests tenga password set vía SQL/admin
- *    API. Si E2E_USER_EMAIL/E2E_USER_PASSWORD están presentes, intentamos
- *    sign-in vía /login (form).
+ * El form /login (LoginForm) tiene email + password (la app usa
+ * signInWithPassword en una server action). Por eso `loginAs` funciona.
  */
 
 export interface E2ECredentials {

@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { openNewChat, starterPrompts } from "../helpers/chat";
+
 const hasAuth =
   !!process.env["E2E_USER_EMAIL"] && !!process.env["E2E_USER_PASSWORD"];
 const runAi = process.env["RUN_AI_TESTS"] === "true";
@@ -7,36 +9,33 @@ const runAi = process.env["RUN_AI_TESTS"] === "true";
 test.describe("Chat IA @auth-required", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado");
 
-  test("/chat muestra empty state con starter prompts", async ({ page }) => {
-    // Act
-    await page.goto("/chat");
+  test("la conversación nueva muestra empty state con starter prompts", async ({
+    page,
+  }) => {
+    // El composer y los starter prompts viven en `/chat/[id]`, no en el índice.
+    await openNewChat(page);
 
-    // Assert — al menos 1 starter prompt visible
-    const starters = page.getByRole("button").filter({
-      hasText: /(asígname|crea|propón|genera|plan|entreno)/i,
-    });
-    await expect(starters.first()).toBeVisible({ timeout: 10_000 });
+    // Assert — al menos 1 starter prompt visible (conversación vacía).
+    await expect(starterPrompts(page).first()).toBeVisible({ timeout: 10_000 });
   });
 
   test("click en starter prefilla el composer", async ({ page }) => {
     // Arrange
-    await page.goto("/chat");
-    const starter = page
-      .getByRole("button")
-      .filter({ hasText: /(asígname|crea|propón|genera|plan)/i })
-      .first();
-    if ((await starter.count()) === 0) test.skip();
+    const composer = await openNewChat(page);
+    const starter = starterPrompts(page).first();
+    await expect(starter).toBeVisible({ timeout: 10_000 });
 
     // Act
-    const starterText = (await starter.textContent()) ?? "";
+    const starterText = (await starter.textContent())?.trim() ?? "";
     await starter.click();
 
-    // Assert — el composer (textarea) contiene el texto del starter.
-    const composer = page.getByRole("textbox").last();
+    // Assert — el click prefilla el composer (vía setComposerPrefill →
+    // useEffect). Es asíncrono: esperamos a que el textarea tenga valor.
+    await expect(composer).not.toHaveValue("", { timeout: 5_000 });
     const value = (await composer.inputValue()).trim();
     expect(value.length).toBeGreaterThan(0);
-    // El texto del prompt suele coincidir parcialmente.
-    expect(starterText.toLowerCase()).toContain(value.slice(0, 5).toLowerCase());
+    // El texto del prompt suele coincidir parcialmente con el valor prefillado.
+    expect(starterText.toLowerCase()).toContain(value.slice(0, 8).toLowerCase());
   });
 
   test("@ai-required envía un prompt simple y recibe respuesta", async ({
@@ -44,8 +43,7 @@ test.describe("Chat IA @auth-required", () => {
   }) => {
     test.skip(!runAi, "Requiere RUN_AI_TESTS=true (gasta crédito OpenAI)");
 
-    await page.goto("/chat");
-    const composer = page.getByRole("textbox").last();
+    const composer = await openNewChat(page);
     await composer.fill("Hola, responde con una palabra: ok");
     await page.keyboard.press("Enter");
 
