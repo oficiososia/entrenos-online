@@ -8,8 +8,6 @@ import {
   type SessionSegmentSummary,
   type WorkoutSummary,
 } from "@/lib/periodization/queries";
-import { getAthleteZones } from "@/lib/athletes/zones-queries";
-import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import { disciplineLabel } from "@/lib/format";
 import {
   rowsToCsv,
@@ -17,7 +15,9 @@ import {
   type ExportSegment,
   type ExportSession,
   type TPWorkoutRow,
+  type ZoneDefinitionsByDiscipline,
 } from "@/lib/export/trainingpeaks";
+import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
 
 /** Resultado de un export: filas + zonas usadas + metadatos para el filename. */
 export interface ExportResult {
@@ -176,10 +176,12 @@ function isoToday(): string {
 
 function build(
   sessions: ExportSession[],
-  zones: ReadonlyArray<AthleteDisciplineZones>,
+  definitions: ZoneDefinitionsByDiscipline,
   filename: string,
 ): ExportResult {
-  const rows = sessions.map((session) => sessionToTPRow({ session, zones }));
+  const rows = sessions.map((session) =>
+    sessionToTPRow({ session, definitions }),
+  );
   return { rows, csv: rowsToCsv(rows), filename };
 }
 
@@ -193,9 +195,9 @@ export async function getPeriodizationExport(
 ): Promise<ExportResult | null> {
   const periodization = await fetchPeriodizationById(periodizationId);
   if (!periodization) return null;
-  const zones = await getAthleteZones(periodization.athlete.id);
+  const definitions = await getZoneDefinitions();
   const sessions = collectSessions(periodization);
-  return build(sessions, zones, `entrenos-periodizacion-${isoToday()}.csv`);
+  return build(sessions, definitions, `entrenos-periodizacion-${isoToday()}.csv`);
 }
 
 /** Un microciclo (semana) concreto → CSV TrainingPeaks. */
@@ -207,12 +209,12 @@ export async function getMicrocycleExport(
   if (!periodization) return null;
   // Verifica que el microciclo pertenece a esta periodización.
   if (!findMesocycleByMicrocycle(periodization, microcycleId)) return null;
-  const zones = await getAthleteZones(periodization.athlete.id);
+  const definitions = await getZoneDefinitions();
   const sessions = collectSessions(
     periodization,
     (mcId) => mcId === microcycleId,
   );
-  return build(sessions, zones, `entrenos-semana-${isoToday()}.csv`);
+  return build(sessions, definitions, `entrenos-semana-${isoToday()}.csv`);
 }
 
 /** Una sesión/assignment concreta → CSV TrainingPeaks. */
@@ -222,7 +224,7 @@ export async function getSessionExport(
 ): Promise<ExportResult | null> {
   const periodization = await fetchPeriodizationById(periodizationId);
   if (!periodization) return null;
-  const zones = await getAthleteZones(periodization.athlete.id);
+  const definitions = await getZoneDefinitions();
 
   for (const meso of periodization.mesocycles) {
     const phaseName = meso.phase?.name ?? null;
@@ -231,7 +233,7 @@ export async function getSessionExport(
       if (assignment) {
         const es = assignmentToExportSession(assignment, phaseName);
         if (!es) return null;
-        return build([es], zones, `entrenos-sesion-${isoToday()}.csv`);
+        return build([es], definitions, `entrenos-sesion-${isoToday()}.csv`);
       }
     }
   }

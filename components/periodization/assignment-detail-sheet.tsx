@@ -360,8 +360,10 @@ function ExportSection({
   );
   const plainText = React.useMemo(() => {
     if (!exportSession) return "";
-    return sessionToPlainText({ session: exportSession, zones: athleteZones });
-  }, [exportSession, athleteZones]);
+    // Intensidad como zona + % del umbral (DEFAULT_ZONE_DEFINITIONS). El ritmo
+    // absoluto del atleta NO se exporta: TP lo calcula desde su perfil en TP.
+    return sessionToPlainText({ session: exportSession });
+  }, [exportSession]);
 
   return (
     <section className="flex flex-col gap-2">

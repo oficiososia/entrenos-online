@@ -6,22 +6,69 @@
  *  - `sessionToPlainText`: una sesión → texto legible para pegar en la
  *    descripción de un workout en TP (botón "Copiar").
  *
- * Ambas inyectan los RITMOS REALES del atleta: cada segmento con zona (Z1-Z8)
- * + disciplina se traduce a su rango concreto vía `findZoneRange` (Z-back),
- * de modo que el texto no dice solo "Z4" sino "Z4 → 4:05–4:18 /km".
+ * Ambas expresan la intensidad como ZONA + % DEL UMBRAL (no ritmo absoluto):
+ * cada segmento con zona (Z1-Z8) + disciplina se traduce a "Z4 (94-105% umbral)"
+ * usando las `zone_definitions` (% estándar, iguales para todos los atletas).
+ *
+ * Por qué NO ritmo absoluto: TrainingPeaks calcula el ritmo/potencia por sí
+ * mismo a partir del threshold que el atleta tiene en SU perfil de TP. Meter el
+ * ritmo absoluto crearía conflicto (si el umbral de la app ≠ el de TP) y no se
+ * adaptaría cuando el atleta mejora. El ritmo absoluto se queda DENTRO de la app.
  *
  * Este módulo es agnóstico de Supabase: recibe estructuras planas ya resueltas
  * por `lib/export/export-queries.ts` (server-only).
  */
 
-import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
-import { findZoneRange } from "@/lib/athletes/zone-lookup";
 import {
   disciplineLabel,
   formatDuration,
   formatVolume,
 } from "@/lib/format";
-import { formatZoneRange, type DisciplineKind } from "@/lib/zones";
+import { type DisciplineKind } from "@/lib/zones";
+
+/** Definición estándar de una zona como fracción del umbral (igual para todos). */
+export interface ZoneDefinition {
+  /** "Z1".."Z8". */
+  zoneCode: string;
+  /** Fracción baja del umbral (ej. 0.94). */
+  pctLow: number;
+  /** Fracción alta del umbral (ej. 1.05). */
+  pctHigh: number;
+}
+
+/** Mapa de zonas por disciplina: kind → (zone_code → ZoneDefinition). */
+export type ZoneDefinitionsByDiscipline = Map<
+  DisciplineKind,
+  Map<string, ZoneDefinition>
+>;
+
+/**
+ * % estándar de cada zona Z1-Z8 (fracción del umbral). MISMOS valores para las
+ * 3 disciplinas (modelo de triatlón coherente, aprobado por Borja) y reflejo
+ * exacto del seed de `zone_definitions`. Pure: usable en cliente sin Supabase.
+ *
+ * El servidor puede recargarlos de la BD vía `getZoneDefinitions()`, pero al ser
+ * estáticos este default permite que el cliente (CopyTextButton) genere el texto
+ * sin un round-trip al servidor.
+ */
+const STANDARD_ZONE_PCTS: ReadonlyArray<ZoneDefinition> = [
+  { zoneCode: "Z1", pctLow: 0.6, pctHigh: 0.75 },
+  { zoneCode: "Z2", pctLow: 0.75, pctHigh: 0.85 },
+  { zoneCode: "Z3", pctLow: 0.85, pctHigh: 0.94 },
+  { zoneCode: "Z4", pctLow: 0.94, pctHigh: 1.05 },
+  { zoneCode: "Z5", pctLow: 1.05, pctHigh: 1.12 },
+  { zoneCode: "Z6", pctLow: 1.12, pctHigh: 1.2 },
+  { zoneCode: "Z7", pctLow: 1.2, pctHigh: 1.35 },
+  { zoneCode: "Z8", pctLow: 1.35, pctHigh: 1.6 },
+];
+
+/** Definiciones de zona por defecto (todas las disciplinas comparten %). */
+export const DEFAULT_ZONE_DEFINITIONS: ZoneDefinitionsByDiscipline = new Map(
+  (["natacion", "ciclismo", "carrera"] as DisciplineKind[]).map((kind) => [
+    kind,
+    new Map(STANDARD_ZONE_PCTS.map((z) => [z.zoneCode, z])),
+  ]),
+);
 
 /** Deportes válidos en TrainingPeaks para nuestras 3 disciplinas. */
 export type TPSport = "Swim" | "Bike" | "Run" | "";
@@ -39,7 +86,7 @@ export interface TPWorkoutRow {
   duration_minutes: number;
   /** TSS — "" si no se calcula. */
   tss: string;
-  /** Detalle completo, multilínea (bloques + ritmos del atleta). */
+  /** Detalle completo, multilínea (bloques + zona + % del umbral). */
   description: string;
   /** Nombre de la fase del mesociclo (base/build/…), o "" si no disponible. */
   phase: string;
@@ -270,17 +317,28 @@ export function buildExportSessionFromAssignment(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Resolución de ritmos del atleta                                            */
+/* Resolución de intensidad: zona + % del umbral                              */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Dado un segmento + las zonas del atleta, devuelve el sufijo de ritmo
- * ("Z4 → 4:05–4:18 /km") o solo la zona ("Z4") si no se puede traducir, o
- * null si el segmento no tiene zona.
+ * Sufijo de la magnitud del umbral según disciplina:
+ *   - ciclismo → "FTP"  ("Z6 (112-120% FTP)")
+ *   - natación/carrera → "umbral"  ("Z4 (94-105% umbral)")
+ */
+function thresholdLabel(kind: DisciplineKind): string {
+  return kind === "ciclismo" ? "FTP" : "umbral";
+}
+
+/**
+ * Dado un segmento + las definiciones de zona estándar, devuelve la etiqueta de
+ * intensidad como "Z4 (94-105% umbral)", o solo la zona ("Z4") si no hay
+ * definición/disciplina para traducir el %, o null si el segmento no tiene zona.
+ *
+ * NO usa el ritmo absoluto del atleta: TP lo calcula desde su propio perfil.
  */
 function resolveZoneLabel(
   segment: ExportSegment,
-  zones: ReadonlyArray<AthleteDisciplineZones>,
+  definitions: ZoneDefinitionsByDiscipline,
 ): string | null {
   if (!segment.zoneCode) return null;
   const kind = segment.disciplineCode
@@ -288,9 +346,12 @@ function resolveZoneLabel(
     : null;
   if (!kind) return segment.zoneCode;
 
-  const range = findZoneRange(zones, kind, segment.zoneCode);
-  if (!range) return segment.zoneCode;
-  return `${segment.zoneCode} → ${formatZoneRange(range, kind)}`;
+  const def = definitions.get(kind)?.get(segment.zoneCode);
+  if (!def) return segment.zoneCode;
+
+  const low = Math.round(def.pctLow * 100);
+  const high = Math.round(def.pctHigh * 100);
+  return `${segment.zoneCode} (${low}-${high}% ${thresholdLabel(kind)})`;
 }
 
 /** Suma de duración de los segmentos en segundos. */
@@ -312,12 +373,12 @@ function totalSeconds(session: ExportSession): number {
 
 function segmentLines(
   segment: ExportSegment,
-  zones: ReadonlyArray<AthleteDisciplineZones>,
+  definitions: ZoneDefinitionsByDiscipline,
 ): string[] {
   const lines: string[] = [];
   const meta: string[] = [];
 
-  const zoneLabel = resolveZoneLabel(segment, zones);
+  const zoneLabel = resolveZoneLabel(segment, definitions);
   if (zoneLabel) meta.push(zoneLabel);
   if (segment.durationSeconds && segment.durationSeconds > 0) {
     meta.push(formatDuration(segment.durationSeconds));
@@ -341,12 +402,12 @@ function segmentLines(
 
 /**
  * Construye el cuerpo legible de una sesión (sin título): bloques por segmento
- * con sus ritmos del atleta. Reutilizado por `sessionToTPRow` (description) y
- * por `sessionToPlainText` (con título encima).
+ * con su intensidad como zona + % del umbral. Reutilizado por `sessionToTPRow`
+ * (description) y por `sessionToPlainText` (con título encima).
  */
 function buildBody(
   session: ExportSession,
-  zones: ReadonlyArray<AthleteDisciplineZones>,
+  definitions: ZoneDefinitionsByDiscipline,
 ): string {
   const blocks: string[] = [];
 
@@ -355,7 +416,7 @@ function buildBody(
   }
 
   for (const segment of session.segments) {
-    blocks.push(segmentLines(segment, zones).join("\n"));
+    blocks.push(segmentLines(segment, definitions).join("\n"));
   }
 
   return blocks.join("\n\n");
@@ -374,12 +435,12 @@ function buildTitle(session: ExportSession): string {
   return `${disc} · ${name}`;
 }
 
-/** Una sesión (con segmentos + zonas resueltas) → fila CSV de TrainingPeaks. */
+/** Una sesión (con segmentos + definiciones de zona) → fila CSV de TrainingPeaks. */
 export function sessionToTPRow(input: {
   session: ExportSession;
-  zones: ReadonlyArray<AthleteDisciplineZones>;
+  definitions?: ZoneDefinitionsByDiscipline;
 }): TPWorkoutRow {
-  const { session, zones } = input;
+  const { session, definitions = DEFAULT_ZONE_DEFINITIONS } = input;
   const seconds = totalSeconds(session);
   return {
     day: session.day,
@@ -388,21 +449,21 @@ export function sessionToTPRow(input: {
     title: buildTitle(session),
     duration_minutes: Math.round(seconds / 60),
     tss: "",
-    description: buildBody(session, zones),
+    description: buildBody(session, definitions),
     phase: session.phaseName?.trim() ?? "",
   };
 }
 
 /**
  * Una sesión → texto plano legible para copiar al portapapeles (pegar en la
- * descripción de un workout de TP). Incluye título, fecha y los bloques con
- * los ritmos del atleta.
+ * descripción de un workout de TP). Incluye título, fecha y los bloques con la
+ * intensidad como zona + % del umbral.
  */
 export function sessionToPlainText(input: {
   session: ExportSession;
-  zones: ReadonlyArray<AthleteDisciplineZones>;
+  definitions?: ZoneDefinitionsByDiscipline;
 }): string {
-  const { session, zones } = input;
+  const { session, definitions = DEFAULT_ZONE_DEFINITIONS } = input;
   const seconds = totalSeconds(session);
 
   const headerParts: string[] = [buildTitle(session)];
@@ -414,7 +475,7 @@ export function sessionToPlainText(input: {
   lines.push(headerParts.join(" · "));
   lines.push(session.day);
   lines.push("");
-  lines.push(buildBody(session, zones));
+  lines.push(buildBody(session, definitions));
 
   return lines.join("\n").trimEnd();
 }
