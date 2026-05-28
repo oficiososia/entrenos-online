@@ -32,6 +32,7 @@ import {
 } from "@/app/(app)/chat/actions";
 import { disciplineLabel } from "@/lib/format";
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -61,6 +62,8 @@ export interface ProposalBatchCardData {
 
 export interface ProposalBatchCardProps {
   batch: ProposalBatchCardData;
+  /** Zonas del atleta destinatario — propagadas a cada ProposalCard. */
+  athleteZones?: AthleteDisciplineZones[];
 }
 
 interface ProposalRowState {
@@ -127,7 +130,10 @@ function useUndoCountdown(active: boolean, onExpire: () => void): number {
 /* Component                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export function ProposalBatchCard({ batch }: ProposalBatchCardProps) {
+export function ProposalBatchCard({
+  batch,
+  athleteZones,
+}: ProposalBatchCardProps) {
   const [rows, setRows] = React.useState<ProposalRowState[]>(() =>
     batch.proposals.map((p) => ({
       proposal_id: p.proposal_id,
@@ -371,6 +377,7 @@ export function ProposalBatchCard({ batch }: ProposalBatchCardProps) {
           <BatchRow
             key={row.proposal_id}
             row={row}
+            athleteZones={athleteZones}
             onAccept={() => {
               // Single accept inside batch is delegated to ProposalCard via re-render.
               // We use individual cards in "showAll" mode; this compact row shows
@@ -454,9 +461,11 @@ export function ProposalBatchCard({ batch }: ProposalBatchCardProps) {
 function BatchRow({
   row,
   onAccept,
+  athleteZones,
 }: {
   row: ProposalRowState;
   onAccept: () => void;
+  athleteZones?: AthleteDisciplineZones[];
 }) {
   // We render a full ProposalCard so each row has its own accept/reject/undo
   // handling against its proposal_id. Compact styling.
@@ -495,7 +504,12 @@ function BatchRow({
           Sesión completa · {row.session_summary.total_duration_minutes}min
         </span>
       ) : null}
-      <ProposalCard proposal={proposalData} initialStatus={row.status} compact />
+      <ProposalCard
+        proposal={proposalData}
+        initialStatus={row.status}
+        compact
+        athleteZones={athleteZones}
+      />
     </div>
   );
 }

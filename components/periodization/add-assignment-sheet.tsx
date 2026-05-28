@@ -39,6 +39,9 @@ import type {
   SuggestedWorkout,
   UserSessionSummary,
 } from "@/lib/periodization/queries";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import { formatAthleteZoneRange } from "@/lib/athletes/zone-lookup";
+import type { DisciplineKind } from "@/lib/zones";
 import {
   assignSession,
   assignWorkout,
@@ -52,6 +55,8 @@ interface AddAssignmentSheetProps {
   workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
   initialWorkouts: SuggestedWorkout[];
   userSessions: UserSessionSummary[];
+  /** Zonas del atleta — para mostrar el ritmo real de la zona del workout. */
+  athleteZones: AthleteDisciplineZones[];
 }
 
 type DiscFilter = DisciplineCode | "all";
@@ -97,6 +102,7 @@ export function AddAssignmentSheet({
   workoutsByDiscipline,
   initialWorkouts,
   userSessions,
+  athleteZones,
 }: AddAssignmentSheetProps) {
   const router = useRouter();
   const [mode, setMode] = React.useState<SourceMode>("workout");
@@ -400,7 +406,16 @@ export function AddAssignmentSheet({
                       No hay entrenamientos que coincidan.
                     </p>
                   ) : (
-                    filteredWorkouts.map((w) => (
+                    filteredWorkouts.map((w) => {
+                      const zoneRange =
+                        isDisciplineCode(w.disc_code) && isZoneCode(w.zone_code)
+                          ? formatAthleteZoneRange(
+                              athleteZones,
+                              w.disc_code as DisciplineKind,
+                              w.zone_code,
+                            )
+                          : null;
+                      return (
                       <button
                         key={w.id}
                         type="button"
@@ -422,6 +437,11 @@ export function AddAssignmentSheet({
                           {isZoneCode(w.zone_code) ? (
                             <ZoneBadge code={w.zone_code} size="sm" />
                           ) : null}
+                          {zoneRange ? (
+                            <span className="font-mono tabular-nums text-[10px] text-muted-foreground">
+                              {zoneRange}
+                            </span>
+                          ) : null}
                           <LevelBadge n={w.level_n} size="sm" />
                           <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
                             {w.target_volume_meters
@@ -442,7 +462,8 @@ export function AddAssignmentSheet({
                           {w.obj_name}
                         </p>
                       </button>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>

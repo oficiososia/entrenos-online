@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   athleteCreateSchema,
   athleteLevelSchema,
+  athleteThresholdSchema,
   athleteUpdateSchema,
 } from "@/lib/schemas";
 
@@ -273,6 +274,50 @@ export async function updateAthleteLevel(
   }
 
   revalidatePath(`/athletes/${athleteId}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// upsertAthleteThreshold
+// ---------------------------------------------------------------------------
+
+/**
+ * Crea o actualiza el umbral manual de un atleta para una disciplina.
+ * - Natación (1) / carrera (3): `thresholdPaceSeconds` (seg/100m o seg/km).
+ * - Ciclismo (2): `thresholdCyclingDecimal` (FTP en W/kg).
+ * RLS garantiza que solo el coach dueño del atleta puede escribir.
+ */
+export async function upsertAthleteThreshold(input: {
+  athleteId: string;
+  disciplineId: number;
+  thresholdPaceSeconds?: number | null;
+  thresholdCyclingDecimal?: number | null;
+  notes?: string | null;
+}): Promise<ActionResult> {
+  const parsed = athleteThresholdSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("athlete_thresholds").upsert(
+    {
+      athlete_id: parsed.data.athleteId,
+      discipline_id: parsed.data.disciplineId,
+      threshold_pace_seconds: parsed.data.thresholdPaceSeconds ?? null,
+      threshold_cycling_decimal: parsed.data.thresholdCyclingDecimal ?? null,
+      notes: parsed.data.notes ?? null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "athlete_id,discipline_id" },
+  );
+
+  if (error) {
+    console.error("[upsertAthleteThreshold]", error);
+    return { ok: false, error: "No hemos podido guardar el umbral." };
+  }
+
+  revalidatePath(`/athletes/${parsed.data.athleteId}`);
   return { ok: true };
 }
 

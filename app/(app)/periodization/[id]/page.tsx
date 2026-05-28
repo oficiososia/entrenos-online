@@ -22,6 +22,7 @@ import {
   todayIso,
   weeksBetween,
 } from "@/lib/periodization/utils";
+import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
@@ -90,30 +91,37 @@ export default async function PeriodizationDetailPage({
 
   // Pre-fetch workouts grouped by discipline. The athlete's level filters
   // them when available; otherwise we return all matches (capped).
-  const [allWorkouts, natWorkouts, cycWorkouts, runWorkouts, userSessions] =
-    await Promise.all([
-      fetchSuggestedWorkouts({
-        athleteLevels: periodization.athlete.levels,
-        disciplineCode: null,
-        limit: 60,
-      }),
-      fetchSuggestedWorkouts({
-        athleteLevels: periodization.athlete.levels,
-        disciplineCode: "natacion",
-        limit: 60,
-      }),
-      fetchSuggestedWorkouts({
-        athleteLevels: periodization.athlete.levels,
-        disciplineCode: "ciclismo",
-        limit: 60,
-      }),
-      fetchSuggestedWorkouts({
-        athleteLevels: periodization.athlete.levels,
-        disciplineCode: "carrera",
-        limit: 60,
-      }),
-      fetchUserSessions(),
-    ]);
+  const [
+    allWorkouts,
+    natWorkouts,
+    cycWorkouts,
+    runWorkouts,
+    userSessions,
+    athleteZones,
+  ] = await Promise.all([
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: null,
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "natacion",
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "ciclismo",
+      limit: 60,
+    }),
+    fetchSuggestedWorkouts({
+      athleteLevels: periodization.athlete.levels,
+      disciplineCode: "carrera",
+      limit: 60,
+    }),
+    fetchUserSessions(),
+    getAthleteZones(periodization.athlete.id),
+  ]);
 
   const workoutsByDiscipline = {
     natacion: natWorkouts,
@@ -253,6 +261,7 @@ export default async function PeriodizationDetailPage({
           initialWorkouts={allWorkouts}
           workoutsByDiscipline={workoutsByDiscipline}
           userSessions={userSessions}
+          athleteZones={athleteZones}
         />
       )}
 
@@ -272,6 +281,7 @@ export default async function PeriodizationDetailPage({
         periodizationId={periodization.id}
         athleteId={periodization.athlete.id}
         athleteName={`${periodization.athlete.first_name} ${periodization.athlete.last_name}`.trim()}
+        athleteZones={athleteZones}
         currentWeekStart={(() => {
           // Lunes ISO de hoy si cae dentro de la periodización, si no el
           // primer microciclo del periodo (o el último si ya pasó).

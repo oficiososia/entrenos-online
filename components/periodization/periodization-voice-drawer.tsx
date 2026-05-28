@@ -42,6 +42,7 @@ import {
   type UIStreamEvent,
 } from "@/lib/chat/sse-client";
 import { getOrCreateScratchConversation } from "@/app/(app)/periodization/voice-actions";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -54,6 +55,8 @@ interface PeriodizationVoiceDrawerProps {
   athleteId: string;
   athleteName: string;
   currentWeekStart?: string;
+  /** Zonas del atleta — para mostrar el ritmo real en las propuestas. */
+  athleteZones: AthleteDisciplineZones[];
 }
 
 type Step =
@@ -240,6 +243,7 @@ export function PeriodizationVoiceDrawer({
   athleteId,
   athleteName,
   currentWeekStart,
+  athleteZones,
 }: PeriodizationVoiceDrawerProps) {
   const router = useRouter();
 
@@ -451,6 +455,7 @@ export function PeriodizationVoiceDrawer({
               assistantText={assistantText}
               toolEvents={toolEvents}
               proposal={proposalToRender}
+              athleteZones={athleteZones}
               onNewOrder={handleNewOrder}
               onAfterAction={refreshTimeline}
             />
@@ -829,12 +834,14 @@ function ProposedView({
   assistantText,
   toolEvents,
   proposal,
+  athleteZones,
   onNewOrder,
   onAfterAction,
 }: {
   assistantText: string;
   toolEvents: ToolEvent[];
   proposal: ProposalToRender | null;
+  athleteZones: AthleteDisciplineZones[];
   onNewOrder: () => void;
   onAfterAction: () => void;
 }) {
@@ -873,12 +880,12 @@ function ProposedView({
       {/* Render de la propuesta */}
       {proposal?.kind === "single" ? (
         <ProposalActionWrapper onActionDone={onAfterAction}>
-          <ProposalCard proposal={proposal.payload} />
+          <ProposalCard proposal={proposal.payload} athleteZones={athleteZones} />
         </ProposalActionWrapper>
       ) : null}
       {proposal?.kind === "batch" ? (
         <ProposalActionWrapper onActionDone={onAfterAction}>
-          <ProposalBatchCard batch={proposal.payload} />
+          <ProposalBatchCard batch={proposal.payload} athleteZones={athleteZones} />
         </ProposalActionWrapper>
       ) : null}
 

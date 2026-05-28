@@ -286,6 +286,71 @@ export const athleteLevelSchema = z.object({
 export type AthleteLevelInput = z.infer<typeof athleteLevelSchema>;
 
 /* -------------------------------------------------------------------------- */
+/* Athlete thresholds (Z-back)                                                 */
+/* -------------------------------------------------------------------------- */
+
+// Umbral en segundos (seg/100m natación, seg/km carrera). 20s..1200s razonable.
+const optionalThresholdPace = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .int("El ritmo debe ser un número entero de segundos")
+    .min(20, "Ritmo demasiado rápido (mín. 20 s)")
+    .max(1200, "Ritmo demasiado lento (máx. 1200 s)")
+    .nullable()
+    .optional(),
+);
+
+// FTP en W/kg (ciclismo). 0.5..8.0 razonable para humanos.
+const optionalThresholdCycling = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseFloat(v.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .min(0.5, "FTP demasiado bajo (mín. 0.5 W/kg)")
+    .max(8, "FTP demasiado alto (máx. 8 W/kg)")
+    .nullable()
+    .optional(),
+);
+
+/**
+ * Input para `upsertAthleteThreshold`. Según la disciplina se rellena uno u
+ * otro campo: pace para natación (1) y carrera (3); W/kg para ciclismo (2).
+ * Se exige que al menos uno esté presente (coherente con el CHECK de la tabla).
+ */
+export const athleteThresholdSchema = z
+  .object({
+    athleteId: z.string().uuid("Atleta no válido"),
+    disciplineId: z.number().int().positive("Disciplina no válida"),
+    thresholdPaceSeconds: optionalThresholdPace,
+    thresholdCyclingDecimal: optionalThresholdCycling,
+    notes: optionalText,
+  })
+  .refine(
+    (v) =>
+      v.thresholdPaceSeconds != null || v.thresholdCyclingDecimal != null,
+    {
+      message: "Indica un umbral (ritmo o W/kg)",
+      path: ["thresholdPaceSeconds"],
+    },
+  );
+
+export type AthleteThresholdInput = z.infer<typeof athleteThresholdSchema>;
+
+/* -------------------------------------------------------------------------- */
 /* Periodization                                                              */
 /* -------------------------------------------------------------------------- */
 

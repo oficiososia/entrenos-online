@@ -33,6 +33,8 @@ import {
   undoProposalAcceptance,
 } from "@/app/(app)/chat/proposals-actions";
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import { formatAthleteZoneRange } from "@/lib/athletes/zone-lookup";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -81,6 +83,12 @@ export interface ProposalCardProps {
   initialStatus?: ProposalStatus;
   /** Compact mode used inside the batch list. */
   compact?: boolean;
+  /**
+   * Zonas del atleta destinatario. Si se pasan, mostramos el rango de ritmo
+   * real del atleta para la zona del workout propuesto. Solo disponible donde
+   * conocemos el atleta (p.ej. el drawer de voz de periodización).
+   */
+  athleteZones?: AthleteDisciplineZones[];
 }
 
 export type ProposalStatus =
@@ -219,6 +227,7 @@ export function ProposalCard({
   proposal,
   initialStatus = "pending",
   compact = false,
+  athleteZones,
 }: ProposalCardProps) {
   const [status, setStatus] = React.useState<ProposalStatus>(initialStatus);
   const [confirmReject, setConfirmReject] = React.useState(false);
@@ -239,6 +248,12 @@ export function ProposalCard({
   const volume = workout ? getVolumeMeters(workout) : null;
   const durationText = formatDuration(durationSec);
   const volumeText = formatVolume(volume);
+
+  // Rango de ritmo real del atleta para la zona del workout (si lo conocemos).
+  const athleteZoneRange =
+    athleteZones && disc && zone
+      ? formatAthleteZoneRange(athleteZones, disc, zone)
+      : null;
 
   const onAccept = React.useCallback(() => {
     setStatus("accepting");
@@ -345,6 +360,14 @@ export function ProposalCard({
       <div className="flex flex-wrap items-center gap-1.5">
         {disc ? <DisciplineBadge code={disc} size="sm" /> : null}
         {zone ? <ZoneBadge code={zone} size="sm" /> : null}
+        {athleteZoneRange ? (
+          <span
+            className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-foreground"
+            title="Ritmo de la zona para este atleta"
+          >
+            {athleteZoneRange}
+          </span>
+        ) : null}
         {workout && workout.level != null ? (
           <LevelBadge n={workout.level} size="sm" />
         ) : null}

@@ -182,9 +182,10 @@ export type Database = {
           rationale: string | null
           scheduled_date: string
           scheduled_time: string | null
+          session_id: string | null
           status: string
           user_id: string
-          workout_id: number
+          workout_id: number | null
         }
         Insert: {
           assignment_id?: string | null
@@ -197,9 +198,10 @@ export type Database = {
           rationale?: string | null
           scheduled_date: string
           scheduled_time?: string | null
+          session_id?: string | null
           status?: string
           user_id: string
-          workout_id: number
+          workout_id?: number | null
         }
         Update: {
           assignment_id?: string | null
@@ -212,9 +214,10 @@ export type Database = {
           rationale?: string | null
           scheduled_date?: string
           scheduled_time?: string | null
+          session_id?: string | null
           status?: string
           user_id?: string
-          workout_id?: number
+          workout_id?: number | null
         }
         Relationships: [
           {
@@ -236,6 +239,13 @@ export type Database = {
             columns: ["microcycle_id"]
             isOneToOne: false
             referencedRelation: "microcycles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_workout_proposals_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "workout_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -304,6 +314,48 @@ export type Database = {
           n?: number
         }
         Relationships: []
+      }
+      athlete_thresholds: {
+        Row: {
+          athlete_id: string
+          discipline_id: number
+          notes: string | null
+          threshold_cycling_decimal: number | null
+          threshold_pace_seconds: number | null
+          updated_at: string
+        }
+        Insert: {
+          athlete_id: string
+          discipline_id: number
+          notes?: string | null
+          threshold_cycling_decimal?: number | null
+          threshold_pace_seconds?: number | null
+          updated_at?: string
+        }
+        Update: {
+          athlete_id?: string
+          discipline_id?: number
+          notes?: string | null
+          threshold_cycling_decimal?: number | null
+          threshold_pace_seconds?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_thresholds_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_thresholds_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       athletes: {
         Row: {
@@ -879,6 +931,41 @@ export type Database = {
             columns: ["block_id"]
             isOneToOne: false
             referencedRelation: "workout_blocks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zone_definitions: {
+        Row: {
+          discipline_id: number
+          label: string | null
+          order_index: number
+          pct_high: number
+          pct_low: number
+          zone_code: string
+        }
+        Insert: {
+          discipline_id: number
+          label?: string | null
+          order_index: number
+          pct_high: number
+          pct_low: number
+          zone_code: string
+        }
+        Update: {
+          discipline_id?: number
+          label?: string | null
+          order_index?: number
+          pct_high?: number
+          pct_low?: number
+          zone_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zone_definitions_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
             referencedColumns: ["id"]
           },
         ]

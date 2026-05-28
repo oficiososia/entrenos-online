@@ -34,6 +34,11 @@ import {
 import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
+import {
+  AthleteThresholdsCard,
+  type ThresholdDisciplineInput,
+} from "@/components/athletes/athlete-thresholds-card";
+import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
@@ -45,6 +50,7 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
+import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import {
   formatCyclingPower,
   formatPace,
@@ -75,14 +81,21 @@ export default async function AthleteProfilePage({
   await requireUser();
   const { id } = await params;
 
-  const [athlete, disciplines, levelIdToN, thresholds, periodizations] =
-    await Promise.all([
-      fetchAthleteById(id),
-      fetchDisciplines(),
-      fetchLevelIdToN(),
-      fetchLevelThresholds(),
-      fetchPeriodizationsByAthlete(id),
-    ]);
+  const [
+    athlete,
+    disciplines,
+    levelIdToN,
+    thresholds,
+    periodizations,
+    athleteZones,
+  ] = await Promise.all([
+    fetchAthleteById(id),
+    fetchDisciplines(),
+    fetchLevelIdToN(),
+    fetchLevelThresholds(),
+    fetchPeriodizationsByAthlete(id),
+    getAthleteZones(id),
+  ]);
 
   if (!athlete) {
     notFound();
@@ -121,6 +134,30 @@ export default async function AthleteProfilePage({
       thresholds: row,
     };
   });
+
+  // Disciplinas conocidas (las 3 con zonas), ordenadas por order_index.
+  const knownDisciplines = disciplines.filter((d) => isDisciplineCode(d.code));
+
+  // Umbrales actuales por discipline_id (vienen junto a las zonas calculadas).
+  const zonesByDisciplineId = new Map(
+    athleteZones.map((z) => [z.disciplineId, z]),
+  );
+  const thresholdInputs: ThresholdDisciplineInput[] = knownDisciplines.map(
+    (d) => {
+      const z = zonesByDisciplineId.get(d.id);
+      return {
+        disciplineId: d.id,
+        code: d.code as DisciplineCode,
+        thresholdPaceSeconds: z?.thresholdPaceSeconds ?? null,
+        thresholdCyclingDecimal: z?.thresholdCyclingDecimal ?? null,
+      };
+    },
+  );
+  const zonesDisciplines = knownDisciplines.map((d) => ({
+    id: d.id,
+    code: d.code as DisciplineCode,
+    name: d.name,
+  }));
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
@@ -194,6 +231,7 @@ export default async function AthleteProfilePage({
       <Tabs defaultValue="overview" className="w-full">
         <TabsList>
           <TabsTrigger value="overview">Resumen</TabsTrigger>
+          <TabsTrigger value="zones">Zonas</TabsTrigger>
           <TabsTrigger value="periodization">Periodizaciones</TabsTrigger>
           <TabsTrigger value="upcoming">Próximas sesiones</TabsTrigger>
         </TabsList>
@@ -329,6 +367,44 @@ export default async function AthleteProfilePage({
                     )}
                   </TableBody>
                 </Table>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="zones" className="pt-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Umbrales manuales */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Umbrales</CardTitle>
+                <CardDescription>
+                  Define el ritmo umbral (natación / carrera) o el FTP en W/kg
+                  (ciclismo). De aquí salen las zonas del atleta.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteThresholdsCard
+                  athleteId={athlete.id}
+                  disciplines={thresholdInputs}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Zonas calculadas */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Zonas calculadas</CardTitle>
+                <CardDescription>
+                  Rangos reales por zona (Z1-Z8) según el umbral de cada
+                  disciplina.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteZonesTable
+                  disciplines={zonesDisciplines}
+                  zonesByDiscipline={athleteZones}
+                />
               </CardContent>
             </Card>
           </div>

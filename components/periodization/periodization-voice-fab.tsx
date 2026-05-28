@@ -6,6 +6,7 @@ import { Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PeriodizationVoiceDrawer } from "@/components/periodization/periodization-voice-drawer";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 interface PeriodizationVoiceFabProps {
   periodizationId: string;
@@ -13,6 +14,8 @@ interface PeriodizationVoiceFabProps {
   athleteName: string;
   /** YYYY-MM-DD del microciclo visible / actual. Opcional. */
   currentWeekStart?: string;
+  /** Zonas del atleta — para mostrar ritmos reales en las propuestas. */
+  athleteZones: AthleteDisciplineZones[];
 }
 
 /**
@@ -25,6 +28,7 @@ export function PeriodizationVoiceFab({
   athleteId,
   athleteName,
   currentWeekStart,
+  athleteZones,
 }: PeriodizationVoiceFabProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -48,6 +52,7 @@ export function PeriodizationVoiceFab({
         athleteId={athleteId}
         athleteName={athleteName}
         currentWeekStart={currentWeekStart}
+        athleteZones={athleteZones}
       />
     </>
   );

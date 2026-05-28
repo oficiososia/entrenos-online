@@ -34,6 +34,7 @@ import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import { TimelineProvider } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 interface PeriodizationTimelineProps {
   mesocycles: MesocycleRow[];
@@ -47,6 +48,8 @@ interface PeriodizationTimelineProps {
   workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
   /** Coach's own sessions, for "Sesión completa" tab in AddAssignmentSheet. */
   userSessions: UserSessionSummary[];
+  /** Zonas calculadas del atleta — para traducir la zona del workout a su ritmo. */
+  athleteZones: AthleteDisciplineZones[];
 }
 
 export function PeriodizationTimeline({
@@ -58,6 +61,7 @@ export function PeriodizationTimeline({
   initialWorkouts,
   workoutsByDiscipline,
   userSessions,
+  athleteZones,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [selectedDisc, setSelectedDisc] = React.useState<
@@ -257,6 +261,7 @@ export function PeriodizationTimeline({
           workoutsByDiscipline={workoutsByDiscipline}
           initialWorkouts={initialWorkouts}
           userSessions={userSessions}
+          athleteZones={athleteZones}
         />
       ) : null}
 
