@@ -40,3 +40,51 @@ export function starterPrompts(page: Page): Locator {
       hasText: /(genera la semana|sug[ií]ereme|para miguel|c[oó]mo va)/i,
     });
 }
+
+/**
+ * Timeout para esperar respuestas REALES de GPT-5. Las llamadas con tools
+ * (list_my_athletes, search_workouts, propose_*) tardan habitualmente 20-30s,
+ * y se han observado picos cercanos a 30s. 90s deja margen de sobra sin colgar
+ * la suite indefinidamente.
+ */
+export const AI_REPLY_TIMEOUT = 90_000;
+
+/**
+ * Espera a que el asistente produzca una respuesta visible en el thread.
+ *
+ * El DOM NO expone `data-message-role`/`data-role` en los mensajes del
+ * assistant (ver components/chat/chat-message.tsx). El thread es el contenedor
+ * `role="log"`; los mensajes del assistant son burbujas de texto con clase
+ * `bg-muted` (vs. `bg-primary` del usuario) y/o cards de propuesta.
+ *
+ * Como no hay un selector estable por rol para "mensaje del assistant",
+ * esperamos a que aparezca CUALQUIER señal de respuesta del asistente:
+ *  - una ProposalCard (botón "Aceptar propuesta"), o
+ *  - un ProposalBatchCard (texto "Plan propuesto"), o
+ *  - el indicador "Pensando…" desaparece y queda texto del asistente.
+ *
+ * Para aserciones más específicas, los tests siguen usando locators directos
+ * (texto esperado, botón "Aceptar propuesta", etc.) con AI_REPLY_TIMEOUT.
+ *
+ * @param expectedTextPattern Patrón opcional de texto que debe contener la
+ *   respuesta del asistente (p. ej. el nombre del atleta).
+ */
+export async function waitForAssistantReply(
+  page: Page,
+  expectedTextPattern?: RegExp,
+): Promise<void> {
+  const log = page.getByRole("log");
+
+  if (expectedTextPattern) {
+    await expect(
+      log.getByText(expectedTextPattern).first(),
+    ).toBeVisible({ timeout: AI_REPLY_TIMEOUT });
+    return;
+  }
+
+  // Sin patrón concreto: esperamos a que el indicador "Pensando…" desaparezca,
+  // señal de que el stream terminó y hay respuesta renderizada.
+  await expect(log.getByText(/pensando…/i)).toHaveCount(0, {
+    timeout: AI_REPLY_TIMEOUT,
+  });
+}

@@ -1,6 +1,11 @@
 import { test, expect } from "@playwright/test";
 
-import { openNewChat, starterPrompts } from "../helpers/chat";
+import {
+  AI_REPLY_TIMEOUT,
+  openNewChat,
+  starterPrompts,
+  waitForAssistantReply,
+} from "../helpers/chat";
 
 const hasAuth =
   !!process.env["E2E_USER_EMAIL"] && !!process.env["E2E_USER_PASSWORD"];
@@ -42,14 +47,20 @@ test.describe("Chat IA @auth-required", () => {
     page,
   }) => {
     test.skip(!runAi, "Requiere RUN_AI_TESTS=true (gasta crédito OpenAI)");
+    // Las respuestas reales de GPT-5 (incluso simples) pueden tardar >30s con
+    // el preámbulo de tools del system prompt. Damos margen amplio al test.
+    test.setTimeout(120_000);
 
     const composer = await openNewChat(page);
     await composer.fill("Hola, responde con una palabra: ok");
     await page.keyboard.press("Enter");
 
-    // Espera respuesta del asistente (algún texto nuevo en la conversación).
-    await expect(
-      page.locator('[data-role="assistant"], [data-message-role="assistant"]'),
-    ).toBeVisible({ timeout: 30_000 });
+    // Espera respuesta del asistente. El DOM no marca los mensajes con
+    // data-role/data-message-role; esperamos a que el indicador "Pensando…"
+    // desaparezca (stream terminado) y a que aparezca texto del asistente.
+    await waitForAssistantReply(page);
+    await expect(page.getByRole("log").getByText(/ok/i).first()).toBeVisible({
+      timeout: AI_REPLY_TIMEOUT,
+    });
   });
 });

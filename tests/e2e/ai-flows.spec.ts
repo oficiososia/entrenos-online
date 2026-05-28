@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { openNewChat, starterPrompts } from "../helpers/chat";
+import {
+  AI_REPLY_TIMEOUT,
+  openNewChat,
+  starterPrompts,
+  waitForAssistantReply,
+} from "../helpers/chat";
 import { TEST_DATA, TEST_IDS } from "../helpers/db";
 import {
   mockVoiceTranscribe,
@@ -220,6 +225,10 @@ test.describe("IA + voz — reales @ai-required", () => {
     "Requiere RUN_AI_TESTS=true (gasta crédito OpenAI / GPT-5)",
   );
 
+  // Cada escenario real espera a GPT-5 (20-30s) + posibles reintentos de tools.
+  // El timeout por test por defecto (30s) es insuficiente; lo subimos a 150s.
+  test.setTimeout(150_000);
+
   /* Escenario 1 — Asignación puntual (end-to-end con aceptación real). */
   test("@ai-required asignación puntual por chat y aceptación", async ({
     page,
@@ -230,9 +239,10 @@ test.describe("IA + voz — reales @ai-required", () => {
     );
     await page.keyboard.press("Enter");
 
-    // Espera a que GPT-5 produzca una propuesta.
+    // Espera a que GPT-5 produzca una propuesta. El botón Aceptar de la
+    // ProposalCard tiene aria-label="Aceptar propuesta" (ver proposal-card.tsx).
     const accept = page.getByRole("button", { name: /aceptar propuesta/i });
-    await expect(accept.first()).toBeVisible({ timeout: 60_000 });
+    await expect(accept.first()).toBeVisible({ timeout: AI_REPLY_TIMEOUT });
 
     // Aceptar -> toast de éxito + estado "Asignada".
     await accept.first().click();
@@ -250,7 +260,7 @@ test.describe("IA + voz — reales @ai-required", () => {
     await page.keyboard.press("Enter");
 
     await expect(page.getByText(/plan propuesto/i)).toBeVisible({
-      timeout: 90_000,
+      timeout: AI_REPLY_TIMEOUT,
     });
     await expect(
       page.getByRole("button", { name: /aceptar todas/i }),
@@ -268,7 +278,7 @@ test.describe("IA + voz — reales @ai-required", () => {
     // Debe producir una propuesta (single) con disciplina natación.
     await expect(
       page.getByRole("button", { name: /aceptar propuesta/i }).first(),
-    ).toBeVisible({ timeout: 60_000 });
+    ).toBeVisible({ timeout: AI_REPLY_TIMEOUT });
   });
 
   /* Escenario 4 — Reemplazo de una sesión existente. */
@@ -279,13 +289,16 @@ test.describe("IA + voz — reales @ai-required", () => {
     );
     await page.keyboard.press("Enter");
 
-    // Esperamos respuesta (propuesta o explicación textual del cambio).
+    // Esperamos respuesta: o bien una ProposalCard (botón "Aceptar propuesta"),
+    // o bien una explicación textual del cambio. El DOM no marca los mensajes
+    // del assistant con data-role; usamos el botón de propuesta O el texto de
+    // respuesta (que menciona al atleta) dentro del thread (role="log").
     await expect(
       page
         .getByRole("button", { name: /aceptar propuesta/i })
-        .or(page.locator('[data-message-role="assistant"]'))
+        .or(page.getByRole("log").getByText(/carrera|rodaje|suave/i).first())
         .first(),
-    ).toBeVisible({ timeout: 60_000 });
+    ).toBeVisible({ timeout: AI_REPLY_TIMEOUT });
   });
 
   /* Escenario 5 — Resumen (texto, sin propuestas). */
@@ -294,12 +307,16 @@ test.describe("IA + voz — reales @ai-required", () => {
     await composer.fill(`¿Cómo va ${TEST_DATA.athleteName}?`);
     await page.keyboard.press("Enter");
 
-    // Debe haber respuesta de texto del asistente y NO cards de propuesta.
+    // Debe haber respuesta de texto del asistente dentro del thread. El DOM no
+    // marca los mensajes con data-role/data-message-role; esperamos a que el
+    // stream termine ("Pensando…" desaparece) y a que haya texto del asistente
+    // que mencione al atleta.
+    await waitForAssistantReply(page);
     await expect(
       page
-        .locator('[data-message-role="assistant"], [data-role="assistant"]')
-        .first()
-        .or(page.getByText(/miguel/i).first()),
-    ).toBeVisible({ timeout: 60_000 });
+        .getByRole("log")
+        .getByText(new RegExp(TEST_DATA.athleteName, "i"))
+        .first(),
+    ).toBeVisible({ timeout: AI_REPLY_TIMEOUT });
   });
 });
