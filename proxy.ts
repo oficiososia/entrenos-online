@@ -6,12 +6,11 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
+  // Excluye assets estáticos del middleware. Cada request que entra al
+  // middleware ejecuta `supabase.auth.getUser()` (una RPC al servidor de
+  // auth), así que evitar invocaciones para favicons, manifest, sw, fuentes,
+  // mapas, etc. reduce latencia y coste.
   matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static, _next/image (Next internals)
-     * - favicon.ico and common static assets
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|icon\\.svg|icon-maskable\\.svg|.*\\.(?:ico|png|jpg|jpeg|svg|gif|webp|woff|woff2|ttf|css|js|map|xml|txt)).*)",
   ],
 };

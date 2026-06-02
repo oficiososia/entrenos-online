@@ -18,6 +18,26 @@ import {
   type CreateSessionResult,
   type SegmentSummary,
 } from "@/lib/ai/sessions-helper";
+import {
+  isValidStructure,
+  workoutStructureSchema,
+  type WorkoutStructure,
+} from "@/lib/workouts/structure";
+import {
+  parseWorkoutDescription,
+  type DisciplineCode,
+} from "@/lib/workouts/parser";
+import { stringifyStructure } from "@/lib/workouts/stringify";
+import { explainStructure } from "@/lib/workouts/explain";
+import {
+  addReps,
+  shiftZone,
+  scaleDistance,
+  scaleDuration,
+  reduceRest,
+  summarizeWorkload,
+  type WorkloadSummary,
+} from "@/lib/workouts/progression";
 import type { Database } from "@/lib/database.types";
 
 const PLAN_RATE_MAX = 5;
@@ -75,7 +95,7 @@ interface FilterWorkoutsRow {
 
 const searchWorkouts = tool({
   description:
-    "Busca workouts en la biblioteca por disciplina, zona, objetivo, nivel y/o texto libre. Devuelve hasta 10 resultados ordenados por relevancia. Úsalo SIEMPRE antes de recomendar entrenos al coach.",
+    "Busca workouts en la biblioteca por disciplina, zona, objetivo, nivel y/o texto libre. Devuelve hasta 10 resultados (con su estructura de pasos y structure_status si está parseada) ordenados por relevancia. Úsalo SIEMPRE antes de recomendar entrenos al coach. Si un workout trae `structure`, puedes razonar sobre series/reps/zonas y proponer progresiones con progress_workout.",
   inputSchema: z.object({
     discipline: disciplineEnum.optional(),
     zone: zoneRegex.optional(),
@@ -108,17 +128,43 @@ const searchWorkouts = tool({
     }
 
     const rows = (data as FilterWorkoutsRow[] | null) ?? [];
-    const workouts = rows.map((r) => ({
-      id: r.id,
-      description: r.description,
-      discipline: r.disc_code,
-      zone: r.zone_code,
-      objective: r.obj_code,
-      level: r.level_n,
-      variation_index: r.variation_index,
-      target_duration_seconds: r.target_duration_seconds,
-      target_volume_meters: r.target_volume_meters,
-    }));
+
+    // La RPC no devuelve structure/structure_status: los traemos en una
+    // segunda consulta acotada a los ids del resultado (RLS aplica).
+    const ids = rows.map((r) => r.id);
+    const structureById = new Map<
+      number,
+      { structure: WorkoutStructure | null; structure_status: string }
+    >();
+    if (ids.length > 0) {
+      const { data: structRows } = await supabase
+        .from("workouts")
+        .select("id, structure, structure_status")
+        .in("id", ids);
+      for (const sr of structRows ?? []) {
+        structureById.set(sr.id, {
+          structure: isValidStructure(sr.structure) ? sr.structure : null,
+          structure_status: sr.structure_status,
+        });
+      }
+    }
+
+    const workouts = rows.map((r) => {
+      const struct = structureById.get(r.id);
+      return {
+        id: r.id,
+        description: r.description,
+        discipline: r.disc_code,
+        zone: r.zone_code,
+        objective: r.obj_code,
+        level: r.level_n,
+        variation_index: r.variation_index,
+        target_duration_seconds: r.target_duration_seconds,
+        target_volume_meters: r.target_volume_meters,
+        structure: struct?.structure ?? null,
+        structure_status: struct?.structure_status ?? "unparsed",
+      };
+    });
 
     return { workouts, total: rows.length > 0 ? rows[0].total_count : 0 };
   },
@@ -515,6 +561,89 @@ async function fetchWorkoutSummary(
     target_duration_seconds: block?.target_duration_seconds ?? null,
     target_volume_meters: block?.target_volume_meters ?? null,
   };
+}
+
+/** Disciplinas válidas para parser/stringify/explicación. */
+function asDisciplineCode(code: string | null): DisciplineCode | null {
+  if (code === "natacion" || code === "ciclismo" || code === "carrera") {
+    return code;
+  }
+  return null;
+}
+
+/** Distancia mínima de redondeo por disciplina al escalar (m). */
+function roundToForDiscipline(code: DisciplineCode | null): number {
+  return code === "natacion" ? 25 : 100;
+}
+
+type WorkoutWithStructure = {
+  id: number;
+  description: string;
+  discipline: DisciplineCode | null;
+  discipline_raw: string | null;
+  structure_status: string;
+  /** Estructura resuelta: la de DB si es válida, o parseada al vuelo. */
+  structure: WorkoutStructure | null;
+  /** De dónde salió la estructura devuelta. */
+  structure_source: "stored" | "parsed" | "none";
+  /** Estado del parseo al vuelo (solo cuando structure_source === "parsed"). */
+  parse_status?: "parsed" | "partial" | "unparsed";
+};
+
+/**
+ * Carga un workout con su estructura. Prioriza `workouts.structure` (fuente de
+ * verdad). Si no hay estructura válida pero sí descripción + disciplina,
+ * intenta parsear al vuelo con `parseWorkoutDescription` (E2). No persiste nada.
+ */
+async function fetchWorkoutWithStructure(
+  workout_id: number,
+): Promise<WorkoutWithStructure | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("workouts")
+    .select(
+      `id, description, structure, structure_status,
+       workout_blocks ( disciplines ( code ) )`,
+    )
+    .eq("id", workout_id)
+    .maybeSingle();
+
+  if (!data) return null;
+
+  const block = data.workout_blocks as unknown as {
+    disciplines: { code: string } | null;
+  } | null;
+  const disciplineRaw = block?.disciplines?.code ?? null;
+  const discipline = asDisciplineCode(disciplineRaw);
+
+  const base: WorkoutWithStructure = {
+    id: data.id,
+    description: data.description,
+    discipline,
+    discipline_raw: disciplineRaw,
+    structure_status: data.structure_status,
+    structure: null,
+    structure_source: "none",
+  };
+
+  // 1) Estructura almacenada y válida → fuente de verdad.
+  if (isValidStructure(data.structure)) {
+    base.structure = data.structure;
+    base.structure_source = "stored";
+    return base;
+  }
+
+  // 2) Parse al vuelo si tenemos descripción + disciplina conocida.
+  if (discipline && data.description) {
+    const parsed = parseWorkoutDescription(data.description, discipline);
+    base.parse_status = parsed.status;
+    if (parsed.structure && isValidStructure(parsed.structure)) {
+      base.structure = parsed.structure;
+      base.structure_source = "parsed";
+    }
+  }
+
+  return base;
 }
 
 /**
@@ -1627,6 +1756,366 @@ const proposeSession = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tools sobre la ESTRUCTURA de los entrenos (E5)                              */
+/*                                                                            */
+/* Decisión de persistencia: explain/progress/generate/modify SOLO PROPONEN.  */
+/* Ninguna escribe en `workouts`. Devuelven la nueva estructura + su texto     */
+/* legible (stringifyStructure) + carga antes/después. La creación de una      */
+/* variación real (status structure_status='manual') es decisión del coach y   */
+/* se hará vía el editor de pasos (E6) o una acción de "guardar variación"     */
+/* posterior. Así evitamos generar ruido en la biblioteca por cada propuesta.  */
+/* -------------------------------------------------------------------------- */
+
+/** Resumen de carga legible para devolver junto a una propuesta de estructura. */
+function workloadReadable(w: WorkloadSummary): {
+  total_distance_m: number;
+  total_duration_s: number;
+  total_reps: number;
+} {
+  return {
+    total_distance_m: w.total_distance_m,
+    total_duration_s: w.total_duration_s,
+    total_reps: w.total_reps,
+  };
+}
+
+/* ----------------------------- explain_workout ---------------------------- */
+
+const explainWorkout = tool({
+  description:
+    "Explica un workout de la biblioteca en lenguaje natural (cuántas series, reps, distancias/tiempos, zonas, recuperaciones y volumen total). Usa la estructura almacenada; si no la hay, la parsea al vuelo desde la descripción. Úsalo cuando el coach pregunte '¿qué es este entreno?' o '¿en qué consiste el #123?'.",
+  inputSchema: z.object({
+    workout_id: z.number().int().positive(),
+  }),
+  execute: async ({ workout_id }) => {
+    const w = await fetchWorkoutWithStructure(workout_id);
+    if (!w) return { error: "Workout no encontrado." };
+
+    if (!w.structure) {
+      return {
+        workout_id,
+        description: w.description,
+        discipline: w.discipline_raw,
+        structure_status: w.structure_status,
+        explainable: false,
+        message:
+          "Este workout no tiene estructura parseable todavía; solo disponemos de la descripción en texto.",
+      };
+    }
+
+    const explanation = explainStructure(
+      w.structure,
+      w.discipline ?? undefined,
+    );
+
+    return {
+      workout_id,
+      description: w.description,
+      discipline: w.discipline_raw,
+      structure_status: w.structure_status,
+      structure_source: w.structure_source,
+      explainable: true,
+      explanation_text: explanation.text,
+      steps: explanation.lines,
+      workload: workloadReadable(explanation.workload),
+      workload_summary: explanation.workload_summary,
+    };
+  },
+});
+
+/* ---------------------------- progress_workout ---------------------------- */
+
+const progressOperationEnum = z.enum([
+  "add_reps",
+  "raise_zone",
+  "scale_distance",
+  "scale_duration",
+  "reduce_rest",
+]);
+
+const progressWorkout = tool({
+  description:
+    "Aplica una progresión (sobrecarga progresiva) a la estructura de un workout y devuelve la PROPUESTA: nueva estructura, su texto legible y la carga antes/después. NO persiste nada — el coach decide si la guarda. Operaciones: add_reps (+/- repeticiones en los repeats de primer nivel), raise_zone (+/- niveles de zona, clamp Z1-Z8), scale_distance (factor multiplicativo sobre distancias), scale_duration (factor sobre duraciones), reduce_rest (factor < 1 sobre las recuperaciones por tiempo). `amount` es el delta entero para add_reps/raise_zone, y el factor (p.ej. 1.1 = +10%, 0.9 = -10%) para scale_* y reduce_rest.",
+  inputSchema: z.object({
+    workout_id: z.number().int().positive(),
+    operation: progressOperationEnum,
+    amount: z
+      .number()
+      .describe(
+        "Delta entero para add_reps/raise_zone (p.ej. 1, 2, -1); factor para scale_distance/scale_duration/reduce_rest (p.ej. 1.1, 0.9).",
+      ),
+  }),
+  execute: async ({ workout_id, operation, amount }) => {
+    const w = await fetchWorkoutWithStructure(workout_id);
+    if (!w) return { error: "Workout no encontrado." };
+    if (!w.structure) {
+      return {
+        error:
+          "Este workout no tiene estructura parseable; no se puede progresar automáticamente. Estructúralo primero en el editor.",
+      };
+    }
+
+    const before = w.structure;
+    let after: WorkoutStructure;
+    try {
+      switch (operation) {
+        case "add_reps":
+          after = addReps(before, Math.round(amount), "outermost");
+          break;
+        case "raise_zone":
+          after = shiftZone(before, Math.round(amount));
+          break;
+        case "scale_distance":
+          after = scaleDistance(
+            before,
+            amount,
+            roundToForDiscipline(w.discipline),
+          );
+          break;
+        case "scale_duration":
+          after = scaleDuration(before, amount);
+          break;
+        case "reduce_rest":
+          after = reduceRest(before, { factor: amount });
+          break;
+        default:
+          return { error: `Operación desconocida: ${operation as string}` };
+      }
+    } catch (err) {
+      return {
+        error: `No hemos podido aplicar la progresión: ${err instanceof Error ? err.message : "desconocido"}`,
+      };
+    }
+
+    const disc = w.discipline;
+    const afterText = disc ? stringifyStructure(after, disc) : null;
+
+    return {
+      workout_id,
+      operation,
+      amount,
+      discipline: w.discipline_raw,
+      persisted: false,
+      proposed_structure: after,
+      proposed_text: afterText,
+      proposed_description: afterText ?? w.description,
+      workload_before: workloadReadable(summarizeWorkload(before)),
+      workload_after: workloadReadable(summarizeWorkload(after)),
+    };
+  },
+});
+
+/* --------------------- generate_variation / modify ------------------------ */
+
+/**
+ * Llama a GPT-5 con `generateObject` y el schema estricto de estructura para
+ * obtener una variación/modificación coherente. Comparte la mecánica entre
+ * generate_variation (cambio temático) y modify_workout (instrucción libre).
+ */
+async function structureFromModel(opts: {
+  base: WorkoutStructure;
+  discipline: DisciplineCode | null;
+  description: string;
+  instruction: string;
+  kind: "variation" | "modify";
+  conversation_id?: string;
+}): Promise<
+  | { ok: true; structure: WorkoutStructure }
+  | { ok: false; error: string }
+> {
+  const supabase = await createClient();
+  const startedAt = Date.now();
+  let object: WorkoutStructure;
+  let usage:
+    | {
+        inputTokens?: number;
+        outputTokens?: number;
+        cachedInputTokens?: number;
+        inputTokenDetails?: { cacheReadTokens?: number };
+      }
+    | undefined;
+  try {
+    const result = await generateObject({
+      model: PLANNER_MODEL,
+      schema: workoutStructureSchema,
+      schemaName: "WorkoutStructure",
+      schemaDescription:
+        "Estructura de un entreno: árbol de pasos (repeat/interval/rest/ramp). interval/rest requieren distance_m XOR duration_s. repeat requiere reps>=1 y children no vacío.",
+      system: [
+        "Eres un experto en planificación de entrenamiento de triatlón.",
+        "Recibes la ESTRUCTURA base de un entreno (árbol de pasos) y una",
+        "instrucción de cambio. Devuelves la NUEVA estructura completa,",
+        "coherente y entrenable, respetando el schema:",
+        "- version siempre = 1.",
+        "- interval/rest: exactamente uno de distance_m o duration_s.",
+        "- repeat: reps>=1 y children no vacío.",
+        "- Mantén las unidades coherentes con la disciplina:",
+        "  natacion/carrera en metros, ciclismo en segundos (duration_s).",
+        "- Conserva la intención del entreno; cambia SOLO lo que pide la instrucción.",
+        "- No inventes campos fuera del schema.",
+      ].join(" "),
+      prompt: JSON.stringify(
+        {
+          discipline: opts.discipline,
+          original_description: opts.description,
+          base_structure: opts.base,
+          instruction: opts.instruction,
+        },
+        null,
+        2,
+      ),
+    });
+    object = result.object;
+    usage = result.usage;
+  } catch (err) {
+    console.error(`[${opts.kind}] generateObject error:`, err);
+    return { ok: false, error: "No hemos podido generar la estructura con la IA." };
+  }
+
+  // Captura de coste (best-effort, no rompe la operación).
+  try {
+    const promptTokens = usage?.inputTokens ?? 0;
+    const completionTokens = usage?.outputTokens ?? 0;
+    const cachedInputTokens =
+      usage?.inputTokenDetails?.cacheReadTokens ??
+      usage?.cachedInputTokens ??
+      0;
+    const cost_usd = computeCost(
+      ACTIVE_MODEL,
+      promptTokens,
+      completionTokens,
+      cachedInputTokens,
+    );
+    const cost_sonnet_usd = computeCost(
+      COMPARISON_MODEL,
+      promptTokens,
+      completionTokens,
+      cachedInputTokens,
+    );
+    const user = await requireUser();
+    await supabase.from("ai_usage").insert({
+      user_id: user.id,
+      conversation_id: opts.conversation_id ?? null,
+      kind: opts.kind === "variation" ? "variation" : "modify",
+      model: ACTIVE_MODEL,
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      cached_input_tokens: cachedInputTokens,
+      cost_usd,
+      cost_sonnet_usd,
+      metadata: { kind: opts.kind, duration_ms: Date.now() - startedAt },
+    });
+  } catch (err) {
+    console.warn(
+      `[${opts.kind}] usage capture error:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  if (!isValidStructure(object)) {
+    return {
+      ok: false,
+      error: "La IA devolvió una estructura inválida (no cumple el schema).",
+    };
+  }
+  return { ok: true, structure: object };
+}
+
+const generateVariation = tool({
+  description:
+    "Genera una VARIACIÓN coherente de un workout estructurado usando IA, guiada por un cambio temático ('hazlo más corto', 'mete más Z2', 'cámbialo a series más largas'). Parte de la estructura base y devuelve la nueva estructura + su texto + carga antes/después. NO persiste — es una propuesta para que el coach revise y, si quiere, guarde.",
+  inputSchema: z.object({
+    workout_id: z.number().int().positive(),
+    change: z
+      .string()
+      .min(3)
+      .describe("Cambio deseado en lenguaje natural (p.ej. 'hazlo más corto')."),
+    conversation_id: z.string().uuid().optional(),
+  }),
+  execute: async ({ workout_id, change, conversation_id }) => {
+    const w = await fetchWorkoutWithStructure(workout_id);
+    if (!w) return { error: "Workout no encontrado." };
+    if (!w.structure) {
+      return {
+        error:
+          "Este workout no tiene estructura parseable; estructúralo primero para generar variaciones.",
+      };
+    }
+
+    const res = await structureFromModel({
+      base: w.structure,
+      discipline: w.discipline,
+      description: w.description,
+      instruction: change,
+      kind: "variation",
+      conversation_id,
+    });
+    if (!res.ok) return { error: res.error };
+
+    const disc = w.discipline;
+    const text = disc ? stringifyStructure(res.structure, disc) : null;
+    return {
+      workout_id,
+      change,
+      discipline: w.discipline_raw,
+      persisted: false,
+      proposed_structure: res.structure,
+      proposed_text: text,
+      proposed_description: text ?? w.description,
+      workload_before: workloadReadable(summarizeWorkload(w.structure)),
+      workload_after: workloadReadable(summarizeWorkload(res.structure)),
+    };
+  },
+});
+
+const modifyWorkout = tool({
+  description:
+    "Modifica libremente la estructura de un workout siguiendo una instrucción del coach ('quita la última serie', 'sube la recuperación a 30 segundos', 'añade un bloque de técnica al inicio'). Usa IA validada contra el schema. Devuelve la nueva estructura + texto + carga antes/después. NO persiste — es una propuesta.",
+  inputSchema: z.object({
+    workout_id: z.number().int().positive(),
+    instruction: z
+      .string()
+      .min(3)
+      .describe("Instrucción de modificación en lenguaje natural."),
+    conversation_id: z.string().uuid().optional(),
+  }),
+  execute: async ({ workout_id, instruction, conversation_id }) => {
+    const w = await fetchWorkoutWithStructure(workout_id);
+    if (!w) return { error: "Workout no encontrado." };
+    if (!w.structure) {
+      return {
+        error:
+          "Este workout no tiene estructura parseable; estructúralo primero para poder modificarlo.",
+      };
+    }
+
+    const res = await structureFromModel({
+      base: w.structure,
+      discipline: w.discipline,
+      description: w.description,
+      instruction,
+      kind: "modify",
+      conversation_id,
+    });
+    if (!res.ok) return { error: res.error };
+
+    const disc = w.discipline;
+    const text = disc ? stringifyStructure(res.structure, disc) : null;
+    return {
+      workout_id,
+      instruction,
+      discipline: w.discipline_raw,
+      persisted: false,
+      proposed_structure: res.structure,
+      proposed_text: text,
+      proposed_description: text ?? w.description,
+      workload_before: workloadReadable(summarizeWorkload(w.structure)),
+      workload_after: workloadReadable(summarizeWorkload(res.structure)),
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -1642,6 +2131,10 @@ export const chatTools = {
   list_recent_assignments: listRecentAssignments,
   get_mesocycle_targets: getMesocycleTargets,
   cancel_proposals_in_batch: cancelProposalsInBatch,
+  explain_workout: explainWorkout,
+  progress_workout: progressWorkout,
+  generate_variation: generateVariation,
+  modify_workout: modifyWorkout,
 } as const;
 
 export type ChatTools = typeof chatTools;

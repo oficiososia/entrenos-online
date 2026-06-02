@@ -1,0 +1,27 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+
+export async function saveCoachNotes(
+  athleteId: string,
+  notes: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("athletes")
+    .update({ coach_notes: notes || null })
+    .eq("id", athleteId)
+    .eq("coach_id", user.id);
+
+  if (error) {
+    console.error("[saveCoachNotes]", error);
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath(`/athletes/${athleteId}`);
+  return { ok: true };
+}

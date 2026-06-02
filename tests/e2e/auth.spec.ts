@@ -13,7 +13,13 @@ test.describe("Auth", () => {
     await expect(page).toHaveURL(/\/login(\?|$)/);
   });
 
-  test("/login muestra el copy 'Solo por invitación'", async ({ page }) => {
+  test("/login muestra el copy de acceso por invitación", async ({
+    page,
+    context,
+  }) => {
+    // Arrange — sin sesión; con storageState autenticado /login redirige a /dashboard.
+    await clearSession(context);
+
     // Act
     await page.goto("/login");
 
@@ -23,7 +29,10 @@ test.describe("Auth", () => {
     ).toBeVisible();
   });
 
-  test("/login expone un input de email", async ({ page }) => {
+  test("/login expone un input de email", async ({ page, context }) => {
+    // Arrange — sin sesión para que se renderice el formulario de login.
+    await clearSession(context);
+
     await page.goto("/login");
     await expect(page.getByLabel(/email/i)).toBeVisible();
   });

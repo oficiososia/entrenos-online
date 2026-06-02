@@ -176,6 +176,104 @@ describe("natación c/ y ;", () => {
 })
 
 /* -------------------------------------------------------------------------- */
+/* Comillas tipográficas (Excel real de Borja) + NxDIST/REST natación         */
+/* -------------------------------------------------------------------------- */
+
+describe("comillas tipográficas (U+2019 / U+201D)", () => {
+  it("30'Z4 con prima TIPOGRÁFICA (U+2019) parsea = recta", () => {
+    const curvy = parseWorkoutDescription("30’Z4", "carrera")
+    expect(curvy.status).toBe("parsed")
+    expect(curvy.structure!.steps[0]).toEqual({
+      type: "interval",
+      duration_s: 1800,
+      target: { zone: "Z4" },
+    })
+  })
+
+  it("30'Z4 con prima RECTA parsea igual", () => {
+    const straight = parseWorkoutDescription("30'Z4", "carrera")
+    expect(straight.status).toBe("parsed")
+    expect(straight.structure!.steps[0]).toEqual({
+      type: "interval",
+      duration_s: 1800,
+      target: { zone: "Z4" },
+    })
+  })
+
+  it("curva y recta dan la MISMA estructura", () => {
+    const curvy = parseWorkoutDescription("20’Z4", "carrera")
+    const straight = parseWorkoutDescription("20'Z4", "carrera")
+    expect(curvy.structure).toEqual(straight.structure)
+  })
+
+  it("2x1'Z7 r=4' parsea (recup con prima)", () => {
+    const r = parseWorkoutDescription("2x1'Z7 r=4'", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(2)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 60,
+      target: { zone: "Z7" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 240 })
+  })
+
+  it('2x1’Z7 r=4’ con comillas curvas parsea igual', () => {
+    const r = parseWorkoutDescription("2x1’Z7 r=4’", "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps[0].children![1]).toEqual({
+      type: "rest",
+      duration_s: 240,
+    })
+  })
+})
+
+describe("natación NxDIST/REST (/ = descanso)", () => {
+  it('8x50/30" Z6 → 8 reps de 50m con r=30"', () => {
+    const r = parseWorkoutDescription('8x50/30" Z6', "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(8)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 50,
+      target: { zone: "Z6" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 30 })
+  })
+
+  it('6x200/90"Z6 → 6 reps de 200m con r=90" (zona pegada)', () => {
+    const r = parseWorkoutDescription('6x200/90"Z6', "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(6)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 200,
+      target: { zone: "Z6" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 90 })
+  })
+
+  it("c/ (send_off) NO se confunde con /rest", () => {
+    const r = parseWorkoutDescription("8x50z6 c/1'", "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 50,
+      target: { zone: "Z6" },
+      send_off_s: 60,
+    })
+    // no debe haber rest derivado del send_off
+    expect(rep.children!.length).toBe(1)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
 /* Ambigüedad por disciplina                                                  */
 /* -------------------------------------------------------------------------- */
 

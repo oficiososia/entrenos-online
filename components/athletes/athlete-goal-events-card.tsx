@@ -1,0 +1,517 @@
+"use client";
+
+import * as React from "react";
+import {
+  CalendarDays,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  Trophy,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import {
+  createCoachGoalEvent,
+  deleteCoachGoalEvent,
+  updateCoachGoalEvent,
+} from "@/lib/periodization/goal-events-actions";
+import type {
+  CoachGoalEvent,
+  GoalPriority,
+  GoalSport,
+} from "@/lib/periodization/goal-events-queries";
+
+interface AthleteGoalEventsCardProps {
+  athleteId: string;
+  events: CoachGoalEvent[];
+}
+
+const PRIORITIES: GoalPriority[] = ["A", "B", "C"];
+
+const PRIORITY_CLASS: Record<GoalPriority, string> = {
+  A: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
+  B: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  C: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+};
+
+const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
+  { value: "triathlon", label: "Triatlón" },
+  { value: "run", label: "Carrera a pie" },
+  { value: "bike", label: "Ciclismo" },
+  { value: "swim", label: "Natación" },
+  { value: "duathlon", label: "Duatlón" },
+  { value: "other", label: "Otro" },
+];
+
+const SPORT_LABEL: Record<GoalSport, string> = Object.fromEntries(
+  SPORT_OPTIONS.map((s) => [s.value, s.label]),
+) as Record<GoalSport, string>;
+
+const SPORT_CLEAR = "__none__";
+
+const MONTHS_SHORT = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+];
+
+function formatDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MONTHS_SHORT[m - 1]} ${y}`;
+}
+
+function todayIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function AthleteGoalEventsCard({
+  athleteId,
+  events,
+}: AthleteGoalEventsCardProps) {
+  const [openForm, setOpenForm] = React.useState<
+    | { mode: "create" }
+    | { mode: "edit"; event: CoachGoalEvent }
+    | null
+  >(null);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [isPending, startTransition] = React.useTransition();
+
+  const today = todayIso();
+  const future = events.filter((e) => e.event_date >= today);
+  const past = events.filter((e) => e.event_date < today);
+
+  function handleDelete(event: CoachGoalEvent) {
+    if (!window.confirm(`¿Eliminar "${event.name}"?`)) return;
+    setDeletingId(event.id);
+    startTransition(async () => {
+      const r = await deleteCoachGoalEvent(event.id, athleteId);
+      setDeletingId(null);
+      if (!r.ok) {
+        toast.error(r.error);
+      } else {
+        toast.success("Evento eliminado");
+      }
+    });
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Trophy className="size-4 text-muted-foreground" aria-hidden />
+          <span className="text-sm font-medium text-foreground">
+            {future.length} próximo{future.length === 1 ? "" : "s"}
+            {past.length > 0 ? ` · ${past.length} pasado${past.length === 1 ? "" : "s"}` : ""}
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setOpenForm({ mode: "create" })}
+        >
+          <Plus aria-hidden="true" />
+          Añadir evento
+        </Button>
+      </div>
+
+      {events.length === 0 ? (
+        <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
+          <CalendarDays
+            className="size-6 text-muted-foreground"
+            aria-hidden
+          />
+          <p className="text-sm font-medium text-foreground">
+            Sin eventos planificados todavía.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Añade una carrera objetivo o test para enfocar el plan.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[60px]">Prio.</TableHead>
+                <TableHead>Evento</TableHead>
+                <TableHead className="w-[120px]">Fecha</TableHead>
+                <TableHead className="w-[110px]">Deporte</TableHead>
+                <TableHead className="w-[110px] text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {future.map((e) => (
+                <EventRowView
+                  key={e.id}
+                  event={e}
+                  isDeleting={deletingId === e.id && isPending}
+                  onEdit={() => setOpenForm({ mode: "edit", event: e })}
+                  onDelete={() => handleDelete(e)}
+                />
+              ))}
+              {past.length > 0 && (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={5}
+                    className="py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                  >
+                    Pasados
+                  </TableCell>
+                </TableRow>
+              )}
+              {past.map((e) => (
+                <EventRowView
+                  key={e.id}
+                  event={e}
+                  isDeleting={deletingId === e.id && isPending}
+                  onEdit={() => setOpenForm({ mode: "edit", event: e })}
+                  onDelete={() => handleDelete(e)}
+                  faded
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <GoalEventDialog
+        athleteId={athleteId}
+        state={openForm}
+        onClose={() => setOpenForm(null)}
+      />
+    </>
+  );
+}
+
+interface EventRowViewProps {
+  event: CoachGoalEvent;
+  isDeleting: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  faded?: boolean;
+}
+
+function EventRowView({
+  event,
+  isDeleting,
+  onEdit,
+  onDelete,
+  faded,
+}: EventRowViewProps) {
+  return (
+    <TableRow className={cn(faded && "opacity-60")}>
+      <TableCell>
+        <Badge
+          variant="outline"
+          className={cn("font-mono", PRIORITY_CLASS[event.priority])}
+        >
+          {event.priority}
+        </Badge>
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-col">
+          <span className="text-sm font-medium text-foreground">
+            {event.name}
+          </span>
+          {event.notes ? (
+            <span className="text-xs text-muted-foreground line-clamp-1">
+              {event.notes}
+            </span>
+          ) : null}
+        </div>
+      </TableCell>
+      <TableCell className="font-mono text-xs tabular-nums text-foreground">
+        {formatDate(event.event_date)}
+      </TableCell>
+      <TableCell className="text-xs text-muted-foreground">
+        {event.sport ? SPORT_LABEL[event.sport] : "—"}
+      </TableCell>
+      <TableCell className="text-right">
+        <div className="flex justify-end gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onEdit}
+            disabled={isDeleting}
+          >
+            <Pencil aria-hidden="true" className="size-3.5" />
+            <span className="sr-only">Editar</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onDelete}
+            disabled={isDeleting}
+            className="text-destructive hover:text-destructive"
+          >
+            {isDeleting ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            ) : (
+              <Trash2 className="size-3.5" aria-hidden />
+            )}
+            <span className="sr-only">Eliminar</span>
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+interface GoalEventDialogProps {
+  athleteId: string;
+  state:
+    | { mode: "create" }
+    | { mode: "edit"; event: CoachGoalEvent }
+    | null;
+  onClose: () => void;
+}
+
+function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
+  const [isPending, startTransition] = React.useTransition();
+  const [error, setError] = React.useState<string | null>(null);
+
+  // Reset error each time we (re)open the dialog.
+  React.useEffect(() => {
+    if (state) setError(null);
+  }, [state]);
+
+  const open = state !== null;
+  const initial = state?.mode === "edit" ? state.event : null;
+  const mode = state?.mode ?? "create";
+
+  // Priority is controlled so we can render an attractive chip selector.
+  const [priority, setPriority] = React.useState<GoalPriority>("A");
+  // Sport is controlled because shadcn <Select> doesn't post to FormData by
+  // itself — we mirror its value through a hidden input.
+  const [sport, setSport] = React.useState<string>("");
+
+  React.useEffect(() => {
+    if (state?.mode === "edit") {
+      setPriority(state.event.priority);
+      setSport(state.event.sport ?? "");
+    } else if (state?.mode === "create") {
+      setPriority("A");
+      setSport("");
+    }
+  }, [state]);
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    const formData = new FormData(event.currentTarget);
+
+    startTransition(async () => {
+      const result = initial
+        ? await updateCoachGoalEvent(initial.id, athleteId, formData)
+        : await createCoachGoalEvent(athleteId, formData);
+
+      if (!result.ok) {
+        setError(result.error);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(initial ? "Evento actualizado" : "Evento creado");
+      onClose();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {mode === "edit" ? "Editar evento" : "Nuevo evento"}
+          </DialogTitle>
+          <DialogDescription>
+            Define la carrera objetivo (prioridad A) o un test/preparación
+            (B/C). El atleta lo verá en su app.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="goal-event-name">Nombre</Label>
+            <Input
+              id="goal-event-name"
+              name="name"
+              type="text"
+              required
+              maxLength={200}
+              defaultValue={initial?.name ?? ""}
+              placeholder="Ej. Maratón de Sevilla"
+              disabled={isPending}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="goal-event-date">Fecha</Label>
+              <Input
+                id="goal-event-date"
+                name="event_date"
+                type="date"
+                required
+                defaultValue={initial?.event_date ?? ""}
+                disabled={isPending}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="goal-event-sport">Deporte</Label>
+              <input type="hidden" name="sport" value={sport} />
+              <Select
+                value={sport === "" ? SPORT_CLEAR : sport}
+                onValueChange={(v: string | null) =>
+                  setSport(!v || v === SPORT_CLEAR ? "" : v)
+                }
+                disabled={isPending}
+              >
+                <SelectTrigger id="goal-event-sport" className="w-full">
+                  <SelectValue placeholder="Sin especificar" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SPORT_CLEAR}>
+                    <span className="text-muted-foreground">
+                      Sin especificar
+                    </span>
+                  </SelectItem>
+                  {SPORT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Prioridad</Label>
+            <input type="hidden" name="priority" value={priority} />
+            <div
+              className="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="Prioridad"
+            >
+              {PRIORITIES.map((p) => {
+                const selected = priority === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={isPending}
+                    onClick={() => setPriority(p)}
+                    className={cn(
+                      "inline-flex h-9 min-w-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      selected
+                        ? PRIORITY_CLASS[p] + " font-semibold"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground",
+                      isPending && "cursor-not-allowed opacity-50",
+                    )}
+                  >
+                    <span className="font-mono">{p}</span>
+                    <span className="text-xs opacity-80">
+                      {p === "A" ? "Objetivo" : p === "B" ? "Importante" : "Test"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="goal-event-notes">Notas</Label>
+            <Textarea
+              id="goal-event-notes"
+              name="notes"
+              rows={3}
+              placeholder="Distancia objetivo, tiempo, observaciones…"
+              defaultValue={initial?.notes ?? ""}
+              disabled={isPending}
+            />
+          </div>
+
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isPending}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? (
+                <>
+                  <Loader2
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Guardando…
+                </>
+              ) : initial ? (
+                "Guardar cambios"
+              ) : (
+                "Crear evento"
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

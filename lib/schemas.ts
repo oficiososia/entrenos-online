@@ -494,6 +494,29 @@ export const mesocycleUpdateSchema = z.object({
 
 export type MesocycleUpdateInput = z.infer<typeof mesocycleUpdateSchema>;
 
+/**
+ * Target TSS para un microciclo. Permite NULL para "no fijado".
+ * Rango 0..2000 alineado con check constraint de la tabla.
+ */
+export const microcycleTargetTssSchema = z
+  .preprocess(
+    (v) => {
+      if (v === "" || v === null || v === undefined) return null;
+      if (typeof v === "string") {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : v;
+      }
+      return v;
+    },
+    z
+      .number({ message: "Debe ser un número" })
+      .min(0, "Debe ser ≥ 0")
+      .max(2000, "Debe ser ≤ 2000")
+      .nullable(),
+  );
+
+export type MicrocycleTargetTssInput = z.infer<typeof microcycleTargetTssSchema>;
+
 const optionalTime = z
   .preprocess(
     (v) => (typeof v === "string" && v.trim() === "" ? null : v),

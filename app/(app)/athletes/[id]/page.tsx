@@ -1,7 +1,7 @@
 import * as React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LineChart } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import {
@@ -35,6 +35,11 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
 import {
+  AthletePhysiologyCard,
+  type PhysiologyInitial,
+} from "@/components/athletes/athlete-physiology-card";
+import { createClient } from "@/lib/supabase/server";
+import {
   AthleteThresholdsCard,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
@@ -42,6 +47,8 @@ import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
+import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
+import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -50,6 +57,7 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
+import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import {
   formatCyclingPower,
@@ -88,6 +96,8 @@ export default async function AthleteProfilePage({
     thresholds,
     periodizations,
     athleteZones,
+    physiology,
+    goalEvents,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -95,6 +105,27 @@ export default async function AthleteProfilePage({
     fetchLevelThresholds(),
     fetchPeriodizationsByAthlete(id),
     getAthleteZones(id),
+    (async (): Promise<PhysiologyInitial> => {
+      const supabase = await createClient();
+      const { data } = await supabase
+        .from("athlete_physiology")
+        .select(
+          "ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m",
+        )
+        .eq("athlete_id", id)
+        .maybeSingle();
+      return {
+        ftp_watts: data?.ftp_watts ?? null,
+        threshold_hr: data?.threshold_hr ?? null,
+        max_hr: data?.max_hr ?? null,
+        threshold_pace_s_per_km: data?.threshold_pace_s_per_km ?? null,
+        css_swim_s_per_100m: data?.css_swim_s_per_100m ?? null,
+      };
+    })(),
+    (async () => {
+      const supabase = await createClient();
+      return fetchGoalEventsByAthlete(supabase, id);
+    })(),
   ]);
 
   if (!athlete) {
@@ -206,7 +237,16 @@ export default async function AthleteProfilePage({
             </div>
           </div>
         </div>
-        <EditAthleteDialog
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href={`/athletes/${athlete.id}/analysis`} />}
+          >
+            <LineChart aria-hidden="true" />
+            Análisis y carga
+          </Button>
+          <EditAthleteDialog
           athleteId={athlete.id}
           photoUrl={athlete.photo_url}
           defaultValues={{
@@ -226,6 +266,7 @@ export default async function AthleteProfilePage({
             constraints_notes: athlete.constraints_notes ?? "",
           }}
         />
+        </div>
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
@@ -293,6 +334,22 @@ export default async function AthleteProfilePage({
                   athleteId={athlete.id}
                   disciplines={disciplines}
                   initialLevels={athlete.levels}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Notas privadas del coach */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Notas privadas (solo visible para ti)</CardTitle>
+                <CardDescription>
+                  El atleta nunca puede ver estas notas.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <CoachNotesCard
+                  athleteId={athlete.id}
+                  initialNotes={athlete.coach_notes}
                 />
               </CardContent>
             </Card>
@@ -374,6 +431,24 @@ export default async function AthleteProfilePage({
 
         <TabsContent value="zones" className="pt-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Umbrales fisiológicos (FTP, FC, ritmo, CSS) — para TSS/PMC */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Umbrales fisiológicos</CardTitle>
+                <CardDescription>
+                  FTP, FC umbral / máxima, ritmo umbral en carrera y CSS en
+                  natación. Sin estos valores no podemos calcular TSS ni la
+                  curva PMC. El atleta también los puede editar desde su app.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthletePhysiologyCard
+                  athleteId={athlete.id}
+                  initial={physiology}
+                />
+              </CardContent>
+            </Card>
+
             {/* Umbrales manuales */}
             <Card>
               <CardHeader>
@@ -413,6 +488,22 @@ export default async function AthleteProfilePage({
 
         <TabsContent value="periodization" className="pt-4">
           <div className="flex flex-col gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Próximos eventos</CardTitle>
+                <CardDescription>
+                  Carreras objetivo (A) y eventos secundarios (B/C). Sirven para
+                  alinear el plan: el atleta los ve también en su app.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteGoalEventsCard
+                  athleteId={athlete.id}
+                  events={goalEvents}
+                />
+              </CardContent>
+            </Card>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
                 <span className="font-mono tabular-nums text-foreground">

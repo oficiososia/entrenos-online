@@ -9,6 +9,7 @@ import {
   assignmentCreateSchema,
   assignmentUpdateSchema,
   mesocycleUpdateSchema,
+  microcycleTargetTssSchema,
   periodizationCreateSchema,
   periodizationUpdateSchema,
 } from "@/lib/schemas";
@@ -293,6 +294,65 @@ export async function updateMesocycle(
   }
 
   revalidatePath(`/periodization/${meso.periodization_id}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// updateMicrocycleTargetTss
+// ---------------------------------------------------------------------------
+
+/**
+ * Coach edita el `target_tss` de un microciclo concreto. `targetTss=null`
+ * limpia el target (la card se oculta en el lado atleta). RLS implícita:
+ * el coach sólo puede tocar microciclos de periodizaciones de sus atletas
+ * (chain: microcycles → mesocycles → periodizations.athlete_id ↔ coach_id).
+ *
+ * Revalida la página del atleta (donde se muestra el TSS target visible) y
+ * la propia periodización (donde el coach edita).
+ */
+export async function updateMicrocycleTargetTss(
+  microcycleId: string,
+  targetTss: number | null,
+): Promise<ActionResult> {
+  const parsed = microcycleTargetTssSchema.safeParse(targetTss);
+  if (!parsed.success) {
+    return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const supabase = await createClient();
+
+  // Update + recuperar athleteId vía join para revalidar la página del atleta.
+  const { data, error } = await supabase
+    .from("microcycles")
+    .update({ target_tss: parsed.data })
+    .eq("id", microcycleId)
+    .select(
+      `
+      id,
+      mesocycles!inner (
+        periodization_id,
+        periodizations!inner ( athlete_id )
+      )
+    `,
+    )
+    .single();
+
+  if (error || !data) {
+    console.error("[updateMicrocycleTargetTss]", error);
+    return { ok: false, error: "No hemos podido actualizar el target TSS." };
+  }
+
+  const row = data as unknown as {
+    mesocycles: {
+      periodization_id: string;
+      periodizations: { athlete_id: string };
+    };
+  };
+  const periodizationId = row.mesocycles.periodization_id;
+  const athleteId = row.mesocycles.periodizations.athlete_id;
+
+  revalidatePath(`/periodization/${periodizationId}`);
+  revalidatePath(`/athletes/${athleteId}`);
   return { ok: true };
 }
 

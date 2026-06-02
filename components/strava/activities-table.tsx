@@ -1,0 +1,234 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import type { ActivityLite } from "@/lib/strava/coach-queries";
+import { sportLabel, sportToDiscipline } from "@/lib/strava/discipline";
+import { VerdictBadge } from "./verdict-badge";
+import {
+  computeVerdict,
+  type Verdict,
+} from "@/lib/strava/match";
+
+export interface ActivitiesTableProps {
+  athleteId: string;
+  activities: ActivityLite[];
+  assignmentsById: Record<
+    string,
+    { title: string; scheduled_date: string }
+  >;
+  /** Verdicts pre-computed on server for each activity that has a match. */
+  verdicts: Record<number, Verdict | null>;
+}
+
+function formatHm(secs: number | null | undefined): string {
+  if (secs == null || !Number.isFinite(secs)) return "—";
+  const h = Math.floor(secs / 3600);
+  const m = Math.round((secs - h * 3600) / 60);
+  if (h === 0) return `${m}m`;
+  return `${h}h${String(m).padStart(2, "0")}`;
+}
+
+function formatKm(meters: number | null | undefined): string {
+  if (meters == null || !Number.isFinite(meters)) return "—";
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+export function ActivitiesTable(props: ActivitiesTableProps) {
+  const { athleteId, activities, assignmentsById, verdicts } = props;
+  const [repairing, startRepair] = useTransition();
+  const [recomputing, startRecompute] = useTransition();
+  const [msg, setMsg] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
+
+  const handleRepair = () => {
+    setMsg(null);
+    startRepair(async () => {
+      try {
+        const r = await fetch(`/api/coach/repair/${athleteId}`, {
+          method: "POST",
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error ?? "Error");
+        setMsg({
+          kind: "ok",
+          text: `Re-emparejadas ${j.repaired} actividades (${j.failed} fallidas).`,
+        });
+      } catch (e) {
+        setMsg({
+          kind: "err",
+          text: e instanceof Error ? e.message : String(e),
+        });
+      }
+    });
+  };
+
+  const handleRecompute = () => {
+    setMsg(null);
+    startRecompute(async () => {
+      try {
+        const r = await fetch(`/api/coach/recompute-tss/${athleteId}`, {
+          method: "POST",
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error ?? "Error");
+        setMsg({
+          kind: "ok",
+          text: `TSS recalculado: ${j.updated} actualizadas, ${j.unscored} sin base.`,
+        });
+      } catch (e) {
+        setMsg({
+          kind: "err",
+          text: e instanceof Error ? e.message : String(e),
+        });
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleRecompute}
+          disabled={recomputing}
+        >
+          <RefreshCw
+            className={recomputing ? "size-4 animate-spin" : "size-4"}
+            aria-hidden="true"
+          />
+          Recalcular TSS
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleRepair}
+          disabled={repairing}
+        >
+          <RefreshCw
+            className={repairing ? "size-4 animate-spin" : "size-4"}
+            aria-hidden="true"
+          />
+          Re-empareja todo
+        </Button>
+      </div>
+
+      {msg && (
+        <div
+          className={
+            "flex items-center gap-2 rounded-md border px-3 py-2 text-sm " +
+            (msg.kind === "ok"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
+              : "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300")
+          }
+        >
+          {msg.kind === "ok" ? (
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="size-4" aria-hidden="true" />
+          )}
+          {msg.text}
+        </div>
+      )}
+
+      <div className="rounded-md border border-border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Fecha</TableHead>
+              <TableHead>Deporte</TableHead>
+              <TableHead className="text-right">Distancia</TableHead>
+              <TableHead className="text-right">Tiempo</TableHead>
+              <TableHead className="text-right">TSS</TableHead>
+              <TableHead>Entreno emparejado</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {activities.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={6}
+                  className="py-6 text-center text-sm text-muted-foreground"
+                >
+                  Sin actividades sincronizadas todavía.
+                </TableCell>
+              </TableRow>
+            )}
+            {activities.map((a) => {
+              const discipline = sportToDiscipline(a.sport_type);
+              const linked = a.matched_assignment_id
+                ? assignmentsById[a.matched_assignment_id]
+                : null;
+              const verdict = verdicts[a.id] ?? null;
+              return (
+                <TableRow key={a.id}>
+                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
+                    {a.start_date_local.slice(0, 10)}
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-2 text-sm">
+                      <span>{sportLabel(a.sport_type)}</span>
+                      {discipline && (
+                        <Badge variant="outline" className="text-[10px]">
+                          {discipline}
+                        </Badge>
+                      )}
+                      {a.manual_pair && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          manual
+                        </Badge>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-sm">
+                    {formatKm(a.distance_m)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-sm">
+                    {formatHm(a.moving_time_s)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-sm">
+                    {a.tss != null ? a.tss.toFixed(0) : "—"}
+                  </TableCell>
+                  <TableCell>
+                    {linked ? (
+                      <span className="flex items-center gap-2">
+                        <span className="text-sm text-foreground">
+                          {linked.title}
+                        </span>
+                        {verdict && <VerdictBadge verdict={verdict} />}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        Sin emparejar
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+// Re-export for server caller's typing convenience.
+export type { ActivityLite } from "@/lib/strava/coach-queries";
+export { computeVerdict };

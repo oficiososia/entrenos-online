@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Loader2, Target } from "lucide-react";
+import { toast } from "sonner";
 
 import {
   addDays,
@@ -8,6 +10,9 @@ import {
   formatShortDate,
   parseDate,
 } from "@/lib/periodization/utils";
+import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
 import { CsvExportButton } from "@/components/export/export-buttons";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
@@ -53,6 +58,10 @@ export function MicrocycleGrid({
             {microcycle.intensity_target}
           </span>
         ) : null}
+        <TargetTssInput
+          microcycleId={microcycle.id}
+          initialValue={microcycle.target_tss}
+        />
         <span className="ml-auto font-mono tabular-nums">
           {microcycle.assignments.length} sesiones
         </span>
@@ -81,5 +90,94 @@ export function MicrocycleGrid({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Input numérico inline para target TSS de la semana. Vacío → null (no fijado).
+ * Persiste con `useTransition` + Sonner toast. Sólo escribe en blur si cambió.
+ */
+function TargetTssInput({
+  microcycleId,
+  initialValue,
+}: {
+  microcycleId: string;
+  initialValue: number | null;
+}) {
+  const [value, setValue] = React.useState<string>(
+    initialValue == null ? "" : String(Math.round(initialValue)),
+  );
+  const [pending, startTransition] = React.useTransition();
+  const lastSavedRef = React.useRef<string>(
+    initialValue == null ? "" : String(Math.round(initialValue)),
+  );
+
+  // Sync from server (en revalidación) si la prop cambió.
+  React.useEffect(() => {
+    const next = initialValue == null ? "" : String(Math.round(initialValue));
+    setValue(next);
+    lastSavedRef.current = next;
+  }, [initialValue]);
+
+  const commit = () => {
+    const trimmed = value.trim();
+    if (trimmed === lastSavedRef.current) return;
+
+    const parsed: number | null = trimmed === "" ? null : Number(trimmed);
+    if (parsed !== null && !Number.isFinite(parsed)) {
+      toast.error("Valor TSS no válido.");
+      setValue(lastSavedRef.current);
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await updateMicrocycleTargetTss(microcycleId, parsed);
+      if (!res.ok) {
+        toast.error(res.error);
+        setValue(lastSavedRef.current);
+        return;
+      }
+      lastSavedRef.current = trimmed;
+      toast.success(
+        parsed === null ? "Target TSS borrado." : `Target ${parsed} TSS guardado.`,
+      );
+    });
+  };
+
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded bg-muted/40 px-1 py-0.5"
+      title="Target TSS de la semana (vacío = no fijado)"
+    >
+      <Target className="size-3 text-muted-foreground" aria-hidden />
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={2000}
+        step={10}
+        disabled={pending}
+        value={value}
+        placeholder="TSS"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === "Escape") {
+            setValue(lastSavedRef.current);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className={cn(
+          "h-5 w-14 border-none bg-transparent px-1 text-[10px] tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1",
+          pending && "opacity-50",
+        )}
+      />
+      {pending ? (
+        <Loader2 className="size-3 animate-spin text-muted-foreground" aria-hidden />
+      ) : null}
+    </span>
   );
 }

@@ -96,6 +96,7 @@ export interface MicrocycleRow {
   week_start: string;
   intensity_target: string | null;
   notes: string | null;
+  target_tss: number | null;
   assignments: AssignmentRow[];
 }
 
@@ -260,6 +261,7 @@ interface RawDetail {
       week_start: string;
       intensity_target: string | null;
       notes: string | null;
+      target_tss: number | null;
       workout_assignments: Array<{
         id: string;
         microcycle_id: string;
@@ -341,7 +343,7 @@ export async function fetchPeriodizationById(
         mesocycles (
           id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target,
           microcycles (
-            id, week_start, intensity_target, notes,
+            id, week_start, intensity_target, notes, target_tss,
             workout_assignments (
               id, microcycle_id, scheduled_date, scheduled_time,
               workout_id, session_id, custom_description, status, athlete_feedback,
@@ -415,6 +417,7 @@ export async function fetchPeriodizationById(
           week_start: mc.week_start,
           intensity_target: mc.intensity_target,
           notes: mc.notes,
+          target_tss: mc.target_tss ?? null,
           assignments: (mc.workout_assignments ?? []).map<AssignmentRow>((a) => ({
             id: a.id,
             microcycle_id: a.microcycle_id,

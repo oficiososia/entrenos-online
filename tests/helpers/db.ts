@@ -20,7 +20,7 @@ export const TEST_DATA = {
   /** Atleta "Miguel" sembrado a mano en la BD. */
   athleteName: "Miguel",
   /** Periodización de prueba (busca por nombre o usa TEST_IDS). */
-  periodizationName: "Vichy",
+  periodizationName: "Pretemporada Triatlón Olímpico 2026",
   /** Total esperado de workouts en /library. */
   expectedTotalWorkouts: 2374,
   /** Nº de plantillas warmup del seed. */

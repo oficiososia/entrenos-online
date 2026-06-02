@@ -44,7 +44,7 @@ export default defineConfig({
   retries: process.env["CI"] ? 1 : 0,
   workers: 1,
   reporter: process.env["CI"] ? "github" : "list",
-  timeout: 30_000,
+  timeout: 60_000,
   expect: { timeout: 5_000 },
   use: {
     baseURL: process.env["E2E_BASE_URL"] ?? "http://localhost:3000",
@@ -52,7 +52,9 @@ export default defineConfig({
     video: "on-first-retry",
     screenshot: "only-on-failure",
     actionTimeout: 10_000,
-    navigationTimeout: 15_000,
+    // El dev server compila rutas bajo demanda; rutas pesadas
+    // (/periodization/[id], /sessions/new) pueden tardar >15s en el primer hit.
+    navigationTimeout: 30_000,
   },
   projects: [
     {

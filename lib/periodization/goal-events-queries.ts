@@ -1,0 +1,113 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+
+/**
+ * Eventos objetivo del atleta visibles desde el lado coach.
+ *
+ * RLS asegura que sólo el coach asignado (athletes.coach_id = auth.uid())
+ * o el propio atleta pueden leer/escribir. Estas funciones se llaman desde
+ * server components y server actions que ya hicieron `requireUser()`.
+ */
+
+export type GoalPriority = "A" | "B" | "C";
+
+export type GoalSport =
+  | "triathlon"
+  | "run"
+  | "bike"
+  | "swim"
+  | "duathlon"
+  | "other";
+
+export interface CoachGoalEvent {
+  id: string;
+  athlete_id: string;
+  event_date: string;
+  name: string;
+  priority: GoalPriority;
+  sport: GoalSport | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function coercePriority(p: string): GoalPriority {
+  return p === "A" || p === "B" || p === "C" ? p : "C";
+}
+
+function coerceSport(s: string | null): GoalSport | null {
+  if (!s) return null;
+  return (
+    s === "triathlon" ||
+    s === "run" ||
+    s === "bike" ||
+    s === "swim" ||
+    s === "duathlon" ||
+    s === "other"
+  )
+    ? (s as GoalSport)
+    : null;
+}
+
+function todayIsoLocal(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export interface FetchCoachGoalEventsOpts {
+  futureOnly?: boolean;
+  todayIso?: string;
+}
+
+export async function fetchGoalEventsByAthlete(
+  supabase: SupabaseClient<Database>,
+  athleteId: string,
+  opts: FetchCoachGoalEventsOpts = {},
+): Promise<CoachGoalEvent[]> {
+  let q = supabase
+    .from("athlete_goal_events")
+    .select(
+      "id, athlete_id, event_date, name, priority, sport, notes, created_by, created_at, updated_at",
+    )
+    .eq("athlete_id", athleteId)
+    .order("event_date", { ascending: true });
+
+  if (opts.futureOnly) {
+    const today = opts.todayIso ?? todayIsoLocal();
+    q = q.gte("event_date", today);
+  }
+
+  const { data, error } = await q;
+  if (error || !data) {
+    if (error) console.error("[fetchGoalEventsByAthlete]", error);
+    return [];
+  }
+
+  return data.map<CoachGoalEvent>((row) => ({
+    id: row.id,
+    athlete_id: row.athlete_id,
+    event_date: row.event_date,
+    name: row.name,
+    priority: coercePriority(row.priority),
+    sport: coerceSport(row.sport),
+    notes: row.notes,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  }));
+}
+
+export function nextAEventForAthlete(
+  events: CoachGoalEvent[],
+  todayIso: string,
+): CoachGoalEvent | null {
+  for (const e of events) {
+    if (e.priority === "A" && e.event_date >= todayIso) return e;
+  }
+  return null;
+}

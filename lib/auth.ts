@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 
@@ -11,27 +12,32 @@ type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 /**
  * Returns the currently authenticated Supabase user, or `null` if there is no
  * active session.
+ *
+ * Memoizado con `React.cache` para evitar múltiples llamadas a
+ * `auth.getUser()` por request. Cada llamada hace una RPC a Supabase Auth,
+ * así que deduplicar entre layout + página + componentes server ahorra
+ * fácilmente 100-300ms en el TTFB.
  */
-export async function getCurrentUser(): Promise<User | null> {
+export const getCurrentUser = cache(async (): Promise<User | null> => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   return user;
-}
+});
 
 /**
  * Returns the profile row for the currently authenticated user, or `null` if
  * there is no active session or the profile row is missing.
+ *
+ * También memoizado: reusa el `getCurrentUser` cacheado, así que la RPC de
+ * auth no se repite y la query a `profiles` se deduplica por request.
  */
-export async function getCurrentProfile(): Promise<Profile | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
+  const user = await getCurrentUser();
   if (!user) return null;
 
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
     .select("*")
@@ -44,7 +50,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   }
 
   return data;
-}
+});
 
 /**
  * Ensures there is an authenticated user; otherwise redirects to `/login`.

@@ -23,7 +23,9 @@ import {
   weeksBetween,
 } from "@/lib/periodization/utils";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
+import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
+import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton } from "@/components/export/export-buttons";
@@ -99,6 +101,7 @@ export default async function PeriodizationDetailPage({
     runWorkouts,
     userSessions,
     athleteZones,
+    coachingSuggestions,
   ] = await Promise.all([
     fetchSuggestedWorkouts({
       athleteLevels: periodization.athlete.levels,
@@ -122,6 +125,7 @@ export default async function PeriodizationDetailPage({
     }),
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
+    getMicrocycleSuggestions(periodization.id),
   ]);
 
   const workoutsByDiscipline = {
@@ -273,6 +277,10 @@ export default async function PeriodizationDetailPage({
           athleteZones={athleteZones}
         />
       )}
+
+      {periodization.mesocycles.length > 0 ? (
+        <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
+      ) : null}
 
       <p className="text-[11px] text-muted-foreground">
         Total{" "}

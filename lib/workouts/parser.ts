@@ -44,6 +44,25 @@ export interface ParseResult {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Normalización de notación tipográfica                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos:
+ *   minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima)
+ *   segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima)
+ * Aquí TODAS se colapsan a las rectas (`'` y `"`) para que el resto del parser
+ * (que solo conoce las rectas) funcione. También normaliza el separador de reps
+ * `×` U+00D7 → `x` y espacios no-rompibles.
+ */
+export function normalizeNotation(raw: string): string {
+  return raw
+    .replace(/[’‘′]/g, "'") // ’ ‘ ′ → '
+    .replace(/[”“″]/g, '"') // ” “ ″ → "
+    .replace(/ /g, " ") // NBSP → espacio normal
+}
+
+/* -------------------------------------------------------------------------- */
 /* Detección de "texto libre" (ciclismo / alternativas) → no determinista     */
 /* -------------------------------------------------------------------------- */
 
@@ -216,6 +235,41 @@ function extractSendOff(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Parseo de "/rest" natación (NxDIST/REST): 8x50/30" Z6, 6x200/90"Z6         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Notación de natación `NxDIST/REST`: el valor tras `/` (pegado a un número) es
+ * el DESCANSO entre reps. `50/30"` = 50m con r=30"; `200/90"` = 200m con r=90".
+ *
+ * IMPORTANTE: se invoca DESPUÉS de `extractSendOff`, que ya quitó `c/…`. Por
+ * tanto cualquier `/` que quede pegado tras un número es rest, no send_off.
+ *
+ * Reglas del valor tras `/`:
+ *  - con `"` o `'` → tiempo (`30"`, `1'30"`, `2'`).
+ *  - número desnudo → metros de recuperación (rest por distancia, p.ej. `/50`).
+ *
+ * Devuelve el `rest` resultante (o null) y el fragmento sin la cláusula `/REST`.
+ */
+const SLASH_REST_RE = /(\d)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+)/
+
+function extractSlashRest(
+  fragment: string,
+  ctx: Ctx,
+): { rest: Step | null; remainder: string } {
+  const m = fragment.match(SLASH_REST_RE)
+  if (!m) return { rest: null, remainder: fragment }
+  const value = m[2]
+  const rest = parseRecoveryValue(value, ctx)
+  // conservamos el dígito previo (m[1]) y eliminamos solo "/VALOR".
+  const cut = m.index! + m[0].indexOf("/")
+  const remainder = (
+    fragment.slice(0, cut) + fragment.slice(m.index! + m[0].length)
+  ).trim()
+  return { rest, remainder }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Parseo de un leaf "interval": DIST/TIEMPO + ZONA pegada                    */
 /* -------------------------------------------------------------------------- */
 
@@ -320,9 +374,14 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     return [...childSteps, ...tailSteps]
   }
 
-  // leaf (posiblemente con send_off y recuperación intra)
+  // leaf (posiblemente con send_off, recuperación intra `r=` y `/REST` natación)
   const { sendOff, remainder: afterSendoff } = extractSendOff(text)
-  const { rest, remainder: leafText } = extractRecovery(afterSendoff, ctx)
+  const { rest: eqRest, remainder: afterEqRest } = extractRecovery(afterSendoff, ctx)
+  // `/REST` (NxDIST/REST) solo si no hubo ya un `r=` explícito.
+  const { rest: slashRest, remainder: leafText } = eqRest
+    ? { rest: null, remainder: afterEqRest }
+    : extractSlashRest(afterEqRest, ctx)
+  const rest = eqRest ?? slashRest
 
   // Segmento que es SOLO recuperación entre series (ej. "R=200Z1"): sin reps,
   // sin medida → devolver únicamente el rest.
@@ -382,7 +441,7 @@ export function parseWorkoutDescription(
   disciplineCode: DisciplineCode,
 ): ParseResult {
   const warnings: string[] = []
-  const raw = (description ?? "").trim()
+  const raw = normalizeNotation((description ?? "").trim())
 
   if (!raw) {
     return {

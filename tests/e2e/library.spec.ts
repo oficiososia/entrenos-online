@@ -23,8 +23,8 @@ test.describe("Library @auth-required", () => {
     page,
   }) => {
     await page.goto("/library?content=warmup");
-    // Hay al menos N plantillas system de calentamiento.
-    const systemBadges = page.getByText(/system/i);
+    // Hay al menos N plantillas system de calentamiento: el badge dice "Plantilla".
+    const systemBadges = page.getByText(/plantilla/i);
     await expect(systemBadges.first()).toBeVisible({ timeout: 10_000 });
   });
 
@@ -32,7 +32,7 @@ test.describe("Library @auth-required", () => {
     page,
   }) => {
     await page.goto("/library?content=cooldown");
-    await expect(page.getByText(/system/i).first()).toBeVisible({
+    await expect(page.getByText(/plantilla/i).first()).toBeVisible({
       timeout: 10_000,
     });
   });
@@ -50,10 +50,11 @@ test.describe("Library @auth-required", () => {
     // Arrange
     await page.goto("/library");
 
-    // Act — busca el toggle "Nivel"
+    // Act — el control de agrupación es el tab "Por nivel" dentro del tablist
+    // "Agrupar entrenamientos" (el botón "Nivel N" de los filtros aplica lvl=).
     const levelToggle = page
-      .getByRole("button", { name: /nivel/i })
-      .or(page.getByRole("tab", { name: /nivel/i }));
+      .getByRole("tablist", { name: /agrupar/i })
+      .getByRole("tab", { name: /por nivel/i });
     if ((await levelToggle.count()) === 0) test.skip();
     await levelToggle.first().click();
 
@@ -69,12 +70,18 @@ test.describe("Library @auth-required", () => {
 
   test("dialog 'Nuevo workout' abre wizard de 2 pasos", async ({ page }) => {
     await page.goto("/library");
-    const newBtn = page.getByRole("button", { name: /nuevo|crear/i });
-    if ((await newBtn.count()) === 0) test.skip(true, "Botón 'Nuevo' no visible");
+    // El botón que abre el wizard es "Nuevo workout" (no "Crear sesión", que
+    // navega al editor de sesiones).
+    const newBtn = page.getByRole("button", { name: /nuevo workout/i });
+    if ((await newBtn.count()) === 0)
+      test.skip(true, "Botón 'Nuevo workout' no visible");
     await newBtn.first().click();
-    // Paso 1 — selector de tipo
+    // Paso 1 — selector de tipo (radiogroup "Tipo" con opción "Calentamiento").
     await expect(
-      page.getByRole("dialog").getByText(/calentamiento|workout|tipo/i).first(),
+      page
+        .getByRole("dialog")
+        .getByText(/calentamiento|crear|tipo/i)
+        .first(),
     ).toBeVisible({ timeout: 5_000 });
   });
 });

@@ -48,6 +48,7 @@ interface RawAthleteWithLevels {
   email: string | null;
   birthdate: string | null;
   notes: string | null;
+  coach_notes: string | null;
   is_active: boolean;
   created_at: string;
   available_days: number[] | null;
@@ -203,6 +204,7 @@ export interface AthleteDetail {
   email: string | null;
   birthdate: string | null;
   notes: string | null;
+  coach_notes: string | null;
   is_active: boolean;
   created_at: string;
   /** discipline_code → level n */
@@ -223,7 +225,7 @@ export async function fetchAthleteById(
       .from("athletes")
       .select(
         `
-        id, first_name, last_name, email, birthdate, notes,
+        id, first_name, last_name, email, birthdate, notes, coach_notes,
         is_active, created_at,
         available_days, weekly_hours_target, constraints_notes,
         photo_path,
@@ -261,6 +263,7 @@ export async function fetchAthleteById(
     email: row.email,
     birthdate: row.birthdate,
     notes: row.notes,
+    coach_notes: row.coach_notes,
     is_active: row.is_active,
     created_at: row.created_at,
     levels,

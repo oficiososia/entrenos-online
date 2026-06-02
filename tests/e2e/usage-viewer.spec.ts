@@ -8,9 +8,12 @@ test.describe("Usage viewer @auth-required", () => {
 
   test("/usage renderiza la página de coste IA", async ({ page }) => {
     await page.goto("/usage");
-    // Header o título "Coste" / "Uso"
+    // Header o título "Consumo IA" / "Coste" / "Uso"
     await expect(
-      page.getByRole("heading").filter({ hasText: /coste|uso|usage/i }).first(),
+      page
+        .getByRole("heading")
+        .filter({ hasText: /consumo|coste|uso|usage/i })
+        .first(),
     ).toBeVisible({ timeout: 10_000 });
   });
 
