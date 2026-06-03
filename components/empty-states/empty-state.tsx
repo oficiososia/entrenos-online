@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,8 @@ export interface EmptyStateAction {
 }
 
 export interface EmptyStateProps {
-  icon: LucideIcon;
+  /** Pass a rendered icon node, e.g. `<MapPin className="size-8 text-muted-foreground" />` */
+  icon: React.ReactNode;
   title: string;
   description?: string;
   action?: EmptyStateAction;
@@ -44,7 +44,7 @@ function renderAction(
 }
 
 export function EmptyState({
-  icon: Icon,
+  icon,
   title,
   description,
   action,
@@ -55,10 +55,7 @@ export function EmptyState({
   return (
     <Card className={className}>
       <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-        <Icon
-          className="size-8 text-muted-foreground"
-          aria-hidden="true"
-        />
+        {icon}
         <p className="text-[18px] font-semibold leading-snug text-foreground">
           {title}
         </p>

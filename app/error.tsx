@@ -15,7 +15,7 @@ export default function GlobalError({
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 px-6">
       <EmptyState
-        icon={AlertTriangle}
+        icon={<AlertTriangle className="size-8 text-muted-foreground" aria-hidden="true" />}
         title="Algo fue mal"
         description={error.message ?? "Error inesperado"}
       />

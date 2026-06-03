@@ -227,7 +227,7 @@ export function LibraryTemplatesGrid({
       kind === "warmup" ? "calentamientos" : "vueltas a la calma";
     return (
       <EmptyState
-        icon={Inbox}
+        icon={<Inbox className="size-8 text-muted-foreground" aria-hidden="true" />}
         title={`No hay ${label}`}
         description="Aún no hay plantillas disponibles."
       />

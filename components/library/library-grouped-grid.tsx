@@ -276,7 +276,7 @@ export function LibraryGroupedGrid({
     }
     return (
       <EmptyState
-        icon={Inbox}
+        icon={<Inbox className="size-8 text-muted-foreground" aria-hidden="true" />}
         title="No hay entrenamientos en la biblioteca"
         description="Añade tu primer workout para empezar a construir el catálogo."
       />

@@ -1,5 +1,4 @@
 import * as React from "react";
-import type { LucideIcon } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -8,7 +7,8 @@ export interface UsageKpiCardProps {
   label: string;
   value: string;
   hint?: string | null;
-  icon?: LucideIcon;
+  /** Pass a rendered icon node, e.g. `<CircleDollarSign className="size-4 text-muted-foreground" />` */
+  icon?: React.ReactNode;
   /** Tono visual del valor: `neutral` (default), `positive` (verde), `negative` (rojo). */
   tone?: "neutral" | "positive" | "negative";
   /** Detalle secundario opcional debajo del valor (p.ej. "44.7%"). */
@@ -25,7 +25,7 @@ export function UsageKpiCard({
   label,
   value,
   hint,
-  icon: Icon,
+  icon,
   tone = "neutral",
   trailing,
 }: UsageKpiCardProps) {
@@ -36,12 +36,7 @@ export function UsageKpiCard({
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {label}
           </span>
-          {Icon ? (
-            <Icon
-              className="size-4 text-muted-foreground"
-              aria-hidden
-            />
-          ) : null}
+          {icon ?? null}
         </div>
         <div
           className={cn(

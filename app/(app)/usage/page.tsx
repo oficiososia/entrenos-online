@@ -296,20 +296,20 @@ export default async function UsagePage({ searchParams }: PageProps) {
         <UsageKpiCard
           label={`Real · ${modelLabel(ACTIVE_MODEL)}`}
           value={formatUsd(totalReal)}
-          icon={CircleDollarSign}
+          icon={<CircleDollarSign className="size-4 text-muted-foreground" aria-hidden />}
           hint={`${totalCalls.toLocaleString("es-ES")} llamadas en ${days} días`}
         />
         <UsageKpiCard
           label={`Hipotético · ${modelLabel(COMPARISON_MODEL)}`}
           value={formatUsd(totalSonnetIncomplete)}
-          icon={Sparkles}
+          icon={<Sparkles className="size-4 text-muted-foreground" aria-hidden />}
           hint="Mismo volumen de tokens, otro modelo. Voz no se compara."
         />
         <UsageKpiCard
           label={isSaving ? "Ahorro" : "Sobre-coste"}
           value={formatUsd(Math.abs(saving))}
           tone={isSaving ? "positive" : saving < 0 ? "negative" : "neutral"}
-          icon={isSaving ? TrendingDown : TrendingUp}
+          icon={isSaving ? <TrendingDown className="size-4 text-muted-foreground" aria-hidden /> : <TrendingUp className="size-4 text-muted-foreground" aria-hidden />}
           trailing={
             totalSonnetIncomplete > 0 ? formatPct(savingPct) : undefined
           }

@@ -157,7 +157,7 @@ export function LibrarySessionsGrid({
     }
     return (
       <EmptyState
-        icon={Layers}
+        icon={<Layers className="size-8 text-muted-foreground" aria-hidden="true" />}
         title="Aún no has creado sesiones compuestas"
         description="Combina calentamiento, bloque principal y vuelta a la calma en una sola sesión reutilizable."
         action={{ label: "Crear sesión", href: "/sessions/new" }}

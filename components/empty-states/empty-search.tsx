@@ -20,7 +20,7 @@ export function EmptySearch({
 }: EmptySearchProps) {
   return (
     <EmptyState
-      icon={SearchX}
+      icon={<SearchX className="size-8 text-muted-foreground" aria-hidden="true" />}
       title="Sin resultados"
       description={description}
       action={

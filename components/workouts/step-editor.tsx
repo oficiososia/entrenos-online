@@ -398,22 +398,22 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
       {/* Botones de añadir a nivel raíz */}
       <div className="flex flex-wrap gap-1.5">
         <AddRootButton
-          icon={Activity}
+          icon={<Activity className="size-3.5" aria-hidden="true" />}
           label="Intervalo"
           onClick={() => onAddRoot("interval")}
         />
         <AddRootButton
-          icon={Timer}
+          icon={<Timer className="size-3.5" aria-hidden="true" />}
           label="Recuperación"
           onClick={() => onAddRoot("rest")}
         />
         <AddRootButton
-          icon={Repeat}
+          icon={<Repeat className="size-3.5" aria-hidden="true" />}
           label="Serie (repeat)"
           onClick={() => onAddRoot("repeat")}
         />
         <AddRootButton
-          icon={TrendingUp}
+          icon={<TrendingUp className="size-3.5" aria-hidden="true" />}
           label="Rampa"
           onClick={() => onAddRoot("ramp")}
         />
@@ -473,17 +473,17 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
 }
 
 function AddRootButton({
-  icon: Icon,
+  icon,
   label,
   onClick,
 }: {
-  icon: typeof Activity
+  icon: React.ReactNode
   label: string
   onClick: () => void
 }) {
   return (
     <Button type="button" variant="outline" size="sm" onClick={onClick}>
-      <Icon className="size-3.5" aria-hidden="true" />
+      {icon}
       {label}
     </Button>
   )

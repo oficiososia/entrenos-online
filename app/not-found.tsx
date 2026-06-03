@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] px-6">
       <EmptyState
-        icon={MapPin}
+        icon={<MapPin className="size-8 text-muted-foreground" aria-hidden="true" />}
         title="Página no encontrada"
         description="El recurso que buscas no existe o fue movido."
         action={{ label: "Volver al inicio", href: "/dashboard" }}
