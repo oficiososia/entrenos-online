@@ -41,7 +41,8 @@ export async function getSystemTemplates(
       "id, name, kind, owner_user_id, discipline_id, total_duration_estimate_s",
     )
     .eq("kind", "template")
-    .is("owner_user_id", null);
+    .is("owner_user_id", null)
+    .limit(50);
 
   // Filtro de disciplina vía join inverso: pedimos id por code y filtramos.
   if (disciplineCode) {

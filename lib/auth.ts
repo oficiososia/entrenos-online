@@ -40,7 +40,7 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id, display_name, role, voice_provider, created_at")
     .eq("id", user.id)
     .maybeSingle();
 

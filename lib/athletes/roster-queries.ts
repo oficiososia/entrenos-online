@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
@@ -65,7 +66,7 @@ interface ComplianceResult {
   missedThisWeek: number;
 }
 
-async function fetchComplianceWeek(
+const fetchComplianceWeek = cache(async function fetchComplianceWeek(
   supabase: SC,
   athleteId: string,
   monIso: string,
@@ -113,9 +114,9 @@ async function fetchComplianceWeek(
   const complianceWeek = Math.round((completed / total) * 100);
 
   return { complianceWeek, missedThisWeek: missed };
-}
+});
 
-async function fetchLastActivityAt(
+const fetchLastActivityAt = cache(async function fetchLastActivityAt(
   supabase: SC,
   athleteId: string,
 ): Promise<string | null> {
@@ -129,9 +130,9 @@ async function fetchLastActivityAt(
 
   if (error || !data) return null;
   return (data as { start_date_local: string }).start_date_local ?? null;
-}
+});
 
-async function fetchAthleteTsbCtl(
+const fetchAthleteTsbCtl = cache(async function fetchAthleteTsbCtl(
   supabase: SC,
   athleteId: string,
 ): Promise<{ tsb: number | null; ctl: number | null }> {
@@ -139,7 +140,7 @@ async function fetchAthleteTsbCtl(
   if (pmc.length === 0) return { tsb: null, ctl: null };
   const last = pmc[pmc.length - 1];
   return { tsb: last.tsb, ctl: last.ctl };
-}
+});
 
 export async function fetchCoachRoster(
   supabase: SC,

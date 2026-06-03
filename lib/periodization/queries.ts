@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
 
@@ -132,18 +133,20 @@ export interface PeriodizationDetail {
   mesocycles: MesocycleRow[];
 }
 
-export async function fetchTrainingPhases(): Promise<TrainingPhaseRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("training_phases")
-    .select("id, code, name, order_index, color_hex")
-    .order("order_index", { ascending: true });
-  if (error || !data) {
-    if (error) console.error("[fetchTrainingPhases]", error);
-    return [];
-  }
-  return data as TrainingPhaseRow[];
-}
+export const fetchTrainingPhases = cache(
+  async function fetchTrainingPhases(): Promise<TrainingPhaseRow[]> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("training_phases")
+      .select("id, code, name, order_index, color_hex")
+      .order("order_index", { ascending: true });
+    if (error || !data) {
+      if (error) console.error("[fetchTrainingPhases]", error);
+      return [];
+    }
+    return data as TrainingPhaseRow[];
+  },
+);
 
 interface RawListRow {
   id: string;
@@ -183,6 +186,7 @@ export async function fetchPeriodizationsByCoach(): Promise<
       mesocycles ( start_date, end_date, phase_id )
     `,
     )
+    .limit(100)
     .order("start_date", { ascending: false });
 
   if (error || !data) {
@@ -531,21 +535,25 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
   };
 }
 
-async function fetchDisciplinesByIdMap(): Promise<Map<number, string>> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("disciplines").select("id, code");
-  const map = new Map<number, string>();
-  for (const d of data ?? []) map.set(d.id, d.code);
-  return map;
-}
+const fetchDisciplinesByIdMap = cache(
+  async function fetchDisciplinesByIdMap(): Promise<Map<number, string>> {
+    const supabase = await createClient();
+    const { data } = await supabase.from("disciplines").select("id, code");
+    const map = new Map<number, string>();
+    for (const d of data ?? []) map.set(d.id, d.code);
+    return map;
+  },
+);
 
-async function fetchLevelIdToNMap(): Promise<Map<number, number>> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("athlete_levels").select("id, n");
-  const map = new Map<number, number>();
-  for (const r of data ?? []) map.set(r.id, r.n);
-  return map;
-}
+const fetchLevelIdToNMap = cache(
+  async function fetchLevelIdToNMap(): Promise<Map<number, number>> {
+    const supabase = await createClient();
+    const { data } = await supabase.from("athlete_levels").select("id, n");
+    const map = new Map<number, number>();
+    for (const r of data ?? []) map.set(r.id, r.n);
+    return map;
+  },
+);
 
 /** Periodizations belonging to a single athlete (used in athlete profile). */
 export async function fetchPeriodizationsByAthlete(
@@ -565,6 +573,7 @@ export async function fetchPeriodizationsByAthlete(
     `,
     )
     .eq("athlete_id", athleteId)
+    .limit(50)
     .order("start_date", { ascending: false });
 
   if (error || !data) {

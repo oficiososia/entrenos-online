@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 import type {
@@ -25,7 +26,9 @@ interface ZoneDefRow {
  * RLS permite lectura a cualquier `authenticated`. Devuelve un map vacío si hay
  * error (el export degrada a mostrar solo la zona, p.ej. "Z4").
  */
-export async function getZoneDefinitions(): Promise<ZoneDefinitionsByDiscipline> {
+// Memoizado con React.cache: Map no es serializable para 'use cache'.
+export const getZoneDefinitions = cache(
+  async function getZoneDefinitions(): Promise<ZoneDefinitionsByDiscipline> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("zone_definitions")
@@ -50,4 +53,5 @@ export async function getZoneDefinitions(): Promise<ZoneDefinitionsByDiscipline>
   }
 
   return byDiscipline;
-}
+},
+);

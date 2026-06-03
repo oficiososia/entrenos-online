@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getAthletePhotoUrl } from "@/lib/athletes/photo";
 
@@ -69,35 +70,40 @@ export interface AthletesListResult {
   totalAll: number;
 }
 
-export async function fetchDisciplines(): Promise<DisciplineLite[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("disciplines")
-    .select("id, code, name, order_index")
-    .order("order_index", { ascending: true });
-  if (error || !data) {
-    if (error) console.error("[fetchDisciplines]", error);
-    return [];
-  }
-  return data as DisciplineLite[];
-}
+export const fetchDisciplines = cache(
+  async function fetchDisciplines(): Promise<DisciplineLite[]> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("disciplines")
+      .select("id, code, name, order_index")
+      .order("order_index", { ascending: true });
+    if (error || !data) {
+      if (error) console.error("[fetchDisciplines]", error);
+      return [];
+    }
+    return data as DisciplineLite[];
+  },
+);
 
 /**
  * Map of `athlete_levels.id` → `n`. The `id` is the FK used in
  * `athlete_discipline_levels.level_id` (NOT the visible 1..10 number).
+ * Memoizado con React.cache: Map no es serializable para 'use cache'.
  */
-export async function fetchLevelIdToN(): Promise<Map<number, number>> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("athlete_levels")
-    .select("id, n");
-  if (error || !data) return new Map();
-  const map = new Map<number, number>();
-  for (const r of data) {
-    map.set(r.id, r.n);
-  }
-  return map;
-}
+export const fetchLevelIdToN = cache(
+  async function fetchLevelIdToN(): Promise<Map<number, number>> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("athlete_levels")
+      .select("id, n");
+    if (error || !data) return new Map();
+    const map = new Map<number, number>();
+    for (const r of data) {
+      map.set(r.id, r.n);
+    }
+    return map;
+  },
+);
 
 export async function fetchAthletesList(
   filters: AthletesListFilters,

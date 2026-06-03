@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
 // Importar los tipos puros (también re-exportados a continuación para no romper
@@ -57,8 +58,10 @@ const PER_GROUP_LIMIT_DEFAULT = 24;
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.
+ * Memoizado con React.cache para deduplicar por request.
  */
-export async function fetchLibraryCatalog(): Promise<LibraryCatalog> {
+export const fetchLibraryCatalog = cache(
+  async function fetchLibraryCatalog(): Promise<LibraryCatalog> {
   const supabase = await createClient();
   const [
     { data: disciplines },
@@ -123,7 +126,8 @@ export async function fetchLibraryCatalog(): Promise<LibraryCatalog> {
     levels: Array.from({ length: 10 }, (_, i) => i + 1),
     levelRows: (athleteLevels ?? []).map((l) => ({ id: l.id, n: l.n })),
   };
-}
+},
+);
 
 /**
  * Total count of workouts (unfiltered). Used to display "X de Y".
