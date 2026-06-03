@@ -232,7 +232,11 @@ export async function fetchPeriodizationsByCoach(): Promise<
   return rows;
 }
 
-interface RawDetail {
+// ---------------------------------------------------------------------------
+// Raw types for the 3-query approach
+// ---------------------------------------------------------------------------
+
+interface RawPeriodMeta {
   id: string;
   name: string;
   start_date: string;
@@ -260,72 +264,59 @@ interface RawDetail {
     order_index: number;
     notes: string | null;
     weekly_hours_target: number | null;
-    microcycles: Array<{
-      id: string;
-      week_start: string;
-      intensity_target: string | null;
-      notes: string | null;
-      target_tss: number | null;
-      workout_assignments: Array<{
-        id: string;
-        microcycle_id: string;
-        scheduled_date: string;
-        scheduled_time: string | null;
-        workout_id: number | null;
-        session_id: string | null;
-        custom_description: string | null;
-        status: string;
-        athlete_feedback: string | null;
-        workouts: {
-          id: number;
-          description: string;
-          variation_index: number;
-          workout_blocks: {
-            id: number;
-            target_duration_seconds: number | null;
-            target_volume_meters: number | null;
-            disciplines: { code: string } | null;
-            zones: { code: string } | null;
-            objectives: { code: string; name: string } | null;
-            athlete_levels: { n: number } | null;
-          } | null;
-        } | null;
-        workout_sessions: {
-          id: string;
-          name: string;
-          notes: string | null;
-          total_duration_estimate_s: number | null;
-          disciplines: {
-            id: number;
-            code: string;
-            name: string;
-          } | null;
-          session_segments: Array<{
-            id: string;
-            position: number;
-            segment_kind: string;
-            custom_description: string | null;
-            duration_seconds: number | null;
-            volume_meters: number | null;
-            notes: string | null;
-            workouts: {
-              id: number;
-              description: string;
-              variation_index: number;
-              workout_blocks: {
-                id: number;
-                target_duration_seconds: number | null;
-                target_volume_meters: number | null;
-                disciplines: { code: string } | null;
-                zones: { code: string } | null;
-                objectives: { code: string; name: string } | null;
-                athlete_levels: { n: number } | null;
-              } | null;
-            } | null;
-          }>;
-        } | null;
-      }>;
-    }>;
+  }>;
+}
+
+interface RawMicro {
+  id: string;
+  mesocycle_id: string;
+  week_start: string;
+  intensity_target: string | null;
+  notes: string | null;
+  target_tss: number | null;
+  workout_assignments: Array<{
+    id: string;
+    microcycle_id: string;
+    scheduled_date: string;
+    scheduled_time: string | null;
+    workout_id: number | null;
+    session_id: string | null;
+    custom_description: string | null;
+    status: string;
+    athlete_feedback: string | null;
+  }>;
+}
+
+interface RawWorkoutFull {
+  id: number;
+  description: string;
+  variation_index: number;
+  workout_blocks: {
+    id: number;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    disciplines: { code: string } | null;
+    zones: { code: string } | null;
+    objectives: { code: string; name: string } | null;
+    athlete_levels: { n: number } | null;
+  } | null;
+}
+
+interface RawSessionFull {
+  id: string;
+  name: string;
+  notes: string | null;
+  total_duration_estimate_s: number | null;
+  disciplines: { id: number; code: string; name: string } | null;
+  session_segments: Array<{
+    id: string;
+    position: number;
+    segment_kind: string;
+    custom_description: string | null;
+    duration_seconds: number | null;
+    volume_meters: number | null;
+    notes: string | null;
+    workouts: RawWorkoutFull | null;
   }>;
 }
 
@@ -334,7 +325,11 @@ export async function fetchPeriodizationById(
 ): Promise<PeriodizationDetail | null> {
   const supabase = await createClient();
 
-  const [{ data, error }, phases, disciplines, levelMap] = await Promise.all([
+  // -----------------------------------------------------------------------
+  // Query 1 — periodization meta + athlete + mesocycles (shallow)
+  // Run in parallel with the lookup tables.
+  // -----------------------------------------------------------------------
+  const [q1Result, phases, disciplines, levelMap] = await Promise.all([
     supabase
       .from("periodizations")
       .select(
@@ -345,42 +340,7 @@ export async function fetchPeriodizationById(
           athlete_discipline_levels ( discipline_id, level_id )
         ),
         mesocycles (
-          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target,
-          microcycles (
-            id, week_start, intensity_target, notes, target_tss,
-            workout_assignments (
-              id, microcycle_id, scheduled_date, scheduled_time,
-              workout_id, session_id, custom_description, status, athlete_feedback,
-              workouts (
-                id, description, variation_index,
-                workout_blocks (
-                  id, target_duration_seconds, target_volume_meters,
-                  disciplines ( code ),
-                  zones ( code ),
-                  objectives ( code, name ),
-                  athlete_levels ( n )
-                )
-              ),
-              workout_sessions (
-                id, name, notes, total_duration_estimate_s,
-                disciplines ( id, code, name ),
-                session_segments (
-                  id, position, segment_kind, custom_description,
-                  duration_seconds, volume_meters, notes,
-                  workouts (
-                    id, description, variation_index,
-                    workout_blocks (
-                      id, target_duration_seconds, target_volume_meters,
-                      disciplines ( code ),
-                      zones ( code ),
-                      objectives ( code, name ),
-                      athlete_levels ( n )
-                    )
-                  )
-                )
-              )
-            )
-          )
+          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target
         )
       `,
       )
@@ -391,15 +351,118 @@ export async function fetchPeriodizationById(
     fetchLevelIdToNMap(),
   ]);
 
-  if (error) {
-    console.error("[fetchPeriodizationById]", error);
+  if (q1Result.error) {
+    console.error("[fetchPeriodizationById] query1", q1Result.error);
     return null;
   }
-  if (!data) return null;
+  if (!q1Result.data) return null;
 
-  const raw = data as unknown as RawDetail;
+  const raw = q1Result.data as unknown as RawPeriodMeta;
   if (!raw.athletes) return null;
 
+  const mesocycleIds = raw.mesocycles.map((m) => m.id);
+
+  // -----------------------------------------------------------------------
+  // Query 2 — microcycles + assignments (no workout/session detail yet)
+  // -----------------------------------------------------------------------
+  let microRows: RawMicro[] = [];
+  if (mesocycleIds.length > 0) {
+    const { data: microData, error: microError } = await supabase
+      .from("microcycles")
+      .select(
+        `
+        id, mesocycle_id, week_start, intensity_target, notes, target_tss,
+        workout_assignments (
+          id, microcycle_id, scheduled_date, scheduled_time,
+          workout_id, session_id, custom_description, status, athlete_feedback
+        )
+      `,
+      )
+      .in("mesocycle_id", mesocycleIds);
+
+    if (microError) {
+      console.error("[fetchPeriodizationById] query2", microError);
+      return null;
+    }
+    microRows = (microData ?? []) as unknown as RawMicro[];
+  }
+
+  // Collect all referenced workout_ids and session_ids
+  const allAssignments = microRows.flatMap((mc) => mc.workout_assignments ?? []);
+  const workoutIds = [...new Set(allAssignments.map((a) => a.workout_id).filter((x): x is number => x != null))];
+  const sessionIds = [...new Set(allAssignments.map((a) => a.session_id).filter((x): x is string => x != null))];
+
+  // -----------------------------------------------------------------------
+  // Query 3a — workouts with blocks (only those referenced)
+  // Query 3b — sessions with segments (only those referenced)
+  // -----------------------------------------------------------------------
+  const workoutMap = new Map<number, RawWorkoutFull>();
+  const sessionMap = new Map<string, RawSessionFull>();
+
+  const [workoutsResult, sessionsResult] = await Promise.all([
+    workoutIds.length > 0
+      ? supabase
+          .from("workouts")
+          .select(
+            `
+            id, description, variation_index,
+            workout_blocks (
+              id, target_duration_seconds, target_volume_meters,
+              disciplines ( code ),
+              zones ( code ),
+              objectives ( code, name ),
+              athlete_levels ( n )
+            )
+          `,
+          )
+          .in("id", workoutIds)
+      : Promise.resolve({ data: [], error: null }),
+    sessionIds.length > 0
+      ? supabase
+          .from("workout_sessions")
+          .select(
+            `
+            id, name, notes, total_duration_estimate_s,
+            disciplines ( id, code, name ),
+            session_segments (
+              id, position, segment_kind, custom_description,
+              duration_seconds, volume_meters, notes,
+              workouts (
+                id, description, variation_index,
+                workout_blocks (
+                  id, target_duration_seconds, target_volume_meters,
+                  disciplines ( code ),
+                  zones ( code ),
+                  objectives ( code, name ),
+                  athlete_levels ( n )
+                )
+              )
+            )
+          `,
+          )
+          .in("id", sessionIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (workoutsResult.error) {
+    console.error("[fetchPeriodizationById] query3a (workouts)", workoutsResult.error);
+    return null;
+  }
+  if (sessionsResult.error) {
+    console.error("[fetchPeriodizationById] query3b (sessions)", sessionsResult.error);
+    return null;
+  }
+
+  for (const w of (workoutsResult.data ?? []) as unknown as RawWorkoutFull[]) {
+    workoutMap.set(w.id, w);
+  }
+  for (const s of (sessionsResult.data ?? []) as unknown as RawSessionFull[]) {
+    sessionMap.set(s.id, s);
+  }
+
+  // -----------------------------------------------------------------------
+  // Assemble in-memory
+  // -----------------------------------------------------------------------
   const phaseById = new Map(phases.map((p) => [p.id, p] as const));
 
   const athleteLevels: Record<string, number> = {};
@@ -411,55 +474,68 @@ export async function fetchPeriodizationById(
     }
   }
 
+  // Group microcycles by mesocycle_id
+  const microByMeso = new Map<string, RawMicro[]>();
+  for (const mc of microRows) {
+    const arr = microByMeso.get(mc.mesocycle_id) ?? [];
+    arr.push(mc);
+    microByMeso.set(mc.mesocycle_id, arr);
+  }
+
   const mesocycles: MesocycleRow[] = raw.mesocycles
     .map((m) => {
       const phase = phaseById.get(m.phase_id);
       if (!phase) return null;
-      const microcycles: MicrocycleRow[] = (m.microcycles ?? [])
+
+      const microcycles: MicrocycleRow[] = (microByMeso.get(m.id) ?? [])
         .map<MicrocycleRow>((mc) => ({
           id: mc.id,
           week_start: mc.week_start,
           intensity_target: mc.intensity_target,
           notes: mc.notes,
           target_tss: mc.target_tss ?? null,
-          assignments: (mc.workout_assignments ?? []).map<AssignmentRow>((a) => ({
-            id: a.id,
-            microcycle_id: a.microcycle_id,
-            scheduled_date: a.scheduled_date,
-            scheduled_time: a.scheduled_time,
-            workout_id: a.workout_id,
-            session_id: a.session_id,
-            custom_description: a.custom_description,
-            status: (a.status as AssignmentRow["status"]) ?? "planned",
-            athlete_feedback: a.athlete_feedback,
-            workout: mapWorkoutSummary(a.workouts),
-            session: a.workout_sessions
-              ? {
-                  id: a.workout_sessions.id,
-                  name: a.workout_sessions.name,
-                  notes: a.workout_sessions.notes,
-                  total_duration_estimate_s:
-                    a.workout_sessions.total_duration_estimate_s,
-                  discipline: {
-                    id: a.workout_sessions.disciplines?.id ?? 0,
-                    code: a.workout_sessions.disciplines?.code ?? "",
-                    name: a.workout_sessions.disciplines?.name ?? "",
-                  },
-                  segments: (a.workout_sessions.session_segments ?? [])
-                    .map<SessionSegmentSummary>((s) => ({
-                      id: s.id,
-                      position: s.position,
-                      segment_kind: (s.segment_kind as SegmentKindCode) ?? "free",
-                      workout: mapWorkoutSummary(s.workouts),
-                      custom_description: s.custom_description,
-                      duration_seconds: s.duration_seconds,
-                      volume_meters: s.volume_meters,
-                      notes: s.notes,
-                    }))
-                    .sort((s1, s2) => s1.position - s2.position),
-                }
-              : null,
-          })),
+          assignments: (mc.workout_assignments ?? []).map<AssignmentRow>((a) => {
+            const rawWorkout = a.workout_id != null ? workoutMap.get(a.workout_id) ?? null : null;
+            const rawSession = a.session_id != null ? sessionMap.get(a.session_id) ?? null : null;
+
+            return {
+              id: a.id,
+              microcycle_id: a.microcycle_id,
+              scheduled_date: a.scheduled_date,
+              scheduled_time: a.scheduled_time,
+              workout_id: a.workout_id,
+              session_id: a.session_id,
+              custom_description: a.custom_description,
+              status: (a.status as AssignmentRow["status"]) ?? "planned",
+              athlete_feedback: a.athlete_feedback,
+              workout: mapWorkoutSummary(rawWorkout),
+              session: rawSession
+                ? {
+                    id: rawSession.id,
+                    name: rawSession.name,
+                    notes: rawSession.notes,
+                    total_duration_estimate_s: rawSession.total_duration_estimate_s,
+                    discipline: {
+                      id: rawSession.disciplines?.id ?? 0,
+                      code: rawSession.disciplines?.code ?? "",
+                      name: rawSession.disciplines?.name ?? "",
+                    },
+                    segments: (rawSession.session_segments ?? [])
+                      .map<SessionSegmentSummary>((s) => ({
+                        id: s.id,
+                        position: s.position,
+                        segment_kind: (s.segment_kind as SegmentKindCode) ?? "free",
+                        workout: mapWorkoutSummary(s.workouts),
+                        custom_description: s.custom_description,
+                        duration_seconds: s.duration_seconds,
+                        volume_meters: s.volume_meters,
+                        notes: s.notes,
+                      }))
+                      .sort((s1, s2) => s1.position - s2.position),
+                  }
+                : null,
+            };
+          }),
         }))
         .sort((a, b) => a.week_start.localeCompare(b.week_start));
 
