@@ -8,8 +8,6 @@ import { ChatThread } from "@/components/chat/chat-thread";
 import { ChatHeader } from "@/components/chat/chat-header";
 import type { ChatStoredMessage } from "@/components/chat/types";
 
-export const dynamic = "force-dynamic";
-
 interface PageProps {
   params: Promise<{ id: string }>;
 }

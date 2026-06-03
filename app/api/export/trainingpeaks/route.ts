@@ -8,9 +8,6 @@ import {
   type ExportResult,
 } from "@/lib/export/export-queries";
 
-// Lectura de Supabase con cookies → Node runtime.
-export const runtime = "nodejs";
-
 type ExportType = "periodization" | "microcycle" | "session";
 
 function isExportType(v: string | null): v is ExportType {

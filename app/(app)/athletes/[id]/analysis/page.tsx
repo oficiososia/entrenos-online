@@ -48,8 +48,6 @@ import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
 import { computeVerdict, type Verdict } from "@/lib/strava/match";
 import { sportToDiscipline } from "@/lib/strava/discipline";
 
-export const dynamic = "force-dynamic";
-
 function isoDaysAgo(days: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - days);

@@ -14,10 +14,6 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { computeWhisperCost } from "@/lib/ai/pricing";
 
-// Runtime nodejs explícito: Whisper requiere Node (multipart/form-data binario,
-// streams binarios, no Edge). Fluid Compute por defecto cubre esto.
-export const runtime = "nodejs";
-
 // 60s debería sobrar para 60s de audio + RTT.
 export const maxDuration = 60;
 

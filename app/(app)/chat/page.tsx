@@ -7,8 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { NewConversationButton } from "@/components/chat/new-conversation-button";
 
-export const dynamic = "force-dynamic";
-
 function formatRelative(iso: string): string {
   const date = new Date(iso);
   const now = new Date();
