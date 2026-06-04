@@ -663,6 +663,76 @@ export type Database = {
           },
         ]
       }
+      methodology_phase_guidance: {
+        Row: {
+          ai_guidance: string
+          methodology_id: string
+          phase_code: string
+          phase_focus: string
+          tss_weekly_max: number | null
+          tss_weekly_min: number | null
+          warnings: string[]
+          weekly_pattern: string
+        }
+        Insert: {
+          ai_guidance: string
+          methodology_id: string
+          phase_code: string
+          phase_focus: string
+          tss_weekly_max?: number | null
+          tss_weekly_min?: number | null
+          warnings?: string[]
+          weekly_pattern: string
+        }
+        Update: {
+          ai_guidance?: string
+          methodology_id?: string
+          phase_code?: string
+          phase_focus?: string
+          tss_weekly_max?: number | null
+          tss_weekly_min?: number | null
+          warnings?: string[]
+          weekly_pattern?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "methodology_phase_guidance_methodology_id_fkey"
+            columns: ["methodology_id"]
+            isOneToOne: false
+            referencedRelation: "training_methodologies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      methodology_zone_templates: {
+        Row: {
+          methodology_id: string
+          phase_code: string
+          target_pct: number
+          zone_code: string
+        }
+        Insert: {
+          methodology_id: string
+          phase_code: string
+          target_pct: number
+          zone_code: string
+        }
+        Update: {
+          methodology_id?: string
+          phase_code?: string
+          target_pct?: number
+          zone_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "methodology_zone_templates_methodology_id_fkey"
+            columns: ["methodology_id"]
+            isOneToOne: false
+            referencedRelation: "training_methodologies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       microcycles: {
         Row: {
           id: string
@@ -694,6 +764,38 @@ export type Database = {
             columns: ["mesocycle_id"]
             isOneToOne: false
             referencedRelation: "mesocycles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      microcycle_zone_targets: {
+        Row: {
+          is_manual_override: boolean
+          microcycle_id: string
+          target_pct: number
+          updated_at: string
+          zone_code: string
+        }
+        Insert: {
+          is_manual_override?: boolean
+          microcycle_id: string
+          target_pct: number
+          updated_at?: string
+          zone_code: string
+        }
+        Update: {
+          is_manual_override?: boolean
+          microcycle_id?: string
+          target_pct?: number
+          updated_at?: string
+          zone_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "microcycle_zone_targets_microcycle_id_fkey"
+            columns: ["microcycle_id"]
+            isOneToOne: false
+            referencedRelation: "microcycles"
             referencedColumns: ["id"]
           },
         ]
@@ -730,6 +832,7 @@ export type Database = {
           event_date: string | null
           event_type: string | null
           id: string
+          methodology_id: string | null
           name: string
           notes: string | null
           start_date: string
@@ -742,6 +845,7 @@ export type Database = {
           event_date?: string | null
           event_type?: string | null
           id?: string
+          methodology_id?: string | null
           name: string
           notes?: string | null
           start_date: string
@@ -754,6 +858,7 @@ export type Database = {
           event_date?: string | null
           event_type?: string | null
           id?: string
+          methodology_id?: string | null
           name?: string
           notes?: string | null
           start_date?: string
@@ -765,6 +870,13 @@ export type Database = {
             columns: ["athlete_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "periodizations_methodology_id_fkey"
+            columns: ["methodology_id"]
+            isOneToOne: false
+            referencedRelation: "training_methodologies"
             referencedColumns: ["id"]
           },
         ]
@@ -1089,6 +1201,57 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      training_methodologies: {
+        Row: {
+          ai_system_instructions: string
+          athlete_explanation: string
+          coach_tips: string[]
+          code: string
+          created_at: string
+          description_long: string
+          description_short: string
+          display_order: number
+          evidence_summary: string
+          id: string
+          is_active: boolean
+          name: string
+          when_not_to_use: string[]
+          when_to_use: string[]
+        }
+        Insert: {
+          ai_system_instructions: string
+          athlete_explanation: string
+          coach_tips?: string[]
+          code: string
+          created_at?: string
+          description_long: string
+          description_short: string
+          display_order?: number
+          evidence_summary: string
+          id?: string
+          is_active?: boolean
+          name: string
+          when_not_to_use?: string[]
+          when_to_use?: string[]
+        }
+        Update: {
+          ai_system_instructions?: string
+          athlete_explanation?: string
+          coach_tips?: string[]
+          code?: string
+          created_at?: string
+          description_long?: string
+          description_short?: string
+          display_order?: number
+          evidence_summary?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          when_not_to_use?: string[]
+          when_to_use?: string[]
+        }
+        Relationships: []
       }
       training_phases: {
         Row: {
