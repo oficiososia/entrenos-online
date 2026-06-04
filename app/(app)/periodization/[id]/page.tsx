@@ -287,6 +287,7 @@ export default async function PeriodizationDetailPage({
           workoutsByDiscipline={workoutsByDiscipline}
           userSessions={userSessions}
           athleteZones={athleteZones}
+          methodologyId={periodization.methodology_id}
         />
       )}
 

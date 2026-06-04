@@ -15,7 +15,11 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
 import { CsvExportButton } from "@/components/export/export-buttons";
+import { GenerateWeekButton } from "./generate-week-button";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
+
+/** Threshold above which "Generar semana" is disabled (week already full). */
+const FULL_WEEK_THRESHOLD = 5;
 
 interface MicrocycleGridProps {
   microcycle: MicrocycleRow;
@@ -24,6 +28,11 @@ interface MicrocycleGridProps {
   mesoEnd: string;
   /** Id de la periodización (para el botón de export de la semana). */
   periodizationId: string;
+  /**
+   * methodology_id from the parent periodization. When null/undefined the
+   * "Generar semana" button is shown as disabled with a tooltip.
+   */
+  methodologyId?: string | null;
 }
 
 export function MicrocycleGrid({
@@ -31,6 +40,7 @@ export function MicrocycleGrid({
   mesoStart,
   mesoEnd,
   periodizationId,
+  methodologyId,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
@@ -65,6 +75,11 @@ export function MicrocycleGrid({
         <span className="ml-auto font-mono tabular-nums">
           {microcycle.assignments.length} sesiones
         </span>
+        <GenerateWeekButton
+          microcycleId={microcycle.id}
+          noMethodology={!methodologyId}
+          alreadyFull={microcycle.assignments.length >= FULL_WEEK_THRESHOLD}
+        />
         {microcycle.assignments.length > 0 ? (
           <CsvExportButton
             type="microcycle"

@@ -40,7 +40,8 @@ import {
 } from "@/lib/periodization/utils";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { EVENT_TYPE_CODES, eventTypeLabel, type EventTypeCode } from "@/lib/format";
-import type { MethodologyListItem } from "@/lib/methodologies/queries";
+import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
+import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
 
 interface AthleteLite {
   id: string;
@@ -381,6 +382,26 @@ export function NewPeriodizationDialog({
                         ?.description_short ?? ""}
                     </p>
                   ) : null}
+                </div>
+              ) : null}
+              {/* AI methodology suggestion — visible only when athlete + dates are set */}
+              {methodologies.length > 0 && athleteId && startDate && endDate && startDate <= endDate ? (
+                <div className="sm:col-span-2">
+                  <MethodologyAiSuggestion
+                    athleteId={athleteId}
+                    startDate={startDate}
+                    endDate={endDate}
+                    eventType={eventType || null}
+                    eventDate={eventDate || null}
+                    targetEvent={targetEvent || null}
+                    methodologies={methodologies}
+                    onApply={(code: MethodologyCode) => {
+                      const found = methodologies.find((m) => m.code === code);
+                      if (found) {
+                        setMethodologyId(found.id);
+                      }
+                    }}
+                  />
                 </div>
               ) : null}
               <div className="flex flex-col gap-1.5">

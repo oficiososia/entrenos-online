@@ -1,0 +1,219 @@
+import { generateObject } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import type { MethodologyCode } from "@/lib/methodologies/queries";
+
+// ---------------------------------------------------------------------------
+// Schemas
+// ---------------------------------------------------------------------------
+
+const METHODOLOGY_CODES = [
+  "polarized_80_20",
+  "threshold_sweet_spot",
+  "pyramidal",
+  "friel",
+  "block_issurin",
+  "linear_matveyev",
+] as const satisfies [MethodologyCode, ...MethodologyCode[]];
+
+const InputSchema = z.object({
+  athlete_id: z.string().uuid(),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Formato YYYY-MM-DD"),
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Formato YYYY-MM-DD"),
+  event_type: z.string().nullable(),
+  event_date: z.string().nullable(),
+  target_event: z.string().nullable(),
+});
+
+const SuggestionSchema = z.object({
+  primary: z.object({
+    methodology_code: z.enum(METHODOLOGY_CODES),
+    rationale: z
+      .string()
+      .describe(
+        "2-3 frases en español explicando por qué para este atleta y evento",
+      ),
+    weekly_hours_estimate: z
+      .number()
+      .describe("Horas semanales estimadas necesarias"),
+  }),
+  alternatives: z
+    .array(
+      z.object({
+        methodology_code: z.enum(METHODOLOGY_CODES),
+        rationale: z
+          .string()
+          .describe("1 frase corta del trade-off"),
+      }),
+    )
+    .max(2)
+    .describe("Hasta 2 alternativas con su razón"),
+});
+
+export type MethodologySuggestion = z.infer<typeof SuggestionSchema>;
+
+// ---------------------------------------------------------------------------
+// POST handler
+// ---------------------------------------------------------------------------
+
+export async function POST(req: Request) {
+  // Auth
+  const user = await requireUser();
+
+  // Parse body
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response("JSON inválido.", { status: 400 });
+  }
+
+  const parsed = InputSchema.safeParse(body);
+  if (!parsed.success) {
+    return new Response(parsed.error.message, { status: 400 });
+  }
+
+  const input = parsed.data;
+
+  // Validate dates: end must be >= start
+  if (input.end_date < input.start_date) {
+    return new Response(
+      "La fecha de fin debe ser igual o posterior a la fecha de inicio.",
+      { status: 400 },
+    );
+  }
+
+  const supabase = await createClient();
+
+  // 1. Fetch athlete profile — coach_id = user.id enforced by RLS + explicit check
+  const { data: athlete, error: athleteError } = await supabase
+    .from("athletes")
+    .select(
+      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id",
+    )
+    .eq("id", input.athlete_id)
+    .single();
+
+  if (athleteError || !athlete) {
+    return new Response("Atleta no encontrado.", { status: 404 });
+  }
+
+  if (athlete.coach_id !== user.id) {
+    return new Response("No tienes permiso para acceder a este atleta.", {
+      status: 403,
+    });
+  }
+
+  // 2. Fetch methodologies with full context
+  const { data: methodologies } = await supabase
+    .from("training_methodologies")
+    .select(
+      "code, name, description_long, when_to_use, when_not_to_use",
+    )
+    .order("display_order");
+
+  // 3. Fetch previous periodizations of this athlete
+  const { data: previousPeriodizations } = await supabase
+    .from("periodizations")
+    .select(
+      "name, start_date, end_date, training_methodologies(code, name)",
+    )
+    .eq("athlete_id", input.athlete_id)
+    .order("start_date", { ascending: false })
+    .limit(5);
+
+  // 4. Compute total weeks
+  const startMs = new Date(input.start_date).getTime();
+  const endMs = new Date(input.end_date).getTime();
+  const weeks = Math.round((endMs - startMs) / (7 * 24 * 60 * 60 * 1000));
+
+  // 5. Build prompts
+  const systemPrompt = `Eres un experto en periodización de entrenamiento de resistencia. Tu trabajo es recomendar la metodología más adecuada para un atleta dado un perfil, evento objetivo y duración del plan.
+
+REGLAS:
+- Lee CON ATENCIÓN los criterios "when_to_use" y "when_not_to_use" de cada metodología.
+- Considera la duración del plan (semanas), el tipo de evento, las horas semanales disponibles, y el historial del atleta.
+- Si el atleta usó una metodología recientemente y no progresó, sugiere variar.
+- Si el atleta es principiante (pocas horas semanales, sin historial), prioriza Lineal Matveyev o Friel sobre Polarizada o Bloques.
+- Da SIEMPRE 1 recomendación principal + 1-2 alternativas con trade-off claro.
+- Razones cortas y específicas al atleta concreto, no genéricas.
+- Responde en español.`;
+
+  const userPrompt = `## Atleta
+- Nombre: ${athlete.first_name} ${athlete.last_name}
+- Horas semanales target: ${athlete.weekly_hours_target ?? "no especificadas"}
+- Notas del coach: ${athlete.coach_notes ?? "ninguna"}
+
+## Plan
+- Duración: ${weeks} semanas (del ${input.start_date} al ${input.end_date})
+- Evento objetivo: ${input.target_event ?? "sin especificar"}
+- Tipo: ${input.event_type ?? "sin especificar"}
+- Fecha del evento: ${input.event_date ?? "sin especificar"}
+
+## Periodizaciones anteriores de este atleta
+${
+    previousPeriodizations?.length
+      ? previousPeriodizations
+          .map(
+            (p) =>
+              `- ${p.name} (${p.start_date} a ${p.end_date}): ${(p.training_methodologies as { name?: string } | null)?.name ?? "sin metodología"}`,
+          )
+          .join("\n")
+      : "Ninguna registrada"
+  }
+
+## Catálogo de metodologías disponibles
+${
+    methodologies
+      ?.map((m) => {
+        const whenToUse = Array.isArray(m.when_to_use) ? m.when_to_use : [];
+        const whenNotToUse = Array.isArray(m.when_not_to_use)
+          ? m.when_not_to_use
+          : [];
+        const desc =
+          typeof m.description_long === "string"
+            ? m.description_long.slice(0, 300)
+            : "";
+        return `
+### ${m.name} (code: ${m.code})
+${desc}...
+USAR CUANDO:
+${whenToUse
+  .slice(0, 3)
+  .map((c: string) => `- ${c}`)
+  .join("\n")}
+NO USAR CUANDO:
+${whenNotToUse
+  .slice(0, 3)
+  .map((c: string) => `- ${c}`)
+  .join("\n")}`;
+      })
+      .join("\n") ?? "No hay metodologías disponibles."
+  }
+
+Recomienda la metodología principal + hasta 2 alternativas para este atleta concreto. Sé específico, no genérico.`;
+
+  // 6. Generate suggestion
+  const { object } = await generateObject({
+    model: openai("gpt-5"),
+    schema: SuggestionSchema,
+    system: systemPrompt,
+    prompt: userPrompt,
+    providerOptions: {
+      openai: {
+        reasoningEffort: "minimal",
+      },
+    },
+  });
+
+  // Fallback safety: if primary code is somehow invalid, replace it
+  const validCodes = new Set<string>(METHODOLOGY_CODES);
+  if (!validCodes.has(object.primary.methodology_code)) {
+    object.primary.methodology_code = "polarized_80_20";
+  }
+
+  return Response.json(object);
+}

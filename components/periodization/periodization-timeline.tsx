@@ -52,6 +52,11 @@ interface PeriodizationTimelineProps {
   userSessions: UserSessionSummary[];
   /** Zonas calculadas del atleta — para traducir la zona del workout a su ritmo. */
   athleteZones: AthleteDisciplineZones[];
+  /**
+   * methodology_id of the periodization. Forwarded to MicrocycleGrid to
+   * enable/disable the "Generar semana" AI button.
+   */
+  methodologyId?: string | null;
 }
 
 export function PeriodizationTimeline({
@@ -65,6 +70,7 @@ export function PeriodizationTimeline({
   workoutsByDiscipline,
   userSessions,
   athleteZones,
+  methodologyId,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [selectedDisc, setSelectedDisc] = React.useState<
@@ -232,6 +238,7 @@ export function PeriodizationTimeline({
                       mesoStart={m.start_date}
                       mesoEnd={m.end_date}
                       periodizationId={periodizationId}
+                      methodologyId={methodologyId}
                     />
                   ))}
                 </div>

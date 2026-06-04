@@ -3,6 +3,26 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
+// ---------------------------------------------------------------------------
+// MethodologyCode — used by AI suggestion endpoint and UI component
+// ---------------------------------------------------------------------------
+export type MethodologyCode =
+  | "polarized_80_20"
+  | "threshold_sweet_spot"
+  | "pyramidal"
+  | "friel"
+  | "block_issurin"
+  | "linear_matveyev";
+
+export const METHODOLOGY_CODES: MethodologyCode[] = [
+  "polarized_80_20",
+  "threshold_sweet_spot",
+  "pyramidal",
+  "friel",
+  "block_issurin",
+  "linear_matveyev",
+];
+
 export interface MethodologyListItem {
   id: string;
   code: string;
