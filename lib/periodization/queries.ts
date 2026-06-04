@@ -812,43 +812,64 @@ export interface UserSessionSummary {
 /**
  * Lists sessions owned by the current user (kind = 'session'), for assignment.
  * RLS scopes to owner_user_id = auth.uid().
+ *
+ * Split into 2 queries to avoid statement timeout:
+ *   Q1 — session metadata + discipline (no segment join)
+ *   Q2 — segment counts per session_id
  */
 export async function fetchUserSessions(): Promise<UserSessionSummary[]> {
   const supabase = await createClient();
-  interface Row {
+
+  // Q1 — session metadata only (no nested relation that could blow up)
+  interface SessionRow {
     id: string;
     name: string;
     notes: string | null;
     total_duration_estimate_s: number | null;
     disciplines: { code: string; name: string } | null;
-    session_segments: Array<{ id: string }>;
   }
-  const { data, error } = await supabase
+  const { data: sessions, error: sessionsError } = await supabase
     .from("workout_sessions")
     .select(
-      `
-      id, name, notes, total_duration_estimate_s,
-      disciplines ( code, name ),
-      session_segments ( id )
-    `,
+      "id, name, notes, total_duration_estimate_s, disciplines ( code, name )",
     )
     .eq("kind", "session")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(100);
 
-  if (error || !data) {
-    if (error) console.error("[fetchUserSessions]", error);
+  if (sessionsError || !sessions) {
+    if (sessionsError) console.error("[fetchUserSessions]", sessionsError);
     return [];
   }
 
-  return (data as unknown as Row[]).map<UserSessionSummary>((r) => ({
+  const sessionIds = (sessions as unknown as SessionRow[]).map((s) => s.id);
+  if (sessionIds.length === 0) return [];
+
+  // Q2 — segment counts per session (lightweight: only session_id column)
+  const { data: segments, error: segmentsError } = await supabase
+    .from("session_segments")
+    .select("session_id")
+    .in("session_id", sessionIds);
+
+  if (segmentsError) {
+    console.error("[fetchUserSessions] segments", segmentsError);
+    // Non-fatal — return sessions with 0 count rather than failing
+  }
+
+  const countMap = new Map<string, number>();
+  for (const seg of segments ?? []) {
+    const s = seg as { session_id: string };
+    countMap.set(s.session_id, (countMap.get(s.session_id) ?? 0) + 1);
+  }
+
+  return (sessions as unknown as SessionRow[]).map<UserSessionSummary>((r) => ({
     id: r.id,
     name: r.name,
     notes: r.notes,
     total_duration_estimate_s: r.total_duration_estimate_s,
     discipline_code: r.disciplines?.code ?? "",
     discipline_name: r.disciplines?.name ?? "",
-    segments_count: r.session_segments?.length ?? 0,
+    segments_count: countMap.get(r.id) ?? 0,
   }));
 }
 

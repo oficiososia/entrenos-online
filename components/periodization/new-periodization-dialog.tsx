@@ -276,7 +276,7 @@ export function NewPeriodizationDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button variant={triggerVariant} size={triggerSize}>
@@ -285,7 +285,7 @@ export function NewPeriodizationDialog({
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva periodización</DialogTitle>
           <DialogDescription>
@@ -365,7 +365,11 @@ export function NewPeriodizationDialog({
                     onValueChange={(v) => setMethodologyId(v === "__none__" ? "" : (v ?? ""))}
                   >
                     <SelectTrigger id="np-methodology">
-                      <SelectValue placeholder="Sin metodología" />
+                      <SelectValue placeholder="Sin metodología">
+                        {methodologyId
+                          ? (methodologies.find((m) => m.id === methodologyId)?.name ?? methodologyId)
+                          : null}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Sin metodología</SelectItem>
