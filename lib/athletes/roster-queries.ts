@@ -93,7 +93,18 @@ interface ComplianceResult {
   missedThisWeek: number;
 }
 
-/** One query: weekly compliance for all athletes. */
+/** One query: weekly compliance for all athletes.
+ *
+ * IMPORTANT: PostgREST's `.in()` filter on a deeply-nested relation path
+ * (e.g. "microcycles.mesocycles.periodizations.athlete_id") generates broken
+ * SQL that references a non-existent `coach_id` column — causing a production
+ * error: `column "coach_id" does not exist`.
+ *
+ * Fix: split into two lightweight queries:
+ *   Q-A) `periodizations` filtered by athlete_id IN → collect microcycle IDs
+ *   Q-B) `workout_assignments` filtered by microcycle_id IN + date range
+ * Each query is a direct `.in()` on a top-level column — no nested path magic.
+ */
 async function batchCompliance(
   supabase: SC,
   athleteIds: string[],
@@ -101,38 +112,58 @@ async function batchCompliance(
   sunIso: string,
   todayIsoStr: string,
 ): Promise<Map<string, ComplianceResult>> {
+  const map = new Map<string, ComplianceResult>();
+
+  // Q-A: get all microcycle IDs (+ their parent athlete_id) for these athletes
+  const { data: periodData, error: periodError } = await supabase
+    .from("periodizations")
+    .select(
+      "athlete_id, mesocycles ( microcycles ( id ) )",
+    )
+    .in("athlete_id", athleteIds);
+
+  if (periodError || !periodData) return map;
+
+  // Build microcycle_id → athlete_id index
+  const microToAthlete = new Map<string, string>();
+  for (const p of periodData as unknown as Array<{
+    athlete_id: string;
+    mesocycles: Array<{ microcycles: Array<{ id: string }> }>;
+  }>) {
+    for (const meso of p.mesocycles ?? []) {
+      for (const micro of meso.microcycles ?? []) {
+        microToAthlete.set(micro.id, p.athlete_id);
+      }
+    }
+  }
+
+  const microcycleIds = Array.from(microToAthlete.keys());
+  if (microcycleIds.length === 0) return map;
+
+  // Q-B: workout_assignments for those microcycles in this week's window
   const { data, error } = await supabase
     .from("workout_assignments")
-    .select(
-      `id, scheduled_date, status,
-       microcycles!inner (
-         mesocycles!inner (
-           periodizations!inner ( athlete_id )
-         )
-       )`,
-    )
-    .in("microcycles.mesocycles.periodizations.athlete_id", athleteIds)
+    .select("id, microcycle_id, scheduled_date, status")
+    .in("microcycle_id", microcycleIds)
     .gte("scheduled_date", monIso)
     .lte("scheduled_date", sunIso);
 
-  const map = new Map<string, ComplianceResult>();
   if (error || !data) return map;
 
-  // Group assignments by athlete_id
+  // Group by athlete_id using our index
   const byAthlete = new Map<
     string,
     Array<{ status: string; scheduled_date: string }>
   >();
 
-  for (const row of data as unknown as Array<{
+  for (const row of data as Array<{
     id: string;
+    microcycle_id: string;
     scheduled_date: string;
     status: string;
-    microcycles: {
-      mesocycles: { periodizations: { athlete_id: string } };
-    };
   }>) {
-    const aid = row.microcycles.mesocycles.periodizations.athlete_id;
+    const aid = microToAthlete.get(row.microcycle_id);
+    if (!aid) continue;
     let arr = byAthlete.get(aid);
     if (!arr) {
       arr = [];

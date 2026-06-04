@@ -331,9 +331,26 @@ export async function fetchPeriodizationById(
   const supabase = await createClient();
 
   // -----------------------------------------------------------------------
-  // Single deep query — periodization + athlete + mesocycles + microcycles
-  // + assignments, in parallel with the lookup tables.
+  // Q1 — periodization meta + athlete + mesocycles + microcycles (NO assignments).
+  // Keeping assignments out of Q1 prevents the deep nested join from timing out
+  // when a periodization has >100 workout_assignments.
+  // Run in parallel with lookup tables.
   // -----------------------------------------------------------------------
+
+  // Reuse RawPeriodMeta but omit workout_assignments from the microcycles shape
+  type RawPeriodMetaNoAssignments = Omit<RawPeriodMeta, "mesocycles"> & {
+    mesocycles: Array<{
+      id: string;
+      phase_id: number;
+      start_date: string;
+      end_date: string;
+      order_index: number;
+      notes: string | null;
+      weekly_hours_target: number | null;
+      microcycles: Array<Omit<RawMicro, "workout_assignments">>;
+    }>;
+  };
+
   const [q1Result, phases, disciplines, levelMap] = await Promise.all([
     supabase
       .from("periodizations")
@@ -347,11 +364,7 @@ export async function fetchPeriodizationById(
         mesocycles (
           id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target,
           microcycles (
-            id, mesocycle_id, week_start, intensity_target, notes, target_tss,
-            workout_assignments (
-              id, microcycle_id, scheduled_date, scheduled_time,
-              workout_id, session_id, custom_description, status, athlete_feedback
-            )
+            id, mesocycle_id, week_start, intensity_target, notes, target_tss
           )
         )
       `,
@@ -369,13 +382,60 @@ export async function fetchPeriodizationById(
   }
   if (!q1Result.data) return null;
 
-  const raw = q1Result.data as unknown as RawPeriodMeta;
-  if (!raw.athletes) return null;
+  const rawMeta = q1Result.data as unknown as RawPeriodMetaNoAssignments;
+  if (!rawMeta.athletes) return null;
 
-  // Collect all referenced workout_ids and session_ids from the nested data
-  const allAssignments = raw.mesocycles.flatMap((m) =>
-    (m.microcycles ?? []).flatMap((mc) => mc.workout_assignments ?? []),
+  // Collect all microcycle IDs so we can fetch their assignments separately.
+  const allMicrocycleIds = rawMeta.mesocycles.flatMap((m) =>
+    (m.microcycles ?? []).map((mc) => mc.id),
   );
+
+  // -----------------------------------------------------------------------
+  // Q2 — workout_assignments for these microcycles (direct .in() on top-level
+  // column — no nested path, safe and fast).
+  // -----------------------------------------------------------------------
+  let allAssignments: RawAssignment[] = [];
+  if (allMicrocycleIds.length > 0) {
+    const { data: asgData, error: asgError } = await supabase
+      .from("workout_assignments")
+      .select(
+        "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback",
+      )
+      .in("microcycle_id", allMicrocycleIds)
+      .order("scheduled_date", { ascending: true });
+
+    if (asgError) {
+      console.error("[fetchPeriodizationById] query2 (assignments)", asgError);
+      return null;
+    }
+    allAssignments = (asgData ?? []) as unknown as RawAssignment[];
+  }
+
+  // Group assignments by microcycle_id so we can attach them below.
+  const assignmentsByMicro = new Map<string, RawAssignment[]>();
+  for (const a of allAssignments) {
+    let arr = assignmentsByMicro.get(a.microcycle_id);
+    if (!arr) {
+      arr = [];
+      assignmentsByMicro.set(a.microcycle_id, arr);
+    }
+    arr.push(a);
+  }
+
+  // Reconstruct RawPeriodMeta shape for the rest of the function.
+  // We already returned null above if rawMeta.athletes is null, so assert non-null here.
+  const raw: RawPeriodMeta = {
+    ...rawMeta,
+    athletes: rawMeta.athletes!,
+    mesocycles: rawMeta.mesocycles.map((m) => ({
+      ...m,
+      microcycles: (m.microcycles ?? []).map((mc) => ({
+        ...mc,
+        workout_assignments: assignmentsByMicro.get(mc.id) ?? [],
+      })),
+    })),
+  };
+
   const workoutIds = [...new Set(allAssignments.map((a) => a.workout_id).filter((x): x is number => x != null))];
   const sessionIds = [...new Set(allAssignments.map((a) => a.session_id).filter((x): x is string => x != null))];
 
@@ -452,8 +512,11 @@ export async function fetchPeriodizationById(
   // -----------------------------------------------------------------------
   const phaseById = new Map(phases.map((p) => [p.id, p] as const));
 
+  // raw.athletes is guaranteed non-null (we returned null above if it was null).
+  const rawAthletes = raw.athletes!;
+
   const athleteLevels: Record<string, number> = {};
-  for (const lvl of raw.athletes.athlete_discipline_levels ?? []) {
+  for (const lvl of rawAthletes.athlete_discipline_levels ?? []) {
     const code = disciplines.get(lvl.discipline_id);
     const n = levelMap.get(lvl.level_id);
     if (code && n != null) {
@@ -545,11 +608,11 @@ export async function fetchPeriodizationById(
     created_at: raw.created_at,
     methodology_id: raw.methodology_id,
     athlete: {
-      id: raw.athletes.id,
-      first_name: raw.athletes.first_name,
-      last_name: raw.athletes.last_name,
+      id: rawAthletes.id,
+      first_name: rawAthletes.first_name,
+      last_name: rawAthletes.last_name,
       levels: athleteLevels,
-      weekly_hours_target: raw.athletes.weekly_hours_target ?? null,
+      weekly_hours_target: rawAthletes.weekly_hours_target ?? null,
     },
     mesocycles,
   };

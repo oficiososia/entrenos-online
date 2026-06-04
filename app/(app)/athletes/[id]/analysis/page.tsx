@@ -84,7 +84,7 @@ export default async function AthleteAnalysisPage({
     thresholds,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
-    getAthletePmcForecast(supabase, id, 90, 60),
+    getAthletePmcForecast(supabase, id, 60, 60),
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
     fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),
