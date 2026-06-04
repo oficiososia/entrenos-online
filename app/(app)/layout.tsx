@@ -1,10 +1,14 @@
 import { redirect } from "next/navigation";
+import dynamic from "next/dynamic";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
-import { CommandPalette } from "@/components/layout/command-palette";
+
+const CommandPalette = dynamic(
+  () => import("@/components/layout/command-palette"),
+);
 
 export default async function AppLayout({
   children,

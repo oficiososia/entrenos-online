@@ -1,12 +1,11 @@
 import "server-only";
 
-import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { getAthletePMC } from "@/lib/strava/metrics-sql";
+import { computePMC } from "@/lib/strava/metrics";
 import {
-  fetchGoalEventsByAthlete,
+  type CoachGoalEvent,
   nextAEventForAthlete,
 } from "@/lib/periodization/goal-events-queries";
 
@@ -14,6 +13,9 @@ type SC = SupabaseClient<Database>;
 
 /** Max roster size loaded in one shot. */
 const ROSTER_CAP = 30;
+
+/** Days of activity history to fetch for PMC/EWMA computation. */
+const PMC_DAYS = 7;
 
 export interface AthleteRosterRow {
   id: string;
@@ -61,19 +63,44 @@ function weeksUntil(eventDateIso: string, todayIsoStr: string): number {
   return Math.max(0, Math.round((eventMs - todayMs) / (7 * 86400000)));
 }
 
+/* ---------- Batch helpers (1 query each, for ALL athletes) ---------- */
+
+/** One query: latest activity date per athlete. */
+async function batchLastActivity(
+  supabase: SC,
+  athleteIds: string[],
+): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from("strava_activities")
+    .select("athlete_id, start_date_local")
+    .in("athlete_id", athleteIds)
+    .order("start_date_local", { ascending: false });
+
+  const map = new Map<string, string>();
+  if (error || !data) return map;
+
+  for (const row of data as { athlete_id: string; start_date_local: string }[]) {
+    // Rows are ordered desc; first seen per athlete is the latest.
+    if (!map.has(row.athlete_id)) {
+      map.set(row.athlete_id, row.start_date_local);
+    }
+  }
+  return map;
+}
+
 interface ComplianceResult {
   complianceWeek: number | null;
   missedThisWeek: number;
 }
 
-const fetchComplianceWeek = cache(async function fetchComplianceWeek(
+/** One query: weekly compliance for all athletes. */
+async function batchCompliance(
   supabase: SC,
-  athleteId: string,
+  athleteIds: string[],
   monIso: string,
   sunIso: string,
   todayIsoStr: string,
-): Promise<ComplianceResult> {
-  // Fetch assignments for this week via the microcycle chain (no direct athlete_id col)
+): Promise<Map<string, ComplianceResult>> {
   const { data, error } = await supabase
     .from("workout_assignments")
     .select(
@@ -84,63 +111,186 @@ const fetchComplianceWeek = cache(async function fetchComplianceWeek(
          )
        )`,
     )
-    .eq("microcycles.mesocycles.periodizations.athlete_id", athleteId)
+    .in("microcycles.mesocycles.periodizations.athlete_id", athleteIds)
     .gte("scheduled_date", monIso)
     .lte("scheduled_date", sunIso);
 
-  if (error || !data) return { complianceWeek: null, missedThisWeek: 0 };
+  const map = new Map<string, ComplianceResult>();
+  if (error || !data) return map;
 
-  const assignments = data as unknown as Array<{
+  // Group assignments by athlete_id
+  const byAthlete = new Map<
+    string,
+    Array<{ status: string; scheduled_date: string }>
+  >();
+
+  for (const row of data as unknown as Array<{
     id: string;
     scheduled_date: string;
     status: string;
-  }>;
+    microcycles: {
+      mesocycles: { periodizations: { athlete_id: string } };
+    };
+  }>) {
+    const aid = row.microcycles.mesocycles.periodizations.athlete_id;
+    let arr = byAthlete.get(aid);
+    if (!arr) {
+      arr = [];
+      byAthlete.set(aid, arr);
+    }
+    arr.push({ status: row.status, scheduled_date: row.scheduled_date });
+  }
 
-  if (assignments.length === 0) return { complianceWeek: null, missedThisWeek: 0 };
+  for (const [aid, assignments] of byAthlete) {
+    let completed = 0;
+    let missed = 0;
+    for (const a of assignments) {
+      if (a.status === "completed") {
+        completed++;
+      } else if (a.status === "planned" && a.scheduled_date < todayIsoStr) {
+        missed++;
+      }
+    }
+    const total = assignments.length;
+    map.set(aid, {
+      complianceWeek: Math.round((completed / total) * 100),
+      missedThisWeek: missed,
+    });
+  }
+  return map;
+}
 
-  let completed = 0;
-  let missed = 0;
+/** One query: TSS data for PMC computation for all athletes. */
+async function batchPmc(
+  supabase: SC,
+  athleteIds: string[],
+  days: number,
+): Promise<Map<string, { tsb: number; ctl: number }>> {
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - days);
+  const sinceIso = since.toISOString();
 
-  for (const a of assignments) {
-    if (a.status === "completed") {
-      completed++;
-    } else if (a.status === "planned" && a.scheduled_date < todayIsoStr) {
-      // Past-due and still planned = missed
-      missed++;
+  const { data, error } = await supabase
+    .from("strava_activities")
+    .select("athlete_id, start_date_local, tss")
+    .in("athlete_id", athleteIds)
+    .gte("start_date_local", sinceIso)
+    .order("start_date_local", { ascending: true });
+
+  const map = new Map<string, { tsb: number; ctl: number }>();
+  if (error || !data) return map;
+
+  // Group TSS rows by athlete
+  const byAthlete = new Map<string, Array<{ date: string; tss: number }>>();
+  for (const row of data as {
+    athlete_id: string;
+    start_date_local: string;
+    tss: number | null;
+  }[]) {
+    if (row.tss == null) continue;
+    let arr = byAthlete.get(row.athlete_id);
+    if (!arr) {
+      arr = [];
+      byAthlete.set(row.athlete_id, arr);
+    }
+    arr.push({ date: row.start_date_local.slice(0, 10), tss: Number(row.tss) });
+  }
+
+  // Compute PMC per athlete using the same pure function as before
+  const todayStr = new Date().toISOString().slice(0, 10);
+  for (const [aid, series] of byAthlete) {
+    // Ensure an anchor point at today so EWMA reaches the current date
+    const hasToday = series.some((s) => s.date === todayStr);
+    if (!hasToday) series.push({ date: todayStr, tss: 0 });
+
+    // Deduplicate by date (sum TSS per date) before passing to computePMC
+    const dateMap = new Map<string, number>();
+    for (const s of series) {
+      dateMap.set(s.date, (dateMap.get(s.date) ?? 0) + s.tss);
+    }
+    const deduped = Array.from(dateMap.entries())
+      .map(([date, tss]) => ({ date, tss }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const pmc = computePMC(deduped, days);
+    if (pmc.length > 0) {
+      const last = pmc[pmc.length - 1];
+      map.set(aid, { tsb: last.tsb, ctl: last.ctl });
     }
   }
 
-  const total = assignments.length;
-  const complianceWeek = Math.round((completed / total) * 100);
+  return map;
+}
 
-  return { complianceWeek, missedThisWeek: missed };
-});
-
-const fetchLastActivityAt = cache(async function fetchLastActivityAt(
+/** One query: future goal events for all athletes. */
+async function batchGoalEvents(
   supabase: SC,
-  athleteId: string,
-): Promise<string | null> {
+  athleteIds: string[],
+  todayStr: string,
+): Promise<Map<string, CoachGoalEvent[]>> {
   const { data, error } = await supabase
-    .from("strava_activities")
-    .select("start_date_local")
-    .eq("athlete_id", athleteId)
-    .order("start_date_local", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .from("athlete_goal_events")
+    .select(
+      "id, athlete_id, event_date, name, priority, sport, notes, created_by, created_at, updated_at",
+    )
+    .in("athlete_id", athleteIds)
+    .gte("event_date", todayStr)
+    .order("event_date", { ascending: true });
 
-  if (error || !data) return null;
-  return (data as { start_date_local: string }).start_date_local ?? null;
-});
+  const map = new Map<string, CoachGoalEvent[]>();
+  if (error || !data) return map;
 
-const fetchAthleteTsbCtl = cache(async function fetchAthleteTsbCtl(
-  supabase: SC,
-  athleteId: string,
-): Promise<{ tsb: number | null; ctl: number | null }> {
-  const pmc = await getAthletePMC(supabase, athleteId, 7);
-  if (pmc.length === 0) return { tsb: null, ctl: null };
-  const last = pmc[pmc.length - 1];
-  return { tsb: last.tsb, ctl: last.ctl };
-});
+  for (const row of data as Array<{
+    id: string;
+    athlete_id: string;
+    event_date: string;
+    name: string;
+    priority: string;
+    sport: string | null;
+    notes: string | null;
+    created_by: string | null;
+    created_at: string;
+    updated_at: string;
+  }>) {
+    let arr = map.get(row.athlete_id);
+    if (!arr) {
+      arr = [];
+      map.set(row.athlete_id, arr);
+    }
+    arr.push({
+      id: row.id,
+      athlete_id: row.athlete_id,
+      event_date: row.event_date,
+      name: row.name,
+      priority:
+        row.priority === "A" || row.priority === "B" || row.priority === "C"
+          ? row.priority
+          : "C",
+      sport: coerceSport(row.sport),
+      notes: row.notes,
+      created_by: row.created_by,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    });
+  }
+  return map;
+}
+
+function coerceSport(
+  s: string | null,
+): "triathlon" | "run" | "bike" | "swim" | "duathlon" | "other" | null {
+  if (!s) return null;
+  return s === "triathlon" ||
+    s === "run" ||
+    s === "bike" ||
+    s === "swim" ||
+    s === "duathlon" ||
+    s === "other"
+    ? (s as "triathlon" | "run" | "bike" | "swim" | "duathlon" | "other")
+    : null;
+}
+
+/* ---------- Main roster fetch (4 queries total instead of 4×N) ---------- */
 
 export async function fetchCoachRoster(
   supabase: SC,
@@ -168,57 +318,64 @@ export async function fetchCoachRoster(
   };
 
   const athletes = data as RawAthlete[];
+  if (athletes.length === 0) return [];
+
+  const athleteIds = athletes.map((a) => a.id);
   const today = todayIso();
   const monIso = weekStartIso();
   const sunIso = weekEndIso();
 
-  const rows = await Promise.all(
-    athletes.map(async (a): Promise<AthleteRosterRow> => {
-      const [lastActivityAt, compliance, pmc, goalEvents] = await Promise.all([
-        fetchLastActivityAt(supabase, a.id),
-        fetchComplianceWeek(supabase, a.id, monIso, sunIso, today),
-        fetchAthleteTsbCtl(supabase, a.id),
-        fetchGoalEventsByAthlete(supabase, a.id, { futureOnly: true, todayIso: today }),
-      ]);
+  // 4 parallel batch queries instead of 4×N sequential queries
+  const [lastActivityMap, complianceMap, pmcMap, goalEventsMap] =
+    await Promise.all([
+      batchLastActivity(supabase, athleteIds),
+      batchCompliance(supabase, athleteIds, monIso, sunIso, today),
+      batchPmc(supabase, athleteIds, PMC_DAYS),
+      batchGoalEvents(supabase, athleteIds, today),
+    ]);
 
-      const nextA = nextAEventForAthlete(goalEvents, today);
+  return athletes.map((a): AthleteRosterRow => {
+    const lastActivityAt = lastActivityMap.get(a.id) ?? null;
+    const compliance = complianceMap.get(a.id) ?? {
+      complianceWeek: null,
+      missedThisWeek: 0,
+    };
+    const pmc = pmcMap.get(a.id) ?? null;
+    const goalEvents = goalEventsMap.get(a.id) ?? [];
+    const nextA = nextAEventForAthlete(goalEvents, today);
 
-      let daysSinceSync: number | null = null;
-      if (lastActivityAt) {
-        const lastMs = new Date(lastActivityAt).getTime();
-        daysSinceSync = Math.floor((Date.now() - lastMs) / 86400000);
-      }
+    let daysSinceSync: number | null = null;
+    if (lastActivityAt) {
+      const lastMs = new Date(lastActivityAt).getTime();
+      daysSinceSync = Math.floor((Date.now() - lastMs) / 86400000);
+    }
 
-      // Build a signed photo URL if there's a path
-      let avatar_url: string | null = null;
-      if (a.photo_path) {
-        const { data: urlData } = supabase.storage
-          .from("athlete-photos")
-          .getPublicUrl(a.photo_path);
-        avatar_url = urlData?.publicUrl ?? null;
-      }
+    let avatar_url: string | null = null;
+    if (a.photo_path) {
+      const { data: urlData } = supabase.storage
+        .from("athlete-photos")
+        .getPublicUrl(a.photo_path);
+      avatar_url = urlData?.publicUrl ?? null;
+    }
 
-      return {
-        id: a.id,
-        name: `${a.first_name} ${a.last_name}`,
-        avatar_url,
-        is_active: a.is_active,
-        lastActivityAt,
-        daysSinceSync,
-        complianceWeek: compliance.complianceWeek,
-        missedThisWeek: compliance.missedThisWeek,
-        tsbNow: pmc.tsb,
-        ctlNow: pmc.ctl,
-        nextAEvent: nextA
-          ? {
-              name: nextA.name,
-              date: nextA.event_date,
-              weeksUntil: weeksUntil(nextA.event_date, today),
-            }
-          : null,
-      };
-    }),
-  );
-
-  return rows;
+    return {
+      id: a.id,
+      name: `${a.first_name} ${a.last_name}`,
+      avatar_url,
+      is_active: a.is_active,
+      lastActivityAt,
+      daysSinceSync,
+      complianceWeek: compliance.complianceWeek,
+      missedThisWeek: compliance.missedThisWeek,
+      tsbNow: pmc?.tsb ?? null,
+      ctlNow: pmc?.ctl ?? null,
+      nextAEvent: nextA
+        ? {
+            name: nextA.name,
+            date: nextA.event_date,
+            weeksUntil: weeksUntil(nextA.event_date, today),
+          }
+        : null,
+    };
+  });
 }

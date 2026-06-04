@@ -52,7 +52,7 @@ const NAV_ITEMS: Array<{
   { label: "Ir a Ajustes", href: "/settings", icon: Settings },
 ];
 
-export function CommandPalette() {
+export default function CommandPalette() {
   const router = useRouter();
   const { setTheme } = useTheme();
   const [open, setOpen] = React.useState(false);
