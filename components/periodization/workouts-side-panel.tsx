@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Bike, Footprints, Search, Waves } from "lucide-react";
+import { Bike, Footprints, Loader2, Search, Waves } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
 
 interface WorkoutsSidePanelProps {
-  workouts: SuggestedWorkout[];
   athleteLevels: Record<string, number>;
   selectedDiscipline: DisciplineCode | "all";
   onSelectDiscipline: (code: DisciplineCode | "all") => void;
@@ -54,13 +53,69 @@ function isDisciplineCode(s: string): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";
 }
 
+/** Builds the fetch URL for the library/workouts API. */
+function buildFetchUrl(
+  discipline: DisciplineCode | "all",
+  athleteLevels: Record<string, number>,
+  limit = 60,
+): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (discipline !== "all") {
+    params.set("discipline", discipline);
+    const lvl = athleteLevels[discipline];
+    if (typeof lvl === "number") params.set("level", String(lvl));
+  } else {
+    params.set("discipline", "all");
+  }
+  return `/api/library/workouts?${params.toString()}`;
+}
+
+/**
+ * Side panel that lazy-loads workouts from /api/library/workouts after the
+ * page has rendered, so the server render is never blocked by the catalog
+ * fetch. Discipline tabs trigger a new fetch; text search filters in-memory.
+ */
 export function WorkoutsSidePanel({
-  workouts,
   athleteLevels,
   selectedDiscipline,
   onSelectDiscipline,
 }: WorkoutsSidePanelProps) {
+  const [workouts, setWorkouts] = React.useState<SuggestedWorkout[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
+
+  // Fetch whenever discipline changes
+  React.useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    const url = buildFetchUrl(selectedDiscipline, athleteLevels);
+
+    fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ workouts: SuggestedWorkout[] }>;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setWorkouts(data.workouts);
+          setLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.error("[WorkoutsSidePanel] fetch error", err);
+          setError("No se pudieron cargar los workouts.");
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDiscipline, athleteLevels]);
 
   const filtered = React.useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -115,7 +170,18 @@ export function WorkoutsSidePanel({
         />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2
+              className="size-4 animate-spin text-muted-foreground"
+              aria-hidden="true"
+            />
+          </div>
+        ) : error ? (
+          <p className="px-1 py-4 text-center text-[11px] text-destructive">
+            {error}
+          </p>
+        ) : filtered.length === 0 ? (
           <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">
             No hay workouts que coincidan.
           </p>

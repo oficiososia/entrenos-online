@@ -57,8 +57,6 @@ import {
 } from "./session-builder-types"
 
 interface SessionBuilderProps {
-  initialWorkouts: SuggestedWorkout[]
-  workoutsByDiscipline: Record<string, SuggestedWorkout[]>
   disciplines: Array<{
     id: number
     code: string
@@ -77,8 +75,6 @@ function isDisciplineCode(s: string): s is DisciplineCode {
 }
 
 export function SessionBuilder({
-  initialWorkouts,
-  workoutsByDiscipline,
   disciplines,
   levels,
   templates,
@@ -155,10 +151,14 @@ export function SessionBuilder({
     },
   ])
 
-  const visibleWorkouts =
-    sidePanelDisc === "all"
-      ? initialWorkouts
-      : workoutsByDiscipline[sidePanelDisc] ?? []
+  // athleteLevels for the side panel: if user selected a discipline + level,
+  // pass it so the panel fetches level-filtered workouts.
+  const sidePanelAthletelevels = React.useMemo<Record<string, number>>(() => {
+    if (sidePanelDisc !== "all" && levelN != null) {
+      return { [sidePanelDisc]: levelN }
+    }
+    return {}
+  }, [sidePanelDisc, levelN])
 
   /* ---------- mutadores ----------------------------------------------------*/
 
@@ -379,8 +379,7 @@ export function SessionBuilder({
         {/* Side panel */}
         <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px]">
           <WorkoutsSidePanel
-            workouts={visibleWorkouts}
-            athleteLevels={{}}
+            athleteLevels={sidePanelAthletelevels}
             selectedDiscipline={sidePanelDisc}
             onSelectDiscipline={setSidePanelDisc}
           />

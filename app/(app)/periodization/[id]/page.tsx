@@ -9,7 +9,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import {
   fetchPeriodizationById,
-  fetchSuggestedWorkouts,
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
@@ -96,42 +95,19 @@ export default async function PeriodizationDetailPage({
       ? Math.round((completedAssignments / totalAssignments) * 100)
       : 0;
 
-  // Pre-fetch workouts grouped by discipline. The athlete's level filters
-  // them when available; otherwise we return all matches (capped).
+  // Workouts are no longer fetched server-side — the side panel and
+  // add-assignment sheet lazy-load them from /api/library/workouts after the
+  // page has rendered, eliminating the 4 × 60-row blocking queries.
   const allMicrocycleIds = periodization.mesocycles.flatMap((m) =>
     m.microcycles.map((mc) => mc.id),
   );
 
   const [
-    allWorkouts,
-    natWorkouts,
-    cycWorkouts,
-    runWorkouts,
     userSessions,
     athleteZones,
     coachingSuggestions,
     zoneTargetsMap,
   ] = await Promise.all([
-    fetchSuggestedWorkouts({
-      athleteLevels: periodization.athlete.levels,
-      disciplineCode: null,
-      limit: 60,
-    }),
-    fetchSuggestedWorkouts({
-      athleteLevels: periodization.athlete.levels,
-      disciplineCode: "natacion",
-      limit: 60,
-    }),
-    fetchSuggestedWorkouts({
-      athleteLevels: periodization.athlete.levels,
-      disciplineCode: "ciclismo",
-      limit: 60,
-    }),
-    fetchSuggestedWorkouts({
-      athleteLevels: periodization.athlete.levels,
-      disciplineCode: "carrera",
-      limit: 60,
-    }),
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
     getMicrocycleSuggestions(periodization.id),
@@ -139,12 +115,6 @@ export default async function PeriodizationDetailPage({
       ? fetchMicrocycleZoneTargets(allMicrocycleIds)
       : Promise.resolve(new Map<string, { zone_code: string; target_pct: number; is_manual_override: boolean }[]>()),
   ]);
-
-  const workoutsByDiscipline = {
-    natacion: natWorkouts,
-    ciclismo: cycWorkouts,
-    carrera: runWorkouts,
-  };
 
   const currentMeso = getCurrentPhase(periodization);
 
@@ -283,8 +253,6 @@ export default async function PeriodizationDetailPage({
           periodizationEnd={periodization.end_date}
           athleteLevels={periodization.athlete.levels}
           athleteWeeklyHoursTarget={periodization.athlete.weekly_hours_target}
-          initialWorkouts={allWorkouts}
-          workoutsByDiscipline={workoutsByDiscipline}
           userSessions={userSessions}
           athleteZones={athleteZones}
           methodologyId={periodization.methodology_id}

@@ -5,7 +5,6 @@ import { ArrowLeft } from "lucide-react"
 import { requireUser } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/server"
-import { fetchSuggestedWorkouts } from "@/lib/periodization/queries"
 import { fetchCoachAthletes } from "@/lib/periodization/queries"
 import { getSystemTemplates } from "@/lib/sessions/template-queries"
 import { SessionBuilder } from "@/components/sessions/session-builder"
@@ -13,29 +12,24 @@ import { SessionBuilder } from "@/components/sessions/session-builder"
 /**
  * `/sessions/new` — editor de sesión completa con drag&drop.
  *
- * Precarga:
- *  - `workoutsByDiscipline`: catálogo de workouts para el panel izquierdo
- *    (filtrable por disciplina en el cliente).
- *  - `templatesByDiscipline`: plantillas de warm-up / cool-down del sistema.
- *  - `disciplines`: catálogo (id, code, name) para el selector + mapeo seguro.
- *  - `athletes`: para el modal "Guardar y asignar".
+ * Workouts are no longer pre-fetched server-side. The WorkoutsSidePanel
+ * lazy-loads them from /api/library/workouts after the page renders.
+ *
+ * Pre-loads:
+ *  - `templates`: warm-up / cool-down system templates.
+ *  - `disciplines`: catalog (id, code, name) for the selector.
+ *  - `athletes`: for the "Save and assign" modal.
  */
 export default async function NewSessionPage() {
   await requireUser()
   const supabase = await createClient()
 
   const [
-    natWorkouts,
-    cycWorkouts,
-    runWorkouts,
     templates,
     athletes,
     { data: disciplineRows },
     { data: levelRows },
   ] = await Promise.all([
-    fetchSuggestedWorkouts({ athleteLevels: {}, disciplineCode: "natacion", limit: 80 }),
-    fetchSuggestedWorkouts({ athleteLevels: {}, disciplineCode: "ciclismo", limit: 80 }),
-    fetchSuggestedWorkouts({ athleteLevels: {}, disciplineCode: "carrera", limit: 80 }),
     getSystemTemplates(),
     fetchCoachAthletes(),
     supabase
@@ -44,13 +38,6 @@ export default async function NewSessionPage() {
       .order("order_index", { ascending: true }),
     supabase.from("athlete_levels").select("id, n").order("n", { ascending: true }),
   ])
-
-  const initialWorkouts = [...natWorkouts, ...cycWorkouts, ...runWorkouts]
-  const workoutsByDiscipline = {
-    natacion: natWorkouts,
-    ciclismo: cycWorkouts,
-    carrera: runWorkouts,
-  }
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-6 py-6">
@@ -75,8 +62,6 @@ export default async function NewSessionPage() {
       </header>
 
       <SessionBuilder
-        initialWorkouts={initialWorkouts}
-        workoutsByDiscipline={workoutsByDiscipline}
         disciplines={(disciplineRows ?? []).filter(
           (d): d is { id: number; code: string; name: string; order_index: number } =>
             d.code === "natacion" || d.code === "ciclismo" || d.code === "carrera",

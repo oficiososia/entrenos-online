@@ -45,9 +45,6 @@ interface PeriodizationTimelineProps {
   athleteLevels: Record<string, number>;
   /** Horas/semana objetivo del atleta (para herencia en mesociclos sin override). */
   athleteWeeklyHoursTarget?: number | null;
-  initialWorkouts: SuggestedWorkout[];
-  /** Workouts grouped by discipline for client-side filtering, when no level. */
-  workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
   /** Coach's own sessions, for "Sesión completa" tab in AddAssignmentSheet. */
   userSessions: UserSessionSummary[];
   /** Zonas calculadas del atleta — para traducir la zona del workout a su ritmo. */
@@ -66,8 +63,6 @@ export function PeriodizationTimeline({
   periodizationEnd,
   athleteLevels,
   athleteWeeklyHoursTarget,
-  initialWorkouts,
-  workoutsByDiscipline,
   userSessions,
   athleteZones,
   methodologyId,
@@ -115,11 +110,6 @@ export function PeriodizationTimeline({
     1,
     daysBetween(parseDate(periodizationStart), parseDate(periodizationEnd)),
   );
-
-  const visibleWorkouts =
-    selectedDisc === "all"
-      ? initialWorkouts
-      : workoutsByDiscipline[selectedDisc] ?? [];
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.active.data.current as
@@ -249,10 +239,9 @@ export function PeriodizationTimeline({
           <WeeklyTotals mesocycles={mesocycles} />
         </div>
 
-        {/* Side panel */}
+        {/* Side panel — lazy-loads workouts after the page renders */}
         <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px]">
           <WorkoutsSidePanel
-            workouts={visibleWorkouts}
             athleteLevels={athleteLevels}
             selectedDiscipline={selectedDisc}
             onSelectDiscipline={setSelectedDisc}
@@ -269,8 +258,7 @@ export function PeriodizationTimeline({
           }}
           microcycleId={addTarget.microcycleId}
           date={addTarget.date}
-          workoutsByDiscipline={workoutsByDiscipline}
-          initialWorkouts={initialWorkouts}
+          athleteLevels={athleteLevels}
           userSessions={userSessions}
           athleteZones={athleteZones}
         />

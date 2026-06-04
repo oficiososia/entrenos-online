@@ -52,8 +52,11 @@ interface AddAssignmentSheetProps {
   onOpenChange: (open: boolean) => void;
   microcycleId: string;
   date: string; // YYYY-MM-DD
-  workoutsByDiscipline: Record<string, SuggestedWorkout[]>;
-  initialWorkouts: SuggestedWorkout[];
+  /**
+   * Athlete levels per discipline — used to build the fetch URL so the
+   * correct level-filtered workouts are requested from the API.
+   */
+  athleteLevels: Record<string, number>;
   userSessions: UserSessionSummary[];
   /** Zonas del atleta — para mostrar el ritmo real de la zona del workout. */
   athleteZones: AthleteDisciplineZones[];
@@ -94,13 +97,29 @@ function isZoneCode(s: string): s is ZoneCode {
   return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s);
 }
 
+/** Builds the fetch URL for the library/workouts API. */
+function buildFetchUrl(
+  discipline: DiscFilter,
+  athleteLevels: Record<string, number>,
+  limit = 60,
+): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (discipline !== "all") {
+    params.set("discipline", discipline);
+    const lvl = athleteLevels[discipline];
+    if (typeof lvl === "number") params.set("level", String(lvl));
+  } else {
+    params.set("discipline", "all");
+  }
+  return `/api/library/workouts?${params.toString()}`;
+}
+
 export function AddAssignmentSheet({
   open,
   onOpenChange,
   microcycleId,
   date,
-  workoutsByDiscipline,
-  initialWorkouts,
+  athleteLevels,
   userSessions,
   athleteZones,
 }: AddAssignmentSheetProps) {
@@ -117,6 +136,11 @@ export function AddAssignmentSheet({
     number | string | "custom" | null
   >(null);
 
+  // Lazy-loaded workouts from the API — fetched when the sheet opens or
+  // when the discipline filter changes.
+  const [fetchedWorkouts, setFetchedWorkouts] = React.useState<SuggestedWorkout[]>([]);
+  const [workoutsLoading, setWorkoutsLoading] = React.useState(false);
+
   // Reset state when the sheet transitions to closed (during render —
   // avoids cascading effects).
   const [wasOpen, setWasOpen] = React.useState(open);
@@ -129,16 +153,41 @@ export function AddAssignmentSheet({
       setCustomDesc("");
       setWorkoutTab("catalogo");
       setMode("workout");
+      setFetchedWorkouts([]);
     }
   }
 
-  const sourceWorkouts = React.useMemo<SuggestedWorkout[]>(
-    () =>
-      selectedDisc === "all"
-        ? initialWorkouts
-        : workoutsByDiscipline[selectedDisc] ?? [],
-    [selectedDisc, initialWorkouts, workoutsByDiscipline],
-  );
+  // Fetch workouts when the sheet opens or discipline changes
+  React.useEffect(() => {
+    if (!open || mode !== "workout" || workoutTab !== "catalogo") return;
+
+    let cancelled = false;
+    setWorkoutsLoading(true);
+
+    fetch(buildFetchUrl(selectedDisc, athleteLevels))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ workouts: SuggestedWorkout[] }>;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setFetchedWorkouts(data.workouts);
+          setWorkoutsLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.error("[AddAssignmentSheet] fetch error", err);
+          setWorkoutsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, workoutTab, selectedDisc, athleteLevels]);
+
+  const sourceWorkouts = fetchedWorkouts;
 
   const availableZones = React.useMemo(() => {
     const set = new Set<string>();
@@ -401,7 +450,14 @@ export function AddAssignmentSheet({
 
                 {/* Lista de workouts */}
                 <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
-                  {filteredWorkouts.length === 0 ? (
+                  {workoutsLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2
+                        className="size-4 animate-spin text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  ) : filteredWorkouts.length === 0 ? (
                     <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
                       No hay entrenamientos que coincidan.
                     </p>
