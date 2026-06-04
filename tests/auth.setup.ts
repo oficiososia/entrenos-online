@@ -20,9 +20,9 @@ import { getCredentialsFromEnv } from "./helpers/auth";
  * - Evita acoplarse al formato interno de cookies de @supabase/ssr (chunking
  *   `sb-<ref>-auth-token.0/.1`, base64url, etc.), que es frágil entre versiones.
  *
- * Si NO hay credenciales, este setup escribe un storageState vacío válido para
- * que el proyecto `chromium` arranque igualmente; los specs `@auth-required`
- * se autoskippean al detectar la ausencia de envs.
+ * Si NO hay credenciales pero existe un coach.json válido (con cookies sb-*),
+ * este setup lo REUTILIZA sin sobrescribir — la sesión pre-grabada sigue activa.
+ * Solo si el archivo no existe o está vacío se escribe un storageState vacío.
  */
 
 const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
@@ -38,17 +38,44 @@ async function writeEmptyState(): Promise<void> {
   );
 }
 
+/** Comprueba si coach.json existe y tiene al menos una cookie sb-* */
+async function hasValidStorageState(): Promise<boolean> {
+  try {
+    const raw = await fs.readFile(STORAGE_STATE, "utf8");
+    const parsed = JSON.parse(raw) as { cookies?: Array<{ name: string }> };
+    return (
+      Array.isArray(parsed.cookies) &&
+      parsed.cookies.length > 0 &&
+      parsed.cookies.some((c) => c.name.startsWith("sb-"))
+    );
+  } catch {
+    return false;
+  }
+}
+
 setup("authenticate", async ({ page }) => {
   const creds = getCredentialsFromEnv();
 
   if (!creds) {
-    // Sin credenciales: deja un state vacío para no romper el proyecto
-    // dependiente. Los specs @auth-required se skippearán solos.
+    // Sin credenciales: intentar reutilizar storageState existente.
+    if (await hasValidStorageState()) {
+      console.log(
+        "[auth.setup] Reutilizando storageState existente (tests/.auth/coach.json). " +
+          "No se sobrescribe la sesión pre-grabada.",
+      );
+      setup.skip(
+        true,
+        "Sin E2E_USER_EMAIL/E2E_USER_PASSWORD pero existe storageState válido: " +
+          "reutilizando sesión pre-grabada. Los tests @auth-required procederán.",
+      );
+      return;
+    }
+    // No hay credenciales ni storageState válido: dejar state vacío.
     await writeEmptyState();
     setup.skip(
       true,
-      "Sin E2E_USER_EMAIL/E2E_USER_PASSWORD: storageState vacío generado. " +
-        "Los tests @auth-required se skippean.",
+      "Sin E2E_USER_EMAIL/E2E_USER_PASSWORD y sin storageState válido: " +
+        "storageState vacío generado. Los tests @auth-required se skippean.",
     );
     return;
   }

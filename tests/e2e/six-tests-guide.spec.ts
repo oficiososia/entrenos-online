@@ -12,9 +12,11 @@
  */
 import { test, expect } from "@playwright/test";
 import { TEST_IDS } from "../helpers/db";
+import { authSetupAvailable } from "../helpers/auth";
 
-const hasAuth =
-  !!process.env["E2E_USER_EMAIL"] && !!process.env["E2E_USER_PASSWORD"];
+// authSetupAvailable() devuelve true si hay credenciales en env O si existe
+// un tests/.auth/coach.json con cookies sb-* válidas (sesión pre-grabada).
+const hasAuth = authSetupAvailable();
 const runAi = process.env["RUN_AI_TESTS"] === "true";
 
 /** Nombres exactos sembrados en training_methodologies */
@@ -31,7 +33,11 @@ const EXPECTED_METHODOLOGY_NAMES = [
 const SCREENSHOTS_DIR = "test-results/six-guide";
 
 test.describe("@auth-required 6 Tests Guía de Metodologías", () => {
-  test.skip(!hasAuth, "Requiere E2E_USER_EMAIL + E2E_USER_PASSWORD en .env.test");
+  test.skip(
+    !hasAuth,
+    "Requiere credenciales en .env.test (E2E_USER_EMAIL + E2E_USER_PASSWORD) " +
+      "O un tests/.auth/coach.json válido con cookies sb-*.",
+  );
 
   // Un timeout generoso: la IA puede tardar hasta 60s
   test.setTimeout(180_000);

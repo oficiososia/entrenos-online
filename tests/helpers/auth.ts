@@ -1,4 +1,6 @@
 import type { Page, BrowserContext } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 
 /**
  * Helpers de autenticación para tests E2E.
@@ -31,10 +33,33 @@ export function getCredentialsFromEnv(): E2ECredentials | null {
   return { email, password };
 }
 
+/**
+ * Devuelve true si hay auth disponible de CUALQUIER fuente:
+ * 1. Credenciales E2E_USER_EMAIL/PASSWORD en env (puede hacer login fresh), O
+ * 2. tests/.auth/coach.json existe y tiene al menos una cookie sb-* válida
+ *    (sesión pre-grabada — se reutiliza sin credenciales).
+ */
 export function authSetupAvailable(): boolean {
-  // Storage-state preconfigurado vía playwright.config?
-  // O credenciales para login programático?
-  return getCredentialsFromEnv() !== null;
+  if (getCredentialsFromEnv() !== null) return true;
+
+  // Leer síncronamente (este helper se llama en tiempo de evaluación de módulo).
+  const storageStatePath = path.resolve(
+    process.cwd(),
+    "tests",
+    ".auth",
+    "coach.json",
+  );
+  try {
+    const raw = fs.readFileSync(storageStatePath, "utf8");
+    const parsed = JSON.parse(raw) as { cookies?: Array<{ name: string }> };
+    return (
+      Array.isArray(parsed.cookies) &&
+      parsed.cookies.length > 0 &&
+      parsed.cookies.some((c) => c.name.startsWith("sb-"))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
