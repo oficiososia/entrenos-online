@@ -20,6 +20,7 @@ import {
   getISOWeekStart,
   parseDate,
 } from "@/lib/periodization/utils";
+import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -52,38 +53,6 @@ interface CreatePayload {
   }>;
 }
 
-/**
- * Maps a training_phases.code string to the methodology zone template
- * phase_code ('base' | 'build' | 'peak' | 'race'). Defaults to 'base'.
- */
-function toMethodologyPhaseCode(
-  phaseCode: string,
-): "base" | "build" | "peak" | "race" {
-  const lower = phaseCode.toLowerCase();
-  if (
-    lower.includes("build") ||
-    lower.includes("preparatorio_especial") ||
-    lower.includes("specific")
-  ) {
-    return "build";
-  }
-  if (
-    lower.includes("peak") ||
-    lower.includes("pico") ||
-    lower.includes("afilamiento") ||
-    lower.includes("pre_competi")
-  ) {
-    return "peak";
-  }
-  if (
-    lower.includes("race") ||
-    lower.includes("competi")
-  ) {
-    return "race";
-  }
-  // base / preparatorio_general / prep → 'base'
-  return "base";
-}
 
 export async function createPeriodization(
   payload: CreatePayload,
