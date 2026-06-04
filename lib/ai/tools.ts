@@ -13,6 +13,7 @@ import {
   COMPARISON_MODEL,
   computeCost,
 } from "@/lib/ai/pricing";
+import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
 import {
   createSessionFromMain,
   type CreateSessionResult,
@@ -2116,10 +2117,65 @@ const modifyWorkout = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: get_active_methodology                                                */
+/* -------------------------------------------------------------------------- */
+
+const getActiveMethodology = tool({
+  description:
+    "Obtiene la metodología de entrenamiento activa para un atleta basándose en su periodización vigente. Devuelve las instrucciones y el patrón semanal recomendado por fase. SIEMPRE invoca esta tool antes de proponer cualquier asignación, sesión o microciclo para asegurar que la propuesta respeta la metodología del coach.",
+  inputSchema: z.object({
+    athlete_id: z.string().uuid().describe("UUID del atleta"),
+  }),
+  execute: async ({ athlete_id }) => {
+    const supabase = await createClient();
+    const today = new Date().toISOString().slice(0, 10);
+
+    // Buscar la periodización activa del atleta (la que cubre hoy)
+    const { data: periodization } = await supabase
+      .from("periodizations")
+      .select("id, methodology_id, name, start_date, end_date")
+      .eq("athlete_id", athlete_id)
+      .lte("start_date", today)
+      .gte("end_date", today)
+      .order("start_date", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!periodization?.methodology_id) {
+      return {
+        active: false,
+        message:
+          "El atleta no tiene una periodización activa con metodología asignada. Las propuestas usarán la distribución de intensidad estándar por fase.",
+      };
+    }
+
+    const ctx = await fetchMethodologyAiContextByPeriodizationId(
+      periodization.id,
+    );
+    if (!ctx) {
+      return {
+        active: false,
+        message: "No se encontró la metodología asociada a la periodización.",
+      };
+    }
+
+    return {
+      active: true,
+      methodology_name: ctx.methodology_name,
+      methodology_code: ctx.methodology_code,
+      // Resumen imperativo de las instrucciones generales (primeros 800 chars)
+      summary: ctx.ai_system_instructions.slice(0, 800),
+      phases: ctx.phases,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
 export const chatTools = {
+  get_active_methodology: getActiveMethodology,
   search_workouts: searchWorkouts,
   list_my_athletes: listMyAthletes,
   get_athlete_profile: getAthleteProfile,

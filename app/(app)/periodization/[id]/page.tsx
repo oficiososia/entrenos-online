@@ -17,6 +17,7 @@ import {
   daysBetween,
   formatDate,
   formatLongDate,
+  formatShortDate,
   getISOWeekStart,
   parseDate,
   todayIso,
@@ -31,6 +32,9 @@ import { PeriodizationVoiceFab } from "@/components/periodization/periodization-
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { eventTypeLabel } from "@/lib/format";
+import { fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
+import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
+import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -94,6 +98,10 @@ export default async function PeriodizationDetailPage({
 
   // Pre-fetch workouts grouped by discipline. The athlete's level filters
   // them when available; otherwise we return all matches (capped).
+  const allMicrocycleIds = periodization.mesocycles.flatMap((m) =>
+    m.microcycles.map((mc) => mc.id),
+  );
+
   const [
     allWorkouts,
     natWorkouts,
@@ -102,6 +110,7 @@ export default async function PeriodizationDetailPage({
     userSessions,
     athleteZones,
     coachingSuggestions,
+    zoneTargetsMap,
   ] = await Promise.all([
     fetchSuggestedWorkouts({
       athleteLevels: periodization.athlete.levels,
@@ -126,6 +135,9 @@ export default async function PeriodizationDetailPage({
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
     getMicrocycleSuggestions(periodization.id),
+    periodization.methodology_id
+      ? fetchMicrocycleZoneTargets(allMicrocycleIds)
+      : Promise.resolve(new Map<string, { zone_code: string; target_pct: number; is_manual_override: boolean }[]>()),
   ]);
 
   const workoutsByDiscipline = {
@@ -280,6 +292,78 @@ export default async function PeriodizationDetailPage({
 
       {periodization.mesocycles.length > 0 ? (
         <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
+      ) : null}
+
+      {/* Methodology compliance panel */}
+      {periodization.mesocycles.length > 0 && periodization.methodology_id ? (
+        <section aria-labelledby="compliance-heading">
+          <h2
+            id="compliance-heading"
+            className="mb-2 text-sm font-semibold text-foreground"
+          >
+            Cumplimiento de zonas por metodología
+          </h2>
+          <div className="flex flex-col gap-3">
+            {periodization.mesocycles.flatMap((meso) =>
+              meso.microcycles.map((mc, idx) => {
+                const targets = zoneTargetsMap.get(mc.id) ?? [];
+                const compliance = computeMicrocycleCompliance(
+                  mc.id,
+                  targets,
+                  mc.assignments.map((a) => ({
+                    workout: a.workout
+                      ? {
+                          workout_blocks: a.workout.block
+                            ? {
+                                target_duration_seconds:
+                                  a.workout.block.target_duration_seconds,
+                                zones: a.workout.block.zone_code
+                                  ? { code: a.workout.block.zone_code }
+                                  : null,
+                              }
+                            : null,
+                        }
+                      : null,
+                    session: a.session
+                      ? {
+                          session_segments: a.session.segments.map((seg) => ({
+                            workouts: seg.workout
+                              ? {
+                                  workout_blocks: seg.workout.block
+                                    ? {
+                                        target_duration_seconds:
+                                          seg.workout.block
+                                            .target_duration_seconds,
+                                        zones: seg.workout.block.zone_code
+                                          ? { code: seg.workout.block.zone_code }
+                                          : null,
+                                      }
+                                    : null,
+                                }
+                              : null,
+                          })),
+                        }
+                      : null,
+                  })),
+                );
+                const label = `${meso.phase.name} — Sem. ${formatShortDate(mc.week_start)} (${idx + 1}/${meso.microcycles.length})`;
+                return (
+                  <MethodologyCompliancePanel
+                    key={mc.id}
+                    microcycleId={mc.id}
+                    microcycleLabel={label}
+                    compliance={compliance}
+                  />
+                );
+              }),
+            )}
+          </div>
+        </section>
+      ) : periodization.mesocycles.length > 0 && !periodization.methodology_id ? (
+        <p className="text-xs text-muted-foreground">
+          Esta periodización no tiene metodología asignada. Edítala para añadir
+          una y ver el cumplimiento de zonas.
+        </p>
       ) : null}
 
       <p className="text-[11px] text-muted-foreground">

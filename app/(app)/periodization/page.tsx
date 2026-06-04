@@ -9,13 +9,15 @@ import {
   fetchCoachAthletes,
   fetchPeriodizationsByCoach,
 } from "@/lib/periodization/queries";
+import { fetchMethodologies } from "@/lib/methodologies/queries";
 
 export default async function PeriodizationIndexPage() {
   await requireUser();
 
-  const [rows, athletes] = await Promise.all([
+  const [rows, athletes, methodologies] = await Promise.all([
     fetchPeriodizationsByCoach(),
     fetchCoachAthletes(),
+    fetchMethodologies(),
   ]);
 
   // Group by athlete
@@ -55,7 +57,7 @@ export default async function PeriodizationIndexPage() {
             periodizaciones · {groups.length} atletas con plan
           </p>
         </div>
-        <NewPeriodizationDialog athletes={athletes} />
+        <NewPeriodizationDialog athletes={athletes} methodologies={methodologies} />
       </div>
 
       {rows.length === 0 ? (

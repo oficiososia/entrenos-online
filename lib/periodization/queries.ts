@@ -123,6 +123,7 @@ export interface PeriodizationDetail {
   event_date: string | null;
   notes: string | null;
   created_at: string;
+  methodology_id: string | null;
   athlete: {
     id: string;
     first_name: string;
@@ -246,6 +247,7 @@ interface RawPeriodMeta {
   event_date: string | null;
   notes: string | null;
   created_at: string;
+  methodology_id: string | null;
   athletes: {
     id: string;
     first_name: string;
@@ -334,7 +336,7 @@ export async function fetchPeriodizationById(
       .from("periodizations")
       .select(
         `
-        id, name, start_date, end_date, target_event, event_type, event_date, notes, created_at,
+        id, name, start_date, end_date, target_event, event_type, event_date, notes, created_at, methodology_id,
         athletes!inner (
           id, first_name, last_name, weekly_hours_target,
           athlete_discipline_levels ( discipline_id, level_id )
@@ -564,6 +566,7 @@ export async function fetchPeriodizationById(
     event_date: raw.event_date,
     notes: raw.notes,
     created_at: raw.created_at,
+    methodology_id: raw.methodology_id,
     athlete: {
       id: raw.athletes.id,
       first_name: raw.athletes.first_name,

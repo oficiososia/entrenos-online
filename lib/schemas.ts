@@ -461,6 +461,12 @@ export const periodizationCreateSchema = z.object({
   notes: optionalString,
   event_type: eventTypeSchema,
   event_date: optionalDateOnly,
+  methodology_id: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
   mesocycles: z
     .array(mesocyclePlanSchema)
     .min(1, "Define al menos un mesociclo"),

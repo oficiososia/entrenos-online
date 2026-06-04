@@ -40,6 +40,7 @@ import {
 } from "@/lib/periodization/utils";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { EVENT_TYPE_CODES, eventTypeLabel, type EventTypeCode } from "@/lib/format";
+import type { MethodologyListItem } from "@/lib/methodologies/queries";
 
 interface AthleteLite {
   id: string;
@@ -49,6 +50,7 @@ interface AthleteLite {
 
 interface NewPeriodizationDialogProps {
   athletes: AthleteLite[];
+  methodologies?: MethodologyListItem[];
   triggerLabel?: string;
   /** When provided, the athlete select is locked to this athlete. */
   defaultAthleteId?: string;
@@ -74,6 +76,7 @@ const PHASE_LABELS: Record<PhaseCode, string> = {
 
 export function NewPeriodizationDialog({
   athletes,
+  methodologies = [],
   triggerLabel = "Nueva periodización",
   defaultAthleteId,
   triggerVariant = "default",
@@ -96,6 +99,7 @@ export function NewPeriodizationDialog({
   const [eventType, setEventType] = React.useState<EventTypeCode | "">("");
   const [eventDate, setEventDate] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [methodologyId, setMethodologyId] = React.useState<string>("");
   const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
   /** Tracks the (start,end) pair that mesos were generated from. */
   const [mesosSource, setMesosSource] = React.useState<string>("");
@@ -121,6 +125,7 @@ export function NewPeriodizationDialog({
     setEventType("");
     setEventDate("");
     setNotes("");
+    setMethodologyId("");
     setMesos([]);
     setMesosSource("");
   }
@@ -240,6 +245,7 @@ export function NewPeriodizationDialog({
         notes: notes.trim() ? notes.trim() : null,
         event_type: eventType === "" ? null : eventType,
         event_date: eventDate ? eventDate : null,
+        methodology_id: methodologyId || null,
         mesocycles: mesos.map((m) => ({
           phase_code: m.phase_code,
           start_date: m.start_date,
@@ -350,6 +356,33 @@ export function NewPeriodizationDialog({
                   maxLength={120}
                 />
               </div>
+              {methodologies.length > 0 ? (
+                <div className="sm:col-span-2 flex flex-col gap-1.5">
+                  <Label htmlFor="np-methodology">Metodología</Label>
+                  <Select
+                    value={methodologyId}
+                    onValueChange={(v) => setMethodologyId(v === "__none__" ? "" : (v ?? ""))}
+                  >
+                    <SelectTrigger id="np-methodology">
+                      <SelectValue placeholder="Sin metodología" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Sin metodología</SelectItem>
+                      {methodologies.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {methodologyId ? (
+                    <p className="text-xs text-muted-foreground">
+                      {methodologies.find((m) => m.id === methodologyId)
+                        ?.description_short ?? ""}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="np-start">Inicio</Label>
                 <Input

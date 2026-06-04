@@ -42,6 +42,7 @@ interface CreatePayload {
   notes: string | null;
   event_type: "sprint" | "olimpico" | "medio" | "iron" | "otro" | null;
   event_date: string | null;
+  methodology_id?: string | null;
   mesocycles: Array<{
     phase_code: string;
     start_date: string;
@@ -49,6 +50,39 @@ interface CreatePayload {
     notes: string | null;
     weekly_hours_target: number | null;
   }>;
+}
+
+/**
+ * Maps a training_phases.code string to the methodology zone template
+ * phase_code ('base' | 'build' | 'peak' | 'race'). Defaults to 'base'.
+ */
+function toMethodologyPhaseCode(
+  phaseCode: string,
+): "base" | "build" | "peak" | "race" {
+  const lower = phaseCode.toLowerCase();
+  if (
+    lower.includes("build") ||
+    lower.includes("preparatorio_especial") ||
+    lower.includes("specific")
+  ) {
+    return "build";
+  }
+  if (
+    lower.includes("peak") ||
+    lower.includes("pico") ||
+    lower.includes("afilamiento") ||
+    lower.includes("pre_competi")
+  ) {
+    return "peak";
+  }
+  if (
+    lower.includes("race") ||
+    lower.includes("competi")
+  ) {
+    return "race";
+  }
+  // base / preparatorio_general / prep → 'base'
+  return "base";
 }
 
 export async function createPeriodization(
@@ -98,6 +132,7 @@ export async function createPeriodization(
       notes: data.notes ?? null,
       event_type: data.event_type ?? null,
       event_date: data.event_date ?? null,
+      methodology_id: data.methodology_id ?? null,
     })
     .select("id")
     .single();
@@ -109,6 +144,9 @@ export async function createPeriodization(
       error: "No hemos podido crear la periodización.",
     };
   }
+
+  // Build phase_code-per-meso for later auto-seed (index maps to mesocycle order)
+  const mesoPhaseCodeByIdx: string[] = data.mesocycles.map((m) => m.phase_code);
 
   // Insert mesocycles
   const mesoRows = data.mesocycles.map((m, idx) => {
@@ -135,7 +173,7 @@ export async function createPeriodization(
   const { data: insertedMesos, error: mesoErr } = await supabase
     .from("mesocycles")
     .insert(validRows)
-    .select("id, start_date, end_date");
+    .select("id, start_date, end_date, order_index");
 
   if (mesoErr || !insertedMesos) {
     console.error("[createPeriodization] mesocycles", mesoErr);
@@ -153,7 +191,11 @@ export async function createPeriodization(
     week_start: string;
     intensity_target: string | null;
   }> = [];
+  // Track which mesocycle_id maps to which phase_code (for auto-seed)
+  const mesoIdToPhaseCode = new Map<string, string>();
   for (const m of insertedMesos) {
+    const phaseCode = mesoPhaseCodeByIdx[m.order_index] ?? "base";
+    mesoIdToPhaseCode.set(m.id, phaseCode);
     const weeks = enumerateWeekStarts(parseDate(m.start_date), parseDate(m.end_date));
     for (const w of weeks) {
       microRows.push({
@@ -164,13 +206,77 @@ export async function createPeriodization(
     }
   }
 
+  let insertedMicroIds: Array<{ id: string; mesocycle_id: string }> = [];
   if (microRows.length > 0) {
-    const { error: microErr } = await supabase
+    const { data: insertedMicros, error: microErr } = await supabase
       .from("microcycles")
-      .insert(microRows);
+      .insert(microRows)
+      .select("id, mesocycle_id");
     if (microErr) {
       console.error("[createPeriodization] microcycles", microErr);
       // Don't roll back; mesos can be useful.
+    } else {
+      insertedMicroIds = (insertedMicros ?? []) as Array<{
+        id: string;
+        mesocycle_id: string;
+      }>;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Auto-seed microcycle_zone_targets if a methodology was chosen
+  // -------------------------------------------------------------------------
+  if (data.methodology_id && insertedMicroIds.length > 0) {
+    // Fetch zone templates for this methodology (all phases at once)
+    const { data: zoneTemplates, error: ztErr } = await supabase
+      .from("methodology_zone_templates")
+      .select("phase_code, zone_code, target_pct")
+      .eq("methodology_id", data.methodology_id);
+
+    if (ztErr) {
+      console.error("[createPeriodization] zone_templates", ztErr);
+    } else if (zoneTemplates && zoneTemplates.length > 0) {
+      // Group templates by phase_code for fast lookup
+      const templatesByPhase = new Map<
+        string,
+        Array<{ zone_code: string; target_pct: number }>
+      >();
+      for (const t of zoneTemplates) {
+        const arr = templatesByPhase.get(t.phase_code) ?? [];
+        arr.push({ zone_code: t.zone_code, target_pct: t.target_pct });
+        templatesByPhase.set(t.phase_code, arr);
+      }
+
+      const zoneTargetRows: Array<{
+        microcycle_id: string;
+        zone_code: string;
+        target_pct: number;
+        source: string;
+      }> = [];
+
+      for (const micro of insertedMicroIds) {
+        const rawPhaseCode = mesoIdToPhaseCode.get(micro.mesocycle_id) ?? "base";
+        const methodologyPhase = toMethodologyPhaseCode(rawPhaseCode);
+        const templates = templatesByPhase.get(methodologyPhase) ?? [];
+        for (const t of templates) {
+          zoneTargetRows.push({
+            microcycle_id: micro.id,
+            zone_code: t.zone_code,
+            target_pct: t.target_pct,
+            source: "auto",
+          });
+        }
+      }
+
+      if (zoneTargetRows.length > 0) {
+        const { error: ztInsertErr } = await supabase
+          .from("microcycle_zone_targets")
+          .insert(zoneTargetRows);
+        if (ztInsertErr) {
+          console.error("[createPeriodization] microcycle_zone_targets", ztInsertErr);
+          // Non-fatal — don't roll back
+        }
+      }
     }
   }
 

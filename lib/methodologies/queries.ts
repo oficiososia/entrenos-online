@@ -1,0 +1,100 @@
+import "server-only";
+
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+
+export interface MethodologyListItem {
+  id: string;
+  code: string;
+  name: string;
+  description_short: string;
+  display_order: number;
+}
+
+export const fetchMethodologies = cache(async (): Promise<MethodologyListItem[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("training_methodologies")
+    .select("id, code, name, description_short, display_order")
+    .eq("is_active", true)
+    .order("display_order");
+  return (data ?? []) as MethodologyListItem[];
+});
+
+export interface MethodologyDetail extends MethodologyListItem {
+  description_long: string;
+  when_to_use: string[];
+  when_not_to_use: string[];
+  coach_tips: string[];
+  athlete_explanation: string;
+  evidence_summary: string;
+  ai_system_instructions: string;
+}
+
+export const fetchMethodologyById = cache(async (id: string): Promise<MethodologyDetail | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("training_methodologies")
+    .select(
+      "id, code, name, description_short, description_long, when_to_use, when_not_to_use, coach_tips, athlete_explanation, evidence_summary, ai_system_instructions, display_order",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  return data as MethodologyDetail | null;
+});
+
+// ---------------------------------------------------------------------------
+// Microcycle zone targets
+// ---------------------------------------------------------------------------
+
+export interface MicrocycleZoneTargetRow {
+  zone_code: string;
+  target_pct: number;
+  is_manual_override: boolean;
+}
+
+/**
+ * Fetches zone targets for a batch of microcycles and groups them by
+ * microcycle_id. Returns an empty Map when the list is empty.
+ */
+export const fetchMicrocycleZoneTargets = cache(
+  async (
+    microcycleIds: string[],
+  ): Promise<Map<string, MicrocycleZoneTargetRow[]>> => {
+    if (microcycleIds.length === 0) return new Map();
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("microcycle_zone_targets")
+      .select("microcycle_id, zone_code, target_pct, is_manual_override")
+      .in("microcycle_id", microcycleIds);
+    const map = new Map<string, MicrocycleZoneTargetRow[]>();
+    for (const r of data ?? []) {
+      const list = map.get(r.microcycle_id) ?? [];
+      list.push({
+        zone_code: r.zone_code,
+        target_pct: Number(r.target_pct),
+        is_manual_override: r.is_manual_override,
+      });
+      map.set(r.microcycle_id, list);
+    }
+    return map;
+  },
+);
+
+// Para auto-seed: trae todas las % por fase/zona de una metodología
+export interface MethodologyZoneTarget {
+  phase_code: "base" | "build" | "peak" | "race";
+  zone_code: "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
+  target_pct: number;
+}
+
+export const fetchMethodologyZoneTargets = cache(
+  async (methodologyId: string): Promise<MethodologyZoneTarget[]> => {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("methodology_zone_templates")
+      .select("phase_code, zone_code, target_pct")
+      .eq("methodology_id", methodologyId);
+    return (data ?? []) as MethodologyZoneTarget[];
+  },
+);
