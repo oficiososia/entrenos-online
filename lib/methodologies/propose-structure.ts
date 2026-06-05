@@ -290,7 +290,13 @@ export function proposeMesocycleStructure(
   const effectiveEnd = parseIso(end_date);
 
   // Guard: end must be after start
-  if (effectiveEnd < effectiveStart) return [];
+  if (effectiveEnd < effectiveStart) {
+    console.error(
+      "[propose-structure] effectiveEnd < effectiveStart — returning []",
+      { start_date, end_date, effectiveStart: formatIso(effectiveStart), effectiveEnd: formatIso(effectiveEnd) },
+    );
+    return [];
+  }
 
   const totalW = totalWeeks(effectiveStart, effectiveEnd);
 

@@ -210,6 +210,12 @@ export function NewPeriodizationDialog({
         setMesosSource(proposalKey());
         return;
       }
+      console.error("[NewPeriodizationDialog] proposeMesocycleStructure returned [] — falling back to legacy", {
+        start_date: startDate,
+        end_date: endDate,
+        methodology_code: selectedMethodology.code,
+        trainingPhases,
+      });
     }
 
     // Legacy fallback: 4-week blocks
@@ -450,7 +456,14 @@ export function NewPeriodizationDialog({
 
         <Tabs
           value={step}
-          onValueChange={(v) => setStep(v as typeof step)}
+          onValueChange={(v) => {
+            const next = v as typeof step;
+            if (next === "mesos") {
+              goToMesos();
+            } else {
+              setStep(next);
+            }
+          }}
           className="w-full"
         >
           <TabsList>
@@ -641,7 +654,7 @@ export function NewPeriodizationDialog({
             </div>
             <div className="mt-4 flex justify-end">
               <Button
-                onClick={() => setStep("mesos")}
+                onClick={goToMesos}
                 disabled={!canAdvanceFromBasics()}
               >
                 Siguiente
