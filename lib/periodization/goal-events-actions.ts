@@ -94,7 +94,7 @@ export async function createCoachGoalEvent(
     return { ok: false, error: error.message };
   }
 
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -128,7 +128,7 @@ export async function updateCoachGoalEvent(
     return { ok: false, error: error.message };
   }
 
-  if (athleteId) revalidatePath(`/athletes/${athleteId}`);
+  if (athleteId) revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -151,6 +151,6 @@ export async function deleteCoachGoalEvent(
     return { ok: false, error: error.message };
   }
 
-  if (athleteId) revalidatePath(`/athletes/${athleteId}`);
+  if (athleteId) revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }

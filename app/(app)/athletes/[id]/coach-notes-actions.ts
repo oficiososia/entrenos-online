@@ -22,6 +22,6 @@ export async function saveCoachNotes(
     return { ok: false, error: error.message };
   }
 
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }

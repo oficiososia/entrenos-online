@@ -422,12 +422,12 @@ export function NewPeriodizationDialog({
         return;
       }
       toast.success("Periodización creada.");
-      setOpen(false);
       if (res.data?.id) {
         router.push(`/periodization/${res.data.id}`);
       } else {
         router.refresh();
       }
+      setOpen(false);
     } catch (err) {
       console.error("[NewPeriodizationDialog]", err);
       toast.error("Error inesperado al crear.");

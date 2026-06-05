@@ -144,9 +144,9 @@ export function AssignmentDetailSheet({
         return;
       }
       toast.success("Asignación eliminada.");
+      router.refresh();
       setConfirmDelete(false);
       onOpenChange(false);
-      router.refresh();
     } finally {
       setPending(false);
     }

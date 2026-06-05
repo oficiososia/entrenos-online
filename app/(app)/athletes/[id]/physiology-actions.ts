@@ -70,7 +70,7 @@ export async function saveAthletePhysiology(
     return { ok: false, error: error.message };
   }
 
-  revalidatePath(`/athletes/${athleteId}`);
-  revalidatePath(`/athletes/${athleteId}/analysis`);
+  revalidatePath(`/athletes/${athleteId}`, "page");
+  revalidatePath(`/athletes/${athleteId}/analysis`, "page");
   return { ok: true };
 }

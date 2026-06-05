@@ -49,7 +49,7 @@ export async function createConversation(): Promise<ActionResult> {
     };
   }
 
-  revalidatePath("/chat");
+  revalidatePath("/chat", "page");
   redirect(`/chat/${data.id}`);
 }
 
@@ -81,8 +81,8 @@ export async function renameConversation(
     return { ok: false, error: "No hemos podido renombrar la conversación." };
   }
 
-  revalidatePath("/chat");
-  revalidatePath(`/chat/${parsed.data.id}`);
+  revalidatePath("/chat", "page");
+  revalidatePath(`/chat/${parsed.data.id}`, "page");
   return { ok: true };
 }
 
@@ -108,7 +108,7 @@ export async function deleteConversation(id: string): Promise<ActionResult> {
     return { ok: false, error: "No hemos podido borrar la conversación." };
   }
 
-  revalidatePath("/chat");
+  revalidatePath("/chat", "page");
   return { ok: true };
 }
 
@@ -171,7 +171,7 @@ export async function acceptAssignment(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`);
+    revalidatePath(`/periodization/${periodizationId}`, "page");
   }
 
   return {

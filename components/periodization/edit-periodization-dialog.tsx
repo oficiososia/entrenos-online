@@ -121,8 +121,8 @@ export function EditPeriodizationDialog({
         return;
       }
       toast.success("Cambios guardados.");
-      setOpen(false);
       router.refresh();
+      setOpen(false);
     });
   }
 

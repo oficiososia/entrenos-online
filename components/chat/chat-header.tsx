@@ -122,8 +122,8 @@ export function ChatHeader({ conversationId, title }: ChatHeaderProps) {
                   );
                   if (result.ok) {
                     toast.success("Conversación renombrada.");
-                    setRenameOpen(false);
                     router.refresh();
+                    setRenameOpen(false);
                   } else {
                     toast.error(result.error);
                   }

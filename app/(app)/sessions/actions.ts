@@ -97,8 +97,8 @@ export async function createSession(
     }
   }
 
-  revalidatePath("/library")
-  revalidatePath("/sessions")
+  revalidatePath("/library", "page")
+  revalidatePath("/sessions", "page")
   return { ok: true, data: { session_id: created.id } }
 }
 
@@ -165,9 +165,9 @@ export async function createAndAssignSession(
     } | null
   }
   const periodizationId = nested.microcycles?.mesocycles?.periodization_id
-  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`)
-  revalidatePath("/library")
-  revalidatePath("/sessions")
+  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page")
+  revalidatePath("/library", "page")
+  revalidatePath("/sessions", "page")
 
   return {
     ok: true,

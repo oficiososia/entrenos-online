@@ -83,9 +83,9 @@ async function getPeriodizationIdsForBatch(
 }
 
 function revalidatePeriodization(periodizationId: string | null): void {
-  revalidatePath("/periodization");
+  revalidatePath("/periodization", "page");
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`);
+    revalidatePath(`/periodization/${periodizationId}`, "page");
   }
 }
 
@@ -203,7 +203,7 @@ export async function rejectProposal(
   }
 
   // No tocamos assignments, no revalidamos detalle de periodización.
-  revalidatePath("/chat");
+  revalidatePath("/chat", "page");
   logEvent({
     event: "proposal.reject",
     user_id: user.id,
@@ -276,7 +276,7 @@ export async function acceptProposalBatch(
     revalidatePeriodization(id);
   }
   if (periodizationIds.length === 0) {
-    revalidatePath("/periodization");
+    revalidatePath("/periodization", "page");
   }
 
   logEvent({

@@ -49,7 +49,7 @@ export async function updateProfile(
     };
   }
 
-  revalidatePath("/settings");
+  revalidatePath("/settings", "page");
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -81,7 +81,7 @@ export async function updateVoiceProvider(
     };
   }
 
-  revalidatePath("/settings");
+  revalidatePath("/settings", "page");
   revalidatePath("/", "layout");
   return { ok: true };
 }

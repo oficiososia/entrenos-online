@@ -162,7 +162,7 @@ export async function createAthlete(
     }
   }
 
-  revalidatePath("/athletes");
+  revalidatePath("/athletes", "page");
   redirect(`/athletes/${created.id}`);
 }
 
@@ -213,8 +213,8 @@ export async function updateAthlete(
     };
   }
 
-  revalidatePath("/athletes");
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath("/athletes", "page");
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -249,7 +249,7 @@ export async function updateAthleteLevel(
       console.error("[updateAthleteLevel:delete]", error);
       return { ok: false, error: "No hemos podido limpiar el nivel." };
     }
-    revalidatePath(`/athletes/${athleteId}`);
+    revalidatePath(`/athletes/${athleteId}`, "page");
     return { ok: true };
   }
 
@@ -275,7 +275,7 @@ export async function updateAthleteLevel(
     return { ok: false, error: "No hemos podido actualizar el nivel." };
   }
 
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -319,7 +319,7 @@ export async function upsertAthleteThreshold(input: {
     return { ok: false, error: "No hemos podido guardar el umbral." };
   }
 
-  revalidatePath(`/athletes/${parsed.data.athleteId}`);
+  revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
   return { ok: true };
 }
 
@@ -365,7 +365,7 @@ export async function upsertZoneOverride(input: {
     return { ok: false, error: "No hemos podido guardar la zona." };
   }
 
-  revalidatePath(`/athletes/${parsed.data.athleteId}`);
+  revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
   return { ok: true };
 }
 
@@ -396,7 +396,7 @@ export async function resetZoneOverride(input: {
     return { ok: false, error: "No hemos podido restablecer la zona." };
   }
 
-  revalidatePath(`/athletes/${parsed.data.athleteId}`);
+  revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
   return { ok: true };
 }
 
@@ -419,8 +419,8 @@ export async function setAthleteActive(
     return { ok: false, error: "No hemos podido actualizar el estado." };
   }
 
-  revalidatePath("/athletes");
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath("/athletes", "page");
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -525,8 +525,8 @@ export async function uploadAthletePhoto(
     };
   }
 
-  revalidatePath("/athletes");
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath("/athletes", "page");
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -583,8 +583,8 @@ export async function removeAthletePhoto(
     };
   }
 
-  revalidatePath("/athletes");
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath("/athletes", "page");
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -606,6 +606,6 @@ export async function deleteAthlete(
     return { ok: false, error: "No hemos podido eliminar el atleta." };
   }
 
-  revalidatePath("/athletes");
+  revalidatePath("/athletes", "page");
   redirect("/athletes");
 }

@@ -158,7 +158,7 @@ export async function createWorkout(
     return { ok: false, error: readableSupabaseError(insertErr?.message) };
   }
 
-  revalidatePath("/library");
+  revalidatePath("/library", "page");
   return { ok: true, id: created.id };
 }
 
@@ -247,7 +247,7 @@ export async function createWarmupCooldownSession(
     return { ok: false, error: readableSupabaseError(segErr.message) };
   }
 
-  revalidatePath("/library");
+  revalidatePath("/library", "page");
   return { ok: true, sessionId: sessionRow.id };
 }
 
@@ -317,7 +317,7 @@ export async function updateWorkout(
     return { ok: false, error: readableSupabaseError(blockErr.message) };
   }
 
-  revalidatePath("/library");
+  revalidatePath("/library", "page");
   return { ok: true };
 }
 
@@ -340,7 +340,7 @@ export async function deleteWorkout(workoutId: number): Promise<ActionResult> {
     return { ok: false, error: readableSupabaseError(error.message) };
   }
 
-  revalidatePath("/library");
+  revalidatePath("/library", "page");
   return { ok: true };
 }
 
@@ -381,7 +381,7 @@ export async function updateBlockTargets(
     return { ok: false, error: readableSupabaseError(error.message) };
   }
 
-  revalidatePath("/library");
+  revalidatePath("/library", "page");
   return { ok: true };
 }
 

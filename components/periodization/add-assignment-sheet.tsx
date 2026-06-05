@@ -239,8 +239,8 @@ export function AddAssignmentSheet({
         return;
       }
       toast.success("Entrenamiento asignado.");
-      onOpenChange(false);
       router.refresh();
+      onOpenChange(false);
     } finally {
       setPendingId(null);
     }
@@ -260,8 +260,8 @@ export function AddAssignmentSheet({
         return;
       }
       toast.success("Sesión asignada.");
-      onOpenChange(false);
       router.refresh();
+      onOpenChange(false);
     } finally {
       setPendingId(null);
     }
@@ -286,8 +286,8 @@ export function AddAssignmentSheet({
         return;
       }
       toast.success("Asignación creada.");
-      onOpenChange(false);
       router.refresh();
+      onOpenChange(false);
     } finally {
       setPendingId(null);
     }

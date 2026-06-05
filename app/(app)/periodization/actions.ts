@@ -249,8 +249,8 @@ export async function createPeriodization(
     }
   }
 
-  revalidatePath("/periodization");
-  revalidatePath(`/athletes/${data.athlete_id}`);
+  revalidatePath("/periodization", "page");
+  revalidatePath(`/athletes/${data.athlete_id}`, "page");
   return { ok: true, data: { id: created.id } };
 }
 
@@ -310,8 +310,8 @@ export async function updatePeriodization(
     return { ok: false, error: "No hemos podido actualizar la periodización." };
   }
 
-  revalidatePath(`/periodization/${id}`);
-  revalidatePath("/periodization");
+  revalidatePath(`/periodization/${id}`, "page");
+  revalidatePath("/periodization", "page");
   return { ok: true };
 }
 
@@ -328,7 +328,7 @@ export async function deletePeriodization(
     console.error("[deletePeriodization]", error);
     return { ok: false, error: "No hemos podido eliminar la periodización." };
   }
-  revalidatePath("/periodization");
+  revalidatePath("/periodization", "page");
   redirect("/periodization");
 }
 
@@ -370,7 +370,7 @@ export async function updateMesocycle(
     return { ok: false, error: "No hemos podido actualizar el mesociclo." };
   }
 
-  revalidatePath(`/periodization/${meso.periodization_id}`);
+  revalidatePath(`/periodization/${meso.periodization_id}`, "page");
   return { ok: true };
 }
 
@@ -428,8 +428,8 @@ export async function updateMicrocycleTargetTss(
   const periodizationId = row.mesocycles.periodization_id;
   const athleteId = row.mesocycles.periodizations.athlete_id;
 
-  revalidatePath(`/periodization/${periodizationId}`);
-  revalidatePath(`/athletes/${athleteId}`);
+  revalidatePath(`/periodization/${periodizationId}`, "page");
+  revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
 
@@ -490,7 +490,7 @@ export async function assignWorkout(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`);
+    revalidatePath(`/periodization/${periodizationId}`, "page");
   }
   return { ok: true, data: { id: created.id, periodization_id: periodizationId } };
 }
@@ -545,7 +545,7 @@ export async function assignSession(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`);
+    revalidatePath(`/periodization/${periodizationId}`, "page");
   }
   return {
     ok: true,
@@ -600,7 +600,7 @@ export async function updateAssignment(
     } | null;
   };
   const pid = nested.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`);
+  if (pid) revalidatePath(`/periodization/${pid}`, "page");
   return { ok: true };
 }
 
@@ -635,7 +635,7 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
     | { microcycles: { mesocycles: { periodization_id: string } | null } | null }
     | null;
   const pid = nested?.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`);
+  if (pid) revalidatePath(`/periodization/${pid}`, "page");
 
   return { ok: true };
 }
@@ -726,6 +726,6 @@ export async function moveAssignment(
     return { ok: false, error: "No hemos podido mover la asignación." };
   }
 
-  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`);
+  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page");
   return { ok: true };
 }
