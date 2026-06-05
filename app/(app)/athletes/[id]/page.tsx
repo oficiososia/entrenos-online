@@ -56,8 +56,9 @@ import {
   fetchLevelIdToN,
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
-import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
+import { fetchPeriodizationsByAthlete, fetchTrainingPhases } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
+import { fetchMethodologies } from "@/lib/methodologies/queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import {
   formatCyclingPower,
@@ -98,6 +99,8 @@ export default async function AthleteProfilePage({
     athleteZones,
     physiology,
     goalEvents,
+    methodologies,
+    trainingPhases,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -126,6 +129,8 @@ export default async function AthleteProfilePage({
       const supabase = await createClient();
       return fetchGoalEventsByAthlete(supabase, id);
     })(),
+    fetchMethodologies(),
+    fetchTrainingPhases(),
   ]);
 
   if (!athlete) {
@@ -519,6 +524,8 @@ export default async function AthleteProfilePage({
                     last_name: athlete.last_name,
                   },
                 ]}
+                methodologies={methodologies}
+                trainingPhases={trainingPhases}
                 defaultAthleteId={athlete.id}
                 triggerLabel="Nueva periodización"
                 triggerSize="sm"

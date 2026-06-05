@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Trash2, Calendar } from "lucide-react";
+import { Loader2, Plus, Trash2, Calendar, RotateCcw, Sparkles } from "lucide-react"; // AI-REFINE
 import { toast } from "sonner";
 
 import {
@@ -42,6 +42,12 @@ import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { EVENT_TYPE_CODES, eventTypeLabel, type EventTypeCode } from "@/lib/format";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
+import {
+  proposeMesocycleStructure,
+} from "@/lib/methodologies/propose-structure";
+// AI-REFINE: Refine card + output type
+import { MesocycleRefineCard } from "@/components/periodization/mesocycle-refine-card";
+import type { RefineMesocyclesOutput } from "@/app/api/ai/refine-mesocycles/route";
 
 interface AthleteLite {
   id: string;
@@ -49,9 +55,16 @@ interface AthleteLite {
   last_name: string;
 }
 
+interface TrainingPhaseLite {
+  id: number | string;
+  code: string;
+  name: string;
+}
+
 interface NewPeriodizationDialogProps {
   athletes: AthleteLite[];
   methodologies?: MethodologyListItem[];
+  trainingPhases?: TrainingPhaseLite[];
   triggerLabel?: string;
   /** When provided, the athlete select is locked to this athlete. */
   defaultAthleteId?: string;
@@ -61,23 +74,34 @@ interface NewPeriodizationDialogProps {
 }
 
 interface MesoDraft {
-  phase_code: PhaseCode;
+  /** Real training_phases.code value (e.g. 'base', 'especifico', 'pico', 'descarga'). */
+  phase_code: string;
   start_date: string;
   end_date: string;
   notes: string;
 }
 
-const PHASE_LABELS: Record<PhaseCode, string> = {
+const PHASE_LABELS: Record<string, string> = {
   base: "Base",
   especifico: "Específico",
   pico: "Pico",
   descarga: "Descarga",
   transicion: "Transición",
+  // Support additional DB code variants
+  preparatorio_general: "Preparatorio General",
+  preparatorio_especial: "Preparatorio Especial",
+  pre_competicion: "Pre-Competición",
+  competicion: "Competición",
 };
+
+function phaseLabel(code: string): string {
+  return PHASE_LABELS[code] ?? code;
+}
 
 export function NewPeriodizationDialog({
   athletes,
   methodologies = [],
+  trainingPhases = [],
   triggerLabel = "Nueva periodización",
   defaultAthleteId,
   triggerVariant = "default",
@@ -102,8 +126,15 @@ export function NewPeriodizationDialog({
   const [notes, setNotes] = React.useState("");
   const [methodologyId, setMethodologyId] = React.useState<string>("");
   const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
-  /** Tracks the (start,end) pair that mesos were generated from. */
+  /**
+   * Tracks the (start, end, methodologyId, eventDate) tuple that mesos were
+   * last generated from. Used to detect stale proposals.
+   */
   const [mesosSource, setMesosSource] = React.useState<string>("");
+
+  // AI-REFINE: state for "Refinar con IA"
+  const [refining, setRefining] = React.useState(false);
+  const [refineResult, setRefineResult] = React.useState<RefineMesocyclesOutput | null>(null);
 
   const athletesSorted = React.useMemo(
     () =>
@@ -129,6 +160,9 @@ export function NewPeriodizationDialog({
     setMethodologyId("");
     setMesos([]);
     setMesosSource("");
+    // AI-REFINE: reset refine state
+    setRefining(false);
+    setRefineResult(null);
   }
 
   function handleOpenChange(next: boolean) {
@@ -138,11 +172,47 @@ export function NewPeriodizationDialog({
     setOpen(next);
   }
 
-  /** Generate proposed mesocycles when entering step 2 (or when dates change in step 2). */
-  function ensureMesos() {
+  /**
+   * Returns a stable key representing the inputs that determine the auto-proposal.
+   * When this key changes, the proposal is stale.
+   */
+  function proposalKey() {
+    return `${startDate}::${endDate}::${methodologyId}::${eventDate}`;
+  }
+
+  /**
+   * Computes and applies the mesocycle proposal. If a methodology is set and
+   * training phases are available, uses the deterministic algorithm; otherwise
+   * falls back to the legacy 4-week blocks.
+   */
+  function applyProposal() {
     if (!startDate || !endDate || startDate > endDate) return;
-    const key = `${startDate}::${endDate}`;
-    if (key === mesosSource && mesos.length > 0) return;
+
+    const selectedMethodology = methodologies.find((m) => m.id === methodologyId);
+
+    if (selectedMethodology && trainingPhases.length > 0) {
+      const proposed = proposeMesocycleStructure({
+        start_date: startDate,
+        end_date: endDate,
+        methodology_code: selectedMethodology.code as MethodologyCode,
+        event_date: eventDate || null,
+        available_phases: trainingPhases,
+      });
+      if (proposed.length > 0) {
+        setMesos(
+          proposed.map((p) => ({
+            phase_code: p.phase_code,
+            start_date: p.start_date,
+            end_date: p.end_date,
+            notes: p.notes,
+          })),
+        );
+        setMesosSource(proposalKey());
+        return;
+      }
+    }
+
+    // Legacy fallback: 4-week blocks
     const draft = splitIntoMesocycles(
       parseDate(startDate),
       parseDate(endDate),
@@ -156,7 +226,15 @@ export function NewPeriodizationDialog({
         notes: "",
       })),
     );
-    setMesosSource(key);
+    setMesosSource(proposalKey());
+  }
+
+  /** Ensure mesos are populated (or refreshed when inputs change) when entering step 2. */
+  function ensureMesos() {
+    if (!startDate || !endDate || startDate > endDate) return;
+    const key = proposalKey();
+    if (key === mesosSource && mesos.length > 0) return;
+    applyProposal();
   }
 
   function goToMesos() {
@@ -218,6 +296,83 @@ export function NewPeriodizationDialog({
           m.start_date <= m.end_date,
       )
     );
+  }
+
+  // AI-REFINE: resolve methodology code from selected methodologyId
+  const selectedMethodologyCode = React.useMemo(
+    () => (methodologyId ? (methodologies.find((m) => m.id === methodologyId)?.code ?? null) : null),
+    [methodologyId, methodologies],
+  );
+
+  // AI-REFINE: build initial_proposal from current mesos for the endpoint
+  function buildInitialProposal() {
+    const META_PHASE_MAP: Record<string, "base" | "build" | "peak" | "race"> = {
+      base: "base",
+      transicion: "base",
+      descarga: "base",
+      especifico: "build",
+      pico: "peak",
+    };
+    return mesos.map((m) => {
+      const startMs = new Date(m.start_date + "T12:00:00Z").getTime();
+      const endMs = new Date(m.end_date + "T12:00:00Z").getTime();
+      const weeks = Math.max(1, Math.round((endMs - startMs) / (7 * 24 * 60 * 60 * 1000)));
+      return {
+        phase_code: m.phase_code,
+        meta_phase: (META_PHASE_MAP[m.phase_code] ?? "base") as "base" | "build" | "peak" | "race",
+        start_date: m.start_date,
+        end_date: m.end_date,
+        weeks,
+        notes: m.notes,
+      };
+    });
+  }
+
+  // AI-REFINE: handler for "Refinar con IA" button
+  async function handleRefineAi() {
+    if (!selectedMethodologyCode || mesos.length === 0 || refining) return;
+    setRefining(true);
+    setRefineResult(null);
+    try {
+      const res = await fetch("/api/ai/refine-mesocycles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          athlete_id: athleteId,
+          methodology_code: selectedMethodologyCode,
+          start_date: startDate,
+          end_date: endDate,
+          event_date: eventDate || null,
+          event_type: eventType || null,
+          target_event: targetEvent || null,
+          initial_proposal: buildInitialProposal(),
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Error ${res.status}`);
+      }
+      const data = (await res.json()) as RefineMesocyclesOutput;
+      setRefineResult(data);
+    } catch (err) {
+      toast.error(`Error al refinar: ${err instanceof Error ? err.message : "Error desconocido"}`);
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  // AI-REFINE: apply refined mesocycles from the card
+  function applyRefined(refined: RefineMesocyclesOutput["refined"]) {
+    setMesos(
+      refined.map((r) => ({
+        phase_code: r.phase_code,
+        start_date: r.start_date,
+        end_date: r.end_date,
+        notes: r.notes,
+      })),
+    );
+    setRefineResult(null);
+    toast.success("Mesociclos refinados aplicados.");
   }
 
   async function handleSubmit() {
@@ -497,10 +652,73 @@ export function NewPeriodizationDialog({
           {/* Step 2 */}
           <TabsContent value="mesos" className="pt-4">
             <div className="flex flex-col gap-3">
-              <p className="text-xs text-muted-foreground">
-                Proponemos una división por bloques de 4 semanas. Ajusta fases
-                y fechas según necesites.
-              </p>
+              <div className="flex items-start justify-between gap-2">
+                {(() => {
+                  const selectedMethodology = methodologies.find(
+                    (m) => m.id === methodologyId,
+                  );
+                  return selectedMethodology ? (
+                    <p className="text-xs text-muted-foreground">
+                      Estructura propuesta según{" "}
+                      <span className="font-medium text-foreground">
+                        {selectedMethodology.name}
+                      </span>
+                      . Edita las fases o fechas como necesites.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Selecciona una metodología en el paso 1 para obtener una
+                      estructura sugerida. Puedes añadir mesociclos manualmente.
+                    </p>
+                  );
+                })()}
+                {/* AI-REFINE: action buttons row */}
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={handleRefineAi}
+                    disabled={refining || !selectedMethodologyCode || mesos.length === 0}
+                    title={
+                      !selectedMethodologyCode
+                        ? "Selecciona una metodología primero"
+                        : mesos.length === 0
+                        ? "Genera los mesociclos primero"
+                        : "Refinar con IA según el perfil del atleta"
+                    }
+                  >
+                    {refining ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="size-3.5" aria-hidden="true" />
+                    )}
+                    {refining ? "Refinando..." : "Refinar con IA"}
+                  </Button>
+                  {methodologyId ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => applyProposal()}
+                      title="Reiniciar a estructura sugerida"
+                    >
+                      <RotateCcw className="size-3 mr-1" aria-hidden="true" />
+                      Reiniciar
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              {/* AI-REFINE: result card shown above the mesocycle list */}
+              {refineResult ? (
+                <MesocycleRefineCard
+                  result={refineResult}
+                  onApply={applyRefined}
+                  onDiscard={() => setRefineResult(null)}
+                />
+              ) : null}
+
               <div className="flex flex-col gap-2">
                 {mesos.map((m, idx) => (
                   <div
@@ -515,7 +733,7 @@ export function NewPeriodizationDialog({
                         value={m.phase_code}
                         onValueChange={(v) => {
                           if (v) {
-                            updateMeso(idx, { phase_code: v as PhaseCode });
+                            updateMeso(idx, { phase_code: v });
                           }
                         }}
                       >
@@ -613,7 +831,7 @@ export function NewPeriodizationDialog({
                     className="flex items-center justify-between rounded-md border border-border bg-card px-3 py-2 text-xs"
                   >
                     <span className="font-medium text-foreground">
-                      {PHASE_LABELS[m.phase_code]}
+                      {phaseLabel(m.phase_code)}
                     </span>
                     <span className="font-mono tabular-nums text-muted-foreground">
                       {formatLongDate(m.start_date)} —{" "}

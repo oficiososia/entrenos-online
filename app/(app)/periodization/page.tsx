@@ -8,16 +8,18 @@ import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizati
 import {
   fetchCoachAthletes,
   fetchPeriodizationsByCoach,
+  fetchTrainingPhases,
 } from "@/lib/periodization/queries";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
 
 export default async function PeriodizationIndexPage() {
   await requireUser();
 
-  const [rows, athletes, methodologies] = await Promise.all([
+  const [rows, athletes, methodologies, trainingPhases] = await Promise.all([
     fetchPeriodizationsByCoach(),
     fetchCoachAthletes(),
     fetchMethodologies(),
+    fetchTrainingPhases(),
   ]);
 
   // Group by athlete
@@ -57,7 +59,11 @@ export default async function PeriodizationIndexPage() {
             periodizaciones · {groups.length} atletas con plan
           </p>
         </div>
-        <NewPeriodizationDialog athletes={athletes} methodologies={methodologies} />
+        <NewPeriodizationDialog
+          athletes={athletes}
+          methodologies={methodologies}
+          trainingPhases={trainingPhases}
+        />
       </div>
 
       {rows.length === 0 ? (
