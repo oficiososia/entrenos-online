@@ -203,6 +203,16 @@ export async function POST(req: Request) {
   const methodologySection = buildMethodologyPromptSection(methodologyCtx);
   const weekStart = microcycle.week_start;
 
+  // Debug: log shape of first workout to detect PostgREST array vs object issues
+  if (candidateWorkouts && candidateWorkouts.length > 0) {
+    const sample = candidateWorkouts[0] as Record<string, unknown>;
+    console.log("[generate-week] sample workout keys:", Object.keys(sample));
+    if ("workout_blocks" in sample) {
+      const wb = sample.workout_blocks;
+      console.log("[generate-week] workout_blocks type:", Array.isArray(wb) ? "array" : typeof wb);
+    }
+  }
+
   const systemPrompt = `Eres un asistente experto de planificación de entrenamiento de triatlón. Tu trabajo es diseñar una semana de entrenos completa respetando una metodología específica.
 
 REGLAS OBLIGATORIAS:
@@ -244,20 +254,29 @@ ${Array.from(occupiedDays).join(", ") || "Ninguno"}
 
 ## Catálogo de workouts disponibles (muestra de hasta 40)
 ${(candidateWorkouts ?? [])
+  .filter((w): w is NonNullable<typeof w> => w != null && w.id != null)
   .slice(0, 40)
   .map((w) => {
-    const blocks = (
-      w.workout_blocks as unknown as Array<{
-        target_duration_seconds: number | null;
-        zones: { code: string } | null;
-        disciplines: { code: string } | null;
-      }> | null
-    ) ?? [];
+    const rawBlocks = (w as { workout_blocks?: unknown }).workout_blocks;
+    const blocks = Array.isArray(rawBlocks)
+      ? (rawBlocks as Array<{
+          target_duration_seconds: number | null;
+          zones: { code: string } | { code: string }[] | null;
+          disciplines: { code: string } | { code: string }[] | null;
+        }>)
+      : [];
     const blockSummary = blocks
       .map((b) => {
-        const z = b.zones?.code ?? "Z?";
-        const d = b.disciplines?.code ?? "?";
-        const min = Math.round((b.target_duration_seconds ?? 0) / 60);
+        // PostgREST puede devolver la relación como objeto o como array de 1
+        const zoneRel = b?.zones;
+        const z = Array.isArray(zoneRel)
+          ? zoneRel[0]?.code ?? "Z?"
+          : zoneRel?.code ?? "Z?";
+        const discRel = b?.disciplines;
+        const d = Array.isArray(discRel)
+          ? discRel[0]?.code ?? "?"
+          : discRel?.code ?? "?";
+        const min = Math.round((b?.target_duration_seconds ?? 0) / 60);
         return `${d}:${z} ${min}min`;
       })
       .join(" + ");
