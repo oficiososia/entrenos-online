@@ -197,7 +197,7 @@ export async function POST(req: Request) {
          disciplines ( code )
        )`,
     )
-    .limit(80);
+    .limit(40);
 
   /* 9. Build prompt */
   const methodologySection = buildMethodologyPromptSection(methodologyCtx);
@@ -252,10 +252,10 @@ ${
 ## Días ya ocupados (NO programes en estas fechas)
 ${Array.from(occupiedDays).join(", ") || "Ninguno"}
 
-## Catálogo de workouts disponibles (muestra de hasta 40)
+## Catálogo de workouts disponibles (muestra de hasta 20)
 ${(candidateWorkouts ?? [])
   .filter((w): w is NonNullable<typeof w> => w != null && w.id != null)
-  .slice(0, 40)
+  .slice(0, 20)
   .map((w) => {
     const rawBlocks = (w as { workout_blocks?: unknown }).workout_blocks;
     const blocks = Array.isArray(rawBlocks)
@@ -279,8 +279,8 @@ ${(candidateWorkouts ?? [])
         const min = Math.round((b?.target_duration_seconds ?? 0) / 60);
         return `${d}:${z} ${min}min`;
       })
-      .join(" + ");
-    return `- ID ${w.id}: ${(w.description ?? "(sin desc)").slice(0, 80)} [${blockSummary}]`;
+      .join("+");
+    return `- ID ${w.id}: ${(w.description ?? "(sin desc)").slice(0, 50)} [${blockSummary}]`;
   })
   .join("\n")}
 
@@ -290,7 +290,7 @@ Genera entre 5 y 7 propuestas de entrenamiento para los días libres de la seman
   let aiObject: z.infer<typeof ProposalsSchema>;
   try {
     const result = await generateObject({
-      model: openai("gpt-5"),
+      model: openai("gpt-4o-mini"),
       schema: ProposalsSchema,
       system: systemPrompt,
       prompt: userPrompt,
@@ -312,27 +312,44 @@ Genera entre 5 y 7 propuestas de entrenamiento para los días libres de la seman
   /* 11. Persist proposals */
   const batchId = crypto.randomUUID();
 
-  // Validate workout_ids against the candidate pool
+  // Use the auth user ID explicitly to satisfy RLS (user_id = auth.uid()).
+  // requireUser() already returns the auth User, but we re-confirm here to
+  // make the intent clear and guard against any future refactor.
+  const {
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+  if (!authUser) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  // Validate workout_ids against the candidate pool.
+  // Only integer IDs that actually exist in the fetched catalog are kept;
+  // everything else (hallucinated IDs, IDs outside the sample) is nulled out
+  // to avoid FK violations on workouts.id.
   const candidateIds = new Set(
-    (candidateWorkouts ?? []).map((w) => w.id),
+    (candidateWorkouts ?? [])
+      .filter((w): w is NonNullable<typeof w> => w != null && w.id != null)
+      .map((w) => w.id),
   );
+
   const inserts = aiObject.assignments.map((a) => {
     const scheduledDate = addDaysISO(weekStart, a.day_of_week - 1);
     // Only keep workout_id if it exists in the candidate pool
     const resolvedWorkoutId =
-      a.workout_id !== null && candidateIds.has(a.workout_id)
+      a.workout_id !== null &&
+      typeof a.workout_id === "number" &&
+      candidateIds.has(a.workout_id)
         ? a.workout_id
         : null;
 
     return {
-      user_id: user.id,
+      user_id: authUser.id,
       microcycle_id,
       batch_id: batchId,
       status: "pending",
       scheduled_date: scheduledDate,
       scheduled_time: a.scheduled_time ?? null,
       workout_id: resolvedWorkoutId,
-      session_id: null,
       rationale: a.rationale,
     };
   });
@@ -342,11 +359,17 @@ Genera entre 5 y 7 propuestas de entrenamiento para los días libres de la seman
     .insert(inserts);
 
   if (insertError) {
-    console.error("[generate-week] insert error:", insertError);
+    console.error("[generate-week] insert error:", {
+      message: insertError.message,
+      code: (insertError as { code?: string }).code,
+      details: (insertError as { details?: string }).details,
+      hint: (insertError as { hint?: string }).hint,
+      sample_row: inserts[0],
+    });
     logEvent({
       event: "ai.generate_week",
       level: "error",
-      user_id: user.id,
+      user_id: authUser.id,
       microcycle_id,
       status: "insert_error",
       error: insertError.message,
@@ -356,7 +379,7 @@ Genera entre 5 y 7 propuestas de entrenamiento para los días libres de la seman
 
   logEvent({
     event: "ai.generate_week",
-    user_id: user.id,
+    user_id: authUser.id,
     microcycle_id,
     batch_id: batchId,
     count: inserts.length,

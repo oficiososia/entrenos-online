@@ -19,6 +19,8 @@ interface GenerateWeekButtonProps {
   noMethodology?: boolean;
   /** True when the microcycle already has enough assignments (5+). */
   alreadyFull?: boolean;
+  /** Methodology name shown in the loading message. */
+  methodologyName?: string;
 }
 
 /**
@@ -30,9 +32,11 @@ export function GenerateWeekButton({
   microcycleId,
   noMethodology = false,
   alreadyFull = false,
+  methodologyName,
 }: GenerateWeekButtonProps) {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
+  const [slowWarning, setSlowWarning] = React.useState(false);
 
   const disabled = noMethodology || alreadyFull || loading;
 
@@ -45,6 +49,22 @@ export function GenerateWeekButton({
   async function handleClick() {
     if (disabled) return;
     setLoading(true);
+    setSlowWarning(false);
+
+    // Show an initial informational toast
+    const loadingLabel = methodologyName
+      ? `Diseñando semana con ${methodologyName}… (~10 segundos)`
+      : "Diseñando semana con IA… (~10 segundos)";
+    const loadingToastId = toast.loading(loadingLabel);
+
+    // After 15s show a "still thinking" warning on the same toast
+    const slowTimer = setTimeout(() => {
+      setSlowWarning(true);
+      toast.loading("Aún pensando… la IA está analizando el catálogo", {
+        id: loadingToastId,
+      });
+    }, 15_000);
+
     try {
       const res = await fetch("/api/ai/generate-week", {
         method: "POST",
@@ -52,13 +72,21 @@ export function GenerateWeekButton({
         body: JSON.stringify({ microcycle_id: microcycleId }),
       });
 
+      clearTimeout(slowTimer);
+      toast.dismiss(loadingToastId);
+
       if (!res.ok) {
         let message = "Error al generar la semana.";
         try {
           const json = await res.json();
-          if (json?.message) message = json.message;
-          else if (json?.error === "methodology_required") {
+          if (json?.message) {
+            message = json.message;
+          } else if (json?.error === "methodology_required") {
             message = "Asigna una metodología a la periodización primero.";
+          } else if (res.status === 502) {
+            message = "La IA no pudo generar la semana. Inténtalo de nuevo.";
+          } else if (res.status === 500) {
+            message = "Error interno al guardar las propuestas. Inténtalo de nuevo.";
           }
         } catch {
           // ignore parse errors
@@ -74,12 +102,17 @@ export function GenerateWeekButton({
       );
       router.refresh();
     } catch (err) {
+      clearTimeout(slowTimer);
+      toast.dismiss(loadingToastId);
       console.error("[GenerateWeekButton]", err);
-      toast.error("Error de red al generar la semana.");
+      toast.error("Error de red al generar la semana. Revisa tu conexión.");
     } finally {
       setLoading(false);
+      setSlowWarning(false);
     }
   }
+
+  const loadingText = slowWarning ? "Analizando…" : "Generando…";
 
   const button = (
     <Button
@@ -95,7 +128,7 @@ export function GenerateWeekButton({
       ) : (
         <Sparkles className="size-3" aria-hidden />
       )}
-      {loading ? "Generando..." : "Generar semana"}
+      {loading ? loadingText : "Generar semana"}
     </Button>
   );
 
