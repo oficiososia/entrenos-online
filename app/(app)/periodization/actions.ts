@@ -270,6 +270,7 @@ export async function updatePeriodization(
     notes: formData.get("notes"),
     event_type: formData.get("event_type"),
     event_date: formData.get("event_date"),
+    methodology_id: formData.get("methodology_id"),
   };
   const parsed = periodizationUpdateSchema.safeParse(raw);
   if (!parsed.success) {
@@ -300,6 +301,7 @@ export async function updatePeriodization(
       notes: parsed.data.notes ?? null,
       event_type: parsed.data.event_type ?? null,
       event_date: parsed.data.event_date ?? null,
+      methodology_id: parsed.data.methodology_id ?? null,
     })
     .eq("id", id);
 

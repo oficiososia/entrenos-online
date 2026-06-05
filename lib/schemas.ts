@@ -486,6 +486,12 @@ export const periodizationUpdateSchema = z.object({
   notes: optionalString,
   event_type: eventTypeSchema,
   event_date: optionalDateOnly,
+  methodology_id: z
+    .preprocess(
+      (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),
+      z.string().uuid().nullable().optional(),
+    )
+    .transform((v) => v ?? null),
 });
 
 export type PeriodizationUpdateInput = z.infer<typeof periodizationUpdateSchema>;

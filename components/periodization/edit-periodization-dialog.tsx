@@ -44,6 +44,7 @@ import {
   eventTypeLabel,
   type EventTypeCode,
 } from "@/lib/format";
+import type { MethodologyListItem } from "@/lib/methodologies/queries";
 
 interface EditPeriodizationDialogProps {
   id: string;
@@ -55,12 +56,15 @@ interface EditPeriodizationDialogProps {
     notes: string | null;
     event_type: string | null;
     event_date: string | null;
+    methodology_id?: string | null;
   };
+  methodologies?: MethodologyListItem[];
 }
 
 export function EditPeriodizationDialog({
   id,
   defaultValues,
+  methodologies = [],
 }: EditPeriodizationDialogProps) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -74,6 +78,9 @@ export function EditPeriodizationDialog({
   const [endDate, setEndDate] = React.useState(defaultValues.end_date);
   const [eventDate, setEventDate] = React.useState(
     defaultValues.event_date ?? "",
+  );
+  const [methodologyId, setMethodologyId] = React.useState<string>(
+    defaultValues.methodology_id ?? "",
   );
 
   const eventDateOutOfRange =
@@ -222,6 +229,42 @@ export function EditPeriodizationDialog({
                 ) : null}
               </div>
             </div>
+            {methodologies.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-methodology">Metodología</Label>
+                <Select
+                  value={methodologyId || "__none__"}
+                  onValueChange={(v) =>
+                    setMethodologyId(v === "__none__" ? "" : (v ?? ""))
+                  }
+                >
+                  <SelectTrigger id="ep-methodology">
+                    <SelectValue placeholder="Sin metodología">
+                      {methodologyId
+                        ? (methodologies.find((m) => m.id === methodologyId)?.name ?? methodologyId)
+                        : "Sin metodología"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin metodología</SelectItem>
+                    {methodologies.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {/* Hidden input so FormData contains methodology_id */}
+                <input
+                  type="hidden"
+                  name="methodology_id"
+                  value={methodologyId || "__none__"}
+                />
+              </div>
+            ) : (
+              /* Always send methodology_id (even if empty) so updatePeriodization reads it */
+              <input type="hidden" name="methodology_id" value={methodologyId || "__none__"} />
+            )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ep-notes">Notas</Label>
               <Textarea

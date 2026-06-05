@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarRange, Target, User } from "lucide-react";
+import { ArrowLeft, CalendarRange, Sparkles, Target, User } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import { PeriodizationVoiceFab } from "@/components/periodization/periodization-
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { eventTypeLabel } from "@/lib/format";
-import { fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
+import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 
@@ -107,6 +107,7 @@ export default async function PeriodizationDetailPage({
     athleteZones,
     coachingSuggestions,
     zoneTargetsMap,
+    methodologies,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -114,7 +115,12 @@ export default async function PeriodizationDetailPage({
     periodization.methodology_id
       ? fetchMicrocycleZoneTargets(allMicrocycleIds)
       : Promise.resolve(new Map<string, { zone_code: string; target_pct: number; is_manual_override: boolean }[]>()),
+    fetchMethodologies(),
   ]);
+
+  const activeMethodology = periodization.methodology_id
+    ? methodologies.find((m) => m.id === periodization.methodology_id) ?? null
+    : null;
 
   const currentMeso = getCurrentPhase(periodization);
 
