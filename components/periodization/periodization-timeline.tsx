@@ -13,6 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Dumbbell, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -35,6 +36,37 @@ import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import { TimelineProvider } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+
+const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
+
+function usePanelOpen(): [boolean, (v: boolean) => void] {
+  const [open, setOpenState] = React.useState<boolean>(true);
+  const initialized = React.useRef(false);
+
+  React.useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    try {
+      const stored = localStorage.getItem(PANEL_STORAGE_KEY);
+      if (stored !== null) {
+        setOpenState(stored !== "false");
+      }
+    } catch {
+      // localStorage may be unavailable (SSR, private mode) — keep default true
+    }
+  }, []);
+
+  const setOpen = React.useCallback((v: boolean) => {
+    setOpenState(v);
+    try {
+      localStorage.setItem(PANEL_STORAGE_KEY, String(v));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  return [open, setOpen];
+}
 
 interface PeriodizationTimelineProps {
   /** Id de la periodización (para los botones de export CSV). */
@@ -68,6 +100,7 @@ export function PeriodizationTimeline({
   methodologyId,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
+  const [panelOpen, setPanelOpen] = usePanelOpen();
   const [selectedDisc, setSelectedDisc] = React.useState<
     DisciplineCode | "all"
   >("all");
@@ -158,7 +191,12 @@ export function PeriodizationTimeline({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-4 transition-all duration-200",
+          panelOpen ? "lg:grid-cols-[1fr_300px]" : "lg:grid-cols-[1fr_40px]",
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-4">
           {/* Gantt-like overview */}
           <div className="rounded-md border border-border bg-card p-3">
@@ -240,12 +278,41 @@ export function PeriodizationTimeline({
         </div>
 
         {/* Side panel — lazy-loads workouts after the page renders */}
-        <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px]">
-          <WorkoutsSidePanel
-            athleteLevels={athleteLevels}
-            selectedDiscipline={selectedDisc}
-            onSelectDiscipline={setSelectedDisc}
-          />
+        <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px] transition-all duration-200">
+          {panelOpen ? (
+            <div className="relative flex h-full flex-col">
+              {/* Close button */}
+              <button
+                type="button"
+                aria-label="Colapsar panel de workouts"
+                onClick={() => setPanelOpen(false)}
+                className="absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+              <WorkoutsSidePanel
+                athleteLevels={athleteLevels}
+                selectedDiscipline={selectedDisc}
+                onSelectDiscipline={setSelectedDisc}
+              />
+            </div>
+          ) : (
+            /* Collapsed vertical bar */
+            <button
+              type="button"
+              aria-label="Expandir panel de workouts"
+              onClick={() => setPanelOpen(true)}
+              className="flex h-full w-10 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Dumbbell className="size-4 shrink-0" aria-hidden="true" />
+              <span
+                className="text-[10px] font-medium uppercase tracking-wider whitespace-nowrap"
+                style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+              >
+                Workouts disponibles
+              </span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -59,15 +59,34 @@ interface EditPeriodizationDialogProps {
     methodology_id?: string | null;
   };
   methodologies?: MethodologyListItem[];
+  /** Controlled open state. When provided, the dialog is fully controlled. */
+  open?: boolean;
+  /** Called when the dialog requests an open/close change. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function EditPeriodizationDialog({
   id,
   defaultValues,
   methodologies = [],
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: EditPeriodizationDialogProps) {
   const router = useRouter();
-  const [open, setOpen] = React.useState(false);
+  const [internalOpen, setInternalOpen] = React.useState(false);
+
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = React.useCallback(
+    (v: boolean) => {
+      if (isControlled) {
+        controlledOnOpenChange?.(v);
+      } else {
+        setInternalOpen(v);
+      }
+    },
+    [isControlled, controlledOnOpenChange],
+  );
   const [pending, startTransition] = React.useTransition();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
@@ -125,14 +144,16 @@ export function EditPeriodizationDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger
-          render={
-            <Button variant="outline" size="sm">
-              <Pencil aria-hidden="true" />
-              Editar
-            </Button>
-          }
-        />
+        {!isControlled ? (
+          <DialogTrigger
+            render={
+              <Button variant="outline" size="sm">
+                <Pencil aria-hidden="true" />
+                Editar
+              </Button>
+            }
+          />
+        ) : null}
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Editar periodización</DialogTitle>

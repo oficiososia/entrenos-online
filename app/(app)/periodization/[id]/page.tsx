@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarRange, Sparkles, Target, User } from "lucide-react";
+import { ArrowLeft, CalendarRange, Target, User } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
+import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
@@ -125,7 +126,7 @@ export default async function PeriodizationDetailPage({
   const currentMeso = getCurrentPhase(periodization);
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-6 py-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       <div>
         <Button
           variant="ghost"
@@ -138,7 +139,7 @@ export default async function PeriodizationDetailPage({
         </Button>
       </div>
 
-      {/* Header */}
+      {/* 1. Header */}
       <div className="sticky top-[var(--header-height,56px)] z-30 -mx-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="flex min-w-0 items-center gap-3">
           <AthleteAvatar
@@ -211,12 +212,31 @@ export default async function PeriodizationDetailPage({
               notes: periodization.notes,
               event_type: periodization.event_type,
               event_date: periodization.event_date,
+              methodology_id: periodization.methodology_id,
             }}
+            methodologies={methodologies}
           />
         </div>
       </div>
 
-      {/* KPIs */}
+      {/* 2. Methodology hero (CTA if null, badge if set) */}
+      <PeriodizationEditTrigger
+        id={periodization.id}
+        defaultValues={{
+          name: periodization.name,
+          start_date: periodization.start_date,
+          end_date: periodization.end_date,
+          target_event: periodization.target_event,
+          notes: periodization.notes,
+          event_type: periodization.event_type,
+          event_date: periodization.event_date,
+          methodology_id: periodization.methodology_id,
+        }}
+        methodologies={methodologies}
+        activeMethodologyName={activeMethodology?.name ?? null}
+      />
+
+      {/* 3. KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <KpiCard
           label="Semana"
@@ -252,29 +272,44 @@ export default async function PeriodizationDetailPage({
           </CardContent>
         </Card>
       ) : (
-        <PeriodizationTimeline
-          periodizationId={periodization.id}
-          mesocycles={periodization.mesocycles}
-          periodizationStart={periodization.start_date}
-          periodizationEnd={periodization.end_date}
-          athleteLevels={periodization.athlete.levels}
-          athleteWeeklyHoursTarget={periodization.athlete.weekly_hours_target}
-          userSessions={userSessions}
-          athleteZones={athleteZones}
-          methodologyId={periodization.methodology_id}
-        />
-      )}
+        <>
+          {/* 5. Sugerencias de entrenamiento (subidas sobre el timeline) */}
+          <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
-      {periodization.mesocycles.length > 0 ? (
-        <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
-      ) : null}
+          {/* 6. Timeline con panel workouts colapsable */}
+          <PeriodizationTimeline
+            periodizationId={periodization.id}
+            mesocycles={periodization.mesocycles}
+            periodizationStart={periodization.start_date}
+            periodizationEnd={periodization.end_date}
+            athleteLevels={periodization.athlete.levels}
+            athleteWeeklyHoursTarget={periodization.athlete.weekly_hours_target}
+            userSessions={userSessions}
+            athleteZones={athleteZones}
+            methodologyId={periodization.methodology_id}
+          />
+
+          {/* 7. Totales del plan */}
+          <p className="text-[11px] text-muted-foreground">
+            Total{" "}
+            <span className="font-mono tabular-nums text-foreground">
+              {totalDays}
+            </span>{" "}
+            días ·{" "}
+            <span className="font-mono tabular-nums text-foreground">
+              {totalAssignments}
+            </span>{" "}
+            asignaciones planificadas
+          </p>
+        </>
+      )}
 
       {/* Methodology compliance panel */}
       {periodization.mesocycles.length > 0 && periodization.methodology_id ? (
         <section aria-labelledby="compliance-heading">
           <h2
             id="compliance-heading"
-            className="mb-2 text-sm font-semibold text-foreground"
+            className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground"
           >
             Cumplimiento de zonas por metodología
           </h2>
@@ -334,24 +369,7 @@ export default async function PeriodizationDetailPage({
             )}
           </div>
         </section>
-      ) : periodization.mesocycles.length > 0 && !periodization.methodology_id ? (
-        <p className="text-xs text-muted-foreground">
-          Esta periodización no tiene metodología asignada. Edítala para añadir
-          una y ver el cumplimiento de zonas.
-        </p>
       ) : null}
-
-      <p className="text-[11px] text-muted-foreground">
-        Total{" "}
-        <span className="font-mono tabular-nums text-foreground">
-          {totalDays}
-        </span>{" "}
-        días ·{" "}
-        <span className="font-mono tabular-nums text-foreground">
-          {totalAssignments}
-        </span>{" "}
-        asignaciones planificadas
-      </p>
 
       <PeriodizationVoiceFab
         periodizationId={periodization.id}
