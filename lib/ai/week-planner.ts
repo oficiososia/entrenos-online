@@ -1,0 +1,941 @@
+/**
+ * week-planner.ts
+ *
+ * Función pura y determinista que decide la ESTRUCTURA de una semana de
+ * entrenamiento: qué tipo de sesión va cada día, su zona principal,
+ * duración estimada y TSS aproximado.
+ *
+ * Sin I/O, sin imports de servidor. Totalmente testeable en vitest.
+ */
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type MethodologyCode =
+  | "polarized_80_20"
+  | "threshold_sweet_spot"
+  | "pyramidal"
+  | "friel"
+  | "block_issurin"
+  | "linear_matveyev";
+
+export type PhaseCode = "base" | "build" | "peak" | "race";
+
+export type SlotType =
+  | "rest"
+  | "endurance"
+  | "tempo"
+  | "threshold"
+  | "vo2max"
+  | "recovery"
+  | "long"
+  | "technique"
+  | "brick"
+  | "muscular_force";
+
+export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
+
+export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
+
+export interface WeekPlanInput {
+  methodology_code: MethodologyCode;
+  phase_code: PhaseCode;
+  /** Si null, se usa tss_max de la fase */
+  target_tss: number | null;
+  tss_min: number;
+  tss_max: number;
+  zone_targets: Array<{ zone_code: ZoneCode; target_pct: number }>;
+  /** 1..7 (1=lun, 7=dom). Vacío → todos disponibles */
+  available_days: number[];
+  /** Horas/semana objetivo del atleta */
+  athlete_weekly_hours: number | null;
+  /** Sesiones recientes para variedad */
+  recent_sessions?: Array<{
+    week_offset: number;
+    day_of_week: number;
+    session_type: SlotType;
+  }>;
+  /** Días ya ocupados (no programar) */
+  occupied_days?: number[];
+  /** Para triatlón: las disciplinas a mezclar */
+  disciplines?: Array<DisciplineCode>;
+}
+
+export interface SlotProposal {
+  day_of_week: number; // 1..7
+  session_type: SlotType;
+  primary_zone: ZoneCode | null; // null si rest
+  duration_min: { min: number; max: number };
+  estimated_tss: number;
+  discipline: DisciplineCode | null;
+  rationale: string;
+}
+
+export interface WeekPlanOutput {
+  slots: SlotProposal[];
+  total_tss_estimate: number;
+  notes: string[];
+  methodology_summary: string;
+}
+
+// ---------------------------------------------------------------------------
+// Internal pattern types
+// ---------------------------------------------------------------------------
+
+/** Raw slot template before day assignment */
+interface RawSlot {
+  session_type: SlotType;
+  primary_zone: ZoneCode | null;
+  /** Preferred day of week (1..7). Will be adjusted if unavailable. */
+  preferred_day: number;
+  duration_min: { min: number; max: number };
+  /** Fraction of weekly TSS this slot should receive */
+  tss_fraction: number;
+  /** If true, must maintain 48h gap from other quality sessions */
+  is_quality: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Patterns by methodology × phase
+// ---------------------------------------------------------------------------
+
+type MethodologyPhasePatterns = Record<
+  MethodologyCode,
+  Record<PhaseCode, RawSlot[]>
+>;
+
+const PATTERNS: MethodologyPhasePatterns = {
+  // =========================================================================
+  // POLARIZED 80/20
+  // =========================================================================
+  polarized_80_20: {
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.20, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 90, max: 150 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 90 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 180 }, tss_fraction: 0.28, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.25, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 45, max: 60 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.38, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.35, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.40, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // THRESHOLD / SWEET SPOT
+  // =========================================================================
+  threshold_sweet_spot: {
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 60, max: 80 }, tss_fraction: 0.13, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 4, duration_min: { min: 45, max: 60 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 5, duration_min: { min: 75, max: 90 }, tss_fraction: 0.21, is_quality: true },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 90, max: 150 }, tss_fraction: 0.29, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 85 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 60, max: 75 }, tss_fraction: 0.13, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 4, duration_min: { min: 75, max: 90 }, tss_fraction: 0.20, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 150 }, tss_fraction: 0.29, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.26, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 45, max: 55 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.36, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.35, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // PYRAMIDAL
+  // =========================================================================
+  pyramidal: {
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.21, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 5, duration_min: { min: 60, max: 75 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 90, max: 150 }, tss_fraction: 0.22, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 65, max: 80 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.20, is_quality: true },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 5, duration_min: { min: 60, max: 75 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 160 }, tss_fraction: 0.21, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.26, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 55 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.36, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // FRIEL
+  // =========================================================================
+  friel: {
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.04, is_quality: false },
+      { session_type: "muscular_force", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 75, max: 90 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 90, max: 120 }, tss_fraction: 0.22, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 4, duration_min: { min: 70, max: 85 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 50 }, tss_fraction: 0.05, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 85, max: 100 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 150, max: 200 }, tss_fraction: 0.18, is_quality: false },
+    ],
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.05, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 65, max: 80 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 80, max: 100 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 4, duration_min: { min: 70, max: 85 }, tss_fraction: 0.20, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 50 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 85, max: 100 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 150, max: 200 }, tss_fraction: 0.15, is_quality: false },
+    ],
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.05, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.26, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 50 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 70, max: 85 }, tss_fraction: 0.21, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 80, max: 100 }, tss_fraction: 0.18, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 40 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 40, max: 50 }, tss_fraction: 0.38, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 40 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // BLOCK ISSURIN
+  // =========================================================================
+  block_issurin: {
+    // Acumulación = Base: máximo volumen
+    base: [
+      { session_type: "long", primary_zone: "Z2", preferred_day: 1, duration_min: { min: 100, max: 150 }, tss_fraction: 0.22, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 80, max: 100 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 80, max: 100 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 65, max: 80 }, tss_fraction: 0.18, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 90, max: 120 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 120, max: 180 }, tss_fraction: 0.10, is_quality: false },
+    ],
+    // Transmutación = Build: umbral + vo2max + tempo
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 85 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 3, duration_min: { min: 70, max: 85 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 80, max: 120 }, tss_fraction: 0.10, is_quality: false },
+    ],
+    // Realización = Peak: simulación + activador Z5 + Z1 dominante
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 35, max: 50 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.27, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 35, max: 50 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 65, max: 80 }, tss_fraction: 0.36, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 40, max: 55 }, tss_fraction: 0.38, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // LINEAR MATVEYEV
+  // =========================================================================
+  linear_matveyev: {
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 2, duration_min: { min: 90, max: 110 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 4, duration_min: { min: 80, max: 100 }, tss_fraction: 0.17, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "long", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 100, max: 150 }, tss_fraction: 0.20, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 7, duration_min: { min: 70, max: 90 }, tss_fraction: 0.18, is_quality: false },
+    ],
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 85 }, tss_fraction: 0.24, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "tempo", primary_zone: "Z3", preferred_day: 4, duration_min: { min: 70, max: 85 }, tss_fraction: 0.19, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 150 }, tss_fraction: 0.21, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.25, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 50 }, tss_fraction: 0.07, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 80, max: 100 }, tss_fraction: 0.39, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.36, is_quality: true },
+      { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.19, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Rationale strings per session type (en español)
+// ---------------------------------------------------------------------------
+
+const RATIONALE: Record<SlotType, string> = {
+  rest: "Descanso completo para recuperación muscular y nerviosa",
+  recovery: "Recuperación activa a intensidad muy baja, favorece circulación",
+  endurance: "Resistencia aeróbica en zona estable Z1-Z2, base fundamental",
+  tempo: "Tempo sostenido en sweet spot Z3, mejora umbral aeróbico",
+  threshold: "Intervalos de umbral Z4, aumenta potencia en umbral láctico",
+  vo2max: "Intervalos cortos de alta intensidad Z5, mejora VO2max",
+  long: "Sesión larga aeróbica para desarrollar resistencia y economía",
+  technique: "Trabajo técnico y de habilidad con intensidad controlada",
+  brick: "Sesión combinada bici+carrera para adaptación a transición",
+  muscular_force: "Fuerza muscular específica a baja cadencia Z2, potencia mecánica",
+};
+
+// ---------------------------------------------------------------------------
+// Methodology summaries
+// ---------------------------------------------------------------------------
+
+const METHODOLOGY_SUMMARIES: Record<MethodologyCode, Record<PhaseCode, string>> = {
+  polarized_80_20: {
+    base: "80/20 Base: predominio Z1-Z2 (80%), con 1-2 sesiones de calidad Z4-Z5 separadas 48h",
+    build: "80/20 Build: mantiene polarización con intervalos más largos en calidad",
+    peak: "80/20 Peak: HIT corto e intenso Z5, volumen reducido para afilamiento",
+    race: "80/20 Race: activador único con sprints Z5, descanso dominante",
+  },
+  threshold_sweet_spot: {
+    base: "Sweet Spot Base: 2 sesiones sweet spot Z3 semanales, largo Z1-Z2 fin de semana",
+    build: "Sweet Spot Build: umbral Z4 + sweet spot Z3, introduce progresión de intensidad",
+    peak: "Sweet Spot Peak: umbral Z4 + vo2max Z5 para especificidad máxima",
+    race: "Sweet Spot Race: activador umbral corto, recovery dominante",
+  },
+  pyramidal: {
+    base: "Piramidal Base: distribución piramidal Z1>Z2>Z3, largo aeróbico + 2 HIT",
+    build: "Piramidal Build: incremento de Z3-Z4, mantiene largo y volumen Z2",
+    peak: "Piramidal Peak: HIT específico de alta calidad, volumen reducido",
+    race: "Piramidal Race: activador Z5, tapering marcado",
+  },
+  friel: {
+    base: "Friel Base: 60% Z2 estable, sin Z4-Z5; fuerza muscular específica incluida",
+    build: "Friel Build: introduce umbral Z4 y tempo Z3 sobre base aeróbica",
+    peak: "Friel Peak: trabajo de limitadores + umbral Z4 + vo2max Z5",
+    race: "Friel Race: activador Friel 5-6 días antes, tapering progresivo",
+  },
+  block_issurin: {
+    base: "Issurin Acumulación: volumen máximo Z2, 2 sesiones largas, umbral de mantenimiento",
+    build: "Issurin Transmutación: umbral + vo2max + tempo específico",
+    peak: "Issurin Realización: activador Z5 + umbral, Z1 dominante para llegada en forma",
+    race: "Issurin Race: activador corto Z5, descanso y recuperación total",
+  },
+  linear_matveyev: {
+    base: "Matveyev Base: 3-5 sesiones Z1 progresivas, volumen creciente sin intensidad",
+    build: "Matveyev Build: umbral Z4 progresivo + tempo Z3 sobre volumen aeróbico",
+    peak: "Matveyev Peak: 2 sesiones de calidad Z4-Z5 + simulación de carrera",
+    race: "Matveyev Race: activador Z4 corto 3-4 días antes, tapering completo",
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Helper: determine effective available days
+// ---------------------------------------------------------------------------
+
+function effectiveDays(input: WeekPlanInput): number[] {
+  const allDays = [1, 2, 3, 4, 5, 6, 7];
+  const occupied = new Set(input.occupied_days ?? []);
+  const available = input.available_days.length > 0 ? input.available_days : allDays;
+  return available.filter((d) => !occupied.has(d)).sort((a, b) => a - b);
+}
+
+// ---------------------------------------------------------------------------
+// Helper: resolve day for a raw slot given availability
+// ---------------------------------------------------------------------------
+
+/**
+ * Finds the best available day for a slot given:
+ * - The preferred day
+ * - The set of currently-used days (to avoid duplicates)
+ * - The list of effective available days
+ * Prefers the preferred day, then cycles forward, then backward.
+ */
+function resolveDay(
+  preferredDay: number,
+  usedDays: Set<number>,
+  availDays: number[],
+): number | null {
+  if (availDays.length === 0) return null;
+
+  // Try preferred first
+  if (!usedDays.has(preferredDay) && availDays.includes(preferredDay)) {
+    return preferredDay;
+  }
+
+  // Try cycling forward from preferred
+  const sorted = [...availDays].sort((a, b) => a - b);
+  // Days from preferred+1 to 7, then 1 to preferred-1
+  const forwardFirst = [
+    ...sorted.filter((d) => d > preferredDay),
+    ...sorted.filter((d) => d < preferredDay),
+  ];
+
+  for (const d of forwardFirst) {
+    if (!usedDays.has(d)) return d;
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: check 48h recovery between quality sessions
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true if assigning a quality slot to `day` respects 48h gap
+ * from all already-assigned quality days.
+ */
+function respects48hGap(day: number, assignedQualityDays: number[]): boolean {
+  for (const qDay of assignedQualityDays) {
+    // Circular distance in a 7-day week
+    const diff = Math.abs(day - qDay);
+    const circDiff = Math.min(diff, 7 - diff);
+    if (circDiff < 2) return false; // less than 2 days gap
+  }
+  return true;
+}
+
+/**
+ * Find a day for a quality session respecting 48h from others.
+ * Tries preferred first, then available days in order of preference.
+ */
+function resolveQualityDay(
+  preferredDay: number,
+  usedDays: Set<number>,
+  availDays: number[],
+  assignedQualityDays: number[],
+): number | null {
+  if (availDays.length === 0) return null;
+
+  // Try preferred first
+  if (
+    !usedDays.has(preferredDay) &&
+    availDays.includes(preferredDay) &&
+    respects48hGap(preferredDay, assignedQualityDays)
+  ) {
+    return preferredDay;
+  }
+
+  // Try in forward order from preferred
+  const sorted = [...availDays].sort((a, b) => a - b);
+  const forwardFirst = [
+    ...sorted.filter((d) => d > preferredDay),
+    ...sorted.filter((d) => d < preferredDay),
+  ];
+
+  for (const d of forwardFirst) {
+    if (!usedDays.has(d) && respects48hGap(d, assignedQualityDays)) {
+      return d;
+    }
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: discipline assignment
+// ---------------------------------------------------------------------------
+
+function assignDisciplines(
+  slots: Array<{ session_type: SlotType; day_of_week: number }>,
+  disciplines: DisciplineCode[] | undefined,
+): Map<number, DisciplineCode | null> {
+  const result = new Map<number, DisciplineCode | null>();
+
+  if (!disciplines || disciplines.length === 0) {
+    // No disciplines provided
+    for (const s of slots) {
+      result.set(s.day_of_week, null);
+    }
+    return result;
+  }
+
+  if (disciplines.length === 1) {
+    // Single discipline: apply to all non-rest slots
+    for (const s of slots) {
+      result.set(s.day_of_week, s.session_type === "rest" ? null : disciplines[0]);
+    }
+    return result;
+  }
+
+  // Triathlon: distribute disciplines
+  // Rules:
+  // - long on sat (6) → ciclismo
+  // - brick → always ciclismo+carrera (mark as ciclismo)
+  // - natacion appears ~2x/week preferring mon/wed
+  // - threshold/vo2max → carrera or ciclismo alternating
+  // - recovery/endurance → fill remaining
+
+  const hasCiclismo = disciplines.includes("ciclismo");
+  const hasCarrera = disciplines.includes("carrera");
+  const hasNatacion = disciplines.includes("natacion");
+
+  let natacionAssigned = 0;
+  const maxNatacion = hasNatacion ? 2 : 0;
+
+  // Priority order for triathlon discipline assignment
+  const natacionPreferredDays = [1, 3, 5]; // Mon, Wed, Fri
+
+  for (const s of slots) {
+    if (s.session_type === "rest") {
+      result.set(s.day_of_week, null);
+      continue;
+    }
+
+    if (s.session_type === "brick") {
+      result.set(s.day_of_week, hasCiclismo ? "ciclismo" : disciplines[0]);
+      continue;
+    }
+
+    if (s.session_type === "long") {
+      result.set(s.day_of_week, hasCiclismo ? "ciclismo" : disciplines[0]);
+      continue;
+    }
+
+    // Try to assign natacion to preferred days
+    if (
+      hasNatacion &&
+      natacionAssigned < maxNatacion &&
+      natacionPreferredDays.includes(s.day_of_week)
+    ) {
+      result.set(s.day_of_week, "natacion");
+      natacionAssigned++;
+      continue;
+    }
+
+    // threshold/vo2max → alternate between ciclismo and carrera
+    if (s.session_type === "threshold" || s.session_type === "vo2max") {
+      const currentQualityDisciplines = Array.from(result.values()).filter(
+        (d) => d === "ciclismo" || d === "carrera",
+      );
+      const ciclismoCount = currentQualityDisciplines.filter((d) => d === "ciclismo").length;
+      const carreraCount = currentQualityDisciplines.filter((d) => d === "carrera").length;
+
+      if (hasCiclismo && hasCarrera) {
+        result.set(s.day_of_week, ciclismoCount <= carreraCount ? "ciclismo" : "carrera");
+      } else {
+        result.set(s.day_of_week, hasCiclismo ? "ciclismo" : hasCarrera ? "carrera" : disciplines[0]);
+      }
+      continue;
+    }
+
+    // muscular_force → ciclismo
+    if (s.session_type === "muscular_force") {
+      result.set(s.day_of_week, hasCiclismo ? "ciclismo" : disciplines[0]);
+      continue;
+    }
+
+    // endurance/recovery/tempo → assign natacion if still needed, else alternate
+    if (hasNatacion && natacionAssigned < maxNatacion) {
+      result.set(s.day_of_week, "natacion");
+      natacionAssigned++;
+      continue;
+    }
+
+    // Default: alternate between available disciplines
+    const nonNullAssigned = Array.from(result.values()).filter((d) => d !== null) as DisciplineCode[];
+    const counts = disciplines.reduce(
+      (acc, d) => {
+        acc[d] = nonNullAssigned.filter((x) => x === d).length;
+        return acc;
+      },
+      {} as Record<DisciplineCode, number>,
+    );
+
+    const leastUsed = disciplines.reduce((a, b) => (counts[a] <= counts[b] ? a : b));
+    result.set(s.day_of_week, leastUsed);
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: apply variety based on recent_sessions
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns a score for placing `slotType` on `day` given recent history.
+ * Lower score = better (less recently used on this day).
+ */
+function varietyScore(
+  slotType: SlotType,
+  day: number,
+  recentSessions: WeekPlanInput["recent_sessions"],
+): number {
+  if (!recentSessions || recentSessions.length === 0) return 0;
+
+  let score = 0;
+  for (const rs of recentSessions) {
+    if (rs.day_of_week === day && rs.session_type === slotType) {
+      // More recent = higher penalty
+      score += rs.week_offset === -1 ? 3 : 1;
+    }
+  }
+  return score;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: distribute TSS across assigned slots
+// ---------------------------------------------------------------------------
+
+function distributeTSS(
+  slots: Array<{ session_type: SlotType; tss_fraction: number; day_of_week: number }>,
+  targetTSS: number,
+): Map<number, number> {
+  const result = new Map<number, number>();
+
+  // Normalize fractions among non-rest slots
+  const activeSlots = slots.filter((s) => s.session_type !== "rest");
+  const totalFraction = activeSlots.reduce((sum, s) => sum + s.tss_fraction, 0);
+
+  if (totalFraction === 0 || targetTSS === 0) {
+    for (const s of slots) {
+      result.set(s.day_of_week, 0);
+    }
+    return result;
+  }
+
+  for (const s of slots) {
+    if (s.session_type === "rest") {
+      result.set(s.day_of_week, 0);
+      continue;
+    }
+    const tss = Math.round((s.tss_fraction / totalFraction) * targetTSS);
+    result.set(s.day_of_week, tss);
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: generate rationale per slot
+// ---------------------------------------------------------------------------
+
+function generateRationale(
+  slot: RawSlot,
+  day: number,
+  methodology: MethodologyCode,
+  phase: PhaseCode,
+): string {
+  const dayNames = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  const dayName = dayNames[day] ?? `Día ${day}`;
+  const base = RATIONALE[slot.session_type];
+
+  // Add context for quality sessions
+  if (slot.is_quality && slot.session_type === "threshold") {
+    return `${dayName}: ${base} — clave para ${phase === "build" ? "construir potencia específica" : "mantener el umbral"}`;
+  }
+  if (slot.is_quality && slot.session_type === "vo2max") {
+    return `${dayName}: ${base} — estímulo neuromuscular de alta intensidad`;
+  }
+  if (slot.session_type === "long") {
+    return `${dayName}: ${base} — sesión de fondo para economía y eficiencia`;
+  }
+  if (slot.session_type === "recovery") {
+    return `${dayName}: ${base} — facilita recuperación tras esfuerzo previo`;
+  }
+  if (slot.session_type === "rest") {
+    return `${dayName}: Descanso completo — recuperación sistémica necesaria`;
+  }
+  if (slot.session_type === "muscular_force") {
+    return `${dayName}: ${base} — desarrollo de fuerza aplicada al gesto deportivo`;
+  }
+
+  return `${dayName}: ${base}`;
+}
+
+// ---------------------------------------------------------------------------
+// Helper: get TSS target
+// ---------------------------------------------------------------------------
+
+function resolveTSSTarget(input: WeekPlanInput): number {
+  if (input.target_tss !== null && input.target_tss > 0) return input.target_tss;
+  return input.tss_max > 0 ? input.tss_max : input.tss_min > 0 ? input.tss_min : 300;
+}
+
+// ---------------------------------------------------------------------------
+// Main function: planWeekStructure
+// ---------------------------------------------------------------------------
+
+export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
+  const notes: string[] = [];
+  const { methodology_code, phase_code } = input;
+
+  // 1. Get raw pattern for this methodology × phase
+  const rawPattern = PATTERNS[methodology_code][phase_code];
+
+  // 2. Determine available days
+  const avail = effectiveDays(input);
+
+  if (avail.length === 0) {
+    // No days available — return empty week
+    notes.push("No hay días disponibles para programar. Revisa los días disponibles y ocupados.");
+    return {
+      slots: [],
+      total_tss_estimate: 0,
+      notes,
+      methodology_summary: METHODOLOGY_SUMMARIES[methodology_code][phase_code],
+    };
+  }
+
+  // 3. Filter pattern to only include slots that can fit given available days
+  //    Separate quality vs non-quality slots for priority assignment
+  const qualitySlots = rawPattern.filter((s) => s.is_quality && s.session_type !== "rest");
+  const nonQualitySlots = rawPattern.filter((s) => !s.is_quality);
+
+  const usedDays = new Set<number>();
+  const assignedQualityDays: number[] = [];
+
+  // Maps slot preferred_day → actual assigned day
+  const dayAssignments = new Map<number, number>(); // preferredDay → actualDay
+
+  // 4. Assign quality slots first (priority, need 48h gap)
+  for (const slot of qualitySlots) {
+    const day = resolveQualityDay(
+      slot.preferred_day,
+      usedDays,
+      avail,
+      assignedQualityDays,
+    );
+
+    if (day !== null) {
+      dayAssignments.set(slot.preferred_day, day);
+      usedDays.add(day);
+      assignedQualityDays.push(day);
+
+      if (day !== slot.preferred_day) {
+        notes.push(
+          `Sesión de calidad (${slot.session_type}) movida del día ${slot.preferred_day} al día ${day} por disponibilidad o restricción 48h.`,
+        );
+      }
+    } else {
+      // Cannot place this quality slot — warn and drop it
+      notes.push(
+        `No se pudo programar sesión de calidad (${slot.session_type}) respetando restricción de 48h. Se omite.`,
+      );
+    }
+  }
+
+  // 5. Assign non-quality slots
+  //    Sort by preference: rest slots last (they fill remaining days)
+  const nonRestNonQuality = nonQualitySlots.filter((s) => s.session_type !== "rest");
+  const restSlots = nonQualitySlots.filter((s) => s.session_type === "rest");
+
+  // Use variety scoring to improve day selection for non-quality active slots
+  const sortedNonRest = nonRestNonQuality.sort((a, b) => {
+    // Sort by preferred_day ascending for stability
+    return a.preferred_day - b.preferred_day;
+  });
+
+  for (const slot of sortedNonRest) {
+    // Check if we can apply variety nudge
+    const candidates = avail.filter((d) => !usedDays.has(d));
+    if (candidates.length === 0) break;
+
+    // Score candidates by variety (lower = better)
+    const scored = candidates
+      .map((d) => ({
+        day: d,
+        score: varietyScore(slot.session_type, d, input.recent_sessions),
+        proximity: Math.abs(d - slot.preferred_day),
+      }))
+      .sort((a, b) => {
+        // Primary: variety score (lower better)
+        if (a.score !== b.score) return a.score - b.score;
+        // Secondary: proximity to preferred day
+        return a.proximity - b.proximity;
+      });
+
+    const best = scored[0];
+    if (best) {
+      dayAssignments.set(slot.preferred_day, best.day);
+      usedDays.add(best.day);
+      if (best.day !== slot.preferred_day) {
+        notes.push(
+          `Sesión ${slot.session_type} movida del día ${slot.preferred_day} al día ${best.day}.`,
+        );
+      }
+    }
+  }
+
+  // Rest slots fill unassigned available days
+  for (const slot of restSlots) {
+    const candidates = avail.filter((d) => !usedDays.has(d));
+    if (candidates.length === 0) break;
+    // Prefer preferred day, else first available
+    const day = candidates.includes(slot.preferred_day)
+      ? slot.preferred_day
+      : candidates[0];
+    dayAssignments.set(slot.preferred_day, day);
+    usedDays.add(day);
+  }
+
+  // 6. Build assigned slot list
+  const assignedSlots: Array<
+    RawSlot & { day_of_week: number }
+  > = [];
+
+  for (const slot of rawPattern) {
+    const day = dayAssignments.get(slot.preferred_day);
+    if (day !== undefined) {
+      assignedSlots.push({ ...slot, day_of_week: day });
+    }
+    // If not assigned (e.g., quality slot dropped or no days left), skip
+  }
+
+  // Sort by day_of_week
+  assignedSlots.sort((a, b) => a.day_of_week - b.day_of_week);
+
+  // 7. Resolve target TSS
+  const targetTSS = resolveTSSTarget(input);
+
+  // 8. Distribute TSS
+  const tssMap = distributeTSS(
+    assignedSlots.map((s) => ({
+      session_type: s.session_type,
+      tss_fraction: s.tss_fraction,
+      day_of_week: s.day_of_week,
+    })),
+    targetTSS,
+  );
+
+  // 9. Assign disciplines
+  const disciplineMap = assignDisciplines(
+    assignedSlots.map((s) => ({
+      session_type: s.session_type,
+      day_of_week: s.day_of_week,
+    })),
+    input.disciplines,
+  );
+
+  // 10. Build output slots
+  const slots: SlotProposal[] = assignedSlots.map((slot) => ({
+    day_of_week: slot.day_of_week,
+    session_type: slot.session_type,
+    primary_zone: slot.primary_zone,
+    duration_min: slot.duration_min,
+    estimated_tss: tssMap.get(slot.day_of_week) ?? 0,
+    discipline: disciplineMap.get(slot.day_of_week) ?? null,
+    rationale: generateRationale(slot, slot.day_of_week, methodology_code, phase_code),
+  }));
+
+  // 11. Validate TSS sum
+  const totalTSS = slots.reduce((sum, s) => sum + s.estimated_tss, 0);
+  const overageRatio = targetTSS > 0 ? totalTSS / targetTSS : 1;
+
+  if (overageRatio > 1.1) {
+    notes.push(
+      `TSS total estimado (${totalTSS}) supera el objetivo (${targetTSS}) en más del 10%. Considera reducir duración de la sesión más larga.`,
+    );
+  }
+
+  if (avail.length < rawPattern.filter((s) => s.session_type !== "rest").length) {
+    notes.push(
+      `Hay menos días disponibles (${avail.length}) que sesiones en el patrón. Algunas sesiones pueden haberse omitido.`,
+    );
+  }
+
+  // 12. Summary
+  const methodology_summary = METHODOLOGY_SUMMARIES[methodology_code][phase_code];
+
+  return {
+    slots,
+    total_tss_estimate: totalTSS,
+    notes,
+    methodology_summary,
+  };
+}
