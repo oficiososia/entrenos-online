@@ -198,15 +198,10 @@ Recomienda la metodología principal + hasta 2 alternativas para este atleta con
 
   // 6. Generate suggestion
   const { object } = await generateObject({
-    model: openai("gpt-5"),
+    model: openai("gpt-5-mini"),
     schema: SuggestionSchema,
     system: systemPrompt,
     prompt: userPrompt,
-    providerOptions: {
-      openai: {
-        reasoningEffort: "minimal",
-      },
-    },
   });
 
   // Fallback safety: if primary code is somehow invalid, replace it

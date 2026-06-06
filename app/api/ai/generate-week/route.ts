@@ -290,7 +290,7 @@ Genera entre 5 y 7 propuestas de entrenamiento para los días libres de la seman
   let aiObject: z.infer<typeof ProposalsSchema>;
   try {
     const result = await generateObject({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-5-mini"),
       schema: ProposalsSchema,
       system: systemPrompt,
       prompt: userPrompt,

@@ -248,14 +248,11 @@ Refina esta propuesta para este atleta concreto. Recuerda: la suma de semanas de
   let aiOutput: z.infer<typeof OutputSchema>;
   try {
     const { object } = await generateObject({
-      model: openai("gpt-5"),
+      model: openai("gpt-5-mini"),
       schema: OutputSchema,
       system: systemPrompt,
       prompt: userPrompt,
       abortSignal: controller.signal,
-      providerOptions: {
-        openai: { reasoningEffort: "minimal" },
-      },
     });
     aiOutput = object;
   } catch (err: unknown) {
