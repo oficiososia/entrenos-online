@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import {
   fetchPeriodizationById,
+  fetchPendingProposalsByPeriodization,
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
@@ -35,6 +36,7 @@ import { eventTypeLabel } from "@/lib/format";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
+import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -109,6 +111,7 @@ export default async function PeriodizationDetailPage({
     coachingSuggestions,
     zoneTargetsMap,
     methodologies,
+    pendingProposals,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -117,6 +120,7 @@ export default async function PeriodizationDetailPage({
       ? fetchMicrocycleZoneTargets(allMicrocycleIds)
       : Promise.resolve(new Map<string, { zone_code: string; target_pct: number; is_manual_override: boolean }[]>()),
     fetchMethodologies(),
+    fetchPendingProposalsByPeriodization(periodization.id),
   ]);
 
   const activeMethodology = periodization.methodology_id
@@ -275,6 +279,9 @@ export default async function PeriodizationDetailPage({
         <>
           {/* 5. Sugerencias de entrenamiento (subidas sobre el timeline) */}
           <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
+
+          {/* 5b. Propuestas de IA pendientes (generate-week output) */}
+          <PeriodizationProposalsPanel proposals={pendingProposals} />
 
           {/* 6. Timeline con panel workouts colapsable */}
           <PeriodizationTimeline

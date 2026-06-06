@@ -103,7 +103,7 @@ export function GenerateWeekButton({
       const json = await res.json();
       const count: number = json.count ?? 0;
       toast.success(
-        `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Revísalas en el panel de sugerencias.`,
+        `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Ver propuestas abajo ↓`,
       );
       router.refresh();
     } catch (err) {

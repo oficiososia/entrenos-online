@@ -913,6 +913,134 @@ export async function fetchUserSessions(): Promise<UserSessionSummary[]> {
   }));
 }
 
+/* -------------------------------------------------------------------------- */
+/* AI Proposals                                                                */
+/* -------------------------------------------------------------------------- */
+
+export interface PeriodizationProposal {
+  id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  rationale: string | null;
+  status: string;
+  batch_id: string | null;
+  microcycle_id: string;
+  workout_id: number | null;
+  proposed_workout_structure: unknown | null;
+  proposed_workout_meta: unknown | null;
+  created_at: string;
+  /** Hydrated when workout_id is set */
+  workout?: { id: number; description: string | null } | null;
+}
+
+interface RawProposal {
+  id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  rationale: string | null;
+  status: string;
+  batch_id: string | null;
+  microcycle_id: string;
+  workout_id: number | null;
+  proposed_workout_structure: unknown | null;
+  proposed_workout_meta: unknown | null;
+  created_at: string;
+}
+
+/**
+ * Returns all pending AI workout proposals for a given periodization,
+ * sorted by scheduled_date ascending.
+ *
+ * Strategy:
+ *   Q1 — proposals with status='pending' whose microcycle_id belongs to this
+ *        periodization (one flat query using .in() on microcycle_id).
+ *   Q2 — if any proposal has workout_id set, hydrate workout description.
+ */
+export const fetchPendingProposalsByPeriodization = cache(
+  async function fetchPendingProposalsByPeriodization(
+    periodizationId: string,
+  ): Promise<PeriodizationProposal[]> {
+    const supabase = await createClient();
+
+    // First get all microcycle IDs for this periodization
+    const { data: microcycleData, error: mcError } = await supabase
+      .from("microcycles")
+      .select("id, mesocycle_id, mesocycles!inner ( periodization_id )")
+      .eq("mesocycles.periodization_id", periodizationId);
+
+    if (mcError) {
+      console.error("[fetchPendingProposalsByPeriodization] microcycles", mcError);
+      return [];
+    }
+
+    const microcycleIds = (microcycleData ?? []).map((m) => m.id);
+    if (microcycleIds.length === 0) return [];
+
+    // Q1 — fetch pending proposals for these microcycles
+    const { data: proposalsData, error: propError } = await supabase
+      .from("ai_workout_proposals")
+      .select(
+        "id, scheduled_date, scheduled_time, rationale, status, batch_id, microcycle_id, workout_id, proposed_workout_structure, proposed_workout_meta, created_at",
+      )
+      .eq("status", "pending")
+      .in("microcycle_id", microcycleIds)
+      .order("scheduled_date", { ascending: true });
+
+    if (propError) {
+      console.error("[fetchPendingProposalsByPeriodization] proposals", propError);
+      return [];
+    }
+
+    const proposals = (proposalsData ?? []) as unknown as RawProposal[];
+    if (proposals.length === 0) return [];
+
+    // Q2 — hydrate workout info for proposals that have workout_id
+    const workoutIds = [
+      ...new Set(
+        proposals
+          .map((p) => p.workout_id)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+
+    const workoutMap = new Map<number, { id: number; description: string | null }>();
+    if (workoutIds.length > 0) {
+      const { data: workoutsData, error: wError } = await supabase
+        .from("workouts")
+        .select("id, description")
+        .in("id", workoutIds);
+
+      if (wError) {
+        console.error("[fetchPendingProposalsByPeriodization] workouts", wError);
+        // Non-fatal — continue without hydrated descriptions
+      }
+      for (const w of workoutsData ?? []) {
+        const wr = w as { id: number; description: string | null };
+        workoutMap.set(wr.id, wr);
+      }
+    }
+
+    return proposals.map<PeriodizationProposal>((p) => ({
+      id: p.id,
+      scheduled_date: p.scheduled_date,
+      scheduled_time: p.scheduled_time,
+      rationale: p.rationale,
+      status: p.status,
+      batch_id: p.batch_id,
+      microcycle_id: p.microcycle_id,
+      workout_id: p.workout_id,
+      proposed_workout_structure: p.proposed_workout_structure,
+      proposed_workout_meta: p.proposed_workout_meta,
+      created_at: p.created_at,
+      workout: p.workout_id != null ? (workoutMap.get(p.workout_id) ?? null) : null,
+    }));
+  },
+);
+
+/* -------------------------------------------------------------------------- */
+/* getCurrentPhase                                                             */
+/* -------------------------------------------------------------------------- */
+
 /** Returns the current phase for a periodization (or next upcoming). */
 export function getCurrentPhase(
   periodization: PeriodizationDetail,

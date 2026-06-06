@@ -207,8 +207,11 @@ export async function rejectProposal(
     return { ok: false, error: "Propuesta no disponible." };
   }
 
-  // No tocamos assignments, no revalidamos detalle de periodización.
+  // Revalidate chat page and the periodization page (for the proposals panel).
   revalidatePath("/chat", "page");
+  const periodizationIdForReject = await getPeriodizationIdForProposal(parsed.data);
+  revalidatePeriodization(periodizationIdForReject);
+
   logEvent({
     event: "proposal.reject",
     user_id: user.id,
