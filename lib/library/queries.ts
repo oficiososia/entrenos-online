@@ -240,6 +240,7 @@ export interface GetGroupedWorkoutsArgs {
   objectives: string[];
   levels: number[];
   q: string;
+  tags?: string[];
   /**
    * Maximum number of cards per group sent to the client. 0 = no limit.
    * Defaults to PER_GROUP_LIMIT_DEFAULT.
@@ -255,6 +256,7 @@ interface FilterWorkoutsGroupedRpcArgs {
   p_lvl: number[] | null;
   p_q: string | null;
   p_per_group_limit: number;
+  p_tags: string[] | null;
 }
 
 /**
@@ -271,6 +273,7 @@ export async function getGroupedWorkouts(
   const supabase = await createClient();
   const perGroupLimit = args.perGroupLimit ?? PER_GROUP_LIMIT_DEFAULT;
 
+  const tags = args.tags ?? [];
   const rpcArgs: FilterWorkoutsGroupedRpcArgs = {
     p_group: args.group,
     p_disc: args.disciplines.length > 0 ? args.disciplines : null,
@@ -279,6 +282,7 @@ export async function getGroupedWorkouts(
     p_lvl: args.levels.length > 0 ? args.levels : null,
     p_q: args.q.trim() ? args.q.trim() : null,
     p_per_group_limit: perGroupLimit,
+    p_tags: tags.length > 0 ? tags : null,
   };
 
   const { data, error } = await supabase.rpc(
@@ -399,6 +403,7 @@ async function groupClientSide(
     obj: args.objectives,
     lvl: args.levels,
     q: args.q,
+    tags: args.tags ?? [],
     page: 1,
     perPage: 5000,
   });
@@ -536,6 +541,7 @@ export function parseLibrarySearchParams(
     .filter((n) => Number.isFinite(n) && n >= 1 && n <= 10);
 
   const q = get("q");
+  const tags = splitCsv(get("tags"));
   const pageRaw = Number.parseInt(get("page"), 10);
   const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
 
@@ -545,6 +551,7 @@ export function parseLibrarySearchParams(
     obj,
     lvl,
     q,
+    tags,
     page,
     perPage: PER_PAGE_DEFAULT,
   };

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Search, X, ChevronDown } from "lucide-react";
+import { Search, X, ChevronDown, ChevronRight } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,15 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import type { ContentType } from "@/lib/library/types";
+import type { WorkoutTag } from "@/components/library/workout-filters";
+
+const TAG_DIMENSION_LABELS: Record<string, string> = {
+  fisiologico: "Fisiológico",
+  estructura: "Estructura",
+  contexto: "Contexto",
+  enfoque: "Enfoque",
+};
+const TAG_DIMENSION_ORDER = ["fisiologico", "estructura", "contexto", "enfoque"];
 
 interface CatalogProp {
   disciplines: Array<{ id: number; code: string; name: string }>;
@@ -36,12 +45,15 @@ interface LibraryFiltersProps {
     obj: string[];
     lvl: number[];
     q: string;
+    tags: string[];
   };
   /**
    * Tipo de contenido activo. Cuando no es `main` ocultamos zona, objetivo y
    * nivel (no aplican a plantillas / sesiones).
    */
   content: ContentType;
+  /** Available workout tags for filter chips. */
+  availableTags?: WorkoutTag[];
 }
 
 const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
@@ -71,6 +83,7 @@ export function LibraryFilters({
   catalog,
   initial,
   content,
+  availableTags = [],
 }: LibraryFiltersProps) {
   const showZoneObjLevel = content === "main";
   const router = useRouter();
@@ -171,7 +184,8 @@ export function LibraryFilters({
     initial.zone.length > 0 ||
     initial.obj.length > 0 ||
     initial.lvl.length > 0 ||
-    initial.q.length > 0;
+    initial.q.length > 0 ||
+    initial.tags.length > 0;
 
   const objectiveLabels = new Map(
     catalog.objectives.map((o) => [o.code, o.name]),
@@ -352,6 +366,116 @@ export function LibraryFilters({
           ) : null}
         </div>
         ) : null}
+
+        {/* Tags filter — only when there are tags and content is main */}
+        {showZoneObjLevel && availableTags.length > 0 ? (
+          <LibraryTagFilters
+            availableTags={availableTags}
+            selectedTags={initial.tags}
+            onToggle={(code) => toggleCsv("tags", code)}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Inline tag filters rendered inside the sticky filters bar. */
+function LibraryTagFilters({
+  availableTags,
+  selectedTags,
+  onToggle,
+}: {
+  availableTags: WorkoutTag[];
+  selectedTags: string[];
+  onToggle: (code: string) => void;
+}) {
+  const [openDims, setOpenDims] = React.useState<Set<string>>(new Set());
+
+  const toggleDim = React.useCallback((dim: string) => {
+    setOpenDims((prev) => {
+      const next = new Set(prev);
+      if (next.has(dim)) next.delete(dim);
+      else next.add(dim);
+      return next;
+    });
+  }, []);
+
+  const byDimension = React.useMemo(() => {
+    const map = new Map<string, WorkoutTag[]>();
+    for (const dim of TAG_DIMENSION_ORDER) map.set(dim, []);
+    for (const tag of availableTags) {
+      const bucket = map.get(tag.dimension);
+      if (bucket) bucket.push(tag);
+      else map.set(tag.dimension, [tag]);
+    }
+    // Remove empty buckets
+    for (const [key, val] of map.entries()) {
+      if (val.length === 0) map.delete(key);
+    }
+    return map;
+  }, [availableTags]);
+
+  return (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-2 pt-0.5">
+      <span className="mt-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Tags
+      </span>
+      <div className="flex flex-wrap items-start gap-2">
+        {Array.from(byDimension.entries()).map(([dim, tags]) => {
+          const isOpen = openDims.has(dim);
+          const activeCount = tags.filter((t) => selectedTags.includes(t.code)).length;
+          return (
+            <div key={dim} className="flex flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => toggleDim(dim)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-muted",
+                  activeCount > 0
+                    ? "border-accent/50 bg-accent/5 text-accent"
+                    : "border-border text-muted-foreground",
+                )}
+                aria-expanded={isOpen}
+              >
+                {TAG_DIMENSION_LABELS[dim] ?? dim}
+                {activeCount > 0 ? (
+                  <span className="font-mono tabular-nums text-accent">
+                    ({activeCount})
+                  </span>
+                ) : null}
+                {isOpen ? (
+                  <ChevronDown className="size-3" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3" aria-hidden="true" />
+                )}
+              </button>
+              {isOpen ? (
+                <div className="flex flex-wrap gap-1">
+                  {tags.map((tag) => {
+                    const active = selectedTags.includes(tag.code);
+                    return (
+                      <button
+                        key={tag.code}
+                        type="button"
+                        onClick={() => onToggle(tag.code)}
+                        aria-pressed={active}
+                        className={cn(
+                          "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                          active
+                            ? "border-accent bg-accent text-accent-foreground"
+                            : "border-border bg-background text-muted-foreground hover:border-accent/50 hover:text-foreground",
+                        )}
+                      >
+                        {tag.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -17,6 +17,8 @@ import {
   type ContentType,
   type GroupBy,
 } from "@/lib/library/queries";
+import { createClient } from "@/lib/supabase/server";
+import type { WorkoutTag } from "@/components/library/workout-filters";
 import { getSystemTemplates } from "@/lib/sessions/template-queries";
 
 import { LibraryContentTypeToggle } from "@/components/library/library-content-type-toggle";
@@ -53,11 +55,19 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   const group = parseGroupBy(raw);
   const content = parseContentType(raw);
 
-  const [catalog, totalGlobal, systemTemplates] = await Promise.all([
+  const supabase = await createClient();
+  const [catalog, totalGlobal, systemTemplates, tagsResult] = await Promise.all([
     fetchLibraryCatalog(),
     fetchTotalWorkoutsCount(),
     getSystemTemplates(),
+    supabase
+      .from("workout_tags")
+      .select("id, code, label, dimension")
+      .order("dimension", { ascending: true })
+      .order("label", { ascending: true }),
   ]);
+
+  const availableTags: WorkoutTag[] = (tagsResult.data ?? []) as WorkoutTag[];
 
   // Para el dialog (sólo necesita el subset minimal).
   const dialogTemplates: NewWorkoutTemplate[] = systemTemplates.map((t) => ({
@@ -75,7 +85,8 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
     filters.zone.length > 0 ||
     filters.obj.length > 0 ||
     filters.lvl.length > 0 ||
-    filters.q.length > 0;
+    filters.q.length > 0 ||
+    filters.tags.length > 0;
 
   return (
     <div className="flex flex-col">
@@ -118,7 +129,9 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
           obj: filters.obj,
           lvl: filters.lvl,
           q: filters.q,
+          tags: filters.tags,
         }}
+        availableTags={availableTags}
       />
 
       {/* Body */}
@@ -219,6 +232,7 @@ async function LibraryHeaderCount({
     objectives: filters.obj,
     levels: filters.lvl,
     q: filters.q,
+    tags: filters.tags,
     perGroupLimit: 1,
   });
   return (
@@ -285,6 +299,7 @@ async function LibraryBody({
     objectives: filters.obj,
     levels: filters.lvl,
     q: filters.q,
+    tags: filters.tags,
   });
   return (
     <LibraryGroupedGrid

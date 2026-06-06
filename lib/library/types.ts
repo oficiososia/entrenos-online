@@ -121,6 +121,7 @@ export interface LibraryFilters {
   obj: string[];
   lvl: number[];
   q: string;
+  tags: string[];
   page: number;
   perPage: number;
 }

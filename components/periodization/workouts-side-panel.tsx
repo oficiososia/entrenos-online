@@ -15,6 +15,10 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
+import {
+  WorkoutFilters,
+  type WorkoutTag,
+} from "@/components/library/workout-filters";
 
 interface WorkoutsSidePanelProps {
   athleteLevels: Record<string, number>;
@@ -57,6 +61,7 @@ function isDisciplineCode(s: string): s is DisciplineCode {
 function buildFetchUrl(
   discipline: DisciplineCode | "all",
   athleteLevels: Record<string, number>,
+  tagCodes: string[],
   limit = 60,
 ): string {
   const params = new URLSearchParams({ limit: String(limit) });
@@ -66,6 +71,9 @@ function buildFetchUrl(
     if (typeof lvl === "number") params.set("level", String(lvl));
   } else {
     params.set("discipline", "all");
+  }
+  if (tagCodes.length > 0) {
+    params.set("tags", tagCodes.join(","));
   }
   return `/api/library/workouts?${params.toString()}`;
 }
@@ -84,14 +92,28 @@ export function WorkoutsSidePanel({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
+  const [selectedTagCodes, setSelectedTagCodes] = React.useState<string[]>([]);
+  const [availableTags, setAvailableTags] = React.useState<WorkoutTag[]>([]);
 
-  // Fetch whenever discipline changes
+  // Fetch available tags once on mount
+  React.useEffect(() => {
+    fetch("/api/library/tags")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { tags: WorkoutTag[] } | null) => {
+        if (data?.tags) setAvailableTags(data.tags);
+      })
+      .catch(() => {
+        // Non-fatal: filters won't show but workouts still load
+      });
+  }, []);
+
+  // Fetch whenever discipline or tag selection changes
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const url = buildFetchUrl(selectedDiscipline, athleteLevels);
+    const url = buildFetchUrl(selectedDiscipline, athleteLevels, selectedTagCodes);
 
     fetch(url)
       .then((res) => {
@@ -115,7 +137,7 @@ export function WorkoutsSidePanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedDiscipline, athleteLevels]);
+  }, [selectedDiscipline, athleteLevels, selectedTagCodes]);
 
   const filtered = React.useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -169,6 +191,13 @@ export function WorkoutsSidePanel({
           className="h-8 pl-7 text-xs"
         />
       </div>
+      {availableTags.length > 0 ? (
+        <WorkoutFilters
+          availableTags={availableTags}
+          selectedTags={selectedTagCodes}
+          onChange={setSelectedTagCodes}
+        />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
         {loading ? (
           <div className="flex items-center justify-center py-8">

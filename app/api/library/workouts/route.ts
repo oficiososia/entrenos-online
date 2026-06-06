@@ -11,6 +11,7 @@ import { fetchSuggestedWorkouts } from "@/lib/periodization/queries";
  *   level       — numeric athlete level for the given discipline (optional)
  *   q           — free-text search (filters client-side on description/obj_name)
  *   limit       — max results (default 60, max 200)
+ *   tags        — CSV of tag codes; blocks must have ALL specified tags
  *
  * Returns { workouts: SuggestedWorkout[] }
  *
@@ -29,6 +30,7 @@ export async function GET(request: Request): Promise<Response> {
   const levelParam = url.searchParams.get("level");
   const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
   const limitParam = url.searchParams.get("limit");
+  const tagsParam = url.searchParams.get("tags") ?? "";
 
   const limit = Math.min(
     200,
@@ -44,10 +46,17 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  // Parse tag codes CSV — e.g. "tempo,cuesta,fuerza_resistencia"
+  const tagCodes = tagsParam
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+
   const workouts = await fetchSuggestedWorkouts({
     athleteLevels,
     disciplineCode: discipline === "all" ? null : discipline,
     limit,
+    tagCodes: tagCodes.length > 0 ? tagCodes : undefined,
   });
 
   // Optional text filter (lightweight, runs in-process — avoids a round-trip
