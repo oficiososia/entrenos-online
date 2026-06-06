@@ -9,6 +9,13 @@ import type { MicrocycleCompliance, ZoneCompliance, ZoneCode } from "@/lib/metho
 // Zone colour palette (Tailwind utility classes)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Friel 8-zone colour palette (progressive: green → yellow → orange → red → purple)
+// Z1-Z2: zona_baja (aerobic)
+// Z3-Z5: zona_media (tempo/threshold)
+// Z6-Z8: zona_alta (VO2max/anaerobic/neuromuscular)
+// ---------------------------------------------------------------------------
+
 const ZONE_STYLES: Record<
   ZoneCode,
   { bar: string; label: string; bg: string }
@@ -19,14 +26,14 @@ const ZONE_STYLES: Record<
     bg: "bg-slate-100 dark:bg-slate-800",
   },
   Z2: {
-    bar: "bg-cyan-400 dark:bg-cyan-500",
-    label: "text-cyan-700 dark:text-cyan-300",
-    bg: "bg-cyan-50 dark:bg-cyan-900/30",
-  },
-  Z3: {
     bar: "bg-green-400 dark:bg-green-500",
     label: "text-green-700 dark:text-green-300",
     bg: "bg-green-50 dark:bg-green-900/30",
+  },
+  Z3: {
+    bar: "bg-yellow-400 dark:bg-yellow-500",
+    label: "text-yellow-700 dark:text-yellow-300",
+    bg: "bg-yellow-50 dark:bg-yellow-900/30",
   },
   Z4: {
     bar: "bg-orange-400 dark:bg-orange-500",
@@ -34,9 +41,24 @@ const ZONE_STYLES: Record<
     bg: "bg-orange-50 dark:bg-orange-900/30",
   },
   Z5: {
-    bar: "bg-red-400 dark:bg-red-500",
+    bar: "bg-orange-600 dark:bg-orange-700",
+    label: "text-orange-800 dark:text-orange-300",
+    bg: "bg-orange-100 dark:bg-orange-900/40",
+  },
+  Z6: {
+    bar: "bg-red-500 dark:bg-red-600",
     label: "text-red-700 dark:text-red-300",
     bg: "bg-red-50 dark:bg-red-900/30",
+  },
+  Z7: {
+    bar: "bg-red-700 dark:bg-red-800",
+    label: "text-red-900 dark:text-red-200",
+    bg: "bg-red-100 dark:bg-red-950/50",
+  },
+  Z8: {
+    bar: "bg-purple-600 dark:bg-purple-700",
+    label: "text-purple-800 dark:text-purple-200",
+    bg: "bg-purple-50 dark:bg-purple-900/30",
   },
 };
 

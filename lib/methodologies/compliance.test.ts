@@ -50,7 +50,7 @@ function makeSessionAssignment(
   };
 }
 
-/** Builds a set of targets that sum to 100 for Z1-Z5. */
+/** Builds a set of targets that sum to 100 for Z1-Z5 (Z6-Z8 = 0, Friel 8z). */
 const EXACT_TARGETS = [
   { zone_code: "Z1", target_pct: 60 },
   { zone_code: "Z2", target_pct: 20 },
@@ -70,15 +70,18 @@ describe("computeMicrocycleCompliance — no targets", () => {
     expect(result.microcycle_id).toBe("micro-1");
   });
 
-  it("returns 5 zone entries even with no targets and no assignments", () => {
+  it("returns 8 zone entries even with no targets and no assignments (Friel 8z)", () => {
     const result = computeMicrocycleCompliance("micro-1", [], []);
-    expect(result.zones).toHaveLength(5);
+    expect(result.zones).toHaveLength(8);
     expect(result.zones.map((z) => z.zone_code)).toEqual([
       "Z1",
       "Z2",
       "Z3",
       "Z4",
       "Z5",
+      "Z6",
+      "Z7",
+      "Z8",
     ]);
   });
 

@@ -76,7 +76,11 @@ type NewWorkoutAI = z.infer<typeof NewWorkoutSchema>;
 /* Helpers                                                                      */
 /* -------------------------------------------------------------------------- */
 
-/** Map a slot's primary_zone to the nearest valid catalog zone */
+/** Map a slot's primary_zone to the nearest valid catalog zone.
+ * Z1 recovery → use Z3 as minimum for AI generation (Z1/Z2 are pure aerobic,
+ * we don't generate new workouts for them — catalog match handles those).
+ * Z2 endurance → map to Z3 for AI generation fallback only.
+ */
 function toCatalogZone(zone: ZoneCode | null): (typeof VALID_ZONES)[number] {
   if (!zone || zone === "Z1" || zone === "Z2") return "Z3";
   if (["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(zone)) {
@@ -242,7 +246,7 @@ export async function POST(req: Request) {
     tss_max: tssMax,
     zone_targets: zoneTargets
       .filter((t) =>
-        ["Z1", "Z2", "Z3", "Z4", "Z5"].includes(t.zone_code),
+        ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(t.zone_code),
       )
       .map((t) => ({
         zone_code: t.zone_code as ZoneCode,
@@ -362,7 +366,21 @@ export async function POST(req: Request) {
           schema: NewWorkoutSchema,
           system: `Eres un entrenador experto de triatlón. Genera la estructura de un entrenamiento específico.
 El workout debe ser realista y ejecutable. Respeta estrictamente los parámetros del slot.
-Genera solo el objeto JSON solicitado, sin explicaciones adicionales.`,
+Genera solo el objeto JSON solicitado, sin explicaciones adicionales.
+
+REGLA DE ZONAS (sistema Friel 8 zonas):
+- Z3 (Tempo, 76-90% FTP): sweet spot bajo — solo si la metodología lo pide explícitamente
+- Z4 (Sub-threshold, 91-99% FTP): umbral sub-máximo
+- Z5 (Threshold, 100-105% FTP): umbral exacto
+- Z6 (VO2max, 106-120% FTP): intervalos VO2max de alta intensidad
+- Z7 (Anaerobic, >120% FTP): capacidad anaeróbica, intervalos muy cortos
+- Z8 (Sprint/Neuromuscular): potencia pura, sprints
+
+REGLAS CRÍTICAS — NUNCA violar:
+1. Los calentamientos (warm-up) y cooldowns van SIEMPRE en Z3 como máximo; idealmente ajusta la zona del bloque de calentamiento a la zona principal pedida si es Z3/Z4/Z5, pero NUNCA uses Z4+ para bloques de calentamiento o vuelta a la calma.
+2. Si la zona del slot es Z3, el workout entero puede ser tempo sostenido. Está bien.
+3. Si la zona del slot es Z6, los bloques de trabajo van en Z6, con calentamiento en Z3-Z4 y recuperaciones en Z3.
+4. NUNCA asignes una zona más alta que la zona principal del slot para los bloques de trabajo principal.`,
           prompt: `Genera un workout para este slot:
 - Disciplina: ${catalogDisc}
 - Zona principal: ${catalogZone}

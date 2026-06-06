@@ -22,12 +22,16 @@ function baseInput(
     target_tss: 400,
     tss_min: 300,
     tss_max: 500,
+    // Friel 8-zone targets: zona_baja ~80%, zona_alta ~15%, zona_media ~5%
     zone_targets: [
-      { zone_code: "Z1", target_pct: 40 },
-      { zone_code: "Z2", target_pct: 40 },
-      { zone_code: "Z3", target_pct: 10 },
-      { zone_code: "Z4", target_pct: 7 },
-      { zone_code: "Z5", target_pct: 3 },
+      { zone_code: "Z1", target_pct: 20 },
+      { zone_code: "Z2", target_pct: 60 },
+      { zone_code: "Z3", target_pct: 0 },
+      { zone_code: "Z4", target_pct: 5 },
+      { zone_code: "Z5", target_pct: 0 },
+      { zone_code: "Z6", target_pct: 15 },
+      { zone_code: "Z7", target_pct: 0 },
+      { zone_code: "Z8", target_pct: 0 },
     ],
     available_days: [],
     athlete_weekly_hours: 10,
@@ -614,8 +618,8 @@ describe("planWeekStructure — edge cases", () => {
     }
   });
 
-  it("output slots have valid primary_zone or null", () => {
-    const validZones = ["Z1", "Z2", "Z3", "Z4", "Z5", null];
+  it("output slots have valid primary_zone or null (Friel 8z)", () => {
+    const validZones = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", null];
     const output = planWeekStructure(baseInput("pyramidal", "build"));
     for (const slot of output.slots) {
       expect(validZones).toContain(slot.primary_zone);

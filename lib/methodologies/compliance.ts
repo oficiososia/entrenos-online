@@ -4,7 +4,8 @@
  * Pure functions — no I/O, no Next.js/React imports, fully testable.
  */
 
-export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
+/** Friel 8-zone system */
+export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
 export interface ZoneCompliance {
   zone_code: ZoneCode;
@@ -26,8 +27,8 @@ export interface MicrocycleCompliance {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/** All zone codes in canonical order. */
-const ZONE_CODES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5"];
+/** All zone codes in canonical order (Friel 8-zone system). */
+const ZONE_CODES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
 
 /** Workout-block shape that can appear directly or inside a session segment. */
 interface BlockLike {

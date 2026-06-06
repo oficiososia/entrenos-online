@@ -26,27 +26,46 @@ export interface MatchResult {
 }
 
 /**
- * Zone fallback map — because the catalog only has Z3-Z8.
- * When a slot asks for Z1 or Z2, we fall back to the closest available zone.
- * Also used to widen searches: for endurance/recovery slots without catalog entries.
+ * Zone fallback map — Friel 8-zone system.
+ *
+ * The catalog now covers all 8 zones (Z1-Z8).
+ * Fallbacks allow widening the search when no exact match is found:
+ *
+ * Physiological groups:
+ *   zona_baja  = Z1 + Z2  (recovery, endurance, warm-ups)
+ *   zona_media = Z3 + Z4 + Z5 (tempo, sub-threshold, threshold)
+ *   zona_alta  = Z6 + Z7 + Z8 (VO2max, anaerobic, neuromuscular)
+ *
+ * Fallback rules: prefer the neighboring zone within the same physiological group.
  */
 const ZONE_FALLBACK: Partial<Record<ZoneCode, ZoneCode[]>> = {
-  Z1: ["Z3"],
-  Z2: ["Z3"],
+  // zona_baja: Z1 falls back to Z2 (still aerobic), never up to Z3
+  Z1: ["Z1", "Z2"],
+  // zona_baja: Z2 falls back to Z1 before going to Z3
+  Z2: ["Z2", "Z1"],
+  // zona_media: Z3 widens to Z4 before anything else
   Z3: ["Z3", "Z4"],
-  Z4: ["Z4", "Z3", "Z5"],
-  Z5: ["Z5", "Z4", "Z6"],
+  // zona_media: Z4 can use Z3 or Z5
+  Z4: ["Z4", "Z5", "Z3"],
+  // zona_media: Z5 (threshold exact) falls to Z4 first
+  Z5: ["Z5", "Z4"],
+  // zona_alta: Z6 falls to Z7 before going down to Z5
+  Z6: ["Z6", "Z7"],
+  // zona_alta: Z7 falls to Z6
+  Z7: ["Z7", "Z6"],
+  // zona_alta: Z8 (neuromuscular) — no good fallback, keep as-is
+  Z8: ["Z8"],
 };
 
 /**
  * Returns the candidate zones to search for a given primary_zone.
- * If the zone is already in the catalog, returns [zone, ...fallbacks].
+ * Returns [zone, ...fallbacks] using the Friel 8-zone fallback map.
  */
 export function resolveCandidateZones(zone: ZoneCode | null): string[] {
   if (!zone) return ["Z3", "Z4", "Z5"];
   const fallbacks = ZONE_FALLBACK[zone];
   if (fallbacks) return fallbacks;
-  return [zone]; // Z6, Z7, Z8 — use as-is
+  return [zone];
 }
 
 /**

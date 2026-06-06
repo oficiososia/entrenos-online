@@ -36,6 +36,24 @@ export type SlotType =
 
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
+// ---------------------------------------------------------------------------
+// Zone system: Friel 8 zones
+// ---------------------------------------------------------------------------
+// Z1 = Recovery        (<55% FTP)   — recuperación activa
+// Z2 = Aerobic Endur.  (56-75%)     — rodajes, calentamientos, largos
+// Z3 = Tempo           (76-90%)     — sweet spot bajo
+// Z4 = Sub-threshold   (91-99%)
+// Z5 = Threshold       (100-105%)   — umbral exacto
+// Z6 = VO2max          (106-120%)   — intervalos VO2max
+// Z7 = Anaerobic       (>120%)      — capacidad anaeróbica
+// Z8 = Neuromuscular   (sprints)    — potencia neuromuscular
+//
+// Grupos fisiológicos:
+//   zona_baja  = Z1 + Z2  (~80% en polarizado)
+//   zona_media = Z3 + Z4 + Z5
+//   zona_alta  = Z6 + Z7 + Z8  (~15-20% en polarizado)
+// ---------------------------------------------------------------------------
+
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
 
 export interface WeekPlanInput {
@@ -112,7 +130,7 @@ const PATTERNS: MethodologyPhasePatterns = {
   polarized_80_20: {
     base: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.16, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.20, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -123,14 +141,14 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 90 }, tss_fraction: 0.24, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
       { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 180 }, tss_fraction: 0.28, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
     peak: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.25, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.25, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 45, max: 60 }, tss_fraction: 0.08, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.22, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -139,11 +157,11 @@ const PATTERNS: MethodologyPhasePatterns = {
     ],
     race: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.35, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.35, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.15, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.40, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.40, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -174,7 +192,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.26, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 45, max: 55 }, tss_fraction: 0.08, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.36, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -185,7 +203,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.18, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -196,7 +214,7 @@ const PATTERNS: MethodologyPhasePatterns = {
   pyramidal: {
     base: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.21, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.21, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.17, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
       { session_type: "tempo", primary_zone: "Z3", preferred_day: 5, duration_min: { min: 60, max: 75 }, tss_fraction: 0.14, is_quality: false },
@@ -207,14 +225,14 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.06, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 65, max: 80 }, tss_fraction: 0.23, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.16, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.20, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.20, is_quality: true },
       { session_type: "tempo", primary_zone: "Z3", preferred_day: 5, duration_min: { min: 60, max: 75 }, tss_fraction: 0.14, is_quality: false },
       { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 160 }, tss_fraction: 0.21, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
     peak: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.26, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.26, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 55 }, tss_fraction: 0.08, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.24, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -223,11 +241,11 @@ const PATTERNS: MethodologyPhasePatterns = {
     ],
     race: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.36, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 45, max: 55 }, tss_fraction: 0.36, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.17, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 45, max: 60 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -258,7 +276,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.05, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.26, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 50 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.23, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 70, max: 85 }, tss_fraction: 0.21, is_quality: false },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 80, max: 100 }, tss_fraction: 0.18, is_quality: false },
@@ -269,7 +287,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 40 }, tss_fraction: 0.17, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -293,15 +311,15 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 85 }, tss_fraction: 0.24, is_quality: true },
       { session_type: "tempo", primary_zone: "Z3", preferred_day: 3, duration_min: { min: 70, max: 85 }, tss_fraction: 0.17, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
       { session_type: "tempo", primary_zone: "Z3", preferred_day: 6, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
       { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 80, max: 120 }, tss_fraction: 0.10, is_quality: false },
     ],
-    // Realización = Peak: simulación + activador Z5 + Z1 dominante
+    // Realización = Peak: simulación + activador Z6 + Z1 dominante
     peak: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 35, max: 50 }, tss_fraction: 0.06, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.27, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 50, max: 65 }, tss_fraction: 0.27, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 35, max: 50 }, tss_fraction: 0.07, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 50, max: 65 }, tss_fraction: 0.24, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -310,11 +328,11 @@ const PATTERNS: MethodologyPhasePatterns = {
     ],
     race: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 2, duration_min: { min: 40, max: 55 }, tss_fraction: 0.38, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 40, max: 55 }, tss_fraction: 0.38, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.15, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -325,12 +343,12 @@ const PATTERNS: MethodologyPhasePatterns = {
   linear_matveyev: {
     base: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 2, duration_min: { min: 90, max: 110 }, tss_fraction: 0.18, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 90, max: 110 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 4, duration_min: { min: 80, max: 100 }, tss_fraction: 0.17, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
-      { session_type: "long", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 100, max: 150 }, tss_fraction: 0.20, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 7, duration_min: { min: 70, max: 90 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 100, max: 150 }, tss_fraction: 0.20, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 70, max: 90 }, tss_fraction: 0.18, is_quality: false },
     ],
     build: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
@@ -345,7 +363,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 40, max: 55 }, tss_fraction: 0.06, is_quality: false },
       { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.25, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 3, duration_min: { min: 40, max: 50 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "vo2max", primary_zone: "Z5", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 55, max: 70 }, tss_fraction: 0.23, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 80, max: 100 }, tss_fraction: 0.39, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
@@ -356,7 +374,7 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "rest", primary_zone: null, preferred_day: 3, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 4, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.19, is_quality: false },
-      { session_type: "endurance", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 40, max: 55 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
@@ -368,14 +386,14 @@ const PATTERNS: MethodologyPhasePatterns = {
 
 const RATIONALE: Record<SlotType, string> = {
   rest: "Descanso completo para recuperación muscular y nerviosa",
-  recovery: "Recuperación activa a intensidad muy baja, favorece circulación",
-  endurance: "Resistencia aeróbica en zona estable Z1-Z2, base fundamental",
-  tempo: "Tempo sostenido en sweet spot Z3, mejora umbral aeróbico",
-  threshold: "Intervalos de umbral Z4, aumenta potencia en umbral láctico",
-  vo2max: "Intervalos cortos de alta intensidad Z5, mejora VO2max",
-  long: "Sesión larga aeróbica para desarrollar resistencia y economía",
-  technique: "Trabajo técnico y de habilidad con intensidad controlada",
-  brick: "Sesión combinada bici+carrera para adaptación a transición",
+  recovery: "Recuperación activa Z1, favorece circulación sin acumular fatiga",
+  endurance: "Resistencia aeróbica Z2 (56-75% FTP), base fundamental y calentamientos prolongados",
+  tempo: "Tempo sostenido Z3 (76-90% FTP), sweet spot bajo — solo si la metodología lo requiere",
+  threshold: "Intervalos de umbral Z4 (91-99% FTP), aumenta potencia en umbral láctico",
+  vo2max: "Intervalos de alta intensidad Z6 (106-120% FTP), mejora VO2max",
+  long: "Sesión larga aeróbica Z2 para desarrollar resistencia y economía",
+  technique: "Trabajo técnico y de habilidad con intensidad controlada Z1-Z2",
+  brick: "Sesión combinada bici+carrera Z2 para adaptación a transición",
   muscular_force: "Fuerza muscular específica a baja cadencia Z2, potencia mecánica",
 };
 
@@ -385,39 +403,39 @@ const RATIONALE: Record<SlotType, string> = {
 
 const METHODOLOGY_SUMMARIES: Record<MethodologyCode, Record<PhaseCode, string>> = {
   polarized_80_20: {
-    base: "80/20 Base: predominio Z1-Z2 (80%), con 1-2 sesiones de calidad Z4-Z5 separadas 48h",
-    build: "80/20 Build: mantiene polarización con intervalos más largos en calidad",
-    peak: "80/20 Peak: HIT corto e intenso Z5, volumen reducido para afilamiento",
-    race: "80/20 Race: activador único con sprints Z5, descanso dominante",
+    base: "80/20 Base: ~80% zona_baja (Z1-Z2), ~20% zona_alta (Z6+); 1-2 sesiones de calidad separadas 48h",
+    build: "80/20 Build: mantiene polarización con intervalos Z4/Z6 más largos en calidad",
+    peak: "80/20 Peak: HIT corto e intenso Z6, volumen reducido para afilamiento",
+    race: "80/20 Race: activador único Z6, descanso dominante pre-competición",
   },
   threshold_sweet_spot: {
-    base: "Sweet Spot Base: 2 sesiones sweet spot Z3 semanales, largo Z1-Z2 fin de semana",
+    base: "Sweet Spot Base: 2 sesiones Z3 semanales, largo Z2 fin de semana",
     build: "Sweet Spot Build: umbral Z4 + sweet spot Z3, introduce progresión de intensidad",
-    peak: "Sweet Spot Peak: umbral Z4 + vo2max Z5 para especificidad máxima",
-    race: "Sweet Spot Race: activador umbral corto, recovery dominante",
+    peak: "Sweet Spot Peak: umbral Z4 + vo2max Z6 para especificidad máxima",
+    race: "Sweet Spot Race: activador umbral Z4 corto, recovery dominante",
   },
   pyramidal: {
-    base: "Piramidal Base: distribución piramidal Z1>Z2>Z3, largo aeróbico + 2 HIT",
-    build: "Piramidal Build: incremento de Z3-Z4, mantiene largo y volumen Z2",
-    peak: "Piramidal Peak: HIT específico de alta calidad, volumen reducido",
-    race: "Piramidal Race: activador Z5, tapering marcado",
+    base: "Piramidal Base: distribución piramidal Z1>Z2>Z3, largo aeróbico Z2 + 2 HIT Z4/Z6",
+    build: "Piramidal Build: incremento de Z3-Z4, mantiene largo Z2 y volumen",
+    peak: "Piramidal Peak: HIT específico Z6 de alta calidad, volumen reducido",
+    race: "Piramidal Race: activador Z6, tapering marcado",
   },
   friel: {
-    base: "Friel Base: 60% Z2 estable, sin Z4-Z5; fuerza muscular específica incluida",
-    build: "Friel Build: introduce umbral Z4 y tempo Z3 sobre base aeróbica",
-    peak: "Friel Peak: trabajo de limitadores + umbral Z4 + vo2max Z5",
+    base: "Friel Base: >80% zona_baja (Z1-Z2), sin Z4+; fuerza muscular específica Z2 incluida",
+    build: "Friel Build: introduce umbral Z4 y tempo Z3 sobre base aeróbica Z2",
+    peak: "Friel Peak: trabajo de limitadores + umbral Z4 + vo2max Z6",
     race: "Friel Race: activador Friel 5-6 días antes, tapering progresivo",
   },
   block_issurin: {
-    base: "Issurin Acumulación: volumen máximo Z2, 2 sesiones largas, umbral de mantenimiento",
-    build: "Issurin Transmutación: umbral + vo2max + tempo específico",
-    peak: "Issurin Realización: activador Z5 + umbral, Z1 dominante para llegada en forma",
-    race: "Issurin Race: activador corto Z5, descanso y recuperación total",
+    base: "Issurin Acumulación: volumen máximo Z2, 2 sesiones largas, umbral Z4 de mantenimiento",
+    build: "Issurin Transmutación: umbral Z4 + vo2max Z6 + tempo Z3 específico",
+    peak: "Issurin Realización: activador Z6 + umbral Z4, Z1 dominante para llegada en forma",
+    race: "Issurin Race: activador corto Z6, descanso y recuperación total",
   },
   linear_matveyev: {
-    base: "Matveyev Base: 3-5 sesiones Z1 progresivas, volumen creciente sin intensidad",
-    build: "Matveyev Build: umbral Z4 progresivo + tempo Z3 sobre volumen aeróbico",
-    peak: "Matveyev Peak: 2 sesiones de calidad Z4-Z5 + simulación de carrera",
+    base: "Matveyev Base: 4-5 sesiones Z2 progresivas, volumen creciente sin intensidad alta",
+    build: "Matveyev Build: umbral Z4 progresivo + tempo Z3 sobre volumen aeróbico Z2",
+    peak: "Matveyev Peak: 2 sesiones de calidad Z4/Z6 + simulación de carrera",
     race: "Matveyev Race: activador Z4 corto 3-4 días antes, tapering completo",
   },
 };

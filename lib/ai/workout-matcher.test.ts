@@ -41,36 +41,46 @@ function makeWorkout(overrides: Partial<CatalogWorkout> = {}): CatalogWorkout {
 // resolveCandidateZones
 // ---------------------------------------------------------------------------
 
-describe("resolveCandidateZones", () => {
-  it("maps Z1 to Z3 (closest catalog zone)", () => {
-    expect(resolveCandidateZones("Z1")).toEqual(["Z3"]);
+describe("resolveCandidateZones — Friel 8z", () => {
+  it("Z1 (recovery) stays in zona_baja: returns Z1 and Z2 as fallback", () => {
+    const result = resolveCandidateZones("Z1");
+    expect(result).toContain("Z1");
+    expect(result).toContain("Z2");
+    // Must NOT include Z3+ — warmups never go to tempo
+    expect(result).not.toContain("Z3");
   });
 
-  it("maps Z2 to Z3", () => {
-    expect(resolveCandidateZones("Z2")).toEqual(["Z3"]);
+  it("Z2 (endurance) stays in zona_baja: returns Z2 and Z1 as fallback", () => {
+    const result = resolveCandidateZones("Z2");
+    expect(result).toContain("Z2");
+    expect(result).toContain("Z1");
+    expect(result).not.toContain("Z3");
   });
 
-  it("returns Z3 and fallback Z4 for Z3 slot", () => {
+  it("returns Z3 and fallback Z4 for Z3 (tempo) slot", () => {
     const result = resolveCandidateZones("Z3");
     expect(result).toContain("Z3");
   });
 
-  it("returns Z4 for Z4 slot", () => {
+  it("returns Z4 for Z4 (sub-threshold) slot", () => {
     const result = resolveCandidateZones("Z4");
     expect(result).toContain("Z4");
   });
 
-  it("returns Z5 for Z5 slot", () => {
+  it("returns Z5 for Z5 (threshold exact) slot", () => {
     const result = resolveCandidateZones("Z5");
     expect(result).toContain("Z5");
   });
 
-  it("returns Z6 unchanged", () => {
-    expect(resolveCandidateZones("Z6")).toEqual(["Z6"]);
+  it("Z6 (VO2max) returns Z6 with Z7 as fallback", () => {
+    const result = resolveCandidateZones("Z6");
+    expect(result).toContain("Z6");
+    expect(result[0]).toBe("Z6"); // Z6 first
   });
 
-  it("returns Z8 unchanged", () => {
-    expect(resolveCandidateZones("Z8")).toEqual(["Z8"]);
+  it("returns Z8 as primary (neuromuscular)", () => {
+    const result = resolveCandidateZones("Z8");
+    expect(result).toContain("Z8");
   });
 
   it("handles null zone — returns reasonable fallback array", () => {
@@ -120,16 +130,37 @@ describe("findCatalogMatches", () => {
     expect(matches).toHaveLength(0);
   });
 
-  it("accepts fallback zone for Z2 slot (maps to Z3)", () => {
+  it("Z2 endurance slot matches Z2 catalog workouts directly", () => {
     const slot = makeSlot({ primary_zone: "Z2", session_type: "endurance" });
-    const catalog = [makeWorkout({ zone_code: "Z3" })];
+    const catalog = [makeWorkout({ zone_code: "Z2" })];
     const matches = findCatalogMatches(slot, catalog, new Set(), 5);
     expect(matches).toHaveLength(1);
   });
 
-  it("accepts fallback zone for Z1 slot (maps to Z3)", () => {
-    const slot = makeSlot({ primary_zone: "Z1", session_type: "recovery" });
+  it("Z2 endurance slot falls back to Z1 (not Z3 — stays in zona_baja)", () => {
+    const slot = makeSlot({ primary_zone: "Z2", session_type: "endurance" });
+    const catalog = [makeWorkout({ zone_code: "Z1" })];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(1);
+  });
+
+  it("Z2 endurance slot does NOT match Z3 (calentamiento en Z3 prohibido)", () => {
+    const slot = makeSlot({ primary_zone: "Z2", session_type: "endurance" });
     const catalog = [makeWorkout({ zone_code: "Z3" })];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(0);
+  });
+
+  it("Z1 recovery slot matches Z1 catalog workouts directly", () => {
+    const slot = makeSlot({ primary_zone: "Z1", session_type: "recovery" });
+    const catalog = [makeWorkout({ zone_code: "Z1" })];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(1);
+  });
+
+  it("Z1 recovery slot falls back to Z2 (not Z3 — stays in zona_baja)", () => {
+    const slot = makeSlot({ primary_zone: "Z1", session_type: "recovery" });
+    const catalog = [makeWorkout({ zone_code: "Z2" })];
     const matches = findCatalogMatches(slot, catalog, new Set(), 5);
     expect(matches).toHaveLength(1);
   });
