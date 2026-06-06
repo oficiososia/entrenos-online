@@ -1,9 +1,9 @@
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { modelFor } from "@/lib/ai/model-config";
 import { repairMesocycleWeeks, totalWeeksBetween } from "@/lib/ai/refine-mesocycles-utils";
 
 // ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ Refina esta propuesta para este atleta concreto. Recuerda: la suma de semanas de
   let aiOutput: z.infer<typeof OutputSchema>;
   try {
     const { object } = await generateObject({
-      model: openai("gpt-5-mini"),
+      model: modelFor("mesocycle_refinement"),
       schema: OutputSchema,
       system: systemPrompt,
       prompt: userPrompt,

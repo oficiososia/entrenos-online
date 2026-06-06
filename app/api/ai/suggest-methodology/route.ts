@@ -1,9 +1,9 @@
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { modelFor } from "@/lib/ai/model-config";
 import type { MethodologyCode } from "@/lib/methodologies/queries";
 
 // ---------------------------------------------------------------------------
@@ -198,7 +198,7 @@ Recomienda la metodología principal + hasta 2 alternativas para este atleta con
 
   // 6. Generate suggestion
   const { object } = await generateObject({
-    model: openai("gpt-5-mini"),
+    model: modelFor("methodology_suggestion"),
     schema: SuggestionSchema,
     system: systemPrompt,
     prompt: userPrompt,
