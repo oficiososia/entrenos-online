@@ -764,20 +764,49 @@ export interface SuggestedWorkout {
 /**
  * Suggest workouts for the side panel. Filters by athlete level per
  * discipline if available, otherwise unfiltered. Capped at `limit`.
+ * Optionally filters by tag codes (blocks must have ALL specified tags).
  */
 export async function fetchSuggestedWorkouts(args: {
   athleteLevels: Record<string, number>;
   disciplineCode?: string | null;
   limit?: number;
+  tagCodes?: string[];
 }): Promise<SuggestedWorkout[]> {
   const supabase = await createClient();
   const limit = args.limit ?? 80;
+  const tagCodes = args.tagCodes ?? [];
+
+  // If tags are specified, use the filter_workouts_grouped RPC which supports
+  // tag filtering, then flatten to SuggestedWorkout shape.
+  // For simplicity we use a direct SQL-style approach via the existing schema:
+  // fetch block_ids that have ALL the requested tags, then filter workouts.
+  let allowedBlockIds: number[] | null = null;
+  if (tagCodes.length > 0) {
+    const { data: tagData, error: tagError } = await supabase.rpc(
+      "get_blocks_with_all_tags",
+      { p_tags: tagCodes } as unknown as Record<string, unknown>,
+    );
+    if (tagError) {
+      console.error("[fetchSuggestedWorkouts] tag filter RPC error", tagError);
+      // Non-fatal: skip tag filter
+    } else {
+      allowedBlockIds = (tagData as Array<{ block_id: number }> | null)?.map(
+        (r) => r.block_id,
+      ) ?? [];
+    }
+  }
+
+  // If tag filter is active but no blocks match, return early
+  if (allowedBlockIds !== null && allowedBlockIds.length === 0) {
+    return [];
+  }
 
   interface Row {
     id: number;
     variation_index: number;
     description: string;
     workout_blocks: {
+      id: number;
       target_duration_seconds: number | null;
       target_volume_meters: number | null;
       disciplines: { code: string } | null;
@@ -793,7 +822,7 @@ export async function fetchSuggestedWorkouts(args: {
       `
       id, variation_index, description,
       workout_blocks!inner (
-        target_duration_seconds, target_volume_meters,
+        id, target_duration_seconds, target_volume_meters,
         disciplines!inner ( code ),
         zones!inner ( code ),
         objectives!inner ( code, name ),
@@ -809,6 +838,10 @@ export async function fetchSuggestedWorkouts(args: {
     if (typeof lvl === "number") {
       q = q.eq("workout_blocks.athlete_levels.n", lvl);
     }
+  }
+
+  if (allowedBlockIds !== null) {
+    q = q.in("workout_blocks.id", allowedBlockIds);
   }
 
   const { data, error } = await q;
@@ -962,11 +995,24 @@ export const fetchPendingProposalsByPeriodization = cache(
   ): Promise<PeriodizationProposal[]> {
     const supabase = await createClient();
 
-    // First get all microcycle IDs for this periodization
+    // Q1a — get mesocycle IDs for this periodization (simple, indexed lookup)
+    const { data: mesoData, error: msError } = await supabase
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", periodizationId);
+
+    if (msError) {
+      console.error("[fetchPendingProposalsByPeriodization] mesocycles", msError);
+      return [];
+    }
+    const mesoIds = (mesoData ?? []).map((m) => m.id);
+    if (mesoIds.length === 0) return [];
+
+    // Q1b — get microcycle IDs for those mesocycles
     const { data: microcycleData, error: mcError } = await supabase
       .from("microcycles")
-      .select("id, mesocycle_id, mesocycles!inner ( periodization_id )")
-      .eq("mesocycles.periodization_id", periodizationId);
+      .select("id")
+      .in("mesocycle_id", mesoIds);
 
     if (mcError) {
       console.error("[fetchPendingProposalsByPeriodization] microcycles", mcError);
