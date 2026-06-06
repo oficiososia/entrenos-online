@@ -369,6 +369,8 @@ El workout debe ser realista y ejecutable. Respeta estrictamente los parámetros
 Genera solo el objeto JSON solicitado, sin explicaciones adicionales.
 
 REGLA DE ZONAS (sistema Friel 8 zonas):
+- Z1 (Recovery, <55% FTP): calentamientos, vueltas a la calma, recovery activa
+- Z2 (Aerobic Endurance, 56-75% FTP): rodajes base, largos aeróbicos, último tramo del calentamiento (progresivo)
 - Z3 (Tempo, 76-90% FTP): sweet spot bajo — solo si la metodología lo pide explícitamente
 - Z4 (Sub-threshold, 91-99% FTP): umbral sub-máximo
 - Z5 (Threshold, 100-105% FTP): umbral exacto
@@ -377,10 +379,14 @@ REGLA DE ZONAS (sistema Friel 8 zonas):
 - Z8 (Sprint/Neuromuscular): potencia pura, sprints
 
 REGLAS CRÍTICAS — NUNCA violar:
-1. Los calentamientos (warm-up) y cooldowns van SIEMPRE en Z3 como máximo; idealmente ajusta la zona del bloque de calentamiento a la zona principal pedida si es Z3/Z4/Z5, pero NUNCA uses Z4+ para bloques de calentamiento o vuelta a la calma.
-2. Si la zona del slot es Z3, el workout entero puede ser tempo sostenido. Está bien.
-3. Si la zona del slot es Z6, los bloques de trabajo van en Z6, con calentamiento en Z3-Z4 y recuperaciones en Z3.
-4. NUNCA asignes una zona más alta que la zona principal del slot para los bloques de trabajo principal.`,
+1. CALENTAMIENTOS: el primer bloque SIEMPRE empieza en Z1 (suave, conversacional). Puede subir progresivamente a Z2 en los últimos 2-3 minutos como activación. NUNCA Z3 o superior, ni siquiera si el workout principal es Z6/Z7/Z8.
+2. COOLDOWNS / VUELTAS A LA CALMA: SIEMPRE en Z1. Sin excepciones.
+3. RECUPERACIONES entre intervalos de calidad: Z1 (suave) o Z2 (activa) según la intensidad del intervalo. Para Z6+ usar Z1 entre series.
+4. RODAJES AERÓBICOS / LONG: Z2 puro (es el work principal). NUNCA en Z1 (sería demasiado suave) ni en Z3 (sería tempo, no aeróbico).
+5. RECOVERY ACTIVO (día post-HIT): todo Z1, no subir a Z2.
+6. Si la zona del slot es Z3, el bloque principal es Z3. Pero el calentamiento sigue siendo Z1→Z2 y el cooldown Z1.
+7. Si la zona del slot es Z6/Z7/Z8: calentamiento Z1 con activadores cortos al final (4×20" pickups), bloque principal en la zona pedida, recuperaciones Z1, cooldown Z1.
+8. NUNCA asignes una zona más alta que la zona principal del slot al bloque de trabajo principal.`,
           prompt: `Genera un workout para este slot:
 - Disciplina: ${catalogDisc}
 - Zona principal: ${catalogZone}
