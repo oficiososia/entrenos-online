@@ -10,6 +10,11 @@ import {
   UNDO_WINDOW_SECONDS,
 } from "@/lib/schemas/proposals";
 import { createClient } from "@/lib/supabase/server";
+import {
+  structureToCustomDescription,
+  type ProposedWorkoutStructure,
+  type ProposedMeta,
+} from "@/lib/workouts/structure-to-description";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de retorno                                                           */
@@ -369,4 +374,241 @@ export async function undoProposalAcceptance(
   });
 
   return { ok: true, data: { proposal_id: parsed.data } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* acceptNewWorkoutProposal — "Crear y asignar"                                */
+/* -------------------------------------------------------------------------- */
+
+export type AcceptNewWorkoutData = {
+  workout_id: number;
+  assignment_id: string;
+  periodization_id: string | null;
+};
+
+/**
+ * Acepta una propuesta de tipo `new_workout_suggestion`:
+ *   1. Llama al RPC `create_workout_and_assign(proposal_id)` del Agente A.
+ *      La RPC crea el workout en catálogo y lo asigna en una transacción.
+ *   2. Revalida la página de periodización.
+ *
+ * TODO (coordinación Agente A): si el RPC se llama distinto, ajustar el nombre
+ * en la llamada `supabase.rpc(...)` más abajo.
+ */
+export async function acceptNewWorkoutProposal(
+  proposalId: string,
+): Promise<ProposalActionResult<AcceptNewWorkoutData>> {
+  const startedAt = Date.now();
+  const user = await requireUser();
+
+  const parsed = proposalIdSchema.safeParse(proposalId);
+  if (!parsed.success) {
+    return { ok: false, error: "ID de propuesta no válido." };
+  }
+
+  const periodizationId = await getPeriodizationIdForProposal(parsed.data);
+
+  const supabase = await createClient();
+
+  // TODO (Agente A): el RPC se llamará `create_workout_and_assign`. Ajustar
+  // si el nombre cambia. Recibe `p_proposal_id uuid` y devuelve
+  // `{ workout_id: number, assignment_id: uuid }`.
+  const { data, error } = await supabase.rpc("create_workout_and_assign", {
+    p_proposal_id: parsed.data,
+  });
+
+  if (error || !data) {
+    console.error("[acceptNewWorkoutProposal]", error);
+    logEvent({
+      event: "proposal.accept_new_workout",
+      level: "error",
+      user_id: user.id,
+      proposal_id: parsed.data,
+      status: "error",
+      duration_ms: Date.now() - startedAt,
+      error: error?.message,
+    });
+    if (error?.message?.includes("proposal_not_found_or_not_pending")) {
+      return { ok: false, error: "Propuesta no disponible." };
+    }
+    if (error?.message?.includes("not_a_new_workout_proposal")) {
+      return {
+        ok: false,
+        error: "Esta propuesta no es de tipo nuevo workout.",
+      };
+    }
+    return {
+      ok: false,
+      error: "No hemos podido crear el workout. Inténtalo de nuevo.",
+    };
+  }
+
+  revalidatePeriodization(periodizationId);
+
+  const result = data as { workout_id: number; assignment_id: string };
+
+  logEvent({
+    event: "proposal.accept_new_workout",
+    user_id: user.id,
+    proposal_id: parsed.data,
+    workout_id: result.workout_id,
+    assignment_id: result.assignment_id,
+    status: "ok",
+    duration_ms: Date.now() - startedAt,
+  });
+
+  return {
+    ok: true,
+    data: {
+      workout_id: result.workout_id,
+      assignment_id: result.assignment_id,
+      periodization_id: periodizationId,
+    },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* acceptAsCustom — "Solo asignar como custom"                                 */
+/* -------------------------------------------------------------------------- */
+
+export type AcceptAsCustomData = {
+  assignment_id: string;
+  periodization_id: string | null;
+};
+
+/**
+ * Acepta una propuesta de tipo `new_workout_suggestion` sin guardar en
+ * catálogo. Inserta un `workout_assignment` con `custom_description` derivado
+ * de la estructura propuesta y marca la propuesta como aceptada.
+ *
+ * Implementación:
+ *  1. Lee la propuesta (RLS garantiza ownership).
+ *  2. Genera `custom_description` desde `proposed_workout_structure` + meta.
+ *  3. Inserta `workout_assignments` con los campos necesarios.
+ *  4. Marca la propuesta con status='accepted' y assignment_id.
+ */
+export async function acceptAsCustom(
+  proposalId: string,
+): Promise<ProposalActionResult<AcceptAsCustomData>> {
+  const startedAt = Date.now();
+  const user = await requireUser();
+
+  const parsed = proposalIdSchema.safeParse(proposalId);
+  if (!parsed.success) {
+    return { ok: false, error: "ID de propuesta no válido." };
+  }
+
+  const supabase = await createClient();
+
+  // 1. Leer la propuesta
+  const { data: proposal, error: propError } = await supabase
+    .from("ai_workout_proposals")
+    .select(
+      "id, microcycle_id, scheduled_date, scheduled_time, proposed_workout_structure, proposed_workout_meta, status, user_id",
+    )
+    .eq("id", parsed.data)
+    .eq("user_id", user.id)
+    .eq("status", "pending")
+    .maybeSingle();
+
+  if (propError) {
+    console.error("[acceptAsCustom] read error", propError);
+    return { ok: false, error: "No hemos podido leer la propuesta." };
+  }
+  if (!proposal) {
+    return { ok: false, error: "Propuesta no disponible." };
+  }
+
+  const structure = proposal.proposed_workout_structure as
+    | ProposedWorkoutStructure
+    | null
+    | undefined;
+  const meta = proposal.proposed_workout_meta as
+    | ProposedMeta
+    | null
+    | undefined;
+
+  if (!structure) {
+    return {
+      ok: false,
+      error: "Esta propuesta no contiene estructura de workout.",
+    };
+  }
+
+  // 2. Generar descripción custom
+  const customDescription = structureToCustomDescription(structure, meta);
+
+  // 3. Insertar workout_assignment
+  const { data: assignment, error: assignError } = await supabase
+    .from("workout_assignments")
+    .insert({
+      microcycle_id: proposal.microcycle_id,
+      scheduled_date: proposal.scheduled_date,
+      scheduled_time: proposal.scheduled_time ?? null,
+      custom_description: customDescription,
+      status: "planned",
+      user_id: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (assignError || !assignment) {
+    console.error("[acceptAsCustom] insert assignment error", assignError);
+    logEvent({
+      event: "proposal.accept_as_custom",
+      level: "error",
+      user_id: user.id,
+      proposal_id: parsed.data,
+      status: "error",
+      duration_ms: Date.now() - startedAt,
+      error: assignError?.message,
+    });
+    return { ok: false, error: "No hemos podido crear la asignación." };
+  }
+
+  // 4. Actualizar propuesta
+  const { error: updateError } = await supabase
+    .from("ai_workout_proposals")
+    .update({
+      status: "accepted",
+      assignment_id: assignment.id,
+      decided_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data)
+    .eq("user_id", user.id);
+
+  if (updateError) {
+    console.error("[acceptAsCustom] update proposal error", updateError);
+    // Assignment was created — log but don't rollback (not critical)
+    logEvent({
+      event: "proposal.accept_as_custom",
+      level: "warn",
+      user_id: user.id,
+      proposal_id: parsed.data,
+      assignment_id: assignment.id,
+      status: "partial",
+      duration_ms: Date.now() - startedAt,
+      error: updateError.message,
+    });
+  }
+
+  const periodizationId = await getPeriodizationIdForProposal(parsed.data);
+  revalidatePeriodization(periodizationId);
+
+  logEvent({
+    event: "proposal.accept_as_custom",
+    user_id: user.id,
+    proposal_id: parsed.data,
+    assignment_id: assignment.id,
+    status: "ok",
+    duration_ms: Date.now() - startedAt,
+  });
+
+  return {
+    ok: true,
+    data: {
+      assignment_id: assignment.id,
+      periodization_id: periodizationId,
+    },
+  };
 }

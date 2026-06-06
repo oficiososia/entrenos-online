@@ -35,6 +35,14 @@ import {
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import { formatAthleteZoneRange } from "@/lib/athletes/zone-lookup";
+import {
+  NewWorkoutSuggestionCard,
+  type NewWorkoutProposalData,
+} from "@/components/chat/new-workout-suggestion-card";
+import type {
+  ProposedWorkoutStructure,
+  ProposedMeta,
+} from "@/lib/workouts/structure-to-description";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -533,5 +541,68 @@ export function ProposalCard({
         </div>
       )}
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* ProposalDispatcher — routes to correct card based on proposal type          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Extended proposal data that may carry new-workout fields from generate-week-v2.
+ * These fields are added by Agente A's migration and are absent on old proposals.
+ */
+export interface FullProposalCardData extends ProposalCardData {
+  /** Present when the proposal is `new_workout_suggestion` type. */
+  proposed_workout_structure?: ProposedWorkoutStructure | null;
+  proposed_workout_meta?: ProposedMeta | null;
+  /** The existing catalog workout ID, when not a new-workout suggestion. */
+  workout_id?: number | null;
+}
+
+export interface ProposalDispatcherProps {
+  proposal: FullProposalCardData;
+  initialStatus?: ProposalStatus;
+  compact?: boolean;
+  athleteZones?: AthleteDisciplineZones[];
+}
+
+/**
+ * Detects the proposal type and renders the appropriate card:
+ *
+ * - `proposed_workout_structure !== null` → `NewWorkoutSuggestionCard`
+ * - otherwise → `ProposalCard` (existing workout or session)
+ *
+ * Drop-in replacement for `<ProposalCard>` wherever the parent may receive
+ * either type of proposal.
+ */
+export function ProposalDispatcher({
+  proposal,
+  initialStatus,
+  compact,
+  athleteZones,
+}: ProposalDispatcherProps) {
+  const isNewWorkout =
+    proposal.proposed_workout_structure != null &&
+    proposal.workout_id == null;
+
+  if (isNewWorkout) {
+    const newProposalData: NewWorkoutProposalData = {
+      proposal_id: proposal.proposal_id,
+      scheduled_date: proposal.scheduled_date,
+      rationale: proposal.rationale,
+      proposed_workout_structure: proposal.proposed_workout_structure!,
+      proposed_workout_meta: proposal.proposed_workout_meta,
+    };
+    return <NewWorkoutSuggestionCard proposal={newProposalData} compact={compact} />;
+  }
+
+  return (
+    <ProposalCard
+      proposal={proposal}
+      initialStatus={initialStatus}
+      compact={compact}
+      athleteZones={athleteZones}
+    />
   );
 }

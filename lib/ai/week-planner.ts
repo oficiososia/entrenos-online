@@ -34,7 +34,7 @@ export type SlotType =
   | "brick"
   | "muscular_force";
 
-export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
+export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
 
