@@ -152,6 +152,12 @@ export interface LibraryQueryResult {
   totalGlobal: number;
 }
 
+export interface WorkoutTagBadge {
+  code: string;
+  label: string;
+  dimension: "fisiologico" | "estructura" | "contexto" | "enfoque";
+}
+
 export interface GroupedWorkoutCard {
   id: number;
   variation_index: number;
@@ -165,6 +171,8 @@ export interface GroupedWorkoutCard {
   obj_code: string;
   obj_name: string;
   level_n: number;
+  /** Tags for this block (populated by server, may be empty). */
+  tags: WorkoutTagBadge[];
 }
 
 export interface GroupedWorkoutGroup {

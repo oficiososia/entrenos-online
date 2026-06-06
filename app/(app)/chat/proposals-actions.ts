@@ -15,6 +15,7 @@ import {
   type ProposedWorkoutStructure,
   type ProposedMeta,
 } from "@/lib/workouts/structure-to-description";
+import { generateAllVariations } from "@/lib/library/variation-cache";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de retorno                                                           */
@@ -449,6 +450,30 @@ export async function acceptNewWorkoutProposal(
   revalidatePeriodization(periodizationId);
 
   const result = data as { workout_id: number; assignment_id: string };
+
+  // Fire-and-forget: generate all level×week variations for the new block.
+  // The workout already exists — variations are a cache, so errors are non-fatal.
+  if (result.workout_id) {
+    // The RPC returns a workout id; we need the block_id. Read it async.
+    (async () => {
+      try {
+        const supa = await createClient();
+        const { data: wRow } = await supa
+          .from("workouts")
+          .select("block_id")
+          .eq("id", result.workout_id)
+          .maybeSingle();
+        if (wRow?.block_id) {
+          await generateAllVariations(wRow.block_id);
+        }
+      } catch (err) {
+        console.error(
+          "[acceptNewWorkoutProposal] generateAllVariations failed (non-fatal):",
+          err,
+        );
+      }
+    })();
+  }
 
   logEvent({
     event: "proposal.accept_new_workout",

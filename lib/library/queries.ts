@@ -27,6 +27,7 @@ import {
   type SessionsByDiscipline,
   type TemplateCardData,
   type TemplatesByDiscipline,
+  type WorkoutTagBadge,
 } from "@/lib/library/types";
 
 export type {
@@ -45,6 +46,7 @@ export type {
   SessionsByDiscipline,
   TemplateCardData,
   TemplatesByDiscipline,
+  WorkoutTagBadge,
 };
 export {
   CONTENT_TYPE_DEFAULT,
@@ -302,7 +304,11 @@ export async function getGroupedWorkouts(
   const totalGlobal = await fetchTotalWorkoutsCount();
   const total = rows.length > 0 ? Number(rows[0].total_count) : 0;
 
-  const byDiscipline = pivotRowsByDiscipline(rows, perGroupLimit);
+  // Batch-fetch tags for all visible block_ids.
+  const blockIds = [...new Set(rows.map((r) => r.block_id))];
+  const tagsByBlock = await fetchTagsByBlockIds(supabase, blockIds);
+
+  const byDiscipline = pivotRowsByDiscipline(rows, perGroupLimit, tagsByBlock);
 
   return {
     group: args.group,
@@ -313,6 +319,57 @@ export async function getGroupedWorkouts(
   };
 }
 
+/**
+ * Batch-fetches workout tags for a list of block_ids via `workout_tag_assignments`.
+ * Returns a Map<blockId, WorkoutTagBadge[]>.
+ *
+ * Note: `workout_tag_assignments` is not in the generated DB types (added
+ * directly to remote), so we cast through `any` for the query.
+ */
+async function fetchTagsByBlockIds(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  blockIds: number[],
+): Promise<Map<number, WorkoutTagBadge[]>> {
+  const result = new Map<number, WorkoutTagBadge[]>();
+  if (blockIds.length === 0) return result;
+
+  interface TagAssignmentRow {
+    block_id: number;
+    workout_tags: {
+      code: string;
+      label: string;
+      dimension: string;
+    } | null;
+  }
+
+  const { data, error } = await supabase
+    .from("workout_tag_assignments")
+    .select("block_id, workout_tags(code, label, dimension)")
+    .in("block_id", blockIds);
+
+  if (error) {
+    // Tags are optional — log but don't fail.
+    console.warn("[fetchTagsByBlockIds] error fetching tags (non-fatal):", error);
+    return result;
+  }
+
+  for (const row of (data ?? []) as TagAssignmentRow[]) {
+    if (!row.workout_tags) continue;
+    const tag = row.workout_tags;
+    if (!tag.code || !tag.label || !tag.dimension) continue;
+    const arr = result.get(row.block_id) ?? [];
+    arr.push({
+      code: tag.code,
+      label: tag.label,
+      dimension: tag.dimension as WorkoutTagBadge["dimension"],
+    });
+    result.set(row.block_id, arr);
+  }
+
+  return result;
+}
+
 interface DisciplineAccumulator {
   discipline: { code: string; name: string; order: number };
   groupsMap: Map<string, GroupedWorkoutGroup>;
@@ -321,6 +378,7 @@ interface DisciplineAccumulator {
 function pivotRowsByDiscipline(
   rows: GroupedRowRpc[],
   perGroupLimit: number,
+  tagsByBlock: Map<number, WorkoutTagBadge[]> = new Map(),
 ): GroupedWorkoutsByDiscipline[] {
   const byDisc = new Map<string, DisciplineAccumulator>();
 
@@ -364,6 +422,7 @@ function pivotRowsByDiscipline(
       obj_code: r.obj_code,
       obj_name: r.obj_name,
       level_n: r.level_n,
+      tags: tagsByBlock.get(r.block_id) ?? [],
     });
   }
 
@@ -455,6 +514,7 @@ async function groupClientSide(
         obj_code: r.obj_code,
         obj_name: r.obj_name,
         level_n: r.level_n,
+        tags: [],
       });
     }
   }

@@ -39,6 +39,8 @@ import {
   inferPieceTags,
   type WorkoutStructure,
 } from "@/lib/library/piece-detection";
+import { ProgressionEditor } from "@/components/library/progression-editor";
+import type { ProgressionRules } from "@/lib/library/block-resolver";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -272,6 +274,10 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
     { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
   ]);
 
+  // Main block: progression rules (only applied to main_block tab).
+  const [progressionRules, setProgressionRules] = React.useState<ProgressionRules | null>(null);
+  const [progressionOpen, setProgressionOpen] = React.useState(false);
+
   // Reset form state when tab changes.
   React.useEffect(() => {
     setName("");
@@ -281,6 +287,8 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
     setBlocks([
       { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
     ]);
+    setProgressionRules(null);
+    setProgressionOpen(false);
   }, [activeTab]);
 
   // Compute inferred tags for preview.
@@ -387,6 +395,7 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
         structure,
         notes: notes.trim() || undefined,
         duration_seconds,
+        progressionRules: activeTab === "main_block" ? progressionRules : undefined,
       });
 
       if (result.ok) {
@@ -598,6 +607,30 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
                 placeholder={meta.placeholder}
                 className="font-mono text-[13px] leading-relaxed"
               />
+            </div>
+
+            {/* Progression section (collapsible) */}
+            <div className="rounded-md border border-border">
+              <button
+                type="button"
+                onClick={() => setProgressionOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <span>Progresión semanal (opcional)</span>
+                {progressionOpen ? (
+                  <ChevronUp aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                )}
+              </button>
+              {progressionOpen ? (
+                <div className="px-3 pb-3 pt-1">
+                  <ProgressionEditor
+                    value={progressionRules}
+                    onChange={setProgressionRules}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         )}

@@ -35,8 +35,9 @@ import { Badge } from "@/components/ui/badge";
 import { eventTypeLabel } from "@/lib/format";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
-import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
+import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
+import { createClient } from "@/lib/supabase/server";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -126,6 +127,80 @@ export default async function PeriodizationDetailPage({
   const activeMethodology = periodization.methodology_id
     ? methodologies.find((m) => m.id === periodization.methodology_id) ?? null
     : null;
+
+  // Compute session-type counts (physiological tags) per microcycle for the
+  // compliance panel stats line. Only fetched when a methodology is active.
+  const sessionTypeCountsByMicrocycle = new Map<string, SessionTypeCount[]>();
+  if (periodization.methodology_id) {
+    // Collect all unique block_ids across all microcycles.
+    const allBlockIds = new Set<number>();
+    for (const meso of periodization.mesocycles) {
+      for (const mc of meso.microcycles) {
+        for (const a of mc.assignments) {
+          if (a.workout?.block?.id) allBlockIds.add(a.workout.block.id);
+          if (a.session) {
+            for (const seg of a.session.segments) {
+              if (seg.workout?.block?.id) allBlockIds.add(seg.workout.block.id);
+            }
+          }
+        }
+      }
+    }
+
+    if (allBlockIds.size > 0) {
+      // Batch-fetch physiological tags for those blocks.
+      interface PhysioTagRow {
+        block_id: number;
+        workout_tags: { code: string; label: string; dimension: string } | null;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const supabaseForTags = await createClient() as any;
+      const { data: tagData } = await supabaseForTags
+        .from("workout_tag_assignments")
+        .select("block_id, workout_tags(code, label, dimension)")
+        .in("block_id", [...allBlockIds])
+        .eq("workout_tags.dimension", "fisiologico");
+
+      // Build a map: block_id → physiological tag codes
+      const physioTagByBlock = new Map<number, { code: string; label: string }[]>();
+      for (const row of (tagData ?? []) as PhysioTagRow[]) {
+        if (!row.workout_tags || row.workout_tags.dimension !== "fisiologico") continue;
+        const arr = physioTagByBlock.get(row.block_id) ?? [];
+        arr.push({ code: row.workout_tags.code, label: row.workout_tags.label });
+        physioTagByBlock.set(row.block_id, arr);
+      }
+
+      // Aggregate per-microcycle.
+      for (const meso of periodization.mesocycles) {
+        for (const mc of meso.microcycles) {
+          const counts = new Map<string, { label: string; count: number }>();
+          for (const a of mc.assignments) {
+            const blockIds: number[] = [];
+            if (a.workout?.block?.id) blockIds.push(a.workout.block.id);
+            if (a.session) {
+              for (const seg of a.session.segments) {
+                if (seg.workout?.block?.id) blockIds.push(seg.workout.block.id);
+              }
+            }
+            for (const bid of blockIds) {
+              const tags = physioTagByBlock.get(bid) ?? [];
+              for (const t of tags) {
+                const entry = counts.get(t.code) ?? { label: t.label, count: 0 };
+                entry.count += 1;
+                counts.set(t.code, entry);
+              }
+            }
+          }
+          if (counts.size > 0) {
+            sessionTypeCountsByMicrocycle.set(mc.id, [
+              ...counts.entries(),
+            ].map(([code, v]) => ({ tagCode: code, tagLabel: v.label, count: v.count }))
+              .sort((a, b) => b.count - a.count));
+          }
+        }
+      }
+    }
+  }
 
   const currentMeso = getCurrentPhase(periodization);
 
@@ -370,6 +445,7 @@ export default async function PeriodizationDetailPage({
                     microcycleId={mc.id}
                     microcycleLabel={label}
                     compliance={compliance}
+                    sessionTypeCounts={sessionTypeCountsByMicrocycle.get(mc.id)}
                   />
                 );
               }),

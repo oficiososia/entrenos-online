@@ -12,6 +12,12 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 
+export interface WorkoutTagBadge {
+  code: string;
+  label: string;
+  dimension: "fisiologico" | "estructura" | "contexto" | "enfoque";
+}
+
 export interface WorkoutCardData {
   id: number;
   variation_index: number;
@@ -25,6 +31,7 @@ export interface WorkoutCardData {
   obj_code: string;
   obj_name: string;
   level_n: number;
+  tags?: WorkoutTagBadge[];
 }
 
 interface WorkoutCardProps {
@@ -87,6 +94,23 @@ function disciplineHoverRingClass(code: string): string {
   }
 }
 
+function tagBadgeClass(dimension: WorkoutTagBadge["dimension"]): string {
+  switch (dimension) {
+    case "fisiologico":
+      return "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300";
+    case "estructura":
+      return "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300";
+    case "contexto":
+      return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
+    case "enfoque":
+      return "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300";
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+const MAX_VISIBLE_TAGS = 3;
+
 export function WorkoutCard({ workout, onOpen, active }: WorkoutCardProps) {
   const duration = formatDuration(workout.target_duration_seconds);
   const volume = formatVolume(workout.target_volume_meters);
@@ -142,6 +166,35 @@ export function WorkoutCard({ workout, onOpen, active }: WorkoutCardProps) {
       <p className="line-clamp-3 whitespace-pre-wrap font-mono text-[13px] leading-snug text-foreground">
         {workout.description}
       </p>
+
+      {/* Tag badges (max 3 visible + overflow count) */}
+      {workout.tags && workout.tags.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1">
+          {workout.tags.slice(0, MAX_VISIBLE_TAGS).map((tag) => (
+            <span
+              key={tag.code}
+              title={tag.label}
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                tagBadgeClass(tag.dimension),
+              )}
+            >
+              {tag.label}
+            </span>
+          ))}
+          {workout.tags.length > MAX_VISIBLE_TAGS ? (
+            <span
+              title={workout.tags
+                .slice(MAX_VISIBLE_TAGS)
+                .map((t) => t.label)
+                .join(", ")}
+              className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+            >
+              +{workout.tags.length - MAX_VISIBLE_TAGS}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Footer row: duration + volume + variation */}
       <div className="mt-auto flex items-center gap-3 border-t border-border/60 pt-2 text-xs">

@@ -10,6 +10,7 @@ import {
   type PieceKind,
   type WorkoutStructure,
 } from "@/lib/library/piece-detection";
+import type { ProgressionRules } from "@/lib/library/block-resolver";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -43,6 +44,22 @@ const pieceKindValues = [
   "full_session",
 ] as const;
 
+const levelRuleSchema = z.object({
+  base: z.number().int().nonnegative(),
+  increment: z.number().int().nonnegative(),
+});
+
+const progressionRulesSchema = z
+  .object({
+    weeks: z.number().int().min(2).max(8),
+    deload_week: z.number().int().min(1).max(8),
+    deload_pct: z.number().min(0).max(1),
+    dimension: z.enum(["reps", "duration_s", "distance_m"]),
+    by_level: z.record(z.string(), levelRuleSchema),
+  })
+  .nullable()
+  .optional();
+
 const createPieceInputSchema = z.object({
   kind: z.enum(["warmup", "main_block", "cooldown"] as const, {
     message: "Tipo de pieza no válido",
@@ -69,6 +86,8 @@ const createPieceInputSchema = z.object({
     .positive()
     .optional()
     .nullable(),
+  /** Progression rules for main_block kind (optional). */
+  progressionRules: progressionRulesSchema,
 });
 
 export type CreatePieceInput = {
@@ -78,6 +97,7 @@ export type CreatePieceInput = {
   structure: WorkoutStructure;
   notes?: string;
   duration_seconds?: number | null;
+  progressionRules?: ProgressionRules | null;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -127,7 +147,7 @@ export async function createPiece(
     };
   }
 
-  const { kind, name, discipline_code, structure, notes, duration_seconds } =
+  const { kind, name, discipline_code, structure, notes, duration_seconds, progressionRules } =
     parsed.data;
 
   const supabase = await createClient();
@@ -164,7 +184,13 @@ export async function createPiece(
 
   // 3. Build a human-readable description from the structure (stored in notes).
   const structureText = buildStructureText(normalisedStructure, kind);
-  const combinedNotes = [notes, structureText].filter(Boolean).join("\n\n");
+  // For main_block: embed progression_rules as a machine-readable JSON header
+  // so it can be retrieved later without a separate column.
+  const progressionMarker =
+    kind === "main_block" && progressionRules
+      ? `[progression_rules:${JSON.stringify(progressionRules)}]`
+      : null;
+  const combinedNotes = [progressionMarker, notes, structureText].filter(Boolean).join("\n\n");
 
   // 4. Insert into workout_sessions with piece_kind.
   const { data: sessionRow, error: sessErr } = await supabase

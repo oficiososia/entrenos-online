@@ -209,6 +209,16 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
 }
 
 // ---------------------------------------------------------------------------
+// Session type stats (physiological tag counts per microcycle)
+// ---------------------------------------------------------------------------
+
+export interface SessionTypeCount {
+  tagCode: string;
+  tagLabel: string;
+  count: number;
+}
+
+// ---------------------------------------------------------------------------
 // Main export
 // ---------------------------------------------------------------------------
 
@@ -216,11 +226,14 @@ interface MethodologyCompliancePanelProps {
   microcycleId: string;
   microcycleLabel: string;
   compliance: MicrocycleCompliance;
+  /** Optional: physiological tag counts for this microcycle's sessions. */
+  sessionTypeCounts?: SessionTypeCount[];
 }
 
 export function MethodologyCompliancePanel({
   microcycleLabel,
   compliance,
+  sessionTypeCounts,
 }: MethodologyCompliancePanelProps) {
   const overall = OVERALL_CONFIG[compliance.overall];
   const OverallIcon = overall.icon;
@@ -269,6 +282,22 @@ export function MethodologyCompliancePanel({
               Sin entrenamientos planificados en este microciclo.
             </p>
           )}
+
+          {/* Session type stats */}
+          {sessionTypeCounts && sessionTypeCounts.length > 0 ? (
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground">Esta semana:</span>{" "}
+              {sessionTypeCounts.map((tc, i) => (
+                <React.Fragment key={tc.tagCode}>
+                  {i > 0 ? <span className="mx-1 opacity-40">·</span> : null}
+                  <span className="font-mono tabular-nums text-foreground">
+                    {tc.count}
+                  </span>{" "}
+                  {tc.tagLabel}
+                </React.Fragment>
+              ))}
+            </p>
+          ) : null}
         </>
       )}
     </div>
