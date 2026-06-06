@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Layers } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
@@ -146,6 +146,14 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             >
               <Layers aria-hidden="true" />
               Crear sesión
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              render={<Link href="/library/new" />}
+            >
+              <Plus aria-hidden="true" />
+              Nueva pieza
             </Button>
             <NewWorkoutDialog
               catalog={{

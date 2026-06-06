@@ -1,0 +1,657 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Layers,
+  Loader2,
+  Minus,
+  Plus,
+  Snowflake,
+  Sparkles,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+
+import { createPiece } from "@/app/(app)/library/new-piece-actions";
+import {
+  inferPieceTags,
+  type WorkoutStructure,
+} from "@/lib/library/piece-detection";
+
+/* -------------------------------------------------------------------------- */
+/* Types                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface NewPieceCatalog {
+  disciplines: Array<{ id: number; code: string; name: string }>;
+}
+
+type PieceTab = "warmup" | "main_block" | "cooldown" | "full_session";
+
+const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
+  "natacion",
+  "ciclismo",
+  "carrera",
+]);
+function isDisciplineCode(value: string): value is DisciplineCode {
+  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tab metadata                                                                */
+/* -------------------------------------------------------------------------- */
+
+interface TabMeta {
+  label: string;
+  icon: LucideIcon;
+  description: string;
+  placeholder: string;
+}
+
+const TAB_META: Record<PieceTab, TabMeta> = {
+  warmup: {
+    label: "Calentamiento",
+    icon: Flame,
+    description:
+      "Pieza de calentamiento reutilizable. Aparece en el selector de plantillas al construir sesiones.",
+    placeholder: "Ej: 10' suave + 4×30\" progresivos r:30\"",
+  },
+  main_block: {
+    label: "Bloque principal",
+    icon: Target,
+    description:
+      "Conjunto de intervalos o esfuerzo continuo. El coach lo combina con un calentamiento y vuelta a la calma.",
+    placeholder: "Ej: 4×8' Z4 umbral r:2' — cadencia 90rpm",
+  },
+  cooldown: {
+    label: "Vuelta a la calma",
+    icon: Snowflake,
+    description:
+      "Pieza de recuperación reutilizable. Aparece en el selector de plantillas al construir sesiones.",
+    placeholder: "Ej: 10' suave + estiramientos",
+  },
+  full_session: {
+    label: "Sesión completa",
+    icon: Layers,
+    description: "Sesión con calentamiento + bloque principal + vuelta a la calma ya unidos.",
+    placeholder: "Ej: 15' C.A. → 4×8' umbral r:2' → 10' suave",
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/* IntervalBlockRow                                                            */
+/* -------------------------------------------------------------------------- */
+
+interface IntervalBlockState {
+  id: string;
+  reps: string;
+  zone: string;
+  duration_min: string; // minutes as string
+  volume_m: string;
+}
+
+function IntervalBlockRow({
+  block,
+  index,
+  onUpdate,
+  onRemove,
+  canRemove,
+}: {
+  block: IntervalBlockState;
+  index: number;
+  onUpdate: (id: string, field: keyof IntervalBlockState, value: string) => void;
+  onRemove: (id: string) => void;
+  canRemove: boolean;
+}) {
+  const zones = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
+
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-border bg-background p-3">
+      <span className="mt-2 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+        {index + 1}
+      </span>
+
+      <div className="flex flex-1 flex-wrap items-center gap-2">
+        {/* Reps */}
+        <div className="flex flex-col gap-1">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            Reps
+          </Label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            step="1"
+            value={block.reps}
+            onChange={(e) => onUpdate(block.id, "reps", e.target.value)}
+            className="w-16 text-center"
+            placeholder="1"
+          />
+        </div>
+
+        <span className="mt-5 text-muted-foreground">×</span>
+
+        {/* Duration */}
+        <div className="flex flex-col gap-1">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            Dur (min)
+          </Label>
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.5"
+            value={block.duration_min}
+            onChange={(e) => onUpdate(block.id, "duration_min", e.target.value)}
+            className="w-20"
+            placeholder="8"
+          />
+        </div>
+
+        {/* Volume */}
+        <div className="flex flex-col gap-1">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            Vol (m)
+          </Label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min="0"
+            step="50"
+            value={block.volume_m}
+            onChange={(e) => onUpdate(block.id, "volume_m", e.target.value)}
+            className="w-24"
+            placeholder="—"
+          />
+        </div>
+
+        {/* Zone */}
+        <div className="flex flex-col gap-1">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            Zona
+          </Label>
+          <Select
+            value={block.zone}
+            onValueChange={(v) => onUpdate(block.id, "zone", v ?? "")}
+          >
+            <SelectTrigger className="w-20">
+              <SelectValue placeholder="Z?" />
+            </SelectTrigger>
+            <SelectContent>
+              {zones.map((z) => (
+                <SelectItem key={z} value={z}>
+                  <span className="font-mono text-sm">{z}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {canRemove ? (
+        <button
+          type="button"
+          onClick={() => onRemove(block.id)}
+          className="mt-6 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          aria-label="Eliminar bloque"
+        >
+          <Minus aria-hidden="true" className="size-4" />
+        </button>
+      ) : (
+        <div className="mt-6 size-6" />
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Inferred tags preview                                                        */
+/* -------------------------------------------------------------------------- */
+
+function InferredTagsPreview({ tags }: { tags: string[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Sparkles aria-hidden="true" className="size-3" />
+        Tags auto-inferidos
+      </Label>
+      <div className="flex flex-wrap gap-1">
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent"
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* NewPieceForm                                                                */
+/* -------------------------------------------------------------------------- */
+
+export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = React.useState<PieceTab>("warmup");
+  const [disciplineCode, setDisciplineCode] = React.useState<string>("");
+  const [name, setName] = React.useState("");
+  const [description, setDescription] = React.useState("");
+  const [durationMin, setDurationMin] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+  const [notesOpen, setNotesOpen] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+
+  // Main block: structured intervals.
+  const [blocks, setBlocks] = React.useState<IntervalBlockState[]>([
+    { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
+  ]);
+
+  // Reset form state when tab changes.
+  React.useEffect(() => {
+    setName("");
+    setDescription("");
+    setDurationMin("");
+    setNotes("");
+    setBlocks([
+      { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
+    ]);
+  }, [activeTab]);
+
+  // Compute inferred tags for preview.
+  const structure = React.useMemo<WorkoutStructure>(() => {
+    if (activeTab === "main_block") {
+      return {
+        blocks: blocks
+          .map((b) => {
+            const reps = Math.max(1, Number.parseInt(b.reps, 10) || 1);
+            const durMin = Number.parseFloat(b.duration_min);
+            const volM = Number.parseInt(b.volume_m, 10);
+            return {
+              reps,
+              zone: b.zone || "Z1",
+              duration_s:
+                Number.isFinite(durMin) && durMin > 0
+                  ? Math.round(durMin * 60)
+                  : null,
+              volume_m:
+                Number.isFinite(volM) && volM > 0 ? volM : null,
+            };
+          }),
+        description,
+      };
+    }
+    // For warmup/cooldown/full_session: just pass description.
+    const durMin = Number.parseFloat(durationMin);
+    return {
+      blocks: durMin > 0 ? [{ reps: 1, zone: "Z1", duration_s: Math.round(durMin * 60), volume_m: null }] : [],
+      description,
+    };
+  }, [activeTab, blocks, description, durationMin]);
+
+  const inferredTags = React.useMemo(() => {
+    return inferPieceTags(
+      structure,
+      activeTab === "full_session" ? "full_session" : activeTab,
+    );
+  }, [structure, activeTab]);
+
+  function addBlock() {
+    setBlocks((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
+    ]);
+  }
+
+  function removeBlock(id: string) {
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
+  }
+
+  function updateBlock(
+    id: string,
+    field: keyof IntervalBlockState,
+    value: string,
+  ) {
+    setBlocks((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, [field]: value } : b)),
+    );
+  }
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitting) return;
+
+    if (!disciplineCode) {
+      toast.error("Selecciona una disciplina.");
+      return;
+    }
+    if (!name.trim()) {
+      toast.error("Ponle un nombre a la pieza.");
+      return;
+    }
+    if (
+      activeTab === "warmup" ||
+      activeTab === "cooldown" ||
+      activeTab === "full_session"
+    ) {
+      if (!description.trim()) {
+        toast.error("La descripción no puede estar vacía.");
+        return;
+      }
+    }
+    if (activeTab === "main_block") {
+      const hasZone = blocks.some((b) => b.zone);
+      if (!hasZone) {
+        toast.error("Añade al menos un bloque con zona.");
+        return;
+      }
+    }
+
+    const durMin = Number.parseFloat(durationMin);
+    const duration_seconds =
+      Number.isFinite(durMin) && durMin > 0
+        ? Math.round(durMin * 60)
+        : null;
+
+    setSubmitting(true);
+    try {
+      const result = await createPiece({
+        kind: activeTab === "full_session" ? "main_block" : activeTab,
+        name: name.trim(),
+        discipline_code: disciplineCode,
+        structure,
+        notes: notes.trim() || undefined,
+        duration_seconds,
+      });
+
+      if (result.ok) {
+        toast.success("Pieza creada correctamente.");
+        router.push("/library");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } catch (err) {
+      console.error("[NewPieceForm] submit error:", err);
+      toast.error("Error inesperado al crear la pieza.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const meta = TAB_META[activeTab];
+  const MetaIcon = meta.icon;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Tab bar */}
+      <div
+        role="tablist"
+        aria-label="Tipo de pieza"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+      >
+        {(Object.entries(TAB_META) as [PieceTab, TabMeta][]).map(
+          ([tab, tabMeta]) => {
+            const Icon = tabMeta.icon;
+            const isActive = tab === activeTab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab)}
+                className={cn(
+                  "flex flex-col items-start gap-1.5 rounded-lg border px-3 py-3 text-left text-sm transition-all",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                  isActive
+                    ? "border-accent bg-accent/5 ring-2 ring-accent/40"
+                    : "border-border hover:bg-muted/30",
+                )}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4",
+                    isActive ? "text-accent" : "text-muted-foreground",
+                  )}
+                />
+                <span className="font-medium leading-tight text-foreground">
+                  {tabMeta.label}
+                </span>
+              </button>
+            );
+          },
+        )}
+      </div>
+
+      {/* Description of active tab */}
+      <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <MetaIcon aria-hidden="true" className="size-4 shrink-0" />
+          {meta.description}
+        </p>
+      </div>
+
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {/* Discipline selector */}
+        <div className="flex flex-col gap-2">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            Disciplina
+          </Label>
+          <div
+            role="radiogroup"
+            aria-label="Disciplina"
+            className="flex flex-wrap gap-2"
+          >
+            {catalog.disciplines.map((d) => {
+              const active = disciplineCode === d.code;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setDisciplineCode(d.code)}
+                  className={cn(
+                    "rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    active
+                      ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
+                      : "opacity-75 hover:opacity-100",
+                  )}
+                >
+                  {isDisciplineCode(d.code) ? (
+                    <DisciplineBadge code={d.code} size="md" />
+                  ) : (
+                    <span className="rounded-full bg-muted px-3 py-1 text-xs">
+                      {d.name}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Name */}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="piece-name">Nombre</Label>
+          <Input
+            id="piece-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={
+              activeTab === "warmup"
+                ? "Ej: Calentamiento progresivo con drills"
+                : activeTab === "cooldown"
+                  ? "Ej: Vuelta a la calma suave 10'"
+                  : activeTab === "main_block"
+                    ? "Ej: 4×8min Z4 umbral"
+                    : "Ej: Sesión Z4 completa 70min"
+            }
+            required
+          />
+        </div>
+
+        {/* Warmup / Cooldown / Full session: duration + description */}
+        {(activeTab === "warmup" ||
+          activeTab === "cooldown" ||
+          activeTab === "full_session") && (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="piece-duration">Duración (min)</Label>
+              <Input
+                id="piece-duration"
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="1"
+                value={durationMin}
+                onChange={(e) => setDurationMin(e.target.value)}
+                placeholder="Ej: 15"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="piece-description">Descripción</Label>
+              <Textarea
+                id="piece-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={5}
+                required
+                placeholder={meta.placeholder}
+                className="font-mono text-[13px] leading-relaxed"
+              />
+            </div>
+          </>
+        )}
+
+        {/* Main block: structured intervals */}
+        {activeTab === "main_block" && (
+          <div className="flex flex-col gap-3">
+            <Label>Bloques de intervalos</Label>
+
+            <div className="flex flex-col gap-2">
+              {blocks.map((block, i) => (
+                <IntervalBlockRow
+                  key={block.id}
+                  block={block}
+                  index={i}
+                  onUpdate={updateBlock}
+                  onRemove={removeBlock}
+                  canRemove={blocks.length > 1}
+                />
+              ))}
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addBlock}
+              className="w-fit"
+            >
+              <Plus aria-hidden="true" />
+              Añadir bloque
+            </Button>
+
+            {/* Optional description for main block */}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="piece-description-main">
+                Descripción libre{" "}
+                <span className="font-normal text-muted-foreground">
+                  (opcional)
+                </span>
+              </Label>
+              <Textarea
+                id="piece-description-main"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder={meta.placeholder}
+                className="font-mono text-[13px] leading-relaxed"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Inferred tags preview */}
+        <InferredTagsPreview tags={inferredTags} />
+
+        {/* Notes (collapsible) */}
+        <div className="rounded-md border border-border">
+          <button
+            type="button"
+            onClick={() => setNotesOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
+          >
+            <span>Notas internas (opcional)</span>
+            {notesOpen ? (
+              <ChevronUp aria-hidden="true" className="size-3.5" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            )}
+          </button>
+          {notesOpen ? (
+            <div className="px-3 pb-3">
+              <Textarea
+                id="piece-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={3}
+                placeholder="Notas que solo ve el coach…"
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Submit */}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => router.back()}
+            disabled={submitting}
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={submitting}>
+            {submitting ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <MetaIcon aria-hidden="true" />
+            )}
+            Crear {meta.label.toLowerCase()}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
