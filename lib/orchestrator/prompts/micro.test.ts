@@ -1,13 +1,15 @@
 /**
- * prompts/micro.test.ts — Unit tests for buildMicroUserPrompt.
+ * prompts/micro.test.ts — Unit tests for buildMicroUserPrompt and buildSystemPrompt.
  *
- * Two cases:
+ * Cases:
  *   1. All workout_ids from candidate_workouts appear in the prompt (anti-hallucination).
  *   2. When week_type is "REC", the prompt mentions "recuperación".
+ *   3. buildSystemPrompt with weekType=REC includes the TSS table and limits to 3 sessions.
+ *   4. buildUserPrompt with target_tss=220 weekType=REC shows range 88-143 prominently.
  */
 
 import { describe, it, expect } from "vitest";
-import { buildUserPrompt } from "./micro";
+import { buildUserPrompt, buildSystemPrompt } from "./micro";
 import type { MicroUserPromptArgs, CandidateWorkout } from "./micro";
 
 // ---------------------------------------------------------------------------
@@ -59,5 +61,121 @@ describe("buildMicroUserPrompt", () => {
     // user prompt includes "REC" in the week type line — so we check for
     // the broader concept.
     expect(prompt.toLowerCase()).toContain("rec");
+  });
+
+  it("buildUserPrompt con target_tss=220 weekType=REC muestra rango 88-143 prominente", () => {
+    const prompt = buildUserPrompt({
+      ...baseArgs,
+      week_type: "REC",
+      target_tss: 220,
+    });
+
+    // target_tss=220, REC range = [0.40, 0.65] → min=88, max=143
+    expect(prompt).toContain("88");
+    expect(prompt).toContain("143");
+    // The range should appear in the OBJETIVO DURO section at the top
+    expect(prompt).toContain("OBJETIVO DURO");
+    // REC warning about never exceeding max
+    expect(prompt.toUpperCase()).toContain("RECUPERACIÓN");
+    // The max TSS (143) must appear before or near the warning
+    const tssPos = prompt.indexOf("143");
+    const warningPos = prompt.indexOf("OBJETIVO DURO");
+    expect(warningPos).toBeGreaterThanOrEqual(0);
+    expect(tssPos).toBeGreaterThan(warningPos);
+  });
+
+  it("buildUserPrompt CARGA uses correct TSS range [0.85, 1.10]", () => {
+    const prompt = buildUserPrompt({
+      ...baseArgs,
+      week_type: "CARGA",
+      target_tss: 400,
+    });
+
+    // CARGA: 400*0.85=340, 400*1.10=440
+    expect(prompt).toContain("340");
+    expect(prompt).toContain("440");
+  });
+
+  it("buildUserPrompt IMPACTO uses correct TSS range [0.95, 1.20]", () => {
+    const prompt = buildUserPrompt({
+      ...baseArgs,
+      week_type: "IMPACTO",
+      target_tss: 550,
+    });
+
+    // IMPACTO: 550*0.95=522.5 → rounds to 523, 550*1.20=660
+    expect(prompt).toContain("523");
+    expect(prompt).toContain("660");
+  });
+
+  it("buildUserPrompt con methodology_description la incluye en INSTRUCCIONES DEL COACH", () => {
+    const desc =
+      "Metodología personalizada: semanas de carga con 3 sesiones Z1-Z2 y una sesión Z4. " +
+      "Nunca superar 2 sesiones de alta intensidad por semana.";
+    const prompt = buildUserPrompt({ ...baseArgs, methodology_description: desc });
+
+    expect(prompt).toContain("INSTRUCCIONES DEL COACH");
+    expect(prompt).toContain(desc);
+    expect(prompt).toContain("sobreescriben los defaults");
+  });
+
+  it("buildUserPrompt con methodology_overrides la incluye en INSTRUCCIONES DEL COACH", () => {
+    const overrides = "Añadir sesión de natación técnica los miércoles. Priorizar ciclismo en CARGA.";
+    const prompt = buildUserPrompt({ ...baseArgs, methodology_overrides: overrides });
+
+    expect(prompt).toContain("INSTRUCCIONES DEL COACH");
+    expect(prompt).toContain(overrides);
+  });
+
+  it("buildUserPrompt sin methodology_description ni overrides no incluye INSTRUCCIONES DEL COACH", () => {
+    const prompt = buildUserPrompt(baseArgs);
+
+    expect(prompt).not.toContain("INSTRUCCIONES DEL COACH");
+  });
+});
+
+describe("buildSystemPrompt", () => {
+  it("buildSystemPrompt con weekType=REC incluye la tabla TSS y limita a 3 sesiones", () => {
+    const prompt = buildSystemPrompt("polarizado", "REC");
+
+    // Must include the REGLA DURA TSS table
+    expect(prompt).toContain("REGLA DURA");
+    expect(prompt).toContain("REC:");
+    expect(prompt).toContain("[0.40, 0.65]");
+    // Must explicitly state max 3 sessions for REC
+    expect(prompt).toContain("3 sesiones");
+    // Must forbid Z4+ in REC weeks
+    expect(prompt.toUpperCase()).toContain("Z4+");
+    expect(prompt).toContain("NO hay sesiones Z4+");
+    // Must mention NUNCA for session TSS floor
+    expect(prompt).toContain("NUNCA");
+  });
+
+  it("buildSystemPrompt con weekType=IMPACTO incluye la tabla TSS y permite Z4+", () => {
+    const prompt = buildSystemPrompt("umbral", "IMPACTO");
+
+    // Must include the TSS table with IMPACTO range
+    expect(prompt).toContain("IMPACTO:");
+    expect(prompt).toContain("[0.95, 1.20]");
+    // IMPACTO allows Z4+
+    expect(prompt).toContain("2-3 de alta calidad");
+    // Should NOT have the REC restriction
+    expect(prompt).not.toContain("NO hay sesiones Z4+ en semanas REC");
+  });
+
+  it("buildSystemPrompt con weekType=CARGA incluye la tabla TSS", () => {
+    const prompt = buildSystemPrompt("piramidal", "CARGA");
+
+    expect(prompt).toContain("CARGA:");
+    expect(prompt).toContain("[0.85, 1.10]");
+    expect(prompt).toContain("4 a 6 sesiones");
+  });
+
+  it("buildSystemPrompt incluye la tabla de TSS por sesión orientativa", () => {
+    const prompt = buildSystemPrompt("polarizado", "CARGA");
+
+    // Should include the per-session TSS reference table
+    expect(prompt).toContain("TSS típico por sesión");
+    expect(prompt).toContain("30 TSS");
   });
 });

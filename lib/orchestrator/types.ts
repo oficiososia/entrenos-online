@@ -27,8 +27,12 @@ const GoalEventSchema = z.object({
 });
 
 // ─── Mode: macro (input) ──────────────────────────────────────────────────────
+//
+// MacroInputBaseSchema is the plain ZodObject used inside discriminatedUnion.
+// MacroInputSchema adds the methodology refinement and is used for standalone
+// macro input validation (e.g. tests, API handlers that parse macro directly).
 
-const MacroInputSchema = z.object({
+const MacroInputBaseSchema = z.object({
   mode: z.literal("macro"),
 
   athlete_id: AthleteIdSchema,
@@ -42,12 +46,23 @@ const MacroInputSchema = z.object({
 
   goal_events: z.array(GoalEventSchema).min(1).max(20),
 
-  methodology_id: z.string().uuid(),
+  methodology_id: z.string().uuid().optional(),
+  methodology_description: z.string().min(20).max(2000).optional(),
+  methodology_overrides: z.string().min(10).max(1000).optional(),
 
   quality_threshold: z.number().min(0).max(100).default(QUALITY_THRESHOLD_DEFAULT),
 
   cascade: z.boolean().default(false),
 });
+
+/**
+ * Full macro input schema with methodology refinement.
+ * At least one of `methodology_id` or `methodology_description` must be present.
+ */
+const MacroInputSchema = MacroInputBaseSchema.refine(
+  (data) => data.methodology_id !== undefined || data.methodology_description !== undefined,
+  { message: "Provide methodology_id, methodology_description, or both" },
+);
 
 // ─── Mode: meso (input) ───────────────────────────────────────────────────────
 
@@ -63,6 +78,9 @@ const MesoInputSchema = z.object({
   ctl_actual: z.number().min(0).max(400).optional(),
   ctl_objetivo: z.number().min(0).max(400).optional(),
 
+  methodology_description: z.string().min(20).max(2000).optional(),
+  methodology_overrides: z.string().min(10).max(1000).optional(),
+
   cascade: z.boolean().default(false),
 });
 
@@ -74,19 +92,28 @@ const MicroInputSchema = z.object({
   microcycle_id: z.string().uuid(),
   athlete_id: AthleteIdSchema,
 
+  methodology_description: z.string().min(20).max(2000).optional(),
+  methodology_overrides: z.string().min(10).max(1000).optional(),
+
   persist: z.boolean().default(true),
 });
 
 // ─── Discriminated union (input) ─────────────────────────────────────────────
+//
+// Uses the base schemas (without refine()) because discriminatedUnion requires
+// ZodObject, not ZodEffects. MacroInputSchema (with refine) is exported
+// separately for direct macro-mode validation.
 
 export const OrchestrateInputSchema = z.discriminatedUnion("mode", [
-  MacroInputSchema,
+  MacroInputBaseSchema,
   MesoInputSchema,
   MicroInputSchema,
 ]);
 
+export { MacroInputSchema };
+
 export type OrchestrateInput = z.infer<typeof OrchestrateInputSchema>;
-export type MacroInput = z.infer<typeof MacroInputSchema>;
+export type MacroInput = z.infer<typeof MacroInputBaseSchema>;
 export type MesoInput = z.infer<typeof MesoInputSchema>;
 export type MicroInput = z.infer<typeof MicroInputSchema>;
 

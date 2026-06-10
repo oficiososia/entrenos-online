@@ -732,21 +732,40 @@ export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
     catalog_match: catalog.score,
   };
 
-  // When there are no catalog blocks to match against (macro mode — the pipeline passes
-  // mock assignments but no real catalog_blocks_used), catalog_match is always 0 and
-  // would penalise the total score by 15% with no informational value.
-  // Exclude catalog_match from the weighted average when catalog_blocks_used is empty,
-  // redistributing its weight proportionally across the other five dimensions.
-  // Also exclude when proposal is empty (nothing to score).
+  // Determine which dimensions are active (not skipped from the weighted average).
+  //
+  // catalog_match: excluded when catalog_blocks_used is empty (macro mode passes
+  // mock assignments but no real catalog blocks — always 0 with no signal value)
+  // or when proposal is empty.
+  //
+  // zone_distribution: excluded when methodology_target_distribution is null
+  // (Mode B / custom methodology — no structured target to compare against).
+  // The sub-score still appears in breakdown for transparency.
+  //
+  // When dimensions are excluded, their weights are redistributed proportionally
+  // across the remaining active dimensions.
   let total: number;
-  if (input.proposal.length === 0 || input.catalog_blocks_used.length === 0) {
-    const activeDimensions: SubScoreName[] = [
-      "ramp_rate",
-      "taper_compliance",
-      "loading_pattern",
-      "zone_distribution",
-      "event_proximity",
-    ];
+  const hasNoCatalogBlocks =
+    input.proposal.length === 0 || input.catalog_blocks_used.length === 0;
+  const hasNoZoneTarget =
+    !input.context.methodology_target_distribution ||
+    Object.keys(input.context.methodology_target_distribution).length === 0;
+
+  if (hasNoCatalogBlocks || hasNoZoneTarget) {
+    const activeDimensions: SubScoreName[] = (
+      [
+        "ramp_rate",
+        "taper_compliance",
+        "loading_pattern",
+        "zone_distribution",
+        "event_proximity",
+        "catalog_match",
+      ] as SubScoreName[]
+    ).filter((dim) => {
+      if (dim === "catalog_match" && hasNoCatalogBlocks) return false;
+      if (dim === "zone_distribution" && hasNoZoneTarget) return false;
+      return true;
+    });
     const activeWeightSum = activeDimensions.reduce(
       (s, k) => s + WEIGHTS[k],
       0,

@@ -25,7 +25,11 @@ import {
   scorePlanQuality,
 } from "@/lib/planning/plan-quality-score";
 import type { ProposedAssignment } from "@/lib/planning/plan-quality-score";
-import type { EventDistance } from "@/lib/planning/event-windows";
+import {
+  computeEventWindow,
+  type EventDistance,
+  type EventPriority,
+} from "@/lib/planning/event-windows";
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
 import {
   buildSystemPrompt as buildMacroSystem,
@@ -65,6 +69,18 @@ interface MesocyclePlan {
   end_date: string;
   order_index: number;
   duration_weeks: number;
+  /**
+   * Per-week intensity overrides for taper weeks.
+   * Key = 1-based week number, value = intensity_multiplier (0-1).
+   * Absent weeks use the default from computePeakWeeks.
+   */
+  taper_week_overrides?: Record<number, number>;
+}
+
+interface GoalEventForDistrib {
+  event_date: string;
+  priority: EventPriority;
+  distance: EventDistance;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,21 +156,61 @@ function phaseIdFromLabel(
 // Mesocycle distribution heuristic (deterministic)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Exported for testing
+// ---------------------------------------------------------------------------
+
+export type { MesocyclePlan, GoalEventForDistrib };
+
+// ---------------------------------------------------------------------------
+// Taper helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Progressive taper intensity multipliers.
+ *
+ * Applied to the last N weeks before a priority-A event when we inject a
+ * dedicated taper mesocycle.  The number of weeks is ceil(taper_days / 7).
+ *
+ * Three-week taper: [0.6, 0.4, 0.3]  (oldest → most-recent)
+ * Two-week taper:   [0.5, 0.3]
+ * One-week taper:   [0.4]
+ */
+const TAPER_INTENSITY: Record<number, number[]> = {
+  3: [0.6, 0.4, 0.3],
+  2: [0.5, 0.3],
+  1: [0.4],
+};
+
+function taperMultipliersForWeeks(nWeeks: number): number[] {
+  if (nWeeks >= 3) return TAPER_INTENSITY[3]!;
+  if (nWeeks === 2) return TAPER_INTENSITY[2]!;
+  return TAPER_INTENSITY[1]!;
+}
+
 /**
  * Splits total_weeks into mesocycles per design doc §"Paso 3".
  *
  * If there is a priority-A event:
- *   - Last meso = peak (6 weeks if total >= 16, else 4)
+ *   - If taper_days >= 14 (from computeEventWindow): insert a dedicated
+ *     "taper" mesocycle of ceil(taper_days/7) weeks before the event.
+ *   - Last meso before taper = peak (6 weeks if total >= 16, else 4)
  *   - Second-to-last = build (8 if total >= 24, else 6, else 4)
  *   - Rest = base (leftover weeks)
  *   - If total < 8 → 1 base meso
  * No priority-A event → all base in 4–8 week blocks.
+ *
+ * @param goal_events  Only used if hasEventA == true. The first priority-A
+ *                     event drives the taper computation.
+ * @param athlete_age  Passed through to computeEventWindow for age-adjusted taper.
  */
-function distributeMesocycles(
+export function distributeMesocycles(
   total_weeks: number,
   start_date: string,
   hasEventA: boolean,
   phaseMap: Map<string, number>,
+  goal_events: GoalEventForDistrib[],
+  athlete_age: number | null,
 ): MesocyclePlan[] {
   const plans: MesocyclePlan[] = [];
 
@@ -182,11 +238,32 @@ function distributeMesocycles(
     return plans;
   }
 
+  // Find the first priority-A event to derive taper requirements
+  const firstEventA = goal_events.find((ev) => ev.priority === "A");
+  const taperWeeks = (() => {
+    if (!firstEventA) return 0;
+    const win = computeEventWindow({
+      priority: firstEventA.priority,
+      distance: firstEventA.distance,
+      athlete_age,
+    });
+    return Math.ceil(win.taper_days / 7);
+  })();
+
+  // Dedicated taper meso when taper_days >= 14 (i.e. taperWeeks >= 2)
+  const useSeparateTaperMeso = taperWeeks >= 2;
+  const separateTaperWeeks = useSeparateTaperMeso ? taperWeeks : 0;
+
   // Has event A — build peak/build/base breakdown
-  const peakWeeks = total_weeks >= 16 ? 6 : 4;
+  const remainingForPeakBuildBase = total_weeks - separateTaperWeeks;
+  const peakWeeks = remainingForPeakBuildBase >= 16 ? 6 : 4;
   const buildWeeks =
-    total_weeks >= 24 ? 8 : total_weeks >= (peakWeeks + 6) ? 6 : 4;
-  const baseWeeks = total_weeks - peakWeeks - buildWeeks;
+    remainingForPeakBuildBase >= 24
+      ? 8
+      : remainingForPeakBuildBase >= peakWeeks + 6
+        ? 6
+        : 4;
+  const baseWeeks = remainingForPeakBuildBase - peakWeeks - buildWeeks;
 
   // If base would be <= 0, just use one meso of everything as base
   if (baseWeeks <= 0) {
@@ -239,8 +316,60 @@ function distributeMesocycles(
     cursor = addDays(endDate, 1);
   }
 
-  // Peak meso
-  {
+  if (useSeparateTaperMeso) {
+    // Peak meso (without taper weeks carved out)
+    {
+      const endDate = addDays(cursor, peakWeeks * 7 - 1);
+      plans.push({
+        phase_id: phaseIdFromLabel("peak", phaseMap),
+        phase_label: "peak",
+        loading_pattern: "2+1",
+        start_date: cursor,
+        end_date: endDate,
+        order_index: orderIdx++,
+        duration_weeks: peakWeeks,
+      });
+      cursor = addDays(endDate, 1);
+    }
+
+    // Dedicated taper meso with progressive intensity reduction
+    {
+      const multipliers = taperMultipliersForWeeks(separateTaperWeeks);
+      const taperOverrides: Record<number, number> = {};
+      for (let w = 0; w < separateTaperWeeks; w++) {
+        const multiplierIdx = multipliers.length - separateTaperWeeks + w;
+        taperOverrides[w + 1] =
+          multiplierIdx >= 0 ? multipliers[multiplierIdx]! : 0.4;
+      }
+
+      const endDate = addDays(cursor, separateTaperWeeks * 7 - 1);
+      plans.push({
+        phase_id: phaseIdFromLabel("peak", phaseMap), // uses peak phase_id; coaches see it as taper
+        phase_label: "taper",
+        loading_pattern: "2+1",
+        start_date: cursor,
+        end_date: endDate,
+        order_index: orderIdx++,
+        duration_weeks: separateTaperWeeks,
+        taper_week_overrides: taperOverrides,
+      });
+    }
+  } else {
+    // No separate taper meso: peak meso with taper week overrides applied to
+    // the last taperWeeks weeks of the meso (if any taper is needed).
+    const taperOverrides: Record<number, number> = {};
+    if (taperWeeks >= 1) {
+      const multipliers = taperMultipliersForWeeks(taperWeeks);
+      for (let i = 0; i < taperWeeks; i++) {
+        const weekNum = peakWeeks - taperWeeks + 1 + i; // 1-based
+        if (weekNum >= 1) {
+          const multiplierIdx = multipliers.length - taperWeeks + i;
+          taperOverrides[weekNum] =
+            multiplierIdx >= 0 ? multipliers[multiplierIdx]! : 0.4;
+        }
+      }
+    }
+
     const endDate = addDays(cursor, peakWeeks * 7 - 1);
     plans.push({
       phase_id: phaseIdFromLabel("peak", phaseMap),
@@ -250,6 +379,9 @@ function distributeMesocycles(
       end_date: endDate,
       order_index: orderIdx++,
       duration_weeks: peakWeeks,
+      taper_week_overrides: Object.keys(taperOverrides).length > 0
+        ? taperOverrides
+        : undefined,
     });
   }
 
@@ -269,10 +401,14 @@ function buildMockAssignments(
 
   for (const { meso, slots } of allSlots) {
     for (const slot of slots) {
+      // Apply taper_week_overrides if present for this week number.
+      const intensityMultiplier =
+        meso.taper_week_overrides?.[slot.week_number] ??
+        slot.intensity_multiplier;
+
       // One session per week (mock), tss = weekly * multiplier / 3 (simulate 3 sessions)
       const weekStart = addDays(meso.start_date, (slot.week_number - 1) * 7);
-      const planned_tss =
-        (tssSemanalPromedio * slot.intensity_multiplier) / 3;
+      const planned_tss = (tssSemanalPromedio * intensityMultiplier) / 3;
       assignments.push({
         date: weekStart,
         discipline_id: 1,
@@ -351,22 +487,36 @@ export async function runMacroPipeline(
     );
   }
 
-  // Fetch methodology
-  const { data: methodologyData, error: methodologyError } = await supabase
-    .from("training_methodologies")
-    .select("*")
-    .eq("id", input.methodology_id)
-    .maybeSingle();
+  // ── Fetch or construct methodology ──────────────────────────────────────
+  // Mode A: methodology_id only → DB fetch
+  // Mode B: methodology_description only → virtual methodology, no DB lookup
+  // Mode C: both → DB fetch + store overrides for prompt injection
+  let methodology: MethodologyRow;
 
-  if (methodologyError || !methodologyData) {
-    throw new OrchestrateError(
-      404,
-      "MethodologyNotFound",
-      `Methodology ${input.methodology_id} not found`,
-    );
+  if (input.methodology_id) {
+    const { data: methodologyData, error: methodologyError } = await supabase
+      .from("training_methodologies")
+      .select("*")
+      .eq("id", input.methodology_id)
+      .maybeSingle();
+
+    if (methodologyError || !methodologyData) {
+      throw new OrchestrateError(
+        404,
+        "MethodologyNotFound",
+        `Methodology ${input.methodology_id} not found`,
+      );
+    }
+
+    methodology = methodologyData as MethodologyRow;
+  } else {
+    // Mode B: description only — virtual methodology with neutral values
+    methodology = {
+      id: "custom",
+      name: "Coach-defined",
+      zone_target_distribution: null,
+    };
   }
-
-  const methodology = methodologyData as MethodologyRow;
 
   // ── Step 2: Validate date range + goal events ────────────────────────────
   const totalDays = daysBetween(input.start_date, input.end_date);
@@ -415,12 +565,19 @@ export async function runMacroPipeline(
   // ── Step 4: Distribute mesocycles (heuristic) ────────────────────────────
   const phaseMap = await fetchPhaseMap(supabase);
   const hasEventA = input.goal_events.some((ev) => ev.priority === "A");
+  const athleteAge = computeAge(athlete.birthdate);
 
   const mesoplans = distributeMesocycles(
     totalWeeks,
     input.start_date,
     hasEventA,
     phaseMap,
+    input.goal_events.map((ev) => ({
+      event_date: ev.event_date,
+      priority: ev.priority as EventPriority,
+      distance: ev.distance as EventDistance,
+    })),
+    athleteAge,
   );
 
   // ── Step 5: computePeakWeeks per mesocycle ───────────────────────────────
@@ -435,7 +592,7 @@ export async function runMacroPipeline(
   }
 
   // ── Step 6: LLM rationale ────────────────────────────────────────────────
-  const athleteAge = computeAge(athlete.birthdate);
+  // athleteAge already computed in Step 4
   const levelN = 5; // default if levels not available in this query
 
   // Build flat weekSlots for prompt
@@ -471,6 +628,8 @@ export async function runMacroPipeline(
         ctl_objetivo: input.ctl_objetivo,
       },
       methodology: methodology.name,
+      methodology_description: input.methodology_description,
+      methodology_overrides: input.methodology_overrides,
       tssInverse: {
         tss_semanal_promedio: tssInverse.tss_semanal_promedio,
         ramp_rate_diario: tssInverse.ramp_rate_diario,

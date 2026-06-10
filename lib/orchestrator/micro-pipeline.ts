@@ -329,6 +329,8 @@ export async function runMicroPipeline(
       intensity_multiplier: microcycleType === "CARGA" ? 1 : microcycleType === "IMPACTO" ? 1.15 : 0.7,
       target_tss: targetTss,
       candidate_workouts: candidateWorkouts,
+      methodology_description: input.methodology_description,
+      methodology_overrides: input.methodology_overrides,
     }),
     // Micro prompt includes up to 80 candidate workouts — give extra time
     timeoutMs: 60_000,

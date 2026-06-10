@@ -71,10 +71,27 @@ export interface MesoUserPromptArgs {
     target_tss: number;
   }>;
   tssWeeklyAvg: number;
+  /**
+   * Free-text methodology description supplied by the coach (Mode B/C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_description?: string;
+  /**
+   * Free-text overrides on top of a structured methodology (Mode C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_overrides?: string;
 }
 
 export function buildUserPrompt(args: MesoUserPromptArgs): string {
-  const { mesocycle, periodization, weekSlots, tssWeeklyAvg } = args;
+  const {
+    mesocycle,
+    periodization,
+    weekSlots,
+    tssWeeklyAvg,
+    methodology_description,
+    methodology_overrides,
+  } = args;
 
   const slotsSection = weekSlots
     .map(
@@ -82,6 +99,11 @@ export function buildUserPrompt(args: MesoUserPromptArgs): string {
         `  - Sem ${w.week_number}: ${w.type} (x${w.intensity_multiplier}) → ${w.target_tss} TSS`,
     )
     .join("\n");
+
+  const coachInstructionsText = methodology_description ?? methodology_overrides;
+  const coachInstructionsSection = coachInstructionsText
+    ? `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${coachInstructionsText}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`
+    : "";
 
   return `## Periodización
 - Nombre: ${periodization.name}
@@ -99,5 +121,5 @@ ${slotsSection}
 ## Tarea
 Explica en 2-3 frases por qué este patrón de semanas (${mesocycle.loading_pattern}) \
 es adecuado para la fase ${mesocycle.phase_label} de este mesociclo y cómo \
-encaja la distribución CARGA/IMPACTO/REC con el TSS objetivo.`;
+encaja la distribución CARGA/IMPACTO/REC con el TSS objetivo.${coachInstructionsSection}`;
 }

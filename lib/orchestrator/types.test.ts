@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   OrchestrateInputSchema,
   OrchestrateOutputSchema,
+  MacroInputSchema,
   QUALITY_THRESHOLD_DEFAULT,
   MAX_SESSIONS_PER_WEEK,
 } from "@/lib/orchestrator/types";
@@ -280,6 +281,58 @@ describe("OrchestrateOutputSchema — micro", () => {
       ],
     });
     expect(result.success).toBe(true);
+  });
+});
+
+// ─── Methodology modes (MacroInputSchema refined) ────────────────────────────
+
+describe("MacroInputSchema — methodology modes", () => {
+  const base = {
+    mode: "macro" as const,
+    athlete_id: VALID_UUID,
+    periodization_name: "Temporada 2026-2027",
+    start_date: "2026-09-01",
+    end_date: "2027-05-31",
+    ctl_actual: 42,
+    ctl_objetivo: 75,
+    goal_events: [validGoalEvent],
+  };
+
+  it("Modo A: solo methodology_id → success", () => {
+    const result = MacroInputSchema.safeParse({
+      ...base,
+      methodology_id: VALID_UUID_2,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("Modo B: solo methodology_description → success", () => {
+    const result = MacroInputSchema.safeParse({
+      ...base,
+      methodology_description:
+        "Entrenamiento polarizado: 80% volumen bajo Z2, 20% alta intensidad Z4-Z5. " +
+        "Prioridad en recuperación activa los lunes.",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("Modo C: ambos methodology_id + methodology_overrides → success", () => {
+    const result = MacroInputSchema.safeParse({
+      ...base,
+      methodology_id: VALID_UUID_2,
+      methodology_overrides:
+        "Añadir sesiones de fuerza los martes. Reducir volumen en semanas de calor.",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("Ninguno de los dos → error con mensaje claro", () => {
+    const result = MacroInputSchema.safeParse(base);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const messages = result.error.issues.map((i) => i.message).join(" ");
+      expect(messages).toMatch(/methodology_id|methodology_description|Provide/i);
+    }
   });
 });
 

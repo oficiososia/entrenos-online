@@ -67,18 +67,44 @@ export function buildSystemPrompt(
         ? "3"
         : "0";
 
+  const sessionCountRule =
+    weekType === "REC"
+      ? "Máximo 3 sesiones, TODAS Z1-Z2 o Z3 técnico. TSS por sesión ≤ 60. NO hay sesiones Z4+ en semanas REC."
+      : weekType === "IMPACTO"
+        ? "5 a 7 sesiones, incluyendo 2-3 de alta calidad (Z4+). Balance polarizado según metodología."
+        : "4 a 6 sesiones, balance polarizado según metodología.";
+
   return `Eres un entrenador de triatlón experto en metodología ${methodology}.
 Tu tarea: seleccionar de la lista de workouts candidatos los que mejor componen \
 la semana de tipo ${weekType} para este atleta.
 
-REGLAS (no negociables):
+REGLA DURA — TSS TOTAL DE LA SEMANA según week_type:
+- CARGA:   target_tss × [0.85, 1.10]  (rango aceptable)
+- IMPACTO: target_tss × [0.95, 1.20]
+- REC:     target_tss × [0.40, 0.65]  (≤65% — NUNCA más, es una semana de RECUPERACIÓN)
+- AJUSTE:  target_tss × [0.70, 0.95]
+
+El campo target_tss del usuario ya refleja el tipo de semana. Respétalo siempre.
+
+TSS típico por sesión (orientativo, ajustar a la duración exacta):
+- 30-45 min Z1-Z2:  20-40 TSS
+- 45-75 min Z1-Z2:  40-65 TSS
+- 45-60 min Z3-Z4:  50-80 TSS
+- 60-75 min Z4-Z5:  70-110 TSS
+- 60-90 min Z6+:    80-140 TSS
+NUNCA propongas sesiones de <30 TSS — no son sesiones reales.
+
+REGLAS POR TIPO DE SEMANA:
+${sessionCountRule}
+
+REGLAS GENERALES (no negociables):
 1. SOLO puedes escoger workouts de la lista \`candidate_workouts\`. No inventes IDs.
-2. El TSS total de los workouts seleccionados debe quedar entre target_tss×0.85 y target_tss×1.10.
+2. El TSS total debe quedar dentro del rango aceptable para ${weekType} (ver tabla arriba).
 3. Máximo ${maxHighIntensity} sesiones de alta intensidad (Z4+) en una semana ${weekType}${weekType === "REC" ? " — en semanas REC NO hay sesiones de alta intensidad, solo recuperación activa" : ""}.
 4. Distribuye las disciplinas según zone_distribution de la metodología.
 5. No asignes dos sesiones el mismo día de la semana.
 6. Responde en español en el campo rationale (2-3 frases).
-7. Selecciona entre 3 y 6 sesiones (no más, no menos).`;
+7. Selecciona el número de sesiones indicado para el tipo ${weekType} (ver reglas por tipo arriba).`;
 }
 
 // ---------------------------------------------------------------------------
@@ -105,6 +131,16 @@ export interface MicroUserPromptArgs {
   intensity_multiplier: number;
   target_tss: number;
   candidate_workouts: CandidateWorkout[];
+  /**
+   * Free-text methodology description supplied by the coach (Mode B/C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_description?: string;
+  /**
+   * Free-text overrides on top of a structured methodology (Mode C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_overrides?: string;
 }
 
 export function buildUserPrompt(args: MicroUserPromptArgs): string {
@@ -119,6 +155,8 @@ export function buildUserPrompt(args: MicroUserPromptArgs): string {
     intensity_multiplier,
     target_tss,
     candidate_workouts,
+    methodology_description,
+    methodology_overrides,
   } = args;
 
   // Format zone_distribution for readability
@@ -144,14 +182,39 @@ export function buildUserPrompt(args: MicroUserPromptArgs): string {
     2,
   );
 
-  return `## Atleta
+  // Compute acceptable TSS range based on week_type
+  const tssRanges: Record<"CARGA" | "IMPACTO" | "REC", [number, number]> = {
+    CARGA:   [0.85, 1.10],
+    IMPACTO: [0.95, 1.20],
+    REC:     [0.40, 0.65],
+  };
+  const [tssLo, tssHi] = tssRanges[week_type];
+  const tssMin = Math.round(target_tss * tssLo);
+  const tssMax = Math.round(target_tss * tssHi);
+
+  const recWarning =
+    week_type === "REC"
+      ? `\n⚠️  ESTO ES UNA SEMANA DE RECUPERACIÓN. El TSS máximo aceptable es ${tssMax}. NUNCA superes este límite.`
+      : "";
+
+  const coachInstructionsText = methodology_description ?? methodology_overrides;
+  const coachInstructionsSection = coachInstructionsText
+    ? `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${coachInstructionsText}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`
+    : "";
+
+  return `## OBJETIVO DURO PARA ESTA SEMANA
+- week_type: **${week_type}**
+- target_tss: **${target_tss}**
+- **rango aceptable de TSS total: ${tssMin}–${tssMax}**${recWarning}
+
+## Atleta
 - Nivel: N${athlete_level_n}, CTL actual: ${ctl_actual}
 - Metodología: ${methodology_name} — distribución objetivo: ${zoneDistStr}
 
 ## Microciclo
 - Semana del ${week_start} al ${week_end}
 - Tipo: ${week_type} (multiplicador intensidad: ${intensity_multiplier})
-- Target TSS: ${target_tss}
+- Target TSS base: ${target_tss} → rango aceptable para ${week_type}: ${tssMin}–${tssMax}
 
 ## Workouts candidatos (${candidate_workouts.length} opciones)
 IDs válidos: [${validIds}]
@@ -161,13 +224,13 @@ ${workoutsJson}
 \`\`\`
 
 ## Tarea
-Selecciona 3-6 sesiones de la lista anterior. Usa SOLO los workout_id de la lista \
-[${validIds}] — cualquier otro ID es inválido.
+Selecciona sesiones de la lista anterior según las reglas del tipo ${week_type}. \
+Usa SOLO los workout_id de la lista [${validIds}] — cualquier otro ID es inválido.
 
 Devuelve assignments[] con:
   - scheduled_date (YYYY-MM-DD, dentro del rango ${week_start}–${week_end})
   - workout_id (int, DEBE estar en [${validIds}])
   - planned_tss (number, 1–500)
 
-El TSS total debe quedar entre ${Math.round(target_tss * 0.85)} y ${Math.round(target_tss * 1.1)}.`;
+El TSS total DEBE quedar entre ${tssMin} y ${tssMax} (rango para ${week_type}).${coachInstructionsSection}`;
 }

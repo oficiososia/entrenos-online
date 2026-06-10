@@ -248,6 +248,8 @@ export async function runMesoPipeline(
         target_tss: Math.round(tss_semanal_promedio * s.intensity_multiplier),
       })),
       tssWeeklyAvg: tss_semanal_promedio,
+      methodology_description: input.methodology_description,
+      methodology_overrides: input.methodology_overrides,
     }),
   })
 

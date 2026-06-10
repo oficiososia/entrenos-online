@@ -77,6 +77,16 @@ export interface MacroUserPromptArgs {
   };
   /** Methodology name. */
   methodology: string;
+  /**
+   * Free-text methodology description supplied by the coach (Mode B/C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_description?: string;
+  /**
+   * Free-text overrides on top of a structured methodology (Mode C).
+   * When present, appended as priority coach instructions.
+   */
+  methodology_overrides?: string;
   /** Result from computeTssInverse. */
   tssInverse: {
     tss_semanal_promedio: number;
@@ -110,8 +120,16 @@ export interface MacroUserPromptArgs {
 }
 
 export function buildUserPrompt(args: MacroUserPromptArgs): string {
-  const { athlete, methodology, tssInverse, mesocycles, weekSlots, goalEvents } =
-    args;
+  const {
+    athlete,
+    methodology,
+    methodology_description,
+    methodology_overrides,
+    tssInverse,
+    mesocycles,
+    weekSlots,
+    goalEvents,
+  } = args;
 
   const mesocyclesSection = mesocycles
     .map(
@@ -141,6 +159,12 @@ export function buildUserPrompt(args: MacroUserPromptArgs): string {
     ? `\n  AVISO: ${tssInverse.warning}`
     : "";
 
+  // Build optional coach instructions section (Mode B or C)
+  const coachInstructionsText = methodology_description ?? methodology_overrides;
+  const coachInstructionsSection = coachInstructionsText
+    ? `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${coachInstructionsText}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`
+    : "";
+
   return `## Contexto del atleta
 - Nivel: N${athlete.level_n}
 - CTL actual: ${athlete.ctl_actual}  →  CTL objetivo: ${athlete.ctl_objetivo}
@@ -165,5 +189,5 @@ Produce el campo \`rationale\` explicando en 2-4 frases por qué este plan \
 tiene sentido para este perfil de atleta y cómo encajan los mesociclos con \
 los eventos objetivo. Opcionalmente, añade \`phase_notes\` con observaciones \
 específicas si algún mesociclo merece atención especial (p.ej. ramp rate \
-límite, transición corta, poca semana de recuperación).`;
+límite, transición corta, poca semana de recuperación).${coachInstructionsSection}`;
 }
