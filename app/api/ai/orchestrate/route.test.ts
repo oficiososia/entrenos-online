@@ -1,0 +1,555 @@
+/**
+ * Integration tests for POST /api/ai/orchestrate
+ *
+ * Mocks:
+ *   - @/lib/supabase/server → createClient (fake fluent supabase with auth.getUser)
+ *   - @/lib/orchestrator/macro-pipeline → runMacroPipeline
+ *   - @/lib/orchestrator/meso-pipeline  → runMesoPipeline
+ *   - @/lib/orchestrator/micro-pipeline → runMicroPipeline
+ *
+ * Cases:
+ *   1.  Modo macro válido → 200 + runMacroPipeline invocado una vez
+ *   2.  Sin auth → 401
+ *   3.  JSON inválido → 400 ValidationError
+ *   4.  Schema falla (mode unknown) → 400 ValidationError
+ *   5.  OrchestrateError 422 QualityGateFailed con extra → 422 con payload
+ *   6.  OrchestrateError 504 AITimeout → 504
+ *   7.  OrchestrateError 502 AIError con detail → 502
+ *   8.  Idempotency-Key + body idéntico → segunda devuelve cache sin invocar pipeline
+ *   9.  Idempotency-Key + body diferente → 409 IdempotencyConflict
+ *   10. Modo macro cascade:true → invoca macro + meso(N) + micro(N×M), cascaded_meso presente
+ *   11. Modo micro persist:false → 200 con dry_run:true
+ *   12. Error genérico (no OrchestrateError) → 500
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// ---------------------------------------------------------------------------
+// Mocks — declared BEFORE importing the module under test
+// ---------------------------------------------------------------------------
+
+// Fake supabase controlled per-test
+interface FakeUser { id: string }
+let fakeUser: FakeUser | null = { id: "coach-abc" };
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => ({
+    auth: {
+      getUser: vi.fn(async () => ({
+        data: { user: fakeUser },
+        error: null,
+      })),
+    },
+  })),
+}));
+
+// Pipeline mocks
+const runMacroPipelineMock = vi.fn();
+const runMesoPipelineMock = vi.fn();
+const runMicroPipelineMock = vi.fn();
+
+vi.mock("@/lib/orchestrator/macro-pipeline", () => ({
+  runMacroPipeline: (...args: unknown[]) => runMacroPipelineMock(...args),
+}));
+
+vi.mock("@/lib/orchestrator/meso-pipeline", () => ({
+  runMesoPipeline: (...args: unknown[]) => runMesoPipelineMock(...args),
+}));
+
+vi.mock("@/lib/orchestrator/micro-pipeline", () => ({
+  runMicroPipeline: (...args: unknown[]) => runMicroPipelineMock(...args),
+}));
+
+// ---------------------------------------------------------------------------
+// Import under test — AFTER vi.mock declarations
+// ---------------------------------------------------------------------------
+
+import { POST } from "./route";
+import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const ATHLETE_UUID = "d1e2f3a4-0000-4000-a000-000000000001";
+const MESO_UUID = "d1e2f3a4-0000-4000-a000-000000000002";
+const MICRO_UUID = "d1e2f3a4-0000-4000-a000-000000000003";
+const METHOD_UUID = "d1e2f3a4-0000-4000-a000-000000000004";
+const EVENT_UUID = "d1e2f3a4-0000-4000-a000-000000000005";
+const PERIO_UUID = "d1e2f3a4-0000-4000-a000-000000000006";
+const MESO_OUT_1 = "d1e2f3a4-0000-4000-a000-000000000007";
+const MESO_OUT_2 = "d1e2f3a4-0000-4000-a000-000000000008";
+const MICRO_OUT_1 = "d1e2f3a4-0000-4000-a000-000000000009";
+const MICRO_OUT_2 = "d1e2f3a4-0000-4000-a000-000000000010";
+const ASSIGNMENT_1 = "d1e2f3a4-0000-4000-a000-000000000011";
+
+/** Minimal valid macro request body */
+function macroBody(overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "macro",
+    athlete_id: ATHLETE_UUID,
+    periodization_name: "Temporada 2026",
+    start_date: "2026-09-01",
+    end_date: "2027-05-31",
+    ctl_actual: 42,
+    ctl_objetivo: 75,
+    goal_events: [
+      {
+        id: EVENT_UUID,
+        event_date: "2027-05-15",
+        priority: "A",
+        distance: "ironman",
+      },
+    ],
+    methodology_id: METHOD_UUID,
+    cascade: false,
+    ...overrides,
+  };
+}
+
+/** Minimal valid meso request body */
+function mesoBody(overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "meso",
+    mesocycle_id: MESO_UUID,
+    athlete_id: ATHLETE_UUID,
+    cascade: false,
+    ...overrides,
+  };
+}
+
+/** Minimal valid micro request body */
+function microBody(overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "micro",
+    microcycle_id: MICRO_UUID,
+    athlete_id: ATHLETE_UUID,
+    persist: true,
+    ...overrides,
+  };
+}
+
+/** Default macro pipeline output */
+function macroOutput(overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "macro",
+    periodization_id: PERIO_UUID,
+    mesocycle_ids: [MESO_OUT_1, MESO_OUT_2],
+    quality_score: 78,
+    quality_breakdown: { ramp_rate: 90 },
+    rationale: "Test rationale",
+    warnings: [],
+    executed_writes: [
+      { table: "periodizations", ids: [PERIO_UUID] },
+      { table: "mesocycles", ids: [MESO_OUT_1, MESO_OUT_2] },
+    ],
+    cascaded_meso: undefined,
+    ...overrides,
+  };
+}
+
+/** Default meso pipeline output */
+function mesoOutput(mesoId: string, overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "meso",
+    mesocycle_id: mesoId,
+    microcycle_ids: [MICRO_OUT_1, MICRO_OUT_2],
+    week_slots: [
+      { week_number: 1, microcycle_id: MICRO_OUT_1, type: "CARGA", target_tss: 300, intensity_multiplier: 0.8 },
+      { week_number: 2, microcycle_id: MICRO_OUT_2, type: "REC",   target_tss: 150, intensity_multiplier: 0.5 },
+    ],
+    rationale: "Meso rationale",
+    warnings: [],
+    executed_writes: [{ table: "microcycles", ids: [MICRO_OUT_1, MICRO_OUT_2] }],
+    ...overrides,
+  };
+}
+
+/** Default micro pipeline output */
+function microOutput(microId: string, overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "micro",
+    microcycle_id: microId,
+    assignments: [
+      {
+        id: ASSIGNMENT_1,
+        scheduled_date: "2026-09-07",
+        workout_id: 42,
+        planned_tss: 65,
+        discipline_code: "natacion",
+        zone_code: "Z2",
+      },
+    ],
+    rationale: "Micro rationale",
+    warnings: [],
+    executed_writes: [{ table: "workout_assignments", ids: [ASSIGNMENT_1] }],
+    dry_run: false,
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Request factory
+// ---------------------------------------------------------------------------
+
+function makeRequest(
+  body: unknown,
+  opts: { invalidJson?: boolean; idempotencyKey?: string } = {},
+): Request {
+  const headers: Record<string, string> = {};
+  if (!opts.invalidJson) headers["content-type"] = "application/json";
+  if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+
+  return new Request("http://localhost/api/ai/orchestrate", {
+    method: "POST",
+    body: opts.invalidJson ? "{ not valid json" : JSON.stringify(body),
+    headers,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// beforeEach: reset mocks + restore auth
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  fakeUser = { id: "coach-abc" };
+  runMacroPipelineMock.mockReset();
+  runMesoPipelineMock.mockReset();
+  runMicroPipelineMock.mockReset();
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("POST /api/ai/orchestrate", () => {
+  // ── 1. Modo macro válido ──────────────────────────────────────────────────
+
+  it("1. modo macro válido → 200 + runMacroPipeline invocado una vez", async () => {
+    runMacroPipelineMock.mockResolvedValueOnce(macroOutput());
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as { mode: string; mesocycle_ids: string[] };
+    expect(json.mode).toBe("macro");
+    expect(Array.isArray(json.mesocycle_ids)).toBe(true);
+
+    expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
+    expect(runMesoPipelineMock).not.toHaveBeenCalled();
+    expect(runMicroPipelineMock).not.toHaveBeenCalled();
+  });
+
+  // ── 2. Sin auth → 401 ────────────────────────────────────────────────────
+
+  it("2. sin auth → 401", async () => {
+    fakeUser = null;
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(401);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("Unauthorized");
+
+    expect(runMacroPipelineMock).not.toHaveBeenCalled();
+  });
+
+  // ── 3. JSON inválido → 400 ────────────────────────────────────────────────
+
+  it("3. JSON inválido → 400 ValidationError", async () => {
+    const res = await POST(makeRequest(null, { invalidJson: true }));
+    expect(res.status).toBe(400);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("ValidationError");
+  });
+
+  // ── 4. Schema falla → 400 ────────────────────────────────────────────────
+
+  it("4. mode desconocido → 400 ValidationError", async () => {
+    const res = await POST(makeRequest({ mode: "unknown_mode" }));
+    expect(res.status).toBe(400);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("ValidationError");
+  });
+
+  it("4b. macro sin athlete_id → 400 ValidationError", async () => {
+    const body = macroBody();
+    delete (body as Record<string, unknown>).athlete_id;
+
+    const res = await POST(makeRequest(body));
+    expect(res.status).toBe(400);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("ValidationError");
+  });
+
+  // ── 5. OrchestrateError 422 QualityGateFailed + extra ────────────────────
+
+  it("5. OrchestrateError 422 QualityGateFailed incluye quality_score", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(422, "QualityGateFailed", undefined, {
+        quality_score: 42,
+        threshold: 60,
+        warnings: ["Week 3: ramp too high"],
+      }),
+    );
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(422);
+
+    const json = await res.json() as {
+      error: string;
+      quality_score: number;
+      threshold: number;
+      warnings: string[];
+    };
+    expect(json.error).toBe("QualityGateFailed");
+    expect(json.quality_score).toBe(42);
+    expect(json.threshold).toBe(60);
+    expect(Array.isArray(json.warnings)).toBe(true);
+  });
+
+  // ── 6. OrchestrateError 504 AITimeout ────────────────────────────────────
+
+  it("6. OrchestrateError 504 AITimeout → 504", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(504, "AITimeout"),
+    );
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(504);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("AITimeout");
+  });
+
+  // ── 7. OrchestrateError 502 AIError con detail ────────────────────────────
+
+  it("7. OrchestrateError 502 AIError → 502 con detail", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(502, "AIError", "generateObject failed"),
+    );
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(502);
+
+    const json = await res.json() as { error: string; detail: string };
+    expect(json.error).toBe("AIError");
+    expect(json.detail).toBe("generateObject failed");
+  });
+
+  // ── 8. Idempotency: mismo key + body idéntico → cache ────────────────────
+
+  it("8. Idempotency-Key + body idéntico → segunda llamada usa cache, pipeline no invocado de nuevo", async () => {
+    runMacroPipelineMock.mockResolvedValue(macroOutput());
+
+    const idemKey = `idem-test-${Date.now()}-8`;
+    const body = macroBody();
+
+    // First call
+    const res1 = await POST(makeRequest(body, { idempotencyKey: idemKey }));
+    expect(res1.status).toBe(200);
+    expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
+
+    runMacroPipelineMock.mockReset();
+
+    // Second call — same key, same body
+    const res2 = await POST(makeRequest(body, { idempotencyKey: idemKey }));
+    expect(res2.status).toBe(200);
+
+    // Pipeline must NOT have been called again
+    expect(runMacroPipelineMock).not.toHaveBeenCalled();
+
+    // Responses should match
+    const json1 = await res1.json() as Record<string, unknown>;
+    const json2 = await res2.json() as Record<string, unknown>;
+    expect(json2.mode).toBe(json1.mode);
+    expect(json2.periodization_id).toBe(json1.periodization_id);
+  });
+
+  // ── 9. Idempotency: mismo key + body diferente → 409 ─────────────────────
+
+  it("9. Idempotency-Key + body diferente → 409 IdempotencyConflict", async () => {
+    runMacroPipelineMock.mockResolvedValue(macroOutput());
+
+    const idemKey = `idem-test-${Date.now()}-9`;
+
+    // First call
+    const res1 = await POST(makeRequest(macroBody({ ctl_actual: 40 }), { idempotencyKey: idemKey }));
+    expect(res1.status).toBe(200);
+
+    // Second call — same key, different body (ctl_actual changed)
+    const res2 = await POST(makeRequest(macroBody({ ctl_actual: 55 }), { idempotencyKey: idemKey }));
+    expect(res2.status).toBe(409);
+
+    const json = await res2.json() as { error: string };
+    expect(json.error).toBe("IdempotencyConflict");
+  });
+
+  // ── 10. Macro cascade:true → invoca macro + meso + micro, cascaded_meso ──
+
+  it("10. macro cascade:true → invoca macro + meso(N) + micro(N×M), respuesta tiene cascaded_meso con cascaded_micro", async () => {
+    // macro returns 2 mesocycle_ids
+    runMacroPipelineMock.mockResolvedValueOnce(macroOutput());
+
+    // meso called for each of [MESO_OUT_1, MESO_OUT_2]
+    runMesoPipelineMock
+      .mockResolvedValueOnce(mesoOutput(MESO_OUT_1))
+      .mockResolvedValueOnce(mesoOutput(MESO_OUT_2));
+
+    // micro called for each microcycle_id from each meso (2 micros per meso = 4 total)
+    runMicroPipelineMock
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_2))
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_2));
+
+    const res = await POST(makeRequest(macroBody({ cascade: true })));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as {
+      mode: string;
+      cascaded_meso: Array<{
+        mesocycle_id: string;
+        cascaded_micro: Array<{ mode: string }>;
+      }>;
+    };
+    expect(json.mode).toBe("macro");
+    expect(Array.isArray(json.cascaded_meso)).toBe(true);
+    expect(json.cascaded_meso).toHaveLength(2);
+    expect(Array.isArray(json.cascaded_meso[0]!.cascaded_micro)).toBe(true);
+    expect(json.cascaded_meso[0]!.cascaded_micro).toHaveLength(2);
+
+    // Verify call counts
+    // macro called once with cascade:false
+    expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
+    const macroCallArg = runMacroPipelineMock.mock.calls[0]?.[0] as { cascade: boolean };
+    expect(macroCallArg.cascade).toBe(false);
+
+    // meso called twice (one per mesocycle_id)
+    expect(runMesoPipelineMock).toHaveBeenCalledTimes(2);
+    const mesoCall1 = runMesoPipelineMock.mock.calls[0]?.[0] as { mesocycle_id: string; cascade: boolean };
+    expect(mesoCall1.mesocycle_id).toBe(MESO_OUT_1);
+    expect(mesoCall1.cascade).toBe(false);
+
+    // micro called 4 times (2 per meso × 2 mesos)
+    expect(runMicroPipelineMock).toHaveBeenCalledTimes(4);
+    const microCall1 = runMicroPipelineMock.mock.calls[0]?.[0] as { persist: boolean };
+    expect(microCall1.persist).toBe(true);
+  });
+
+  // ── 11. Modo micro persist:false → dry_run:true ───────────────────────────
+
+  it("11. micro persist:false → 200 con dry_run:true", async () => {
+    runMicroPipelineMock.mockResolvedValueOnce(microOutput(MICRO_UUID, { dry_run: true, executed_writes: [] }));
+
+    const res = await POST(makeRequest(microBody({ persist: false })));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as { mode: string; dry_run: boolean };
+    expect(json.mode).toBe("micro");
+    expect(json.dry_run).toBe(true);
+
+    expect(runMicroPipelineMock).toHaveBeenCalledTimes(1);
+    const microCallArg = runMicroPipelineMock.mock.calls[0]?.[0] as { persist: boolean };
+    expect(microCallArg.persist).toBe(false);
+  });
+
+  // ── 12. Error genérico → 500 ─────────────────────────────────────────────
+
+  it("12. error genérico (no OrchestrateError) → 500", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(new Error("Unexpected kaboom"));
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(500);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("InternalError");
+  });
+
+  // ── Additional: meso mode without cascade ─────────────────────────────────
+
+  it("meso mode (no cascade) → 200 + runMesoPipeline invocado una vez", async () => {
+    runMesoPipelineMock.mockResolvedValueOnce(mesoOutput(MESO_UUID));
+
+    const res = await POST(makeRequest(mesoBody()));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as { mode: string };
+    expect(json.mode).toBe("meso");
+
+    expect(runMesoPipelineMock).toHaveBeenCalledTimes(1);
+    expect(runMacroPipelineMock).not.toHaveBeenCalled();
+    expect(runMicroPipelineMock).not.toHaveBeenCalled();
+  });
+
+  // ── Additional: meso cascade:true ────────────────────────────────────────
+
+  it("meso cascade:true → invoca meso + micro, respuesta tiene cascaded_micro", async () => {
+    runMesoPipelineMock.mockResolvedValueOnce(mesoOutput(MESO_UUID));
+    runMicroPipelineMock
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
+      .mockResolvedValueOnce(microOutput(MICRO_OUT_2));
+
+    const res = await POST(makeRequest(mesoBody({ cascade: true })));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as {
+      mode: string;
+      cascaded_micro: Array<{ mode: string }>;
+    };
+    expect(json.mode).toBe("meso");
+    expect(Array.isArray(json.cascaded_micro)).toBe(true);
+    expect(json.cascaded_micro).toHaveLength(2);
+
+    // meso called with cascade:false
+    expect(runMesoPipelineMock).toHaveBeenCalledTimes(1);
+    const mesoCallArg = runMesoPipelineMock.mock.calls[0]?.[0] as { cascade: boolean };
+    expect(mesoCallArg.cascade).toBe(false);
+
+    // micro called once per microcycle_id (2)
+    expect(runMicroPipelineMock).toHaveBeenCalledTimes(2);
+  });
+
+  // ── Additional: OrchestrateError 403 Forbidden ───────────────────────────
+
+  it("OrchestrateError 403 Forbidden → 403", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(403, "Forbidden", "Coach does not own this athlete"),
+    );
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(403);
+
+    const json = await res.json() as { error: string; detail: string };
+    expect(json.error).toBe("Forbidden");
+    expect(json.detail).toBe("Coach does not own this athlete");
+  });
+
+  // ── Additional: OrchestrateError 404 NotFound ────────────────────────────
+
+  it("OrchestrateError 404 NotFound → 404", async () => {
+    runMacroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(404, "NotFound", "Athlete not found"),
+    );
+
+    const res = await POST(makeRequest(macroBody()));
+    expect(res.status).toBe(404);
+  });
+
+  // ── Additional: OrchestrateError 409 AssignmentsExist ────────────────────
+
+  it("OrchestrateError 409 AssignmentsExist → 409", async () => {
+    runMicroPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(409, "AssignmentsExist", "Microcycle already has assignments"),
+    );
+
+    const res = await POST(makeRequest(microBody()));
+    expect(res.status).toBe(409);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("AssignmentsExist");
+  });
+});

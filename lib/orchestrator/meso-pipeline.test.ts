@@ -1,0 +1,379 @@
+/**
+ * Tests for lib/orchestrator/meso-pipeline.ts — Task C, D4.3.
+ *
+ * 5 test cases:
+ *  1. Pattern 4+1, 8 weeks → 8 week_slots with correct types in order.
+ *  2. Pattern 2+1, 3 weeks → 3 microcycles (CARGA, IMPACTO, REC).
+ *  3. loading_pattern "custom" → throws OrchestrateError 422.
+ *  4. Mesocycle belonging to another coach → throws OrchestrateError 403.
+ *  5. Sum of target_tss is coherent with tss_semanal_promedio × N.
+ *
+ * Mocks: callOrchestrateLLM, callMesoCommit.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import type { SupabaseClient } from "@supabase/supabase-js"
+
+import { runMesoPipeline } from "./meso-pipeline"
+import { OrchestrateError } from "./db-helpers"
+import type { MesoInput } from "./types"
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("@/lib/orchestrator/llm-caller", () => ({
+  callOrchestrateLLM: vi.fn().mockResolvedValue({
+    rationale: "El patrón de carga elegido distribuye la intensidad de forma progresiva.",
+  }),
+}))
+
+vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/orchestrator/db-helpers")>()
+  return {
+    ...actual,
+    callMesoCommit: vi.fn(),
+  }
+})
+
+import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller"
+import { callMesoCommit } from "@/lib/orchestrator/db-helpers"
+
+const mockCallOrchestrateLLM = vi.mocked(callOrchestrateLLM)
+const mockCallMesoCommit = vi.mocked(callMesoCommit)
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const COACH_ID = "11111111-1111-4111-8111-111111111111"
+const OTHER_COACH_ID = "22222222-2222-4222-8222-222222222222"
+const MESOCYCLE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const ATHLETE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+/**
+ * Builds a fake DB row for a mesocycle with given params.
+ * start_date + duration_weeks determines end_date for clean week math.
+ */
+function makeMesoRow(opts: {
+  coachId?: string
+  startDate?: string
+  durationWeeks?: number
+  loadingPattern?: string | null
+  currentCtl?: number | null
+}) {
+  const {
+    coachId = COACH_ID,
+    startDate = "2026-01-05",
+    durationWeeks = 4,
+    loadingPattern = "3+1",
+    currentCtl = 50,
+  } = opts
+
+  // end_date = startDate + durationWeeks * 7 days
+  const start = new Date(startDate)
+  const end = new Date(start)
+  end.setUTCDate(end.getUTCDate() + durationWeeks * 7)
+  const endDate = end.toISOString().slice(0, 10)
+
+  return {
+    id: MESOCYCLE_ID,
+    start_date: startDate,
+    end_date: endDate,
+    loading_pattern: loadingPattern,
+    periodizations: {
+      id: "perio-id-1",
+      name: "Plan Base 2026",
+      start_date: startDate,
+      end_date: endDate,
+      athletes: {
+        id: ATHLETE_ID,
+        coach_id: coachId,
+        current_ctl: currentCtl,
+        training_methodologies: {
+          id: "method-1",
+          name: "Polarizado",
+          level_n: 2,
+        },
+      },
+    },
+  }
+}
+
+/**
+ * Generates a sequence of mock microcycle UUIDs.
+ */
+function makeMicroIds(n: number): string[] {
+  return Array.from(
+    { length: n },
+    (_, i) => `cccccccc-cccc-4ccc-8ccc-${String(i).padStart(12, "0")}`,
+  )
+}
+
+/**
+ * Creates a minimal fake SupabaseClient that returns the given meso row
+ * from the fluent .from().select().eq().maybeSingle() chain.
+ */
+function makeFakeSupabase(mesoRow: unknown): SupabaseClient {
+  return {
+    from: (_table: string) => ({
+      select: (_query: string) => ({
+        eq: (_col: string, _val: string) => ({
+          maybeSingle: () => Promise.resolve({ data: mesoRow, error: null }),
+        }),
+      }),
+    }),
+  } as unknown as SupabaseClient
+}
+
+// ---------------------------------------------------------------------------
+// Base input
+// ---------------------------------------------------------------------------
+
+const baseInput: MesoInput = {
+  mode: "meso",
+  mesocycle_id: MESOCYCLE_ID,
+  athlete_id: ATHLETE_ID,
+  ctl_objetivo: 60,
+  cascade: false,
+}
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  // Default LLM mock
+  mockCallOrchestrateLLM.mockResolvedValue({
+    rationale: "Distribución de carga adecuada para el nivel del atleta.",
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 1: Pattern 4+1, 8 weeks → 8 week_slots with correct types in order
+// ---------------------------------------------------------------------------
+
+describe("Test 1 — Pattern 4+1, 8 weeks", () => {
+  it("produces 8 week_slots with correct types in order", async () => {
+    // 4+1 over 8 weeks:
+    // Cycle template: CARGA(0.7), CARGA(0.85), CARGA(0.85), IMPACTO(1.0), REC(0.5) [len=5]
+    // Week 1: pos 0 → CARGA
+    // Week 2: pos 1 → CARGA
+    // Week 3: pos 2 → CARGA
+    // Week 4: pos 3 → IMPACTO
+    // Week 5: pos 4 → REC
+    // Week 6: pos 0 (cycle 1) → CARGA
+    // Week 7: pos 1 (cycle 1) → CARGA
+    // Week 8: pos 2 (cycle 1) → CARGA
+
+    const expectedTypes = [
+      "CARGA",
+      "CARGA",
+      "CARGA",
+      "IMPACTO",
+      "REC",
+      "CARGA",
+      "CARGA",
+      "CARGA",
+    ]
+
+    const microIds = makeMicroIds(8)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+
+    const mesoRow = makeMesoRow({
+      loadingPattern: "4+1",
+      durationWeeks: 8,
+    })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "4+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(8)
+    expect(output.microcycle_ids).toHaveLength(8)
+
+    const types = output.week_slots.map((s) => s.type)
+    expect(types).toEqual(expectedTypes)
+
+    // Each week_slot has the expected shape
+    for (const slot of output.week_slots) {
+      expect(slot).toMatchObject({
+        week_number: expect.any(Number),
+        microcycle_id: expect.any(String),
+        type: expect.stringMatching(/^(CARGA|IMPACTO|REC)$/),
+        target_tss: expect.any(Number),
+        intensity_multiplier: expect.any(Number),
+      })
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 2: Pattern 2+1, 3 weeks → 3 microcycles (CARGA, IMPACTO, REC)
+// ---------------------------------------------------------------------------
+
+describe("Test 2 — Pattern 2+1, 3 weeks", () => {
+  it("produces 3 week_slots: first CARGA, last REC", async () => {
+    // 2+1 template: CARGA(0.7), IMPACTO(1.0), REC(0.5)
+
+    const microIds = makeMicroIds(3)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+
+    const mesoRow = makeMesoRow({
+      loadingPattern: "2+1",
+      durationWeeks: 3,
+    })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "2+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(3)
+    expect(output.microcycle_ids).toHaveLength(3)
+
+    const types = output.week_slots.map((s) => s.type)
+    expect(types[0]).toBe("CARGA")
+    expect(types[1]).toBe("IMPACTO")
+    expect(types[2]).toBe("REC")
+
+    expect(output.executed_writes).toEqual([
+      { table: "microcycles", ids: microIds },
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 3: loading_pattern "custom" → throws OrchestrateError 422
+// ---------------------------------------------------------------------------
+
+describe("Test 3 — Custom loading_pattern", () => {
+  it("throws OrchestrateError 422 when loading_pattern is 'custom'", async () => {
+    const mesoRow = makeMesoRow({ loadingPattern: "custom" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    await expect(
+      runMesoPipeline(
+        { ...baseInput },
+        supabase,
+        COACH_ID,
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(422)
+      expect(e.detail).toContain("custom_loading_pattern_no_soportado")
+      return true
+    })
+  })
+
+  it("throws OrchestrateError 422 when input overrides with 'custom'", async () => {
+    const mesoRow = makeMesoRow({ loadingPattern: "3+1" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    await expect(
+      runMesoPipeline(
+        { ...baseInput, loading_pattern: "custom" },
+        supabase,
+        COACH_ID,
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(422)
+      return true
+    })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 4: Mesocycle belonging to another coach → throws OrchestrateError 403
+// ---------------------------------------------------------------------------
+
+describe("Test 4 — Wrong coach (ownership check)", () => {
+  it("throws OrchestrateError 403 when mesocycle belongs to another coach", async () => {
+    const mesoRow = makeMesoRow({
+      coachId: OTHER_COACH_ID,
+      loadingPattern: "3+1",
+      durationWeeks: 4,
+    })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    await expect(
+      runMesoPipeline(baseInput, supabase, COACH_ID),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(403)
+      expect(e.code).toBe("Forbidden")
+      return true
+    })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 5: Sum of target_tss is coherent with tss_semanal_promedio × N
+// ---------------------------------------------------------------------------
+
+describe("Test 5 — target_tss coherence", () => {
+  it("sum of week_slot target_tss is approximately tss_semanal_promedio × sum(multipliers)", async () => {
+    // Pattern 3+1, 4 weeks:
+    // template: CARGA(0.7), CARGA(0.85), IMPACTO(1.0), REC(0.5)
+    // multipliers: [0.7, 0.85, 1.0, 0.5] → sum = 3.05
+    //
+    // ctl_objetivo = 60, ctl_actual = 50, weeks_total = 4
+    // tss_diario = 60, tss_semanal_base = 60 * 7 = 420
+    // tss_semanal_promedio = 420 * (1 + 0.5 * 0.1) = 420 * 1.05 = 441
+    //
+    // Expected sum ≈ round(441 * 0.7) + round(441 * 0.85) + round(441 * 1.0) + round(441 * 0.5)
+    //              = 309 + 375 + 441 + 221 = 1346
+    // But we verify the relationship, not the exact value.
+
+    const microIds = makeMicroIds(4)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+
+    const mesoRow = makeMesoRow({
+      loadingPattern: "3+1",
+      durationWeeks: 4,
+      currentCtl: 50,
+    })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, ctl_actual: 50, ctl_objetivo: 60, loading_pattern: "3+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(4)
+
+    // Derive tss_semanal_promedio from output:
+    // The IMPACTO week has multiplier 1.0, so its target_tss = tss_semanal_promedio (rounded)
+    const impactoSlot = output.week_slots.find((s) => s.type === "IMPACTO")
+    expect(impactoSlot).toBeDefined()
+    const tssAvg = impactoSlot!.target_tss // == round(tss_semanal_promedio * 1.0)
+
+    // Verify each week's target_tss = round(tssAvg * multiplier)
+    for (const slot of output.week_slots) {
+      const expected = Math.round(tssAvg * slot.intensity_multiplier)
+      // Allow ±1 due to separate rounding of tssAvg itself
+      expect(Math.abs(slot.target_tss - expected)).toBeLessThanOrEqual(1)
+    }
+
+    // Sum coherence: sum(target_tss) ≈ tssAvg * sum(multipliers)
+    const sumTss = output.week_slots.reduce((acc, s) => acc + s.target_tss, 0)
+    const sumMultipliers = output.week_slots.reduce(
+      (acc, s) => acc + s.intensity_multiplier,
+      0,
+    )
+    const expectedSum = Math.round(tssAvg * sumMultipliers)
+    // Allow ±N (N = number of weeks) for rounding
+    expect(Math.abs(sumTss - expectedSum)).toBeLessThanOrEqual(output.week_slots.length)
+  })
+})

@@ -1,0 +1,432 @@
+/**
+ * macro-pipeline.test.ts — Task B, D4.3
+ *
+ * Tests para runMacroPipeline.
+ *
+ * Mocks:
+ *   - callOrchestrateLLM (llm-caller)   → devuelve rationale ficticio
+ *   - scorePlanQuality (plan-quality-score) → controlamos el score
+ *   - callMacroCommit (db-helpers)       → devuelve IDs ficticios
+ *
+ * Reales:
+ *   - computeTssInverse, computePeakWeeks (funciones puras, sin side effects)
+ *   - OrchestrateError (importada de db-helpers)
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// ---------------------------------------------------------------------------
+// Mocks — ANTES de importar el módulo bajo test
+// ---------------------------------------------------------------------------
+
+vi.mock("@/lib/orchestrator/llm-caller", () => ({
+  callOrchestrateLLM: vi.fn(),
+}));
+
+vi.mock("@/lib/planning/plan-quality-score", async (importOriginal) => {
+  // Keep the original module but allow override of scorePlanQuality
+  const original =
+    await importOriginal<typeof import("@/lib/planning/plan-quality-score")>();
+  return {
+    ...original,
+    scorePlanQuality: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("@/lib/orchestrator/db-helpers")>();
+  return {
+    ...original,
+    callMacroCommit: vi.fn(),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Import under test — AFTER vi.mock
+// ---------------------------------------------------------------------------
+
+import { runMacroPipeline } from "./macro-pipeline";
+import { OrchestrateError } from "./db-helpers";
+import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
+import { scorePlanQuality } from "@/lib/planning/plan-quality-score";
+import { callMacroCommit } from "@/lib/orchestrator/db-helpers";
+
+// ---------------------------------------------------------------------------
+// Typed mock refs
+// ---------------------------------------------------------------------------
+
+const mockCallLLM = vi.mocked(callOrchestrateLLM);
+const mockScorePlan = vi.mocked(scorePlanQuality);
+const mockMacroCommit = vi.mocked(callMacroCommit);
+
+// ---------------------------------------------------------------------------
+// Fake Supabase builder
+// ---------------------------------------------------------------------------
+
+interface FakeAthleteRow {
+  id: string;
+  coach_id: string;
+  birthdate: string | null;
+  weekly_hours_target: number | null;
+  current_fitness_level: string | null;
+}
+
+interface FakeMethodologyRow {
+  id: string;
+  name: string;
+  zone_target_distribution: Record<string, number> | null;
+}
+
+interface SupabaseFixture {
+  athlete: FakeAthleteRow | null;
+  athleteError: { message: string } | null;
+  methodology: FakeMethodologyRow | null;
+  methodologyError: { message: string } | null;
+}
+
+function defaultFixture(): SupabaseFixture {
+  return {
+    athlete: {
+      id: "athlete-uuid-1111",
+      coach_id: "coach-uuid-9999",
+      birthdate: "1990-06-15",
+      weekly_hours_target: 10,
+      current_fitness_level: null,
+    },
+    athleteError: null,
+    methodology: {
+      id: "method-uuid-2222",
+      name: "Polarizado",
+      zone_target_distribution: { Z1: 0.8, Z2: 0.05, Z3: 0.15 },
+    },
+    methodologyError: null,
+  };
+}
+
+function makeSupabase(fx: SupabaseFixture) {
+  return {
+    from(table: string) {
+      const filters: Array<{ col: string; val: unknown }> = [];
+
+      const api = {
+        select(_cols: string) {
+          return api;
+        },
+        eq(col: string, val: unknown) {
+          filters.push({ col, val });
+          return api;
+        },
+        maybeSingle() {
+          if (table === "athletes") {
+            if (fx.athleteError) {
+              return Promise.resolve({ data: null, error: fx.athleteError });
+            }
+            const idFilter = filters.find((f) => f.col === "id");
+            const match =
+              fx.athlete && (!idFilter || fx.athlete.id === idFilter.val)
+                ? fx.athlete
+                : null;
+            return Promise.resolve({
+              data: match,
+              error: match ? null : null,
+            });
+          }
+          if (table === "training_methodologies") {
+            if (fx.methodologyError) {
+              return Promise.resolve({
+                data: null,
+                error: fx.methodologyError,
+              });
+            }
+            const idFilter = filters.find((f) => f.col === "id");
+            const match =
+              fx.methodology &&
+              (!idFilter || fx.methodology.id === idFilter.val)
+                ? fx.methodology
+                : null;
+            return Promise.resolve({ data: match, error: null });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
+        // training_phases fallback
+        then(
+          onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
+          onRejected?: (e: unknown) => unknown,
+        ) {
+          return Promise.resolve({ data: [], error: null }).then(
+            onFulfilled,
+            onRejected,
+          );
+        },
+      };
+      return api;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fixtures — valid plan input
+// ---------------------------------------------------------------------------
+
+const COACH_ID = "coach-uuid-9999";
+const ATHLETE_ID = "athlete-uuid-1111";
+const METHODOLOGY_ID = "method-uuid-2222";
+
+function makeValidInput(overrides: Partial<{
+  start_date: string;
+  end_date: string;
+  ctl_actual: number;
+  ctl_objetivo: number;
+  cascade: boolean;
+  quality_threshold: number;
+}> = {}) {
+  return {
+    mode: "macro" as const,
+    athlete_id: ATHLETE_ID,
+    periodization_name: "Plan 2026",
+    start_date: overrides.start_date ?? "2026-01-01",
+    end_date: overrides.end_date ?? "2026-09-30",
+    ctl_actual: overrides.ctl_actual ?? 50,
+    ctl_objetivo: overrides.ctl_objetivo ?? 80,
+    goal_events: [
+      {
+        id: "event-uuid-aaaa",
+        event_date: "2026-09-20",
+        priority: "A" as const,
+        distance: "70.3" as const,
+      },
+    ],
+    methodology_id: METHODOLOGY_ID,
+    quality_threshold: overrides.quality_threshold ?? 60,
+    cascade: overrides.cascade ?? false,
+  };
+}
+
+const GOOD_SCORE = {
+  total_score: 75,
+  breakdown: {
+    ramp_rate: 80,
+    taper_compliance: 70,
+    loading_pattern: 80,
+    zone_distribution: 70,
+    event_proximity: 100,
+    catalog_match: 70,
+  },
+  warnings: [],
+};
+
+const COMMIT_RESULT = {
+  periodization_id: "perio-uuid-1111",
+  mesocycle_ids: ["meso-uuid-1", "meso-uuid-2", "meso-uuid-3"],
+};
+
+// ---------------------------------------------------------------------------
+// beforeEach
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  vi.clearAllMocks();
+
+  mockCallLLM.mockResolvedValue({ rationale: "test rationale", phase_notes: [] });
+  mockScorePlan.mockReturnValue(GOOD_SCORE);
+  mockMacroCommit.mockResolvedValue(COMMIT_RESULT);
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("runMacroPipeline", () => {
+  // ── Case 1: Valid plan → correct output + callMacroCommit invoked once ──
+
+  it("Case 1: valid plan → correct output + callMacroCommit called once", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput();
+
+    const result = await runMacroPipeline(input, supabase, COACH_ID);
+
+    // Mode
+    expect(result.mode).toBe("macro");
+
+    // IDs from commit
+    expect(result.periodization_id).toBe(COMMIT_RESULT.periodization_id);
+    expect(result.mesocycle_ids).toEqual(COMMIT_RESULT.mesocycle_ids);
+
+    // Quality score matches mock
+    expect(result.quality_score).toBe(GOOD_SCORE.total_score);
+    expect(result.quality_breakdown).toEqual(GOOD_SCORE.breakdown);
+
+    // Rationale from LLM
+    expect(result.rationale).toBe("test rationale");
+
+    // executed_writes
+    expect(result.executed_writes).toHaveLength(2);
+    expect(result.executed_writes[0]).toMatchObject({
+      table: "periodizations",
+      ids: [COMMIT_RESULT.periodization_id],
+    });
+    expect(result.executed_writes[1]).toMatchObject({
+      table: "mesocycles",
+      ids: COMMIT_RESULT.mesocycle_ids,
+    });
+
+    // cascade undefined
+    expect(result.cascaded_meso).toBeUndefined();
+
+    // callMacroCommit called exactly once
+    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+    const commitArgs = mockMacroCommit.mock.calls[0]!;
+    expect(commitArgs[1].p_athlete_id).toBe(ATHLETE_ID);
+    expect(commitArgs[1].p_name).toBe("Plan 2026");
+    expect(commitArgs[1].p_start_date).toBe("2026-01-01");
+    expect(Array.isArray(commitArgs[1].p_mesocycles)).toBe(true);
+    expect(commitArgs[1].p_mesocycles.length).toBeGreaterThan(0);
+  });
+
+  // ── Case 2: quality_score < threshold → OrchestrateError 422, rpc NOT called ──
+
+  it("Case 2: quality_score < threshold → OrchestrateError 422, callMacroCommit NOT called", async () => {
+    mockScorePlan.mockReturnValue({
+      total_score: 30,
+      breakdown: {
+        ramp_rate: 20,
+        taper_compliance: 40,
+        loading_pattern: 30,
+        zone_distribution: 30,
+        event_proximity: 40,
+        catalog_match: 20,
+      },
+      warnings: [
+        {
+          severity: "critical" as const,
+          sub_score: "ramp_rate" as const,
+          message_es: "Ramp rate demasiado alto",
+        },
+      ],
+    });
+
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput({ quality_threshold: 60 });
+
+    await expect(
+      runMacroPipeline(input, supabase, COACH_ID),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return err.httpStatus === 422 && err.code === "QualityGateFailed";
+    });
+
+    // callMacroCommit must NOT have been called
+    expect(mockMacroCommit).not.toHaveBeenCalled();
+  });
+
+  // ── Case 3: Athlete not found → OrchestrateError 404 ──
+
+  it("Case 3: athlete not found → OrchestrateError 404", async () => {
+    const fx = defaultFixture();
+    fx.athlete = null; // no athlete
+
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput();
+
+    await expect(
+      runMacroPipeline(input, supabase, COACH_ID),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return err.httpStatus === 404 && err.code === "AthleteNotFound";
+    });
+
+    expect(mockMacroCommit).not.toHaveBeenCalled();
+  });
+
+  // ── Case 4: ctl_objetivo < ctl_actual → warning, no throw ──
+
+  it("Case 4: ctl_objetivo < ctl_actual → offseason warning in output, no error", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput({ ctl_actual: 80, ctl_objetivo: 50 });
+
+    const result = await runMacroPipeline(input, supabase, COACH_ID);
+
+    // Should succeed (no throw)
+    expect(result.mode).toBe("macro");
+
+    // Should have at least one offseason warning
+    const offseasonWarning = result.warnings.find((w) =>
+      w.toLowerCase().includes("offseason") ||
+      w.includes("ctl_objetivo"),
+    );
+    expect(offseasonWarning).toBeTruthy();
+
+    // callMacroCommit should have been called (plan valid)
+    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Case 5: range < 4 weeks → OrchestrateError 422 UnprocessableEntity ──
+
+  it("Case 5: date range < 4 weeks → OrchestrateError 422 UnprocessableEntity", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+    // 20 days — less than 28
+    const input = makeValidInput({
+      start_date: "2026-01-01",
+      end_date: "2026-01-20",
+    });
+
+    await expect(
+      runMacroPipeline(input, supabase, COACH_ID),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return (
+        err.httpStatus === 422 && err.code === "UnprocessableEntity"
+      );
+    });
+
+    expect(mockMacroCommit).not.toHaveBeenCalled();
+  });
+
+  // ── Bonus: cascade:true → OrchestrateError 422 CascadeNotImplemented ──
+
+  it("cascade:true → OrchestrateError 422 CascadeNotImplemented", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput({ cascade: true });
+
+    await expect(
+      runMacroPipeline(input, supabase, COACH_ID),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return (
+        err.httpStatus === 422 && err.code === "CascadeNotImplemented"
+      );
+    });
+  });
+
+  // ── Bonus: quality_threshold=0 → gate always passes ──
+
+  it("quality_threshold=0 → gate always passes even with low score", async () => {
+    mockScorePlan.mockReturnValue({
+      total_score: 5,
+      breakdown: {
+        ramp_rate: 5,
+        taper_compliance: 5,
+        loading_pattern: 5,
+        zone_distribution: 5,
+        event_proximity: 5,
+        catalog_match: 5,
+      },
+      warnings: [],
+    });
+
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput({ quality_threshold: 0 });
+
+    const result = await runMacroPipeline(input, supabase, COACH_ID);
+    expect(result.mode).toBe("macro");
+    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+  });
+});
