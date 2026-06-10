@@ -63,16 +63,17 @@ interface MesocycleRow {
     name: string | null
     start_date: string
     end_date: string
+    // training_methodologies joins via periodizations.methodology_id (NOT athletes.*)
+    training_methodologies: {
+      id: string
+      name: string
+      level_n: number | null
+    } | null
     athletes: {
       id: string
       coach_id: string
       current_ctl: number | null
-      training_methodologies: {
-        id: string
-        name: string
-        level_n: number | null
-      } | null
-    }
+    } | null
   } | null
 }
 
@@ -89,7 +90,7 @@ export async function runMesoPipeline(
 
   const { data: meso, error: fetchError } = await supabase
     .from("mesocycles")
-    .select("*, periodizations(*, athletes(*, training_methodologies(*)))")
+    .select("*, periodizations(*, training_methodologies(*), athletes(*))")
     .eq("id", input.mesocycle_id)
     .maybeSingle()
 

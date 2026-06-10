@@ -109,12 +109,13 @@ async function fetchPhaseMap(
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   try {
+    // training_phases uses "code" column (not "label") per the DB schema
     const { data } = await supabase
       .from("training_phases")
-      .select("id, label");
+      .select("id, code");
     if (data) {
-      for (const row of data as Array<{ id: number; label: string }>) {
-        map.set(row.label, row.id);
+      for (const row of data as Array<{ id: number; code: string }>) {
+        map.set(row.code, row.id);
       }
     }
   } catch {

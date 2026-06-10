@@ -125,7 +125,9 @@ export async function callMacroCommit(
     p_name: params.p_name,
     p_start_date: params.p_start_date,
     p_end_date: params.p_end_date,
-    p_mesocycles: JSON.stringify(params.p_mesocycles),
+    // Pass as native array so supabase-js serializes it as jsonb, not as a text string.
+    // JSON.stringify() would produce a text "'[...]'" which PG cannot array-iterate.
+    p_mesocycles: params.p_mesocycles,
   })
 
   if (error) throw mapRpcError(error)
@@ -148,7 +150,8 @@ export async function callMesoCommit(
   const { data, error } = await supabase.rpc("orchestrate_meso_commit", {
     p_coach_id: params.p_coach_id,
     p_mesocycle_id: params.p_mesocycle_id,
-    p_microcycles: JSON.stringify(params.p_microcycles),
+    // Pass as native array so supabase-js serializes it as jsonb.
+    p_microcycles: params.p_microcycles,
   })
 
   if (error) throw mapRpcError(error)
@@ -170,7 +173,8 @@ export async function callMicroCommit(
   const { data, error } = await supabase.rpc("orchestrate_micro_commit", {
     p_coach_id: params.p_coach_id,
     p_microcycle_id: params.p_microcycle_id,
-    p_assignments: JSON.stringify(params.p_assignments),
+    // Pass as native array so supabase-js serializes it as jsonb.
+    p_assignments: params.p_assignments,
   })
 
   if (error) throw mapRpcError(error)

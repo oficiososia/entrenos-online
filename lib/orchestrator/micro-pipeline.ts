@@ -20,7 +20,9 @@ import {
   buildUserPrompt,
   MicroPlanSchema,
 } from "@/lib/orchestrator/prompts/micro"
-import { fetchSuggestedWorkouts } from "@/lib/periodization/queries"
+// fetchSuggestedWorkouts intentionally NOT imported — it creates its own
+// Supabase client via cookies() which crashes outside a request scope.
+// The equivalent query is inlined below using the injected `supabase` arg.
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -234,13 +236,59 @@ export async function runMicroPipeline(
       : 3
 
   // -------------------------------------------------------------------------
-  // Step 2 — Select candidate workouts
+  // Step 2 — Select candidate workouts (inline query — no cookies() involved)
   // -------------------------------------------------------------------------
 
-  const candidates = await fetchSuggestedWorkouts({
-    athleteLevels,
-    limit: 80,
-  })
+  // Inline equivalent of fetchSuggestedWorkouts but using the injected supabase
+  // client so we never touch cookies() or Next.js request scope.
+  interface WorkoutRow {
+    id: number
+    variation_index: number
+    description: string
+    workout_blocks: {
+      id: number
+      target_duration_seconds: number | null
+      target_volume_meters: number | null
+      progression_rules: unknown | null
+      disciplines: { code: string } | null
+      zones: { code: string } | null
+      objectives: { code: string; name: string } | null
+      athlete_levels: { n: number } | null
+    } | null
+  }
+
+  const { data: workoutData } = await supabase
+    .from("workouts")
+    .select(
+      `
+      id, variation_index, description,
+      workout_blocks!inner (
+        id, target_duration_seconds, target_volume_meters, progression_rules,
+        disciplines!inner ( code ),
+        zones!inner ( code ),
+        objectives!inner ( code, name ),
+        athlete_levels!inner ( n )
+      )
+    `,
+    )
+    .limit(80)
+
+  const candidates = ((workoutData ?? []) as unknown as WorkoutRow[])
+    .map((r) => {
+      const b = r.workout_blocks
+      if (!b || !b.disciplines || !b.zones || !b.objectives || !b.athlete_levels) {
+        return null
+      }
+      return {
+        id: r.id,
+        description: r.description,
+        disc_code: b.disciplines.code,
+        zone_code: b.zones.code,
+        level_n: b.athlete_levels.n,
+        target_duration_seconds: b.target_duration_seconds,
+      }
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null)
 
   if (candidates.length < 3) {
     warnings.push("catalog_sparse")
@@ -283,6 +331,8 @@ export async function runMicroPipeline(
       target_tss: targetTss,
       candidate_workouts: candidateWorkouts,
     }),
+    // Micro prompt includes up to 80 candidate workouts — give extra time
+    timeoutMs: 60_000,
   })
 
   // -------------------------------------------------------------------------

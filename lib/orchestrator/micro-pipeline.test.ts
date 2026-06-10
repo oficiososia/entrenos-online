@@ -25,6 +25,9 @@ vi.mock("@/lib/orchestrator/llm-caller", () => ({
   callOrchestrateLLM: vi.fn(),
 }))
 
+// fetchSuggestedWorkouts is no longer imported in micro-pipeline.ts.
+// The pipeline now queries supabase.from("workouts") inline.
+// We keep a no-op mock here so any stale import in this file doesn't break.
 vi.mock("@/lib/periodization/queries", () => ({
   fetchSuggestedWorkouts: vi.fn(),
 }))
@@ -105,7 +108,7 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
   // and also .from("training_methodologies")...maybeSingle()
   // and .from("methodology_zone_templates")...
   // and .from("disciplines").select(), .from("athlete_levels").select()
-  // and .from("workout_assignments").select().in() (used internally by fetchSuggestedWorkouts - mocked)
+  // and .from("workouts").select(...).limit(N) — used by inline candidate query
   // We handle each table separately.
 
   const makeFluent = (result: unknown) => {
@@ -117,6 +120,8 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       fluent[m] = (..._args: any[]) => {
         if (m === "maybeSingle") return Promise.resolve(result)
+        // limit is the last call in the workouts inline query — make it awaitable
+        if (m === "limit") return Promise.resolve(result)
         return fluent
       }
     }
@@ -193,6 +198,39 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
           return fluent4 as unknown
         }
 
+        case "workouts": {
+          // Inline candidate query: .from("workouts").select(...).limit(80)
+          // Returns workout rows in the shape expected by the inline mapping code.
+          const workoutsResult = {
+            data: candidatesFixture.map((c) => ({
+              id: c.id,
+              variation_index: c.variation_index,
+              description: c.description,
+              workout_blocks: {
+                id: c.id * 10,
+                target_duration_seconds: c.target_duration_seconds,
+                target_volume_meters: c.target_volume_meters,
+                progression_rules: null,
+                disciplines: { code: c.disc_code },
+                zones: { code: c.zone_code },
+                objectives: { code: c.obj_code, name: c.obj_name },
+                athlete_levels: { n: c.level_n },
+              },
+            })),
+            error: null,
+          }
+          const fluentW: Record<string, unknown> = {}
+          const methodsW = ["select", "eq", "in", "order", "limit"]
+          for (const m of methodsW) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            fluentW[m] = (..._args: any[]) => {
+              if (m === "limit") return Promise.resolve(workoutsResult)
+              return fluentW
+            }
+          }
+          return fluentW as unknown
+        }
+
         default:
           return makeFluent({ data: null, error: null })
       }
@@ -249,7 +287,7 @@ describe("runMicroPipeline", () => {
   it("(1) CARGA valid + persist:true → returns 3 assignments and calls callMicroCommit", async () => {
     const supabase = makeFakeSupabase(makeMicrocycleRow())
 
-    vi.mocked(fetchSuggestedWorkouts).mockResolvedValueOnce(candidatesFixture)
+    // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce(validLlmResult)
     vi.mocked(callMicroCommit).mockResolvedValueOnce({
       assignment_ids: [ASSIGN_ID_1, ASSIGN_ID_2, ASSIGN_ID_3],
@@ -285,7 +323,7 @@ describe("runMicroPipeline", () => {
   it("(2) persist:false → dry_run:true and callMicroCommit not called", async () => {
     const supabase = makeFakeSupabase(makeMicrocycleRow())
 
-    vi.mocked(fetchSuggestedWorkouts).mockResolvedValueOnce(candidatesFixture)
+    // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce(validLlmResult)
 
     const result = await runMicroPipeline(
@@ -313,7 +351,7 @@ describe("runMicroPipeline", () => {
   it("(3) LLM returns unknown workout_id → OrchestrateError(422, hallucination_detected)", async () => {
     const supabase = makeFakeSupabase(makeMicrocycleRow())
 
-    vi.mocked(fetchSuggestedWorkouts).mockResolvedValueOnce(candidatesFixture)
+    // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
       assignments: [
         { scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 60 }, // 999 not in candidates
@@ -341,7 +379,7 @@ describe("runMicroPipeline", () => {
     // target_tss = 400 → budget ceiling = 480
     const supabase = makeFakeSupabase(makeMicrocycleRow({ target_tss: 400 }))
 
-    vi.mocked(fetchSuggestedWorkouts).mockResolvedValueOnce(candidatesFixture)
+    // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
       assignments: [
         { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 200 },
@@ -370,7 +408,7 @@ describe("runMicroPipeline", () => {
     const supabase = makeFakeSupabase(makeMicrocycleRow({ hasAssignments: true }))
 
     // fetchSuggestedWorkouts and callOrchestrateLLM should NOT be called
-    vi.mocked(fetchSuggestedWorkouts).mockResolvedValueOnce(candidatesFixture)
+    // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce(validLlmResult)
 
     await expect(

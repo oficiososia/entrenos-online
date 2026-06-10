@@ -33,8 +33,8 @@ export const MacroRationaleSchema = z.object({
           .describe("Observación específica sobre este mesociclo."),
       }),
     )
-    .optional()
-    .describe("Notas opcionales por mesociclo (máx. una por mesociclo)."),
+    .nullable()
+    .describe("Notas opcionales por mesociclo (máx. una por mesociclo). Usa null si no hay notas."),
 });
 
 export type MacroRationale = z.infer<typeof MacroRationaleSchema>;

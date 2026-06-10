@@ -39,6 +39,8 @@ export interface WorkoutSummary {
     id: number;
     target_duration_seconds: number | null;
     target_volume_meters: number | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    progression_rules: any | null;
     disc_code: string;
     zone_code: string;
     obj_code: string;
@@ -300,6 +302,8 @@ interface RawWorkoutFull {
     id: number;
     target_duration_seconds: number | null;
     target_volume_meters: number | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    progression_rules: any | null;
     disciplines: { code: string } | null;
     zones: { code: string } | null;
     objectives: { code: string; name: string } | null;
@@ -454,7 +458,7 @@ export async function fetchPeriodizationById(
             `
             id, description, variation_index,
             workout_blocks (
-              id, target_duration_seconds, target_volume_meters,
+              id, target_duration_seconds, target_volume_meters, progression_rules,
               disciplines ( code ),
               zones ( code ),
               objectives ( code, name ),
@@ -477,7 +481,7 @@ export async function fetchPeriodizationById(
               workouts (
                 id, description, variation_index,
                 workout_blocks (
-                  id, target_duration_seconds, target_volume_meters,
+                  id, target_duration_seconds, target_volume_meters, progression_rules,
                   disciplines ( code ),
                   zones ( code ),
                   objectives ( code, name ),
@@ -626,6 +630,8 @@ type RawWorkoutFromJoin = {
     id: number;
     target_duration_seconds: number | null;
     target_volume_meters: number | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    progression_rules: any | null;
     disciplines: { code: string } | null;
     zones: { code: string } | null;
     objectives: { code: string; name: string } | null;
@@ -644,6 +650,7 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
           id: w.workout_blocks.id,
           target_duration_seconds: w.workout_blocks.target_duration_seconds,
           target_volume_meters: w.workout_blocks.target_volume_meters,
+          progression_rules: w.workout_blocks.progression_rules ?? null,
           disc_code: w.workout_blocks.disciplines?.code ?? "",
           zone_code: w.workout_blocks.zones?.code ?? "",
           obj_code: w.workout_blocks.objectives?.code ?? "",
@@ -759,6 +766,8 @@ export interface SuggestedWorkout {
   level_n: number;
   target_duration_seconds: number | null;
   target_volume_meters: number | null;
+  /** True when the block has progression_rules (auto-progression enabled). */
+  has_auto_progression: boolean;
 }
 
 /**
@@ -809,6 +818,8 @@ export async function fetchSuggestedWorkouts(args: {
       id: number;
       target_duration_seconds: number | null;
       target_volume_meters: number | null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      progression_rules: any | null;
       disciplines: { code: string } | null;
       zones: { code: string } | null;
       objectives: { code: string; name: string } | null;
@@ -822,7 +833,7 @@ export async function fetchSuggestedWorkouts(args: {
       `
       id, variation_index, description,
       workout_blocks!inner (
-        id, target_duration_seconds, target_volume_meters,
+        id, target_duration_seconds, target_volume_meters, progression_rules,
         disciplines!inner ( code ),
         zones!inner ( code ),
         objectives!inner ( code, name ),
@@ -867,6 +878,7 @@ export async function fetchSuggestedWorkouts(args: {
         level_n: b.athlete_levels.n,
         target_duration_seconds: b.target_duration_seconds,
         target_volume_meters: b.target_volume_meters,
+        has_auto_progression: b.progression_rules != null,
       };
     })
     .filter((r): r is SuggestedWorkout => r !== null);
