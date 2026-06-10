@@ -15,6 +15,7 @@
 // the npm "eval" script which uses dotenvx to inject vars before tsx runs.
 // This import is a fallback for manual invocation with a plain .env file.
 import "dotenv/config";
+import { format as utilFormat } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 import { runMacroPipeline } from "@/lib/orchestrator/macro-pipeline";
@@ -126,11 +127,16 @@ async function createFixtureMeso(
 let _totalTokensIn = 0;
 let _totalTokensOut = 0;
 
-// Intercept console.info to capture token counts from llm-caller
+// Intercept console.info to capture token counts from llm-caller.
+// llm-caller emits printf-style args: console.info("[...] tokens_in=%d ...", N, M, L)
+// args.join(" ") produces "tokens_in=%d" — the regex never matches.
+// Use util.format() to expand %d placeholders before applying the regex.
 const _originalConsoleInfo = console.info;
 console.info = (...args: unknown[]) => {
   _originalConsoleInfo(...args);
-  const msg = args.join(" ");
+  const msg = typeof args[0] === "string" && args.length > 1
+    ? utilFormat(...(args as Parameters<typeof utilFormat>))
+    : args.join(" ");
   const inMatch = /tokens_in=(\d+)/.exec(msg);
   const outMatch = /tokens_out=(\d+)/.exec(msg);
   if (inMatch) _totalTokensIn += parseInt(inMatch[1]!, 10);

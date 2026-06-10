@@ -1,0 +1,773 @@
+/**
+ * Evaluación de la calidad de un plan IA-propuesto para un mesociclo.
+ *
+ * Función pura. Sin DB, sin IA, sin side effects.
+ *
+ * Devuelve un score 0-100 ponderado a partir de 6 sub-scores:
+ *   ramp_rate          25%  (seguridad del atleta)
+ *   taper_compliance   20%  (timing de eventos)
+ *   loading_pattern    15%  (estructura del mesociclo)
+ *   zone_distribution  15%  (cumplimiento de metodología)
+ *   event_proximity    10%  (conflictos entre eventos)
+ *   catalog_match      15%  (calidad de selección de plantillas)
+ *
+ * Reutiliza funciones puras existentes:
+ *   - computePeakWeeks (peak-weeks.ts)
+ *   - computeEventWindow (event-windows.ts)
+ *   - validateEventProximity (event-proximity.ts)
+ */
+
+import { computePeakWeeks, type LoadingPattern, type WeekSlot } from "./peak-weeks";
+import {
+  computeEventWindow,
+  type EventDistance,
+  type EventPriority,
+} from "./event-windows";
+import {
+  validateEventProximity,
+  type EventInput,
+  type ProximityWarning,
+} from "./event-proximity";
+
+// ─── Input shape
+
+export type ProposedAssignment = {
+  /** Fecha YYYY-MM-DD. */
+  date: string;
+  /** 1=nat, 2=cic, 3=car, 4=gym. */
+  discipline_id: number;
+  /** Referencia a workout_blocks. */
+  block_id: number;
+  /** TSS estimado del entreno. */
+  planned_tss: number;
+  /** Código de zona principal del block, ej 'Z2'. */
+  zone_code?: string;
+};
+
+export type CatalogBlock = {
+  id: number;
+  discipline_id: number;
+  zone_id: number;
+  zone_code: string;
+  level_id: number;
+  objective_code: string;
+  estimated_tss: number | null;
+};
+
+export type ScorePlanInput = {
+  proposal: ProposedAssignment[];
+  context: {
+    mesocycle: {
+      start_date: string;
+      end_date: string;
+      duration_weeks: number;
+      loading_pattern: LoadingPattern | null;
+      phase: "base" | "build" | "peak" | "race" | "transition";
+    };
+    athlete: {
+      current_ctl: number;
+      weekly_hours_target: number | null;
+      age: number | null;
+    };
+    events: EventInput[];
+    /**
+     * ej: { Z1: 0.20, Z2: 0.45, Z3: 0.20, Z4: 0.10, Z5: 0.03, Z6: 0.02 }
+     */
+    methodology_target_distribution: Record<string, number> | null;
+  };
+  catalog_blocks_used: CatalogBlock[];
+};
+
+// ─── Output shape
+
+export type SubScoreName =
+  | "ramp_rate"
+  | "taper_compliance"
+  | "loading_pattern"
+  | "zone_distribution"
+  | "event_proximity"
+  | "catalog_match";
+
+export type QualityWarning = {
+  severity: "critical" | "warning" | "info";
+  sub_score: SubScoreName;
+  message_es: string;
+};
+
+export type ScorePlanOutput = {
+  total_score: number;
+  breakdown: Record<SubScoreName, number>;
+  warnings: QualityWarning[];
+};
+
+// ─── Pesos del total
+
+export const WEIGHTS: Record<SubScoreName, number> = {
+  ramp_rate: 0.25,
+  taper_compliance: 0.2,
+  loading_pattern: 0.15,
+  zone_distribution: 0.15,
+  event_proximity: 0.1,
+  catalog_match: 0.15,
+};
+
+// ─── Helpers fecha
+
+/**
+ * Parsea YYYY-MM-DD a milisegundos UTC. Throws si no es válido.
+ */
+function parseISODateMs(iso: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) {
+    throw new Error(`Fecha inválida: "${iso}". Formato esperado: YYYY-MM-DD.`);
+  }
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+const MS_PER_DAY = 86_400_000;
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((parseISODateMs(b) - parseISODateMs(a)) / MS_PER_DAY);
+}
+
+function addDays(iso: string, days: number): string {
+  const ms = parseISODateMs(iso) + days * MS_PER_DAY;
+  const d = new Date(ms);
+  const yyyy = d.getUTCFullYear().toString().padStart(4, "0");
+  const mm = (d.getUTCMonth() + 1).toString().padStart(2, "0");
+  const dd = d.getUTCDate().toString().padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Índice de semana (0-based) relativo a `start_date`. Convención: mon-sun
+ * implícito porque el cliente ya alinea los mesociclos al lunes. Aquí solo
+ * agrupamos por bloques de 7 días desde start_date.
+ */
+function weekIndex(date: string, startDate: string): number {
+  return Math.floor(daysBetween(startDate, date) / 7);
+}
+
+// ─── Sub-score 1: ramp_rate
+
+/**
+ * Constantes modelo CTL (EWMA 42 días).
+ *   CTL(t) = CTL(t-1) + (TSS(t) - CTL(t-1)) / 42
+ */
+const CTL_TAU = 42;
+
+type RampResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreRampRate(input: ScorePlanInput): RampResult {
+  const { proposal, context } = input;
+  const { mesocycle, athlete } = context;
+  const warnings: QualityWarning[] = [];
+
+  if (proposal.length === 0) {
+    return {
+      score: 0,
+      warnings: [
+        {
+          severity: "critical",
+          sub_score: "ramp_rate",
+          message_es:
+            "Plan vacío: no es posible evaluar la progresión de carga.",
+        },
+      ],
+    };
+  }
+
+  // TSS total por semana 0..N-1
+  const weeklyTss = new Array<number>(mesocycle.duration_weeks).fill(0);
+  for (const a of proposal) {
+    const w = weekIndex(a.date, mesocycle.start_date);
+    if (w >= 0 && w < weeklyTss.length) {
+      weeklyTss[w]! += a.planned_tss;
+    }
+  }
+
+  // Simulamos CTL día a día. CTL inicial = current_ctl.
+  let ctl = Math.max(0, athlete.current_ctl);
+  // Snapshots de CTL al inicio de cada semana (índice 0..N).
+  const ctlAtWeekStart: number[] = [ctl];
+
+  for (let w = 0; w < weeklyTss.length; w++) {
+    const dailyTss = weeklyTss[w]! / 7;
+    for (let d = 0; d < 7; d++) {
+      ctl = ctl + (dailyTss - ctl) / CTL_TAU;
+    }
+    ctlAtWeekStart.push(ctl);
+  }
+
+  // Ramp/semana = CTL(week_end) - CTL(week_start)  (TSS/día/sem)
+  const ramps: number[] = [];
+  for (let w = 0; w < weeklyTss.length; w++) {
+    const ramp = ctlAtWeekStart[w + 1]! - ctlAtWeekStart[w]!;
+    ramps.push(ramp);
+  }
+
+  // Score por semana
+  const weekScores: number[] = ramps.map((r) => {
+    if (r <= 0) return 100; // detraining/flat: válido
+    if (r <= 5) return 100;
+    if (r <= 7) return 80;
+    if (r <= 9) return 50;
+    return 0;
+  });
+
+  for (let i = 0; i < ramps.length; i++) {
+    const r = ramps[i]!;
+    if (r > 7) {
+      warnings.push({
+        severity: r > 9 ? "critical" : "warning",
+        sub_score: "ramp_rate",
+        message_es: `Semana ${i + 1}: ramp ${r.toFixed(1)} TSS/día/sem, riesgo overreaching.`,
+      });
+    }
+  }
+
+  if (athlete.current_ctl === 0) {
+    warnings.push({
+      severity: "info",
+      sub_score: "ramp_rate",
+      message_es:
+        "current_ctl=0: la progresión se calcula desde 0; puede subestimar el fitness real del atleta.",
+    });
+  }
+
+  const score = Math.round(
+    weekScores.reduce((s, x) => s + x, 0) / Math.max(1, weekScores.length),
+  );
+
+  return { score, warnings };
+}
+
+// ─── Sub-score 2: taper_compliance
+
+type TaperResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreTaperCompliance(input: ScorePlanInput): TaperResult {
+  const { proposal, context } = input;
+  const { mesocycle, athlete, events } = context;
+  const warnings: QualityWarning[] = [];
+
+  if (proposal.length === 0) {
+    return { score: 0, warnings: [] };
+  }
+
+  // Eventos dentro del rango del mesociclo
+  const eventsInRange = events.filter(
+    (e) =>
+      daysBetween(mesocycle.start_date, e.date) >= 0 &&
+      daysBetween(e.date, mesocycle.end_date) >= 0,
+  );
+
+  // Solo A y B requieren taper formal.
+  const relevant = eventsInRange.filter(
+    (e) => e.priority === "A" || e.priority === "B",
+  );
+
+  if (relevant.length === 0) {
+    return { score: 100, warnings: [] };
+  }
+
+  const perEventScores: number[] = [];
+
+  for (const ev of relevant) {
+    if (ev.priority === "C") {
+      perEventScores.push(100);
+      continue;
+    }
+
+    const win = computeEventWindow({
+      priority: ev.priority,
+      distance: ev.distance,
+      athlete_age: ev.athlete_age ?? athlete.age,
+    });
+    const taperDays = win.taper_days;
+    const expectedReduction = win.volume_reduction; // 0.5 A, 0.3 B
+
+    // Ventana de taper: [ev.date - taper_days, ev.date - 1]
+    const taperStart = addDays(ev.date, -taperDays);
+    const taperEndExclusive = ev.date;
+
+    // Baseline: misma duración terminando antes del taper (semana previa).
+    const baselineEnd = taperStart;
+    const baselineStart = addDays(taperStart, -taperDays);
+
+    const actualTss = sumTssInRange(proposal, taperStart, taperEndExclusive);
+    const baselineTss = sumTssInRange(proposal, baselineStart, baselineEnd);
+
+    if (baselineTss <= 0) {
+      // Sin baseline (evento muy al inicio): score neutral.
+      perEventScores.push(70);
+      warnings.push({
+        severity: "info",
+        sub_score: "taper_compliance",
+        message_es: `Evento ${ev.id}: sin baseline previo para evaluar el taper; score neutral.`,
+      });
+      continue;
+    }
+
+    const reductionActual = 1 - actualTss / baselineTss;
+    const delta = Math.abs(reductionActual - expectedReduction);
+
+    // 100 si delta <= 0.15, baja lineal hasta 0 cuando delta = 0.40
+    let evScore: number;
+    if (delta <= 0.15) evScore = 100;
+    else if (delta >= 0.4) evScore = 0;
+    else evScore = Math.round(100 - ((delta - 0.15) / 0.25) * 100);
+
+    perEventScores.push(evScore);
+
+    if (evScore < 70) {
+      const severity = evScore < 30 ? "critical" : "warning";
+      const reductionPct = (reductionActual * 100).toFixed(0);
+      const expectedPct = (expectedReduction * 100).toFixed(0);
+      warnings.push({
+        severity,
+        sub_score: "taper_compliance",
+        message_es: `Evento ${ev.id} (prioridad ${ev.priority}): reducción real ${reductionPct}% vs esperada ${expectedPct}% — taper insuficiente o inexistente.`,
+      });
+    }
+  }
+
+  const score = Math.round(
+    perEventScores.reduce((s, x) => s + x, 0) /
+      Math.max(1, perEventScores.length),
+  );
+
+  return { score, warnings };
+}
+
+function sumTssInRange(
+  proposal: ProposedAssignment[],
+  startInclusive: string,
+  endExclusive: string,
+): number {
+  let total = 0;
+  for (const a of proposal) {
+    if (
+      daysBetween(startInclusive, a.date) >= 0 &&
+      daysBetween(a.date, endExclusive) > 0
+    ) {
+      total += a.planned_tss;
+    }
+  }
+  return total;
+}
+
+// ─── Sub-score 3: loading_pattern
+
+type LoadingResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreLoadingPattern(input: ScorePlanInput): LoadingResult {
+  const { proposal, context } = input;
+  const { mesocycle } = context;
+  const warnings: QualityWarning[] = [];
+
+  if (proposal.length === 0) {
+    return { score: 0, warnings: [] };
+  }
+
+  if (
+    mesocycle.loading_pattern === null ||
+    mesocycle.loading_pattern === "custom"
+  ) {
+    return {
+      score: 70,
+      warnings: [
+        {
+          severity: "info",
+          sub_score: "loading_pattern",
+          message_es:
+            "Loading pattern no determinable (null o custom); score neutral.",
+        },
+      ],
+    };
+  }
+
+  let slots: WeekSlot[];
+  try {
+    slots = computePeakWeeks({
+      duration_weeks: mesocycle.duration_weeks,
+      loading_pattern: mesocycle.loading_pattern,
+    });
+  } catch {
+    return {
+      score: 70,
+      warnings: [
+        {
+          severity: "info",
+          sub_score: "loading_pattern",
+          message_es:
+            "No se pudo computar el patrón de carga; score neutral.",
+        },
+      ],
+    };
+  }
+
+  if (slots.length === 0) {
+    return { score: 0, warnings: [] };
+  }
+
+  // TSS semanal real
+  const weeklyTss = new Array<number>(slots.length).fill(0);
+  for (const a of proposal) {
+    const w = weekIndex(a.date, mesocycle.start_date);
+    if (w >= 0 && w < weeklyTss.length) {
+      weeklyTss[w]! += a.planned_tss;
+    }
+  }
+
+  // Peak TSS observado = max weeklyTss
+  const peakObserved = Math.max(...weeklyTss);
+  if (peakObserved <= 0) {
+    return { score: 0, warnings: [] };
+  }
+
+  // Para cada semana: TSS esperado = peakObserved * intensity_multiplier
+  // Comparamos pct = real/peakObserved vs multiplier ±15%
+  const weekScores: number[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]!;
+    const realRatio = weeklyTss[i]! / peakObserved;
+    const expected = slot.intensity_multiplier;
+    const delta = Math.abs(realRatio - expected);
+
+    let s: number;
+    if (delta <= 0.15) s = 100;
+    else if (delta >= 0.4) s = 0;
+    else s = Math.round(100 - ((delta - 0.15) / 0.25) * 100);
+
+    weekScores.push(s);
+
+    if (delta > 0.15) {
+      if (slot.is_peak && realRatio < 0.85) {
+        warnings.push({
+          severity: "warning",
+          sub_score: "loading_pattern",
+          message_es: `Semana ${slot.week_number}: pico esperado pero TSS ratio ${(realRatio * 100).toFixed(0)}% (esperado ~100%).`,
+        });
+      } else if (slot.is_deload && realRatio > 0.65) {
+        warnings.push({
+          severity: "warning",
+          sub_score: "loading_pattern",
+          message_es: `Semana ${slot.week_number}: deload faltante (TSS ratio ${(realRatio * 100).toFixed(0)}% vs esperado ~50%).`,
+        });
+      } else {
+        warnings.push({
+          severity: "info",
+          sub_score: "loading_pattern",
+          message_es: `Semana ${slot.week_number}: desvío de carga ${(delta * 100).toFixed(0)}%.`,
+        });
+      }
+    }
+  }
+
+  const score = Math.round(
+    weekScores.reduce((s, x) => s + x, 0) / Math.max(1, weekScores.length),
+  );
+
+  return { score, warnings };
+}
+
+// ─── Sub-score 4: zone_distribution
+
+type ZoneResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreZoneDistribution(input: ScorePlanInput): ZoneResult {
+  const { proposal, context, catalog_blocks_used } = input;
+  const target = context.methodology_target_distribution;
+  const warnings: QualityWarning[] = [];
+
+  if (proposal.length === 0) {
+    return { score: 0, warnings: [] };
+  }
+
+  if (!target || Object.keys(target).length === 0) {
+    return {
+      score: 70,
+      warnings: [
+        {
+          severity: "info",
+          sub_score: "zone_distribution",
+          message_es:
+            "Sin distribución objetivo definida; score neutral.",
+        },
+      ],
+    };
+  }
+
+  // Mapa de blocks para fallback de zona
+  const blockMap = new Map<number, CatalogBlock>();
+  for (const b of catalog_blocks_used) blockMap.set(b.id, b);
+
+  // Conteo por zona
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const a of proposal) {
+    const zone =
+      a.zone_code ?? blockMap.get(a.block_id)?.zone_code ?? null;
+    if (!zone) continue;
+    counts[zone] = (counts[zone] ?? 0) + 1;
+    total++;
+  }
+
+  if (total === 0) {
+    return {
+      score: 0,
+      warnings: [
+        {
+          severity: "warning",
+          sub_score: "zone_distribution",
+          message_es:
+            "Ninguna sesión tiene zona identificable; no se puede evaluar distribución.",
+        },
+      ],
+    };
+  }
+
+  // Score por zona presente en target
+  const zoneScores: number[] = [];
+  for (const zone of Object.keys(target)) {
+    const real = (counts[zone] ?? 0) / total;
+    const expected = target[zone]!;
+    const delta = Math.abs(real - expected);
+    // 100 - delta*200 → muy estricto. Cap 0.
+    const s = Math.max(0, Math.round(100 - delta * 200));
+    zoneScores.push(s);
+
+    if (delta > 0.15) {
+      warnings.push({
+        severity: delta > 0.3 ? "warning" : "info",
+        sub_score: "zone_distribution",
+        message_es: `Zona ${zone}: ${(real * 100).toFixed(0)}% real vs ${(expected * 100).toFixed(0)}% objetivo (desvío ${(delta * 100).toFixed(0)}%).`,
+      });
+    }
+  }
+
+  const score = Math.round(
+    zoneScores.reduce((s, x) => s + x, 0) / Math.max(1, zoneScores.length),
+  );
+
+  return { score, warnings };
+}
+
+// ─── Sub-score 5: event_proximity
+
+type ProximityResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreEventProximity(input: ScorePlanInput): ProximityResult {
+  const { events } = input.context;
+  const proxWarnings: ProximityWarning[] = validateEventProximity(events);
+
+  let errors = 0;
+  let warns = 0;
+  let infos = 0;
+  for (const w of proxWarnings) {
+    if (w.level === "error") errors++;
+    else if (w.level === "warning") warns++;
+    else infos++;
+  }
+
+  let score: number;
+  if (errors >= 2) score = 0;
+  else if (errors === 1) score = 40;
+  else if (warns >= 1) score = 70;
+  else if (infos >= 1) score = 90;
+  else score = 100;
+
+  const warnings: QualityWarning[] = proxWarnings.map((w) => ({
+    severity:
+      w.level === "error"
+        ? "critical"
+        : w.level === "warning"
+          ? "warning"
+          : "info",
+    sub_score: "event_proximity",
+    message_es: w.message_es,
+  }));
+
+  return { score, warnings };
+}
+
+// ─── Sub-score 6: catalog_match
+
+type CatalogResult = {
+  score: number;
+  warnings: QualityWarning[];
+};
+
+function scoreCatalogMatch(input: ScorePlanInput): CatalogResult {
+  const { proposal, catalog_blocks_used } = input;
+  const warnings: QualityWarning[] = [];
+
+  if (proposal.length === 0) {
+    return {
+      score: 0,
+      warnings: [
+        {
+          severity: "critical",
+          sub_score: "catalog_match",
+          message_es: "Plan vacío: no hay asignaciones que validar contra el catálogo.",
+        },
+      ],
+    };
+  }
+
+  const map = new Map<number, CatalogBlock>();
+  for (const b of catalog_blocks_used) map.set(b.id, b);
+
+  const perScores: number[] = [];
+  for (let i = 0; i < proposal.length; i++) {
+    const a = proposal[i]!;
+    const block = map.get(a.block_id);
+
+    if (!block) {
+      perScores.push(0);
+      warnings.push({
+        severity: "critical",
+        sub_score: "catalog_match",
+        message_es: `Asignación ${i + 1} (${a.date}): block_id ${a.block_id} fuera del catálogo.`,
+      });
+      continue;
+    }
+
+    if (block.discipline_id !== a.discipline_id) {
+      perScores.push(0);
+      warnings.push({
+        severity: "critical",
+        sub_score: "catalog_match",
+        message_es: `Asignación ${i + 1} (${a.date}): disciplina ${a.discipline_id} no coincide con la del block ${block.discipline_id}.`,
+      });
+      continue;
+    }
+
+    if (block.estimated_tss !== null && block.estimated_tss > 0) {
+      const ratio =
+        Math.abs(block.estimated_tss - a.planned_tss) /
+        block.estimated_tss;
+      if (ratio > 0.3) {
+        perScores.push(70);
+        warnings.push({
+          severity: "warning",
+          sub_score: "catalog_match",
+          message_es: `Asignación ${i + 1} (${a.date}): TSS planificado ${a.planned_tss} se desvía >30% del estimado del block (${block.estimated_tss}).`,
+        });
+        continue;
+      }
+    }
+
+    perScores.push(100);
+  }
+
+  const score = Math.round(
+    perScores.reduce((s, x) => s + x, 0) / Math.max(1, perScores.length),
+  );
+
+  return { score, warnings };
+}
+
+// ─── Función principal
+
+/**
+ * Evalúa la calidad de un plan propuesto.
+ *
+ * Función pura: no DB, no IA, no side effects.
+ */
+export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
+  const { mesocycle } = input.context;
+
+  if (
+    !Number.isFinite(mesocycle.duration_weeks) ||
+    mesocycle.duration_weeks <= 0
+  ) {
+    throw new Error(
+      `Duración inválida: ${mesocycle.duration_weeks}. Debe ser > 0.`,
+    );
+  }
+
+  const allWarnings: QualityWarning[] = [];
+
+  const ramp = scoreRampRate(input);
+  allWarnings.push(...ramp.warnings);
+
+  const taper = scoreTaperCompliance(input);
+  allWarnings.push(...taper.warnings);
+
+  const loading = scoreLoadingPattern(input);
+  allWarnings.push(...loading.warnings);
+
+  const zones = scoreZoneDistribution(input);
+  allWarnings.push(...zones.warnings);
+
+  const proximity = scoreEventProximity(input);
+  allWarnings.push(...proximity.warnings);
+
+  const catalog = scoreCatalogMatch(input);
+  allWarnings.push(...catalog.warnings);
+
+  const breakdown: Record<SubScoreName, number> = {
+    ramp_rate: ramp.score,
+    taper_compliance: taper.score,
+    loading_pattern: loading.score,
+    zone_distribution: zones.score,
+    event_proximity: proximity.score,
+    catalog_match: catalog.score,
+  };
+
+  // When there are no catalog blocks to match against (macro mode — the pipeline passes
+  // mock assignments but no real catalog_blocks_used), catalog_match is always 0 and
+  // would penalise the total score by 15% with no informational value.
+  // Exclude catalog_match from the weighted average when catalog_blocks_used is empty,
+  // redistributing its weight proportionally across the other five dimensions.
+  // Also exclude when proposal is empty (nothing to score).
+  let total: number;
+  if (input.proposal.length === 0 || input.catalog_blocks_used.length === 0) {
+    const activeDimensions: SubScoreName[] = [
+      "ramp_rate",
+      "taper_compliance",
+      "loading_pattern",
+      "zone_distribution",
+      "event_proximity",
+    ];
+    const activeWeightSum = activeDimensions.reduce(
+      (s, k) => s + WEIGHTS[k],
+      0,
+    );
+    total = activeDimensions.reduce(
+      (s, k) => s + breakdown[k] * (WEIGHTS[k] / activeWeightSum),
+      0,
+    );
+  } else {
+    total =
+      breakdown.ramp_rate * WEIGHTS.ramp_rate +
+      breakdown.taper_compliance * WEIGHTS.taper_compliance +
+      breakdown.loading_pattern * WEIGHTS.loading_pattern +
+      breakdown.zone_distribution * WEIGHTS.zone_distribution +
+      breakdown.event_proximity * WEIGHTS.event_proximity +
+      breakdown.catalog_match * WEIGHTS.catalog_match;
+  }
+
+  return {
+    total_score: Math.round(total),
+    breakdown,
+    warnings: allWarnings,
+  };
+}
