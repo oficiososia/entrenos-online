@@ -377,3 +377,99 @@ describe("Test 5 — target_tss coherence", () => {
     expect(Math.abs(sumTss - expectedSum)).toBeLessThanOrEqual(output.week_slots.length)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Test 6: Bug A — inclusive end_date (end = start + N*7 - 1) produces correct
+//         week count (off-by-one fix for eval fixture format).
+// ---------------------------------------------------------------------------
+
+describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
+  /**
+   * makeMesoRowInclusive: end_date = start + N*7 - 1 days (inclusive last day).
+   * This mirrors the eval fixture format (futureDate(start + N*7 - 1)).
+   */
+  function makeMesoRowInclusive(opts: {
+    durationWeeks: number
+    loadingPattern: string
+  }) {
+    const startDate = "2026-01-05"
+    const { durationWeeks, loadingPattern } = opts
+    const start = new Date(startDate)
+    const end = new Date(start)
+    end.setUTCDate(end.getUTCDate() + durationWeeks * 7 - 1) // inclusive
+    const endDate = end.toISOString().slice(0, 10)
+    return {
+      id: MESOCYCLE_ID,
+      start_date: startDate,
+      end_date: endDate,
+      loading_pattern: loadingPattern,
+      periodizations: {
+        id: "perio-id-inc",
+        name: "Plan Inclusivo",
+        start_date: startDate,
+        end_date: endDate,
+        athletes: {
+          id: ATHLETE_ID,
+          coach_id: COACH_ID,
+          current_ctl: 50,
+          training_methodologies: { id: "m1", name: "Polarizado", level_n: 2 },
+        },
+      },
+    }
+  }
+
+  it("patrón 3+1 en 4 semanas (end inclusive) devuelve 4 slots incluyendo REC final", async () => {
+    const microIds = makeMicroIds(4)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+    const mesoRow = makeMesoRowInclusive({ durationWeeks: 4, loadingPattern: "3+1" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "3+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(4)
+    const types = output.week_slots.map((s) => s.type)
+    expect(types).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"])
+    const recSlots = output.week_slots.filter((s) => s.type === "REC")
+    expect(recSlots).toHaveLength(1)
+  })
+
+  it("patrón 2+1 en 3 semanas (end inclusive) devuelve 3 slots incluyendo REC final", async () => {
+    const microIds = makeMicroIds(3)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+    const mesoRow = makeMesoRowInclusive({ durationWeeks: 3, loadingPattern: "2+1" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "2+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(3)
+    const types = output.week_slots.map((s) => s.type)
+    expect(types).toEqual(["CARGA", "IMPACTO", "REC"])
+    const recSlots = output.week_slots.filter((s) => s.type === "REC")
+    expect(recSlots).toHaveLength(1)
+  })
+
+  it("patrón 4+1 en 8 semanas (end inclusive) devuelve 8 slots con 1 REC", async () => {
+    const microIds = makeMicroIds(8)
+    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
+    const mesoRow = makeMesoRowInclusive({ durationWeeks: 8, loadingPattern: "4+1" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "4+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(8)
+    const recSlots = output.week_slots.filter((s) => s.type === "REC")
+    expect(recSlots).toHaveLength(1)
+  })
+})

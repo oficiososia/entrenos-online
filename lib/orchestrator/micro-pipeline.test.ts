@@ -421,4 +421,35 @@ describe("runMicroPipeline", () => {
     expect(callOrchestrateLLM).not.toHaveBeenCalled()
     expect(callMicroCommit).not.toHaveBeenCalled()
   })
+
+  // -------------------------------------------------------------------------
+  // Test 6 — Bug B: LLM hallucinates workout_id 793 (not in candidates)
+  //          Regression test: pipeline must throw hallucination_detected, NOT
+  //          succeed with the hallucinated ID in the output.
+  // -------------------------------------------------------------------------
+
+  it("(6) Bug B hallucination: LLM picks workout_id=793 which is NOT in candidates → throws 422 hallucination_detected", async () => {
+    // candidatesFixture only has ids 101, 202, 303. 793 is NOT in candidates.
+    // Reset (not just clear) to discard any Once queue left by prior tests.
+    vi.mocked(callOrchestrateLLM).mockReset()
+    const supabase = makeFakeSupabase(makeMicrocycleRow())
+
+    vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
+      assignments: [
+        { scheduled_date: "2026-06-09", workout_id: 793, planned_tss: 80 }, // not in catalog
+        { scheduled_date: "2026-06-10", workout_id: 101, planned_tss: 60 },
+      ],
+      rationale: "Alucinando un workout que no existe.",
+    })
+
+    await expect(
+      runMicroPipeline({ ...baseInput, persist: false }, supabase, COACH_ID),
+    ).rejects.toMatchObject({
+      httpStatus: 422,
+      code: "UnprocessableEntity",
+      detail: "hallucination_detected",
+    })
+
+    expect(callMicroCommit).not.toHaveBeenCalled()
+  })
 })

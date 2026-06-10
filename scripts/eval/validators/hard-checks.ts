@@ -167,7 +167,8 @@ export async function checkMesoOutput(
   const diffMs =
     new Date(meso.end_date as string).getTime() -
     new Date(meso.start_date as string).getTime();
-  const expectedWeeks = Math.floor(diffMs / msPerDay / 7);
+  // end_date is stored as the last day inclusive — add 1 before dividing.
+  const expectedWeeks = Math.round((diffMs / msPerDay + 1) / 7);
 
   // ── Check 1: week_slots count matches duration_weeks ─────────────────────
   checks_run.push("week_slots_count");

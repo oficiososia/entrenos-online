@@ -128,11 +128,13 @@ export async function runMesoPipeline(
   const startDate = mesoRow.start_date
   const endDate = mesoRow.end_date
 
-  // Calendar diff without TZ surprises
+  // Calendar diff without TZ surprises.
+  // end_date is stored as the last day inclusive, so we add 1 to get the
+  // actual span in days before dividing by 7.
   const msPerDay = 1000 * 60 * 60 * 24
   const diffMs =
     new Date(endDate).getTime() - new Date(startDate).getTime()
-  const durationWeeks = Math.floor(diffMs / msPerDay / 7)
+  const durationWeeks = Math.round((diffMs / msPerDay + 1) / 7)
 
   if (durationWeeks <= 0) {
     throw new OrchestrateError(

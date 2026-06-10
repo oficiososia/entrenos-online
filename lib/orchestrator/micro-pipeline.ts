@@ -246,7 +246,6 @@ export async function runMicroPipeline(
     variation_index: number
     description: string
     workout_blocks: {
-      id: number
       target_duration_seconds: number | null
       target_volume_meters: number | null
       progression_rules: unknown | null
@@ -263,7 +262,7 @@ export async function runMicroPipeline(
       `
       id, variation_index, description,
       workout_blocks!inner (
-        id, target_duration_seconds, target_volume_meters, progression_rules,
+        target_duration_seconds, target_volume_meters, progression_rules,
         disciplines!inner ( code ),
         zones!inner ( code ),
         objectives!inner ( code, name ),
