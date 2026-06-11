@@ -64,8 +64,6 @@ export interface MacroScenario {
   input: MacroInput;
   expected_error_code?: string;
   notes: string;
-  /** If true, run cascade loop after macro */
-  cascade?: boolean;
 }
 
 export type EvalScenario = MicroScenario | MesoScenario | MacroScenario;
@@ -99,6 +97,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[0],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes:
       "Valida que el pipeline genera 4-6 sesiones con TSS dentro del presupuesto. " +
@@ -115,6 +114,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[1],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes:
       "Verifica que dos microciclos del mismo atleta producen planes distintos " +
@@ -131,6 +131,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[4],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes:
       "Microciclo de recuperación. Espera: 2-3 sesiones, TSS < 50% de semana CARGA típica, " +
@@ -147,6 +148,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[2],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes:
       "Semana de impacto (mayor intensidad). Espera intensity_multiplier > 1.0 en plan, " +
@@ -163,6 +165,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[3],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes: "Verifica consistencia del pipeline con un cuarto microciclo de referencia.",
   },
@@ -177,6 +180,7 @@ export const SCENARIOS: EvalScenario[] = [
       microcycle_id: reference_microcycle_ids[0],
       athlete_id: ATHLETE_ID,
       persist: false,
+      auto_apply: false,
     },
     notes:
       "GAP conocido: el catálogo no tiene workouts de natación Z3/Z4. " +
@@ -201,7 +205,7 @@ export const SCENARIOS: EvalScenario[] = [
       ctl_actual: 65,
       ctl_objetivo: 75,
       loading_pattern: "3+1",
-      cascade: false,
+
     },
     needs_fixture_meso: true,
     fixture_meso_spec: {
@@ -228,7 +232,7 @@ export const SCENARIOS: EvalScenario[] = [
       ctl_actual: 70,
       ctl_objetivo: 85,
       loading_pattern: "4+1",
-      cascade: false,
+
     },
     needs_fixture_meso: true,
     fixture_meso_spec: {
@@ -255,7 +259,7 @@ export const SCENARIOS: EvalScenario[] = [
       ctl_actual: 60,
       ctl_objetivo: 65,
       loading_pattern: "2+1",
-      cascade: false,
+
     },
     needs_fixture_meso: true,
     fixture_meso_spec: {
@@ -296,7 +300,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 60,
-      cascade: false,
+
     },
     notes:
       "Plan completo 24 semanas hacia Ironman A. " +
@@ -327,7 +331,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 60,
-      cascade: false,
+
     },
     notes:
       "12 semanas a 70.3. Espera distribución base+build+peak (más compacto que 24w). " +
@@ -357,7 +361,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 60,
-      cascade: false,
+
     },
     notes:
       "Evento de carrera pura (10k), no triatlón. " +
@@ -393,7 +397,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 60,
-      cascade: false,
+
     },
     notes:
       "Multi-evento: 5k B a la mitad, Olympic A al final. " +
@@ -424,7 +428,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 40, // umbral bajo para que no falle por quality
-      cascade: false,
+
     },
     notes:
       "ctl_objetivo (50) < ctl_actual (80). " +
@@ -456,7 +460,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 60,
-      cascade: false,
+
     },
     expected_error_code: "UnprocessableEntity",
     notes:
@@ -487,7 +491,7 @@ export const SCENARIOS: EvalScenario[] = [
       ],
       methodology_id: METHODOLOGY_ID,
       quality_threshold: 95, // muy alto — fuerza fallo
-      cascade: false,
+
     },
     expected_error_code: "QualityGateFailed",
     notes:
@@ -497,22 +501,22 @@ export const SCENARIOS: EvalScenario[] = [
   },
 ];
 
-// ─── Cascade scenario (separate — requires special handling) ──────────────────
+// ─── Integration macro scenario (cascade removed in Sprint 2) ─────────────────
 
 /**
- * S_CASCADE: Macro 8 semanas → Sprint A con cascada completa.
- * Se ejecuta separado de SCENARIOS porque necesita el loop manual.
+ * S_CASCADE: Macro 8 semanas → Sprint A.
+ * Cascade removed in Sprint 2 — generation is now phase-by-phase.
+ * This scenario tests macro standalone.
  */
-export const CASCADE_SCENARIO: MacroScenario & { cascade: true } = {
+export const CASCADE_SCENARIO: MacroScenario = {
   id: "S_CASCADE",
   mode: "macro",
-  description: "8 semanas → Sprint A — cascada entera (macro→meso→micro)",
-  tags: ["macro", "meso", "micro", "cascade", "integration"],
-  cascade: true,
+  description: "8 semanas → Sprint A — macro integration",
+  tags: ["macro", "integration"],
   input: {
     mode: "macro",
     athlete_id: ATHLETE_ID,
-    periodization_name: "EVAL-D4.3-CASCADE-sprint-8w",
+    periodization_name: "EVAL-D4.3-MACRO-sprint-8w",
     start_date: futureDate(1200),
     end_date: futureDate(1200 + 8 * 7),
     ctl_actual: 65,
@@ -527,14 +531,11 @@ export const CASCADE_SCENARIO: MacroScenario & { cascade: true } = {
     ],
     methodology_id: METHODOLOGY_ID,
     quality_threshold: 55,
-    cascade: false, // cascade handled manually in run.ts
   },
   notes:
-    "Cascada completa: macro genera periodización + mesociclos, " +
-    "luego meso genera microciclos para cada meso, " +
-    "luego micro genera assignments (persist:false) para cada micro. " +
-    "Quality gate: todos los micro hard checks deben pasar. " +
-    "Cleanup: borrar periodización EVAL-D4.3-CASCADE-* al final.",
+    "Macro 8 semanas hacia Sprint A. Phase-by-phase generation (Sprint 2): " +
+    "macro creates the structure, coach reviews and accepts before generating meso. " +
+    "Hard checks: quality_score in range, mesocycle_ids populated, proposal_id returned.",
 };
 
 // Exported count for report

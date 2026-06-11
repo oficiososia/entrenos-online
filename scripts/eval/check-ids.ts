@@ -21,7 +21,7 @@ async function main() {
   console.log("training_phases:", JSON.stringify(phases), "error:", JSON.stringify(phErr));
 
   const phaseMap: Record<string, number> = {};
-  for (const p of (phases ?? []) as Array<{ id: number; label: string }>) {
+  for (const p of (phases ?? []) as unknown as Array<{ id: number; label: string }>) {
     phaseMap[p.label] = p.id;
   }
 

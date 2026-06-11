@@ -16,7 +16,8 @@
 // This import is a fallback for manual invocation with a plain .env file.
 import "dotenv/config";
 import { format as utilFormat } from "node:util";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database.types";
 
 import { runMacroPipeline } from "@/lib/orchestrator/macro-pipeline";
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
@@ -67,7 +68,7 @@ function buildSupabaseClient() {
     );
   }
 
-  return createClient(url, serviceKey, {
+  return createClient<Database>(url, serviceKey, {
     auth: { persistSession: false },
   });
 }
@@ -83,7 +84,7 @@ function buildSupabaseClient() {
  * The mesocycle is created with a predictable name so cleanup can find it.
  */
 async function createFixtureMeso(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<Database>,
   spec: NewMesoSpec,
 ): Promise<string> {
   // Fetch a phase_id for "base" (order_index 0 scenarios use base phase)
@@ -94,9 +95,11 @@ async function createFixtureMeso(
     .eq("code", "base")
     .limit(1);
 
-  const phaseId = phases?.[0]?.id ?? 1;
+  const phaseId = (phases as Array<{ id: number; code: string }> | null)?.[0]?.id ?? 1;
 
-  const { data, error } = await supabase
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data, error } = await sb
     .from("mesocycles")
     .insert({
       periodization_id: EVAL_FIXTURES.reference_periodization_id,
@@ -105,7 +108,6 @@ async function createFixtureMeso(
       end_date: spec.end_date,
       loading_pattern: spec.loading_pattern,
       order_index: spec.order_index,
-      // name field might not exist — omit if schema doesn't have it
     })
     .select("id")
     .single();
@@ -147,7 +149,7 @@ console.info = (...args: unknown[]) => {
 
 async function runMicroScenario(
   scenario: MicroScenario,
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<Database>,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MicroOutput | undefined;
@@ -222,7 +224,7 @@ async function runMicroScenario(
 
 async function runMesoScenario(
   scenario: MesoScenario,
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<Database>,
   fixtureMesoIds: string[],
 ): Promise<ScenarioResult> {
   const start = Date.now();
@@ -329,7 +331,7 @@ async function runMesoScenario(
 
 async function runMacroScenario(
   scenario: MacroScenario,
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<Database>,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MacroOutput | undefined;
@@ -409,7 +411,7 @@ async function runMacroScenario(
 // ─── Cascade scenario ─────────────────────────────────────────────────────────
 
 async function runCascadeScenario(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<Database>,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   const scenario = CASCADE_SCENARIO;
@@ -450,7 +452,6 @@ async function runCascadeScenario(
             athlete_id: ATHLETE.athlete_id,
             ctl_actual: scenario.input.ctl_actual,
             ctl_objetivo: scenario.input.ctl_objetivo,
-            cascade: false,
           },
           supabase,
           ATHLETE.coach_id,
@@ -469,6 +470,7 @@ async function runCascadeScenario(
                 microcycle_id: microId,
                 athlete_id: ATHLETE.athlete_id,
                 persist: false,
+                auto_apply: false,
               },
               supabase,
               ATHLETE.coach_id,

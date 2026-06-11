@@ -289,7 +289,7 @@ export async function checkMacroOutput(
     training_phases: { code: string } | null;
   };
 
-  const mesoRows = mesocycles as MesoRow[];
+  const mesoRows = mesocycles as unknown as MesoRow[];
   const msPerDay = 86_400_000;
 
   // ── Check 1: Sum of durations == plan total (approximate check) ───────────
@@ -397,7 +397,7 @@ export function checkExpectedError(
   expectedCode: string,
 ): HardCheckResult {
   if (err && typeof err === "object" && "name" in err && err.name === "OrchestrateError") {
-    const oe = err as { code: string; httpStatus: number };
+    const oe = err as unknown as { code: string; httpStatus: number };
     if (oe.code === expectedCode) {
       return {
         passed: true,

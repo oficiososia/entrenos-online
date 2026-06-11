@@ -237,6 +237,102 @@ const weeklyHoursSchema = z.preprocess(
     .optional(),
 );
 
+// ATP (TrainingPeaks) — nivel de forma actual.
+const currentFitnessLevelSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    return v;
+  },
+  z.enum(["weak", "strong"]).nullable().optional(),
+);
+
+// ATP — ciclo de recuperación (3 o 4 semanas).
+const recoveryCycleWeeksSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .int()
+    .refine((n) => n === 3 || n === 4, {
+      message: "El ciclo debe ser de 3 o 4 semanas",
+    })
+    .nullable()
+    .optional(),
+);
+
+// MM — modalidad del atleta. La DB sólo restringe a string; aquí cerramos a
+// las 4 opciones canónicas. Si en algún caso llega vacío, devolvemos null para
+// que el server action lo trate como "sin cambio" (pero el form siempre manda
+// "triathlon" por defecto).
+const modalitySchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    return v;
+  },
+  z
+    .enum(["triathlon", "running_only", "cycling_only", "swimming_only"])
+    .nullable()
+    .optional(),
+);
+
+// MM — includes_gym. FormData manda "true" | "false" (string).
+const includesGymSchema = z.preprocess(
+  (v) => {
+    if (v === true || v === false) return v;
+    if (v === "true") return true;
+    if (v === "false" || v === "" || v === null || v === undefined) return false;
+    return false;
+  },
+  z.boolean().default(false),
+);
+
+// ATP — horas/semana mínimas/máximas (0..40, opcional, mismas reglas que target).
+const atpWeeklyHoursSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseFloat(v.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .min(0, "Tiene que ser positivo")
+    .max(40, "Máximo 40h/semana")
+    .nullable()
+    .optional(),
+);
+
+/**
+ * Helper de validación cruzada para el bloque ATP (min ≤ target ≤ max).
+ * Devuelve un mensaje de error o null si todo está bien. La UI también
+ * comprueba esto inline para feedback inmediato; la DB tiene el mismo CHECK.
+ */
+export function validateAtpVolumeBand(input: {
+  weekly_hours_target: number | null;
+  min_weekly_hours: number | null;
+  max_weekly_hours: number | null;
+}): string | null {
+  const { weekly_hours_target: target, min_weekly_hours: min, max_weekly_hours: max } = input;
+  if (min != null && target != null && min > target) {
+    return "La semana más fácil no puede superar a las horas objetivo.";
+  }
+  if (max != null && target != null && max < target) {
+    return "La semana más difícil no puede ser menor que las horas objetivo.";
+  }
+  if (min != null && max != null && min > max) {
+    return "La semana más fácil no puede superar a la más difícil.";
+  }
+  return null;
+}
+
 export const athleteCreateSchema = z.object({
   first_name: z
     .string()
@@ -259,6 +355,14 @@ export const athleteCreateSchema = z.object({
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
   constraints_notes: optionalText,
+  // ATP — curva de volumen y recuperación (TrainingPeaks).
+  current_fitness_level: currentFitnessLevelSchema,
+  recovery_cycle_weeks: recoveryCycleWeeksSchema,
+  min_weekly_hours: atpWeeklyHoursSchema,
+  max_weekly_hours: atpWeeklyHoursSchema,
+  // MM — modalidad + entrenamiento de fuerza.
+  modality: modalitySchema,
+  includes_gym: includesGymSchema,
 });
 
 export type AthleteCreateInput = z.infer<typeof athleteCreateSchema>;
@@ -273,6 +377,14 @@ export const athleteUpdateSchema = z.object({
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
   constraints_notes: optionalText,
+  // ATP — curva de volumen y recuperación (TrainingPeaks).
+  current_fitness_level: currentFitnessLevelSchema,
+  recovery_cycle_weeks: recoveryCycleWeeksSchema,
+  min_weekly_hours: atpWeeklyHoursSchema,
+  max_weekly_hours: atpWeeklyHoursSchema,
+  // MM — modalidad + entrenamiento de fuerza.
+  modality: modalitySchema,
+  includes_gym: includesGymSchema,
 });
 
 export type AthleteUpdateInput = z.infer<typeof athleteUpdateSchema>;
