@@ -16,18 +16,25 @@ import {
 import { Button } from "@/components/ui/button";
 import { updateAthlete } from "@/app/(app)/athletes/actions";
 
-import { AthleteForm, type AthleteFormValues } from "./athlete-form";
+import {
+  AthleteForm,
+  type AthleteFieldOrigins,
+  type AthleteFormValues,
+} from "./athlete-form";
 
 interface EditAthleteDialogProps {
   athleteId: string;
   defaultValues: Partial<AthleteFormValues>;
   photoUrl?: string | null;
+  /** BD.4 — origen del último cambio por campo, para los badges en el form. */
+  fieldOrigins?: AthleteFieldOrigins;
 }
 
 export function EditAthleteDialog({
   athleteId,
   defaultValues,
   photoUrl,
+  fieldOrigins,
 }: EditAthleteDialogProps) {
   const [open, setOpen] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
@@ -77,6 +84,7 @@ export function EditAthleteDialog({
             disabled={isPending}
             athleteId={athleteId}
             photoUrl={photoUrl ?? null}
+            fieldOrigins={fieldOrigins}
           />
 
           {error ? (

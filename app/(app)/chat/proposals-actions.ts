@@ -213,6 +213,7 @@ export async function rejectProposal(
   const periodizationIdForReject = await getPeriodizationIdForProposal(parsed.data);
   revalidatePeriodization(periodizationIdForReject);
 
+
   logEvent({
     event: "proposal.reject",
     user_id: user.id,

@@ -1,0 +1,229 @@
+/**
+ * Tests para /perfil (page.tsx).
+ *
+ * El page es un Server Component async — no lo renderizamos con Testing Library
+ * (jsdom no soporta server components reales). En su lugar verificamos el
+ * contrato de orquestación:
+ *   - Si `fetchCurrentAthlete()` devuelve null → no llama a los fetchers de
+ *     origins ni PMC y el contenido devuelto contiene el mensaje de "sin
+ *     perfil".
+ *   - Si devuelve un athlete → llama a `fetchAthleteWithFieldOrigins` y a
+ *     `fetchSelfPmcCurrent` con el athleteId correcto, con un rango de 90
+ *     días terminando hoy.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest"
+
+/* -------------------------------------------------------------------------- */
+/* Mocks                                                                       */
+/* -------------------------------------------------------------------------- */
+
+const fetchCurrentAthleteMock = vi.fn()
+vi.mock("@/lib/athletes/current-athlete", () => ({
+  fetchCurrentAthlete: () => fetchCurrentAthleteMock(),
+}))
+
+const fetchOriginsMock = vi.fn()
+vi.mock("@/lib/athletes/field-actions", () => ({
+  fetchAthleteWithFieldOrigins: (...args: unknown[]) =>
+    fetchOriginsMock(...args),
+}))
+
+const fetchSelfPmcMock = vi.fn()
+vi.mock("./fetch-self-pmc", () => ({
+  fetchSelfPmcCurrent: (...args: unknown[]) => fetchSelfPmcMock(...args),
+}))
+
+// Los componentes React reales arrastran "use client", base-ui, etc. Los
+// mockeamos como stubs server-friendly que devuelven un identificador que
+// podamos buscar en el árbol renderizado.
+vi.mock("@/components/profile/profile-form", () => ({
+  ProfileForm: (props: { athleteId: string }) => ({
+    type: "ProfileForm",
+    props,
+  }),
+}))
+vi.mock("@/components/profile/profile-pmc-card", () => ({
+  ProfilePmcCard: (props: { pmc: unknown }) => ({
+    type: "ProfilePmcCard",
+    props,
+  }),
+}))
+
+/* -------------------------------------------------------------------------- */
+/* Imports under test                                                          */
+/* -------------------------------------------------------------------------- */
+
+import PerfilPage from "./page"
+
+beforeEach(() => {
+  fetchCurrentAthleteMock.mockReset()
+  fetchOriginsMock.mockReset()
+  fetchSelfPmcMock.mockReset()
+})
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Recolecta recursivamente el texto plano de un árbol React-like (objetos con
+ * `props.children`). Suficiente para nuestros stubs.
+ */
+function collectText(node: unknown): string {
+  if (node == null || typeof node === "boolean") return ""
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(collectText).join(" ")
+  if (typeof node === "object") {
+    const obj = node as { props?: { children?: unknown } }
+    return collectText(obj.props?.children)
+  }
+  return ""
+}
+
+/**
+ * Busca recursivamente un nodo cuyas props contengan la clave indicada — sirve
+ * para encontrar el React.element creado para `ProfileForm` (cuyo `type` será
+ * la referencia a la función mockeada, no un string).
+ */
+function findByPropKey(
+  node: unknown,
+  propKey: string,
+): { props: Record<string, unknown> } | null {
+  if (!node || typeof node !== "object") return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findByPropKey(child, propKey)
+      if (found) return found
+    }
+    return null
+  }
+  const obj = node as {
+    type?: unknown
+    props?: Record<string, unknown>
+  }
+  if (
+    obj.props &&
+    Object.prototype.hasOwnProperty.call(obj.props, propKey)
+  ) {
+    return { props: obj.props }
+  }
+  const children = obj.props?.children
+  if (children !== undefined) {
+    if (Array.isArray(children)) {
+      for (const c of children) {
+        const found = findByPropKey(c, propKey)
+        if (found) return found
+      }
+    } else {
+      return findByPropKey(children, propKey)
+    }
+  }
+  return null
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tests                                                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("PerfilPage", () => {
+  it("muestra mensaje sin perfil cuando el user no tiene athlete asociado", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue(null)
+
+    const rendered = await PerfilPage()
+    const text = collectText(rendered)
+
+    expect(text).toContain("No tienes perfil de atleta")
+    expect(fetchOriginsMock).not.toHaveBeenCalled()
+    expect(fetchSelfPmcMock).not.toHaveBeenCalled()
+  })
+
+  it("llama a los fetchers con el athleteId resuelto", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-123" })
+    fetchOriginsMock.mockResolvedValue({
+      athlete: { id: "athlete-123", modality: "triathlon" },
+      field_origins: {},
+    })
+    fetchSelfPmcMock.mockResolvedValue({
+      rows: 30,
+      current: {
+        global: { ctl: 50, atl: 45, tsb: 5, ramp_rate_7d: null },
+        nat: { ctl: 10, atl: 8, tsb: 2, ramp_rate_7d: null },
+        cic: { ctl: 25, atl: 22, tsb: 3, ramp_rate_7d: null },
+        car: { ctl: 15, atl: 15, tsb: 0, ramp_rate_7d: null },
+      },
+    })
+
+    await PerfilPage()
+
+    expect(fetchOriginsMock).toHaveBeenCalledWith({ athleteId: "athlete-123" })
+    expect(fetchSelfPmcMock).toHaveBeenCalledTimes(1)
+    const args = fetchSelfPmcMock.mock.calls[0]
+    expect(args[0]).toBe("athlete-123")
+    expect(args[1]).toMatch(/^\d{4}-\d{2}-\d{2}$/) // fromDate
+    expect(args[2]).toMatch(/^\d{4}-\d{2}-\d{2}$/) // toDate
+  })
+
+  it("usa una ventana de 90 días entre fromDate y toDate", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-1" })
+    fetchOriginsMock.mockResolvedValue({ athlete: {}, field_origins: {} })
+    fetchSelfPmcMock.mockResolvedValue({
+      rows: 0,
+      current: {
+        global: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        nat: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        cic: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        car: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      },
+    })
+
+    await PerfilPage()
+
+    const args = fetchSelfPmcMock.mock.calls[0]
+    const from = new Date(args[1] + "T00:00:00Z").getTime()
+    const to = new Date(args[2] + "T00:00:00Z").getTime()
+    const diffDays = (to - from) / (1000 * 60 * 60 * 24)
+    expect(diffDays).toBe(90)
+  })
+
+  it("renderiza ProfileForm con el athleteId resuelto", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-xyz" })
+    fetchOriginsMock.mockResolvedValue({
+      athlete: { id: "athlete-xyz", modality: "running_only" },
+      field_origins: {},
+    })
+    fetchSelfPmcMock.mockResolvedValue({
+      rows: 0,
+      current: {
+        global: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        nat: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        cic: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        car: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      },
+    })
+
+    const rendered = await PerfilPage()
+    const form = findByPropKey(rendered, "athleteId")
+    expect(form).not.toBeNull()
+    expect(form?.props.athleteId).toBe("athlete-xyz")
+  })
+
+  it("pasa null como initial si fetchAthleteWithFieldOrigins devuelve null", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-rls-blocked" })
+    fetchOriginsMock.mockResolvedValue(null)
+    fetchSelfPmcMock.mockResolvedValue({
+      rows: 0,
+      current: {
+        global: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        nat: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        cic: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+        car: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      },
+    })
+
+    const rendered = await PerfilPage()
+    const form = findByPropKey(rendered, "athleteId")
+    expect(form).not.toBeNull()
+    expect(form?.props.initial).toBeNull()
+  })
+})

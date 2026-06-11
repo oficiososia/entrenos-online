@@ -1,0 +1,38 @@
+/**
+ * Canonical lists of athlete fields editable by coach and/or athlete.
+ *
+ * Used by bidirectional fill flow (BD.x) — both coach (in athletes/[id]) and
+ * athlete (in /perfil) write the same `athletes` row, and every change is
+ * tracked in `athlete_field_history` with the role that performed it.
+ */
+
+/** Lista canónica de campos del atleta editables por coach Y atleta. */
+export const ATHLETE_EDITABLE_FIELDS = [
+  "modality",
+  "includes_gym",
+  "weekly_hours_target",
+  "min_weekly_hours",
+  "max_weekly_hours",
+  "current_fitness_level",
+  "recovery_cycle_weeks",
+  "available_days",
+  "birthdate",
+] as const
+
+export type AthleteEditableField = (typeof ATHLETE_EDITABLE_FIELDS)[number]
+
+/** Campos SOLO editables por coach (no por atleta). */
+export const ATHLETE_COACH_ONLY_FIELDS = [
+  "coach_notes",
+  "constraints_notes",
+  "notes",
+] as const
+
+export type AthleteCoachOnlyField = (typeof ATHLETE_COACH_ONLY_FIELDS)[number]
+
+/** True si `field` puede ser editado por el atleta (no solo por el coach). */
+export function isEditableByAthlete(
+  field: string,
+): field is AthleteEditableField {
+  return (ATHLETE_EDITABLE_FIELDS as readonly string[]).includes(field)
+}

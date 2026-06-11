@@ -56,6 +56,7 @@ import {
   fetchLevelIdToN,
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
+import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
 import { fetchPeriodizationsByAthlete, fetchTrainingPhases } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
@@ -101,6 +102,7 @@ export default async function AthleteProfilePage({
     goalEvents,
     methodologies,
     trainingPhases,
+    fieldOriginsResult,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -131,7 +133,10 @@ export default async function AthleteProfilePage({
     })(),
     fetchMethodologies(),
     fetchTrainingPhases(),
+    fetchAthleteWithFieldOrigins({ athleteId: id }),
   ]);
+
+  const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
 
   if (!athlete) {
     notFound();
@@ -254,6 +259,7 @@ export default async function AthleteProfilePage({
           <EditAthleteDialog
           athleteId={athlete.id}
           photoUrl={athlete.photo_url}
+          fieldOrigins={fieldOrigins}
           defaultValues={{
             first_name: athlete.first_name,
             last_name: athlete.last_name,
@@ -269,6 +275,21 @@ export default async function AthleteProfilePage({
                 ? String(athlete.weekly_hours_target)
                 : "",
             constraints_notes: athlete.constraints_notes ?? "",
+            current_fitness_level: athlete.current_fitness_level ?? "",
+            recovery_cycle_weeks:
+              athlete.recovery_cycle_weeks != null
+                ? String(athlete.recovery_cycle_weeks)
+                : "",
+            min_weekly_hours:
+              athlete.min_weekly_hours != null
+                ? String(athlete.min_weekly_hours)
+                : "",
+            max_weekly_hours:
+              athlete.max_weekly_hours != null
+                ? String(athlete.max_weekly_hours)
+                : "",
+            modality: athlete.modality ?? "triathlon",
+            includes_gym: athlete.includes_gym,
           }}
         />
         </div>

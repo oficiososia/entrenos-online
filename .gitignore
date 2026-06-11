@@ -56,3 +56,13 @@ tests/.auth/
 .env*
 !.env.example
 !.env.test.example
+
+# Worktrees de agentes Claude
+.claude/worktrees/
+
+# Build info adicionales
+tsconfig.build.tsbuildinfo
+tsconfig.test.tsbuildinfo
+
+# Scripts ad-hoc de auditoría
+audit_queries.mjs

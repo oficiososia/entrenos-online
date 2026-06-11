@@ -10,9 +10,12 @@ import {
   athleteLevelSchema,
   athleteThresholdSchema,
   athleteUpdateSchema,
+  validateAtpVolumeBand,
   zoneOverrideResetSchema,
   zoneOverrideSchema,
 } from "@/lib/schemas";
+import { upsertAthleteField } from "@/lib/athletes/field-actions";
+import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -71,11 +74,26 @@ export async function createAthlete(
     available_days: formData.getAll("available_days"),
     weekly_hours_target: formData.get("weekly_hours_target"),
     constraints_notes: formData.get("constraints_notes"),
+    current_fitness_level: formData.get("current_fitness_level"),
+    recovery_cycle_weeks: formData.get("recovery_cycle_weeks"),
+    min_weekly_hours: formData.get("min_weekly_hours"),
+    max_weekly_hours: formData.get("max_weekly_hours"),
+    modality: formData.get("modality"),
+    includes_gym: formData.get("includes_gym"),
   };
 
   const parsed = athleteCreateSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  const bandError = validateAtpVolumeBand({
+    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
+    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
+    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
+  });
+  if (bandError) {
+    return { ok: false, error: bandError };
   }
 
   const user = await getCurrentUser();
@@ -95,6 +113,14 @@ export async function createAthlete(
     available_days: parsed.data.available_days,
     weekly_hours_target: parsed.data.weekly_hours_target ?? null,
     constraints_notes: parsed.data.constraints_notes ?? null,
+    current_fitness_level: parsed.data.current_fitness_level ?? null,
+    recovery_cycle_weeks: parsed.data.recovery_cycle_weeks ?? null,
+    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
+    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
+    // Sólo escribimos modality si se eligió una concreta. Si llega null el
+    // form no lo tocó y dejamos el DEFAULT de la columna.
+    ...(parsed.data.modality != null ? { modality: parsed.data.modality } : {}),
+    includes_gym: parsed.data.includes_gym,
   };
 
   const { data: created, error: insertErr } = await supabase
@@ -183,6 +209,12 @@ export async function updateAthlete(
     available_days: formData.getAll("available_days"),
     weekly_hours_target: formData.get("weekly_hours_target"),
     constraints_notes: formData.get("constraints_notes"),
+    current_fitness_level: formData.get("current_fitness_level"),
+    recovery_cycle_weeks: formData.get("recovery_cycle_weeks"),
+    min_weekly_hours: formData.get("min_weekly_hours"),
+    max_weekly_hours: formData.get("max_weekly_hours"),
+    modality: formData.get("modality"),
+    includes_gym: formData.get("includes_gym"),
   };
 
   const parsed = athleteUpdateSchema.safeParse(raw);
@@ -190,17 +222,40 @@ export async function updateAthlete(
     return { ok: false, error: firstZodMessage(parsed.error) };
   }
 
+  const bandError = validateAtpVolumeBand({
+    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
+    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
+    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
+  });
+  if (bandError) {
+    return { ok: false, error: bandError };
+  }
+
   const supabase = await createClient();
+
+  // 1. Cargar valores actuales para detectar qué campos editables CAMBIARON.
+  //    Sólo los que cambian se enrutan por `upsertAthleteField` (registra
+  //    history con el rol). Esto evita inflar `athlete_field_history` con
+  //    re-guardados sin cambios.
+  const { data: current, error: currentErr } = await supabase
+    .from("athletes")
+    .select(ATHLETE_EDITABLE_FIELDS.join(","))
+    .eq("id", athleteId)
+    .maybeSingle();
+
+  if (currentErr) {
+    console.error("[updateAthlete:fetch-current]", currentErr);
+    return { ok: false, error: "No hemos podido cargar el atleta." };
+  }
+
+  // 2. UPDATE de los campos sólo-coach (no van por field-actions).
   const { error } = await supabase
     .from("athletes")
     .update({
       first_name: parsed.data.first_name,
       last_name: parsed.data.last_name,
       email: parsed.data.email ?? null,
-      birthdate: parsed.data.birthdate ?? null,
       notes: parsed.data.notes ?? null,
-      available_days: parsed.data.available_days,
-      weekly_hours_target: parsed.data.weekly_hours_target ?? null,
       constraints_notes: parsed.data.constraints_notes ?? null,
     })
     .eq("id", athleteId);
@@ -213,9 +268,62 @@ export async function updateAthlete(
     };
   }
 
+  // 3. Para cada campo editable (los 9 compartidos coach/atleta) hacemos
+  //    `upsertAthleteField` si su valor ha cambiado respecto al actual.
+  const editableValues: Record<string, unknown> = {
+    birthdate: parsed.data.birthdate ?? null,
+    available_days: parsed.data.available_days,
+    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
+    current_fitness_level: parsed.data.current_fitness_level ?? null,
+    recovery_cycle_weeks: parsed.data.recovery_cycle_weeks ?? null,
+    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
+    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
+    modality: parsed.data.modality ?? null,
+    includes_gym: parsed.data.includes_gym,
+  };
+
+  const currentRow = (current ?? {}) as Record<string, unknown>;
+
+  for (const field of ATHLETE_EDITABLE_FIELDS) {
+    const next = editableValues[field];
+    // modality null = sin cambio (el form lo manda siempre, pero por defensa
+    // en profundidad si llega null lo saltamos para no sobrescribir el DEFAULT).
+    if (field === "modality" && next == null) continue;
+
+    const prev = currentRow[field] ?? null;
+    if (valuesEqual(prev, next)) continue;
+
+    const result = await upsertAthleteField({
+      athleteId,
+      field,
+      value: next,
+    });
+    if (!result.ok) {
+      console.error("[updateAthlete:field]", field, result.error);
+      return { ok: false, error: result.error };
+    }
+  }
+
   revalidatePath("/athletes", "page");
   revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
+}
+
+/**
+ * Comparación profunda mínima — solo nos preocupan primitivos y arrays de
+ * números (available_days). Si la cardinalidad/orden coincide, son iguales.
+ */
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null && b == null) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
