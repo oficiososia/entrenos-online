@@ -4,11 +4,13 @@
  * Spec: D4.3, Pipeline modo meso — 6 pasos.
  *
  * Paso 1: Fetch mesocycle + periodization + athlete + methodology.
+ * Paso 1b: Phase lock — requires accepted macro proposal OR existing periodization
+ *          created manually. Returns 409 "macro_not_accepted" if neither exists.
  * Paso 2: Guard — loading_pattern "custom" → 422.
  * Paso 3: computeTssInverse → tss_semanal_promedio.
  * Paso 4: computePeakWeeks → WeekSlot[].
- * Paso 5: LLM rationale (callOrchestrateLLM + MesoRationaleSchema).
- * Paso 6: callMesoCommit → microcycle_ids.
+ * Paso 5: LLM rationale (callOrchestrateLLM + MesoRationaleSchema + compact macro context).
+ * Paso 6: INSERT ai_plan_proposals (pending) + callMesoCommit → microcycle_ids.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -23,6 +25,7 @@ import {
   MesoRationaleSchema,
 } from "@/lib/orchestrator/prompts/meso"
 import type { MesoInput, MesoOutput } from "@/lib/orchestrator/types"
+import { summarizeMacroForMeso } from "@/lib/orchestrator/phase-summary"
 
 // ---------------------------------------------------------------------------
 // Date helper — adds N days to a YYYY-MM-DD string without TZ surprises.
@@ -123,7 +126,32 @@ export async function runMesoPipeline(
     )
   }
 
-  // ── Paso 1c: Derive duration_weeks, loading_pattern, CTL values ──────────
+  // ── Paso 1c: Phase lock — macro must be accepted (or periodization exists manually) ──
+  // The periodization must exist (it always does if the mesocycle exists). We check that
+  // there's either an accepted macro proposal OR no macro proposal at all (manual creation).
+  // Manual plans created by the coach count as "accepted" — the lock only applies when
+  // an AI macro proposal exists and has not been accepted yet.
+  const periodizationId = mesoRow.periodizations?.id
+
+  if (periodizationId) {
+    const { data: macroPending, error: macroFetchError } = await supabase
+      .from("ai_plan_proposals")
+      .select("id, coach_decision")
+      .eq("periodization_id", periodizationId)
+      .in("coach_decision", ["pending"])
+      .limit(1)
+
+    if (!macroFetchError && macroPending && macroPending.length > 0) {
+      // There's a pending macro proposal — coach must accept it first
+      throw new OrchestrateError(
+        409,
+        "macro_not_accepted",
+        "Accept the macro proposal before generating a meso plan",
+      )
+    }
+  }
+
+  // ── Paso 1d: Derive duration_weeks, loading_pattern, CTL values ──────────
 
   const startDate = mesoRow.start_date
   const endDate = mesoRow.end_date
@@ -175,15 +203,6 @@ export async function runMesoPipeline(
     )
   }
 
-  // Also catch cascade with custom (per spec — same 422 path)
-  if (input.cascade) {
-    throw new OrchestrateError(
-      422,
-      "CascadeNotImplemented",
-      "Task E cabrea la cascada",
-    )
-  }
-
   // ── Paso 3: computeTssInverse ─────────────────────────────────────────────
 
   const tssResult = computeTssInverse({
@@ -223,8 +242,29 @@ export async function runMesoPipeline(
   const periodizationName = periodization?.name ?? "Periodización"
   const periodizationStart = periodization?.start_date ?? startDate
   const periodizationEnd = periodization?.end_date ?? endDate
+  const methodologyName = periodization?.training_methodologies?.name ?? "Coach-defined"
 
-  const llmResult = await callOrchestrateLLM({
+  // Fetch compact macro context from accepted proposal (if any)
+  let macroContext: string | undefined
+  if (periodizationId) {
+    const { data: acceptedMacro } = await supabase
+      .from("ai_plan_proposals")
+      .select("proposed_payload")
+      .eq("periodization_id", periodizationId)
+      .eq("coach_decision", "accepted")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (acceptedMacro) {
+      const payload = (acceptedMacro as { proposed_payload: Record<string, unknown> }).proposed_payload
+      macroContext = summarizeMacroForMeso(payload as Parameters<typeof summarizeMacroForMeso>[0])
+    }
+  }
+
+  const escalationThreshold = input.escalation_threshold ?? 60
+
+  const { object: llmResult, ai_meta: llmAiMeta } = await callOrchestrateLLM({
     task: "mesocycle_refinement",
     schema: MesoRationaleSchema,
     systemPrompt: buildSystemPrompt(dominantType),
@@ -248,12 +288,71 @@ export async function runMesoPipeline(
         target_tss: Math.round(tss_semanal_promedio * s.intensity_multiplier),
       })),
       tssWeeklyAvg: tss_semanal_promedio,
-      methodology_description: input.methodology_description,
+      methodology_description: macroContext
+        ? `${macroContext}\n\n${input.methodology_description ?? ""}`
+        : input.methodology_description,
       methodology_overrides: input.methodology_overrides,
     }),
+    escalationThreshold,
   })
 
-  // ── Paso 6: callMesoCommit ────────────────────────────────────────────────
+  // ── Paso 6a: INSERT ai_plan_proposals (pending) ───────────────────────────
+
+  const proposedPayload = {
+    mesocycle_id: input.mesocycle_id,
+    loading_pattern: loadingPattern,
+    duration_weeks: durationWeeks,
+    tss_semanal_promedio,
+    methodology: methodologyName,
+    week_slots: weekSlots.map((s) => ({
+      week_number: s.week_number,
+      type: s.type,
+      target_tss: Math.round(tss_semanal_promedio * s.intensity_multiplier),
+      intensity_multiplier: s.intensity_multiplier,
+    })),
+    rationale: llmResult.rationale,
+    ai_meta: {
+      model_used: llmAiMeta.model_used,
+      escalated: llmAiMeta.escalated,
+      attempts: llmAiMeta.attempts,
+      prompt_tokens: llmAiMeta.tokens_in_total,
+      completion_tokens: llmAiMeta.tokens_out_total,
+      latency_ms: llmAiMeta.latency_ms_total,
+      estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+    },
+  }
+
+  const { data: proposalRow, error: proposalError } = await supabase
+    .from("ai_plan_proposals")
+    .insert({
+      athlete_id: athlete.id,
+      periodization_id: periodizationId ?? null,
+      mesocycle_id: input.mesocycle_id,
+      ai_model: llmAiMeta.model_used,
+      ai_rationale: llmResult.rationale,
+      ai_duration_ms: llmAiMeta.latency_ms_total,
+      ai_cost_usd: llmAiMeta.estimated_cost_usd,
+      input_snapshot: {
+        mode: "meso",
+        mesocycle_id: input.mesocycle_id,
+      } as unknown as Record<string, unknown>,
+      proposed_payload: proposedPayload as unknown as Record<string, unknown>,
+      quality_score: null,
+      score_breakdown: {} as Record<string, unknown>,
+      score_warnings: warnings,
+      coach_decision: "pending",
+      is_gold_standard: false,
+    })
+    .select("id")
+    .single()
+
+  if (proposalError || !proposalRow) {
+    console.error("[meso-pipeline] ai_plan_proposals insert failed", proposalError)
+  }
+
+  const proposalId = (proposalRow as { id: string } | null)?.id ?? null
+
+  // ── Paso 6b: callMesoCommit ────────────────────────────────────────────────
 
   const microcyclesPayload = weekSlots.map((slot) => ({
     week_start: ymdAdd(startDate, (slot.week_number - 1) * 7),
@@ -278,8 +377,16 @@ export async function runMesoPipeline(
     intensity_multiplier: s.intensity_multiplier,
   }))
 
+  console.info(
+    "[orchestrate] mode=meso proposal_id=%s model=%s escalated=%s",
+    proposalId ?? "none",
+    llmAiMeta.model_used,
+    llmAiMeta.escalated,
+  )
+
   return {
     mode: "meso",
+    proposal_id: proposalId,
     mesocycle_id: input.mesocycle_id,
     microcycle_ids: commitResult.microcycle_ids,
     week_slots: weekSlotsResult,
@@ -288,5 +395,14 @@ export async function runMesoPipeline(
     executed_writes: [
       { table: "microcycles", ids: commitResult.microcycle_ids },
     ],
+    ai_meta: {
+      model_used: llmAiMeta.model_used,
+      escalated: llmAiMeta.escalated,
+      attempts: llmAiMeta.attempts,
+      prompt_tokens: llmAiMeta.tokens_in_total,
+      completion_tokens: llmAiMeta.tokens_out_total,
+      latency_ms: llmAiMeta.latency_ms_total,
+      estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+    },
   }
 }

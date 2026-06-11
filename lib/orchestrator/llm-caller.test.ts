@@ -58,7 +58,7 @@ describe("callOrchestrateLLM", () => {
     vi.clearAllMocks();
   });
 
-  it("returns the parsed object on success", async () => {
+  it("returns { object, meta } on success", async () => {
     mockGenerateObject.mockResolvedValueOnce({
       object: { value: "hello" },
       usage: { inputTokens: 10, outputTokens: 5 },
@@ -66,7 +66,10 @@ describe("callOrchestrateLLM", () => {
 
     const result = await callOrchestrateLLM(baseOpts);
 
-    expect(result).toEqual({ value: "hello" });
+    expect(result.object).toEqual({ value: "hello" });
+    expect(result.meta.tokens_in).toBe(10);
+    expect(result.meta.tokens_out).toBe(5);
+    expect(typeof result.meta.latency_ms).toBe("number");
     expect(mockGenerateObject).toHaveBeenCalledOnce();
   });
 

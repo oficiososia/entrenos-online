@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Bike, Footprints, Loader2, Search, Waves } from "lucide-react";
+import { Bike, Footprints, Loader2, Search, TrendingUp, Waves } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -274,7 +274,18 @@ export function WorkoutItemPreview({
       <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
         {workout.description}
       </p>
-      <p className="text-[10px] text-muted-foreground">{workout.obj_name}</p>
+      <div className="flex items-center gap-1.5">
+        <p className="text-[10px] text-muted-foreground">{workout.obj_name}</p>
+        {workout.has_auto_progression ? (
+          <span
+            title="Auto-progresión activa: el volumen aumenta semana a semana"
+            className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1 py-0.5 text-[9px] font-medium leading-none text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+          >
+            <TrendingUp aria-hidden="true" className="size-2" />
+            Auto
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

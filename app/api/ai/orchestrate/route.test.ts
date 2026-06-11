@@ -388,56 +388,25 @@ describe("POST /api/ai/orchestrate", () => {
     expect(json.error).toBe("IdempotencyConflict");
   });
 
-  // ── 10. Macro cascade:true → invoca macro + meso + micro, cascaded_meso ──
+  // ── 10. Macro mode → single pipeline call, no cascade (Sprint 2: cascade removed) ──
+  //
+  // Cascade was removed in Sprint 2. Generation is phase-by-phase:
+  // macro → accept → meso → accept → micro. Each mode is a separate request.
 
-  it("10. macro cascade:true → invoca macro + meso(N) + micro(N×M), respuesta tiene cascaded_meso con cascaded_micro", async () => {
-    // macro returns 2 mesocycle_ids
+  it('10. macro mode → 200 + runMacroPipeline invocado una vez, sin cascaded_meso', async () => {
     runMacroPipelineMock.mockResolvedValueOnce(macroOutput());
 
-    // meso called for each of [MESO_OUT_1, MESO_OUT_2]
-    runMesoPipelineMock
-      .mockResolvedValueOnce(mesoOutput(MESO_OUT_1))
-      .mockResolvedValueOnce(mesoOutput(MESO_OUT_2));
-
-    // micro called for each microcycle_id from each meso (2 micros per meso = 4 total)
-    runMicroPipelineMock
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_2))
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_2));
-
-    const res = await POST(makeRequest(macroBody({ cascade: true })));
+    const res = await POST(makeRequest(macroBody()));
     expect(res.status).toBe(200);
 
-    const json = await res.json() as {
-      mode: string;
-      cascaded_meso: Array<{
-        mesocycle_id: string;
-        cascaded_micro: Array<{ mode: string }>;
-      }>;
-    };
-    expect(json.mode).toBe("macro");
-    expect(Array.isArray(json.cascaded_meso)).toBe(true);
-    expect(json.cascaded_meso).toHaveLength(2);
-    expect(Array.isArray(json.cascaded_meso[0]!.cascaded_micro)).toBe(true);
-    expect(json.cascaded_meso[0]!.cascaded_micro).toHaveLength(2);
+    const json = await res.json() as { mode: string; cascaded_meso?: unknown };
+    expect(json.mode).toBe('macro');
+    // Cascade removed in Sprint 2 — no cascaded_meso in response
+    expect(json.cascaded_meso).toBeUndefined();
 
-    // Verify call counts
-    // macro called once with cascade:false
     expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
-    const macroCallArg = runMacroPipelineMock.mock.calls[0]?.[0] as { cascade: boolean };
-    expect(macroCallArg.cascade).toBe(false);
-
-    // meso called twice (one per mesocycle_id)
-    expect(runMesoPipelineMock).toHaveBeenCalledTimes(2);
-    const mesoCall1 = runMesoPipelineMock.mock.calls[0]?.[0] as { mesocycle_id: string; cascade: boolean };
-    expect(mesoCall1.mesocycle_id).toBe(MESO_OUT_1);
-    expect(mesoCall1.cascade).toBe(false);
-
-    // micro called 4 times (2 per meso × 2 mesos)
-    expect(runMicroPipelineMock).toHaveBeenCalledTimes(4);
-    const microCall1 = runMicroPipelineMock.mock.calls[0]?.[0] as { persist: boolean };
-    expect(microCall1.persist).toBe(true);
+    expect(runMesoPipelineMock).not.toHaveBeenCalled();
+    expect(runMicroPipelineMock).not.toHaveBeenCalled();
   });
 
   // ── 11. Modo micro persist:false → dry_run:true ───────────────────────────
@@ -485,32 +454,23 @@ describe("POST /api/ai/orchestrate", () => {
     expect(runMicroPipelineMock).not.toHaveBeenCalled();
   });
 
-  // ── Additional: meso cascade:true ────────────────────────────────────────
+  // ── Additional: phase_lock error → meso_not_accepted ──
+  // Sprint 2: cascade removed. Phase lock OrchestrateError bubbles up as 409.
 
-  it("meso cascade:true → invoca meso + micro, respuesta tiene cascaded_micro", async () => {
-    runMesoPipelineMock.mockResolvedValueOnce(mesoOutput(MESO_UUID));
-    runMicroPipelineMock
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_1))
-      .mockResolvedValueOnce(microOutput(MICRO_OUT_2));
+  it('409 meso_not_accepted → error meso_not_accepted devuelto por el pipeline', async () => {
+    const { OrchestrateError } = await import('@/lib/orchestrator/db-helpers');
+    runMesoPipelineMock.mockRejectedValueOnce(
+      new OrchestrateError(409, 'meso_not_accepted', 'Accept the meso proposal first'),
+    );
 
-    const res = await POST(makeRequest(mesoBody({ cascade: true })));
-    expect(res.status).toBe(200);
+    const res = await POST(makeRequest(mesoBody()));
+    expect(res.status).toBe(409);
 
-    const json = await res.json() as {
-      mode: string;
-      cascaded_micro: Array<{ mode: string }>;
-    };
-    expect(json.mode).toBe("meso");
-    expect(Array.isArray(json.cascaded_micro)).toBe(true);
-    expect(json.cascaded_micro).toHaveLength(2);
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe('meso_not_accepted');
 
-    // meso called with cascade:false
     expect(runMesoPipelineMock).toHaveBeenCalledTimes(1);
-    const mesoCallArg = runMesoPipelineMock.mock.calls[0]?.[0] as { cascade: boolean };
-    expect(mesoCallArg.cascade).toBe(false);
-
-    // micro called once per microcycle_id (2)
-    expect(runMicroPipelineMock).toHaveBeenCalledTimes(2);
+    expect(runMicroPipelineMock).not.toHaveBeenCalled();
   });
 
   // ── Additional: OrchestrateError 403 Forbidden ───────────────────────────

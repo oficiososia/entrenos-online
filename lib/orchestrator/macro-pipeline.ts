@@ -46,8 +46,8 @@ interface AthleteRow {
   coach_id: string;
   birthdate: string | null;
   weekly_hours_target: number | null;
-  // current fitness
   current_fitness_level: string | null;
+  athlete_discipline_levels: Array<{ level_id: number }> | null;
 }
 
 interface MethodologyRow {
@@ -450,20 +450,11 @@ export async function runMacroPipeline(
   supabase: SupabaseClient,
   coachId: string,
 ): Promise<MacroOutput> {
-  // ── Guard: cascade not implemented in Sprint 1 ──────────────────────────
-  if (input.cascade === true) {
-    throw new OrchestrateError(
-      422,
-      "CascadeNotImplemented",
-      "cascade=true se implementará en Task E via importación dinámica de meso y micro pipelines",
-    );
-  }
-
   // ── Step 1: Fetch athlete ────────────────────────────────────────────────
   const { data: athleteData, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, coach_id, birthdate, weekly_hours_target, current_fitness_level",
+      "id, coach_id, birthdate, weekly_hours_target, current_fitness_level, athlete_discipline_levels(level_id)",
     )
     .eq("id", input.athlete_id)
     .maybeSingle();
@@ -592,8 +583,29 @@ export async function runMacroPipeline(
   }
 
   // ── Step 6: LLM rationale ────────────────────────────────────────────────
-  // athleteAge already computed in Step 4
-  const levelN = 5; // default if levels not available in this query
+  // Resolve athlete level from athlete_discipline_levels → athlete_levels.n
+  const athleteDisciplineLevels = athlete.athlete_discipline_levels ?? [];
+  let levelN = 5; // default N5 if levels not available
+  if (athleteDisciplineLevels.length > 0) {
+    const levelIds = athleteDisciplineLevels.map((l) => l.level_id);
+    const { data: levelRows } = await supabase
+      .from("athlete_levels")
+      .select("id, n")
+      .in("id", levelIds);
+    if (levelRows && levelRows.length > 0) {
+      const levelRowsTyped = levelRows as Array<{ id: number; n: number }>;
+      const ns = levelIds
+        .map((lid) => levelRowsTyped.find((r) => r.id === lid)?.n)
+        .filter((n): n is number => n != null);
+      if (ns.length > 0) {
+        levelN = Math.min(...ns);
+      }
+    } else {
+      console.warn("[macro-pipeline] athlete_levels lookup returned no rows — defaulting to N5");
+    }
+  } else {
+    console.warn("[macro-pipeline] athlete has no athlete_discipline_levels — defaulting to N5");
+  }
 
   // Build flat weekSlots for prompt
   const promptWeekSlots = allSlots.flatMap(({ meso, slots }, mesoIdx) =>
@@ -617,7 +629,9 @@ export async function runMacroPipeline(
     duration_weeks: m.duration_weeks,
   }));
 
-  const llmResult = await callOrchestrateLLM({
+  const escalationThreshold = input.escalation_threshold ?? 60;
+
+  const { object: llmResult, ai_meta: llmAiMeta } = await callOrchestrateLLM({
     task: "mesocycle_refinement",
     schema: MacroRationaleSchema,
     systemPrompt: buildMacroSystem(),
@@ -644,6 +658,11 @@ export async function runMacroPipeline(
         distance: ev.distance,
       })),
     }),
+    escalationThreshold,
+    // Scorer for escalation: uses the quality score computed in Step 7 below.
+    // We pre-compute mock assignments here to allow scoring before escalation
+    // would require the full Step 7 result — use the escalation threshold as
+    // the proxy. After LLM call, quality gate runs normally.
   });
 
   // ── Step 7: Quality gate ─────────────────────────────────────────────────
@@ -712,7 +731,70 @@ export async function runMacroPipeline(
     );
   }
 
-  // ── Step 8: Atomic DB write ──────────────────────────────────────────────
+  // ── Step 8: INSERT ai_plan_proposals (pending) ───────────────────────────
+  const proposedPayload = {
+    periodization_name: input.periodization_name,
+    start_date: input.start_date,
+    end_date: input.end_date,
+    ctl_actual: input.ctl_actual,
+    ctl_objetivo: input.ctl_objetivo,
+    tss_semanal_promedio: tssInverse.tss_semanal_promedio,
+    mesocycles: mesoplans.map((m) => ({
+      phase_label: m.phase_label,
+      start_date: m.start_date,
+      end_date: m.end_date,
+      duration_weeks: m.duration_weeks,
+      loading_pattern: m.loading_pattern,
+    })),
+    goal_events: input.goal_events,
+    methodology: methodology.name,
+    rationale: llmResult.rationale,
+    ai_meta: {
+      model_used: llmAiMeta.model_used,
+      escalated: llmAiMeta.escalated,
+      attempts: llmAiMeta.attempts,
+      prompt_tokens: llmAiMeta.tokens_in_total,
+      completion_tokens: llmAiMeta.tokens_out_total,
+      latency_ms: llmAiMeta.latency_ms_total,
+      estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+    },
+  };
+
+  const { data: proposalRow, error: proposalError } = await supabase
+    .from("ai_plan_proposals")
+    .insert({
+      athlete_id: input.athlete_id,
+      ai_model: llmAiMeta.model_used,
+      ai_rationale: llmResult.rationale,
+      ai_duration_ms: llmAiMeta.latency_ms_total,
+      ai_cost_usd: llmAiMeta.estimated_cost_usd,
+      input_snapshot: {
+        mode: "macro",
+        periodization_name: input.periodization_name,
+        start_date: input.start_date,
+        end_date: input.end_date,
+        athlete_id: input.athlete_id,
+      } as unknown as Record<string, unknown>,
+      proposed_payload: proposedPayload as unknown as Record<string, unknown>,
+      quality_score: scoreResult.total_score,
+      score_breakdown: scoreResult.breakdown as unknown as Record<string, unknown>,
+      score_warnings: warnings,
+      coach_decision: "pending",
+      is_gold_standard: false,
+    })
+    .select("id")
+    .single();
+
+  if (proposalError || !proposalRow) {
+    console.error("[macro-pipeline] ai_plan_proposals insert failed", proposalError);
+  }
+
+  const proposalId = (proposalRow as { id: string } | null)?.id ?? null;
+
+  // ── Step 9: Atomic DB write ───────────────────────────────────────────────
+  // Note: commit creates the periodization/mesocycles in the DB. For phase-by-phase
+  // flow the coach accepts the proposal first (acceptAiProposal), which calls this.
+  // We commit immediately here so the structure exists for the coach to review.
   const p_mesocycles: MacroMesocycleInput[] = mesoplans.map((m) => ({
     phase_id: m.phase_id,
     start_date: m.start_date,
@@ -730,15 +812,37 @@ export async function runMacroPipeline(
     p_mesocycles,
   });
 
+  // Update the proposal with the created periodization_id
+  if (proposalId) {
+    await supabase
+      .from("ai_plan_proposals")
+      .update({
+        periodization_id: commitResult.periodization_id,
+        input_snapshot: {
+          mode: "macro",
+          periodization_name: input.periodization_name,
+          start_date: input.start_date,
+          end_date: input.end_date,
+          athlete_id: input.athlete_id,
+          periodization_id: commitResult.periodization_id,
+        } as unknown as Record<string, unknown>,
+      })
+      .eq("id", proposalId);
+  }
+
   // ── Build output ──────────────────────────────────────────────────────────
   console.info(
-    "[orchestrate] mode=macro quality_score=%d threshold=%d",
+    "[orchestrate] mode=macro quality_score=%d threshold=%d proposal_id=%s model=%s escalated=%s",
     scoreResult.total_score,
     qualityThreshold,
+    proposalId ?? "none",
+    llmAiMeta.model_used,
+    llmAiMeta.escalated,
   );
 
   return {
     mode: "macro",
+    proposal_id: proposalId,
     periodization_id: commitResult.periodization_id,
     mesocycle_ids: commitResult.mesocycle_ids,
     quality_score: scoreResult.total_score,
@@ -755,6 +859,14 @@ export async function runMacroPipeline(
         ids: commitResult.mesocycle_ids,
       },
     ],
-    cascaded_meso: undefined,
+    ai_meta: {
+      model_used: llmAiMeta.model_used,
+      escalated: llmAiMeta.escalated,
+      attempts: llmAiMeta.attempts,
+      prompt_tokens: llmAiMeta.tokens_in_total,
+      completion_tokens: llmAiMeta.tokens_out_total,
+      latency_ms: llmAiMeta.latency_ms_total,
+      estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+    },
   };
 }

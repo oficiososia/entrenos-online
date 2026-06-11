@@ -9,6 +9,7 @@ import {
   Loader2,
   Snowflake,
   Target,
+  TrendingUp,
   Trash2,
 } from "lucide-react";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
@@ -52,6 +53,7 @@ import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
+import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
 import { formatLongDate } from "@/lib/periodization/utils";
 import type {
   AssignmentRow,
@@ -71,6 +73,10 @@ interface AssignmentDetailSheetProps {
   periodizationId: string;
   /** Zonas del atleta — para traducir las zonas al ritmo real al exportar. */
   athleteZones: AthleteDisciplineZones[];
+  /** Semana dentro del mesociclo (1-indexed). Necesario para resolver la progresión. */
+  weekInMeso?: number;
+  /** Niveles del atleta por disciplina (ej. { natacion: 5, ciclismo: 6, carrera: 4 }). */
+  athleteLevels?: Record<string, number>;
 }
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
@@ -106,6 +112,8 @@ export function AssignmentDetailSheet({
   onOpenChange,
   periodizationId,
   athleteZones,
+  weekInMeso = 1,
+  athleteLevels = {},
 }: AssignmentDetailSheetProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -232,7 +240,16 @@ export function AssignmentDetailSheet({
                 {hasSession ? (
                   <SessionBody assignment={assignment} />
                 ) : (
-                  <WorkoutBody desc={desc} block={block} />
+                  <WorkoutBody
+                    desc={desc}
+                    block={block}
+                    weekInMeso={weekInMeso}
+                    athleteLevelN={
+                      block
+                        ? (athleteLevels[block.disc_code] ?? block.level_n)
+                        : 1
+                    }
+                  />
                 )}
 
                 {assignment.athlete_feedback ? (
@@ -410,6 +427,8 @@ interface BlockInfo {
   id: number;
   target_duration_seconds: number | null;
   target_volume_meters: number | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  progression_rules: any | null;
   disc_code: string;
   zone_code: string;
   obj_code: string;
@@ -420,10 +439,39 @@ interface BlockInfo {
 function WorkoutBody({
   desc,
   block,
+  weekInMeso,
+  athleteLevelN,
 }: {
   desc: string;
   block: BlockInfo | null;
+  weekInMeso: number;
+  athleteLevelN: number;
 }) {
+  // Resolve progression if block has rules
+  const resolved = React.useMemo(() => {
+    if (!block?.progression_rules) return null;
+    return resolveBlockFor(
+      {
+        id: block.id,
+        structure: null,
+        progression_rules: block.progression_rules as ProgressionRules,
+      },
+      athleteLevelN,
+      weekInMeso,
+    );
+  }, [block, athleteLevelN, weekInMeso]);
+
+  const hasProgression = !!block?.progression_rules;
+  const isDeload = resolved?.is_deload ?? false;
+
+  // Resolved metrics override the base block values
+  const displayDuration = resolved?.computed_value !== undefined && resolved.computed_value > 0
+    ? (block?.progression_rules?.dimension === "duration_s" ? resolved.computed_value : block?.target_duration_seconds)
+    : block?.target_duration_seconds;
+  const displayVolume = resolved?.computed_value !== undefined && resolved.computed_value > 0
+    ? (block?.progression_rules?.dimension === "distance_m" ? resolved.computed_value : block?.target_volume_meters)
+    : block?.target_volume_meters;
+
   return (
     <>
       <section className="flex flex-col gap-1.5">
@@ -439,16 +487,31 @@ function WorkoutBody({
         <>
           <Separator />
           <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Bloque
-            </h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Bloque
+              </h3>
+              {hasProgression ? (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                    isDeload
+                      ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                      : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
+                  )}
+                >
+                  <TrendingUp className="size-2.5" aria-hidden="true" />
+                  {isDeload ? `Semana ${weekInMeso} · Descarga` : `Semana ${weekInMeso} · Auto-progresión`}
+                </span>
+              ) : null}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Duración objetivo
                 </span>
                 <span className="font-mono text-lg tabular-nums text-foreground">
-                  {formatDuration(block.target_duration_seconds)}
+                  {formatDuration(displayDuration ?? null)}
                 </span>
               </div>
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
@@ -456,7 +519,7 @@ function WorkoutBody({
                   Volumen objetivo
                 </span>
                 <span className="font-mono text-lg tabular-nums text-foreground">
-                  {formatVolume(block.target_volume_meters)}
+                  {formatVolume(displayVolume ?? null)}
                 </span>
               </div>
             </div>

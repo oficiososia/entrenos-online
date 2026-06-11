@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import { escapeForPrompt } from "@/lib/orchestrator/prompt-sanitize";
 
 // ---------------------------------------------------------------------------
 // Output schema
@@ -159,11 +160,18 @@ export function buildUserPrompt(args: MacroUserPromptArgs): string {
     ? `\n  AVISO: ${tssInverse.warning}`
     : "";
 
-  // Build optional coach instructions section (Mode B or C)
-  const coachInstructionsText = methodology_description ?? methodology_overrides;
-  const coachInstructionsSection = coachInstructionsText
-    ? `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${coachInstructionsText}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`
-    : "";
+  // Build optional coach instructions section (Mode B or C).
+  // Mode C (both present): concatenate description + overrides.
+  let coachInstructionsSection = "";
+  if (methodology_description && methodology_overrides) {
+    const desc = escapeForPrompt(methodology_description);
+    const overrides = escapeForPrompt(methodology_overrides);
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${desc}\n\nOVERRIDES DEL COACH:\n${overrides}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  } else if (methodology_description) {
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${escapeForPrompt(methodology_description)}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  } else if (methodology_overrides) {
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${escapeForPrompt(methodology_overrides)}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  }
 
   return `## Contexto del atleta
 - Nivel: N${athlete.level_n}

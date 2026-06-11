@@ -1,0 +1,318 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * Server actions used by the inline editors of the periodization "foto" pivot
+ * table (Excel-like view).
+ *
+ * Each action:
+ *  - calls `requireUser()` (RLS does the real auth check on the row)
+ *  - validates input with zod
+ *  - issues a single upsert / update / delete
+ *  - revalidates the periodization page so the next render reflects the change
+ */
+
+export type FotoActionResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* Schemas                                                                    */
+/* -------------------------------------------------------------------------- */
+
+const UUID = z.string().uuid({ message: "ID inválido." });
+
+const MICROCYCLE_TYPES = ["AJUSTE", "CARGA", "REC", "IMPACTO", "RECU"] as const;
+const microcycleTypeSchema = z.enum(MICROCYCLE_TYPES);
+
+const disciplineCodeSchema = z.string().min(1).max(40);
+
+const planVolumePayloadSchema = z.object({
+  planned_distance_m: z.number().int().nonnegative().nullable(),
+  planned_duration_s: z.number().int().nonnegative().nullable(),
+  planned_sessions_count: z.number().int().nonnegative().nullable(),
+  notes: z.string().nullable(),
+});
+
+const zoneCodeSchema = z.string().regex(/^Z[1-9]$/u, "Código de zona inválido.");
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Resolves a periodization_id from a microcycle_id so we can revalidate the
+ * right page. RLS-safe because RLS on microcycles already restricts to the
+ * coach's athletes.
+ */
+async function findPeriodizationIdFromMicrocycle(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  microcycleId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("microcycles")
+    .select("mesocycles!inner ( periodization_id )")
+    .eq("id", microcycleId)
+    .maybeSingle();
+  if (error || !data) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const meso = (data as any).mesocycles;
+  if (!meso) return null;
+  return (meso.periodization_id as string) ?? null;
+}
+
+async function revalidateFotoForMicrocycle(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  microcycleId: string,
+): Promise<void> {
+  const periodizationId = await findPeriodizationIdFromMicrocycle(
+    supabase,
+    microcycleId,
+  );
+  if (periodizationId) {
+    revalidatePath(`/periodization/${periodizationId}`, "page");
+  }
+}
+
+async function resolveDisciplineId(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  code: string,
+): Promise<number | null> {
+  const { data, error } = await supabase
+    .from("disciplines")
+    .select("id")
+    .eq("code", code)
+    .maybeSingle();
+  if (error || !data) return null;
+  return (data as { id: number }).id;
+}
+
+async function resolveZoneId(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  zoneCode: string,
+  disciplineId: number,
+): Promise<number | null> {
+  const { data, error } = await supabase
+    .from("zones")
+    .select("id")
+    .eq("code", zoneCode)
+    .eq("discipline_id", disciplineId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return (data as { id: number }).id;
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertMicrocycleType                                                       */
+/* -------------------------------------------------------------------------- */
+
+export async function upsertMicrocycleType(input: {
+  microcycleId: string;
+  type: (typeof MICROCYCLE_TYPES)[number] | null;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  if (input.type !== null) {
+    const typeCheck = microcycleTypeSchema.safeParse(input.type);
+    if (!typeCheck.success) return { ok: false, error: typeCheck.error.message };
+  }
+
+  const { error } = await supabase
+    .from("microcycles")
+    .update({ microcycle_type: input.type })
+    .eq("id", input.microcycleId);
+
+  if (error) {
+    console.error("[upsertMicrocycleType]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertPlanVolume                                                           */
+/* -------------------------------------------------------------------------- */
+
+export async function upsertPlanVolume(input: {
+  microcycleId: string;
+  disciplineCode: string;
+  payload: z.infer<typeof planVolumePayloadSchema>;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
+  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+
+  const payloadCheck = planVolumePayloadSchema.safeParse(input.payload);
+  if (!payloadCheck.success) return { ok: false, error: payloadCheck.error.message };
+
+  const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
+  if (disciplineId === null) {
+    return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
+  }
+
+  const { error } = await supabase
+    .from("microcycle_plan_volume")
+    .upsert(
+      {
+        microcycle_id: input.microcycleId,
+        discipline_id: disciplineId,
+        planned_distance_m: input.payload.planned_distance_m,
+        planned_duration_s: input.payload.planned_duration_s,
+        planned_sessions_count: input.payload.planned_sessions_count,
+        notes: input.payload.notes,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "microcycle_id,discipline_id" },
+    );
+
+  if (error) {
+    console.error("[upsertPlanVolume]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertZoneDistribution                                                     */
+/* -------------------------------------------------------------------------- */
+
+export async function upsertZoneDistribution(input: {
+  microcycleId: string;
+  zoneCode: string;
+  disciplineCode: string;
+  sessions: number;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  const zoneCheck = zoneCodeSchema.safeParse(input.zoneCode);
+  if (!zoneCheck.success) return { ok: false, error: zoneCheck.error.message };
+
+  const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
+  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+
+  const sessionsCheck = z.number().int().nonnegative().safeParse(input.sessions);
+  if (!sessionsCheck.success) {
+    return { ok: false, error: sessionsCheck.error.message };
+  }
+
+  const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
+  if (disciplineId === null) {
+    return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
+  }
+  const zoneId = await resolveZoneId(supabase, input.zoneCode, disciplineId);
+  if (zoneId === null) {
+    return {
+      ok: false,
+      error: `Zona '${input.zoneCode}' no encontrada para disciplina '${input.disciplineCode}'.`,
+    };
+  }
+
+  const { error } = await supabase
+    .from("microcycle_zone_distribution")
+    .upsert(
+      {
+        microcycle_id: input.microcycleId,
+        zone_id: zoneId,
+        discipline_id: disciplineId,
+        planned_sessions_count: input.sessions,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "microcycle_id,zone_id,discipline_id" },
+    );
+
+  if (error) {
+    console.error("[upsertZoneDistribution]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertMicrocycleTest                                                       */
+/* -------------------------------------------------------------------------- */
+
+const testDescriptionSchema = z.string().trim().min(1).max(500);
+
+export async function upsertMicrocycleTest(input: {
+  microcycleId: string;
+  description: string;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  const descCheck = testDescriptionSchema.safeParse(input.description);
+  if (!descCheck.success) return { ok: false, error: descCheck.error.message };
+
+  const { error } = await supabase
+    .from("microcycle_tests")
+    .upsert(
+      {
+        microcycle_id: input.microcycleId,
+        description: descCheck.data,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "microcycle_id" },
+    );
+
+  if (error) {
+    console.error("[upsertMicrocycleTest]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}
+
+export async function deleteMicrocycleTest(input: {
+  microcycleId: string;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  const { error } = await supabase
+    .from("microcycle_tests")
+    .delete()
+    .eq("microcycle_id", input.microcycleId);
+
+  if (error) {
+    console.error("[deleteMicrocycleTest]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}

@@ -1,0 +1,989 @@
+"use client";
+
+import * as React from "react";
+import { toast } from "sonner";
+import { Trophy } from "lucide-react";
+import Link from "next/link";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+
+import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
+import {
+  upsertMicrocycleType,
+  upsertPlanVolume,
+  upsertZoneDistribution,
+  upsertMicrocycleTest,
+  deleteMicrocycleTest,
+} from "@/app/(app)/periodization/[id]/foto-actions";
+
+/* -------------------------------------------------------------------------- */
+/* Constants                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const MICROCYCLE_TYPES = ["AJUSTE", "CARGA", "REC", "IMPACTO", "RECU"] as const;
+type MicrocycleType = (typeof MICROCYCLE_TYPES)[number];
+
+const MICROCYCLE_TYPE_BG: Record<MicrocycleType, string> = {
+  AJUSTE: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+  CARGA: "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200",
+  REC: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200",
+  IMPACTO:
+    "bg-purple-100 text-purple-900 dark:bg-purple-900/30 dark:text-purple-200",
+  RECU: "bg-sky-100 text-sky-900 dark:bg-sky-900/30 dark:text-sky-200",
+};
+
+const PHASE_BG: Record<string, string> = {
+  PREPARATORIO:
+    "bg-blue-50 text-blue-900 dark:bg-blue-900/20 dark:text-blue-200",
+  "ESPECÍFICO":
+    "bg-orange-50 text-orange-900 dark:bg-orange-900/20 dark:text-orange-200",
+  COMP: "bg-rose-50 text-rose-900 dark:bg-rose-900/20 dark:text-rose-200",
+  TRANSICION:
+    "bg-stone-50 text-stone-900 dark:bg-stone-800/40 dark:text-stone-200",
+};
+
+const DISCIPLINE_LETTER: Record<string, string> = {
+  natacion: "N",
+  ciclismo: "B",
+  carrera: "C",
+  gimnasio: "G",
+};
+
+const DISCIPLINE_LABEL_SHORT: Record<string, string> = {
+  natacion: "Nat",
+  ciclismo: "Cic",
+  carrera: "Car",
+  gimnasio: "Gym",
+};
+
+/* -------------------------------------------------------------------------- */
+/* Formatting helpers                                                         */
+/* -------------------------------------------------------------------------- */
+
+function formatKm(meters: number | null | undefined): string {
+  if (meters == null) return "";
+  const km = meters / 1000;
+  return km >= 100 ? km.toFixed(0) : km.toFixed(1);
+}
+
+function parseKm(value: string): number | null {
+  const trimmed = value.trim().replace(",", ".");
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 1000);
+}
+
+function formatHHMM(seconds: number | null | undefined): string {
+  if (seconds == null) return "";
+  const total = Math.max(0, Math.round(seconds / 60));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${h}:${m.toString().padStart(2, "0")}`;
+}
+
+function parseHHMM(value: string): number | null {
+  const v = value.trim();
+  if (v === "") return null;
+  const m = v.match(/^(\d+):(\d{1,2})$/u);
+  if (!m) {
+    // Allow plain minutes
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) return Math.round(n * 60);
+    return null;
+  }
+  const hours = Number(m[1]);
+  const mins = Number(m[2]);
+  if (!Number.isFinite(hours) || !Number.isFinite(mins)) return null;
+  if (mins >= 60) return null;
+  return (hours * 3600) + (mins * 60);
+}
+
+function formatShortDateEs(iso: string): string {
+  // "2025-01-13" -> "13-ene"
+  const [, m, d] = iso.split("-");
+  const months = [
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+  ];
+  const monthIdx = Number(m) - 1;
+  return `${Number(d)}-${months[monthIdx] ?? m}`;
+}
+
+function buildZoneCellString(
+  sessionsByDiscipline: Record<string, number>,
+  disciplines: PeriodizationFoto["disciplines"],
+): string {
+  // Format: count-letter-count-letter for the 3 endurance disciplines in
+  // order natacion / ciclismo / carrera. Gym does not contribute to zones.
+  const parts: string[] = [];
+  for (const d of disciplines) {
+    if (d.code === "gimnasio") continue;
+    const n = sessionsByDiscipline[d.code] ?? 0;
+    if (n > 0) parts.push(`${n}${DISCIPLINE_LETTER[d.code] ?? "?"}`);
+  }
+  return parts.join("·");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sub-components                                                             */
+/* -------------------------------------------------------------------------- */
+
+interface AthleteContextCardProps {
+  data: PeriodizationFoto;
+}
+
+function AthleteContextCard({ data }: AthleteContextCardProps) {
+  const p = data.periodization;
+  const a = p.athlete;
+  return (
+    <div className="rounded-md border border-border bg-card p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            {a.first_name} {a.last_name}
+          </h3>
+          <p className="text-xs text-muted-foreground">{p.name}</p>
+        </div>
+        <Link
+          href={`/athletes/${a.id}`}
+          className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+        >
+          Editar atleta
+        </Link>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+        <ContextField
+          label="Horas/sem"
+          value={
+            a.weekly_hours_target != null
+              ? `${a.weekly_hours_target.toLocaleString("es-ES")} h`
+              : "—"
+          }
+        />
+        <ContextField
+          label="Rango"
+          value={
+            a.min_weekly_hours != null && a.max_weekly_hours != null
+              ? `${a.min_weekly_hours}–${a.max_weekly_hours} h`
+              : "—"
+          }
+        />
+        <ContextField label="Nivel" value={a.current_fitness_level ?? "—"} />
+        <ContextField
+          label="Ciclo recu"
+          value={
+            (a.recovery_cycle_weeks ?? p.recovery_cycle_weeks_override) != null
+              ? `${a.recovery_cycle_weeks ?? p.recovery_cycle_weeks_override} sem`
+              : "—"
+          }
+        />
+        <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
+        <ContextField label="Modo" value={p.periodization_mode ?? "—"} />
+        <ContextField label="Evento" value={p.target_event ?? "—"} />
+        <ContextField label="Fecha objetivo" value={p.event_date ?? "—"} />
+      </div>
+    </div>
+  );
+}
+
+function ContextField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col">
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <span className="font-mono tabular-nums text-foreground">{value}</span>
+    </div>
+  );
+}
+
+/* ---------- Microcycle type editor ---------- */
+
+function MicrocycleTypeCell({
+  microcycleId,
+  currentType,
+  isPending,
+  startAction,
+}: {
+  microcycleId: string;
+  currentType: string | null;
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+
+  const handlePick = (t: MicrocycleType | null) => {
+    setOpen(false);
+    startAction(async () => {
+      const r = await upsertMicrocycleType({ microcycleId, type: t });
+      if (!r.ok) {
+        toast.error(r.error || "Error al guardar el tipo");
+      } else {
+        toast.success("Tipo actualizado");
+      }
+    });
+  };
+
+  const cls =
+    currentType && currentType in MICROCYCLE_TYPE_BG
+      ? MICROCYCLE_TYPE_BG[currentType as MicrocycleType]
+      : "bg-muted text-muted-foreground";
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            disabled={isPending}
+            className={cn(
+              "h-6 w-full rounded px-1 text-center text-[11px] font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
+              cls,
+            )}
+          >
+            {currentType ?? "—"}
+          </button>
+        }
+      />
+      <PopoverContent className="w-40 p-1">
+        <div className="flex flex-col">
+          {MICROCYCLE_TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => handlePick(t)}
+              className={cn(
+                "rounded px-2 py-1 text-left text-xs hover:bg-muted",
+                MICROCYCLE_TYPE_BG[t],
+              )}
+            >
+              {t}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => handlePick(null)}
+            className="mt-1 rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted"
+          >
+            Limpiar
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ---------- Plan-volume number cell (KM / HH:MM / sessions) ---------- */
+
+interface PlanVolumeCellProps {
+  microcycleId: string;
+  disciplineCode: string;
+  current: {
+    planned_distance_m: number | null;
+    planned_duration_s: number | null;
+    planned_sessions_count: number | null;
+    notes: string | null;
+  };
+  field: "km" | "hhmm" | "sessions";
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}
+
+function PlanVolumeCell({
+  microcycleId,
+  disciplineCode,
+  current,
+  field,
+  isPending,
+  startAction,
+}: PlanVolumeCellProps) {
+  const initial =
+    field === "km"
+      ? formatKm(current.planned_distance_m)
+      : field === "hhmm"
+        ? formatHHMM(current.planned_duration_s)
+        : current.planned_sessions_count != null
+          ? String(current.planned_sessions_count)
+          : "";
+  const [value, setValue] = React.useState(initial);
+  React.useEffect(() => setValue(initial), [initial]);
+
+  const commit = () => {
+    if (value === initial) return;
+
+    let payload = { ...current };
+    if (field === "km") {
+      payload = { ...payload, planned_distance_m: parseKm(value) };
+    } else if (field === "hhmm") {
+      payload = { ...payload, planned_duration_s: parseHHMM(value) };
+    } else {
+      const t = value.trim();
+      if (t === "") payload = { ...payload, planned_sessions_count: null };
+      else {
+        const n = Number(t);
+        if (!Number.isFinite(n) || n < 0) {
+          toast.error("Número inválido");
+          setValue(initial);
+          return;
+        }
+        payload = { ...payload, planned_sessions_count: Math.round(n) };
+      }
+    }
+
+    startAction(async () => {
+      const r = await upsertPlanVolume({
+        microcycleId,
+        disciplineCode,
+        payload,
+      });
+      if (!r.ok) {
+        toast.error(r.error || "Error al guardar");
+        setValue(initial);
+      }
+    });
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode={field === "hhmm" ? "text" : "decimal"}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          setValue(initial);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      disabled={isPending}
+      placeholder="—"
+      className="h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-[11px] tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50"
+    />
+  );
+}
+
+/* ---------- Zone distribution cell (compact + popover editor) ---------- */
+
+function ZoneDistributionCell({
+  microcycleId,
+  zoneCode,
+  sessionsByDiscipline,
+  disciplines,
+  isPending,
+  startAction,
+}: {
+  microcycleId: string;
+  zoneCode: string;
+  sessionsByDiscipline: Record<string, number>;
+  disciplines: PeriodizationFoto["disciplines"];
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState<Record<string, string>>({});
+
+  // Seed draft when opening.
+  React.useEffect(() => {
+    if (open) {
+      const seed: Record<string, string> = {};
+      for (const d of disciplines) {
+        if (d.code === "gimnasio") continue;
+        seed[d.code] = String(sessionsByDiscipline[d.code] ?? 0);
+      }
+      setDraft(seed);
+    }
+  }, [open, disciplines, sessionsByDiscipline]);
+
+  const handleSave = () => {
+    setOpen(false);
+    startAction(async () => {
+      // Issue one upsert per (zone, discipline) where the value changed.
+      const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
+      for (const d of disciplines) {
+        if (d.code === "gimnasio") continue;
+        const prev = sessionsByDiscipline[d.code] ?? 0;
+        const raw = draft[d.code] ?? "0";
+        const next = Number(raw.trim() === "" ? "0" : raw);
+        if (!Number.isFinite(next) || next < 0) continue;
+        const rounded = Math.round(next);
+        if (rounded === prev) continue;
+        tasks.push(
+          upsertZoneDistribution({
+            microcycleId,
+            zoneCode,
+            disciplineCode: d.code,
+            sessions: rounded,
+          }).then((r) =>
+            r.ok ? { ok: true } : { ok: false, error: r.error },
+          ),
+        );
+      }
+      const results = await Promise.all(tasks);
+      const failed = results.find((r) => !r.ok);
+      if (failed) {
+        toast.error(failed.error || "Error al guardar zonas");
+      } else if (results.length > 0) {
+        toast.success("Distribución actualizada");
+      }
+    });
+  };
+
+  const display = buildZoneCellString(sessionsByDiscipline, disciplines);
+  const hasAny = Object.values(sessionsByDiscipline).some((v) => v > 0);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            disabled={isPending}
+            className={cn(
+              "h-6 w-full rounded border border-transparent px-1 text-center font-mono text-[10px] tabular-nums hover:border-border disabled:opacity-50",
+              hasAny ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {display || "—"}
+          </button>
+        }
+      />
+      <PopoverContent className="w-56 p-3">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          {zoneCode} · sesiones
+        </p>
+        <div className="flex flex-col gap-2">
+          {disciplines
+            .filter((d) => d.code !== "gimnasio")
+            .map((d) => (
+              <label key={d.code} className="flex items-center gap-2 text-xs">
+                <span className="w-16 shrink-0 text-muted-foreground">
+                  {DISCIPLINE_LABEL_SHORT[d.code] ?? d.name}
+                </span>
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={draft[d.code] ?? ""}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, [d.code]: e.target.value }))
+                  }
+                  className="h-7 font-mono tabular-nums"
+                />
+              </label>
+            ))}
+        </div>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
+          <Button size="sm" onClick={handleSave}>
+            Guardar
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ---------- Test cell ---------- */
+
+function TestCell({
+  microcycleId,
+  current,
+  isPending,
+  startAction,
+}: {
+  microcycleId: string;
+  current: string | null;
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [text, setText] = React.useState(current ?? "");
+  React.useEffect(() => setText(current ?? ""), [current]);
+
+  const handleSave = () => {
+    setOpen(false);
+    const trimmed = text.trim();
+    startAction(async () => {
+      if (trimmed === "") {
+        if (current != null) {
+          const r = await deleteMicrocycleTest({ microcycleId });
+          if (!r.ok) toast.error(r.error || "Error");
+        }
+      } else {
+        const r = await upsertMicrocycleTest({
+          microcycleId,
+          description: trimmed,
+        });
+        if (!r.ok) toast.error(r.error || "Error");
+      }
+    });
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            disabled={isPending}
+            className={cn(
+              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-[10px] hover:border-border disabled:opacity-50",
+              current ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {current ?? "—"}
+          </button>
+        }
+      />
+      <PopoverContent className="w-64 p-3">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Test
+        </p>
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          placeholder="p.ej. FTP 20 min"
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
+          <Button size="sm" onClick={handleSave}>
+            Guardar
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Main component                                                             */
+/* -------------------------------------------------------------------------- */
+
+export function PeriodizationFotoView({ data }: { data: PeriodizationFoto }) {
+  const [isPending, startTransition] = React.useTransition();
+
+  const startAction = React.useCallback(
+    (fn: () => Promise<void>) => {
+      startTransition(() => {
+        fn().catch((e: unknown) => {
+          console.error("[foto action]", e);
+          toast.error("Error inesperado");
+        });
+      });
+    },
+    [],
+  );
+
+  if (data.weeks.length === 0) {
+    return (
+      <section className="flex flex-col gap-3">
+        <AthleteContextCard data={data} />
+        <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          No hay microciclos para mostrar todavía. Edita la periodización para
+          crear su estructura.
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <AthleteContextCard data={data} />
+      <FotoTable
+        data={data}
+        isPending={isPending}
+        startAction={startAction}
+      />
+    </section>
+  );
+}
+
+/* ---------- Table ---------- */
+
+const ROW_LABEL_CLS =
+  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
+
+function FotoTable({
+  data,
+  isPending,
+  startAction,
+}: {
+  data: PeriodizationFoto;
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const weeks = data.weeks;
+  const disciplines = data.disciplines;
+  // For the foto we use the 3 endurance disciplines for KM/HHMM/sessions rows
+  // and "gimnasio" separately for # sessions.
+  const enduranceDisciplines = disciplines.filter((d) => d.code !== "gimnasio");
+  const gymDiscipline = disciplines.find((d) => d.code === "gimnasio") ?? null;
+
+  // Zones top→bottom in DESCENDING order so Excel matches: Z8..Z1
+  const zonesDesc = [...data.zones].sort((a, b) => b.order_index - a.order_index);
+
+  // Compute planned hours (sum of duration_s across disciplines).
+  function plannedHours(idx: number): string {
+    const w = weeks[idx];
+    let total = 0;
+    let any = false;
+    for (const d of disciplines) {
+      const v = w.plan_volume_by_discipline[d.code];
+      if (v?.planned_duration_s != null) {
+        any = true;
+        total += v.planned_duration_s;
+      }
+    }
+    return any ? formatHHMM(total) : "";
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-max min-w-full border-collapse text-xs">
+        <thead className="sticky top-0 z-10 bg-background/95 backdrop-blur">
+          <tr>
+            <th className={cn(ROW_LABEL_CLS, "z-30")}>Semana</th>
+            {weeks.map((w) => (
+              <th
+                key={w.microcycle_id}
+                className={cn(
+                  CELL_CLS,
+                  "min-w-[68px] text-center font-mono text-[11px] tabular-nums text-foreground",
+                )}
+              >
+                {w.week_number}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {/* Periodo */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Periodo</td>
+            {weeks.map((w) => {
+              const lbl = w.phase_label ?? "";
+              const bg = lbl ? PHASE_BG[lbl] ?? "" : "";
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, bg, "text-center text-[10px] font-medium uppercase")}
+                >
+                  {lbl || "—"}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Mesociclo */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Mesociclo</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+              >
+                {w.mesocycle_label}
+              </td>
+            ))}
+          </tr>
+
+          {/* Microciclo nº */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Microciclo Nº</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+              >
+                {w.week_number}
+              </td>
+            ))}
+          </tr>
+
+          {/* Microciclo tipo */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Tipo</td>
+            {weeks.map((w) => (
+              <td key={w.microcycle_id} className={CELL_CLS}>
+                <MicrocycleTypeCell
+                  microcycleId={w.microcycle_id}
+                  currentType={w.microcycle_type}
+                  isPending={isPending}
+                  startAction={startAction}
+                />
+              </td>
+            ))}
+          </tr>
+
+          {/* Fechas */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Fechas</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center font-mono text-[10px] tabular-nums text-muted-foreground")}
+              >
+                {formatShortDateEs(w.week_start)}
+              </td>
+            ))}
+          </tr>
+
+          {/* Competición */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Competición</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center")}
+              >
+                {w.competition ? (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <Trophy
+                      className="size-3 text-amber-600"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate text-[10px] font-medium">
+                      {w.competition.name}
+                    </span>
+                    <Badge
+                      variant="secondary"
+                      className="h-4 px-1 text-[9px]"
+                    >
+                      {w.competition.priority}
+                    </Badge>
+                  </div>
+                ) : (
+                  <span className="text-[10px] text-muted-foreground">—</span>
+                )}
+              </td>
+            ))}
+          </tr>
+
+          {/* Test */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Test</td>
+            {weeks.map((w) => (
+              <td key={w.microcycle_id} className={CELL_CLS}>
+                <TestCell
+                  microcycleId={w.microcycle_id}
+                  current={w.test}
+                  isPending={isPending}
+                  startAction={startAction}
+                />
+              </td>
+            ))}
+          </tr>
+
+          {/* Personal (notes) — read-only for now */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Personal</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center text-[10px] text-muted-foreground")}
+              >
+                <span className="truncate" title={w.notes ?? undefined}>
+                  {w.notes ? "·" : "—"}
+                </span>
+              </td>
+            ))}
+          </tr>
+
+          {/* Per-discipline plan rows */}
+          {enduranceDisciplines.map((disc) => (
+            <React.Fragment key={disc.code}>
+              <tr className="bg-muted/30">
+                <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
+                  PLAN {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name} (km)
+                </td>
+                {weeks.map((w) => (
+                  <td key={w.microcycle_id} className={CELL_CLS}>
+                    <PlanVolumeCell
+                      microcycleId={w.microcycle_id}
+                      disciplineCode={disc.code}
+                      current={
+                        w.plan_volume_by_discipline[disc.code] ?? {
+                          planned_distance_m: null,
+                          planned_duration_s: null,
+                          planned_sessions_count: null,
+                          notes: null,
+                        }
+                      }
+                      field="km"
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  </td>
+                ))}
+              </tr>
+              <tr className="bg-muted/30">
+                <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
+                  PLAN {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name} (h:mm)
+                </td>
+                {weeks.map((w) => (
+                  <td key={w.microcycle_id} className={CELL_CLS}>
+                    <PlanVolumeCell
+                      microcycleId={w.microcycle_id}
+                      disciplineCode={disc.code}
+                      current={
+                        w.plan_volume_by_discipline[disc.code] ?? {
+                          planned_distance_m: null,
+                          planned_duration_s: null,
+                          planned_sessions_count: null,
+                          notes: null,
+                        }
+                      }
+                      field="hhmm"
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  </td>
+                ))}
+              </tr>
+              <tr className="bg-muted/30">
+                <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
+                  Nº ses {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name}
+                </td>
+                {weeks.map((w) => (
+                  <td key={w.microcycle_id} className={CELL_CLS}>
+                    <PlanVolumeCell
+                      microcycleId={w.microcycle_id}
+                      disciplineCode={disc.code}
+                      current={
+                        w.plan_volume_by_discipline[disc.code] ?? {
+                          planned_distance_m: null,
+                          planned_duration_s: null,
+                          planned_sessions_count: null,
+                          notes: null,
+                        }
+                      }
+                      field="sessions"
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  </td>
+                ))}
+              </tr>
+            </React.Fragment>
+          ))}
+
+          {/* Gym */}
+          {gymDiscipline ? (
+            <>
+              <tr className="bg-stone-50 dark:bg-stone-900/30">
+                <td
+                  className={cn(
+                    ROW_LABEL_CLS,
+                    "bg-stone-50 dark:bg-stone-900/30",
+                  )}
+                >
+                  GYM Nº ses
+                </td>
+                {weeks.map((w) => (
+                  <td key={w.microcycle_id} className={CELL_CLS}>
+                    <PlanVolumeCell
+                      microcycleId={w.microcycle_id}
+                      disciplineCode={gymDiscipline.code}
+                      current={
+                        w.plan_volume_by_discipline[gymDiscipline.code] ?? {
+                          planned_distance_m: null,
+                          planned_duration_s: null,
+                          planned_sessions_count: null,
+                          notes: null,
+                        }
+                      }
+                      field="sessions"
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  </td>
+                ))}
+              </tr>
+            </>
+          ) : null}
+
+          {/* Horas planeadas (computed) */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Horas planeadas</td>
+            {weeks.map((w, idx) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+              >
+                {plannedHours(idx) || "—"}
+              </td>
+            ))}
+          </tr>
+
+          {/* TSS */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>TSS planeado</td>
+            {weeks.map((w) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+              >
+                {w.target_tss != null ? w.target_tss : "—"}
+              </td>
+            ))}
+          </tr>
+
+          {/* Zones — Z8 .. Z1 (desc) */}
+          {zonesDesc.map((z) => (
+            <tr key={z.code} className="bg-amber-50/30 dark:bg-amber-900/10">
+              <td
+                className={cn(
+                  ROW_LABEL_CLS,
+                  "bg-amber-50/30 dark:bg-amber-900/10",
+                )}
+              >
+                {z.code}
+              </td>
+              {weeks.map((w) => {
+                const zd = w.zone_distribution.find(
+                  (x) => x.zone_code === z.code,
+                );
+                return (
+                  <td key={w.microcycle_id} className={CELL_CLS}>
+                    <ZoneDistributionCell
+                      microcycleId={w.microcycle_id}
+                      zoneCode={z.code}
+                      sessionsByDiscipline={zd?.sessions_by_discipline ?? {}}
+                      disciplines={disciplines}
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

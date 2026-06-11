@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { escapeForPrompt } from "@/lib/orchestrator/prompt-sanitize";
 
 // ---------------------------------------------------------------------------
 // Output schema
@@ -122,7 +123,8 @@ export interface CandidateWorkout {
 
 export interface MicroUserPromptArgs {
   athlete_level_n: number;
-  ctl_actual: number;
+  /** null means CTL not available — prompt will advise conservative volume calibration. */
+  ctl_actual: number | null;
   methodology_name: string;
   zone_distribution: Record<string, number>;
   week_start: string;
@@ -197,10 +199,17 @@ export function buildUserPrompt(args: MicroUserPromptArgs): string {
       ? `\n⚠️  ESTO ES UNA SEMANA DE RECUPERACIÓN. El TSS máximo aceptable es ${tssMax}. NUNCA superes este límite.`
       : "";
 
-  const coachInstructionsText = methodology_description ?? methodology_overrides;
-  const coachInstructionsSection = coachInstructionsText
-    ? `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${coachInstructionsText}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`
-    : "";
+  // Mode C (both present): concatenate description + overrides.
+  let coachInstructionsSection = "";
+  if (methodology_description && methodology_overrides) {
+    const desc = escapeForPrompt(methodology_description);
+    const overrides = escapeForPrompt(methodology_overrides);
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${desc}\n\nOVERRIDES DEL COACH:\n${overrides}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  } else if (methodology_description) {
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${escapeForPrompt(methodology_description)}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  } else if (methodology_overrides) {
+    coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${escapeForPrompt(methodology_overrides)}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
+  }
 
   return `## OBJETIVO DURO PARA ESTA SEMANA
 - week_type: **${week_type}**
@@ -208,7 +217,7 @@ export function buildUserPrompt(args: MicroUserPromptArgs): string {
 - **rango aceptable de TSS total: ${tssMin}–${tssMax}**${recWarning}
 
 ## Atleta
-- Nivel: N${athlete_level_n}, CTL actual: ${ctl_actual}
+- Nivel: N${athlete_level_n}, CTL actual: ${ctl_actual !== null ? ctl_actual : "no disponible — calibrar volumen conservador"}
 - Metodología: ${methodology_name} — distribución objetivo: ${zoneDistStr}
 
 ## Microciclo

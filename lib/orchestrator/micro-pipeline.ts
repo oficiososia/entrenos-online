@@ -20,6 +20,9 @@ import {
   buildUserPrompt,
   MicroPlanSchema,
 } from "@/lib/orchestrator/prompts/micro"
+import { summarizeMesoForMicro } from "@/lib/orchestrator/phase-summary"
+import { scorePlanQuality } from "@/lib/planning/plan-quality-score"
+import type { ProposedAssignment, CatalogBlock } from "@/lib/planning/plan-quality-score"
 // fetchSuggestedWorkouts intentionally NOT imported — it creates its own
 // Supabase client via cookies() which crashes outside a request scope.
 // The equivalent query is inlined below using the injected `supabase` arg.
@@ -56,6 +59,7 @@ interface MicrocycleContextRow {
         coach_id: string
         modality: string | null
         weekly_hours_target: number | null
+        current_ctl: number | null
         athlete_discipline_levels: Array<{
           discipline_id: number
           level_id: number
@@ -118,7 +122,7 @@ export async function runMicroPipeline(
         periodizations (
           id, methodology_id,
           athletes!inner (
-            id, coach_id, modality, weekly_hours_target,
+            id, coach_id, modality, weekly_hours_target, current_ctl,
             athlete_discipline_levels ( discipline_id, level_id )
           )
         )
@@ -155,6 +159,27 @@ export async function runMicroPipeline(
       "AssignmentsExist",
       "Microcycle already has assignments",
     )
+  }
+
+  // Phase lock — meso must be accepted (or microcycle exists without a pending meso proposal).
+  // If there is a pending meso proposal for this mesocycle, the coach must accept it first.
+  // Microcycles created manually (no meso AI proposal) are not blocked.
+  const mesocycleId = mc.mesocycles?.id
+  if (mesocycleId) {
+    const { data: mesoPending, error: mesoFetchError } = await supabase
+      .from("ai_plan_proposals")
+      .select("id, coach_decision")
+      .eq("mesocycle_id", mesocycleId)
+      .in("coach_decision", ["pending"])
+      .limit(1)
+
+    if (!mesoFetchError && mesoPending && mesoPending.length > 0) {
+      throw new OrchestrateError(
+        409,
+        "meso_not_accepted",
+        "Accept the meso proposal before generating a micro plan",
+      )
+    }
   }
 
   const microcycleType = (mc.microcycle_type ?? "CARGA") as
@@ -241,7 +266,44 @@ export async function runMicroPipeline(
 
   // Inline equivalent of fetchSuggestedWorkouts but using the injected supabase
   // client so we never touch cookies() or Next.js request scope.
-  interface WorkoutRow {
+
+  // Determine allowed discipline codes based on athlete modality.
+  // triathlon → swim + bike + run (all); running_only → car only;
+  // cycling_only → cic only; swimming_only → nat only; null → all (warn).
+  const athleteModality = athlete.modality
+  let allowedDisciplineCodes: string[] | null = null // null = no filter (all)
+  if (athleteModality === "running_only") {
+    allowedDisciplineCodes = ["car"]
+  } else if (athleteModality === "cycling_only") {
+    allowedDisciplineCodes = ["cic"]
+  } else if (athleteModality === "swimming_only") {
+    allowedDisciplineCodes = ["nat"]
+  } else if (athleteModality === "triathlon") {
+    allowedDisciplineCodes = null // all 3 disciplines allowed
+  } else if (!athleteModality) {
+    console.warn("[micro-pipeline] athlete.modality is null — returning candidates for all disciplines")
+  }
+  // Any other value falls through to null (all disciplines).
+
+  const workoutsQuery = supabase
+    .from("workouts")
+    .select(
+      `
+      id, variation_index, description,
+      workout_blocks!inner (
+        target_duration_seconds, target_volume_meters, progression_rules,
+        disciplines!inner ( id, code ),
+        zones!inner ( id, code ),
+        objectives!inner ( code, name ),
+        athlete_levels!inner ( id, n )
+      )
+    `,
+    )
+    .limit(80)
+
+  const { data: workoutData } = await workoutsQuery
+
+  interface WorkoutRowWithIds {
     id: number
     variation_index: number
     description: string
@@ -249,30 +311,14 @@ export async function runMicroPipeline(
       target_duration_seconds: number | null
       target_volume_meters: number | null
       progression_rules: unknown | null
-      disciplines: { code: string } | null
-      zones: { code: string } | null
+      disciplines: { id: number; code: string } | null
+      zones: { id: number; code: string } | null
       objectives: { code: string; name: string } | null
-      athlete_levels: { n: number } | null
+      athlete_levels: { id: number; n: number } | null
     } | null
   }
 
-  const { data: workoutData } = await supabase
-    .from("workouts")
-    .select(
-      `
-      id, variation_index, description,
-      workout_blocks!inner (
-        target_duration_seconds, target_volume_meters, progression_rules,
-        disciplines!inner ( code ),
-        zones!inner ( code ),
-        objectives!inner ( code, name ),
-        athlete_levels!inner ( n )
-      )
-    `,
-    )
-    .limit(80)
-
-  const candidates = ((workoutData ?? []) as unknown as WorkoutRow[])
+  const candidatesRaw = ((workoutData ?? []) as unknown as WorkoutRowWithIds[])
     .map((r) => {
       const b = r.workout_blocks
       if (!b || !b.disciplines || !b.zones || !b.objectives || !b.athlete_levels) {
@@ -282,12 +328,21 @@ export async function runMicroPipeline(
         id: r.id,
         description: r.description,
         disc_code: b.disciplines.code,
+        disc_id: b.disciplines.id,
         zone_code: b.zones.code,
+        zone_id: b.zones.id,
         level_n: b.athlete_levels.n,
+        level_id: b.athlete_levels.id,
+        obj_code: b.objectives.code,
         target_duration_seconds: b.target_duration_seconds,
       }
     })
     .filter((r): r is NonNullable<typeof r> => r !== null)
+
+  // Apply modality filter to reduce prompt size and avoid cross-discipline hallucinations
+  const candidates = allowedDisciplineCodes !== null
+    ? candidatesRaw.filter((c) => allowedDisciplineCodes!.includes(c.disc_code))
+    : candidatesRaw
 
   if (candidates.length < 3) {
     warnings.push("catalog_sparse")
@@ -305,22 +360,49 @@ export async function runMicroPipeline(
 
   const candidateIdSet = new Set(candidateWorkouts.map((c) => c.workout_id))
 
-  // Build lookup maps for post-LLM resolution
+  // Build lookup maps for post-LLM resolution and catalog quality scoring
   const candidateByWorkoutId = new Map(
-    candidateWorkouts.map((c) => [c.workout_id, c] as const),
+    candidates.map((c) => [c.id, c] as const),
   )
 
   // -------------------------------------------------------------------------
   // Step 3 — LLM selection + rationale
   // -------------------------------------------------------------------------
 
-  const llmResult = await callOrchestrateLLM({
+  // Resolve CTL actual: input override > athlete.current_ctl > null
+  const resolvedCtlActual: number | null =
+    input.ctl_actual !== undefined && input.ctl_actual !== null
+      ? input.ctl_actual
+      : (athlete.current_ctl ?? null);
+
+  // Fetch compact meso context from accepted proposal (if any)
+  let mesoContext: string | undefined
+  if (mesocycleId) {
+    const { data: acceptedMeso } = await supabase
+      .from("ai_plan_proposals")
+      .select("proposed_payload")
+      .eq("mesocycle_id", mesocycleId)
+      .eq("coach_decision", "accepted")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (acceptedMeso) {
+      const payload = (acceptedMeso as { proposed_payload: Record<string, unknown> }).proposed_payload
+      mesoContext = summarizeMesoForMicro(payload as Parameters<typeof summarizeMesoForMicro>[0])
+    }
+  }
+
+  const escalationThreshold = input.escalation_threshold ?? 60
+  const tssRatio = targetTss > 0 ? 1 : 0 // used for scoring in escalation
+
+  const { object: llmResult, meta: llmMeta, ai_meta: llmAiMeta } = await callOrchestrateLLM({
     task: "week_generation",
     schema: MicroPlanSchema,
     systemPrompt: buildSystemPrompt(methodology.code, microcycleType),
     userPrompt: buildUserPrompt({
       athlete_level_n: athleteLevelN,
-      ctl_actual: 0, // CTL not in MicroInput — pass 0; prompts use it only for context
+      ctl_actual: resolvedCtlActual ?? 0,
       methodology_name: methodology.name,
       zone_distribution: methodology.zone_distribution,
       week_start: weekStart,
@@ -329,12 +411,34 @@ export async function runMicroPipeline(
       intensity_multiplier: microcycleType === "CARGA" ? 1 : microcycleType === "IMPACTO" ? 1.15 : 0.7,
       target_tss: targetTss,
       candidate_workouts: candidateWorkouts,
-      methodology_description: input.methodology_description,
+      methodology_description: mesoContext
+        ? `${mesoContext}\n\n${input.methodology_description ?? ""}`
+        : input.methodology_description,
       methodology_overrides: input.methodology_overrides,
     }),
     // Micro prompt includes up to 80 candidate workouts — give extra time
     timeoutMs: 60_000,
+    escalationThreshold,
+    // Micro scoring for escalation: TSS compliance + session count heuristic.
+    // Full quality score runs after LLM (Step 5), but we need a fast proxy here.
+    scoreResult: (obj) => {
+      if (!obj || !Array.isArray(obj.assignments)) return 0
+      const total = obj.assignments.reduce(
+        (sum: number, a: { planned_tss?: number }) => sum + (a.planned_tss ?? 0),
+        0,
+      )
+      const tssCompliance = targetTss > 0 ? total / targetTss : 1
+      const tssScore = Math.round(
+        Math.max(0, Math.min(100, 100 - Math.abs(1 - tssCompliance) * 200)),
+      )
+      const sessionCount = obj.assignments.length
+      const sessionScore =
+        sessionCount >= 3 && sessionCount <= 7 ? 100 : 50
+      return Math.round(tssScore * 0.7 + sessionScore * 0.3)
+    },
   })
+
+  void tssRatio // used for side-effect avoidance
 
   // -------------------------------------------------------------------------
   // Step 4 — Post-LLM validations
@@ -392,19 +496,88 @@ export async function runMicroPipeline(
       scheduled_date: a.scheduled_date,
       workout_id: a.workout_id,
       planned_tss: a.planned_tss,
-      discipline_code: candidate?.discipline_code ?? null,
+      discipline_code: candidate?.disc_code ?? null,
       zone_code: candidate?.zone_code ?? null,
     }
   })
 
   // -------------------------------------------------------------------------
-  // Step 5 — Persist or dry-run
+  // Step 5 — Compute quality score (micro) using scorePlanQuality
+  // -------------------------------------------------------------------------
+  // Build ProposedAssignment and CatalogBlock arrays from the resolved LLM output.
+  // catalog_blocks_used: use the discipline_id and zone_id from the candidate.
+  // discipline_id proxy: derive numeric id from disciplineMap (reverse lookup by code).
+  const reverseDiscMap = new Map<string, number>()
+  for (const [id, code] of disciplineMap.entries()) reverseDiscMap.set(code, id)
+
+  const proposedForScore: ProposedAssignment[] = assignments.map((a) => ({
+    date: a.scheduled_date,
+    discipline_id: reverseDiscMap.get(a.discipline_code ?? "") ?? 1,
+    block_id: a.workout_id, // use workout_id as block_id for catalog matching
+    planned_tss: a.planned_tss,
+    zone_code: a.zone_code ?? undefined,
+  }))
+
+  const catalogBlocksUsed: CatalogBlock[] = assignments
+    .flatMap((a): CatalogBlock[] => {
+      const candidate = candidateByWorkoutId.get(a.workout_id)
+      if (!candidate) return []
+      const disciplineId = reverseDiscMap.get(candidate.disc_code) ?? 1
+      const block: CatalogBlock = {
+        id: candidate.id, // workout_id doubles as block_id for scoring
+        discipline_id: disciplineId,
+        zone_id: candidate.zone_id,
+        zone_code: candidate.zone_code,
+        level_id: candidate.level_id,
+        objective_code: candidate.obj_code,
+        estimated_tss: estimateTss(candidate.target_duration_seconds, candidate.level_n),
+      }
+      return [block]
+    })
+
+  // Microcycle end date = week_start + 6 days
+  const weekEndForScore = addDays(weekStart, 6)
+
+  const scoreResult = scorePlanQuality({
+    proposal: proposedForScore,
+    context: {
+      mesocycle: {
+        start_date: weekStart,
+        end_date: weekEndForScore,
+        duration_weeks: 1,
+        loading_pattern: null, // micro-level; no loading pattern applies
+        phase: "base", // micro doesn't know the macro phase; neutral default
+      },
+      athlete: {
+        current_ctl: resolvedCtlActual ?? 0,
+        weekly_hours_target: athlete.weekly_hours_target ?? null,
+        age: null,
+      },
+      events: [], // event proximity not evaluated at micro level
+      methodology_target_distribution: Object.keys(methodology.zone_distribution).length > 0
+        ? methodology.zone_distribution
+        : null,
+    },
+    catalog_blocks_used: catalogBlocksUsed,
+  })
+
+  const qualityScore = scoreResult.total_score;
+  const qualityBreakdown: Record<string, number> = scoreResult.breakdown;
+
+  // Collect quality warnings
+  for (const w of scoreResult.warnings) {
+    warnings.push(`[quality:${w.sub_score}:${w.severity}] ${w.message_es}`)
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 6 — Persist or dry-run
   // -------------------------------------------------------------------------
 
   if (!input.persist) {
     return {
       mode: "micro",
       microcycle_id: input.microcycle_id,
+      proposal_id: null,
       assignments: assignments.map((a) => ({
         // crypto.randomUUID() avoids breaking the uuid schema validator in types.ts
         id: crypto.randomUUID(),
@@ -414,14 +587,100 @@ export async function runMicroPipeline(
         discipline_code: a.discipline_code,
         zone_code: a.zone_code,
       })),
+      quality_score: qualityScore,
+      quality_breakdown: qualityBreakdown,
       rationale: llmResult.rationale,
       warnings,
       executed_writes: [],
       dry_run: true,
+      ai_meta: {
+        model_used: llmAiMeta.model_used,
+        escalated: llmAiMeta.escalated,
+        attempts: llmAiMeta.attempts,
+        prompt_tokens: llmAiMeta.tokens_in_total,
+        completion_tokens: llmAiMeta.tokens_out_total,
+        latency_ms: llmAiMeta.latency_ms_total,
+        estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+      },
     }
   }
 
-  // persist === true
+  // persist === true — insert proposal first, then optionally commit
+
+  // Derive periodization_id from context
+  const periodizationId = mc.mesocycles?.periodizations?.id ?? ""
+  const athleteId = athlete.id
+
+  // INSERT into ai_plan_proposals
+  const proposalInsert = {
+    athlete_id: athleteId,
+    mesocycle_id: mesocycleId ?? "",
+    periodization_id: periodizationId,
+    ai_model: llmAiMeta.model_used,
+    ai_rationale: llmResult.rationale,
+    ai_duration_ms: llmAiMeta.latency_ms_total,
+    ai_cost_usd: llmAiMeta.estimated_cost_usd,
+    input_snapshot: {
+      microcycle_id: input.microcycle_id,
+      microcycle_type: microcycleType,
+      target_tss: targetTss,
+      week_start: weekStart,
+      methodology_code: methodology.code,
+    } as unknown as Record<string, unknown>,
+    proposed_assignments: assignments as unknown as Record<string, unknown>[],
+    quality_score: qualityScore,
+    score_breakdown: qualityBreakdown as unknown as Record<string, unknown>,
+    score_warnings: warnings,
+    coach_decision: input.auto_apply ? "accepted_auto" : "pending",
+    is_gold_standard: false,
+  }
+
+  const { data: proposalRow, error: proposalError } = await supabase
+    .from("ai_plan_proposals")
+    .insert(proposalInsert)
+    .select("id")
+    .single()
+
+  if (proposalError || !proposalRow) {
+    // Non-fatal: log and continue — don't block the coach's plan
+    console.error("[micro-pipeline] ai_plan_proposals insert failed", proposalError)
+  }
+
+  const proposalId = (proposalRow as { id: string } | null)?.id ?? null
+
+  if (!input.auto_apply) {
+    // Deferred commit — return the proposal for coach review
+    return {
+      mode: "micro",
+      microcycle_id: input.microcycle_id,
+      proposal_id: proposalId,
+      assignments: assignments.map((a) => ({
+        id: crypto.randomUUID(),
+        scheduled_date: a.scheduled_date,
+        workout_id: a.workout_id,
+        planned_tss: a.planned_tss,
+        discipline_code: a.discipline_code,
+        zone_code: a.zone_code,
+      })),
+      quality_score: qualityScore,
+      quality_breakdown: qualityBreakdown,
+      rationale: llmResult.rationale,
+      warnings,
+      executed_writes: [],
+      dry_run: false,
+      ai_meta: {
+        model_used: llmAiMeta.model_used,
+        escalated: llmAiMeta.escalated,
+        attempts: llmAiMeta.attempts,
+        prompt_tokens: llmAiMeta.tokens_in_total,
+        completion_tokens: llmAiMeta.tokens_out_total,
+        latency_ms: llmAiMeta.latency_ms_total,
+        estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+      },
+    }
+  }
+
+  // auto_apply === true — commit immediately
   const rpcResult = await callMicroCommit(supabase, {
     p_coach_id: coachId,
     p_microcycle_id: input.microcycle_id,
@@ -435,6 +694,7 @@ export async function runMicroPipeline(
   return {
     mode: "micro",
     microcycle_id: input.microcycle_id,
+    proposal_id: null,
     assignments: assignments.map((a, i) => ({
       id: rpcResult.assignment_ids[i],
       scheduled_date: a.scheduled_date,
@@ -443,12 +703,23 @@ export async function runMicroPipeline(
       discipline_code: a.discipline_code,
       zone_code: a.zone_code,
     })),
+    quality_score: qualityScore,
+    quality_breakdown: qualityBreakdown,
     rationale: llmResult.rationale,
     warnings,
     executed_writes: [
       { table: "workout_assignments", ids: rpcResult.assignment_ids },
     ],
     dry_run: false,
+    ai_meta: {
+      model_used: llmAiMeta.model_used,
+      escalated: llmAiMeta.escalated,
+      attempts: llmAiMeta.attempts,
+      prompt_tokens: llmAiMeta.tokens_in_total,
+      completion_tokens: llmAiMeta.tokens_out_total,
+      latency_ms: llmAiMeta.latency_ms_total,
+      estimated_cost_usd: llmAiMeta.estimated_cost_usd,
+    },
   }
 }
 

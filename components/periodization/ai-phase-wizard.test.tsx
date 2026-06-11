@@ -1,0 +1,347 @@
+// @vitest-environment jsdom
+
+/**
+ * Tests for AiPhaseWizard (D4.3 Sprint 2.4).
+ *
+ * Covers step statuses derived from the proposal list:
+ *  1. All steps available when no proposals exist
+ *  2. Macro pending → macro shows "pending", meso/micro locked
+ *  3. Macro accepted → meso unlocked (available), micro still locked
+ *  4. Macro + meso accepted → micro unlocked (available)
+ *  5. Generates micro proposal on button click
+ *  6. Review sheet opens on "Revisar propuesta" click
+ *  7. Phase lock error (macro_not_accepted) shows correct toast
+ */
+
+import * as React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
+vi.mock(
+  "@/app/(app)/periodization/[id]/ai-proposal-actions",
+  () => ({
+    acceptAiProposal: vi.fn().mockResolvedValue(undefined),
+    rejectAiProposal: vi.fn().mockResolvedValue(undefined),
+  }),
+);
+
+// Mock fetch globally
+const mockFetch = vi.fn();
+global.fetch = mockFetch;
+
+// Mock Sheet (base-ui dialog) to a simple div
+vi.mock("@base-ui/react/dialog", () => {
+  const Root = ({
+    open,
+    children,
+  }: {
+    open?: boolean;
+    children: React.ReactNode;
+  }) => (open ? <div data-testid="sheet-root">{children}</div> : null);
+  const Trigger = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const Portal = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const Backdrop = ({ children }: { children?: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const Popup = ({
+    children,
+  }: {
+    children: React.ReactNode;
+    "data-slot"?: string;
+    "data-side"?: string;
+    className?: string;
+  }) => <div data-testid="sheet-popup">{children}</div>;
+  const Close = ({
+    children,
+    render: _render,
+  }: {
+    children?: React.ReactNode;
+    render?: React.ReactNode;
+  }) => <button data-testid="sheet-close">{children}</button>;
+  const Title = ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+  }) => <h2 className={className}>{children}</h2>;
+  const Description = ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+  }) => <p className={className}>{children}</p>;
+  return {
+    Dialog: {
+      Root,
+      Trigger,
+      Portal,
+      Backdrop,
+      Popup,
+      Close,
+      Title,
+      Description,
+    },
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Import after mocks
+// ---------------------------------------------------------------------------
+
+import { AiPhaseWizard, type AiPhaseWizardProps } from "./ai-phase-wizard";
+import type { AiPlanProposalSummary } from "@/lib/periodization/queries";
+import { toast } from "sonner";
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const PERIODIZATION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ATHLETE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const MESO_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const MICRO_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+const MACRO_PROPOSAL_PENDING: AiPlanProposalSummary = {
+  id: "11111111-1111-4111-8111-111111111111",
+  mode: "macro",
+  coach_decision: "pending",
+  quality_score: 78,
+  ai_rationale: "Buena estructura macro.",
+  created_at: "2026-06-11T10:00:00Z",
+  mesocycle_id: null,
+  input_snapshot: { mode: "macro" },
+};
+
+const MACRO_PROPOSAL_ACCEPTED: AiPlanProposalSummary = {
+  ...MACRO_PROPOSAL_PENDING,
+  coach_decision: "accepted",
+};
+
+const MESO_PROPOSAL_PENDING: AiPlanProposalSummary = {
+  id: "22222222-2222-4222-8222-222222222222",
+  mode: "meso",
+  coach_decision: "pending",
+  quality_score: null,
+  ai_rationale: "Mesociclo con 4 microciclos.",
+  created_at: "2026-06-11T10:05:00Z",
+  mesocycle_id: MESO_ID,
+  input_snapshot: { mode: "meso", mesocycle_id: MESO_ID },
+};
+
+const MESO_PROPOSAL_ACCEPTED: AiPlanProposalSummary = {
+  ...MESO_PROPOSAL_PENDING,
+  coach_decision: "accepted",
+};
+
+const MICRO_PROPOSAL_PENDING: AiPlanProposalSummary = {
+  id: "33333333-3333-4333-8333-333333333333",
+  mode: "micro",
+  coach_decision: "pending",
+  quality_score: 85,
+  ai_rationale: "3 sesiones polarizadas.",
+  created_at: "2026-06-11T10:10:00Z",
+  mesocycle_id: MESO_ID,
+  input_snapshot: { mode: "micro", microcycle_id: MICRO_ID },
+};
+
+function renderWizard(overrides: Partial<AiPhaseWizardProps> = {}) {
+  return render(
+    <AiPhaseWizard
+      periodizationId={PERIODIZATION_ID}
+      athleteId={ATHLETE_ID}
+      mesocycleId={MESO_ID}
+      microcycleId={MICRO_ID}
+      proposals={[]}
+      {...overrides}
+    />,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("AiPhaseWizard — step statuses", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows all 3 step labels", () => {
+    renderWizard();
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+    expect(screen.getByText("Mesociclo")).toBeDefined();
+    expect(screen.getByText("Microciclo")).toBeDefined();
+  });
+
+  it("with no proposals: macro is available, meso and micro are locked", () => {
+    renderWizard({ proposals: [] });
+    const genButtons = screen.getAllByRole("button", { name: /Generar/i });
+    // Only the macro step should show a Generar button (meso/micro are locked)
+    expect(genButtons.length).toBe(1);
+    expect(screen.getAllByText("Bloqueado").length).toBe(2);
+  });
+
+  it("with macro pending: shows 'Revisión pendiente' badge on macro step", () => {
+    renderWizard({ proposals: [MACRO_PROPOSAL_PENDING] });
+    expect(screen.getByText("Revisión pendiente")).toBeDefined();
+  });
+
+  it("with macro pending: meso and micro remain locked", () => {
+    renderWizard({ proposals: [MACRO_PROPOSAL_PENDING] });
+    expect(screen.getAllByText("Bloqueado").length).toBe(2);
+  });
+
+  it("with macro accepted: meso becomes available, micro stays locked", () => {
+    renderWizard({ proposals: [MACRO_PROPOSAL_ACCEPTED] });
+    const genButtons = screen.getAllByRole("button", { name: /Generar/i });
+    expect(genButtons.length).toBe(1);
+    expect(screen.getAllByText("Bloqueado").length).toBe(1);
+  });
+
+  it("with macro + meso accepted: micro becomes available", () => {
+    renderWizard({
+      proposals: [MACRO_PROPOSAL_ACCEPTED, MESO_PROPOSAL_ACCEPTED],
+    });
+    const genButtons = screen.getAllByRole("button", { name: /Generar/i });
+    expect(genButtons.length).toBe(1);
+    expect(screen.queryAllByText("Bloqueado").length).toBe(0);
+  });
+
+  it("with micro pending: shows 'Revisar propuesta' button", () => {
+    renderWizard({
+      proposals: [
+        MACRO_PROPOSAL_ACCEPTED,
+        MESO_PROPOSAL_ACCEPTED,
+        MICRO_PROPOSAL_PENDING,
+      ],
+    });
+    expect(
+      screen.getByRole("button", { name: /Revisar propuesta/i }),
+    ).toBeDefined();
+  });
+
+  it("shows quality score for proposals that have one", () => {
+    renderWizard({ proposals: [MACRO_PROPOSAL_PENDING] });
+    expect(screen.getByText(/Calidad: 78\/100/)).toBeDefined();
+  });
+});
+
+describe("AiPhaseWizard — generation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFetch.mockReset();
+  });
+
+  it("calls fetch('/api/ai/orchestrate') with mode=micro when Generar is clicked for micro", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        proposal_id: MICRO_PROPOSAL_PENDING.id,
+        quality_score: 85,
+        rationale: "3 sesiones.",
+      }),
+    });
+
+    renderWizard({
+      proposals: [MACRO_PROPOSAL_ACCEPTED, MESO_PROPOSAL_ACCEPTED],
+    });
+
+    const genBtn = screen.getByRole("button", { name: /Generar/i });
+    fireEvent.click(genBtn);
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/ai/orchestrate",
+        expect.objectContaining({
+          method: "POST",
+        }),
+      );
+    });
+
+    const call = mockFetch.mock.calls[0];
+    const bodyParsed = JSON.parse((call as [string, RequestInit])[1].body as string);
+    expect(bodyParsed.mode).toBe("micro");
+    expect(bodyParsed.microcycle_id).toBe(MICRO_ID);
+  });
+
+  it("shows error toast when API returns macro_not_accepted", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: "macro_not_accepted" }),
+    });
+
+    renderWizard({ proposals: [] });
+    const genBtn = screen.getByRole("button", { name: /Generar/i });
+    fireEvent.click(genBtn);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("macrociclo"),
+      );
+    });
+  });
+
+  it("adds optimistic proposal to state after successful generation", async () => {
+    const newProposalId = "99999999-9999-4999-8999-999999999999";
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        proposal_id: newProposalId,
+        quality_score: 72,
+        rationale: "Plan generado.",
+      }),
+    });
+
+    renderWizard({
+      proposals: [MACRO_PROPOSAL_ACCEPTED, MESO_PROPOSAL_ACCEPTED],
+    });
+
+    const genBtn = screen.getByRole("button", { name: /Generar/i });
+    fireEvent.click(genBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Revisar propuesta/i })).not.toBeNull();
+    });
+  });
+});
+
+describe("AiPhaseWizard — review sheet", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("opens review sheet when 'Revisar propuesta' is clicked", async () => {
+    renderWizard({
+      proposals: [
+        MACRO_PROPOSAL_ACCEPTED,
+        MESO_PROPOSAL_ACCEPTED,
+        MICRO_PROPOSAL_PENDING,
+      ],
+    });
+
+    const reviewBtn = screen.getByRole("button", { name: /Revisar propuesta/i });
+    fireEvent.click(reviewBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sheet-root")).toBeDefined();
+    });
+  });
+});

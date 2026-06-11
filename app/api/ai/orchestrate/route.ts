@@ -6,9 +6,12 @@
  * Auth: requireUser() — active session mandatory.
  * Rate-limiting deferred to Vercel Edge middleware (see deploy config).
  * Idempotency: Idempotency-Key header + in-process Map, TTL 5 min.
- * Cascade: handled here (not in individual pipelines) — sequential to respect AI quota.
  *
- * maxDuration = 300 to allow long cascade chains (3 mesocy × N microcycles × LLM calls).
+ * Phase-by-phase generation (Sprint 2): cascade removed. Each mode (macro/meso/micro)
+ * is generated independently. The coach reviews and accepts each phase before
+ * generating the next one. Phase locks are enforced server-side in the pipelines.
+ *
+ * maxDuration = 60 — single-phase calls are fast; no cascade chains.
  */
 
 import { NextResponse } from "next/server";
@@ -18,9 +21,8 @@ import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
 import { runMacroPipeline } from "@/lib/orchestrator/macro-pipeline";
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
-import type { MacroOutput, MesoOutput, MicroOutput } from "@/lib/orchestrator/types";
 
-export const maxDuration = 300; // allows long cascade chains
+export const maxDuration = 60; // single-phase generation
 
 // ---------------------------------------------------------------------------
 // Idempotency cache — in-process Map, TTL 5 min.
@@ -109,86 +111,16 @@ export async function POST(req: Request) {
     willCacheHash = currentHash;
   }
 
-  // 5. Dispatch to the appropriate pipeline, handling cascade in the handler
+  // 5. Dispatch to the appropriate pipeline
   try {
     let result: unknown;
 
     if (parsed.data.mode === "macro") {
-      if (parsed.data.cascade === true) {
-        // Cascade: call macro (with cascade=false to avoid CascadeNotImplemented guard),
-        // then meso per mesocycle_id, then micro per microcycle_id — all sequential.
-        const macroOut = await runMacroPipeline(
-          { ...parsed.data, cascade: false },
-          supabase,
-          user.id,
-        );
-
-        const cascadedMeso: Array<MesoOutput & { cascaded_micro: MicroOutput[] }> = [];
-
-        for (const mesoId of macroOut.mesocycle_ids) {
-          const mesoOut = await runMesoPipeline(
-            {
-              mode: "meso",
-              mesocycle_id: mesoId,
-              athlete_id: parsed.data.athlete_id,
-              cascade: false,
-            },
-            supabase,
-            user.id,
-          );
-
-          const cascadedMicro: MicroOutput[] = [];
-          for (const microId of mesoOut.microcycle_ids) {
-            const microOut = await runMicroPipeline(
-              {
-                mode: "micro",
-                microcycle_id: microId,
-                athlete_id: parsed.data.athlete_id,
-                persist: true,
-              },
-              supabase,
-              user.id,
-            );
-            cascadedMicro.push(microOut);
-          }
-
-          cascadedMeso.push({ ...mesoOut, cascaded_micro: cascadedMicro });
-        }
-
-        result = { ...macroOut, cascaded_meso: cascadedMeso };
-      } else {
-        result = await runMacroPipeline(parsed.data, supabase, user.id);
-      }
+      result = await runMacroPipeline(parsed.data, supabase, user.id);
     } else if (parsed.data.mode === "meso") {
-      if (parsed.data.cascade === true) {
-        // Cascade: meso pipeline (cascade=false) + micro per microcycle
-        const mesoOut = await runMesoPipeline(
-          { ...parsed.data, cascade: false },
-          supabase,
-          user.id,
-        );
-
-        const cascadedMicro: MicroOutput[] = [];
-        for (const microId of mesoOut.microcycle_ids) {
-          const microOut = await runMicroPipeline(
-            {
-              mode: "micro",
-              microcycle_id: microId,
-              athlete_id: parsed.data.athlete_id,
-              persist: true,
-            },
-            supabase,
-            user.id,
-          );
-          cascadedMicro.push(microOut);
-        }
-
-        result = { ...mesoOut, cascaded_micro: cascadedMicro };
-      } else {
-        result = await runMesoPipeline(parsed.data, supabase, user.id);
-      }
+      result = await runMesoPipeline(parsed.data, supabase, user.id);
     } else {
-      // mode === "micro" — no cascade field on MicroInput
+      // mode === "micro"
       result = await runMicroPipeline(parsed.data, supabase, user.id);
     }
 

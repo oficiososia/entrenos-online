@@ -1,0 +1,644 @@
+"use client";
+
+import * as React from "react";
+import {
+  CheckCircle2,
+  Circle,
+  Lock,
+  Loader2,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  XCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import {
+  acceptAiProposal,
+  rejectAiProposal,
+} from "@/app/(app)/periodization/[id]/ai-proposal-actions";
+import type { AiPlanProposalSummary } from "@/lib/periodization/queries";
+
+// ---------------------------------------------------------------------------
+// Step status types
+// ---------------------------------------------------------------------------
+
+type StepStatus =
+  | "locked"
+  | "available"
+  | "generating"
+  | "pending"
+  | "accepted";
+
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
+
+export interface AiPhaseWizardProps {
+  periodizationId: string;
+  athleteId: string;
+  /** Mesocycle to target for meso generation (current active meso) */
+  mesocycleId: string | null;
+  /** Microcycle to target for micro generation (current active micro) */
+  microcycleId: string | null;
+  /** Server-fetched proposals (pending + accepted), most-recent first */
+  proposals: AiPlanProposalSummary[];
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function qualityColor(score: number | null): string {
+  if (score === null) return "bg-muted text-muted-foreground";
+  if (score >= 80) return "bg-green-500/10 text-green-700 dark:text-green-400";
+  if (score >= 60) return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400";
+  return "bg-red-500/10 text-red-700 dark:text-red-400";
+}
+
+function latestByMode(
+  proposals: AiPlanProposalSummary[],
+  mode: "macro" | "meso" | "micro",
+): AiPlanProposalSummary | undefined {
+  return proposals.find((p) => p.mode === mode);
+}
+
+function deriveStepStatus(
+  proposal: AiPlanProposalSummary | undefined,
+  locked: boolean,
+): StepStatus {
+  if (locked) return "locked";
+  if (!proposal) return "available";
+  if (proposal.coach_decision === "accepted") return "accepted";
+  if (proposal.coach_decision === "pending") return "pending";
+  return "available";
+}
+
+// ---------------------------------------------------------------------------
+// Step indicator icons
+// ---------------------------------------------------------------------------
+
+function StepIcon({ status }: { status: StepStatus }) {
+  switch (status) {
+    case "locked":
+      return (
+        <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      );
+    case "available":
+      return (
+        <Circle
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+      );
+    case "generating":
+      return (
+        <Loader2
+          className="size-4 shrink-0 animate-spin text-primary"
+          aria-hidden
+        />
+      );
+    case "pending":
+      return (
+        <span
+          className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-yellow-400/20"
+          aria-hidden
+        >
+          <span className="size-2 rounded-full bg-yellow-500" />
+        </span>
+      );
+    case "accepted":
+      return (
+        <CheckCircle2
+          className="size-4 shrink-0 text-green-600 dark:text-green-400"
+          aria-hidden
+        />
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Review Sheet — reusable for macro/meso/micro proposals
+// ---------------------------------------------------------------------------
+
+interface ReviewSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  proposal: AiPlanProposalSummary;
+  onDecided: () => void;
+}
+
+function ReviewSheet({
+  open,
+  onOpenChange,
+  proposal,
+  onDecided,
+}: ReviewSheetProps) {
+  const [accepting, setAccepting] = React.useState(false);
+  const [rejecting, setRejecting] = React.useState(false);
+  const [showRationale, setShowRationale] = React.useState(false);
+
+  const modeLabel =
+    proposal.mode === "macro"
+      ? "macrociclo"
+      : proposal.mode === "meso"
+        ? "mesociclo"
+        : "microciclo";
+
+  async function handleAccept() {
+    setAccepting(true);
+    try {
+      await acceptAiProposal(proposal.id);
+      toast.success(`Propuesta de ${modeLabel} aceptada.`);
+      onDecided();
+      onOpenChange(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error al aceptar";
+      toast.error(msg);
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  async function handleReject() {
+    setRejecting(true);
+    try {
+      await rejectAiProposal(proposal.id);
+      toast.success(`Propuesta de ${modeLabel} rechazada.`);
+      onDecided();
+      onOpenChange(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error al rechazar";
+      toast.error(msg);
+    } finally {
+      setRejecting(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex flex-col overflow-y-auto sm:max-w-md"
+      >
+        <SheetHeader>
+          <div className="flex items-center justify-between gap-2">
+            <SheetTitle className="capitalize">
+              Propuesta de {modeLabel}
+            </SheetTitle>
+            {proposal.quality_score !== null && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold",
+                  qualityColor(proposal.quality_score),
+                )}
+              >
+                {proposal.quality_score}/100
+              </span>
+            )}
+          </div>
+          <SheetDescription>
+            Revisa la propuesta y acepta o rechaza el plan de {modeLabel}.
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+          {/* Rationale */}
+          {proposal.ai_rationale && (
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                className="flex items-center justify-between text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                onClick={() => setShowRationale((v) => !v)}
+              >
+                Razonamiento IA
+                {showRationale ? (
+                  <ChevronUp className="size-3.5" aria-hidden />
+                ) : (
+                  <ChevronDown className="size-3.5" aria-hidden />
+                )}
+              </button>
+              {showRationale && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {proposal.ai_rationale}
+                </p>
+              )}
+            </div>
+          )}
+
+          <Separator />
+
+          <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            Generado:{" "}
+            {new Intl.DateTimeFormat("es-ES", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }).format(new Date(proposal.created_at))}
+          </div>
+        </div>
+
+        <SheetFooter className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={handleReject}
+              disabled={rejecting || accepting}
+            >
+              <XCircle className="size-3.5" aria-hidden />
+              {rejecting ? "Rechazando..." : "Rechazar"}
+            </Button>
+            <Button
+              size="sm"
+              className="flex-1"
+              onClick={handleAccept}
+              disabled={accepting || rejecting}
+            >
+              <CheckCircle2 className="size-3.5" aria-hidden />
+              {accepting ? "Aceptando..." : "Aceptar"}
+            </Button>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            disabled={accepting || rejecting}
+          >
+            Cerrar
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step row
+// ---------------------------------------------------------------------------
+
+interface StepRowProps {
+  stepNumber: number;
+  label: string;
+  description: string;
+  status: StepStatus;
+  proposal: AiPlanProposalSummary | undefined;
+  onGenerate: () => Promise<void>;
+  onReview: () => void;
+  isLast?: boolean;
+}
+
+function StepRow({
+  stepNumber,
+  label,
+  description,
+  status,
+  proposal,
+  onGenerate,
+  onReview,
+  isLast,
+}: StepRowProps) {
+  return (
+    <div className="flex gap-3">
+      {/* Left: step number + connector line */}
+      <div className="flex flex-col items-center">
+        <div
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
+            status === "accepted"
+              ? "border-green-500 bg-green-500/10 text-green-600 dark:text-green-400"
+              : status === "pending"
+                ? "border-yellow-400 bg-yellow-400/10 text-yellow-600 dark:text-yellow-400"
+                : status === "generating"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : status === "locked"
+                    ? "border-border bg-muted text-muted-foreground"
+                    : "border-border bg-background text-foreground",
+          )}
+        >
+          {status === "accepted" ? (
+            <CheckCircle2 className="size-4" aria-hidden />
+          ) : status === "generating" ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            stepNumber
+          )}
+        </div>
+        {!isLast && (
+          <div
+            className={cn(
+              "mt-1 w-px flex-1",
+              status === "accepted" ? "bg-green-500/40" : "bg-border",
+            )}
+          />
+        )}
+      </div>
+
+      {/* Right: content */}
+      <div className="flex flex-1 flex-col gap-1.5 pb-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "text-sm font-medium",
+              status === "locked"
+                ? "text-muted-foreground"
+                : "text-foreground",
+            )}
+          >
+            {label}
+          </span>
+          <StepStatusBadge status={status} />
+        </div>
+        <p className="text-xs text-muted-foreground">{description}</p>
+
+        {/* Quality score pill for pending/accepted */}
+        {proposal?.quality_score !== null &&
+          proposal?.quality_score !== undefined && (
+            <span
+              className={cn(
+                "mt-0.5 inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium",
+                qualityColor(proposal.quality_score),
+              )}
+            >
+              Calidad: {proposal.quality_score}/100
+            </span>
+          )}
+
+        {/* CTA */}
+        <div className="mt-1">
+          {status === "available" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onGenerate}
+              className="gap-1.5"
+            >
+              <Sparkles className="size-3.5" aria-hidden />
+              Generar
+            </Button>
+          )}
+          {status === "generating" && (
+            <Button variant="outline" size="sm" disabled className="gap-1.5">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Generando...
+            </Button>
+          )}
+          {status === "pending" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onReview}
+              className="gap-1.5"
+            >
+              Revisar propuesta
+            </Button>
+          )}
+          {status === "accepted" && (
+            <p className="text-xs text-green-600 dark:text-green-400">
+              Aceptado — siguiente fase desbloqueada
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StepStatusBadge({ status }: { status: StepStatus }) {
+  switch (status) {
+    case "locked":
+      return (
+        <Badge variant="secondary" className="text-[10px]">
+          Bloqueado
+        </Badge>
+      );
+    case "available":
+      return (
+        <Badge variant="outline" className="text-[10px]">
+          Disponible
+        </Badge>
+      );
+    case "generating":
+      return (
+        <Badge className="text-[10px]">Generando...</Badge>
+      );
+    case "pending":
+      return (
+        <Badge className="bg-yellow-500/20 text-yellow-700 text-[10px] dark:text-yellow-400 hover:bg-yellow-500/30">
+          Revisión pendiente
+        </Badge>
+      );
+    case "accepted":
+      return (
+        <Badge className="bg-green-500/20 text-green-700 text-[10px] dark:text-green-400 hover:bg-green-500/30">
+          Aceptado
+        </Badge>
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main wizard
+// ---------------------------------------------------------------------------
+
+export function AiPhaseWizard({
+  periodizationId,
+  athleteId,
+  mesocycleId,
+  microcycleId,
+  proposals: initialProposals,
+}: AiPhaseWizardProps) {
+  const [proposals, setProposals] =
+    React.useState<AiPlanProposalSummary[]>(initialProposals);
+
+  const [generatingStep, setGeneratingStep] = React.useState<
+    "macro" | "meso" | "micro" | null
+  >(null);
+
+  const [reviewSheet, setReviewSheet] = React.useState<{
+    open: boolean;
+    proposal: AiPlanProposalSummary | null;
+  }>({ open: false, proposal: null });
+
+  // Derive proposal per mode (latest pending/accepted)
+  const macroProp = latestByMode(proposals, "macro");
+  const mesoProp = latestByMode(proposals, "meso");
+  const microProp = latestByMode(proposals, "micro");
+
+  // Derive step statuses
+  const macroAccepted = macroProp?.coach_decision === "accepted";
+  const mesoAccepted = mesoProp?.coach_decision === "accepted";
+
+  const macroStatus: StepStatus =
+    generatingStep === "macro"
+      ? "generating"
+      : deriveStepStatus(macroProp, false);
+
+  const mesoStatus: StepStatus =
+    generatingStep === "meso"
+      ? "generating"
+      : deriveStepStatus(mesoProp, !macroAccepted);
+
+  const microStatus: StepStatus =
+    generatingStep === "micro"
+      ? "generating"
+      : deriveStepStatus(microProp, !mesoAccepted);
+
+  async function generate(mode: "macro" | "meso" | "micro") {
+    setGeneratingStep(mode);
+    try {
+      const body: Record<string, unknown> = { mode, athlete_id: athleteId };
+
+      if (mode === "macro") {
+        // Macro requires periodization context — use a reload after to fetch
+        // the server-rendered page data. For the wizard we trigger and refresh.
+        toast.info("Generando macrociclo... esto puede tardar unos segundos.");
+      }
+      if (mode === "meso") {
+        if (!mesocycleId) throw new Error("No hay mesociclo activo seleccionado.");
+        body.mesocycle_id = mesocycleId;
+      }
+      if (mode === "micro") {
+        if (!microcycleId) throw new Error("No hay microciclo activo seleccionado.");
+        body.microcycle_id = microcycleId;
+        body.persist = true;
+      }
+
+      const res = await fetch("/api/ai/orchestrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => ({})) as Record<string, unknown>;
+        const code = String(errorBody.error ?? "");
+        if (code === "macro_not_accepted") {
+          throw new Error("Debes aceptar la propuesta del macrociclo primero.");
+        }
+        if (code === "meso_not_accepted") {
+          throw new Error("Debes aceptar la propuesta del mesociclo primero.");
+        }
+        throw new Error(
+          (errorBody.detail as string) ?? `Error ${res.status}`,
+        );
+      }
+
+      const data = await res.json() as Record<string, unknown>;
+      const proposalId = data.proposal_id as string | null;
+
+      if (proposalId) {
+        // Add a synthetic proposal row to optimistically update the UI
+        const syntheticProposal: AiPlanProposalSummary = {
+          id: proposalId,
+          mode,
+          coach_decision: "pending",
+          quality_score: (data.quality_score as number | null) ?? null,
+          ai_rationale: (data.rationale as string | null) ?? null,
+          created_at: new Date().toISOString(),
+          mesocycle_id:
+            mode === "meso"
+              ? mesocycleId
+              : mode === "micro"
+                ? mesocycleId
+                : null,
+          input_snapshot: { mode, athlete_id: athleteId },
+        };
+        setProposals((prev) => [syntheticProposal, ...prev]);
+        toast.success(`Propuesta de ${mode === "macro" ? "macrociclo" : mode === "meso" ? "mesociclo" : "microciclo"} generada. Revísala.`);
+      } else {
+        toast.success("Generación completada.");
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error al generar";
+      toast.error(msg);
+    } finally {
+      setGeneratingStep(null);
+    }
+  }
+
+  function openReview(proposal: AiPlanProposalSummary) {
+    setReviewSheet({ open: true, proposal });
+  }
+
+  function handleDecided() {
+    // After accept/reject, mark the proposal accordingly in local state.
+    // The server will revalidate the full page on next navigation.
+    // For now, flip pending → accepted so the UI updates immediately.
+    setProposals((prev) =>
+      prev.map((p) =>
+        p.id === reviewSheet.proposal?.id
+          ? { ...p, coach_decision: "accepted" }
+          : p,
+      ),
+    );
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2 mb-3">
+          <Sparkles className="size-4 shrink-0 text-foreground" aria-hidden />
+          <h2 className="text-sm font-semibold text-foreground">
+            Plan IA — fases
+          </h2>
+        </div>
+
+        <StepRow
+          stepNumber={1}
+          label="Macrociclo"
+          description="Estructura general: mesociclos, fases, carga progresiva."
+          status={macroStatus}
+          proposal={macroProp}
+          onGenerate={() => generate("macro")}
+          onReview={() => macroProp && openReview(macroProp)}
+        />
+        <StepRow
+          stepNumber={2}
+          label="Mesociclo"
+          description="Microciclos, distribución de carga semanal, patrón de carga."
+          status={mesoStatus}
+          proposal={mesoProp}
+          onGenerate={() => generate("meso")}
+          onReview={() => mesoProp && openReview(mesoProp)}
+        />
+        <StepRow
+          stepNumber={3}
+          label="Microciclo"
+          description="Sesiones concretas para la semana actual."
+          status={microStatus}
+          proposal={microProp}
+          onGenerate={() => generate("micro")}
+          onReview={() => microProp && openReview(microProp)}
+          isLast
+        />
+      </div>
+
+      {reviewSheet.proposal && (
+        <ReviewSheet
+          open={reviewSheet.open}
+          onOpenChange={(open) =>
+            setReviewSheet((prev) => ({ ...prev, open }))
+          }
+          proposal={reviewSheet.proposal}
+          onDecided={handleDecided}
+        />
+      )}
+    </>
+  );
+}

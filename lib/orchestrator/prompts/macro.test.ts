@@ -97,22 +97,22 @@ describe("buildMacroUserPrompt — methodology instructions", () => {
     expect(prompt).not.toContain("INSTRUCCIONES DEL COACH");
   });
 
-  it("cuando ambos description y overrides presentes, usa description (tiene prioridad)", () => {
+  it("cuando ambos description y overrides presentes (Mode C), incluye los dos concatenados", () => {
     const desc =
       "Metodología personalizada: enfoque en la natación durante las primeras 8 semanas " +
       "de base. Distribución: 50% nat, 35% cic, 15% car.";
-    const overrides = "Overrides adicionales que no deben aparecer prioritariamente.";
+    const overrides = "Overrides adicionales: reducir volumen de ciclismo en semana 3.";
     const prompt = buildUserPrompt({
       ...baseArgs,
       methodology_description: desc,
       methodology_overrides: overrides,
     });
 
-    // description takes precedence via ?? operator
+    // Mode C: both description AND overrides must appear in the prompt
     expect(prompt).toContain("INSTRUCCIONES DEL COACH");
     expect(prompt).toContain(desc);
-    // overrides text is secondary — description ?? overrides, so desc wins
-    expect(prompt).not.toContain(overrides);
+    expect(prompt).toContain("OVERRIDES DEL COACH");
+    expect(prompt).toContain(overrides);
   });
 });
 

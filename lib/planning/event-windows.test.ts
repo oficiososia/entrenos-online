@@ -1,0 +1,756 @@
+import { describe, it, expect } from "vitest";
+import {
+  computeEventWindow,
+  validateEventLabeling,
+  type EventDistance,
+} from "@/lib/planning/event-windows";
+
+describe("computeEventWindow — prioridad A por distancia", () => {
+  it("A + sprint → taper=7, recovery=7", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "sprint",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("A + olympic → taper=7, recovery=14", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "olympic",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("A + 70.3 → taper=10, recovery=21", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "70.3",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(10);
+    expect(w.recovery_days).toBe(21);
+  });
+
+  it("A + ironman → taper=14, recovery=42", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(14);
+    expect(w.recovery_days).toBe(42);
+  });
+
+  it("A + half_marathon (21K running puro) → taper=10, recovery=14", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "half_marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(10);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("A + marathon (42K running puro) → taper=14, recovery=21", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(14);
+    expect(w.recovery_days).toBe(21);
+  });
+
+  it("A + custom → taper=7, recovery=14 (defaults razonables tipo olympic)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "custom",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("A: volume_reduction siempre 0.50 y target_tsb {15,25}", () => {
+    const distances: EventDistance[] = [
+      "sprint",
+      "olympic",
+      "70.3",
+      "ironman",
+      "half_marathon",
+      "marathon",
+      "custom",
+    ];
+    for (const distance of distances) {
+      const w = computeEventWindow({
+        priority: "A",
+        distance,
+        athlete_age: null,
+      });
+      expect(w.volume_reduction).toBe(0.5);
+      expect(w.target_tsb).toEqual({ min: 15, max: 25 });
+    }
+  });
+});
+
+describe("computeEventWindow — ajuste edad (A only)", () => {
+  it("A + ironman + age=55 → recovery=55 (42*1.3=54.6 → 55)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: 55,
+    });
+    expect(w.recovery_days).toBe(55);
+  });
+
+  it("A + olympic + age=60 → recovery=18 (14*1.3=18.2 → 18)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "olympic",
+      athlete_age: 60,
+    });
+    expect(w.recovery_days).toBe(18);
+  });
+
+  it("A + sprint + age=49 → recovery=7 (sin ajuste si <50)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "sprint",
+      athlete_age: 49,
+    });
+    expect(w.recovery_days).toBe(7);
+  });
+});
+
+describe("computeEventWindow — prioridad B (distancias cortas)", () => {
+  it("B + olympic → taper=3, vol=0.30, rec=3, tsb {5,15}", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: null,
+    });
+    expect(w).toEqual({
+      taper_days: 3,
+      volume_reduction: 0.3,
+      recovery_days: 3,
+      target_tsb: { min: 5, max: 15 },
+    });
+  });
+
+  it("Edad no afecta a B cuando recovery base <5 días (olympic)", () => {
+    const young = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: 25,
+    });
+    const old = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: 65,
+    });
+    expect(young.recovery_days).toBe(3);
+    expect(old.recovery_days).toBe(3);
+  });
+});
+
+describe("computeEventWindow — prioridad C (distancias cortas)", () => {
+  it("C + sprint → taper=0, vol=0, rec=0, target=null", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "sprint",
+      athlete_age: null,
+    });
+    expect(w).toEqual({
+      taper_days: 0,
+      volume_reduction: 0,
+      recovery_days: 0,
+      target_tsb: null,
+    });
+  });
+
+  it("C + olympic + age=60 → still taper=0, rec=0 (edad no aplica con recovery <5)", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "olympic",
+      athlete_age: 60,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(0);
+    expect(w.target_tsb).toBeNull();
+  });
+});
+
+describe("computeEventWindow — edge cases y boundary", () => {
+  it("athlete_age=null → no ajuste edad", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    expect(w.recovery_days).toBe(42);
+  });
+
+  it("custom + priority A → defaults equivalentes a olympic (taper 7, rec 14)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "custom",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("A+ironman boundary edad: age=null vs 49 vs 50", () => {
+    const wNull = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    const w49 = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: 49,
+    });
+    const w50 = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: 50,
+    });
+    expect(wNull.recovery_days).toBe(42);
+    expect(w49.recovery_days).toBe(42);
+    // 42 * 1.3 = 54.6 → 55
+    expect(w50.recovery_days).toBe(55);
+  });
+});
+
+describe("computeEventWindow — distancias running puro", () => {
+  it("A + 5k → taper=5, recovery=3, vol=0.50, tsb={15,25}", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "5k",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(5);
+    expect(w.recovery_days).toBe(3);
+    expect(w.volume_reduction).toBe(0.5);
+    expect(w.target_tsb).toEqual({ min: 15, max: 25 });
+  });
+
+  it("A + 10k → taper=7, recovery=5", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "10k",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(5);
+  });
+
+  it("A + half_marathon (running puro) → taper=10, recovery=14", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "half_marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(10);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("A + marathon (running puro) → taper=14, recovery=21", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(14);
+    expect(w.recovery_days).toBe(21);
+  });
+
+  it("A + ultra → taper=14, recovery=42 (puro running, igual ironman)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ultra",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(14);
+    expect(w.recovery_days).toBe(42);
+  });
+
+  it("A + half_marathon + age=55 → recovery=18 (14*1.3=18.2→18)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "half_marathon",
+      athlete_age: 55,
+    });
+    expect(w.recovery_days).toBe(18);
+  });
+
+  it("A + 10k + age=60 → recovery=7 (5*1.3=6.5→7)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "10k",
+      athlete_age: 60,
+    });
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("B + half_marathon → taper=3, recovery=5 (running puro 21K como B)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "half_marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(3);
+    expect(w.recovery_days).toBe(5);
+  });
+
+  it("C + ultra → taper=0, recovery=7 (cuerpo necesita recovery inevitable)", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "ultra",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(7);
+    expect(w.target_tsb).toBeNull();
+  });
+
+  it("A: todas las nuevas distancias running tienen vol=0.50 y tsb={15,25}", () => {
+    const distances: EventDistance[] = ["5k", "10k", "ultra"];
+    for (const distance of distances) {
+      const w = computeEventWindow({
+        priority: "A",
+        distance,
+        athlete_age: null,
+      });
+      expect(w.volume_reduction).toBe(0.5);
+      expect(w.target_tsb).toEqual({ min: 15, max: 25 });
+    }
+  });
+});
+
+describe("computeEventWindow — B scaling según distancia", () => {
+  it("B + sprint → taper=3, recovery=3", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "sprint",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(3);
+    expect(w.recovery_days).toBe(3);
+  });
+
+  it("B + 5k → taper=3, recovery=3", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "5k",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(3);
+    expect(w.recovery_days).toBe(3);
+  });
+
+  it("B + 10k → taper=3, recovery=3", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "10k",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(3);
+    expect(w.recovery_days).toBe(3);
+  });
+
+  it("B + 70.3 → taper=5, recovery=7", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "70.3",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(5);
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("B + marathon → taper=5, recovery=7", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(5);
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("B + ironman → taper=7, recovery=14", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("B + ultra → taper=7, recovery=14", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "ultra",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(7);
+    expect(w.recovery_days).toBe(14);
+  });
+
+  it("B + ironman + age=55 → recovery=18 (14*1.3=18.2→18)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "ironman",
+      athlete_age: 55,
+    });
+    expect(w.recovery_days).toBe(18);
+  });
+
+  it("B + olympic + age=60 → recovery=3 (sin ajuste edad porque base <5)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: 60,
+    });
+    expect(w.recovery_days).toBe(3);
+  });
+
+  it("B + half_marathon + age=55 → recovery=7 (5*1.3=6.5→7, base=5 sí aplica)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "half_marathon",
+      athlete_age: 55,
+    });
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("B: volume_reduction=0.30 y tsb={5,15} en todas las distancias", () => {
+    const distances: EventDistance[] = [
+      "sprint",
+      "olympic",
+      "70.3",
+      "ironman",
+      "half_marathon",
+      "marathon",
+      "5k",
+      "10k",
+      "ultra",
+      "custom",
+    ];
+    for (const distance of distances) {
+      const w = computeEventWindow({
+        priority: "B",
+        distance,
+        athlete_age: null,
+      });
+      expect(w.volume_reduction).toBe(0.3);
+      expect(w.target_tsb).toEqual({ min: 5, max: 15 });
+    }
+  });
+});
+
+describe("computeEventWindow — C scaling según distancia", () => {
+  it("C + sprint → taper=0, recovery=0", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "sprint",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(0);
+  });
+
+  it("C + olympic → taper=0, recovery=0", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "olympic",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(0);
+  });
+
+  it("C + 10k → taper=0, recovery=0", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "10k",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(0);
+  });
+
+  it("C + half_marathon → taper=0, recovery=2 (desgaste físico inevitable)", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "half_marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(2);
+  });
+
+  it("C + marathon → taper=0, recovery=5", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "marathon",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(5);
+  });
+
+  it("C + 70.3 → taper=0, recovery=5", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "70.3",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(5);
+  });
+
+  it("C + ironman → taper=0, recovery=7", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    expect(w.taper_days).toBe(0);
+    expect(w.recovery_days).toBe(7);
+  });
+
+  it("C + ironman + age=55 → recovery=9 (7*1.3=9.1→9)", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "ironman",
+      athlete_age: 55,
+    });
+    expect(w.recovery_days).toBe(9);
+  });
+
+  it("C + 10k + age=60 → recovery=0 (sin ajuste, base <5)", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "10k",
+      athlete_age: 60,
+    });
+    expect(w.recovery_days).toBe(0);
+  });
+
+  it("C: volume_reduction=0 y target_tsb=null en todas las distancias", () => {
+    const distances: EventDistance[] = [
+      "sprint",
+      "olympic",
+      "70.3",
+      "ironman",
+      "half_marathon",
+      "marathon",
+      "5k",
+      "10k",
+      "ultra",
+      "custom",
+    ];
+    for (const distance of distances) {
+      const w = computeEventWindow({
+        priority: "C",
+        distance,
+        athlete_age: null,
+      });
+      expect(w.volume_reduction).toBe(0);
+      expect(w.target_tsb).toBeNull();
+    }
+  });
+});
+
+describe("validateEventLabeling — warnings", () => {
+  it("A + cualquier distancia → [] (sin warnings)", () => {
+    const distances: EventDistance[] = [
+      "sprint",
+      "olympic",
+      "70.3",
+      "ironman",
+      "half_marathon",
+      "marathon",
+      "5k",
+      "10k",
+      "ultra",
+      "custom",
+    ];
+    for (const distance of distances) {
+      const result = validateEventLabeling({ priority: "A", distance });
+      expect(result).toEqual([]);
+    }
+  });
+
+  it("B + sprint → [] (OK)", () => {
+    expect(validateEventLabeling({ priority: "B", distance: "sprint" })).toEqual(
+      [],
+    );
+  });
+
+  it("B + olympic → [] (OK)", () => {
+    expect(
+      validateEventLabeling({ priority: "B", distance: "olympic" }),
+    ).toEqual([]);
+  });
+
+  it("B + 10k → [] (OK)", () => {
+    expect(validateEventLabeling({ priority: "B", distance: "10k" })).toEqual(
+      [],
+    );
+  });
+
+  it("B + half_marathon → [] (OK, dentro de rango B normal)", () => {
+    expect(
+      validateEventLabeling({ priority: "B", distance: "half_marathon" }),
+    ).toEqual([]);
+  });
+
+  it("B + 70.3 → [info]", () => {
+    const result = validateEventLabeling({ priority: "B", distance: "70.3" });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("info");
+    expect(result[0].rule).toBe("B+70.3");
+    expect(result[0].message_es).toContain("70.3");
+  });
+
+  it("B + marathon → [info]", () => {
+    const result = validateEventLabeling({
+      priority: "B",
+      distance: "marathon",
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("info");
+    expect(result[0].rule).toBe("B+marathon");
+  });
+
+  it("B + ironman → [warning] con mensaje específico", () => {
+    const result = validateEventLabeling({
+      priority: "B",
+      distance: "ironman",
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("warning");
+    expect(result[0].rule).toBe("B+ironman");
+    expect(result[0].message_es).toContain("Ironman");
+    expect(result[0].message_es).toContain("A");
+  });
+
+  it("B + ultra → [warning]", () => {
+    const result = validateEventLabeling({ priority: "B", distance: "ultra" });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("warning");
+    expect(result[0].rule).toBe("B+ultra");
+  });
+
+  it("C + 5k → [] (OK)", () => {
+    expect(validateEventLabeling({ priority: "C", distance: "5k" })).toEqual(
+      [],
+    );
+  });
+
+  it("C + 10k → [] (OK)", () => {
+    expect(validateEventLabeling({ priority: "C", distance: "10k" })).toEqual(
+      [],
+    );
+  });
+
+  it("C + olympic → [] (OK)", () => {
+    expect(
+      validateEventLabeling({ priority: "C", distance: "olympic" }),
+    ).toEqual([]);
+  });
+
+  it("C + half_marathon → [warning]", () => {
+    const result = validateEventLabeling({
+      priority: "C",
+      distance: "half_marathon",
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("warning");
+    expect(result[0].rule).toBe("C+half_marathon");
+    expect(result[0].message_es).toContain("medio maratón");
+  });
+
+  it("C + marathon → [warning]", () => {
+    const result = validateEventLabeling({
+      priority: "C",
+      distance: "marathon",
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("warning");
+    expect(result[0].rule).toBe("C+marathon");
+  });
+
+  it("C + 70.3 → [warning]", () => {
+    const result = validateEventLabeling({ priority: "C", distance: "70.3" });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("warning");
+    expect(result[0].rule).toBe("C+70.3");
+  });
+
+  it("C + ironman → [error] con mensaje específico", () => {
+    const result = validateEventLabeling({
+      priority: "C",
+      distance: "ironman",
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("error");
+    expect(result[0].rule).toBe("C+ironman");
+    expect(result[0].message_es).toContain("Ironman");
+    expect(result[0].message_es).toContain("B");
+  });
+
+  it("C + ultra → [error]", () => {
+    const result = validateEventLabeling({ priority: "C", distance: "ultra" });
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe("error");
+    expect(result[0].rule).toBe("C+ultra");
+  });
+
+  it("Warnings tienen estructura correcta (severity, rule, message_es)", () => {
+    const result = validateEventLabeling({
+      priority: "C",
+      distance: "ironman",
+    });
+    for (const w of result) {
+      expect(w).toHaveProperty("severity");
+      expect(["error", "warning", "info"]).toContain(w.severity);
+      expect(w).toHaveProperty("rule");
+      expect(typeof w.rule).toBe("string");
+      expect(w.rule.length).toBeGreaterThan(0);
+      expect(w).toHaveProperty("message_es");
+      expect(typeof w.message_es).toBe("string");
+      expect(w.message_es.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("Mensajes están en español (palabras castellanas)", () => {
+    const cases: Array<{ priority: "B" | "C"; distance: EventDistance }> = [
+      { priority: "B", distance: "ironman" },
+      { priority: "B", distance: "70.3" },
+      { priority: "C", distance: "half_marathon" },
+      { priority: "C", distance: "ironman" },
+    ];
+    for (const c of cases) {
+      const result = validateEventLabeling(c);
+      expect(result.length).toBeGreaterThan(0);
+      // Comprobamos que aparezca al menos una palabra/raíz típica española
+      const text = result.map((r) => r.message_es).join(" ");
+      const hasSpanish =
+        /\b(un|una|como|días|recuperar|recuperación|considera|mejor|sin|cuerpo|necesita|asegúrate|debería|reducir|desgaste|físico|inevitable)\b/i.test(
+          text,
+        );
+      expect(hasSpanish).toBe(true);
+    }
+  });
+});

@@ -67,6 +67,7 @@ const baseInput = {
   microcycle_id: MICRO_ID,
   athlete_id: ATHLETE_ID,
   persist: true,
+  auto_apply: true, // auto_apply:true so tests that expect commit still pass
 }
 
 /** Fake DB rows returned by supabase.from("microcycles").select(...)  */
@@ -90,6 +91,7 @@ function makeMicrocycleRow(overrides: {
           coach_id: COACH_ID,
           modality: "triathlon",
           weekly_hours_target: 12,
+          current_ctl: 80,
           athlete_discipline_levels: [
             { discipline_id: 1, level_id: 10 },
           ],
@@ -201,6 +203,8 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
         case "workouts": {
           // Inline candidate query: .from("workouts").select(...).limit(80)
           // Returns workout rows in the shape expected by the inline mapping code.
+          // disciplines/zones/athlete_levels include id fields (needed for catalog scoring).
+          const discIdMap: Record<string, number> = { car: 3, cic: 2, nat: 1 }
           const workoutsResult = {
             data: candidatesFixture.map((c) => ({
               id: c.id,
@@ -211,10 +215,10 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
                 target_duration_seconds: c.target_duration_seconds,
                 target_volume_meters: c.target_volume_meters,
                 progression_rules: null,
-                disciplines: { code: c.disc_code },
-                zones: { code: c.zone_code },
+                disciplines: { id: discIdMap[c.disc_code] ?? 1, code: c.disc_code },
+                zones: { id: c.id * 100, code: c.zone_code },
                 objectives: { code: c.obj_code, name: c.obj_name },
-                athlete_levels: { n: c.level_n },
+                athlete_levels: { id: 10, n: c.level_n },
               },
             })),
             error: null,
@@ -229,6 +233,33 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
             }
           }
           return fluentW as unknown
+        }
+
+        case "ai_plan_proposals": {
+          // Handles all ai_plan_proposals queries:
+          //   Phase lock check:  .select(...).eq(...).in(...).limit(1) → [] (no pending)
+          //   Accepted meso ctx: .select(...).eq(...).eq(...).order(...).limit(1).maybeSingle() → null
+          //   INSERT pending:    .insert(...).select("id").single() → { id: "ppp..." }
+          //   UPDATE decision:   .update(...).eq(...) → { data: null, error: null }
+          const proposalFluent: Record<string, unknown> = {}
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const proposalHandler = (..._args: any[]) => proposalFluent
+          for (const m of ["select", "eq", "in", "order", "limit", "update", "insert"]) {
+            proposalFluent[m] = proposalHandler
+          }
+          proposalFluent.single = () =>
+            Promise.resolve({
+              data: { id: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" },
+              error: null,
+            })
+          proposalFluent.maybeSingle = () =>
+            Promise.resolve({ data: null, error: null })
+          // Awaitable for the phase lock path (.limit(1) awaited directly)
+          proposalFluent.then = (
+            onFulfilled?: (v: { data: unknown[]; error: null }) => unknown,
+            onRejected?: (e: unknown) => unknown,
+          ) => Promise.resolve({ data: [], error: null }).then(onFulfilled, onRejected)
+          return proposalFluent as unknown
         }
 
         default:
@@ -261,14 +292,26 @@ const candidatesFixture = [
   },
 ]
 
-/** LLM result within TSS budget */
+/** LLM result within TSS budget — wrapped in { object, meta, ai_meta } shape */
 const validLlmResult = {
-  assignments: [
-    { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 },
-    { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
-    { scheduled_date: "2026-06-11", workout_id: 303, planned_tss: 70 },
-  ],
-  rationale: "Se eligieron tres sesiones equilibradas para la semana de carga.",
+  object: {
+    assignments: [
+      { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 },
+      { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
+      { scheduled_date: "2026-06-11", workout_id: 303, planned_tss: 70 },
+    ],
+    rationale: "Se eligieron tres sesiones equilibradas para la semana de carga.",
+  },
+  meta: { model: "gpt-test", tokens_in: 100, tokens_out: 50, latency_ms: 1200 },
+  ai_meta: {
+    model_used: "gpt-test",
+    escalated: false,
+    attempts: 1,
+    tokens_in_total: 100,
+    tokens_out_total: 50,
+    latency_ms_total: 1200,
+    estimated_cost_usd: 0.00005,
+  },
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +319,7 @@ const validLlmResult = {
 // ---------------------------------------------------------------------------
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 // ---------------------------------------------------------------------------
@@ -353,11 +396,15 @@ describe("runMicroPipeline", () => {
 
     // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
-      assignments: [
-        { scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 60 }, // 999 not in candidates
-        { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
-      ],
-      rationale: "Some rationale.",
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 60 }, // 999 not in candidates
+          { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
+        ],
+        rationale: "Some rationale.",
+      },
+      meta: { model: "gpt-test", tokens_in: 10, tokens_out: 5, latency_ms: 100 },
+      ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 10, tokens_out_total: 5, latency_ms_total: 100, estimated_cost_usd: 0.000002 },
     })
 
     await expect(
@@ -381,12 +428,16 @@ describe("runMicroPipeline", () => {
 
     // candidatesFixture is now returned by the fake supabase workouts table handler
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
-      assignments: [
-        { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 200 },
-        { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 200 },
-        { scheduled_date: "2026-06-11", workout_id: 303, planned_tss: 200 }, // sum = 600 > 480
-      ],
-      rationale: "Too much TSS.",
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 200 },
+          { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 200 },
+          { scheduled_date: "2026-06-11", workout_id: 303, planned_tss: 200 }, // sum = 600 > 480
+        ],
+        rationale: "Too much TSS.",
+      },
+      meta: { model: "gpt-test", tokens_in: 10, tokens_out: 5, latency_ms: 100 },
+      ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 10, tokens_out_total: 5, latency_ms_total: 100, estimated_cost_usd: 0.000002 },
     })
 
     await expect(
@@ -423,6 +474,106 @@ describe("runMicroPipeline", () => {
   })
 
   // -------------------------------------------------------------------------
+  // Test for modality filter: running_only athlete → only car (run) candidates
+  // -------------------------------------------------------------------------
+
+  it("(modality) running_only athlete → bike/swim workouts excluded from candidates", async () => {
+    // Build a microcycle row with modality = "running_only"
+    const mcRow = {
+      ...makeMicrocycleRow(),
+      mesocycles: {
+        id: MESO_ID,
+        periodizations: {
+          id: PERIO_ID,
+          methodology_id: METH_ID,
+          athletes: {
+            id: ATHLETE_ID,
+            coach_id: COACH_ID,
+            modality: "running_only", // ← only "car" discipline should pass
+            weekly_hours_target: 10,
+            current_ctl: 60,
+            athlete_discipline_levels: [{ discipline_id: 3, level_id: 10 }], // 3 = car
+          },
+        },
+      },
+    }
+
+    // candidatesFixture has 101(car), 202(cic), 303(nat). running_only → only 101 passes.
+    // LLM is called with only the 1 running candidate; if it hallucinates bike/swim it's rejected.
+    // The mock returns only workout 101 (the only valid run).
+    const llmRunOnly = {
+      ...validLlmResult,
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 120 },
+          { scheduled_date: "2026-06-11", workout_id: 101, planned_tss: 100 }, // same workout, different date
+          { scheduled_date: "2026-06-13", workout_id: 101, planned_tss: 80 },
+        ],
+        rationale: "Solo carrera, modalidad running_only.",
+      },
+    }
+
+    const supabase = makeFakeSupabase(mcRow)
+    // Reset to clear any stale queued mock values from previous tests
+    vi.mocked(callOrchestrateLLM).mockReset()
+
+    // Capture the userPrompt to verify discipline filtering
+    let capturedUserPrompt = ""
+    vi.mocked(callOrchestrateLLM).mockImplementationOnce(async (opts) => {
+      capturedUserPrompt = opts.userPrompt
+      return llmRunOnly
+    })
+    vi.mocked(callMicroCommit).mockResolvedValueOnce({
+      assignment_ids: [ASSIGN_ID_1, ASSIGN_ID_2, ASSIGN_ID_3],
+    })
+
+    const result = await runMicroPipeline(baseInput, supabase, COACH_ID)
+
+    // Verify only "car" discipline was passed to the LLM
+    expect(capturedUserPrompt).not.toContain('"cic"')
+    expect(capturedUserPrompt).not.toContain('"nat"')
+    expect(capturedUserPrompt).toContain('"car"')
+
+    expect(result.assignments).toHaveLength(3)
+    // All assignments should be run discipline (car)
+    for (const a of result.assignments) {
+      expect(a.discipline_code).toBe("car")
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // Test for catalog_match > 0 when plan uses catalog blocks
+  // -------------------------------------------------------------------------
+
+  it("(catalog_match) quality_breakdown contains catalog_match > 0 when assignments use catalog workouts", async () => {
+    const supabase = makeFakeSupabase(makeMicrocycleRow())
+
+    // LLM picks workout_id 101 which IS in candidates — catalog_match should be > 0
+    const llmWithCatalog = {
+      ...validLlmResult,
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 },
+          { scheduled_date: "2026-06-11", workout_id: 101, planned_tss: 80 },
+          { scheduled_date: "2026-06-13", workout_id: 101, planned_tss: 70 },
+        ],
+        rationale: "Tres sesiones de carrera fácil.",
+      },
+    }
+
+    vi.mocked(callOrchestrateLLM).mockResolvedValueOnce(llmWithCatalog)
+    vi.mocked(callMicroCommit).mockResolvedValueOnce({
+      assignment_ids: [ASSIGN_ID_1, ASSIGN_ID_2, ASSIGN_ID_3],
+    })
+
+    const result = await runMicroPipeline(baseInput, supabase, COACH_ID)
+
+    // catalog_match should be present and > 0 (workouts are in catalog)
+    expect(result.quality_breakdown).toHaveProperty("catalog_match")
+    expect(result.quality_breakdown.catalog_match).toBeGreaterThan(0)
+  })
+
+  // -------------------------------------------------------------------------
   // Test 6 — Bug B: LLM hallucinates workout_id 793 (not in candidates)
   //          Regression test: pipeline must throw hallucination_detected, NOT
   //          succeed with the hallucinated ID in the output.
@@ -435,11 +586,15 @@ describe("runMicroPipeline", () => {
     const supabase = makeFakeSupabase(makeMicrocycleRow())
 
     vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
-      assignments: [
-        { scheduled_date: "2026-06-09", workout_id: 793, planned_tss: 80 }, // not in catalog
-        { scheduled_date: "2026-06-10", workout_id: 101, planned_tss: 60 },
-      ],
-      rationale: "Alucinando un workout que no existe.",
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 793, planned_tss: 80 }, // not in catalog
+          { scheduled_date: "2026-06-10", workout_id: 101, planned_tss: 60 },
+        ],
+        rationale: "Alucinando un workout que no existe.",
+      },
+      meta: { model: "gpt-test", tokens_in: 10, tokens_out: 5, latency_ms: 100 },
+      ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 10, tokens_out_total: 5, latency_ms_total: 100, estimated_cost_usd: 0.000002 },
     })
 
     await expect(

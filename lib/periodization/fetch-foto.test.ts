@@ -1,0 +1,620 @@
+/**
+ * Tests for `fetchPeriodizationFotoWithClient` — the testable core of the
+ * "foto" pivot-view server fetcher.
+ *
+ * We build a tiny in-memory fake supabase client that supports just the
+ * fluent chain used by the function: `.from(t).select(c).eq(c,v).in(c,vs)`
+ * `.order(...)` `.maybeSingle()` + thenable for await on chains without
+ * single().
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  fetchPeriodizationFotoWithClient,
+  mapPhaseCodeToLabel,
+} from "./fetch-foto-core";
+
+/* -------------------------------------------------------------------------- */
+/* Fake supabase                                                              */
+/* -------------------------------------------------------------------------- */
+
+interface Fixture {
+  periodizations: Array<Record<string, unknown>>;
+  // Used to satisfy the `athletes!inner (...)` shape on the periodization row.
+  // We pre-embed it in the periodization row.
+  training_phases: Array<{ id: number; code: string; name: string; order_index: number }>;
+  disciplines: Array<{ id: number; code: string; name: string; order_index: number }>;
+  zones: Array<{ id: number; code: string; discipline_id: number; order_index: number }>;
+  training_methodologies: Array<{ id: string; name: string }>;
+  athlete_goal_events: Array<{
+    athlete_id: string;
+    name: string;
+    event_date: string;
+    priority: string;
+    sport: string | null;
+  }>;
+  microcycle_plan_volume: Array<{
+    microcycle_id: string;
+    discipline_id: number;
+    planned_distance_m: number | null;
+    planned_duration_s: number | null;
+    planned_sessions_count: number | null;
+    notes: string | null;
+  }>;
+  microcycle_zone_distribution: Array<{
+    microcycle_id: string;
+    zone_id: number;
+    discipline_id: number;
+    planned_sessions_count: number;
+  }>;
+  microcycle_tests: Array<{ microcycle_id: string; description: string }>;
+}
+
+function defaultFixture(): Fixture {
+  return {
+    periodizations: [],
+    training_phases: [
+      { id: 1, code: "base", name: "Base", order_index: 1 },
+      { id: 2, code: "build", name: "Build", order_index: 2 },
+      { id: 3, code: "peak", name: "Peak", order_index: 3 },
+      { id: 4, code: "race", name: "Race", order_index: 4 },
+    ],
+    disciplines: [
+      { id: 1, code: "natacion", name: "Natación", order_index: 1 },
+      { id: 2, code: "ciclismo", name: "Ciclismo", order_index: 2 },
+      { id: 3, code: "carrera", name: "Carrera", order_index: 3 },
+      { id: 4, code: "gimnasio", name: "Gimnasio", order_index: 4 },
+    ],
+    zones: [
+      // Natacion zones — one row per zone code is enough for the foto since
+      // we collapse by code.
+      { id: 1, code: "Z1", discipline_id: 1, order_index: 1 },
+      { id: 2, code: "Z2", discipline_id: 1, order_index: 2 },
+      { id: 3, code: "Z3", discipline_id: 1, order_index: 3 },
+      { id: 4, code: "Z4", discipline_id: 1, order_index: 4 },
+      { id: 5, code: "Z5", discipline_id: 1, order_index: 5 },
+      { id: 6, code: "Z6", discipline_id: 1, order_index: 6 },
+      { id: 7, code: "Z7", discipline_id: 1, order_index: 7 },
+      { id: 8, code: "Z8", discipline_id: 1, order_index: 8 },
+    ],
+    training_methodologies: [],
+    athlete_goal_events: [],
+    microcycle_plan_volume: [],
+    microcycle_zone_distribution: [],
+    microcycle_tests: [],
+  };
+}
+
+function fakeClient(fx: Fixture) {
+  function builder(table: string) {
+    const eqFilters: Array<{ col: string; val: unknown }> = [];
+    const inFilters: Array<{ col: string; vals: unknown[] }> = [];
+    let isSingle = false;
+    let isMaybeSingle = false;
+
+    function rowsFor(t: string): Array<Record<string, unknown>> {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const map: Record<string, any[]> = {
+        periodizations: fx.periodizations,
+        training_phases: fx.training_phases,
+        disciplines: fx.disciplines,
+        zones: fx.zones,
+        training_methodologies: fx.training_methodologies,
+        athlete_goal_events: fx.athlete_goal_events,
+        microcycle_plan_volume: fx.microcycle_plan_volume,
+        microcycle_zone_distribution: fx.microcycle_zone_distribution,
+        microcycle_tests: fx.microcycle_tests,
+      };
+      return (map[t] ?? []) as Array<Record<string, unknown>>;
+    }
+
+    function apply(): Array<Record<string, unknown>> {
+      let out = rowsFor(table);
+      for (const f of eqFilters) {
+        out = out.filter((r) => r[f.col] === f.val);
+      }
+      for (const f of inFilters) {
+        const s = new Set(f.vals);
+        out = out.filter((r) => s.has(r[f.col]));
+      }
+      return out;
+    }
+
+    function exec() {
+      const data = apply();
+      if (isSingle || isMaybeSingle) {
+        return { data: data[0] ?? null, error: null };
+      }
+      return { data, error: null };
+    }
+
+    const api = {
+      select(_cols: string) {
+        void _cols;
+        return api;
+      },
+      eq(col: string, val: unknown) {
+        eqFilters.push({ col, val });
+        return api;
+      },
+      in(col: string, vals: unknown[]) {
+        inFilters.push({ col, vals });
+        return api;
+      },
+      order(_col: string, _opts?: unknown) {
+        void _col;
+        void _opts;
+        return api;
+      },
+      async single() {
+        isSingle = true;
+        return exec();
+      },
+      async maybeSingle() {
+        isMaybeSingle = true;
+        return exec();
+      },
+      then(
+        onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
+        onRejected?: (e: unknown) => unknown,
+      ) {
+        return Promise.resolve(exec()).then(onFulfilled, onRejected);
+      },
+    };
+    return api;
+  }
+  return { from: (t: string) => builder(t) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function buildPeriodization(opts: {
+  id?: string;
+  methodologyId?: string | null;
+  mesocycles: Array<{
+    id: string;
+    phase_id: number;
+    order_index: number;
+    start_date: string;
+    end_date: string;
+    microcycles: Array<{
+      id: string;
+      week_start: string;
+      target_tss?: number | null;
+      notes?: string | null;
+      microcycle_type?: string | null;
+    }>;
+  }>;
+}) {
+  const id = opts.id ?? "p-1";
+  return {
+    id,
+    name: "Test Plan",
+    start_date: "2025-01-06",
+    end_date: "2025-03-30",
+    target_event: null,
+    event_date: null,
+    event_type: null,
+    periodization_mode: null,
+    recovery_cycle_weeks_override: null,
+    methodology_id: opts.methodologyId ?? null,
+    athletes: {
+      id: "athlete-1",
+      first_name: "Juan",
+      last_name: "Pérez",
+      weekly_hours_target: 10,
+      min_weekly_hours: 6,
+      max_weekly_hours: 14,
+      current_fitness_level: "intermediate",
+      recovery_cycle_weeks: 3,
+    },
+    mesocycles: opts.mesocycles.map((m) => ({
+      id: m.id,
+      phase_id: m.phase_id,
+      start_date: m.start_date,
+      end_date: m.end_date,
+      order_index: m.order_index,
+      microcycles: m.microcycles.map((mc) => ({
+        id: mc.id,
+        week_start: mc.week_start,
+        target_tss: mc.target_tss ?? null,
+        notes: mc.notes ?? null,
+        microcycle_type: mc.microcycle_type ?? null,
+      })),
+    })),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tests                                                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("mapPhaseCodeToLabel", () => {
+  it("maps base and build to PREPARATORIO", () => {
+    expect(mapPhaseCodeToLabel("base")).toBe("PREPARATORIO");
+    expect(mapPhaseCodeToLabel("build")).toBe("PREPARATORIO");
+  });
+
+  it("maps peak to ESPECÍFICO and race to COMP", () => {
+    expect(mapPhaseCodeToLabel("peak")).toBe("ESPECÍFICO");
+    expect(mapPhaseCodeToLabel("race")).toBe("COMP");
+  });
+
+  it("returns null for nullish input", () => {
+    expect(mapPhaseCodeToLabel(null)).toBeNull();
+    expect(mapPhaseCodeToLabel(undefined)).toBeNull();
+  });
+
+  it("falls back to uppercased code for unknown phases", () => {
+    expect(mapPhaseCodeToLabel("custom")).toBe("CUSTOM");
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient — empty plan", () => {
+  it("returns null when periodization not found", async () => {
+    const fx = defaultFixture();
+    const result = await fetchPeriodizationFotoWithClient(
+      fakeClient(fx),
+      "missing-id",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("returns periodization with zero weeks when there are no mesocycles", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(buildPeriodization({ mesocycles: [] }));
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result).not.toBeNull();
+    expect(result!.weeks).toEqual([]);
+    expect(result!.periodization.athlete.first_name).toBe("Juan");
+    expect(result!.disciplines.map((d) => d.code)).toEqual([
+      "natacion",
+      "ciclismo",
+      "carrera",
+      "gimnasio",
+    ]);
+    expect(result!.zones.map((z) => z.code)).toEqual([
+      "Z1",
+      "Z2",
+      "Z3",
+      "Z4",
+      "Z5",
+      "Z6",
+      "Z7",
+      "Z8",
+    ]);
+  });
+
+  it("creates one week entry per microcycle with empty plan_volume/zone_distribution maps", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-19",
+            microcycles: [
+              { id: "mc1", week_start: "2025-01-06" },
+              { id: "mc2", week_start: "2025-01-13" },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks).toHaveLength(2);
+    expect(result!.weeks[0].week_number).toBe(1);
+    expect(result!.weeks[1].week_number).toBe(2);
+    expect(result!.weeks[0].plan_volume_by_discipline).toEqual({});
+    expect(result!.weeks[0].zone_distribution).toHaveLength(8);
+    for (const zd of result!.weeks[0].zone_distribution) {
+      expect(zd.sessions_by_discipline).toEqual({});
+    }
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient — full plan", () => {
+  it("hydrates plan_volume_by_discipline keyed by discipline code", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    fx.microcycle_plan_volume.push(
+      {
+        microcycle_id: "mc1",
+        discipline_id: 1,
+        planned_distance_m: 8000,
+        planned_duration_s: 7200,
+        planned_sessions_count: 3,
+        notes: null,
+      },
+      {
+        microcycle_id: "mc1",
+        discipline_id: 2,
+        planned_distance_m: 120000,
+        planned_duration_s: 18000,
+        planned_sessions_count: 3,
+        notes: "fondo + intervalos",
+      },
+    );
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0];
+    expect(w.plan_volume_by_discipline["natacion"]).toEqual({
+      planned_distance_m: 8000,
+      planned_duration_s: 7200,
+      planned_sessions_count: 3,
+      notes: null,
+    });
+    expect(w.plan_volume_by_discipline["ciclismo"]?.notes).toBe("fondo + intervalos");
+    expect(w.plan_volume_by_discipline["carrera"]).toBeUndefined();
+  });
+
+  it("hydrates zone_distribution sessions_by_discipline by zone+discipline code", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 2,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    // Z1 natación = 2 ses, Z4 ciclismo = 1 ses, Z5 carrera = 1 ses
+    fx.microcycle_zone_distribution.push(
+      { microcycle_id: "mc1", zone_id: 1, discipline_id: 1, planned_sessions_count: 2 },
+      { microcycle_id: "mc1", zone_id: 4, discipline_id: 2, planned_sessions_count: 1 },
+      { microcycle_id: "mc1", zone_id: 5, discipline_id: 3, planned_sessions_count: 1 },
+    );
+    // Add ciclismo + carrera zones for resolution
+    fx.zones.push(
+      { id: 4, code: "Z4", discipline_id: 2, order_index: 4 },
+      { id: 5, code: "Z5", discipline_id: 3, order_index: 5 },
+    );
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0];
+    const z1 = w.zone_distribution.find((z) => z.zone_code === "Z1")!;
+    expect(z1.sessions_by_discipline["natacion"]).toBe(2);
+    const z4 = w.zone_distribution.find((z) => z.zone_code === "Z4")!;
+    expect(z4.sessions_by_discipline["ciclismo"]).toBe(1);
+    const z5 = w.zone_distribution.find((z) => z.zone_code === "Z5")!;
+    expect(z5.sessions_by_discipline["carrera"]).toBe(1);
+    const z2 = w.zone_distribution.find((z) => z.zone_code === "Z2")!;
+    expect(z2.sessions_by_discipline).toEqual({});
+  });
+
+  it("maps phase codes via mapPhaseCodeToLabel", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1, // base
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+          {
+            id: "m2",
+            phase_id: 3, // peak
+            order_index: 2,
+            start_date: "2025-01-13",
+            end_date: "2025-01-19",
+            microcycles: [{ id: "mc2", week_start: "2025-01-13" }],
+          },
+          {
+            id: "m3",
+            phase_id: 4, // race
+            order_index: 3,
+            start_date: "2025-01-20",
+            end_date: "2025-01-26",
+            microcycles: [{ id: "mc3", week_start: "2025-01-20" }],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks.map((w) => w.phase_label)).toEqual([
+      "PREPARATORIO",
+      "ESPECÍFICO",
+      "COMP",
+    ]);
+    expect(result!.weeks.map((w) => w.mesocycle_label)).toEqual(["1", "2", "3"]);
+  });
+
+  it("hydrates methodology_name when methodology_id is set", async () => {
+    const fx = defaultFixture();
+    fx.training_methodologies.push({ id: "meth-1", name: "Friel 8-zone" });
+    fx.periodizations.push(
+      buildPeriodization({
+        methodologyId: "meth-1",
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.periodization.methodology_name).toBe("Friel 8-zone");
+  });
+
+  it("preserves microcycle_type, target_tss, and notes on each week", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [
+              {
+                id: "mc1",
+                week_start: "2025-01-06",
+                microcycle_type: "CARGA",
+                target_tss: 450,
+                notes: "Semana exigente",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0];
+    expect(w.microcycle_type).toBe("CARGA");
+    expect(w.target_tss).toBe(450);
+    expect(w.notes).toBe("Semana exigente");
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient — weeks with competitions", () => {
+  it("attaches a competition when goal event date falls inside the week range", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 4,
+            order_index: 1,
+            start_date: "2025-03-03",
+            end_date: "2025-03-09",
+            microcycles: [{ id: "mc1", week_start: "2025-03-03" }],
+          },
+        ],
+      }),
+    );
+    fx.athlete_goal_events.push({
+      athlete_id: "athlete-1",
+      name: "Maratón de Sevilla",
+      event_date: "2025-03-08",
+      priority: "A",
+      sport: "run",
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0];
+    expect(w.competition).toEqual({
+      name: "Maratón de Sevilla",
+      priority: "A",
+      sport: "run",
+    });
+  });
+
+  it("leaves competition null when event_date is outside the week", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    fx.athlete_goal_events.push({
+      athlete_id: "athlete-1",
+      name: "Future race",
+      event_date: "2025-06-01",
+      priority: "A",
+      sport: "run",
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[0].competition).toBeNull();
+  });
+
+  it("matches when event is on the last day of the week (week_start + 6)", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    fx.athlete_goal_events.push({
+      athlete_id: "athlete-1",
+      name: "Last-day race",
+      event_date: "2025-01-12",
+      priority: "B",
+      sport: null,
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[0].competition?.name).toBe("Last-day race");
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient — weeks with tests", () => {
+  it("attaches the test description to the matching microcycle", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-19",
+            microcycles: [
+              { id: "mc1", week_start: "2025-01-06" },
+              { id: "mc2", week_start: "2025-01-13" },
+            ],
+          },
+        ],
+      }),
+    );
+    fx.microcycle_tests.push({
+      microcycle_id: "mc2",
+      description: "FTP de 20 min",
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[0].test).toBeNull();
+    expect(result!.weeks[1].test).toBe("FTP de 20 min");
+  });
+});

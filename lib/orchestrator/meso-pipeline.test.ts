@@ -24,7 +24,11 @@ import type { MesoInput } from "./types"
 
 vi.mock("@/lib/orchestrator/llm-caller", () => ({
   callOrchestrateLLM: vi.fn().mockResolvedValue({
-    rationale: "El patrón de carga elegido distribuye la intensidad de forma progresiva.",
+    object: {
+      rationale: "El patrón de carga elegido distribuye la intensidad de forma progresiva.",
+    },
+    meta: { model: "gpt-test", tokens_in: 80, tokens_out: 40, latency_ms: 400 },
+    ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 80, tokens_out_total: 40, latency_ms_total: 400, estimated_cost_usd: 0.000008 },
   }),
 }))
 
@@ -111,18 +115,44 @@ function makeMicroIds(n: number): string[] {
 }
 
 /**
- * Creates a minimal fake SupabaseClient that returns the given meso row
- * from the fluent .from().select().eq().maybeSingle() chain.
+ * Creates a minimal fake SupabaseClient that:
+ *  - Returns the given meso row for mesocycles queries
+ *  - Returns empty arrays / nulls for ai_plan_proposals queries (no pending proposals)
+ *  - Swallows INSERT calls on ai_plan_proposals (returns null proposal_id)
+ *
+ * Sprint 2 additions: meso-pipeline now calls ai_plan_proposals for:
+ *   a) Phase lock check: .from("ai_plan_proposals").select(...).eq(...).in(...).limit(1)
+ *   b) Accepted macro context: .from("ai_plan_proposals").select(...).eq(...).eq(...).order(...).limit(1).maybeSingle()
+ *   c) INSERT pending proposal: .from("ai_plan_proposals").insert(...).select("id").single()
  */
 function makeFakeSupabase(mesoRow: unknown): SupabaseClient {
+  // Fluent chain builder — returns `data` and `error` at any terminal method.
+  function makeChain(data: unknown, error: null = null) {
+    const chain: Record<string, unknown> = {}
+    const terminal = () => Promise.resolve({ data, error })
+    // Terminal methods
+    chain.maybeSingle = terminal
+    chain.single = terminal
+    // Chained methods — each returns the same chain so any depth works
+    for (const method of ["select", "eq", "in", "order", "limit", "insert", "update"]) {
+      chain[method] = () => chain
+    }
+    return chain
+  }
+
   return {
-    from: (_table: string) => ({
-      select: (_query: string) => ({
-        eq: (_col: string, _val: string) => ({
-          maybeSingle: () => Promise.resolve({ data: mesoRow, error: null }),
-        }),
-      }),
-    }),
+    from: (table: string) => {
+      if (table === "mesocycles") {
+        return makeChain(mesoRow)
+      }
+      if (table === "ai_plan_proposals") {
+        // Phase lock check: no pending proposals → empty array
+        // Accepted macro context: no accepted proposal → null
+        // INSERT: proposal_id not critical for these tests → return null
+        return makeChain(null)
+      }
+      return makeChain(null)
+    },
   } as unknown as SupabaseClient
 }
 
@@ -135,7 +165,6 @@ const baseInput: MesoInput = {
   mesocycle_id: MESOCYCLE_ID,
   athlete_id: ATHLETE_ID,
   ctl_objetivo: 60,
-  cascade: false,
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +175,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   // Default LLM mock
   mockCallOrchestrateLLM.mockResolvedValue({
-    rationale: "Distribución de carga adecuada para el nivel del atleta.",
+    object: { rationale: "Distribución de carga adecuada para el nivel del atleta." },
+    meta: { model: "gpt-test", tokens_in: 80, tokens_out: 40, latency_ms: 400 },
+    ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 80, tokens_out_total: 40, latency_ms_total: 400, estimated_cost_usd: 0.000008 },
   })
 })
 

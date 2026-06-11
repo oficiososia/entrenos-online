@@ -116,6 +116,23 @@ export function PeriodizationTimeline({
     null,
   );
 
+  // Precompute a map from microcycle_id → week_in_meso (1-indexed within its mesocycle)
+  const microcycleWeekMap = React.useMemo(() => {
+    const map = new Map<string, number>();
+    for (const meso of mesocycles) {
+      const mesoStart = new Date(meso.start_date);
+      for (const micro of meso.microcycles) {
+        const microStart = new Date(micro.week_start);
+        const diffDays = Math.round(
+          (microStart.getTime() - mesoStart.getTime()) / (1000 * 60 * 60 * 24),
+        );
+        const week = Math.floor(diffDays / 7) + 1;
+        map.set(micro.id, Math.max(1, week));
+      }
+    }
+    return map;
+  }, [mesocycles]);
+
   // Active workout being dragged — rendered inside <DragOverlay> at body root
   // so the ghost is not clipped by the side panel's `overflow-y-auto`.
   const [activeWorkout, setActiveWorkout] = React.useState<SuggestedWorkout | null>(
@@ -340,6 +357,10 @@ export function PeriodizationTimeline({
         }}
         periodizationId={periodizationId}
         athleteZones={athleteZones}
+        weekInMeso={
+          detailTarget ? (microcycleWeekMap.get(detailTarget.microcycle_id) ?? 1) : 1
+        }
+        athleteLevels={athleteLevels}
       />
 
       {/*

@@ -31,6 +31,10 @@ const GoalEventSchema = z.object({
 // MacroInputBaseSchema is the plain ZodObject used inside discriminatedUnion.
 // MacroInputSchema adds the methodology refinement and is used for standalone
 // macro input validation (e.g. tests, API handlers that parse macro directly).
+//
+// cascade removed in Sprint 2: generation is now phase-by-phase (macro → meso →
+// micro), not cascaded. Each phase is generated, reviewed, and accepted before
+// the next one can start.
 
 const MacroInputBaseSchema = z.object({
   mode: z.literal("macro"),
@@ -52,7 +56,8 @@ const MacroInputBaseSchema = z.object({
 
   quality_threshold: z.number().min(0).max(100).default(QUALITY_THRESHOLD_DEFAULT),
 
-  cascade: z.boolean().default(false),
+  /** Override escalation threshold for model routing (0-100). Default: 60. */
+  escalation_threshold: z.number().min(0).max(100).optional(),
 });
 
 /**
@@ -65,6 +70,8 @@ const MacroInputSchema = MacroInputBaseSchema.refine(
 );
 
 // ─── Mode: meso (input) ───────────────────────────────────────────────────────
+//
+// cascade removed in Sprint 2: generation is phase-by-phase.
 
 const MesoInputSchema = z.object({
   mode: z.literal("meso"),
@@ -81,7 +88,8 @@ const MesoInputSchema = z.object({
   methodology_description: z.string().min(20).max(2000).optional(),
   methodology_overrides: z.string().min(10).max(1000).optional(),
 
-  cascade: z.boolean().default(false),
+  /** Override escalation threshold for model routing (0-100). Default: 60. */
+  escalation_threshold: z.number().min(0).max(100).optional(),
 });
 
 // ─── Mode: micro (input) ──────────────────────────────────────────────────────
@@ -92,10 +100,25 @@ const MicroInputSchema = z.object({
   microcycle_id: z.string().uuid(),
   athlete_id: AthleteIdSchema,
 
+  /** Current CTL of the athlete. If omitted, the pipeline fetches it from DB. */
+  ctl_actual: z.number().min(0).max(400).nullable().optional(),
+
   methodology_description: z.string().min(20).max(2000).optional(),
   methodology_overrides: z.string().min(10).max(1000).optional(),
 
   persist: z.boolean().default(true),
+
+  /**
+   * When false (default), the pipeline inserts a proposal into ai_plan_proposals
+   * with coach_decision='pending' and does NOT commit assignments to the calendar.
+   * The coach must call acceptAiProposal(proposalId) to commit.
+   *
+   * When true, the pipeline commits immediately and sets coach_decision='accepted_auto'.
+   */
+  auto_apply: z.boolean().default(false),
+
+  /** Override escalation threshold for model routing (0-100). Default: 60. */
+  escalation_threshold: z.number().min(0).max(100).optional(),
 });
 
 // ─── Discriminated union (input) ─────────────────────────────────────────────
@@ -131,6 +154,8 @@ export type ExecutedWrite = z.infer<typeof ExecutedWriteSchema>;
 const MicroOutputSchema = z.object({
   mode: z.literal("micro"),
   microcycle_id: z.string().uuid(),
+  /** ID of the persisted ai_plan_proposals record (null when auto_apply=true or dry_run=true). */
+  proposal_id: z.string().uuid().nullable(),
   assignments: z.array(z.object({
     id: z.string().uuid(),
     scheduled_date: z.string(),
@@ -139,22 +164,30 @@ const MicroOutputSchema = z.object({
     discipline_code: z.string().nullable(),
     zone_code: z.string().nullable(),
   })),
+  quality_score: z.number().min(0).max(100),
+  quality_breakdown: z.record(z.string(), z.number()),
   rationale: z.string(),
   warnings: z.array(z.string()),
   executed_writes: z.array(ExecutedWriteSchema),
   dry_run: z.boolean(),
+  ai_meta: z.object({
+    model_used: z.string(),
+    escalated: z.boolean(),
+    attempts: z.number().int(),
+    prompt_tokens: z.number().int().optional(),
+    completion_tokens: z.number().int().optional(),
+    latency_ms: z.number().int().optional(),
+    estimated_cost_usd: z.number().optional(),
+  }).optional(),
 });
 
 // ─── Mode: meso (output) ──────────────────────────────────────────────────────
-//
-// cascaded_micro uses z.lazy(() => MicroOutputSchema). Because z.lazy() returns
-// z.ZodLazy<typeof MicroOutputSchema> rather than the object schema directly,
-// TypeScript can resolve the inner type without a circular reference here since
-// MicroOutputSchema is already fully defined above.
 
 const MesoOutputSchema = z.object({
   mode: z.literal("meso"),
   mesocycle_id: z.string().uuid(),
+  /** ID of the ai_plan_proposals record (null when auto_apply or dry_run). */
+  proposal_id: z.string().uuid().nullable(),
   microcycle_ids: z.array(z.string().uuid()),
   week_slots: z.array(z.object({
     week_number: z.number().int(),
@@ -166,32 +199,44 @@ const MesoOutputSchema = z.object({
   rationale: z.string(),
   warnings: z.array(z.string()),
   executed_writes: z.array(ExecutedWriteSchema),
-  // z.lazy() used here as required by spec. No actual circular reference since
-  // MicroOutputSchema is defined above, but spec mandated z.lazy() for both
-  // cascaded fields — kept faithful to spec.
-  cascaded_micro: z.array(z.lazy(() => MicroOutputSchema)).optional(),
+  ai_meta: z.object({
+    model_used: z.string(),
+    escalated: z.boolean(),
+    attempts: z.number().int(),
+    prompt_tokens: z.number().int().optional(),
+    completion_tokens: z.number().int().optional(),
+    latency_ms: z.number().int().optional(),
+    estimated_cost_usd: z.number().optional(),
+  }).optional(),
 });
 
 // ─── Mode: macro (output) ─────────────────────────────────────────────────────
 //
-// cascaded_meso uses z.lazy(() => MesoOutputSchema). MesoOutputSchema is fully
-// defined above this point, so there is no true circular inference here.
-// Using z.lazy() as specified in 02-spec.md. The ZodObject annotation on
-// MacroOutputSchema is intentionally omitted — letting TypeScript infer the
-// type avoids the `$ZodTypeDiscriminable` incompatibility that appears when
-// you annotate z.ZodType<T> on a schema intended for discriminatedUnion.
+// The ZodObject annotation on MacroOutputSchema is intentionally omitted —
+// letting TypeScript infer the type avoids the `$ZodTypeDiscriminable`
+// incompatibility that appears when you annotate z.ZodType<T> on a schema
+// intended for discriminatedUnion.
 
 const MacroOutputSchema = z.object({
   mode: z.literal("macro"),
   periodization_id: z.string().uuid(),
+  /** ID of the ai_plan_proposals record (null when auto_apply or dry_run). */
+  proposal_id: z.string().uuid().nullable(),
   mesocycle_ids: z.array(z.string().uuid()),
   quality_score: z.number().min(0).max(100),
   quality_breakdown: z.record(z.string(), z.number()),
   rationale: z.string(),
   warnings: z.array(z.string()),
   executed_writes: z.array(ExecutedWriteSchema),
-  // z.lazy() per spec. MesoOutputSchema already defined; no real circularity.
-  cascaded_meso: z.array(z.lazy(() => MesoOutputSchema)).optional(),
+  ai_meta: z.object({
+    model_used: z.string(),
+    escalated: z.boolean(),
+    attempts: z.number().int(),
+    prompt_tokens: z.number().int().optional(),
+    completion_tokens: z.number().int().optional(),
+    latency_ms: z.number().int().optional(),
+    estimated_cost_usd: z.number().optional(),
+  }).optional(),
 });
 
 // ─── Discriminated union (output) ────────────────────────────────────────────

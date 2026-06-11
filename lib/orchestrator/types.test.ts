@@ -51,11 +51,11 @@ describe("OrchestrateInputSchema — macro", () => {
     }
   });
 
-  it("cascade tiene default false si no se especifica", () => {
+  it("escalation_threshold es opcional en macro", () => {
     const result = OrchestrateInputSchema.safeParse(validMacroPayload);
     expect(result.success).toBe(true);
     if (result.success && result.data.mode === "macro") {
-      expect(result.data.cascade).toBe(false);
+      expect(result.data.escalation_threshold).toBeUndefined();
     }
   });
 
@@ -204,6 +204,7 @@ describe("OrchestrateOutputSchema — macro", () => {
   const validMacroOutput = {
     mode: "macro" as const,
     periodization_id: VALID_UUID,
+    proposal_id: null,
     mesocycle_ids: [VALID_UUID_2, VALID_UUID_3],
     quality_score: 78,
     quality_breakdown: { ramp_rate: 90, taper_compliance: 85 },
@@ -220,14 +221,14 @@ describe("OrchestrateOutputSchema — macro", () => {
     expect(result.success).toBe(true);
   });
 
-  it("cascaded_meso ausente (undefined) es aceptado en output macro", () => {
+  it("proposal_id puede ser null en output macro", () => {
     const result = OrchestrateOutputSchema.safeParse({
       ...validMacroOutput,
-      cascaded_meso: undefined,
+      proposal_id: null,
     });
     expect(result.success).toBe(true);
     if (result.success && result.data.mode === "macro") {
-      expect(result.data.cascaded_meso).toBeUndefined();
+      expect(result.data.proposal_id).toBeNull();
     }
   });
 });
@@ -238,6 +239,7 @@ describe("OrchestrateOutputSchema — micro", () => {
   const validMicroOutput = {
     mode: "micro" as const,
     microcycle_id: VALID_UUID,
+    proposal_id: null,
     assignments: [
       {
         id: VALID_UUID_2,
@@ -248,6 +250,8 @@ describe("OrchestrateOutputSchema — micro", () => {
         zone_code: "Z2",
       },
     ],
+    quality_score: 85,
+    quality_breakdown: { tss_compliance: 90, session_count: 100 },
     rationale: "3 sesiones polarizadas.",
     warnings: [],
     executed_writes: [{ table: "workout_assignments", ids: [VALID_UUID_2] }],

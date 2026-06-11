@@ -10,6 +10,7 @@ import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import {
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
+  fetchAiPlanProposalsByPeriodization,
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
@@ -37,7 +38,11 @@ import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodolog
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
+import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
+import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
+import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
+import { AiPhaseWizard } from "@/components/periodization/ai-phase-wizard";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -113,6 +118,8 @@ export default async function PeriodizationDetailPage({
     zoneTargetsMap,
     methodologies,
     pendingProposals,
+    foto,
+    aiPlanProposals,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -122,6 +129,8 @@ export default async function PeriodizationDetailPage({
       : Promise.resolve(new Map<string, { zone_code: string; target_pct: number; is_manual_override: boolean }[]>()),
     fetchMethodologies(),
     fetchPendingProposalsByPeriodization(periodization.id),
+    fetchPeriodizationFoto(periodization.id),
+    fetchAiPlanProposalsByPeriodization(periodization.id),
   ]);
 
   const activeMethodology = periodization.methodology_id
@@ -204,6 +213,16 @@ export default async function PeriodizationDetailPage({
 
   const currentMeso = getCurrentPhase(periodization);
 
+  // Current microcycle: the one whose week_start falls on or before today
+  // within the current meso. Falls back to the first microcycle if none found.
+  const currentMicrocycle = currentMeso
+    ? (currentMeso.microcycles.find(
+        (mc) =>
+          mc.week_start <= today &&
+          new Date(mc.week_start).getTime() + 7 * 86_400_000 > new Date(today).getTime(),
+      ) ?? currentMeso.microcycles[0] ?? null)
+    : null;
+
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       <div>
@@ -276,6 +295,14 @@ export default async function PeriodizationDetailPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {currentMeso && currentMicrocycle && (
+            <AiPlanTrigger
+              mesocycleId={currentMeso.id}
+              microcycleId={currentMicrocycle.id}
+              athleteId={periodization.athlete.id}
+              periodizationId={periodization.id}
+            />
+          )}
           <CsvExportButton
             type="periodization"
             periodizationId={periodization.id}
@@ -339,6 +366,19 @@ export default async function PeriodizationDetailPage({
         />
       </div>
 
+      {/* 4. Foto del plan (Excel-like pivot) */}
+      {foto ? (
+        <section aria-labelledby="foto-heading" className="flex flex-col gap-2">
+          <h2
+            id="foto-heading"
+            className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          >
+            📊 Foto del plan
+          </h2>
+          <PeriodizationFotoView data={foto} />
+        </section>
+      ) : null}
+
       {periodization.mesocycles.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
@@ -357,6 +397,20 @@ export default async function PeriodizationDetailPage({
 
           {/* 5b. Propuestas de IA pendientes (generate-week output) */}
           <PeriodizationProposalsPanel proposals={pendingProposals} />
+
+          {/* 5c. Wizard de fases IA (macro → meso → micro) */}
+          <section
+            aria-labelledby="ai-phase-wizard-heading"
+            className="rounded-md border border-border bg-card p-4"
+          >
+            <AiPhaseWizard
+              periodizationId={periodization.id}
+              athleteId={periodization.athlete.id}
+              mesocycleId={currentMeso?.id ?? null}
+              microcycleId={currentMicrocycle?.id ?? null}
+              proposals={aiPlanProposals}
+            />
+          </section>
 
           {/* 6. Timeline con panel workouts colapsable */}
           <PeriodizationTimeline

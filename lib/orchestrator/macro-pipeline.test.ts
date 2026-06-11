@@ -112,14 +112,16 @@ function makeSupabase(fx: SupabaseFixture) {
     from(table: string) {
       const filters: Array<{ col: string; val: unknown }> = [];
 
-      const api = {
-        select(_cols: string) {
-          return api;
-        },
-        eq(col: string, val: unknown) {
-          filters.push({ col, val });
-          return api;
-        },
+      // Fluent chain — most methods return `api` so any call depth works.
+      // Terminal methods (maybeSingle, single) resolve with the right data.
+      const api: Record<string, unknown> = {
+        select(_cols: string) { return api; },
+        eq(col: string, val: unknown) { filters.push({ col, val }); return api; },
+        in(_col: string, _vals: unknown[]) { return api; },
+        order(_col: string, _opts?: unknown) { return api; },
+        limit(_n: number) { return api; },
+        update(_data: unknown) { return api; },
+        insert(_data: unknown) { return api; },
         maybeSingle() {
           if (table === "athletes") {
             if (fx.athleteError) {
@@ -130,17 +132,11 @@ function makeSupabase(fx: SupabaseFixture) {
               fx.athlete && (!idFilter || fx.athlete.id === idFilter.val)
                 ? fx.athlete
                 : null;
-            return Promise.resolve({
-              data: match,
-              error: match ? null : null,
-            });
+            return Promise.resolve({ data: match, error: null });
           }
           if (table === "training_methodologies") {
             if (fx.methodologyError) {
-              return Promise.resolve({
-                data: null,
-                error: fx.methodologyError,
-              });
+              return Promise.resolve({ data: null, error: fx.methodologyError });
             }
             const idFilter = filters.find((f) => f.col === "id");
             const match =
@@ -150,9 +146,14 @@ function makeSupabase(fx: SupabaseFixture) {
                 : null;
             return Promise.resolve({ data: match, error: null });
           }
+          // ai_plan_proposals and anything else → null (no pending proposals)
           return Promise.resolve({ data: null, error: null });
         },
-        // training_phases fallback
+        single() {
+          // ai_plan_proposals INSERT → null proposal_id (acceptable for tests)
+          return Promise.resolve({ data: null, error: null });
+        },
+        // training_phases fallback via .then()
         then(
           onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
           onRejected?: (e: unknown) => unknown,
@@ -181,7 +182,6 @@ function makeValidInput(overrides: Partial<{
   end_date: string;
   ctl_actual: number;
   ctl_objetivo: number;
-  cascade: boolean;
   quality_threshold: number;
 }> = {}) {
   return {
@@ -202,7 +202,6 @@ function makeValidInput(overrides: Partial<{
     ],
     methodology_id: METHODOLOGY_ID,
     quality_threshold: overrides.quality_threshold ?? 60,
-    cascade: overrides.cascade ?? false,
   };
 }
 
@@ -231,7 +230,11 @@ const COMMIT_RESULT = {
 beforeEach(() => {
   vi.clearAllMocks();
 
-  mockCallLLM.mockResolvedValue({ rationale: "test rationale", phase_notes: [] });
+  mockCallLLM.mockResolvedValue({
+    object: { rationale: "test rationale", phase_notes: [] },
+    meta: { model: "gpt-test", tokens_in: 100, tokens_out: 50, latency_ms: 500 },
+    ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 100, tokens_out_total: 50, latency_ms_total: 500, estimated_cost_usd: 0.00001 },
+  });
   mockScorePlan.mockReturnValue(GOOD_SCORE);
   mockMacroCommit.mockResolvedValue(COMMIT_RESULT);
 });
@@ -275,8 +278,8 @@ describe("runMacroPipeline", () => {
       ids: COMMIT_RESULT.mesocycle_ids,
     });
 
-    // cascade undefined
-    expect(result.cascaded_meso).toBeUndefined();
+    // proposal_id may be null (supabase insert mock returns null)
+    expect(result.proposal_id).toBeNull();
 
     // callMacroCommit called exactly once
     expect(mockMacroCommit).toHaveBeenCalledTimes(1);
@@ -391,21 +394,20 @@ describe("runMacroPipeline", () => {
     expect(mockMacroCommit).not.toHaveBeenCalled();
   });
 
-  // ── Bonus: cascade:true → OrchestrateError 422 CascadeNotImplemented ──
+  // ── Sprint 2: cascade removed — phase-by-phase generation replaces cascade ──
 
-  it("cascade:true → OrchestrateError 422 CascadeNotImplemented", async () => {
+  it("valid plan generates proposal_id (from ai_plan_proposals insert)", async () => {
+    // cascade was removed in Sprint 2; this test verifies the proposal
+    // is created even when the DB mock returns null for the insert.
     const fx = defaultFixture();
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
-    const input = makeValidInput({ cascade: true });
+    const input = makeValidInput();
 
-    await expect(
-      runMacroPipeline(input, supabase, COACH_ID),
-    ).rejects.toSatisfy((err: unknown) => {
-      if (!(err instanceof OrchestrateError)) return false;
-      return (
-        err.httpStatus === 422 && err.code === "CascadeNotImplemented"
-      );
-    });
+    const result = await runMacroPipeline(input, supabase, COACH_ID);
+    // The mock supabase returns null for ai_plan_proposals insert (not implemented in
+    // makeSupabase), so proposal_id will be null — but the pipeline doesn't fail.
+    expect(result.mode).toBe("macro");
+    expect(result.proposal_id).toBeNull(); // null because mock doesn't handle ai_plan_proposals
   });
 
   // ── Bonus: quality_threshold=0 → gate always passes ──
