@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
@@ -20,6 +20,15 @@ export type ActionResult<T = undefined> =
   | (T extends undefined ? { ok: true } : { ok: true } & T)
   | { ok: false; error: string };
 
+/**
+ * Discriminated union: main_block goes to workout_blocks (numeric id), the rest
+ * stay in workout_sessions (uuid id). Callers must check `target` to navigate
+ * correctly.
+ */
+export type CreatePieceSuccess =
+  | { target: "block"; block_id: number }
+  | { target: "session"; session_id: string };
+
 /* -------------------------------------------------------------------------- */
 /* Zod schemas (inline, not exported — action boundary validates internally)  */
 /* -------------------------------------------------------------------------- */
@@ -35,14 +44,6 @@ const workoutStructureSchema = z.object({
   blocks: z.array(intervalBlockSchema).default([]),
   description: z.string().max(4000).optional(),
 });
-
-const pieceKindValues = [
-  "warmup",
-  "main_block",
-  "cooldown",
-  "transition",
-  "full_session",
-] as const;
 
 const levelRuleSchema = z.object({
   base: z.number().int().nonnegative(),
@@ -101,6 +102,24 @@ export type CreatePieceInput = {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Defaults for main_block                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Default `athlete_levels.n` used when the form doesn't ask for a level.
+ * Coach creates blocks at top level (10) so the variation cache produces all
+ * 10 derived rows when downgrading.
+ */
+const DEFAULT_LEVEL_N = 10;
+
+/**
+ * Default objective code used when the form doesn't ask for an objective.
+ * `desarrollo_generico` is a generic development bucket — coach can re-classify
+ * later.
+ */
+const DEFAULT_OBJECTIVE_CODE = "desarrollo_generico";
+
+/* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -116,26 +135,54 @@ function readableSupabaseError(message: string | undefined): string {
   return "Error al guardar. Inténtalo de nuevo en unos minutos.";
 }
 
+/**
+ * Picks the "primary" zone code from a structure for indexing the block.
+ * Strategy: zone with the highest sum of (reps × duration_s). Falls back to the
+ * highest-numbered zone (most intense) and finally to the first block's zone.
+ */
+function pickPrimaryZoneCode(structure: WorkoutStructure): string | null {
+  if (structure.blocks.length === 0) return null;
+
+  const weightByZone = new Map<string, number>();
+  for (const b of structure.blocks) {
+    const w = (b.duration_s ?? 1) * b.reps;
+    weightByZone.set(b.zone, (weightByZone.get(b.zone) ?? 0) + w);
+  }
+
+  let bestZone: string | null = null;
+  let bestWeight = -1;
+  for (const [zone, weight] of weightByZone) {
+    if (weight > bestWeight) {
+      bestWeight = weight;
+      bestZone = zone;
+    }
+  }
+  return bestZone;
+}
+
 /* -------------------------------------------------------------------------- */
 /* createPiece                                                                 */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Creates a modular piece (warmup / main_block / cooldown) and stores it in
- * `workout_sessions` with `piece_kind` set accordingly.
+ * Creates a modular piece.
  *
- * For `warmup` and `cooldown`, a single `session_segments` row is also
- * inserted so the piece appears in the existing template grids.
- * For `main_block`, no segments are inserted — the description lives in the
- * session `notes` field and the structure is serialised in the session notes.
+ * - `warmup` / `cooldown` → inserted into `workout_sessions` (piece_kind set),
+ *   plus a single `session_segments` row so the piece appears in the existing
+ *   template grids. Tags are auto-inferred via `inferPieceTags` and upserted
+ *   into `workout_session_tags`.
  *
- * Tags are auto-inferred via `inferPieceTags` and upserted into the session
- * via the `workout_session_tags` junction table (created by this action if the
- * table doesn't exist — see migration).
+ * - `main_block` → inserted into `workout_blocks` with `owner_user_id =
+ *   auth.uid()`. The block becomes part of the coach's catalog (visible
+ *   alongside seeded canonical blocks via SELECT RLS). Tags go to
+ *   `workout_tag_assignments` with `source='auto_form'`. Progression rules go
+ *   into the dedicated `progression_rules` jsonb column (no more notes hack).
+ *
+ * Return shape is a discriminated union — callers must branch on `target`.
  */
 export async function createPiece(
   input: CreatePieceInput,
-): Promise<ActionResult<{ session_id: string }>> {
+): Promise<ActionResult<CreatePieceSuccess>> {
   const user = await requireUser();
 
   const parsed = createPieceInputSchema.safeParse(input);
@@ -179,20 +226,172 @@ export async function createPiece(
     (sum, b) => sum + (b.duration_s ?? 0) * b.reps,
     0,
   );
+  const structureVolM = normalisedStructure.blocks.reduce(
+    (sum, b) => sum + (b.volume_m ?? 0) * b.reps,
+    0,
+  );
   const totalDurEstimate =
     duration_seconds ?? (structureDurS > 0 ? structureDurS : null);
+  const totalVolMeters = structureVolM > 0 ? structureVolM : null;
 
-  // 3. Build a human-readable description from the structure (stored in notes).
+  /* ====================================================================== */
+  /* main_block branch → workout_blocks                                      */
+  /* ====================================================================== */
+  if (kind === "main_block") {
+    // 1. Resolve zone_id from primary zone code + discipline.
+    const primaryZoneCode = pickPrimaryZoneCode(normalisedStructure);
+    if (!primaryZoneCode) {
+      return {
+        ok: false,
+        error: "Añade al menos un bloque con zona para crear el bloque principal.",
+      };
+    }
+
+    const { data: zoneRow, error: zoneErr } = await supabase
+      .from("zones")
+      .select("id")
+      .eq("code", primaryZoneCode)
+      .eq("discipline_id", discRow.id)
+      .maybeSingle();
+
+    if (zoneErr || !zoneRow) {
+      console.error("[createPiece] zone lookup:", zoneErr, {
+        primaryZoneCode,
+        disciplineId: discRow.id,
+      });
+      return {
+        ok: false,
+        error: `Zona '${primaryZoneCode}' no válida para esta disciplina.`,
+      };
+    }
+
+    // 2. Resolve default objective_id.
+    const { data: objRow, error: objErr } = await supabase
+      .from("objectives")
+      .select("id")
+      .eq("code", DEFAULT_OBJECTIVE_CODE)
+      .maybeSingle();
+
+    if (objErr || !objRow) {
+      console.error("[createPiece] objective lookup:", objErr);
+      return { ok: false, error: "No se pudo resolver el objetivo por defecto." };
+    }
+
+    // 3. Resolve default level_id (n=10).
+    const { data: levelRow, error: levelErr } = await supabase
+      .from("athlete_levels")
+      .select("id")
+      .eq("n", DEFAULT_LEVEL_N)
+      .maybeSingle();
+
+    if (levelErr || !levelRow) {
+      console.error("[createPiece] level lookup:", levelErr);
+      return { ok: false, error: "No se pudo resolver el nivel por defecto." };
+    }
+
+    // 4. Build notes — name as title + optional structure text + free notes.
+    //    NOTE: no more [progression_rules:{json}] marker; progression lives in
+    //    its dedicated jsonb column now.
+    const structureText = buildStructureText(normalisedStructure, "main_block");
+    const notesParts = [name.trim(), notes, structureText].filter(Boolean);
+    const combinedNotes = notesParts.length > 0 ? notesParts.join("\n\n") : null;
+
+    // 5. INSERT into workout_blocks.
+    //    If the coach set progression_rules explicitly → source='coach' +
+    //      accepted_at=now() (no review needed).
+    //    Else → leave rules NULL and fire-and-forget the AI proposal after
+    //      the row exists. The block will surface with the "pending" banner
+    //      on the detail page.
+    const hasCoachRules = progressionRules != null;
+    const nowIso = new Date().toISOString();
+
+    const { data: blockRow, error: blockErr } = await supabase
+      .from("workout_blocks")
+      .insert({
+        discipline_id: discRow.id,
+        zone_id: zoneRow.id,
+        objective_id: objRow.id,
+        level_id: levelRow.id,
+        target_duration_seconds: totalDurEstimate,
+        target_volume_meters: totalVolMeters,
+        notes: combinedNotes,
+        structure: normalisedStructure as unknown as Record<string, unknown>,
+        progression_rules: (progressionRules ?? null) as unknown as
+          | Record<string, unknown>
+          | null,
+        progression_proposal_source: hasCoachRules ? "coach" : null,
+        progression_rules_accepted_at: hasCoachRules ? nowIso : null,
+        owner_user_id: user.id,
+      })
+      .select("id")
+      .single();
+
+    if (blockErr || !blockRow) {
+      console.error("[createPiece] block insert:", blockErr);
+      return { ok: false, error: readableSupabaseError(blockErr?.message) };
+    }
+
+    // 6. Auto-tag → workout_tag_assignments (block_id, tag_id, source='auto_form').
+    const tags = inferPieceTags(normalisedStructure, "main_block" as PieceKind);
+    if (tags.length > 0) {
+      const { data: tagRows } = await supabase
+        .from("workout_tags")
+        .select("id, code")
+        .in("code", tags);
+
+      if (tagRows && tagRows.length > 0) {
+        const { error: tagErr } = await supabase
+          .from("workout_tag_assignments")
+          .upsert(
+            tagRows.map((t) => ({
+              block_id: blockRow.id,
+              tag_id: t.id,
+              source: "auto_form",
+            })),
+            { onConflict: "block_id,tag_id", ignoreDuplicates: true },
+          );
+        if (tagErr) {
+          // Tags are optional — log but don't fail the block creation.
+          console.warn("[createPiece] tag assignments (non-fatal):", tagErr);
+        }
+      }
+    }
+
+    // Fire-and-forget AI progression proposal when coach didn't supply rules.
+    // We don't await — the form returns immediately and the proposal lands on
+    // the detail page as "pending review" when it's done.
+    if (!hasCoachRules) {
+      const blockIdForAi = blockRow.id;
+      void Promise.resolve().then(async () => {
+        try {
+          const mod = await import(
+            "@/app/(app)/library/blocks/[blockId]/actions"
+          );
+          await mod.requestAiProgressionProposal({ blockId: blockIdForAi });
+        } catch (err) {
+          console.warn(
+            "[createPiece] AI progression proposal (non-fatal):",
+            err,
+          );
+        }
+      });
+    }
+
+    updateTag(`library:blocks:${user.id}`);
+    revalidatePath("/library", "page");
+
+    return { ok: true, target: "block", block_id: blockRow.id };
+  }
+
+  /* ====================================================================== */
+  /* warmup / cooldown branch → workout_sessions (unchanged)                 */
+  /* ====================================================================== */
+
+  // Build a human-readable description from the structure (stored in notes).
   const structureText = buildStructureText(normalisedStructure, kind);
-  // For main_block: embed progression_rules as a machine-readable JSON header
-  // so it can be retrieved later without a separate column.
-  const progressionMarker =
-    kind === "main_block" && progressionRules
-      ? `[progression_rules:${JSON.stringify(progressionRules)}]`
-      : null;
-  const combinedNotes = [progressionMarker, notes, structureText].filter(Boolean).join("\n\n");
+  const combinedNotes = [notes, structureText].filter(Boolean).join("\n\n");
 
-  // 4. Insert into workout_sessions with piece_kind.
+  // Insert into workout_sessions with piece_kind.
   const { data: sessionRow, error: sessErr } = await supabase
     .from("workout_sessions")
     .insert({
@@ -212,50 +411,42 @@ export async function createPiece(
     return { ok: false, error: readableSupabaseError(sessErr?.message) };
   }
 
-  // 5. For warmup/cooldown: insert single session_segment so it appears in
-  //    the existing template grids.
-  if (kind === "warmup" || kind === "cooldown") {
-    const segDesc =
-      normalisedStructure.description?.trim() ||
-      buildStructureText(normalisedStructure, kind) ||
-      null;
+  // Single session_segment for warmup/cooldown templates.
+  const segDesc =
+    normalisedStructure.description?.trim() ||
+    buildStructureText(normalisedStructure, kind) ||
+    null;
 
-    const { error: segErr } = await supabase.from("session_segments").insert({
-      session_id: sessionRow.id,
-      position: 1,
-      segment_kind: kind, // "warmup" | "cooldown"
-      workout_id: null,
-      custom_description: segDesc,
-      duration_seconds: totalDurEstimate,
-      volume_meters: normalisedStructure.blocks.reduce(
-        (sum, b) => sum + (b.volume_m ?? 0) * b.reps,
-        0,
-      ) || null,
-      notes: null,
-    });
+  const { error: segErr } = await supabase.from("session_segments").insert({
+    session_id: sessionRow.id,
+    position: 1,
+    segment_kind: kind, // "warmup" | "cooldown"
+    workout_id: null,
+    custom_description: segDesc,
+    duration_seconds: totalDurEstimate,
+    volume_meters: totalVolMeters,
+    notes: null,
+  });
 
-    if (segErr) {
-      console.error("[createPiece] segment insert:", segErr);
-      // Rollback orphan session.
-      await supabase
-        .from("workout_sessions")
-        .delete()
-        .eq("id", sessionRow.id);
-      return { ok: false, error: readableSupabaseError(segErr.message) };
-    }
+  if (segErr) {
+    console.error("[createPiece] segment insert:", segErr);
+    // Rollback orphan session.
+    await supabase
+      .from("workout_sessions")
+      .delete()
+      .eq("id", sessionRow.id);
+    return { ok: false, error: readableSupabaseError(segErr.message) };
   }
 
-  // 6. Auto-tag.
+  // Auto-tag.
   const tags = inferPieceTags(normalisedStructure, kind as PieceKind);
   if (tags.length > 0) {
-    // Resolve tag ids.
     const { data: tagRows } = await supabase
       .from("workout_tags")
       .select("id, code")
       .in("code", tags);
 
     if (tagRows && tagRows.length > 0) {
-      // Try to insert into workout_session_tags (gracefully skip if table absent).
       await supabase
         .from("workout_session_tags" as "workout_session_tags")
         .upsert(
@@ -268,9 +459,10 @@ export async function createPiece(
     }
   }
 
+  updateTag(`library:templates:${user.id}`);
   revalidatePath("/library", "page");
 
-  return { ok: true, session_id: sessionRow.id };
+  return { ok: true, target: "session", session_id: sessionRow.id };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -281,6 +473,7 @@ function buildStructureText(
   structure: WorkoutStructure,
   kind: "warmup" | "main_block" | "cooldown",
 ): string {
+  void kind;
   const parts: string[] = [];
 
   if (structure.description?.trim()) {

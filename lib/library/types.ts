@@ -28,14 +28,21 @@ export const GROUP_BY_DEFAULT: GroupBy = "zone";
  * - `warmup`    — calentamientos (plantillas del sistema + del coach).
  * - `cooldown`  — vueltas a la calma (plantillas + del coach).
  * - `sessions`  — sesiones compuestas del coach (kind='session').
+ * - `my_blocks` — bloques propios del coach (`workout_blocks.owner_user_id = auth.uid()`).
  */
-export type ContentType = "main" | "warmup" | "cooldown" | "sessions";
+export type ContentType =
+  | "main"
+  | "warmup"
+  | "cooldown"
+  | "sessions"
+  | "my_blocks";
 
 export const CONTENT_TYPE_VALUES: ReadonlyArray<ContentType> = [
   "main",
   "warmup",
   "cooldown",
   "sessions",
+  "my_blocks",
 ];
 
 export const CONTENT_TYPE_DEFAULT: ContentType = "main";
@@ -173,6 +180,8 @@ export interface GroupedWorkoutCard {
   level_n: number;
   /** Tags for this block (populated by server, may be empty). */
   tags: WorkoutTagBadge[];
+  /** True when the block has progression_rules (auto-progression enabled). */
+  has_auto_progression?: boolean;
 }
 
 export interface GroupedWorkoutGroup {
@@ -204,3 +213,12 @@ export interface GroupedWorkoutsByDiscipline {
   total: number;
   groups: GroupedWorkoutGroup[];
 }
+
+export type SidebarTipo = "block" | "warmup" | "cooldown" | "session";
+export type SidebarDisc = "natacion" | "ciclismo" | "carrera";
+
+export interface LibraryNav {
+  type: SidebarTipo;
+  disc: SidebarDisc;
+}
+

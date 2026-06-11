@@ -13,12 +13,13 @@ describe("library/types — constantes", () => {
     expect(CONTENT_TYPE_DEFAULT).toBe("main");
   });
 
-  it("CONTENT_TYPE_VALUES incluye main, warmup, cooldown, sessions (en ese orden)", () => {
+  it("CONTENT_TYPE_VALUES incluye main, warmup, cooldown, sessions, my_blocks (en ese orden)", () => {
     expect(CONTENT_TYPE_VALUES).toEqual([
       "main",
       "warmup",
       "cooldown",
       "sessions",
+      "my_blocks",
     ]);
   });
 

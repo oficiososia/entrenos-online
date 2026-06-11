@@ -1,37 +1,23 @@
 import * as React from "react";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { Layers, Plus } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import {
-  fetchLibraryCatalog,
-  fetchTotalWorkoutsCount,
-  getGroupedWorkouts,
-  getUserSessions,
+  parseLibraryNav,
+  getLibraryBlocks,
   getWarmupOrCooldownTemplates,
-  parseContentType,
-  parseGroupBy,
-  parseLibrarySearchParams,
-  type ContentType,
-  type GroupBy,
+  getUserSessions,
 } from "@/lib/library/queries";
-import { createClient } from "@/lib/supabase/server";
-import type { WorkoutTag } from "@/components/library/workout-filters";
-import { getSystemTemplates } from "@/lib/sessions/template-queries";
-
-import { LibraryContentTypeToggle } from "@/components/library/library-content-type-toggle";
-import { LibraryFilters } from "@/components/library/library-filters";
-import { LibraryGroupedGrid } from "@/components/library/library-grouped-grid";
-import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
+import { LibrarySidebar } from "@/components/library/library-sidebar";
+import { LibraryNewCta } from "@/components/library/library-new-cta";
+import { LibraryMyBlocksGrid } from "@/components/library/library-my-blocks-grid";
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
-import { LibraryGroupedGridSkeleton } from "@/components/library/library-table-skeleton";
-import { GroupByToggle } from "@/components/library/group-by-toggle";
-import {
-  NewWorkoutDialog,
-  type NewWorkoutTemplate,
-} from "@/components/library/new-workout-dialog";
+import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -39,246 +25,160 @@ interface LibraryPageProps {
   searchParams: Promise<RawSearchParams>;
 }
 
-function buildClearHref(content: ContentType, group: GroupBy): string {
-  const params = new URLSearchParams();
-  if (content !== "main") params.set("content", content);
-  if (content === "main" && group !== "zone") params.set("group", group);
-  const q = params.toString();
-  return q ? `/library?${q}` : "/library";
-}
-
 export default async function LibraryPage({ searchParams }: LibraryPageProps) {
-  await requireUser();
+  const user = await requireUser();
   const raw = await searchParams;
 
-  const filters = parseLibrarySearchParams(raw);
-  const group = parseGroupBy(raw);
-  const content = parseContentType(raw);
+  const nav = parseLibraryNav(raw);
+  
+  // Extract search query q
+  const qVal = raw.q;
+  const q = typeof qVal === "string" ? qVal.trim() : Array.isArray(qVal) && typeof qVal[0] === "string" ? qVal[0].trim() : "";
 
-  const supabase = await createClient();
-  const [catalog, totalGlobal, systemTemplates, tagsResult] = await Promise.all([
-    fetchLibraryCatalog(),
-    fetchTotalWorkoutsCount(),
-    getSystemTemplates(),
-    supabase
-      .from("workout_tags")
-      .select("id, code, label, dimension")
-      .order("dimension", { ascending: true })
-      .order("label", { ascending: true }),
-  ]);
-
-  const availableTags: WorkoutTag[] = (tagsResult.data ?? []) as WorkoutTag[];
-
-  // Para el dialog (sólo necesita el subset minimal).
-  const dialogTemplates: NewWorkoutTemplate[] = systemTemplates.map((t) => ({
-    session_id: t.session_id,
-    name: t.name,
-    segment_kind: t.segment_kind,
-    disc_code: t.disc_code,
-    total_duration_estimate_s: t.total_duration_estimate_s,
-    custom_description: t.custom_description,
-    duration_seconds: t.duration_seconds,
-  }));
-
-  const hasActiveFilters =
-    filters.disc.length > 0 ||
-    filters.zone.length > 0 ||
-    filters.obj.length > 0 ||
-    filters.lvl.length > 0 ||
-    filters.q.length > 0 ||
-    filters.tags.length > 0;
+  // Get cookieList for caching strategy
+  const cookieStore = await cookies();
+  const cookieList = cookieStore.getAll();
 
   return (
-    <div className="flex flex-col">
-      {/* Heading */}
-      <div className="mx-auto w-full max-w-screen-2xl px-6 py-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Biblioteca
-        </h1>
-        <Suspense
-          fallback={
-            <p className="text-sm text-muted-foreground">
-              Cargando entrenamientos…
-            </p>
-          }
-        >
-          <LibraryHeaderCount
-            filters={filters}
-            group={group}
-            content={content}
-            totalGlobal={totalGlobal}
-          />
-        </Suspense>
-      </div>
+    <div className="mx-auto w-full max-w-screen-2xl px-6 py-6">
+      <div className="flex flex-col md:flex-row gap-8 items-start">
+        {/* Left Sticky Sidebar */}
+        <aside className="w-full md:w-64 shrink-0 md:sticky md:top-[calc(var(--header-height)+1.5rem)] self-start">
+          <LibrarySidebar activeType={nav.type} activeDisc={nav.disc} />
+        </aside>
 
-      {/* Content type toggle (sticky) */}
-      <LibraryContentTypeToggle active={content} />
-
-      {/* Sticky filters */}
-      <LibraryFilters
-        content={content}
-        catalog={{
-          disciplines: catalog.disciplines,
-          allZoneCodes: catalog.allZoneCodes,
-          objectives: catalog.objectives,
-          levels: catalog.levels,
-        }}
-        initial={{
-          disc: filters.disc,
-          zone: filters.zone,
-          obj: filters.obj,
-          lvl: filters.lvl,
-          q: filters.q,
-          tags: filters.tags,
-        }}
-        availableTags={availableTags}
-      />
-
-      {/* Body */}
-      <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-6 py-4">
-        <div className="flex items-center justify-between gap-2">
-          {content === "main" ? <GroupByToggle active={group} /> : <span />}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              render={<Link href="/sessions/new" />}
-            >
-              <Layers aria-hidden="true" />
-              Crear sesión
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              render={<Link href="/library/new" />}
-            >
-              <Plus aria-hidden="true" />
-              Nueva pieza
-            </Button>
-            <NewWorkoutDialog
-              catalog={{
-                disciplines: catalog.disciplines.map((d) => ({
-                  id: d.id,
-                  code: d.code,
-                  name: d.name,
-                })),
-                zonesByDiscipline: catalog.zonesByDiscipline,
-                objectives: catalog.objectives.map((o) => ({
-                  id: o.id,
-                  code: o.code,
-                  name: o.name,
-                })),
-                levels: catalog.levelRows,
-              }}
-              templates={dialogTemplates}
-            />
+        {/* Right Scrollable Content Panel */}
+        <main className="flex-1 w-full min-w-0">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-6 mb-6">
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+                Biblioteca
+              </h1>
+              <p className="text-sm text-muted-foreground mt-1">
+                Explora y gestiona tus recursos de entrenamiento.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <LibraryNewCta />
+            </div>
           </div>
-        </div>
 
-        <Suspense
-          key={JSON.stringify({ ...filters, group, content })}
-          fallback={<LibraryGroupedGridSkeleton groups={3} cardsPerGroup={4} />}
-        >
-          <LibraryBody
-            content={content}
-            filters={filters}
-            group={group}
-            hasActiveFilters={hasActiveFilters}
-            clearHref={buildClearHref(content, group)}
-          />
-        </Suspense>
+          {/* Search bar row */}
+          <div className="flex items-center flex-wrap gap-3 mb-6">
+            <form method="GET" action="/library" className="flex items-center gap-2 w-full sm:w-auto">
+              <input type="hidden" name="type" value={nav.type} />
+              <input type="hidden" name="disc" value={nav.disc} />
+              <Input
+                type="search"
+                name="q"
+                placeholder="Buscar por nombre o descripción..."
+                defaultValue={q}
+                className="w-full sm:w-80"
+              />
+              <Button type="submit" variant="secondary" size="sm">
+                Buscar
+              </Button>
+            </form>
+            {q && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:text-foreground"
+                render={
+                  <Link href={`/library?type=${nav.type}&disc=${nav.disc}`} replace />
+                }
+              >
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          {/* Grid display with Suspense */}
+          <Suspense
+            key={`${nav.type}-${nav.disc}-${q}`}
+            fallback={<LibraryGridSkeleton />}
+          >
+            <LibraryContentPanel nav={nav} q={q} userId={user.id} cookieList={cookieList} />
+          </Suspense>
+        </main>
       </div>
     </div>
   );
 }
 
-async function LibraryHeaderCount({
-  filters,
-  group,
-  content,
-  totalGlobal,
-}: {
-  filters: ReturnType<typeof parseLibrarySearchParams>;
-  group: GroupBy;
-  content: ContentType;
-  totalGlobal: number;
-}) {
-  if (content === "warmup" || content === "cooldown") {
-    const result = await getWarmupOrCooldownTemplates({
-      segmentKind: content,
-      disciplines: filters.disc,
-      q: filters.q,
-    });
-    const label = content === "warmup" ? "calentamientos" : "vueltas a la calma";
-    return (
-      <p className="text-sm text-muted-foreground">
-        <span className="font-mono tabular-nums text-foreground">
-          {result.total.toLocaleString("es-ES")}
-        </span>{" "}
-        {label}
-      </p>
-    );
-  }
-  if (content === "sessions") {
-    const result = await getUserSessions({
-      disciplines: filters.disc,
-      q: filters.q,
-    });
-    return (
-      <p className="text-sm text-muted-foreground">
-        <span className="font-mono tabular-nums text-foreground">
-          {result.total.toLocaleString("es-ES")}
-        </span>{" "}
-        sesiones
-      </p>
-    );
-  }
-  const result = await getGroupedWorkouts({
-    group,
-    disciplines: filters.disc,
-    zones: filters.zone,
-    objectives: filters.obj,
-    levels: filters.lvl,
-    q: filters.q,
-    tags: filters.tags,
-    perGroupLimit: 1,
-  });
+function LibraryGridSkeleton() {
   return (
-    <p className="text-sm text-muted-foreground">
-      <span className="font-mono tabular-nums text-foreground">
-        {result.total.toLocaleString("es-ES")}
-      </span>{" "}
-      de{" "}
-      <span className="font-mono tabular-nums">
-        {totalGlobal.toLocaleString("es-ES")}
-      </span>{" "}
-      entrenamientos
-    </p>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="border rounded-lg p-4 space-y-3 bg-card/50">
+          <div className="flex justify-between items-start gap-4">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-5 w-12 shrink-0" />
+          </div>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <div className="flex justify-between pt-2 border-t mt-auto">
+            <Skeleton className="h-4 w-1/4" />
+            <Skeleton className="h-4 w-1/4" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-async function LibraryBody({
-  content,
-  filters,
-  group,
-  hasActiveFilters,
-  clearHref,
-}: {
-  content: ContentType;
-  filters: ReturnType<typeof parseLibrarySearchParams>;
-  group: GroupBy;
-  hasActiveFilters: boolean;
-  clearHref: string;
-}) {
-  if (content === "warmup" || content === "cooldown") {
-    const result = await getWarmupOrCooldownTemplates({
-      segmentKind: content,
-      disciplines: filters.disc,
-      q: filters.q,
-    });
+interface LibraryContentPanelProps {
+  nav: ReturnType<typeof parseLibraryNav>;
+  q: string;
+  userId: string;
+  cookieList: Array<{ name: string; value: string }>;
+}
+
+async function LibraryContentPanel({
+  nav,
+  q,
+  userId,
+  cookieList,
+}: LibraryContentPanelProps) {
+  const hasActiveFilters = q.length > 0;
+  const clearHref = `/library?type=${nav.type}&disc=${nav.disc}`;
+
+  if (nav.type === "block") {
+    // getLibraryBlocks only takes userId and disc, caches internally
+    const blocks = await getLibraryBlocks(userId, nav.disc, cookieList);
+    
+    // Client-side text search filtering of the returned blocks
+    const filteredBlocks = q
+      ? blocks.filter((b) =>
+          (b.notes ?? "").toLowerCase().includes(q.toLowerCase()) ||
+          (b.workouts ?? []).some((w) => (w.description ?? "").toLowerCase().includes(q.toLowerCase()))
+        )
+      : blocks;
+
+    return (
+      <LibraryMyBlocksGrid
+        blocks={filteredBlocks}
+        hasActiveFilters={hasActiveFilters}
+        clearHref={clearHref}
+      />
+    );
+  }
+
+  if (nav.type === "warmup" || nav.type === "cooldown") {
+    const result = await getWarmupOrCooldownTemplates(
+      {
+        segmentKind: nav.type,
+        disciplines: [nav.disc],
+        q,
+      },
+      userId,
+      cookieList
+    );
+
     return (
       <LibraryTemplatesGrid
-        kind={content}
+        kind={nav.type}
         byDiscipline={result.byDiscipline}
         total={result.total}
         hasActiveFilters={hasActiveFilters}
@@ -286,11 +186,17 @@ async function LibraryBody({
       />
     );
   }
-  if (content === "sessions") {
-    const result = await getUserSessions({
-      disciplines: filters.disc,
-      q: filters.q,
-    });
+
+  if (nav.type === "session") {
+    const result = await getUserSessions(
+      {
+        disciplines: [nav.disc],
+        q,
+      },
+      userId,
+      cookieList
+    );
+
     return (
       <LibrarySessionsGrid
         byDiscipline={result.byDiscipline}
@@ -300,22 +206,6 @@ async function LibraryBody({
       />
     );
   }
-  const result = await getGroupedWorkouts({
-    group,
-    disciplines: filters.disc,
-    zones: filters.zone,
-    objectives: filters.obj,
-    levels: filters.lvl,
-    q: filters.q,
-    tags: filters.tags,
-  });
-  return (
-    <LibraryGroupedGrid
-      group={result.group}
-      byDiscipline={result.byDiscipline}
-      total={result.total}
-      hasActiveFilters={hasActiveFilters}
-      clearHref={clearHref}
-    />
-  );
+
+  return null;
 }

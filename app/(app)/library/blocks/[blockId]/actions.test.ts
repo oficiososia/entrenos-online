@@ -1,0 +1,353 @@
+/**
+ * Tests para los server actions del block detail page:
+ *
+ *   - acceptProgressionRules (accept-as-is + edit-and-accept)
+ *   - rejectProgressionRules
+ *   - requestAiProgressionProposal
+ *
+ * Mocks:
+ *   - requireUser (siempre user-123)
+ *   - createClient (fake supabase fluent client)
+ *   - generateAllVariations (lo stubeamos para no tocar resolveBlockFor)
+ *   - global.fetch (para requestAiProgressionProposal)
+ *   - next/cache (no-op)
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/auth", () => ({
+  requireUser: vi.fn(async () => ({ id: "user-123" })),
+}));
+
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  updateTag: vi.fn(),
+}));
+
+let fixture: Fixture = emptyFixture();
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => makeSupabase(fixture)),
+}));
+
+const generateAllVariationsMock = vi.fn();
+vi.mock("@/lib/library/variation-cache", () => ({
+  generateAllVariations: (...args: unknown[]) =>
+    generateAllVariationsMock(...args),
+}));
+
+import {
+  acceptProgressionRules,
+  rejectProgressionRules,
+  requestAiProgressionProposal,
+} from "./actions";
+
+/* -------------------------------------------------------------------------- */
+/* Fake supabase                                                                */
+/* -------------------------------------------------------------------------- */
+
+interface BlockRow {
+  id: number;
+  owner_user_id: string | null;
+  structure: unknown;
+  progression_rules: unknown;
+  progression_proposal_source: string | null;
+  progression_rules_accepted_at: string | null;
+}
+
+interface Fixture {
+  blocks: BlockRow[];
+  updates: Array<{ id: number; values: Record<string, unknown> }>;
+  variationDeletes: number[];
+}
+
+function emptyFixture(): Fixture {
+  return {
+    blocks: [],
+    updates: [],
+    variationDeletes: [],
+  };
+}
+
+function makeSupabase(fx: Fixture) {
+  function builder(table: string) {
+    const filters: Array<{ col: string; val: unknown }> = [];
+    let pendingUpdate: Record<string, unknown> | null = null;
+    let isDelete = false;
+
+    function findBlock(): BlockRow | null {
+      const idFilter = filters.find((f) => f.col === "id");
+      if (!idFilter) return null;
+      return fx.blocks.find((b) => b.id === idFilter.val) ?? null;
+    }
+
+    const exec = async () => {
+      if (table === "workout_blocks") {
+        if (pendingUpdate) {
+          const block = findBlock();
+          if (!block) return { data: null, error: { message: "no rows" } };
+          fx.updates.push({ id: block.id, values: pendingUpdate });
+          Object.assign(block, pendingUpdate);
+          return { data: null, error: null };
+        }
+        // SELECT
+        const block = findBlock();
+        return { data: block, error: null };
+      }
+      if (table === "workout_variations") {
+        if (isDelete) {
+          const idFilter = filters.find((f) => f.col === "block_id");
+          if (idFilter) fx.variationDeletes.push(idFilter.val as number);
+          return { data: null, error: null };
+        }
+        return { data: null, error: null };
+      }
+      return { data: null, error: null };
+    };
+
+    const api = {
+      select(_cols?: string) {
+        void _cols;
+        return api;
+      },
+      eq(col: string, val: unknown) {
+        filters.push({ col, val });
+        return api;
+      },
+      update(values: Record<string, unknown>) {
+        pendingUpdate = values;
+        return api;
+      },
+      delete() {
+        isDelete = true;
+        return api;
+      },
+      async single() {
+        return exec();
+      },
+      async maybeSingle() {
+        return exec();
+      },
+      then(onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
+        return Promise.resolve(exec()).then(onFulfilled, onRejected);
+      },
+    };
+    return api;
+  }
+  return { from: (table: string) => builder(table) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const SAMPLE_RULES = {
+  weeks: 4,
+  deload_week: 4,
+  deload_pct: 0.6,
+  dimension: "reps" as const,
+  by_level: {
+    N1: { base: 2, increment: 1 },
+    N5: { base: 5, increment: 1 },
+    N10: { base: 8, increment: 1 },
+  },
+};
+
+function ownedBlock(overrides: Partial<BlockRow> = {}): BlockRow {
+  return {
+    id: 100,
+    owner_user_id: "user-123",
+    structure: { blocks: [{ reps: 4, zone: "Z4", duration_s: 480, volume_m: null }] },
+    progression_rules: null,
+    progression_proposal_source: null,
+    progression_rules_accepted_at: null,
+    ...overrides,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* beforeEach                                                                   */
+/* -------------------------------------------------------------------------- */
+
+beforeEach(() => {
+  fixture = emptyFixture();
+  generateAllVariationsMock.mockReset();
+  generateAllVariationsMock.mockResolvedValue({ generated: 40, blockId: 100, combinations: 40 });
+});
+
+/* -------------------------------------------------------------------------- */
+/* acceptProgressionRules                                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("acceptProgressionRules — accept as-is", () => {
+  it("acepta las reglas pendientes (source='ai') y deja source intacto", async () => {
+    fixture.blocks.push(
+      ownedBlock({
+        progression_rules: SAMPLE_RULES,
+        progression_proposal_source: "ai",
+        progression_rules_accepted_at: null,
+      }),
+    );
+
+    const res = await acceptProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.variations_generated).toBe(40);
+
+    const upd = fixture.updates[0];
+    expect(upd.id).toBe(100);
+    expect(upd.values.progression_rules_accepted_at).toBeTruthy();
+    // Sin rules en el input → no se reescribe la columna rules
+    expect(upd.values.progression_rules).toBeUndefined();
+    // Source no se reescribe (queda 'ai')
+    expect(upd.values.progression_proposal_source).toBeUndefined();
+
+    expect(generateAllVariationsMock).toHaveBeenCalledWith(100);
+  });
+
+  it("falla si no hay reglas en la fila", async () => {
+    fixture.blocks.push(ownedBlock({ progression_rules: null }));
+    const res = await acceptProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.toLowerCase()).toContain("propuesta");
+  });
+});
+
+describe("acceptProgressionRules — edit & accept", () => {
+  it("persiste reglas editadas como source='coach' y accepted_at=now()", async () => {
+    fixture.blocks.push(
+      ownedBlock({
+        progression_rules: SAMPLE_RULES,
+        progression_proposal_source: "ai",
+      }),
+    );
+
+    const edited = { ...SAMPLE_RULES, deload_pct: 0.7 };
+    const res = await acceptProgressionRules({ blockId: 100, rules: edited });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.progression_rules).toEqual(edited);
+    expect(upd.values.progression_proposal_source).toBe("coach");
+    expect(upd.values.progression_rules_accepted_at).toBeTruthy();
+    expect(generateAllVariationsMock).toHaveBeenCalledWith(100);
+  });
+});
+
+describe("acceptProgressionRules — ownership", () => {
+  it("rechaza bloques canónicos (owner_user_id null)", async () => {
+    fixture.blocks.push(
+      ownedBlock({ owner_user_id: null, progression_rules: SAMPLE_RULES }),
+    );
+    const res = await acceptProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("canónicos");
+    expect(generateAllVariationsMock).not.toHaveBeenCalled();
+  });
+
+  it("rechaza bloques de otro coach", async () => {
+    fixture.blocks.push(
+      ownedBlock({ owner_user_id: "other-user", progression_rules: SAMPLE_RULES }),
+    );
+    const res = await acceptProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("permisos");
+  });
+
+  it("404 si el bloque no existe", async () => {
+    const res = await acceptProgressionRules({ blockId: 999 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("encontrado");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* rejectProgressionRules                                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("rejectProgressionRules", () => {
+  it("limpia rules/source/accepted_at y borra variaciones cacheadas", async () => {
+    fixture.blocks.push(
+      ownedBlock({
+        progression_rules: SAMPLE_RULES,
+        progression_proposal_source: "ai",
+        progression_rules_accepted_at: "2026-01-01T00:00:00Z",
+      }),
+    );
+
+    const res = await rejectProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.progression_rules).toBeNull();
+    expect(upd.values.progression_proposal_source).toBeNull();
+    expect(upd.values.progression_rules_accepted_at).toBeNull();
+
+    expect(fixture.variationDeletes).toContain(100);
+  });
+
+  it("rechaza si no es del coach", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
+    const res = await rejectProgressionRules({ blockId: 100 });
+    expect(res.ok).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* requestAiProgressionProposal                                                 */
+/* -------------------------------------------------------------------------- */
+
+describe("requestAiProgressionProposal", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("persiste rules con source='ai' y accepted_at=NULL en éxito", async () => {
+    fixture.blocks.push(ownedBlock());
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      json: async () => ({ proposed: SAMPLE_RULES, rationale: "..." }),
+    });
+
+    const res = await requestAiProgressionProposal({ blockId: 100 });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.progression_rules).toEqual(SAMPLE_RULES);
+    expect(upd.values.progression_proposal_source).toBe("ai");
+    expect(upd.values.progression_rules_accepted_at).toBeNull();
+  });
+
+  it("propaga error legible cuando el endpoint responde !ok", async () => {
+    fixture.blocks.push(ownedBlock());
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      status: 502,
+      text: async () => "boom",
+    });
+
+    const res = await requestAiProgressionProposal({ blockId: 100 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.toLowerCase()).toContain("ia");
+  });
+
+  it("captura errores de red", async () => {
+    fixture.blocks.push(ownedBlock());
+    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("ECONN"));
+
+    const res = await requestAiProgressionProposal({ blockId: 100 });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.toLowerCase()).toContain("red");
+  });
+
+  it("rechaza si el bloque no es del coach", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
+    const res = await requestAiProgressionProposal({ blockId: 100 });
+    expect(res.ok).toBe(false);
+  });
+});

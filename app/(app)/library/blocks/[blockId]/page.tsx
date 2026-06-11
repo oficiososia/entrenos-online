@@ -1,0 +1,309 @@
+/**
+ * Block detail page — server component.
+ *
+ * Fetches the block (RLS-scoped to coach's own + canonical), tags, and the
+ * cached-variations count, then renders the structure view and the progression
+ * review pane.
+ *
+ * Routes:
+ *   /library/blocks/[blockId]
+ *
+ * Auth: requireUser. Ownership is enforced by RLS on `workout_blocks` (and any
+ * write done via the server actions in `./actions.ts`).
+ */
+
+import * as React from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, Clock, Ruler } from "lucide-react";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { Button } from "@/components/ui/button";
+import {
+  DisciplineBadge,
+  type DisciplineCode,
+} from "@/components/domain/discipline-badge";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { formatDuration, formatVolume } from "@/lib/format";
+import { extractDisplayName } from "@/lib/library/display-name";
+
+import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
+import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
+import type { ProgressionRules } from "@/lib/library/block-resolver";
+
+interface BlockDetailPageProps {
+  params: Promise<{ blockId: string }>;
+}
+
+const KNOWN_DISC = new Set<DisciplineCode>(["natacion", "ciclismo", "carrera"]);
+const KNOWN_ZONES = new Set<ZoneCode>([
+  "Z1",
+  "Z2",
+  "Z3",
+  "Z4",
+  "Z5",
+  "Z6",
+  "Z7",
+  "Z8",
+]);
+
+function isDisciplineCode(v: string): v is DisciplineCode {
+  return KNOWN_DISC.has(v as DisciplineCode);
+}
+function isZoneCode(v: string): v is ZoneCode {
+  return KNOWN_ZONES.has(v as ZoneCode);
+}
+
+type ProposalSource = "coach" | "ai" | "imported" | null;
+function asProposalSource(v: string | null): ProposalSource {
+  if (v === "coach" || v === "ai" || v === "imported") return v;
+  return null;
+}
+
+
+
+export default async function BlockDetailPage({ params }: BlockDetailPageProps) {
+  await requireUser();
+  const { blockId: blockIdRaw } = await params;
+  const blockId = Number.parseInt(blockIdRaw, 10);
+  if (!Number.isFinite(blockId) || blockId <= 0) notFound();
+
+  const supabase = await createClient();
+
+  // 1. Fetch the block (RLS scopes to: owner_user_id = auth.uid() OR canonical).
+  const { data: block, error: blockErr } = await supabase
+    .from("workout_blocks")
+    .select(
+      [
+        "id",
+        "owner_user_id",
+        "discipline_id",
+        "zone_id",
+        "level_id",
+        "objective_id",
+        "notes",
+        "structure",
+        "progression_rules",
+        "progression_proposal_source",
+        "progression_rules_accepted_at",
+        "target_duration_seconds",
+        "target_volume_meters",
+        "disciplines(code, name)",
+        "zones(code, name)",
+        "athlete_levels(n)",
+        "objectives(name)",
+      ].join(", "),
+    )
+    .eq("id", blockId)
+    .maybeSingle();
+
+  if (blockErr || !block) notFound();
+
+  // Embedded relations may come back as object or array (PostgREST one-to-one).
+  type Embed<T> = T | T[] | null;
+  function pick<T>(e: Embed<T>): T | null {
+    if (e === null || e === undefined) return null;
+    if (Array.isArray(e)) return e[0] ?? null;
+    return e;
+  }
+
+  const b = block as unknown as {
+    id: number;
+    owner_user_id: string | null;
+    notes: string | null;
+    structure: unknown;
+    progression_rules: unknown;
+    progression_proposal_source: string | null;
+    progression_rules_accepted_at: string | null;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    disciplines: Embed<{ code: string; name: string }>;
+    zones: Embed<{ code: string; name: string }>;
+    athlete_levels: Embed<{ n: number }>;
+    objectives: Embed<{ name: string }>;
+  };
+
+  const disc = pick(b.disciplines);
+  const zone = pick(b.zones);
+  const level = pick(b.athlete_levels);
+  const objective = pick(b.objectives);
+
+  const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`);
+  const isCanonical = b.owner_user_id === null;
+
+  // 2. Variations count + tags. Run in parallel.
+  const [variationsRes, tagsRes] = await Promise.all([
+    supabase
+      .from("workout_variations")
+      .select("id", { count: "exact", head: true })
+      .eq("block_id", blockId),
+    supabase
+      .from("workout_tag_assignments")
+      .select("workout_tags(code, label, dimension)")
+      .eq("block_id", blockId),
+  ]);
+
+  const variationsCount = variationsRes.count ?? 0;
+
+  interface TagRow {
+    workout_tags:
+      | { code: string; label: string; dimension: string }
+      | Array<{ code: string; label: string; dimension: string }>
+      | null;
+  }
+  const tags: Array<{ code: string; label: string; dimension: string }> = [];
+  for (const row of (tagsRes.data ?? []) as TagRow[]) {
+    if (!row.workout_tags) continue;
+    const arr = Array.isArray(row.workout_tags)
+      ? row.workout_tags
+      : [row.workout_tags];
+    for (const t of arr) {
+      if (t?.code && t?.label) {
+        tags.push({ code: t.code, label: t.label, dimension: t.dimension });
+      }
+    }
+  }
+
+  // Coerce progression_rules → typed.
+  const rules = (b.progression_rules as ProgressionRules | null) ?? null;
+  const source = asProposalSource(b.progression_proposal_source);
+  const acceptedAt = b.progression_rules_accepted_at;
+
+  const duration = formatDuration(b.target_duration_seconds);
+  const volume = formatVolume(b.target_volume_meters);
+
+  return (
+    <div className="mx-auto w-full max-w-screen-lg px-6 py-6">
+      {/* Back */}
+      <div className="mb-4">
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<Link href="/library?content=my_blocks" />}
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Volver a la biblioteca
+        </Button>
+      </div>
+
+      {/* Header */}
+      <header className="mb-6 flex flex-col gap-3 border-b pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          {displayName}
+        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          {disc?.code && isDisciplineCode(disc.code) ? (
+            <DisciplineBadge code={disc.code} size="md" />
+          ) : disc?.name ? (
+            <span className="text-sm font-medium text-foreground">
+              {disc.name}
+            </span>
+          ) : null}
+          {zone?.code && isZoneCode(zone.code) ? (
+            <ZoneBadge code={zone.code} size="md" />
+          ) : zone?.code ? (
+            <span className="font-mono text-xs text-muted-foreground">
+              {zone.code}
+            </span>
+          ) : null}
+          {level?.n ? <LevelBadge n={level.n} size="md" /> : null}
+          {objective?.name ? (
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {objective.name}
+            </span>
+          ) : null}
+          {isCanonical ? (
+            <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Canónico (solo lectura)
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+          {duration !== "—" ? (
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+              <Clock className="size-3" aria-hidden="true" />
+              {duration}
+            </span>
+          ) : null}
+          {volume !== "—" ? (
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+              <Ruler className="size-3" aria-hidden="true" />
+              {volume}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      {/* Estructura */}
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Estructura
+        </h2>
+        <BlockDetailStructureView structure={b.structure} />
+      </section>
+
+      {/* Progresión semanal por nivel */}
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Progresión semanal por nivel
+        </h2>
+        {isCanonical ? (
+          <p className="text-sm italic text-muted-foreground">
+            Los bloques canónicos no se editan desde aquí.
+          </p>
+        ) : (
+          <BlockDetailProgressionPane
+            blockId={blockId}
+            initialRules={rules}
+            source={source}
+            acceptedAt={acceptedAt}
+          />
+        )}
+      </section>
+
+      {/* Variaciones cacheadas */}
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Variaciones cacheadas
+        </h2>
+        <p className="text-sm text-foreground">
+          <span className="font-mono tabular-nums">
+            {variationsCount.toLocaleString("es-ES")}
+          </span>{" "}
+          {variationsCount === 1 ? "variación" : "variaciones"} en{" "}
+          <code className="font-mono">workout_variations</code>.
+        </p>
+        {variationsCount === 0 && rules !== null && acceptedAt !== null ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Hay reglas aceptadas pero ninguna variación cacheada. Vuelve a
+            aceptarlas para regenerar la caché.
+          </p>
+        ) : null}
+      </section>
+
+      {/* Tags */}
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Tags
+        </h2>
+        {tags.length === 0 ? (
+          <p className="text-sm italic text-muted-foreground">Sin tags.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map((t) => (
+              <span
+                key={t.code}
+                className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                title={t.dimension}
+              >
+                {t.label}
+              </span>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

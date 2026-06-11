@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Clock, Ruler, Shuffle } from "lucide-react";
+import { Clock, Ruler, Shuffle, TrendingUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
@@ -32,6 +32,8 @@ export interface WorkoutCardData {
   obj_name: string;
   level_n: number;
   tags?: WorkoutTagBadge[];
+  /** True when the block has progression_rules (auto-progression enabled). */
+  has_auto_progression?: boolean;
 }
 
 interface WorkoutCardProps {
@@ -115,6 +117,7 @@ export function WorkoutCard({ workout, onOpen, active }: WorkoutCardProps) {
   const duration = formatDuration(workout.target_duration_seconds);
   const volume = formatVolume(workout.target_volume_meters);
   const hasVariation = workout.variation_index > 0;
+  const hasAutoProgression = workout.has_auto_progression ?? false;
 
   const handleKeyDown = React.useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -213,12 +216,22 @@ export function WorkoutCard({ workout, onOpen, active }: WorkoutCardProps) {
         {duration === "—" && volume === "—" ? (
           <span className="font-mono text-muted-foreground">Sin objetivo</span>
         ) : null}
+        {hasAutoProgression ? (
+          <span
+            title="Semana 1: base · Semana 2: +inc · Semana 3: +2×inc · Semana 4: descarga"
+            className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+          >
+            <TrendingUp aria-hidden="true" className="size-2.5" />
+            Auto-progresión
+          </span>
+        ) : null}
         {hasVariation ? (
-          <span className="ml-auto inline-flex items-center gap-1 font-mono tabular-nums text-muted-foreground">
+          <span className={cn("inline-flex items-center gap-1 font-mono tabular-nums text-muted-foreground", hasAutoProgression ? "" : "ml-auto")}>
             <Shuffle aria-hidden="true" className="size-3" />#
             {workout.variation_index}
           </span>
         ) : null}
+        {!hasAutoProgression && !hasVariation ? null : null}
       </div>
     </div>
   );

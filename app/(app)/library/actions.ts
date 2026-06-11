@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -56,7 +56,7 @@ export type CreateWorkoutResult =
 export async function createWorkout(
   formData: FormData,
 ): Promise<CreateWorkoutResult> {
-  await requireUser();
+  const user = await requireUser();
 
   const raw = {
     disciplineId: parseRequiredInt(formData.get("disciplineId")),
@@ -158,6 +158,7 @@ export async function createWorkout(
     return { ok: false, error: readableSupabaseError(insertErr?.message) };
   }
 
+  updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
   return { ok: true, id: created.id };
 }
@@ -247,6 +248,7 @@ export async function createWarmupCooldownSession(
     return { ok: false, error: readableSupabaseError(segErr.message) };
   }
 
+  updateTag(`library:templates:${user.id}`);
   revalidatePath("/library", "page");
   return { ok: true, sessionId: sessionRow.id };
 }
@@ -259,7 +261,7 @@ export async function updateWorkout(
   workoutId: number,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireUser();
+  const user = await requireUser();
 
   if (!Number.isFinite(workoutId) || workoutId <= 0) {
     return { ok: false, error: "Workout no válido." };
@@ -317,6 +319,7 @@ export async function updateWorkout(
     return { ok: false, error: readableSupabaseError(blockErr.message) };
   }
 
+  updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
   return { ok: true };
 }
@@ -326,7 +329,7 @@ export async function updateWorkout(
 /* -------------------------------------------------------------------------- */
 
 export async function deleteWorkout(workoutId: number): Promise<ActionResult> {
-  await requireUser();
+  const user = await requireUser();
 
   if (!Number.isFinite(workoutId) || workoutId <= 0) {
     return { ok: false, error: "Workout no válido." };
@@ -340,6 +343,7 @@ export async function deleteWorkout(workoutId: number): Promise<ActionResult> {
     return { ok: false, error: readableSupabaseError(error.message) };
   }
 
+  updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
   return { ok: true };
 }
@@ -352,7 +356,7 @@ export async function updateBlockTargets(
   blockId: number,
   input: BlockTargetsInput,
 ): Promise<ActionResult> {
-  await requireUser();
+  const user = await requireUser();
 
   if (!Number.isFinite(blockId) || blockId <= 0) {
     return { ok: false, error: "Bloque no válido." };
@@ -381,6 +385,7 @@ export async function updateBlockTargets(
     return { ok: false, error: readableSupabaseError(error.message) };
   }
 
+  updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
   return { ok: true };
 }

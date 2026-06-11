@@ -1,0 +1,327 @@
+"use server";
+
+/**
+ * Server actions for the workout_blocks detail page.
+ *
+ * The review-pane flow has three terminal states for a block's
+ * `progression_rules`:
+ *   1. NULL (rules=NULL, source=NULL)            → no rules.
+ *   2. AI-proposed (rules SET, source='ai', accepted_at=NULL) → pending review.
+ *   3. Accepted (rules SET, source IN ('coach'|'ai'|'imported'), accepted_at SET).
+ *
+ * Actions exposed:
+ *   - `acceptProgressionRules` ─ accept current OR edited rules, generate variations.
+ *   - `rejectProgressionRules` ─ clear rules + delete cached variations.
+ *   - `requestAiProgressionProposal` ─ call the AI endpoint and persist the
+ *      proposal as pending review.
+ *
+ * RLS handles authorization (block owner OR canonical row). Defensive owner
+ * check in each action gives us a readable error instead of a silent zero-row
+ * update under RLS.
+ */
+
+import { revalidatePath, updateTag } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import type { ProgressionRules } from "@/lib/library/block-resolver";
+import { generateAllVariations } from "@/lib/library/variation-cache";
+
+/* -------------------------------------------------------------------------- */
+/* Result types                                                                */
+/* -------------------------------------------------------------------------- */
+
+export type AcceptResult =
+  | { ok: true; variations_generated: number }
+  | { ok: false; error: string };
+
+export type SimpleResult = { ok: true } | { ok: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* Schemas (defensive — actions are an external boundary)                      */
+/* -------------------------------------------------------------------------- */
+
+const levelRuleSchema = z.object({
+  base: z.number().nonnegative(),
+  increment: z.number().nonnegative(),
+});
+
+const progressionRulesSchema = z.object({
+  weeks: z.number().int().min(1).max(12),
+  deload_week: z.number().int().min(1).max(12),
+  deload_pct: z.number().min(0.3).max(1),
+  dimension: z.enum(["reps", "duration_s", "distance_m"]),
+  by_level: z.record(z.string(), levelRuleSchema),
+});
+
+const acceptInputSchema = z.object({
+  blockId: z.number().int().positive(),
+  rules: progressionRulesSchema.nullable().optional(),
+});
+
+const simpleInputSchema = z.object({
+  blockId: z.number().int().positive(),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Loads the block and verifies the current user owns it (defensive — RLS
+ * already enforces this on writes; this just produces a readable error).
+ *
+ * Returns `null` ownership flag for canonical rows (owner_user_id IS NULL) —
+ * those are read-only catalog and cannot be edited from this UI.
+ */
+async function loadOwnedBlock(blockId: number) {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select("id, owner_user_id, structure, progression_rules, progression_proposal_source, progression_rules_accepted_at")
+    .eq("id", blockId)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false as const, error: "No se pudo cargar el bloque." };
+  }
+  if (!data) {
+    return { ok: false as const, error: "Bloque no encontrado." };
+  }
+  if (data.owner_user_id === null) {
+    return {
+      ok: false as const,
+      error: "Los bloques canónicos no se pueden editar.",
+    };
+  }
+  if (data.owner_user_id !== user.id) {
+    return { ok: false as const, error: "No tienes permisos sobre este bloque." };
+  }
+
+  return { ok: true as const, block: data, supabase, userId: user.id };
+}
+
+function pathFor(blockId: number): string {
+  return `/library/blocks/${blockId}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* acceptProgressionRules                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Accept the progression_rules currently on the row (or replace them with edited
+ * rules) and populate the workout_variations cache.
+ *
+ * - If `rules` is provided → UPDATE rules + source='coach' (coach edited) +
+ *   accepted_at=now().
+ * - If `rules` is NOT provided → UPDATE only accepted_at=now() (preserve the
+ *   existing source — typically 'ai' when accepting AS-IS).
+ *
+ * After persistence we synchronously call `generateAllVariations(blockId)` so
+ * the cache is ready for assignment flows. We return the number of variation
+ * rows upserted.
+ */
+export async function acceptProgressionRules(input: {
+  blockId: number;
+  rules?: ProgressionRules | null;
+}): Promise<AcceptResult> {
+  const parsed = acceptInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Datos inválidos." };
+  }
+  const { blockId, rules } = parsed.data;
+
+  const loaded = await loadOwnedBlock(blockId);
+  if (!loaded.ok) return { ok: false, error: loaded.error };
+
+  const { block, supabase } = loaded;
+
+  // Decide what to write: edited rules vs accept-as-is.
+  const nowIso = new Date().toISOString();
+  const update: Record<string, unknown> = {
+    progression_rules_accepted_at: nowIso,
+  };
+
+  if (rules) {
+    update.progression_rules = rules as unknown as Record<string, unknown>;
+    update.progression_proposal_source = "coach";
+  } else {
+    // Accept-as-is: must have rules already on the row, and a source.
+    if (!block.progression_rules) {
+      return {
+        ok: false,
+        error: "No hay reglas que aceptar. Pide primero una propuesta.",
+      };
+    }
+    if (!block.progression_proposal_source) {
+      // Defensive: source NULL with rules SET shouldn't happen (CHECK enforces).
+      update.progression_proposal_source = "coach";
+    }
+  }
+
+  const { error: updErr } = await supabase
+    .from("workout_blocks")
+    .update(update)
+    .eq("id", blockId);
+
+  if (updErr) {
+    console.error("[acceptProgressionRules] update:", updErr);
+    return { ok: false, error: "No se pudo guardar la progresión." };
+  }
+
+  // Variations cache. We block on it because the UI should show the count.
+  // Idempotent (upsert on conflict).
+  let variationsGenerated = 0;
+  try {
+    const result = await generateAllVariations(blockId);
+    variationsGenerated = result.generated;
+  } catch (err) {
+    console.error("[acceptProgressionRules] generateAllVariations:", err);
+    return {
+      ok: false,
+      error: "Las reglas se guardaron, pero no se pudieron generar las variaciones.",
+    };
+  }
+
+  updateTag(`library:blocks:${loaded.userId}`);
+  revalidatePath(pathFor(blockId), "page");
+  return { ok: true, variations_generated: variationsGenerated };
+}
+
+/* -------------------------------------------------------------------------- */
+/* rejectProgressionRules                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Clear progression_rules + delete cached variations for this block.
+ * Returns to the "no rules" terminal state.
+ */
+export async function rejectProgressionRules(input: {
+  blockId: number;
+}): Promise<SimpleResult> {
+  const parsed = simpleInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos." };
+  const { blockId } = parsed.data;
+
+  const loaded = await loadOwnedBlock(blockId);
+  if (!loaded.ok) return { ok: false, error: loaded.error };
+  const { supabase } = loaded;
+
+  const { error: updErr } = await supabase
+    .from("workout_blocks")
+    .update({
+      progression_rules: null,
+      progression_proposal_source: null,
+      progression_rules_accepted_at: null,
+    })
+    .eq("id", blockId);
+
+  if (updErr) {
+    console.error("[rejectProgressionRules] update:", updErr);
+    return { ok: false, error: "No se pudo limpiar la progresión." };
+  }
+
+  const { error: delErr } = await supabase
+    .from("workout_variations")
+    .delete()
+    .eq("block_id", blockId);
+
+  if (delErr) {
+    // Non-fatal: the rules are gone; orphan variation rows would be stale but
+    // harmless. Log and continue.
+    console.warn("[rejectProgressionRules] delete variations (non-fatal):", delErr);
+  }
+
+  updateTag(`library:blocks:${loaded.userId}`);
+  revalidatePath(pathFor(blockId), "page");
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* requestAiProgressionProposal                                                 */
+/* -------------------------------------------------------------------------- */
+
+interface AiProposalResponse {
+  proposed: ProgressionRules;
+  rationale?: string;
+  examples_used?: number;
+}
+
+/**
+ * Calls `/api/ai/propose-progression` and persists the proposal as
+ * `progression_rules` with source='ai' and accepted_at=NULL (pending review).
+ *
+ * Designed to also be invoked fire-and-forget from `createPiece` — see
+ * `new-piece-actions.ts`. In that path the user has already left the form and
+ * a failure here just leaves the block without rules (and surfaces no error).
+ */
+export async function requestAiProgressionProposal(input: {
+  blockId: number;
+  mesoWeeks?: number;
+}): Promise<SimpleResult> {
+  const parsed = z
+    .object({
+      blockId: z.number().int().positive(),
+      mesoWeeks: z.number().int().min(1).max(12).optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos." };
+
+  const { blockId, mesoWeeks } = parsed.data;
+  const meso = mesoWeeks ?? 4;
+
+  const loaded = await loadOwnedBlock(blockId);
+  if (!loaded.ok) return { ok: false, error: loaded.error };
+  const { supabase } = loaded;
+
+  // Build absolute URL — server actions don't get one for free.
+  // Prefer NEXT_PUBLIC_SITE_URL, fall back to VERCEL_URL, finally localhost.
+  const base =
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
+    "http://localhost:3000";
+
+  let aiResponse: AiProposalResponse;
+  try {
+    const res = await fetch(`${base}/api/ai/propose-progression`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ block_id: blockId, meso_weeks: meso }),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.error("[requestAiProgressionProposal] HTTP", res.status, text);
+      return { ok: false, error: "La IA no pudo proponer reglas ahora mismo." };
+    }
+    aiResponse = (await res.json()) as AiProposalResponse;
+  } catch (err) {
+    console.error("[requestAiProgressionProposal] fetch:", err);
+    return { ok: false, error: "Error de red llamando a la IA." };
+  }
+
+  if (!aiResponse?.proposed) {
+    return { ok: false, error: "La IA devolvió una respuesta inválida." };
+  }
+
+  const { error: updErr } = await supabase
+    .from("workout_blocks")
+    .update({
+      progression_rules: aiResponse.proposed as unknown as Record<string, unknown>,
+      progression_proposal_source: "ai",
+      progression_rules_accepted_at: null,
+    })
+    .eq("id", blockId);
+
+  if (updErr) {
+    console.error("[requestAiProgressionProposal] persist:", updErr);
+    return { ok: false, error: "No se pudo guardar la propuesta." };
+  }
+
+  updateTag(`library:blocks:${loaded.userId}`);
+  revalidatePath(pathFor(blockId), "page");
+  return { ok: true };
+}

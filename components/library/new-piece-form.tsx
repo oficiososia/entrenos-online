@@ -399,6 +399,9 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
       });
 
       if (result.ok) {
+        // Discriminated return shape: main_block lives in workout_blocks (numeric
+        // id); warmup/cooldown live in workout_sessions (uuid). For now both
+        // navigate back to /library — block-specific deep links arrive in 5C.
         toast.success("Pieza creada correctamente.");
         router.push("/library");
         router.refresh();

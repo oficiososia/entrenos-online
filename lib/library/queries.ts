@@ -2,6 +2,8 @@ import "server-only";
 
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { createServerClient } from "@supabase/ssr";
+import { unstable_cacheTag as cacheTag, unstable_cacheLife as cacheLife } from "next/cache";
 
 // Importar los tipos puros (también re-exportados a continuación para no romper
 // imports server existentes). Los componentes "use client" deben importar
@@ -28,6 +30,9 @@ import {
   type TemplateCardData,
   type TemplatesByDiscipline,
   type WorkoutTagBadge,
+  type SidebarTipo,
+  type SidebarDisc,
+  type LibraryNav,
 } from "@/lib/library/types";
 
 export type {
@@ -47,6 +52,9 @@ export type {
   TemplateCardData,
   TemplatesByDiscipline,
   WorkoutTagBadge,
+  SidebarTipo,
+  SidebarDisc,
+  LibraryNav,
 };
 export {
   CONTENT_TYPE_DEFAULT,
@@ -57,6 +65,106 @@ export {
 
 const PER_PAGE_DEFAULT = 50;
 const PER_GROUP_LIMIT_DEFAULT = 24;
+
+export const DEFAULT_TIPO: SidebarTipo = "block";
+export const DEFAULT_DISC: SidebarDisc = "natacion";
+
+function createStaticClient(cookieList: Array<{ name: string; value: string }>) {
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieList;
+        },
+        setAll() {}
+      }
+    }
+  );
+}
+
+export function parseLibraryNav(
+  raw: Record<string, string | string[] | undefined>
+): LibraryNav {
+  const get = (key: string): string => {
+    const v = raw[key];
+    if (Array.isArray(v)) return v[0] ?? "";
+    return v ?? "";
+  };
+
+  const typeVal = get("type");
+  const discVal = get("disc");
+
+  const validTypes: SidebarTipo[] = ["block", "warmup", "cooldown", "session"];
+  const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera"];
+
+  const type = validTypes.includes(typeVal as SidebarTipo)
+    ? (typeVal as SidebarTipo)
+    : DEFAULT_TIPO;
+
+  const disc = validDiscs.includes(discVal as SidebarDisc)
+    ? (discVal as SidebarDisc)
+    : DEFAULT_DISC;
+
+  return { type, disc };
+}
+
+// Fetch blocks mixing coach own and system seed
+export async function getLibraryBlocksRaw(
+  userId: string,
+  disc: SidebarDisc,
+  cookieList?: Array<{ name: string; value: string }>
+) {
+  const supabase = cookieList ? createStaticClient(cookieList) : await createClient();
+
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select(`
+      id,
+      notes,
+      structure,
+      target_duration_seconds,
+      target_volume_meters,
+      discipline_id,
+      disciplines!inner(code, name),
+      owner_user_id,
+      workouts(id, description, variation_index)
+    `)
+    .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
+    .eq("disciplines.code", disc)
+    .order("id", { ascending: false });
+
+  if (error) {
+    console.error("[getLibraryBlocks] error:", error);
+    return [];
+  }
+
+  return data ?? [];
+}
+
+export async function getLibraryBlocks(
+  userId: string,
+  disc: SidebarDisc,
+  cookieList?: Array<{ name: string; value: string }>
+) {
+  if (cookieList) {
+    return getLibraryBlocksCached(userId, disc, cookieList);
+  }
+  return getLibraryBlocksRaw(userId, disc);
+}
+
+async function getLibraryBlocksCached(
+  userId: string,
+  disc: SidebarDisc,
+  cookieList: Array<{ name: string; value: string }>
+) {
+  "use cache";
+  cacheTag(`library:blocks:${userId}`);
+  cacheLife("minutes");
+  return getLibraryBlocksRaw(userId, disc, cookieList);
+}
+
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.
@@ -673,10 +781,11 @@ interface TemplateQueryArgs {
  *
  * Ambas se incluyen en la misma lista. `source` permite distinguir en la UI.
  */
-export async function getWarmupOrCooldownTemplates(
+export async function getWarmupOrCooldownTemplatesRaw(
   args: TemplateQueryArgs,
+  cookieList?: Array<{ name: string; value: string }>
 ): Promise<{ byDiscipline: TemplatesByDiscipline[]; total: number }> {
-  const supabase = await createClient();
+  const supabase = cookieList ? createStaticClient(cookieList) : await createClient();
 
   // Filtro disciplina (códigos → ids).
   let disciplineIdsFilter: number[] | null = null;
@@ -818,6 +927,29 @@ export async function getWarmupOrCooldownTemplates(
   return { byDiscipline, total };
 }
 
+export async function getWarmupOrCooldownTemplates(
+  args: TemplateQueryArgs,
+  userId?: string,
+  cookieList?: Array<{ name: string; value: string }>
+) {
+  if (userId && cookieList) {
+    return getWarmupOrCooldownTemplatesCached(userId, args, cookieList);
+  }
+  return getWarmupOrCooldownTemplatesRaw(args);
+}
+
+async function getWarmupOrCooldownTemplatesCached(
+  userId: string,
+  args: TemplateQueryArgs,
+  cookieList: Array<{ name: string; value: string }>
+) {
+  "use cache";
+  cacheTag(`library:templates:${userId}`);
+  cacheLife("minutes");
+  return getWarmupOrCooldownTemplatesRaw(args, cookieList);
+}
+
+
 /* -------------------------------------------------------------------------- */
 /* User sessions (compuestas)                                                 */
 /* -------------------------------------------------------------------------- */
@@ -836,10 +968,11 @@ interface SessionQueryArgs {
  * RLS ya filtra por `owner_user_id = auth.uid() OR owner_user_id IS NULL`.
  * Forzamos `owner_user_id` no nulo para excluir el seed.
  */
-export async function getUserSessions(
+export async function getUserSessionsRaw(
   args: SessionQueryArgs,
+  cookieList?: Array<{ name: string; value: string }>
 ): Promise<{ byDiscipline: SessionsByDiscipline[]; total: number }> {
-  const supabase = await createClient();
+  const supabase = cookieList ? createStaticClient(cookieList) : await createClient();
 
   let disciplineIdsFilter: number[] | null = null;
   if (args.disciplines.length > 0) {
@@ -964,3 +1097,26 @@ export async function getUserSessions(
   }
   return { byDiscipline, total };
 }
+
+export async function getUserSessions(
+  args: SessionQueryArgs,
+  userId?: string,
+  cookieList?: Array<{ name: string; value: string }>
+) {
+  if (userId && cookieList) {
+    return getUserSessionsCached(userId, args, cookieList);
+  }
+  return getUserSessionsRaw(args);
+}
+
+async function getUserSessionsCached(
+  userId: string,
+  args: SessionQueryArgs,
+  cookieList: Array<{ name: string; value: string }>
+) {
+  "use cache";
+  cacheTag(`library:sessions:${userId}`);
+  cacheLife("minutes");
+  return getUserSessionsRaw(args, cookieList);
+}
+
