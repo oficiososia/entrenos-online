@@ -112,7 +112,37 @@ export interface MicroCommitResult {
 }
 
 // ---------------------------------------------------------------------------
-// callMacroCommit
+// callMacroMaterialize — materializes proposed mesocycles into existing perio
+// ---------------------------------------------------------------------------
+
+export interface MacroMaterializeParams {
+  p_proposal_id: string
+  p_coach_id: string
+}
+
+export interface MacroMaterializeResult {
+  mesocycle_ids: string[]
+}
+
+export async function callMacroMaterialize(
+  supabase: SupabaseClient,
+  params: MacroMaterializeParams,
+): Promise<MacroMaterializeResult> {
+  const { data, error } = await supabase.rpc("orchestrate_macro_materialize", {
+    p_proposal_id: params.p_proposal_id,
+    p_coach_id: params.p_coach_id,
+  })
+
+  if (error) throw mapRpcError(error)
+
+  const result = data as { mesocycle_ids: string[] }
+  return {
+    mesocycle_ids: result.mesocycle_ids ?? [],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// callMacroCommit (deprecated — kept for eval scripts; not used by pipeline)
 // ---------------------------------------------------------------------------
 
 export async function callMacroCommit(

@@ -1,7 +1,7 @@
 /**
  * macro-pipeline.ts — runMacroPipeline (Task B, D4.3)
  *
- * 8-step deterministic pipeline for generating a periodization (macro plan):
+ * 8-step deterministic pipeline for generating a macro plan proposal:
  *   1. Fetch athlete + methodology
  *   2. Validate date range + goal events
  *   3. computeTssInverse
@@ -9,15 +9,17 @@
  *   5. computePeakWeeks per mesocycle
  *   6. LLM rationale (text only)
  *   7. scorePlanQuality — quality gate
- *   8. callMacroCommit (DB write, atomic)
+ *   8. INSERT ai_plan_proposals (pending) — NO DB write of mesocycles
+ *
+ * Mesocycles are materialized only when the coach accepts the proposal
+ * via acceptAiProposal (which calls orchestrate_macro_materialize RPC).
  *
  * Throws: OrchestrateError({ httpStatus, code, detail, extra })
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MacroInput, MacroOutput } from "./types";
-import { OrchestrateError, callMacroCommit } from "./db-helpers";
-import type { MacroMesocycleInput } from "./db-helpers";
+import { OrchestrateError } from "./db-helpers";
 import { resolveAthleteCtl } from "./resolve-athlete-ctl";
 import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import { computePeakWeeks } from "@/lib/planning/peak-weeks";
@@ -60,6 +62,8 @@ const VALID_METHODOLOGY_CODES: readonly string[] = [
 export interface MacroInputResolved {
   mode: "macro";
   athlete_id: string;
+  /** The existing periodization this macro plan targets. Always set when resolved from DB. */
+  periodization_id: string;
   periodization_name: string;
   start_date: string;
   end_date: string;
@@ -276,6 +280,7 @@ export async function resolveMacroInputFromDb(
   return {
     mode: "macro",
     athlete_id: athleteId,
+    periodization_id: periodizationId,
     periodization_name: perio.name,
     start_date: perio.start_date,
     end_date: perio.end_date,
@@ -1009,7 +1014,10 @@ export async function runMacroPipeline(
     );
   }
 
-  // ── Step 8: INSERT ai_plan_proposals (pending) ───────────────────────────
+  // ── Step 8: INSERT ai_plan_proposals (pending) — NO mesocycle materialization ─
+  // The proposed mesocycle structure is stored in proposed_assignments so the
+  // coach can review it. Mesocycles are materialized only when the coach calls
+  // acceptAiProposal, which invokes orchestrate_macro_materialize RPC.
   const proposedPayload = {
     periodization_name: input.periodization_name,
     start_date: input.start_date,
@@ -1018,11 +1026,13 @@ export async function runMacroPipeline(
     ctl_objetivo: input.ctl_objetivo,
     tss_semanal_promedio: tssInverse.tss_semanal_promedio,
     mesocycles: mesoplans.map((m) => ({
+      phase_id: m.phase_id,
       phase_label: m.phase_label,
       start_date: m.start_date,
       end_date: m.end_date,
       duration_weeks: m.duration_weeks,
       loading_pattern: m.loading_pattern,
+      order_index: m.order_index,
     })),
     goal_events: input.goal_events,
     methodology: methodology.name,
@@ -1042,12 +1052,14 @@ export async function runMacroPipeline(
     .from("ai_plan_proposals")
     .insert({
       athlete_id: input.athlete_id,
+      periodization_id: input.periodization_id,
       ai_model: llmAiMeta.model_used,
       ai_rationale: llmResult.rationale,
       ai_duration_ms: llmAiMeta.latency_ms_total,
       ai_cost_usd: llmAiMeta.estimated_cost_usd,
       input_snapshot: {
         mode: "macro",
+        periodization_id: input.periodization_id,
         periodization_name: input.periodization_name,
         start_date: input.start_date,
         end_date: input.end_date,
@@ -1069,72 +1081,38 @@ export async function runMacroPipeline(
 
   const proposalId = (proposalRow as { id: string } | null)?.id ?? null;
 
-  // ── Step 9: Atomic DB write ───────────────────────────────────────────────
-  // Note: commit creates the periodization/mesocycles in the DB. For phase-by-phase
-  // flow the coach accepts the proposal first (acceptAiProposal), which calls this.
-  // We commit immediately here so the structure exists for the coach to review.
-  const p_mesocycles: MacroMesocycleInput[] = mesoplans.map((m) => ({
-    phase_id: m.phase_id,
-    start_date: m.start_date,
-    end_date: m.end_date,
-    order_index: m.order_index,
-    loading_pattern: m.loading_pattern,
-  }));
-
-  const commitResult = await callMacroCommit(supabase, {
-    p_coach_id: coachId,
-    p_athlete_id: input.athlete_id,
-    p_name: input.periodization_name,
-    p_start_date: input.start_date,
-    p_end_date: input.end_date,
-    p_mesocycles,
-  });
-
-  // Update the proposal with the created periodization_id
-  if (proposalId) {
-    await supabase
-      .from("ai_plan_proposals")
-      .update({
-        periodization_id: commitResult.periodization_id,
-        input_snapshot: {
-          mode: "macro",
-          periodization_name: input.periodization_name,
-          start_date: input.start_date,
-          end_date: input.end_date,
-          athlete_id: input.athlete_id,
-          periodization_id: commitResult.periodization_id,
-        } as unknown as Record<string, unknown>,
-      })
-      .eq("id", proposalId);
-  }
-
   // ── Build output ──────────────────────────────────────────────────────────
   console.info(
-    "[orchestrate] mode=macro quality_score=%d threshold=%d proposal_id=%s model=%s escalated=%s",
+    "[orchestrate] mode=macro quality_score=%d threshold=%d proposal_id=%s model=%s escalated=%s periodization_id=%s",
     scoreResult.total_score,
     qualityThreshold,
     proposalId ?? "none",
     llmAiMeta.model_used,
     llmAiMeta.escalated,
+    input.periodization_id,
   );
+
+  const proposedMesocycles = mesoplans.map((m) => ({
+    phase_label: m.phase_label,
+    start_date: m.start_date,
+    end_date: m.end_date,
+    duration_weeks: m.duration_weeks,
+    loading_pattern: m.loading_pattern,
+  }));
 
   return {
     mode: "macro",
     proposal_id: proposalId,
-    periodization_id: commitResult.periodization_id,
-    mesocycle_ids: commitResult.mesocycle_ids,
+    periodization_id: input.periodization_id,
+    proposed_mesocycles: proposedMesocycles,
     quality_score: scoreResult.total_score,
     quality_breakdown: scoreResult.breakdown,
     rationale: llmResult.rationale,
     warnings,
     executed_writes: [
       {
-        table: "periodizations",
-        ids: [commitResult.periodization_id],
-      },
-      {
-        table: "mesocycles",
-        ids: commitResult.mesocycle_ids,
+        table: "ai_plan_proposals",
+        ids: proposalId ? [proposalId] : [],
       },
     ],
     ai_meta: {

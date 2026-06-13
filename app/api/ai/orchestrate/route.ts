@@ -148,17 +148,21 @@ export async function POST(req: Request) {
         );
         result = await runMacroPipeline(resolved, supabase, user.id);
       } else {
-        // Direct (eval-harness) mode: all fields provided explicitly
-        const directInput = {
-          ...macroData,
-          periodization_name: macroData.periodization_name!,
-          start_date: macroData.start_date!,
-          end_date: macroData.end_date!,
-          ctl_actual: macroData.ctl_actual!,
-          ctl_objetivo: macroData.ctl_objetivo!,
-          goal_events: macroData.goal_events!,
-        };
-        result = await runMacroPipeline(directInput, supabase, user.id);
+        // Direct (eval-harness) mode: all fields provided explicitly.
+        // periodization_id must be provided in direct mode since the pipeline
+        // no longer creates a periodization — it works on an existing one.
+        if (!macroData.periodization_name || !macroData.start_date || !macroData.end_date || !macroData.ctl_actual || !macroData.ctl_objetivo || !macroData.goal_events) {
+          return NextResponse.json(
+            { error: "ValidationError", detail: "Direct macro mode requires periodization_name, start_date, end_date, ctl_actual, ctl_objetivo, and goal_events" },
+            { status: 400 },
+          );
+        }
+        // Direct mode requires an existing periodization_id. Without it, we cannot
+        // link the proposal to a periodization. Callers must use periodization_id mode.
+        return NextResponse.json(
+          { error: "ValidationError", detail: "Direct macro mode without periodization_id is no longer supported. Provide periodization_id." },
+          { status: 400 },
+        );
       }
     } else if (parsed.data.mode === "meso") {
       result = await runMesoPipeline(parsed.data, supabase, user.id);

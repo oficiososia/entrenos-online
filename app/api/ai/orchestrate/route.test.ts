@@ -84,26 +84,12 @@ const MICRO_OUT_1 = "d1e2f3a4-0000-4000-a000-000000000009";
 const MICRO_OUT_2 = "d1e2f3a4-0000-4000-a000-000000000010";
 const ASSIGNMENT_1 = "d1e2f3a4-0000-4000-a000-000000000011";
 
-/** Minimal valid macro request body */
+/** Minimal valid macro request body — uses periodization_id mode (DB-derivation) */
 function macroBody(overrides: Record<string, unknown> = {}) {
   return {
     mode: "macro",
     athlete_id: ATHLETE_UUID,
-    periodization_name: "Temporada 2026",
-    start_date: "2026-09-01",
-    end_date: "2027-05-31",
-    ctl_actual: 42,
-    ctl_objetivo: 75,
-    goal_events: [
-      {
-        id: EVENT_UUID,
-        event_date: "2027-05-15",
-        priority: "A",
-        distance: "ironman",
-      },
-    ],
-    methodology_id: METHOD_UUID,
-    cascade: false,
+    periodization_id: PERIO_UUID,
     ...overrides,
   };
 }
@@ -130,21 +116,28 @@ function microBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Default macro pipeline output */
+/** Default macro pipeline output — generation only (pending, no materialization) */
 function macroOutput(overrides: Record<string, unknown> = {}) {
   return {
     mode: "macro",
+    proposal_id: null,
     periodization_id: PERIO_UUID,
-    mesocycle_ids: [MESO_OUT_1, MESO_OUT_2],
+    proposed_mesocycles: [
+      {
+        phase_label: "base",
+        start_date: "2026-01-01",
+        end_date: "2026-04-30",
+        duration_weeks: 17,
+        loading_pattern: "4+1",
+      },
+    ],
     quality_score: 78,
     quality_breakdown: { ramp_rate: 90 },
     rationale: "Test rationale",
     warnings: [],
     executed_writes: [
-      { table: "periodizations", ids: [PERIO_UUID] },
-      { table: "mesocycles", ids: [MESO_OUT_1, MESO_OUT_2] },
+      { table: "ai_plan_proposals", ids: [] },
     ],
-    cascaded_meso: undefined,
     ...overrides,
   };
 }
@@ -212,11 +205,14 @@ function makeRequest(
 // beforeEach: reset mocks + restore auth
 // ---------------------------------------------------------------------------
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeUser = { id: "coach-abc" };
   runMacroPipelineMock.mockReset();
   runMesoPipelineMock.mockReset();
   runMicroPipelineMock.mockReset();
+  // Reset resolveMacroInputFromDb mock so call count starts fresh each test
+  const { resolveMacroInputFromDb } = await import("@/lib/orchestrator/macro-pipeline");
+  vi.mocked(resolveMacroInputFromDb).mockReset();
 });
 
 // ---------------------------------------------------------------------------
@@ -232,9 +228,10 @@ describe("POST /api/ai/orchestrate", () => {
     const res = await POST(makeRequest(macroBody()));
     expect(res.status).toBe(200);
 
-    const json = await res.json() as { mode: string; mesocycle_ids: string[] };
+    const json = await res.json() as { mode: string; proposed_mesocycles: unknown[] | null };
     expect(json.mode).toBe("macro");
-    expect(Array.isArray(json.mesocycle_ids)).toBe(true);
+    // proposed_mesocycles is the structure returned on generation (not yet materialized)
+    expect(json.proposed_mesocycles === null || Array.isArray(json.proposed_mesocycles)).toBe(true);
 
     expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
     expect(runMesoPipelineMock).not.toHaveBeenCalled();
@@ -523,6 +520,7 @@ describe("POST /api/ai/orchestrate", () => {
     const resolvedInput = {
       mode: "macro" as const,
       athlete_id: ATHLETE_UUID,
+      periodization_id: PERIO_UUID,
       periodization_name: "Plan DB 2026",
       start_date: "2026-01-01",
       end_date: "2026-09-30",

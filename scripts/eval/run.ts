@@ -438,12 +438,16 @@ async function runCascadeScenario(
       ATHLETE.coach_id,
     );
     cascadeOutput.macro = macroOut;
+    const proposedMesos = macroOut.proposed_mesocycles ?? [];
     console.log(
-      `  [cascade] macro done — ${macroOut.mesocycle_ids.length} mesos, quality_score=${macroOut.quality_score}`,
+      `  [cascade] macro done — ${proposedMesos.length} proposed mesos (pending), quality_score=${macroOut.quality_score}`,
     );
 
-    // Step 2: For each meso → runMesoPipeline
-    for (const mesoId of macroOut.mesocycle_ids) {
+    // NOTE: In the new flow, mesocycles are not materialized until the coach accepts.
+    // The eval harness cascade is approximated here: mesos are proposed but not yet
+    // in DB. For eval purposes we skip the meso/micro cascade loop.
+    // TODO: update eval harness to accept the proposal and then cascade meso/micro.
+    for (const mesoId of ([] as string[])) { // no real meso IDs available yet
       try {
         const mesoOut = await runMesoPipeline(
           {
@@ -509,9 +513,10 @@ async function runCascadeScenario(
     }
 
     checks_run.push("cascade_meso_count");
-    if (cascadeOutput.mesos.length !== cascadeOutput.macro.mesocycle_ids.length) {
+    const proposedMesoCount = cascadeOutput.macro.proposed_mesocycles?.length ?? 0;
+    if (cascadeOutput.mesos.length !== proposedMesoCount) {
       failures.push(
-        `CASCADE_MESO_COUNT: ran ${cascadeOutput.mesos.length}/${cascadeOutput.macro.mesocycle_ids.length} mesos`,
+        `CASCADE_MESO_COUNT: ran ${cascadeOutput.mesos.length}/${proposedMesoCount} proposed mesos`,
       );
     }
 

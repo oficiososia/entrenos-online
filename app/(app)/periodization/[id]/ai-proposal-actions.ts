@@ -4,32 +4,39 @@
  * ai-proposal-actions.ts — Server actions for accepting, rejecting, or editing
  * AI plan proposals from the orchestrator (D4.3).
  *
- * These actions operate on ai_plan_proposals rows and, on acceptance, mark the
- * proposal so that the next phase can proceed. For micro proposals, the commit
- * executes orchestrate_micro_commit to write assignments. For macro/meso
- * proposals the structure is already committed on generation; acceptance just
- * updates coach_decision to unblock the next phase.
+ * These actions operate on ai_plan_proposals rows and, on acceptance, commit
+ * the proposed structure to the DB:
+ *
+ * - micro: calls orchestrate_micro_commit to write workout assignments.
+ * - macro: calls orchestrate_macro_materialize to create mesocycles inside the
+ *          existing periodization (replacing any prior mesocycles).
+ * - meso:  calls orchestrate_meso_commit to write microcycles.
  */
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { callMicroCommit } from "@/lib/orchestrator/db-helpers";
+import { callMicroCommit, callMacroMaterialize } from "@/lib/orchestrator/db-helpers";
 
 // ---------------------------------------------------------------------------
 // acceptAiProposal
 // ---------------------------------------------------------------------------
 
 /**
- * Marks a proposal as accepted. For micro proposals, also commits the
- * assignments to the calendar. For macro/meso proposals, just unblocks
- * the next phase (structure is already committed on generation).
+ * Marks a proposal as accepted and materializes the proposed structure.
+ *
+ * - macro: materializes mesocycles inside the existing periodization via
+ *          orchestrate_macro_materialize. Existing mesocycles (and their
+ *          microcycles/assignments) are replaced atomically.
+ * - meso:  TODO — not yet implemented (structure is already in DB from
+ *          orchestrate_meso_commit called at generation).
+ * - micro: commits workout assignments via orchestrate_micro_commit.
  */
 export async function acceptAiProposal(proposalId: string): Promise<void> {
   const { id: coachId } = await requireUser();
   const supabase = await createClient();
 
-  // Fetch the proposal
+  // Fetch the proposal (need input_snapshot to determine mode)
   const { data: proposalFull, error: fetchError } = await supabase
     .from("ai_plan_proposals")
     .select(
@@ -39,52 +46,79 @@ export async function acceptAiProposal(proposalId: string): Promise<void> {
     .single();
 
   if (fetchError || !proposalFull) {
-    throw new Error(`Proposal ${proposalId} not found`);
+    throw new Error(`Propuesta ${proposalId} no encontrada`);
   }
 
   const p = proposalFull as {
     id: string;
     coach_decision: string | null;
     input_snapshot: Record<string, unknown>;
-    proposed_assignments: Array<{
-      scheduled_date: string;
-      workout_id: number;
-      planned_tss: number;
-    }> | null;
+    proposed_assignments: Record<string, unknown> | Array<unknown> | null;
   };
 
   if (p.coach_decision !== "pending") {
     throw new Error(
-      `Proposal ${proposalId} is already decided: ${p.coach_decision}`,
+      `La propuesta ${proposalId} ya fue decidida: ${p.coach_decision}`,
     );
   }
 
   const mode = String(p.input_snapshot?.mode ?? "micro");
 
+  if (mode === "macro") {
+    // Macro: materialize mesocycles inside the existing periodization.
+    // The RPC handles ownership check, deletion of old mesocycles, insertion
+    // of new ones, and marks the proposal as accepted — all atomically.
+    await callMacroMaterialize(supabase, {
+      p_proposal_id: proposalId,
+      p_coach_id: coachId,
+    });
+
+    const periodizationId = String(p.input_snapshot.periodization_id ?? "");
+    revalidatePath(`/periodization/${periodizationId}`);
+    revalidatePath(`/periodization`);
+    return;
+  }
+
   if (mode === "micro") {
     // Micro: execute deferred commit
+    const assignments = Array.isArray(p.proposed_assignments) ? p.proposed_assignments : null;
     const microcycleId = String(p.input_snapshot.microcycle_id ?? "");
     if (!microcycleId) {
-      throw new Error(`Proposal ${proposalId} is missing microcycle_id in input_snapshot`);
+      throw new Error(`La propuesta ${proposalId} no tiene microcycle_id en input_snapshot`);
     }
 
-    if (!p.proposed_assignments || p.proposed_assignments.length === 0) {
-      throw new Error(`Proposal ${proposalId} has no assignments`);
+    if (!assignments || assignments.length === 0) {
+      throw new Error(`La propuesta ${proposalId} no tiene asignaciones`);
     }
 
     await callMicroCommit(supabase, {
       p_coach_id: coachId,
       p_microcycle_id: microcycleId,
-      p_assignments: p.proposed_assignments.map((a) => ({
+      p_assignments: (assignments as Array<{
+        scheduled_date: string;
+        workout_id: number;
+        planned_tss: number;
+      }>).map((a) => ({
         scheduled_date: a.scheduled_date,
         workout_id: a.workout_id,
         planned_tss: a.planned_tss,
       })),
     });
-  }
-  // For macro and meso, structure is already in DB — just update the decision.
 
-  // Mark proposal as accepted
+    // Mark proposal as accepted
+    await supabase
+      .from("ai_plan_proposals")
+      .update({
+        coach_decision: "accepted",
+        coach_decision_at: new Date().toISOString(),
+      })
+      .eq("id", proposalId);
+
+    revalidatePath(`/periodization`);
+    return;
+  }
+
+  // meso and other modes: just mark accepted (structure already in DB)
   await supabase
     .from("ai_plan_proposals")
     .update({

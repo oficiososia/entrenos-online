@@ -255,10 +255,21 @@ const MesoOutputSchema = z.object({
 
 const MacroOutputSchema = z.object({
   mode: z.literal("macro"),
-  periodization_id: z.string().uuid(),
-  /** ID of the ai_plan_proposals record (null when auto_apply or dry_run). */
+  /** ID of the ai_plan_proposals record created as pending. */
   proposal_id: z.string().uuid().nullable(),
-  mesocycle_ids: z.array(z.string().uuid()),
+  /** ID of the existing periodization on which the plan was generated. */
+  periodization_id: z.string().uuid(),
+  /**
+   * Proposed mesocycle structure (not yet materialized in DB).
+   * Populated on generation so the wizard can display the plan.
+   */
+  proposed_mesocycles: z.array(z.object({
+    phase_label: z.string(),
+    start_date: z.string(),
+    end_date: z.string(),
+    duration_weeks: z.number().int(),
+    loading_pattern: z.string(),
+  })).nullable(),
   quality_score: z.number().min(0).max(100),
   quality_breakdown: z.record(z.string(), z.number()),
   rationale: z.string(),

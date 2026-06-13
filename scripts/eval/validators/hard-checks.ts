@@ -265,31 +265,18 @@ export async function checkMacroOutput(
   const failures: string[] = [];
   const checks_run: string[] = [];
 
-  // Fetch mesocycle details
-  // Note: training_phases has "code" column, not "label"
-  const { data: mesocycles } = await supabase
-    .from("mesocycles")
-    .select("id, start_date, end_date, order_index, training_phases(code)")
-    .in("id", output.mesocycle_ids)
-    .order("order_index");
+  // Validate using proposed_mesocycles (not yet materialized in DB after generation).
+  // After acceptAiProposal, mesocycles are in DB but hard-checks runs at generation time.
+  const proposedMesos = output.proposed_mesocycles ?? [];
 
-  if (!mesocycles || mesocycles.length === 0) {
+  if (proposedMesos.length === 0) {
     return {
       passed: false,
-      failures: ["SETUP: mesocycles not found in DB — cannot validate"],
-      checks_run: ["mesocycles_lookup"],
+      failures: ["SETUP: no proposed_mesocycles in macro output — cannot validate"],
+      checks_run: ["proposed_mesocycles_lookup"],
     };
   }
 
-  type MesoRow = {
-    id: string;
-    start_date: string;
-    end_date: string;
-    order_index: number;
-    training_phases: { code: string } | null;
-  };
-
-  const mesoRows = mesocycles as unknown as MesoRow[];
   const msPerDay = 86_400_000;
 
   // ── Check 1: Sum of durations == plan total (approximate check) ───────────
@@ -306,7 +293,7 @@ export async function checkMacroOutput(
         new Date(periodization.data.start_date as string).getTime()) /
         msPerDay,
     );
-    const mesoDays = mesoRows.reduce((sum, m) => {
+    const mesoDays = proposedMesos.reduce((sum, m) => {
       return (
         sum +
         Math.round(
@@ -326,7 +313,9 @@ export async function checkMacroOutput(
 
   // ── Check 2: No gaps > 7 days between consecutive mesocycles ─────────────
   checks_run.push("no_gaps_between_mesos");
-  const sortedMesos = [...mesoRows].sort((a, b) => a.order_index - b.order_index);
+  const sortedMesos = [...proposedMesos].sort(
+    (a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime(),
+  );
   for (let i = 1; i < sortedMesos.length; i++) {
     const prev = sortedMesos[i - 1]!;
     const curr = sortedMesos[i]!;
@@ -342,19 +331,15 @@ export async function checkMacroOutput(
     }
   }
 
-  // ── Check 3: Last mesocycle is 'peak' phase if event A ────────────────────
+  // ── Check 3: Last mesocycle is 'peak' or 'taper' phase if event A ─────────
   checks_run.push("last_meso_is_peak");
   if (hasEventA && sortedMesos.length > 1) {
     const lastMeso = sortedMesos[sortedMesos.length - 1]!;
-    const phaseCode = lastMeso.training_phases?.code ?? "";
-    // DB phase codes: base, especifico, pico, descarga, transicion
-    // "pico" is the peak phase (equivalent to English "peak")
-    if (phaseCode !== "pico" && phaseCode !== "peak") {
-      // Soft check: flag as advisory rather than hard failure
-      // because the heuristic may produce "especifico/build" for very short plans
+    const phaseLabel = lastMeso.phase_label ?? "";
+    if (phaseLabel !== "peak" && phaseLabel !== "taper" && phaseLabel !== "race") {
       if (sortedMesos.length >= 3) {
         failures.push(
-          `LAST_MESO_NOT_PEAK: last mesocycle phase is '${phaseCode}', expected 'pico' (peak) for plan with event A`,
+          `LAST_MESO_NOT_PEAK: last mesocycle phase is '${phaseLabel}', expected 'peak', 'taper', or 'race' for plan with event A`,
         );
       }
     }
@@ -368,10 +353,10 @@ export async function checkMacroOutput(
     );
   }
 
-  // ── Check 5: At least 1 mesocycle ────────────────────────────────────────
+  // ── Check 5: At least 1 proposed mesocycle ────────────────────────────────
   checks_run.push("min_one_mesocycle");
-  if (output.mesocycle_ids.length === 0) {
-    failures.push("NO_MESOCYCLES: macro output has no mesocycle_ids");
+  if (proposedMesos.length === 0) {
+    failures.push("NO_MESOCYCLES: macro output has no proposed_mesocycles");
   }
 
   // ── Check 6: Non-empty rationale ─────────────────────────────────────────
