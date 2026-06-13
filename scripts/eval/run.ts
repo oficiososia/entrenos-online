@@ -19,7 +19,7 @@ import { format as utilFormat } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 
-import { runMacroPipeline } from "@/lib/orchestrator/macro-pipeline";
+import { runMacroPipeline, type MacroInputResolved } from "@/lib/orchestrator/macro-pipeline";
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
 import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
@@ -341,11 +341,11 @@ async function runMacroScenario(
   let errorScenarioPassed = false;
 
   const tokensBefore = { in: _totalTokensIn, out: _totalTokensOut };
-  const hasEventA = scenario.input.goal_events.some((ev) => ev.priority === "A");
+  const hasEventA = (scenario.input.goal_events ?? []).some((ev) => ev.priority === "A");
 
   try {
     output = await runMacroPipeline(
-      scenario.input,
+      scenario.input as MacroInputResolved,
       supabase,
       ATHLETE.coach_id,
     );
@@ -433,7 +433,7 @@ async function runCascadeScenario(
   try {
     // Step 1: Macro
     const macroOut = await runMacroPipeline(
-      scenario.input,
+      scenario.input as MacroInputResolved,
       supabase,
       ATHLETE.coach_id,
     );

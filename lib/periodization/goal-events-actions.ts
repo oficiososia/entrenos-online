@@ -22,6 +22,18 @@ const SPORTS = new Set([
   "duathlon",
   "other",
 ]);
+const DISTANCES = new Set([
+  "sprint",
+  "olympic",
+  "70.3",
+  "ironman",
+  "half_marathon",
+  "marathon",
+  "5k",
+  "10k",
+  "ultra",
+  "custom",
+]);
 
 export type CoachGoalEventActionResult =
   | { ok: true }
@@ -32,6 +44,7 @@ interface GoalEventInput {
   event_date: string;
   priority: string;
   sport: string | null;
+  distance: string | null;
   notes: string | null;
 }
 
@@ -47,6 +60,7 @@ function readForm(formData: FormData): GoalEventInput {
     event_date: String(formData.get("event_date") ?? "").trim(),
     priority: String(formData.get("priority") ?? "").trim(),
     sport: trim(formData.get("sport")),
+    distance: trim(formData.get("distance")),
     notes: trim(formData.get("notes")),
   };
 }
@@ -62,6 +76,9 @@ function validate(input: GoalEventInput): string | null {
   }
   if (input.sport != null && !SPORTS.has(input.sport)) {
     return "Deporte inválido.";
+  }
+  if (input.distance != null && !DISTANCES.has(input.distance)) {
+    return "Distancia inválida.";
   }
   return null;
 }
@@ -85,6 +102,7 @@ export async function createCoachGoalEvent(
     event_date: input.event_date,
     priority: input.priority,
     sport: input.sport,
+    distance: input.distance,
     notes: input.notes,
     created_by: user.id,
   });
@@ -119,6 +137,7 @@ export async function updateCoachGoalEvent(
       event_date: input.event_date,
       priority: input.priority,
       sport: input.sport,
+      distance: input.distance,
       notes: input.notes,
     })
     .eq("id", id);

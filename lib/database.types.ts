@@ -537,6 +537,7 @@ export type Database = {
           athlete_id: string
           created_at: string
           created_by: string | null
+          distance: string | null
           event_date: string
           id: string
           name: string
@@ -550,6 +551,7 @@ export type Database = {
           athlete_id: string
           created_at?: string
           created_by?: string | null
+          distance?: string | null
           event_date: string
           id?: string
           name: string
@@ -563,6 +565,7 @@ export type Database = {
           athlete_id?: string
           created_at?: string
           created_by?: string | null
+          distance?: string | null
           event_date?: string
           id?: string
           name?: string
@@ -1769,6 +1772,7 @@ export type Database = {
           microcycle_id: string
           override_cooldown_session_id: string | null
           override_warmup_session_id: string | null
+          planned_tss: number | null
           scheduled_date: string
           scheduled_time: string | null
           session_id: string | null
@@ -1787,6 +1791,7 @@ export type Database = {
           microcycle_id: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
+          planned_tss?: number | null
           scheduled_date: string
           scheduled_time?: string | null
           session_id?: string | null
@@ -1805,6 +1810,7 @@ export type Database = {
           microcycle_id?: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
+          planned_tss?: number | null
           scheduled_date?: string
           scheduled_time?: string | null
           session_id?: string | null
@@ -2423,6 +2429,33 @@ export type Database = {
           block_id: number
         }[]
       }
+      orchestrate_macro_commit: {
+        Args: {
+          p_athlete_id: string
+          p_coach_id: string
+          p_end_date: string
+          p_mesocycles: Json
+          p_name: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      orchestrate_meso_commit: {
+        Args: {
+          p_coach_id: string
+          p_mesocycle_id: string
+          p_microcycles: Json
+        }
+        Returns: Json
+      }
+      orchestrate_micro_commit: {
+        Args: {
+          p_assignments: Json
+          p_coach_id: string
+          p_microcycle_id: string
+        }
+        Returns: Json
+      }
       strava_disconnect: { Args: never; Returns: undefined }
       strava_get_tokens: {
         Args: never
@@ -2571,6 +2604,16 @@ export type Database = {
       undo_accept_proposal: {
         Args: { p_proposal_id: string }
         Returns: boolean
+      }
+      upsert_athlete_field_atomic: {
+        Args: {
+          p_athlete_id: string
+          p_field_name: string
+          p_new_value: Json
+          p_updated_by: string
+          p_updated_by_role: string
+        }
+        Returns: Json
       }
       workout_block_variation_count: {
         Args: { p_block_id: number }

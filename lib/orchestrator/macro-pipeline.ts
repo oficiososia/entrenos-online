@@ -53,6 +53,205 @@ const VALID_METHODOLOGY_CODES: readonly string[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Internal resolved input shape — all fields required after DB derivation
+// ---------------------------------------------------------------------------
+
+export interface MacroInputResolved {
+  mode: "macro";
+  athlete_id: string;
+  periodization_name: string;
+  start_date: string;
+  end_date: string;
+  ctl_actual: number;
+  ctl_objetivo: number;
+  goal_events: Array<{
+    id: string;
+    event_date: string;
+    priority: "A" | "B" | "C";
+    distance: EventDistance;
+  }>;
+  methodology_id?: string;
+  methodology_description?: string;
+  methodology_overrides?: string;
+  quality_threshold: number;
+  escalation_threshold?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Sport → distance mapping for athlete_goal_events
+// ---------------------------------------------------------------------------
+
+const SPORT_TO_DISTANCE_MAP: Record<string, EventDistance> = {
+  triathlon: "70.3",
+  run: "marathon",
+  bike: "custom",
+  swim: "custom",
+  duathlon: "custom",
+  other: "custom",
+};
+
+function sportToDistance(sport: string | null): EventDistance {
+  if (!sport) return "custom";
+  return SPORT_TO_DISTANCE_MAP[sport] ?? "custom";
+}
+
+// ---------------------------------------------------------------------------
+// resolveMacroInputFromDb — derives all required fields from periodization_id
+// ---------------------------------------------------------------------------
+
+/**
+ * Given a `periodization_id` and `athlete_id`, fetches from the DB:
+ *  - periodization (name, start_date, end_date, methodology_id)
+ *  - athlete (coach_id for ownership check, current_ctl)
+ *  - athlete_goal_events (all events for the athlete in the plan window)
+ *
+ * Throws OrchestrateError on:
+ *  - 404 if periodization not found
+ *  - 403 if coach does not own the athlete
+ *  - 422 if no goal events exist for this athlete
+ */
+export async function resolveMacroInputFromDb(
+  supabase: SupabaseClient,
+  periodizationId: string,
+  athleteId: string,
+  coachId: string,
+  overrides: {
+    ctl_actual?: number;
+    ctl_objetivo?: number;
+    quality_threshold: number;
+    escalation_threshold?: number;
+    methodology_description?: string;
+    methodology_overrides?: string;
+  },
+): Promise<MacroInputResolved> {
+  // Fetch periodization with joined athlete and methodology
+  const { data: periodizationData, error: periodizationError } = await supabase
+    .from("periodizations")
+    .select(
+      "id, name, start_date, end_date, methodology_id, athlete_id, athletes(id, coach_id, current_ctl)",
+    )
+    .eq("id", periodizationId)
+    .maybeSingle();
+
+  if (periodizationError || !periodizationData) {
+    throw new OrchestrateError(
+      404,
+      "PeriodizationNotFound",
+      `Periodization ${periodizationId} not found`,
+    );
+  }
+
+  const perio = periodizationData as unknown as {
+    id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+    methodology_id: string | null;
+    athlete_id: string;
+    athletes: { id: string; coach_id: string; current_ctl: number | null } | null;
+  };
+
+  // Ownership: verify the periodization belongs to an athlete owned by this coach
+  const athleteFromPeriodization = perio.athletes;
+  if (!athleteFromPeriodization) {
+    throw new OrchestrateError(
+      404,
+      "AthleteNotFound",
+      "Athlete not found for this periodization",
+    );
+  }
+
+  // Verify the athlete_id matches what the client sent
+  if (perio.athlete_id !== athleteId) {
+    throw new OrchestrateError(
+      403,
+      "Forbidden",
+      "athlete_id does not match this periodization",
+    );
+  }
+
+  if (athleteFromPeriodization.coach_id !== coachId) {
+    throw new OrchestrateError(
+      403,
+      "Forbidden",
+      "Coach does not own this periodization",
+    );
+  }
+
+  // Derive CTL values
+  const ctlActual = overrides.ctl_actual ?? athleteFromPeriodization.current_ctl ?? 0;
+
+  // ctl_objetivo: if not explicitly provided, use ctl_actual * 1.15 (15% improvement target)
+  // This mirrors a safe season progression goal when no explicit target is set.
+  const ctlObjetivo = overrides.ctl_objetivo ?? Math.round(ctlActual * 1.15);
+
+  // Fetch athlete's goal events in the periodization date window
+  const { data: eventsData, error: eventsError } = await supabase
+    .from("athlete_goal_events")
+    .select("id, event_date, priority, sport, distance")
+    .eq("athlete_id", athleteId)
+    .gte("event_date", perio.start_date)
+    .lte("event_date", perio.end_date)
+    .order("event_date", { ascending: true });
+
+  if (eventsError) {
+    throw new OrchestrateError(
+      500,
+      "DbError",
+      `Failed to fetch goal events: ${eventsError.message}`,
+    );
+  }
+
+  if (!eventsData || eventsData.length === 0) {
+    throw new OrchestrateError(
+      422,
+      "NoGoalEvents",
+      "La periodización no tiene eventos objetivo en su rango de fechas. Añade al menos uno antes de generar el plan.",
+    );
+  }
+
+  const VALID_EVENT_DISTANCES = new Set<string>([
+    "sprint", "olympic", "70.3", "ironman",
+    "half_marathon", "marathon", "5k", "10k", "ultra", "custom",
+  ]);
+
+  const goalEvents = (eventsData as Array<{
+    id: string;
+    event_date: string;
+    priority: string;
+    sport: string | null;
+    distance: string | null;
+  }>).map((ev) => ({
+    id: ev.id,
+    event_date: ev.event_date,
+    priority: (ev.priority === "A" || ev.priority === "B" || ev.priority === "C"
+      ? ev.priority
+      : "C") as "A" | "B" | "C",
+    // Use the stored distance if valid, otherwise fall back to sport-based approximation
+    // (backward compat for rows that existed before the distance column was added).
+    distance: (ev.distance && VALID_EVENT_DISTANCES.has(ev.distance)
+      ? ev.distance
+      : sportToDistance(ev.sport)) as EventDistance,
+  }));
+
+  return {
+    mode: "macro",
+    athlete_id: athleteId,
+    periodization_name: perio.name,
+    start_date: perio.start_date,
+    end_date: perio.end_date,
+    ctl_actual: ctlActual,
+    ctl_objetivo: ctlObjetivo,
+    goal_events: goalEvents,
+    methodology_id: perio.methodology_id ?? undefined,
+    methodology_description: overrides.methodology_description,
+    methodology_overrides: overrides.methodology_overrides,
+    quality_threshold: overrides.quality_threshold,
+    escalation_threshold: overrides.escalation_threshold,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Internal types
 // ---------------------------------------------------------------------------
 
@@ -469,7 +668,7 @@ function computeAge(birthdate: string | null): number | null {
 // ---------------------------------------------------------------------------
 
 export async function runMacroPipeline(
-  input: MacroInput,
+  input: MacroInputResolved,
   supabase: SupabaseClient,
   coachId: string,
 ): Promise<MacroOutput> {

@@ -505,8 +505,7 @@ export function AiPhaseWizard({
       const body: Record<string, unknown> = { mode, athlete_id: athleteId };
 
       if (mode === "macro") {
-        // Macro requires periodization context — use a reload after to fetch
-        // the server-rendered page data. For the wizard we trigger and refresh.
+        body.periodization_id = periodizationId;
         toast.info("Generando macrociclo... esto puede tardar unos segundos.");
       }
       if (mode === "meso") {
@@ -533,6 +532,12 @@ export function AiPhaseWizard({
         }
         if (code === "meso_not_accepted") {
           throw new Error("Debes aceptar la propuesta del mesociclo primero.");
+        }
+        if (code === "NoGoalEvents") {
+          throw new Error(
+            (errorBody.detail as string) ??
+              "La periodización no tiene eventos objetivo. Añade al menos uno antes de generar el plan.",
+          );
         }
         throw new Error(
           (errorBody.detail as string) ?? `Error ${res.status}`,

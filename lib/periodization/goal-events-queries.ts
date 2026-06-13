@@ -22,6 +22,18 @@ export type GoalSport =
   | "duathlon"
   | "other";
 
+export type GoalDistance =
+  | "sprint"
+  | "olympic"
+  | "70.3"
+  | "ironman"
+  | "half_marathon"
+  | "marathon"
+  | "5k"
+  | "10k"
+  | "ultra"
+  | "custom";
+
 export interface CoachGoalEvent {
   id: string;
   athlete_id: string;
@@ -29,6 +41,7 @@ export interface CoachGoalEvent {
   name: string;
   priority: GoalPriority;
   sport: GoalSport | null;
+  distance: GoalDistance | null;
   notes: string | null;
   created_by: string | null;
   created_at: string;
@@ -53,6 +66,16 @@ function coerceSport(s: string | null): GoalSport | null {
     : null;
 }
 
+const VALID_DISTANCES = new Set<string>([
+  "sprint", "olympic", "70.3", "ironman",
+  "half_marathon", "marathon", "5k", "10k", "ultra", "custom",
+]);
+
+function coerceDistance(d: string | null): GoalDistance | null {
+  if (!d) return null;
+  return VALID_DISTANCES.has(d) ? (d as GoalDistance) : null;
+}
+
 function todayIsoLocal(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -72,7 +95,7 @@ export async function fetchGoalEventsByAthlete(
   let q = supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, event_date, name, priority, sport, notes, created_by, created_at, updated_at",
+      "id, athlete_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
     )
     .eq("athlete_id", athleteId)
     .order("event_date", { ascending: true });
@@ -95,6 +118,7 @@ export async function fetchGoalEventsByAthlete(
     name: row.name,
     priority: coercePriority(row.priority),
     sport: coerceSport(row.sport),
+    distance: coerceDistance((row as { distance?: string | null }).distance ?? null),
     notes: row.notes,
     created_by: row.created_by,
     created_at: row.created_at,

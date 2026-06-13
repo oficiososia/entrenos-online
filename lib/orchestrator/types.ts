@@ -36,19 +36,34 @@ const GoalEventSchema = z.object({
 // micro), not cascaded. Each phase is generated, reviewed, and accepted before
 // the next one can start.
 
-const MacroInputBaseSchema = z.object({
+// ─── MacroInputRawSchema — plain ZodObject (required for discriminatedUnion) ──
+//
+// All payload fields; refinements (cross-field validation) live on the
+// ZodEffects wrappers below. discriminatedUnion requires ZodObject — any
+// .refine() call wraps in ZodEffects which breaks the union.
+
+const MacroInputRawSchema = z.object({
   mode: z.literal("macro"),
 
   athlete_id: AthleteIdSchema,
-  periodization_name: z.string().min(1).max(120),
 
-  start_date: DateSchema,
-  end_date: DateSchema,
+  /**
+   * When provided, the route handler fetches periodization_name, start_date,
+   * end_date, ctl_actual (from athlete.current_ctl), ctl_objetivo, goal_events,
+   * and methodology_id from the DB automatically.
+   * The explicit fields below become optional in that case.
+   */
+  periodization_id: z.string().uuid().optional(),
 
-  ctl_actual: z.number().min(0).max(400),
-  ctl_objetivo: z.number().min(0).max(400),
+  periodization_name: z.string().min(1).max(120).optional(),
 
-  goal_events: z.array(GoalEventSchema).min(1).max(20),
+  start_date: DateSchema.optional(),
+  end_date: DateSchema.optional(),
+
+  ctl_actual: z.number().min(0).max(400).optional(),
+  ctl_objetivo: z.number().min(0).max(400).optional(),
+
+  goal_events: z.array(GoalEventSchema).min(1).max(20).optional(),
 
   methodology_id: z.string().uuid().optional(),
   methodology_description: z.string().min(20).max(2000).optional(),
@@ -60,13 +75,34 @@ const MacroInputBaseSchema = z.object({
   escalation_threshold: z.number().min(0).max(100).optional(),
 });
 
+// MacroInputBaseSchema — kept as the ZodObject alias for discriminatedUnion.
+const MacroInputBaseSchema = MacroInputRawSchema;
+
 /**
- * Full macro input schema with methodology refinement.
- * At least one of `methodology_id` or `methodology_description` must be present.
+ * Full macro input schema with cross-field validation:
+ *  - Either periodization_id OR the six direct fields must be provided.
+ *  - When NOT using periodization_id, methodology_id or methodology_description
+ *    must be present (derivation from DB handles it when periodization_id is set).
  */
-const MacroInputSchema = MacroInputBaseSchema.refine(
-  (data) => data.methodology_id !== undefined || data.methodology_description !== undefined,
-  { message: "Provide methodology_id, methodology_description, or both" },
+const MacroInputSchema = MacroInputRawSchema.refine(
+  (data) =>
+    data.periodization_id !== undefined ||
+    (data.periodization_name !== undefined &&
+      data.start_date !== undefined &&
+      data.end_date !== undefined &&
+      data.ctl_actual !== undefined &&
+      data.ctl_objetivo !== undefined &&
+      data.goal_events !== undefined),
+  {
+    message:
+      "Provide periodization_id OR the complete set of fields: periodization_name, start_date, end_date, ctl_actual, ctl_objetivo, goal_events",
+  },
+).refine(
+  (data) =>
+    data.periodization_id !== undefined ||
+    data.methodology_id !== undefined ||
+    data.methodology_description !== undefined,
+  { message: "Provide periodization_id, methodology_id, or methodology_description" },
 );
 
 // ─── Mode: meso (input) ───────────────────────────────────────────────────────

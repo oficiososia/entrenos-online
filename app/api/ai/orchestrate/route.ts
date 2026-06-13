@@ -16,9 +16,9 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { OrchestrateInputSchema } from "@/lib/orchestrator/types";
+import { OrchestrateInputSchema, MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
-import { runMacroPipeline } from "@/lib/orchestrator/macro-pipeline";
+import { runMacroPipeline, resolveMacroInputFromDb } from "@/lib/orchestrator/macro-pipeline";
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
 
@@ -80,6 +80,19 @@ export async function POST(req: Request) {
     );
   }
 
+  // 2b. For macro mode: apply cross-field refinements (periodization_id OR direct fields).
+  // OrchestrateInputSchema uses MacroInputBaseSchema (plain ZodObject, no refinements)
+  // to satisfy discriminatedUnion; the full refinements live on MacroInputSchema.
+  if (parsed.data.mode === "macro") {
+    const macroRefined = MacroInputSchema.safeParse(parsed.data);
+    if (!macroRefined.success) {
+      return NextResponse.json(
+        { error: "ValidationError", detail: macroRefined.error.message },
+        { status: 400 },
+      );
+    }
+  }
+
   // 3. Auth
   const supabase = await createClient();
   const {
@@ -116,7 +129,37 @@ export async function POST(req: Request) {
     let result: unknown;
 
     if (parsed.data.mode === "macro") {
-      result = await runMacroPipeline(parsed.data, supabase, user.id);
+      const macroData = parsed.data;
+      if (macroData.periodization_id) {
+        // DB-derivation mode: resolve all required fields from the periodization
+        const resolved = await resolveMacroInputFromDb(
+          supabase,
+          macroData.periodization_id,
+          macroData.athlete_id,
+          user.id,
+          {
+            ctl_actual: macroData.ctl_actual,
+            ctl_objetivo: macroData.ctl_objetivo,
+            quality_threshold: macroData.quality_threshold,
+            escalation_threshold: macroData.escalation_threshold,
+            methodology_description: macroData.methodology_description,
+            methodology_overrides: macroData.methodology_overrides,
+          },
+        );
+        result = await runMacroPipeline(resolved, supabase, user.id);
+      } else {
+        // Direct (eval-harness) mode: all fields provided explicitly
+        const directInput = {
+          ...macroData,
+          periodization_name: macroData.periodization_name!,
+          start_date: macroData.start_date!,
+          end_date: macroData.end_date!,
+          ctl_actual: macroData.ctl_actual!,
+          ctl_objetivo: macroData.ctl_objetivo!,
+          goal_events: macroData.goal_events!,
+        };
+        result = await runMacroPipeline(directInput, supabase, user.id);
+      }
     } else if (parsed.data.mode === "meso") {
       result = await runMesoPipeline(parsed.data, supabase, user.id);
     } else {

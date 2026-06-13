@@ -262,7 +262,7 @@ async function batchGoalEvents(
   const { data, error } = await supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, event_date, name, priority, sport, notes, created_by, created_at, updated_at",
+      "id, athlete_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
     )
     .in("athlete_id", athleteIds)
     .gte("event_date", todayStr)
@@ -271,6 +271,11 @@ async function batchGoalEvents(
   const map = new Map<string, CoachGoalEvent[]>();
   if (error || !data) return map;
 
+  const VALID_DISTANCES = new Set<string>([
+    "sprint", "olympic", "70.3", "ironman",
+    "half_marathon", "marathon", "5k", "10k", "ultra", "custom",
+  ]);
+
   for (const row of data as Array<{
     id: string;
     athlete_id: string;
@@ -278,6 +283,7 @@ async function batchGoalEvents(
     name: string;
     priority: string;
     sport: string | null;
+    distance: string | null;
     notes: string | null;
     created_by: string | null;
     created_at: string;
@@ -298,6 +304,9 @@ async function batchGoalEvents(
           ? row.priority
           : "C",
       sport: coerceSport(row.sport),
+      distance: (row.distance && VALID_DISTANCES.has(row.distance)
+        ? row.distance
+        : null) as import("@/lib/periodization/goal-events-queries").GoalDistance | null,
       notes: row.notes,
       created_by: row.created_by,
       created_at: row.created_at,

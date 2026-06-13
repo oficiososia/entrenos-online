@@ -48,6 +48,7 @@ import {
 } from "@/lib/periodization/goal-events-actions";
 import type {
   CoachGoalEvent,
+  GoalDistance,
   GoalPriority,
   GoalSport,
 } from "@/lib/periodization/goal-events-queries";
@@ -79,6 +80,38 @@ const SPORT_LABEL: Record<GoalSport, string> = Object.fromEntries(
 ) as Record<GoalSport, string>;
 
 const SPORT_CLEAR = "__none__";
+
+const DISTANCE_CLEAR = "__none__";
+
+interface DistanceOption {
+  value: GoalDistance;
+  label: string;
+  sports: GoalSport[];
+}
+
+const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
+  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
+  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
+  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
+  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
+  { value: "5k",            label: "5K",                    sports: ["run"] },
+  { value: "10k",           label: "10K",                   sports: ["run"] },
+  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
+  { value: "marathon",      label: "Maratón",               sports: ["run"] },
+  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
+  { value: "custom",        label: "Personalizada",         sports: [] },
+];
+
+function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
+  if (!sport) return ALL_DISTANCE_OPTIONS;
+  return ALL_DISTANCE_OPTIONS.filter(
+    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
+  );
+}
+
+const DISTANCE_LABEL: Record<GoalDistance, string> = Object.fromEntries(
+  ALL_DISTANCE_OPTIONS.map((d) => [d.value, d.label]),
+) as Record<GoalDistance, string>;
 
 const MONTHS_SHORT = [
   "ene",
@@ -178,6 +211,7 @@ export function AthleteGoalEventsCard({
                 <TableHead>Evento</TableHead>
                 <TableHead className="w-[120px]">Fecha</TableHead>
                 <TableHead className="w-[110px]">Deporte</TableHead>
+                <TableHead className="w-[150px]">Distancia</TableHead>
                 <TableHead className="w-[110px] text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
@@ -194,7 +228,7 @@ export function AthleteGoalEventsCard({
               {past.length > 0 && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell
-                    colSpan={5}
+                    colSpan={6}
                     className="py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
                   >
                     Pasados
@@ -268,6 +302,9 @@ function EventRowView({
       <TableCell className="text-xs text-muted-foreground">
         {event.sport ? SPORT_LABEL[event.sport] : "—"}
       </TableCell>
+      <TableCell className="text-xs text-muted-foreground">
+        {event.distance ? DISTANCE_LABEL[event.distance] : "—"}
+      </TableCell>
       <TableCell className="text-right">
         <div className="flex justify-end gap-1">
           <Button
@@ -328,16 +365,28 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
   // Sport is controlled because shadcn <Select> doesn't post to FormData by
   // itself — we mirror its value through a hidden input.
   const [sport, setSport] = React.useState<string>("");
+  // Distance is controlled for the same reason as sport.
+  const [distance, setDistance] = React.useState<string>("");
 
   React.useEffect(() => {
     if (state?.mode === "edit") {
       setPriority(state.event.priority);
       setSport(state.event.sport ?? "");
+      setDistance(state.event.distance ?? "");
     } else if (state?.mode === "create") {
       setPriority("A");
       setSport("");
+      setDistance("");
     }
   }, [state]);
+
+  // When sport changes, reset distance if the current distance is not valid for the new sport.
+  React.useEffect(() => {
+    if (!distance) return;
+    const opts = getDistanceOptions(sport as GoalSport | "");
+    const stillValid = opts.some((o) => o.value === distance);
+    if (!stillValid) setDistance("");
+  }, [sport]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -426,6 +475,32 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="goal-event-distance">Distancia</Label>
+            <input type="hidden" name="distance" value={distance} />
+            <Select
+              value={distance === "" ? DISTANCE_CLEAR : distance}
+              onValueChange={(v: string | null) =>
+                setDistance(!v || v === DISTANCE_CLEAR ? "" : v)
+              }
+              disabled={isPending}
+            >
+              <SelectTrigger id="goal-event-distance" className="w-full">
+                <SelectValue placeholder="Sin especificar" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={DISTANCE_CLEAR}>
+                  <span className="text-muted-foreground">Sin especificar</span>
+                </SelectItem>
+                {getDistanceOptions(sport as GoalSport | "").map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-1.5">

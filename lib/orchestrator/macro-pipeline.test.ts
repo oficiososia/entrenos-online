@@ -46,7 +46,8 @@ vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
 // Import under test — AFTER vi.mock
 // ---------------------------------------------------------------------------
 
-import { runMacroPipeline, distributeMesocycles } from "./macro-pipeline";
+import { runMacroPipeline, distributeMesocycles, resolveMacroInputFromDb } from "./macro-pipeline";
+import { MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "./db-helpers";
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
 import { scorePlanQuality } from "@/lib/planning/plan-quality-score";
@@ -733,5 +734,242 @@ describe("distributeMesocycles — methodology-specific distributions", () => {
     const baseDefault = plansDefault.filter((m) => m.phase_label === "base").reduce((s, m) => s + m.duration_weeks, 0);
 
     expect(baseNull).toBe(baseDefault);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolveMacroInputFromDb — DB derivation tests
+// ---------------------------------------------------------------------------
+
+describe("resolveMacroInputFromDb", () => {
+  const COACH_ID_R = "coach-resolve-9999";
+  const ATHLETE_ID_R = "athlete-resolve-1111";
+  const PERIO_ID_R = "perio-resolve-2222";
+
+  const PERIO_ROW = {
+    id: PERIO_ID_R,
+    name: "Plan Ironman 2026",
+    start_date: "2026-01-01",
+    end_date: "2026-09-30",
+    methodology_id: "method-resolve-3333",
+    athlete_id: ATHLETE_ID_R,
+    athletes: {
+      id: ATHLETE_ID_R,
+      coach_id: COACH_ID_R,
+      current_ctl: 55,
+    },
+  };
+
+  const GOAL_EVENTS_ROWS = [
+    { id: "ev-aaaa", event_date: "2026-09-15", priority: "A", sport: "triathlon", distance: null },
+    { id: "ev-bbbb", event_date: "2026-05-10", priority: "B", sport: "run", distance: null },
+  ];
+
+  function makeResolverSupabase(opts: {
+    periodization?: typeof PERIO_ROW | null;
+    periodizationError?: { message: string } | null;
+    goalEvents?: typeof GOAL_EVENTS_ROWS | null;
+    goalEventsError?: { message: string } | null;
+  } = {}) {
+    const {
+      periodization = PERIO_ROW,
+      periodizationError = null,
+      goalEvents = GOAL_EVENTS_ROWS,
+      goalEventsError = null,
+    } = opts;
+
+    return {
+      from(table: string) {
+        const filters: Array<{ col: string; val: unknown }> = [];
+        const api: Record<string, unknown> = {
+          select(_c: string) { return api; },
+          eq(col: string, val: unknown) { filters.push({ col, val }); return api; },
+          gte(_col: string, _val: unknown) { return api; },
+          lte(_col: string, _val: unknown) { return api; },
+          order(_col: string, _opts?: unknown) { return api; },
+          maybeSingle() {
+            if (table === "periodizations") {
+              if (periodizationError) return Promise.resolve({ data: null, error: periodizationError });
+              return Promise.resolve({ data: periodization ?? null, error: null });
+            }
+            return Promise.resolve({ data: null, error: null });
+          },
+          then(
+            onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
+            onRejected?: (e: unknown) => unknown,
+          ) {
+            if (table === "athlete_goal_events") {
+              if (goalEventsError) {
+                return Promise.resolve({ data: null, error: goalEventsError }).then(onFulfilled, onRejected);
+              }
+              return Promise.resolve({ data: goalEvents ?? [], error: null }).then(onFulfilled, onRejected);
+            }
+            return Promise.resolve({ data: [], error: null }).then(onFulfilled, onRejected);
+          },
+        };
+        return api;
+      },
+    };
+  }
+
+  it("given valid periodization_id → resolves all MacroInputResolved fields from DB", async () => {
+    const supabase = makeResolverSupabase();
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { quality_threshold: 60 },
+    );
+
+    expect(resolved.periodization_name).toBe("Plan Ironman 2026");
+    expect(resolved.start_date).toBe("2026-01-01");
+    expect(resolved.end_date).toBe("2026-09-30");
+    expect(resolved.ctl_actual).toBe(55); // from athlete.current_ctl
+    expect(resolved.methodology_id).toBe("method-resolve-3333");
+
+    // goal events mapped correctly
+    expect(resolved.goal_events).toHaveLength(2);
+    const eventA = resolved.goal_events.find((ev) => ev.priority === "A");
+    expect(eventA).toBeDefined();
+    expect(eventA!.distance).toBe("70.3"); // triathlon → 70.3
+    const eventB = resolved.goal_events.find((ev) => ev.priority === "B");
+    expect(eventB!.distance).toBe("marathon"); // run → marathon
+
+    // ctl_objetivo derived (1.15 * 55 = ~63)
+    expect(resolved.ctl_objetivo).toBeGreaterThan(55);
+  });
+
+  it("periodization not found → OrchestrateError 404", async () => {
+    const supabase = makeResolverSupabase({ periodization: null });
+
+    await expect(
+      resolveMacroInputFromDb(
+        supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+        "non-existent-uuid",
+        ATHLETE_ID_R,
+        COACH_ID_R,
+        { quality_threshold: 60 },
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return err.httpStatus === 404 && err.code === "PeriodizationNotFound";
+    });
+  });
+
+  it("wrong coach → OrchestrateError 403", async () => {
+    const supabase = makeResolverSupabase();
+
+    await expect(
+      resolveMacroInputFromDb(
+        supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+        PERIO_ID_R,
+        ATHLETE_ID_R,
+        "wrong-coach-id",
+        { quality_threshold: 60 },
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return err.httpStatus === 403 && err.code === "Forbidden";
+    });
+  });
+
+  it("no goal events in date range → OrchestrateError 422 NoGoalEvents", async () => {
+    const supabase = makeResolverSupabase({ goalEvents: [] });
+
+    await expect(
+      resolveMacroInputFromDb(
+        supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+        PERIO_ID_R,
+        ATHLETE_ID_R,
+        COACH_ID_R,
+        { quality_threshold: 60 },
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof OrchestrateError)) return false;
+      return err.httpStatus === 422 && err.code === "NoGoalEvents";
+    });
+  });
+
+  it("explicit ctl_actual override takes precedence over athlete.current_ctl", async () => {
+    const supabase = makeResolverSupabase();
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { ctl_actual: 99, quality_threshold: 60 },
+    );
+
+    expect(resolved.ctl_actual).toBe(99);
+  });
+
+  it("uses stored distance column when set (Ironman, not fallback 70.3)", async () => {
+    // Simulate a goal event that has distance='ironman' explicitly stored
+    const rowsWithDistance = [
+      { id: "ev-aaaa", event_date: "2026-09-15", priority: "A", sport: "triathlon", distance: "ironman" },
+    ];
+    const supabase = makeResolverSupabase({ goalEvents: rowsWithDistance as typeof GOAL_EVENTS_ROWS });
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { quality_threshold: 60 },
+    );
+
+    const eventA = resolved.goal_events.find((ev) => ev.priority === "A");
+    expect(eventA).toBeDefined();
+    // Must use 'ironman' (stored), NOT '70.3' (sport fallback)
+    expect(eventA!.distance).toBe("ironman");
+  });
+
+  it("falls back to sport mapping when distance column is null (old rows)", async () => {
+    const supabase = makeResolverSupabase();
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { quality_threshold: 60 },
+    );
+
+    // GOAL_EVENTS_ROWS has distance: null → falls back to sport
+    const eventA = resolved.goal_events.find((ev) => ev.priority === "A");
+    expect(eventA!.distance).toBe("70.3"); // triathlon sport fallback
+    const eventB = resolved.goal_events.find((ev) => ev.priority === "B");
+    expect(eventB!.distance).toBe("marathon"); // run sport fallback
+  });
+
+  it("eval-harness mode (direct fields, no periodization_id) still passes validation", () => {
+    // Confirm MacroInputSchema accepts the eval-harness shape (6 direct fields).
+    // MacroInputSchema imported at top of file.
+    const schema = MacroInputSchema;
+
+    const directInput = {
+      mode: "macro" as const,
+      athlete_id: "f47ac10b-58cc-4372-a567-0e02b2c3d479", // valid v4 UUID
+      periodization_name: "Plan 2026",
+      start_date: "2026-01-01",
+      end_date: "2026-09-30",
+      ctl_actual: 50,
+      ctl_objetivo: 80,
+      goal_events: [
+        {
+          id: "f47ac10b-58cc-4372-a567-0e02b2c3d480",
+          event_date: "2026-09-20",
+          priority: "A",
+          distance: "70.3",
+        },
+      ],
+      methodology_id: "f47ac10b-58cc-4372-a567-0e02b2c3d481",
+    };
+
+    const result = schema.safeParse(directInput);
+    expect(result.success).toBe(true);
   });
 });

@@ -50,6 +50,7 @@ const runMicroPipelineMock = vi.fn();
 
 vi.mock("@/lib/orchestrator/macro-pipeline", () => ({
   runMacroPipeline: (...args: unknown[]) => runMacroPipelineMock(...args),
+  resolveMacroInputFromDb: vi.fn(),
 }));
 
 vi.mock("@/lib/orchestrator/meso-pipeline", () => ({
@@ -511,5 +512,75 @@ describe("POST /api/ai/orchestrate", () => {
 
     const json = await res.json() as { error: string };
     expect(json.error).toBe("AssignmentsExist");
+  });
+
+  // ── macro con periodization_id → modo derivación DB ──────────────────────
+
+  it("macro con periodization_id → resolveMacroInputFromDb llamado, luego runMacroPipeline", async () => {
+    const { resolveMacroInputFromDb } = await import("@/lib/orchestrator/macro-pipeline");
+    const resolveMock = vi.mocked(resolveMacroInputFromDb);
+
+    const resolvedInput = {
+      mode: "macro" as const,
+      athlete_id: ATHLETE_UUID,
+      periodization_name: "Plan DB 2026",
+      start_date: "2026-01-01",
+      end_date: "2026-09-30",
+      ctl_actual: 55,
+      ctl_objetivo: 63,
+      goal_events: [
+        { id: "ev-aaaa", event_date: "2026-09-15", priority: "A" as const, distance: "70.3" as const },
+      ],
+      methodology_id: "method-db-uuid",
+      quality_threshold: 60,
+    };
+
+    resolveMock.mockResolvedValueOnce(resolvedInput);
+    runMacroPipelineMock.mockResolvedValueOnce(macroOutput());
+
+    const body = {
+      mode: "macro",
+      athlete_id: ATHLETE_UUID,
+      periodization_id: PERIO_UUID,
+    };
+
+    const res = await POST(makeRequest(body));
+    expect(res.status).toBe(200);
+
+    const json = await res.json() as { mode: string };
+    expect(json.mode).toBe("macro");
+
+    expect(resolveMock).toHaveBeenCalledTimes(1);
+    expect(resolveMock.mock.calls[0]![1]).toBe(PERIO_UUID); // periodizationId arg
+    expect(runMacroPipelineMock).toHaveBeenCalledTimes(1);
+    expect(runMacroPipelineMock.mock.calls[0]![0]).toEqual(resolvedInput);
+  });
+
+  it("macro con periodization_id → NoGoalEvents → 422", async () => {
+    const { resolveMacroInputFromDb } = await import("@/lib/orchestrator/macro-pipeline");
+    const resolveMock = vi.mocked(resolveMacroInputFromDb);
+
+    resolveMock.mockRejectedValueOnce(
+      new OrchestrateError(422, "NoGoalEvents", "La periodización no tiene eventos objetivo"),
+    );
+
+    const body = { mode: "macro", athlete_id: ATHLETE_UUID, periodization_id: PERIO_UUID };
+    const res = await POST(makeRequest(body));
+    expect(res.status).toBe(422);
+
+    const json = await res.json() as { error: string; detail: string };
+    expect(json.error).toBe("NoGoalEvents");
+    expect(json.detail).toContain("eventos objetivo");
+
+    expect(runMacroPipelineMock).not.toHaveBeenCalled();
+  });
+
+  it("macro sin periodization_id ni campos directos → 400 ValidationError", async () => {
+    const body = { mode: "macro", athlete_id: ATHLETE_UUID };
+    const res = await POST(makeRequest(body));
+    expect(res.status).toBe(400);
+
+    const json = await res.json() as { error: string };
+    expect(json.error).toBe("ValidationError");
   });
 });
