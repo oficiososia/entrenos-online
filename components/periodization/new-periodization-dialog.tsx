@@ -393,6 +393,7 @@ export function NewPeriodizationDialog({
           event_date: eventDate || null,
           event_type: eventDistance || null,
           target_event: eventName || null,
+          coach_note: notes.trim() || null,
           initial_proposal: buildInitialProposal(),
         }),
       });

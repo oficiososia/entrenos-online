@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MacroInput, MacroOutput } from "./types";
 import { OrchestrateError } from "./db-helpers";
 import { resolveAthleteCtl } from "./resolve-athlete-ctl";
+import { resolveLevelN } from "./resolve-athlete-context";
 import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import { computePeakWeeks } from "@/lib/planning/peak-weeks";
 import type { LoadingPattern, WeekSlot } from "@/lib/planning/peak-weeks";
@@ -78,6 +79,11 @@ export interface MacroInputResolved {
   methodology_id?: string;
   methodology_description?: string;
   methodology_overrides?: string;
+  /**
+   * Free-text note from the coach (periodizations.notes).
+   * Injected into the LLM prompt so the AI rationale considers it.
+   */
+  coach_note?: string;
   quality_threshold: number;
   escalation_threshold?: number;
 }
@@ -133,7 +139,7 @@ export async function resolveMacroInputFromDb(
   const { data: periodizationData, error: periodizationError } = await supabase
     .from("periodizations")
     .select(
-      "id, name, start_date, end_date, methodology_id, athlete_id, athletes(id, coach_id, current_ctl)",
+      "id, name, start_date, end_date, notes, methodology_id, athlete_id, athletes(id, coach_id, current_ctl)",
     )
     .eq("id", periodizationId)
     .maybeSingle();
@@ -151,6 +157,7 @@ export async function resolveMacroInputFromDb(
     name: string;
     start_date: string;
     end_date: string;
+    notes: string | null;
     methodology_id: string | null;
     athlete_id: string;
     athletes: { id: string; coach_id: string; current_ctl: number | null } | null;
@@ -290,6 +297,7 @@ export async function resolveMacroInputFromDb(
     methodology_id: perio.methodology_id ?? undefined,
     methodology_description: overrides.methodology_description,
     methodology_overrides: overrides.methodology_overrides,
+    coach_note: perio.notes ?? undefined,
     quality_threshold: overrides.quality_threshold,
     escalation_threshold: overrides.escalation_threshold,
   };
@@ -304,7 +312,6 @@ interface AthleteRow {
   coach_id: string;
   birthdate: string | null;
   weekly_hours_target: number | null;
-  athlete_discipline_levels: Array<{ level_id: number }> | null;
 }
 
 interface MethodologyRow {
@@ -720,7 +727,7 @@ export async function runMacroPipeline(
   const { data: athleteData, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, coach_id, birthdate, weekly_hours_target, athlete_discipline_levels(level_id)",
+      "id, coach_id, birthdate, weekly_hours_target",
     )
     .eq("id", input.athlete_id)
     .maybeSingle();
@@ -870,29 +877,8 @@ export async function runMacroPipeline(
   }
 
   // ── Step 6: LLM rationale ────────────────────────────────────────────────
-  // Resolve athlete level from athlete_discipline_levels → athlete_levels.n
-  const athleteDisciplineLevels = athlete.athlete_discipline_levels ?? [];
-  let levelN = 5; // default N5 if levels not available
-  if (athleteDisciplineLevels.length > 0) {
-    const levelIds = athleteDisciplineLevels.map((l) => l.level_id);
-    const { data: levelRows } = await supabase
-      .from("athlete_levels")
-      .select("id, n")
-      .in("id", levelIds);
-    if (levelRows && levelRows.length > 0) {
-      const levelRowsTyped = levelRows as Array<{ id: number; n: number }>;
-      const ns = levelIds
-        .map((lid) => levelRowsTyped.find((r) => r.id === lid)?.n)
-        .filter((n): n is number => n != null);
-      if (ns.length > 0) {
-        levelN = Math.min(...ns);
-      }
-    } else {
-      console.warn("[macro-pipeline] athlete_levels lookup returned no rows — defaulting to N5");
-    }
-  } else {
-    console.warn("[macro-pipeline] athlete has no athlete_discipline_levels — defaulting to N5");
-  }
+  // Resolve athlete level via shared resolver (athlete_discipline_levels → athlete_levels.n)
+  const levelN = await resolveLevelN(supabase, input.athlete_id);
 
   // Build flat weekSlots for prompt
   const promptWeekSlots = allSlots.flatMap(({ meso, slots }, mesoIdx) =>
@@ -931,6 +917,7 @@ export async function runMacroPipeline(
       methodology: methodology.name,
       methodology_description: input.methodology_description,
       methodology_overrides: input.methodology_overrides,
+      coach_note: input.coach_note,
       tssInverse: {
         tss_semanal_promedio: tssInverse.tss_semanal_promedio,
         ramp_rate_diario: tssInverse.ramp_rate_diario,

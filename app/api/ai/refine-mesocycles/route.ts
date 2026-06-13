@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { repairMesocycleWeeks, totalWeeksBetween } from "@/lib/ai/refine-mesocycles-utils";
+import { resolveAthleteContext } from "@/lib/orchestrator/resolve-athlete-context";
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -29,6 +30,11 @@ const InputSchema = z.object({
   event_date: z.string().nullable().optional(),
   event_type: z.string().nullable().optional(),
   target_event: z.string().nullable().optional(),
+  /**
+   * Free-text note from the coach (periodizations.notes / dialog notes field).
+   * Injected into the AI prompt so the refinement considers individual athlete context.
+   */
+  coach_note: z.string().nullable().optional(),
   initial_proposal: z.array(
     z.object({
       phase_code: z.string(),
@@ -111,7 +117,7 @@ export async function POST(req: Request) {
   const { data: athlete, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id",
+      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id, current_ctl",
     )
     .eq("id", input.athlete_id)
     .single();
@@ -125,6 +131,13 @@ export async function POST(req: Request) {
       status: 403,
     });
   }
+
+  // 3b. Resolve athlete context (level N + CTL) — shared with macro-pipeline
+  const athleteContext = await resolveAthleteContext(
+    supabase,
+    input.athlete_id,
+    (athlete as { current_ctl: number | null }).current_ctl ?? null,
+  );
 
   // 4. Fetch previous periodizations (last 3 with methodology)
   const { data: previousPeriodizations } = await supabase
@@ -210,8 +223,14 @@ REGLAS OBLIGATORIAS:
     )
     .join("\n");
 
+  const coachNoteSection = input.coach_note
+    ? `\n## Nota del entrenador sobre esta periodización\n${input.coach_note}\n`
+    : "";
+
   const userPrompt = `## Atleta
 - Nombre: ${athlete.first_name} ${athlete.last_name}
+- Nivel: N${athleteContext.level_n}
+- CTL actual: ${athleteContext.ctl_actual}
 - Horas/semana target: ${athlete.weekly_hours_target ?? "no especificadas"}
 - Notas coach: ${athlete.coach_notes ?? "ninguna"}
 
@@ -219,7 +238,7 @@ REGLAS OBLIGATORIAS:
 - Duración total: ${totalWeeks} semanas (${input.start_date} → ${input.end_date})
 - Evento objetivo: ${input.target_event ?? "sin especificar"}
 - Tipo de evento: ${input.event_type ?? "sin especificar"}
-- Fecha del evento: ${input.event_date ?? "sin especificar"}
+- Fecha del evento: ${input.event_date ?? "sin especificar"}${coachNoteSection}
 
 ## Periodizaciones previas del atleta
 ${prevLines}

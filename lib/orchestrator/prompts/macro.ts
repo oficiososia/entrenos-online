@@ -88,6 +88,11 @@ export interface MacroUserPromptArgs {
    * When present, appended as priority coach instructions.
    */
   methodology_overrides?: string;
+  /**
+   * Free-text note from the coach (periodizations.notes or dialog notes field).
+   * Injected into the prompt so the AI considers individual athlete context.
+   */
+  coach_note?: string;
   /** Result from computeTssInverse. */
   tssInverse: {
     tss_semanal_promedio: number;
@@ -126,6 +131,7 @@ export function buildUserPrompt(args: MacroUserPromptArgs): string {
     methodology,
     methodology_description,
     methodology_overrides,
+    coach_note,
     tssInverse,
     mesocycles,
     weekSlots,
@@ -173,6 +179,10 @@ export function buildUserPrompt(args: MacroUserPromptArgs): string {
     coachInstructionsSection = `\n## INSTRUCCIONES DEL COACH (prioritarias)\n${escapeForPrompt(methodology_overrides)}\n\nEstas instrucciones sobreescriben los defaults de la metodología base. Síguelas estrictamente.\n`;
   }
 
+  const coachNoteSection = coach_note
+    ? `\n## Nota del entrenador sobre esta periodización\n${escapeForPrompt(coach_note)}\n`
+    : "";
+
   return `## Contexto del atleta
 - Nivel: N${athlete.level_n}
 - CTL actual: ${athlete.ctl_actual}  →  CTL objetivo: ${athlete.ctl_objetivo}
@@ -197,5 +207,5 @@ Produce el campo \`rationale\` explicando en 2-4 frases por qué este plan \
 tiene sentido para este perfil de atleta y cómo encajan los mesociclos con \
 los eventos objetivo. Opcionalmente, añade \`phase_notes\` con observaciones \
 específicas si algún mesociclo merece atención especial (p.ej. ramp rate \
-límite, transición corta, poca semana de recuperación).${coachInstructionsSection}`;
+límite, transición corta, poca semana de recuperación).${coachNoteSection}${coachInstructionsSection}`;
 }

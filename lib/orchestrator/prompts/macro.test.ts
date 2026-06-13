@@ -132,3 +132,46 @@ describe("buildMacroSystemPrompt", () => {
     expect(prompt.toLowerCase()).toContain("fijos");
   });
 });
+
+describe("buildMacroUserPrompt — coach_note propagation", () => {
+  it("incluye la nota del entrenador cuando coach_note está presente", () => {
+    const note = "Atleta regresa de lesión en rodilla, limitar impacto en la primera fase.";
+    const prompt = buildUserPrompt({ ...baseArgs, coach_note: note });
+
+    expect(prompt).toContain("Nota del entrenador sobre esta periodización");
+    expect(prompt).toContain(note);
+  });
+
+  it("no incluye sección de nota cuando coach_note es undefined", () => {
+    const prompt = buildUserPrompt(baseArgs);
+
+    expect(prompt).not.toContain("Nota del entrenador");
+  });
+
+  it("no incluye sección de nota cuando coach_note es cadena vacía", () => {
+    const prompt = buildUserPrompt({ ...baseArgs, coach_note: "" });
+
+    expect(prompt).not.toContain("Nota del entrenador");
+  });
+
+  it("incluye nivel del atleta en el contexto", () => {
+    const prompt = buildUserPrompt({ ...baseArgs, athlete: { ...baseArgs.athlete, level_n: 3 } });
+
+    expect(prompt).toContain("N3");
+  });
+
+  it("coach_note y coach instructions (methodology_description) pueden coexistir", () => {
+    const note = "Atleta con agenda muy limitada los lunes.";
+    const desc = "Polarizado puro: 80% Z1-Z2.";
+    const prompt = buildUserPrompt({
+      ...baseArgs,
+      coach_note: note,
+      methodology_description: desc,
+    });
+
+    expect(prompt).toContain("Nota del entrenador sobre esta periodización");
+    expect(prompt).toContain(note);
+    expect(prompt).toContain("INSTRUCCIONES DEL COACH");
+    expect(prompt).toContain(desc);
+  });
+});

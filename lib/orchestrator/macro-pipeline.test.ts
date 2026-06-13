@@ -408,6 +408,37 @@ describe("runMacroPipeline", () => {
     expect(result.proposed_mesocycles).not.toBeNull();
   });
 
+  // ── coach_note: nota de periodization.notes propagada al prompt del LLM ──
+
+  it("coach_note en el input se propaga al prompt del LLM", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+    const input = {
+      ...makeValidInput(),
+      coach_note: "Atleta con historial de lesión en rodilla derecha. Priorizar bajo impacto en base.",
+    };
+
+    await runMacroPipeline(input, supabase, COACH_ID);
+
+    expect(mockCallLLM).toHaveBeenCalledTimes(1);
+    const llmCall = mockCallLLM.mock.calls[0]!;
+    expect(llmCall[0].userPrompt).toContain("Nota del entrenador sobre esta periodización");
+    expect(llmCall[0].userPrompt).toContain("Atleta con historial de lesión en rodilla derecha");
+  });
+
+  it("sin coach_note, el prompt del LLM no contiene sección de nota", async () => {
+    const fx = defaultFixture();
+    const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const input = makeValidInput(); // sin coach_note
+
+    await runMacroPipeline(input, supabase, COACH_ID);
+
+    expect(mockCallLLM).toHaveBeenCalledTimes(1);
+    const llmCall = mockCallLLM.mock.calls[0]!;
+    expect(llmCall[0].userPrompt).not.toContain("Nota del entrenador");
+  });
+
   // ── methodology_description only (no id) → no DB fetch, description passed to prompt ──
 
   it("methodology_description only: no methodology DB call, description passed to LLM prompt", async () => {
