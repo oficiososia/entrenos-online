@@ -19,20 +19,33 @@ import { createClient } from "@/lib/supabase/server";
 import { callMicroCommit, callMacroMaterialize, callMesoCommit } from "@/lib/orchestrator/db-helpers";
 
 // ---------------------------------------------------------------------------
+// MacroConfirmationNeeded — returned when content would be lost
+// ---------------------------------------------------------------------------
+
+export interface MacroConfirmationNeeded {
+  needsConfirmation: true;
+  mesocycleCount: number;
+  assignmentCount: number;
+}
+
+// ---------------------------------------------------------------------------
 // acceptAiProposal
 // ---------------------------------------------------------------------------
 
 /**
  * Marks a proposal as accepted and materializes the proposed structure.
  *
- * - macro: materializes mesocycles inside the existing periodization via
- *          orchestrate_macro_materialize. Existing mesocycles (and their
- *          microcycles/assignments) are replaced atomically.
- * - meso:  TODO — not yet implemented (structure is already in DB from
- *          orchestrate_meso_commit called at generation).
+ * - macro: Before materializing, checks whether the periodization already has
+ *          workout_assignments. If it does and confirmedReplace is false,
+ *          returns a MacroConfirmationNeeded object so the UI can show a
+ *          confirmation dialog. The caller must retry with confirmedReplace=true.
+ * - meso:  Replaces microcycles for the mesocycle (DELETE + INSERT via RPC).
  * - micro: commits workout assignments via orchestrate_micro_commit.
  */
-export async function acceptAiProposal(proposalId: string): Promise<void> {
+export async function acceptAiProposal(
+  proposalId: string,
+  confirmedReplace = false,
+): Promise<void | MacroConfirmationNeeded> {
   const { id: coachId } = await requireUser();
   const supabase = await createClient();
 
@@ -65,15 +78,42 @@ export async function acceptAiProposal(proposalId: string): Promise<void> {
   const mode = String(p.input_snapshot?.mode ?? "micro");
 
   if (mode === "macro") {
+    const periodizationId = String(p.input_snapshot.periodization_id ?? "");
+
+    if (!confirmedReplace) {
+      // Count existing workout_assignments via the mesocycles of this periodization.
+      const { count: assignmentCount, error: countErr } = await supabase
+        .from("workout_assignments")
+        .select(
+          "id, microcycles!inner(mesocycles!inner(periodization_id))",
+          { count: "exact", head: true },
+        )
+        .eq("microcycles.mesocycles.periodization_id", periodizationId);
+
+      if (!countErr && assignmentCount != null && assignmentCount > 0) {
+        // Also count mesocycles so the dialog can say "M mesociclos y N sesiones"
+        const { count: mesoCount } = await supabase
+          .from("mesocycles")
+          .select("id", { count: "exact", head: true })
+          .eq("periodization_id", periodizationId);
+
+        return {
+          needsConfirmation: true,
+          mesocycleCount: mesoCount ?? 0,
+          assignmentCount,
+        } satisfies MacroConfirmationNeeded;
+      }
+    }
+
     // Macro: materialize mesocycles inside the existing periodization.
-    // The RPC handles ownership check, deletion of old mesocycles, insertion
-    // of new ones, and marks the proposal as accepted — all atomically.
+    // The RPC handles ownership check, deletion of old mesocycles + microcycles,
+    // insertion of new ones with skeleton microcycles + zone_targets, and marks
+    // the proposal as accepted — all atomically.
     await callMacroMaterialize(supabase, {
       p_proposal_id: proposalId,
       p_coach_id: coachId,
     });
 
-    const periodizationId = String(p.input_snapshot.periodization_id ?? "");
     revalidatePath(`/periodization/${periodizationId}`);
     revalidatePath(`/periodization`);
     return;

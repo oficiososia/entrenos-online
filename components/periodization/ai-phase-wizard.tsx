@@ -24,11 +24,22 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import {
   acceptAiProposal,
   rejectAiProposal,
 } from "@/app/(app)/periodization/[id]/ai-proposal-actions";
+import type { MacroConfirmationNeeded } from "@/app/(app)/periodization/[id]/ai-proposal-actions";
 import type { AiPlanProposalSummary } from "@/lib/periodization/queries";
 
 // ---------------------------------------------------------------------------
@@ -149,6 +160,7 @@ function ReviewSheet({
   const [accepting, setAccepting] = React.useState(false);
   const [rejecting, setRejecting] = React.useState(false);
   const [showRationale, setShowRationale] = React.useState(false);
+  const [confirmReplace, setConfirmReplace] = React.useState<MacroConfirmationNeeded | null>(null);
 
   const modeLabel =
     proposal.mode === "macro"
@@ -157,10 +169,14 @@ function ReviewSheet({
         ? "mesociclo"
         : "microciclo";
 
-  async function handleAccept() {
+  async function handleAccept(confirmed = false) {
     setAccepting(true);
     try {
-      await acceptAiProposal(proposal.id);
+      const result = await acceptAiProposal(proposal.id, confirmed);
+      if (result && "needsConfirmation" in result && result.needsConfirmation) {
+        setConfirmReplace(result);
+        return;
+      }
       toast.success(`Propuesta de ${modeLabel} aceptada.`);
       onDecided();
       onOpenChange(false);
@@ -188,6 +204,36 @@ function ReviewSheet({
   }
 
   return (
+    <>
+    {confirmReplace && (
+      <AlertDialog open={!!confirmReplace} onOpenChange={(v) => { if (!v) setConfirmReplace(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reemplazar estructura actual</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción eliminará{" "}
+              <strong>{confirmReplace.mesocycleCount} mesociclo{confirmReplace.mesocycleCount !== 1 ? "s" : ""}</strong>{" "}
+              y{" "}
+              <strong>{confirmReplace.assignmentCount} sesión{confirmReplace.assignmentCount !== 1 ? "es" : ""}</strong>{" "}
+              ya asignadas. Esta operación no se puede deshacer. ¿Continuar?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmReplace(null);
+                void handleAccept(true);
+              }}
+            >
+              Sí, reemplazar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
@@ -267,7 +313,7 @@ function ReviewSheet({
             <Button
               size="sm"
               className="flex-1"
-              onClick={handleAccept}
+              onClick={() => void handleAccept()}
               disabled={accepting || rejecting}
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
@@ -285,6 +331,7 @@ function ReviewSheet({
         </SheetFooter>
       </SheetContent>
     </Sheet>
+    </>
   );
 }
 
