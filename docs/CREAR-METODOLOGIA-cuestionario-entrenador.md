@@ -1,22 +1,27 @@
-# Crear tu propia metodología — Qué necesitamos de ti
+# Crear tu propia metodología — Cuestionario para el entrenador
 
-**Guía para definir una metodología de entrenamiento personalizada**
+**Versión reforzada — Para que el motor NO tenga que inventar ni un solo parámetro**
 
-*Documento para el entrenador. Aquí encontrarás, sección por sección, qué información necesita el sistema para construir planes fieles a TU forma de entrenar. Cada sección te explica qué es, por qué lo necesitamos, en qué formato responder, y un ejemplo concreto.*
+*Cuanto más detalle y más ejemplos reales aportes, más fiel será el plan que genere el sistema — y menos tendrá que rellenar huecos con suposiciones. El principio de este documento es: es mejor pedir de más que quedarnos cortos.*
 
 ---
 
 ## Índice
 
 1. [¿Qué es una "metodología" en el sistema?](#1-qué-es-una-metodología-en-el-sistema)
-2. [Identidad de la metodología](#2-identidad-de-la-metodología)
+2. [Identidad y filosofía](#2-identidad-y-filosofía) — OBLIGATORIO
 3. [Distribución de fases](#3-distribución-de-fases--obligatorio) — OBLIGATORIO
 4. [Distribución de zonas por fase](#4-distribución-de-zonas-por-fase--obligatorio) — OBLIGATORIO
 5. [Patrón de carga y recuperación](#5-patrón-de-carga-y-recuperación--obligatorio) — OBLIGATORIO
 6. [Puesta a punto / Taper](#6-puesta-a-punto--taper--obligatorio) — OBLIGATORIO
-7. [Principios y reglas propias](#7-principios-y-reglas-propias--opcional) — OPCIONAL
-8. [Variación por nivel del atleta](#8-variación-por-nivel-del-atleta--opcional) — OPCIONAL
-9. [Plantilla en blanco para rellenar](#9-plantilla-en-blanco-para-rellenar)
+7. [Semana tipo por fase](#7-semana-tipo-por-fase--muy-importante) — MUY IMPORTANTE
+8. [Plan real de referencia](#8-plan-real-de-referencia-14-a-20-semanas--muy-importante) — MUY IMPORTANTE
+9. [Variaciones por distancia y nivel](#9-variaciones-por-distancia-y-nivel--obligatorio) — OBLIGATORIO
+10. [Casos límite y reglas de excepción](#10-casos-límite-y-reglas-de-excepción--obligatorio) — OBLIGATORIO
+11. [Guía de texto para el motor IA](#11-guía-de-texto-para-el-motor-ia--obligatorio) — OBLIGATORIO
+12. [Principios y reglas propias](#12-principios-y-reglas-propias--muy-valioso) — MUY VALIOSO
+13. [Plantilla compacta en blanco](#13-plantilla-compacta-en-blanco)
+14. [Checklist de completitud](#14-checklist-de-completitud-firma-antes-de-enviar)
 
 ---
 
@@ -29,45 +34,68 @@ En términos de coaching, una **metodología** es el conjunto de reglas que defi
 - **Cómo se organiza la carga** dentro de cada bloque (cuántas semanas de carga antes de descansar, cuánto baja el volumen en la semana de descarga).
 - **Cómo se llega al evento** (cuántas semanas de taper, cuánto se reduce el volumen).
 
-El sistema ya tiene algunas metodologías predefinidas (Friel, Polarizada 80/20, Bloques Issurin, Matveyev lineal, Piramidal, Sweet Spot). Esta guía te permite añadir la tuya.
+El sistema ya tiene metodologías predefinidas: Friel, Polarizada 80/20, Bloques Issurin, Matveyev lineal, Piramidal, Sweet Spot. Esta guía te permite añadir la tuya.
 
-**¿Para qué sirve?** Una vez rellenes este cuestionario, el motor podrá generar planes estructurados según TU criterio, con tus proporciones de fases y tus zonas, igual que genera planes según Friel o la polarizada. Tú revisas y apruebas cada propuesta antes de que llegue al atleta.
+**¿Para qué sirve?** Con este cuestionario, el motor genera planes estructurados según TU criterio — tus proporciones de fases, tus zonas, tu patrón de carga. Tú revisas y apruebas cada propuesta antes de que llegue al atleta.
 
-**Cómo rellenar este documento:** Las secciones 3, 4, 5 y 6 son obligatorias: sin ellas el motor no puede generar ningún plan. Las secciones 7 y 8 son opcionales pero muy valiosas: cuanto más detalle aportes, más fielmente el sistema reflejará tu filosofía. Completa lo que sepas y deja en blanco lo que no quieras especificar.
+**Campos marcados con ⚠️:** Son estrictamente obligatorios. Sin ellos el motor NO puede generar ningún plan y lanzará un error.
+
+**Campos marcados con ★:** Son muy valiosos aunque técnicamente opcionales. Si los rellenas, el motor se ajustará mucho mejor a tu filosofía real.
 
 ---
 
-## 2. Identidad de la metodología
+## 2. Identidad y filosofía
 
-*Esta sección sirve para identificar tu metodología en el sistema y ayudar a otros entrenadores (o a ti mismo en el futuro) a entender cuándo usarla.*
+*Esta sección identifica tu metodología y guía al motor cuando no encaje en ningún número — le dice qué espíritu debe mantener.*
 
-**2.1. Nombre de la metodología**
-Un nombre corto y descriptivo. Ejemplos: "Mi método base aeróbico", "Polarizada para triatlón larga distancia", "Periodización en bloques para running".
+### 2.1. Nombre de la metodología ⚠️
+
+Un nombre corto y descriptivo.
 
 ```
 Nombre: _______________________________________________
 ```
 
-**2.2. Filosofía en 2-3 frases**
-¿Qué caracteriza tu forma de entrenar? ¿En qué te basas? ¿Qué priorizas?
+### 2.2. Descripción larga en tus propias palabras ⚠️
+
+**Esto es clave para el motor IA.** Explica cómo entrenas y por qué. El sistema usará este texto como "brújula" cuando tenga que tomar una decisión que los números no cubran del todo. No uses tecnicismos de programación — escribe como le hablarías a otro entrenador.
+
+*Mínimo: 3-5 frases. Más es mejor. No hay límite de extensión.*
+
+Ejemplos de lo que debes cubrir:
+- ¿En qué te basas o en quién te inspiras?
+- ¿Qué priorizas sobre todo lo demás?
+- ¿Qué rechazas o evitas en tus planes?
+- ¿Cómo adaptas el plan cuando el atleta va cansado o perdió una semana?
 
 ```
-Filosofía:
+Descripción / filosofía:
+
 _______________________________________________
 _______________________________________________
 _______________________________________________
+_______________________________________________
+_______________________________________________
+(añade las líneas que necesites)
 ```
 
-**2.3. Deportes y distancias**
-¿Para qué tipo de atletas y pruebas está pensada esta metodología?
+**Ejemplo relleno — estilo Friel:**
+> "Me baso en la periodización clásica de Joe Friel. El pilar de mis planes es una base aeróbica larga: creo que sin un motor aeróbico sólido, todo el trabajo de calidad encima es menos efectivo. Prefiero pecar de demasiada base que de demasiada intensidad. Cuando empiezo la construcción, introduzco el umbral (Z4) de forma gradual, nunca superando el 15 % del volumen total. Evito las zonas intermedias (Z3) en base porque creo que fatigan sin dar suficiente señal de adaptación. Ante un atleta cansado, siempre priorizo el descanso sobre mantener el plan: una semana perdida es mejor que una lesión."
+
+**Ejemplo relleno — estilo polarizado:**
+> "Sigo una distribución polarizada estricta: el 80 % del volumen va a Z1-Z2 y el 20 % restante va a Z5-Z6. Evito casi completamente Z3 porque en mi experiencia produce el peor ratio fatiga/adaptación. En base hago mucho volumen suave y 1-2 sesiones de alta intensidad por semana. En construcción subo la calidad pero mantengo el ratio 80/20. Para distancias largas (Ironman, maratón) me inclino aún más hacia el volumen Z2. El taper es breve pero agresivo: bajo mucho el volumen pero mantengo la frecuencia e intensidad de las sesiones de calidad."
+
+### 2.3. Deportes y distancias ⚠️
 
 ```
 Disciplina(s): [ ] Carrera  [ ] Triatlón  [ ] Ciclismo  [ ] Natación  [ ] Otra: ________
 
 Distancias objetivo (marca las que aplica):
-[ ] Distancias cortas (5K, 10K, sprint, olímpico)
+[ ] Distancias muy cortas (5K, sprint triatlón)
+[ ] Distancias cortas (10K, olímpico)
 [ ] Distancias medias (media maratón, 70.3)
 [ ] Distancias largas (maratón, Ironman)
+[ ] Ultra (ultra trail, ultra triatlón)
 [ ] Todas las distancias
 ```
 
@@ -75,26 +103,24 @@ Distancias objetivo (marca las que aplica):
 
 ## 3. Distribución de fases — OBLIGATORIO
 
-### ¿Qué es esto y por qué lo necesita el motor?
+### ¿Qué consume el motor?
 
-El motor divide la temporada en **cuatro macro-fases** en este orden:
+El motor divide la temporada en **cuatro macro-fases** en este orden fijo:
 
-| Fase | Nombre en el sistema | Qué ocurre |
-|------|---------------------|------------|
+| Código | Nombre | Qué ocurre |
+|--------|--------|------------|
 | **base** | Base / Pretemporada | Volumen alto, intensidad baja. Se construye el motor aeróbico. |
-| **build** | Construcción / Preparatorio específico | Intensidad crece, se trabajan las cualidades específicas del evento. |
-| **peak** | Afilamiento / Pico de forma | Reducción de volumen, mantenimiento de intensidad. Se busca la forma. |
-| **race** | Taper / Competición | Descarga final antes del evento. Recuperación activa. |
+| **build** | Construcción / Preparatorio específico | Intensidad crece, trabajo específico del evento. |
+| **peak** | Afilamiento / Pico de forma | Reducción de volumen, mantenimiento de intensidad, búsqueda de forma. |
+| **race** | Taper / Competición | Descarga final antes del evento. |
 
-Para distribuir el número de semanas de cada fase, el sistema necesita conocer las **proporciones relativas** (qué porcentaje del plan total dedicas a cada una). Lo hace para planes de cualquier duración (8, 12, 16, 20, 24 semanas), escalando proporcionalmente.
+El motor usa los **porcentajes de cada fase** para escalar el plan a cualquier duración (8, 12, 16, 20, 24 semanas). Por eso los % son obligatorios.
 
 ---
 
-### 3.1. ¿Qué % del plan dedicas a cada fase?
+### 3.1. ¿Qué % del plan dedicas a cada fase? ⚠️
 
-Las cuatro proporciones deben sumar 100 %. Si la fase de competición/taper es difícil de separar de la de afilamiento, puedes combinarlas —pero anótalo.
-
-**Formato:**
+Las cuatro proporciones **deben sumar exactamente 100 %**. Si combinas peak y taper en una sola fase, anótalo.
 
 ```
 Base (pretemporada + preparatorio general):   ______ %
@@ -104,8 +130,24 @@ Taper/Competición (descarga + evento):        ______ %
                                        Total: 100 %
 ```
 
-**Ejemplo relleno — Friel (Triathlon Bible):**
+**Rellena con TU caso (copia el formato y pon tus números):**
 
+```
+Base:          ______ %
+Construcción:  ______ %
+Afilamiento:   ______ %
+Taper/Comp.:   ______ %
+               Total: 100 %
+
+→ Cómo quedaría en un plan de 16 semanas: ___ sem base | ___ sem build | ___ sem peak | ___ sem taper
+→ Cómo quedaría en un plan de 20 semanas: ___ sem base | ___ sem build | ___ sem peak | ___ sem taper
+```
+
+---
+
+**Ejemplos de referencia (para que veas el formato):**
+
+**Friel (Triathlon Bible):**
 ```
 Base:          60 %
 Construcción:  25 %
@@ -113,22 +155,23 @@ Afilamiento:    8 %
 Taper/Comp.:    7 %
                Total: 100 %
 
-→ Plan de 16 semanas: 10 sem base | 4 sem construcción | 1 sem peak | 1 sem taper
-→ Plan de 20 semanas: 12 sem base | 5 sem construcción | 2 sem peak | 1 sem taper
+→ Plan 16 sem: 10 sem base | 4 sem build | 1 sem peak | 1 sem taper
+→ Plan 20 sem: 12 sem base | 5 sem build | 2 sem peak | 1 sem taper
 ```
 
-**Ejemplo relleno — Polarizada 80/20:**
-
+**Polarizada 80/20:**
 ```
 Base:          50 %
 Construcción:  33 %
 Afilamiento:    9 %
 Taper/Comp.:    8 %
                Total: 100 %
+
+→ Plan 16 sem: 8 sem base | 5 sem build | 2 sem peak | 1 sem taper
+→ Plan 20 sem: 10 sem base | 7 sem build | 2 sem peak | 1 sem taper
 ```
 
-**Ejemplo relleno — Matveyev lineal:**
-
+**Matveyev lineal:**
 ```
 Base:          55 %
 Construcción:  30 %
@@ -139,27 +182,48 @@ Taper/Comp.:    7 %
 
 ---
 
-### 3.2. ¿Cambian las proporciones según la distancia objetivo?
+### 3.2. ¿Cambian las proporciones según la distancia objetivo? ★
+
+*El motor puede usar proporciones distintas para distintos eventos — si le dices cómo.*
 
 ```
 [ ] No, uso las mismas proporciones para todas las distancias.
-[ ] Sí. Describe brevemente cómo cambia:
+[ ] Sí. Rellena la tabla (cada fila debe sumar 100 %):
 
-  Distancias cortas (sprint, 5K-10K): Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
-  Distancias medias (olímpico, 70.3, media):   Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
-  Distancias largas (Ironman, maratón):         Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
+  Distancias muy cortas (sprint, 5K):
+    Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
+
+  Distancias cortas (olímpico, 10K):
+    Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
+
+  Distancias medias (70.3, media maratón):
+    Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
+
+  Distancias largas (Ironman, maratón):
+    Base ___ %  / Build ___ %  / Peak ___ %  / Race ___ %
 ```
+
+**Ejemplo de cómo cambia por distancia:**
+> "Para 10K/sprint doy más build porque el atleta necesita potencia aeróbica rápido. Para Ironman/maratón doy mucha más base porque el tiempo aeróbico es el factor limitante principal."
+> - Sprint/5K:  Base 40 % / Build 35 % / Peak 15 % / Race 10 %
+> - Ironman/maratón:  Base 65 % / Build 22 % / Peak 8 % / Race 5 %
 
 ---
 
-### 3.3. ¿Cambian las proporciones según el nivel del atleta?
+### 3.3. ¿Cambian las proporciones según el nivel del atleta? ★
 
 ```
 [ ] No, aplico la misma distribución a todos mis atletas.
-[ ] Sí. Describe cómo adaptas las proporciones (p.ej. "a principiantes les doy más base"):
+[ ] Sí. Describe cómo cambia y da un ejemplo numérico:
 
-  _____________________________________________________________________
-  _____________________________________________________________________
+  Atletas principiantes (N1-N3): Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+  Razón: _______________________________________________
+
+  Atletas intermedios (N4-N6):  Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+  Razón: _______________________________________________
+
+  Atletas avanzados (N7-N10):   Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+  Razón: _______________________________________________
 ```
 
 ---
@@ -168,34 +232,34 @@ Taper/Comp.:    7 %
 
 ### Las 8 zonas del sistema
 
-El sistema trabaja con **8 zonas de intensidad** (Z1 a Z8), definidas como porcentaje del umbral funcional del atleta (FTP en ciclismo / umbral de carrera). Son las mismas para ciclismo, carrera y natación:
+El sistema trabaja con **8 zonas de intensidad** (Z1 a Z8), en porcentaje del umbral funcional del atleta (FTP en ciclismo / umbral de carrera). Son las mismas para ciclismo, carrera y natación:
 
-| Zona | Nombre | Intensidad (% umbral) | En la práctica |
-|------|--------|-----------------------|---------------|
-| **Z1** | Recuperación | 60–75 % | Trote muy suave, giro muy fácil |
-| **Z2** | Aeróbico base | 75–85 % | Ritmo conversacional, se puede hablar con frases completas |
+| Zona | Nombre | % umbral aprox. | En la práctica |
+|------|--------|-----------------|---------------|
+| **Z1** | Recuperación | 60–75 % | Trote muy suave, se puede cantar |
+| **Z2** | Aeróbico base | 75–85 % | Ritmo conversacional, frases completas |
 | **Z3** | Tempo | 85–94 % | Ritmo "cómodo pero exigente", frases cortas |
-| **Z4** | Umbral | 94–105 % | Ritmo de 1 hora máximo, incomodo sostener |
-| **Z5** | Sobre-umbral | 105–112 % | Intervalos de 3-8 minutos, muy duro |
-| **Z6** | VO2max | 112–120 % | Intervalos de 1-3 minutos, máximo aeróbico |
-| **Z7** | Anaeróbico | 120–135 % | 30-90 segundos, capacidad anaeróbica |
+| **Z4** | Umbral | 94–105 % | Ritmo de 1 hora máximo, incómodo sostener |
+| **Z5** | Sobre-umbral | 105–112 % | Intervalos de 3-8 min, muy duro |
+| **Z6** | VO2max | 112–120 % | Intervalos de 1-3 min, máximo aeróbico |
+| **Z7** | Anaeróbico | 120–135 % | 30-90 seg, capacidad anaeróbica |
 | **Z8** | Neuromuscular | > 135 % | Sprints cortos, potencia máxima |
 
 ---
 
-### ¿Qué es esto y por qué lo necesita el motor?
+### ¿Qué consume el motor?
 
-Esta es la información más crítica para que el motor genere planes fieles a tu filosofía. Sin ella, el motor no sabe qué tipo de trabajo predomina en cada fase de tu metodología.
+Esta es **la información más crítica** para que el motor genere planes fieles a tu filosofía. Sin ella, el motor no sabe qué tipo de trabajo predomina en cada fase.
 
-**Para cada fase, necesitamos saber**: ¿qué porcentaje del volumen total de esa fase se entrena en cada zona? Los porcentajes de cada fase deben sumar 100 %.
+Para cada fase necesita saber: **¿qué % del volumen total de esa fase se entrena en cada zona?** Los % de cada fila deben sumar 100 %.
 
-Si en tu metodología hay zonas que no usas en una fase (por ejemplo, nunca haces Z7-Z8 en base), ponles 0 %.
+Si en tu metodología hay zonas que no usas en una fase (p.ej. nunca haces Z7-Z8 en base), ponles 0 %.
 
 ---
 
-### 4.1. Rellena la tabla de distribución de zonas por fase
+### 4.1. Tabla de distribución de zonas por fase ⚠️
 
-**Tabla a rellenar (cada fila suma 100 %):**
+**Tabla a rellenar (CADA FILA debe sumar 100 %):**
 
 | Fase | Z1 | Z2 | Z3 | Z4 | Z5 | Z6 | Z7 | Z8 | Total |
 |------|----|----|----|----|----|----|----|----|-|
@@ -204,9 +268,49 @@ Si en tu metodología hay zonas que no usas en una fase (por ejemplo, nunca hace
 | **Afilamiento** | % | % | % | % | % | % | % | % | **100 %** |
 | **Taper/Comp.** | % | % | % | % | % | % | % | % | **100 %** |
 
+*Si no tienes los % exactos al decimal, aproxima a múltiplos de 5 %. El motor trabaja bien con esa precisión.*
+
 ---
 
-**Ejemplo relleno — Friel:**
+### 4.2. Descripción textual de qué prioriza el motor en cada fase ⚠️
+
+**Esto es distinto a los números de arriba.** Es la instrucción en texto que el motor IA lee para generar las sesiones semanales. Dile, con tus palabras, qué debe priorizar y qué debe evitar en cada fase.
+
+*Patrón sugerido: "En [fase], prioriza [X]. Evita / minimiza [Y]. El trabajo de calidad aparece [cuándo/cómo]. La sesión larga semanal va a [zona]."*
+
+```
+BASE — instrucción para el motor:
+_______________________________________________
+_______________________________________________
+
+CONSTRUCCIÓN — instrucción para el motor:
+_______________________________________________
+_______________________________________________
+
+AFILAMIENTO — instrucción para el motor:
+_______________________________________________
+_______________________________________________
+
+TAPER — instrucción para el motor:
+_______________________________________________
+_______________________________________________
+```
+
+**Ejemplos de instrucciones bien escritas:**
+
+> **BASE (Friel):** "En base, prioriza volumen Z2 y técnica de movimiento. El 90 % del trabajo debe ser Z1-Z2. Evita Z5-Z8. Acepta un poco de Z4 en el último tercio de la fase base. La sesión larga del fin de semana va siempre a Z2, nunca más. Si el atleta pide más intensidad, resiste."
+
+> **CONSTRUCCIÓN (Polarizado):** "En construcción, mantén el 80 % del volumen en Z1-Z2 y concentra el 20 % restante en Z5-Z6. Evita Z3 porque produce fatiga sin suficiente señal de adaptación. Incluye 2 sesiones de calidad por semana en Z5-Z6 (intervalos). El volumen Z2 en la sesión larga puede ser largo (2-3 h en bici, 90 min en carrera)."
+
+> **AFILAMIENTO:** "En peak reduce volumen un 20 % respecto a build. Mantén la intensidad y frecuencia de las sesiones de calidad. Añade trabajo específico de ritmo de carrera (Z4 sostenido). No hagas sesiones largas extenuantes."
+
+> **TAPER:** "Reduce volumen agresivamente (60-70 % menos que build). Mantén 1-2 sesiones cortas de calidad para mantener la velocidad de piernas. Sin sesiones largas. Atleta debe llegar descansado y con ganas."
+
+---
+
+**Ejemplos de referencia — tablas de zonas completas:**
+
+**Friel (datos reales del sistema):**
 
 | Fase | Z1 | Z2 | Z3 | Z4 | Z5 | Z6 | Z7 | Z8 |
 |------|----|----|----|----|----|----|----|---|
@@ -215,9 +319,9 @@ Si en tu metodología hay zonas que no usas en una fase (por ejemplo, nunca hace
 | Afilamiento | 5 % | 30 % | 25 % | 20 % | 10 % | 6 % | 3 % | 1 % |
 | Taper/Comp. | 5 % | 25 % | 20 % | 20 % | 15 % | 8 % | 5 % | 2 % |
 
-*Friel: base muy centrada en Z2 (aeróbico base). La intensidad alta aparece gradualmente a partir de la construcción.*
+*Friel: base muy centrada en Z2. Z3 significativa. Sin trabajo de alta intensidad en base.*
 
-**Ejemplo relleno — Polarizada 80/20:**
+**Polarizada 80/20 (datos reales del sistema):**
 
 | Fase | Z1 | Z2 | Z3 | Z4 | Z5 | Z6 | Z7 | Z8 |
 |------|----|----|----|----|----|----|----|---|
@@ -226,38 +330,41 @@ Si en tu metodología hay zonas que no usas en una fase (por ejemplo, nunca hace
 | Afilamiento | 5 % | 38 % | 4 % | 12 % | 18 % | 13 % | 7 % | 3 % |
 | Taper/Comp. | 3 % | 25 % | 5 % | 18 % | 22 % | 15 % | 8 % | 4 % |
 
-*Polarizada: Z3 casi ausente (< 6 %), trabajo duro concentrado en Z5-Z6. El 80 % del volumen va a Z1-Z2.*
+*Polarizado: Z3 casi ausente (< 6 %). Trabajo duro en Z5-Z6. El 80 % va a Z1-Z2.*
+
+**Matveyev lineal (datos reales del sistema):**
+
+| Fase | Z1 | Z2 | Z3 | Z4 | Z5 | Z6 | Z7 | Z8 |
+|------|----|----|----|----|----|----|----|---|
+| Base | 15 % | 65 % | 12 % | 5 % | 2 % | 1 % | 0 % | 0 % |
+| Construcción | 10 % | 50 % | 20 % | 12 % | 5 % | 2 % | 1 % | 0 % |
 
 ---
 
-### Preguntas de apoyo (si tienes dudas al rellenar)
+### Preguntas de apoyo (si tienes dudas al rellenar la tabla de zonas)
 
-Si no tienes los porcentajes exactos, piensa así:
-
-- **¿Cuánto tiempo de cada sesión es aeróbico suave (Z1-Z2)?** Eso te da el porcentaje de base aeróbica.
-- **¿Cuántos minutos semanales haces a ritmo de umbral (Z4)?** Dividido por el total de minutos semanales.
-- **¿Usas Z6-Z7-Z8?** ¿En qué fase? ¿Con qué frecuencia (por número de intervalos por semana)?
-
-No es necesario que los porcentajes sean exactos al decimal. Con aproximaciones de 5 % el motor trabaja bien.
+- **¿Cuánto tiempo de cada sesión es aeróbico suave (Z1-Z2)?** Eso te da el % de base aeróbica.
+- **¿Cuántos minutos semanales haces a umbral (Z4)?** Dividido por el total de minutos = % de Z4.
+- **¿Usas Z5-Z6?** ¿En qué fase aparecen por primera vez? ¿Con qué frecuencia (intervalos/semana)?
+- **¿Usas Z7-Z8?** ¿Para qué tipo de atletas? ¿En qué momento de la temporada?
 
 ---
 
 ## 5. Patrón de carga y recuperación — OBLIGATORIO
 
-### ¿Qué es esto y por qué lo necesita el motor?
+### ¿Qué consume el motor?
 
-Dentro de cada fase, el motor organiza las semanas siguiendo un **patrón de carga**: semanas de carga progresiva seguidas de una semana de descarga (menor volumen e intensidad). Este ciclo se repite durante toda la fase.
+Dentro de cada fase, el motor organiza las semanas siguiendo un **patrón de carga**: semanas de carga progresiva seguidas de una semana de descarga. Los patrones disponibles son:
 
-Los patrones que maneja el sistema son:
 - **4+1**: 4 semanas de carga + 1 semana de descarga
 - **3+1**: 3 semanas de carga + 1 semana de descarga
 - **2+1**: 2 semanas de carga + 1 semana de descarga
 
-Por defecto, el sistema asigna 4+1 a la fase base, 3+1 a construcción y afilamiento, y 2+1 a taper. Pero tú puedes cambiarlos.
+El motor necesita saber **el patrón por cada fase por separado** — no asumas que uses el mismo en todas. Esto es importante: un principiante puede necesitar 2+1 donde un avanzado aguanta 4+1.
 
 ---
 
-### 5.1. ¿Qué patrón de carga usas en cada fase?
+### 5.1. Patrón de carga por fase ⚠️
 
 ```
 Base:          [ ] 4+1   [ ] 3+1   [ ] 2+1   [ ] Otro: ___________
@@ -266,108 +373,127 @@ Afilamiento:   [ ] 4+1   [ ] 3+1   [ ] 2+1   [ ] Otro: ___________
 Taper/Comp.:   [ ] 4+1   [ ] 3+1   [ ] 2+1   [ ] Otro: ___________
 ```
 
-**Ejemplo — Friel usa 3+1 en base (más cauto) y 3+1 en build:**
+**Rellena con TU caso:**
 
 ```
-Base:          3+1  (3 semanas de carga + 1 de descarga)
-Construcción:  3+1
-Afilamiento:   2+1  (el volumen ya es bajo, el cuerpo se recupera más rápido)
-Taper/Comp.:   2+1
+Mi patrón:
+  Base:          _+_
+  Construcción:  _+_
+  Afilamiento:   _+_
+  Taper/Comp.:   _+_
+
+¿Por qué elegí este patrón? (ayuda al motor a entender la lógica):
+_______________________________________________
 ```
 
-**Ejemplo — Polarizada 80/20 suele usar 4+1 en base (más volumen aguanta sin fatiga):**
+**Ejemplos de referencia:**
 
 ```
-Base:          4+1
-Construcción:  3+1
-Afilamiento:   2+1
-Taper/Comp.:   2+1
+Friel:
+  Base:          3+1  (cauto — volumen alto, más descanso)
+  Construcción:  3+1
+  Afilamiento:   2+1  (el cuerpo ya está en carga alta, recupera más rápido)
+  Taper/Comp.:   2+1
+
+Polarizado 80/20:
+  Base:          4+1  (volumen Z2 es fácil de absorber, aguanta más semanas)
+  Construcción:  3+1
+  Afilamiento:   2+1
+  Taper/Comp.:   2+1
+
+Para atletas master (>50 años, cualquier metodología):
+  Todo 2+1 o incluso 2+1 con descarga profunda.
 ```
 
 ---
 
-### 5.2. ¿Cuánto baja el volumen en la semana de descarga?
+### 5.2. ¿Cuánto baja el volumen en la semana de descarga? ⚠️
+
+*La semana de descarga es la semana "+1" del patrón. El motor necesita saber cuánto reduce el volumen en esa semana, por fase.*
 
 ```
-[ ] 20-25 %  (descarga suave)
-[ ] 30-40 %  (descarga estándar — la más común)
-[ ] 40-50 %  (descarga profunda)
-[ ] Varía según la fase. Especifica:
-
-  Base:          ______ % de reducción
-  Construcción:  ______ % de reducción
-  Afilamiento:   ______ % de reducción
+Base          — semana de descarga: ______ % de reducción respecto a la semana anterior
+Construcción  — semana de descarga: ______ % de reducción
+Afilamiento   — semana de descarga: ______ % de reducción
 ```
 
-**Nota:** La intensidad de las sesiones NO cambia en la semana de descarga. Solo baja el número de sesiones o la duración. Si tienes reglas distintas, descríbelas en la sección 7.
+```
+[ ] Es el mismo % en todas las fases: ______ %
+[ ] Varía por fase (usa los campos de arriba)
+```
+
+*Referencia: 30-40 % es lo más común. 20-25 % es una descarga suave. 40-50 % es una descarga profunda (útil para atletas cansados, master o con mucha carga).*
+
+**Nota importante:** La intensidad de las sesiones de calidad NO cambia en la semana de descarga en la mayoría de metodologías — solo baja el volumen/duración. Si tú sí reduces la intensidad, descríbelo en la sección 12.
 
 ---
 
-### 5.3. ¿Cambia el patrón según el nivel del atleta?
+### 5.3. ¿Cambia el patrón según el nivel del atleta? ★
 
 ```
 [ ] No, uso el mismo patrón para todos.
-[ ] Sí. Para atletas principiantes (N1-N4) prefiero: _____________
-    Para atletas avanzados (N7-N10) prefiero: _____________
+[ ] Sí:
+    Atletas principiantes (N1-N3):  Base _+_  / Build _+_  / Peak _+_  / Race _+_
+    Atletas intermedios (N4-N6):    Base _+_  / Build _+_  / Peak _+_  / Race _+_
+    Atletas avanzados (N7-N10):     Base _+_  / Build _+_  / Peak _+_  / Race _+_
 ```
 
 ---
 
 ## 6. Puesta a punto / Taper — OBLIGATORIO
 
-### ¿Qué es esto y por qué lo necesita el motor?
+### ¿Qué consume el motor?
 
-El **taper** es el período final antes del evento principal (prioridad A) en el que se reduce el volumen para que el atleta llegue fresco y en su mejor forma. El motor necesita saber cuántas semanas dedicas al taper y cuánto reduces el volumen.
+El **taper** es el período final antes del evento principal (prioridad A) en el que se reduce el volumen para que el atleta llegue fresco. El motor usa tu configuración de taper para calcular cuántas semanas carve y con qué intensidad.
 
-El sistema distingue la distancia del evento para calcular el taper automáticamente, pero tus valores serán la referencia que se respete.
+Los valores del motor por defecto (que tú puedes sobreescribir):
+- 5K/sprint: 7 días de taper
+- 10K/olímpico: 7 días de taper
+- Media maratón/70.3: 10 días de taper
+- Maratón/Ironman: 14 días de taper
 
 ---
 
-### 6.1. Duración del taper según la distancia
+### 6.1. Duración del taper según la distancia ⚠️
 
 ```
-Distancias muy cortas (5K, sprint):         ______ semanas
+Distancias muy cortas (5K, sprint):         ______ semanas (o días si prefieres: ______)
 Distancias cortas (10K, olímpico):          ______ semanas
 Distancias medias (media maratón, 70.3):    ______ semanas
 Distancias largas (maratón, Ironman, ultra): ______ semanas
 ```
 
-**Referencia del sistema (valores por defecto que puedes ajustar):**
-
-| Distancia | Taper por defecto |
-|-----------|------------------|
-| 5K, sprint, olímpico | 1 semana |
-| 10K, media maratón, 70.3 | 1-2 semanas |
-| Maratón, Ironman, ultra | 2-3 semanas |
-
 ---
 
-### 6.2. Reducción de volumen durante el taper
+### 6.2. Reducción de volumen durante el taper ⚠️
+
+*El motor aplica reductores progresivos semana a semana. Indica cuánto reduces respecto al volumen normal de entrenamiento.*
 
 ```
-¿Cuánto reduces el volumen respecto a la semana de carga normal?
+¿Con qué intensidad reduces?
 
-Semana 3 antes del evento (si haces 3 semanas de taper):  ______ % reducción
-Semana 2 antes del evento:                                 ______ % reducción
-Semana 1 (última semana, días previos al evento):         ______ % reducción
-```
+Taper de 1 semana:
+  Semana -1 (última antes del evento): ______ % de reducción
 
-**Ejemplo de referencia (literatura Friel/Pfitzinger):**
-
-```
 Taper de 2 semanas:
-  Semana -2: 40-50 % reducción de volumen, mantener intensidad
-  Semana -1: 60-70 % reducción de volumen, solo activaciones
+  Semana -2:  ______ % de reducción
+  Semana -1:  ______ % de reducción
 
-Taper de 3 semanas:
-  Semana -3: 30-35 % reducción
-  Semana -2: 45-55 % reducción
-  Semana -1: 60-70 % reducción
+Taper de 3 semanas (para Ironman/maratón):
+  Semana -3:  ______ % de reducción
+  Semana -2:  ______ % de reducción
+  Semana -1:  ______ % de reducción
+```
+
+**Referencia del sistema (valores actuales — Friel/Pfitzinger):**
+```
+Taper 2 semanas:  -2 → 50 % reducción / -1 → 70 % reducción
+Taper 3 semanas:  -3 → 40 % / -2 → 55 % / -1 → 70 % reducción
 ```
 
 ---
 
-### 6.3. ¿Qué se mantiene durante el taper?
+### 6.3. ¿Qué se mantiene durante el taper? ⚠️
 
 ```
 [ ] Mantengo la intensidad de las sesiones de calidad (solo bajo el volumen/duración)
@@ -378,89 +504,466 @@ Taper de 3 semanas:
 
 ---
 
-### 6.4. ¿Cambia el taper según el nivel del atleta?
+### 6.4. ¿Cambia el taper según el nivel del atleta? ★
 
 ```
 [ ] No, mismo taper para todos.
-[ ] Sí. Para atletas >50 años o nivel bajo: _______________________
-    Para atletas jóvenes o avanzados: ____________________________
+[ ] Sí:
+    Atletas N1-N3 (principiantes):     ______ semanas / ______ % reducción
+    Atletas N7-N10 (avanzados):        ______ semanas / ______ % reducción
+    Atletas >50 años:                  ______ semanas / ______ % reducción (¿+30 % más largo?)
 ```
 
 ---
 
-## 7. Principios y reglas propias — OPCIONAL
+## 7. Semana tipo por fase — MUY IMPORTANTE
 
-*Esta sección es libre. Aquí puedes anotar las reglas que hacen única tu metodología: las que nunca rompes, las que distinguen cómo planificas tú frente a cómo planifica otro entrenador. El motor las recibirá como guía para la generación de semanas y sesiones.*
+*Esta sección es el "gold standard" para que el motor aprenda cómo distribuyes el trabajo semana a semana. Sin esto, el motor solo tiene los % de zonas como guía abstracta — con esto, aprende el patrón real de sesiones.*
 
-**Algunos ejemplos de reglas que otros entrenadores nos han dado:**
+⚠️ **Por qué importa:** Los % de zonas te dicen "cuánto Z2 en total en la fase base". La semana tipo te dice "cuándo va ese Z2 — en qué sesiones, en qué días, combinado con qué". Son dos piezas distintas del puzzle.
 
-- "Siempre incluyo 2 sesiones de fuerza general por semana durante la fase base."
-- "Nunca programo dos sesiones de alta intensidad en días consecutivos."
-- "En fase de construcción, el entrenamiento de calidad siempre va martes y jueves."
-- "El volumen semanal no sube más de un 10 % de una semana a otra."
-- "Siempre hago una semana de test (test de umbral) al inicio de cada fase."
-- "En la fase base de triatlón, la natación y la bici pueden ser más intensas; la carrera siempre al 80 % Z1-Z2 para proteger la articulaciones."
-- "Para atletas master (>50 años), el patrón siempre es 2+1, sin excepciones."
+---
 
-**Espacio libre para tus reglas:**
+### 7.1. Semana tipo de cada fase ★
+
+Para cada fase, describe una semana representativa de **carga normal** (no la semana de descarga). Sé tan específico como puedas: qué sesión, qué duración aproximada, qué zona(s) dominante(s).
+
+**Formato sugerido:**
 
 ```
+Día | Sesión | Duración | Zona(s) principal(es)
+```
+
+---
+
+#### FASE BASE — semana tipo ★
+
+**Rellena CON TU CASO:**
+
+```
+Lunes:      ___________________________________________________
+Martes:     ___________________________________________________
+Miércoles:  ___________________________________________________
+Jueves:     ___________________________________________________
+Viernes:    ___________________________________________________
+Sábado:     ___________________________________________________
+Domingo:    ___________________________________________________
+
+Volumen total aprox.: ______ horas/semana
+Sesiones de calidad (si hay alguna): ______________________________
+Notas: ________________________________________________________
+```
+
+**Ejemplo rellenado — estilo Friel base aeróbica (triatleta N5-N6, 10 h/sem):**
+
+```
+Lunes:      Descanso o recuperación activa (30 min trote muy suave Z1)
+Martes:     Natación técnica 1 h Z1-Z2 + Carrera rodaje 45 min Z2
+Miércoles:  Bici rodaje largo 2 h Z2 (cadencia alta, sin desnivel)
+Jueves:     Natación 1 h Z2 con algo de técnica + Fuerza gimnasio 45 min
+Viernes:    Descanso o trote muy suave 30 min Z1
+Sábado:     Bici larga 3-4 h Z2 (la sesión reina de la base)
+Domingo:    Carrera larga 1:30 h Z2 (a ritmo conversacional)
+
+Volumen total aprox.: 10 h/sem
+Sesiones de calidad: ninguna en base pura (o máximo 1 a finales de la fase)
+Notas: La bici del sábado es intocable. Si hay que recortar, lo primero que cae es el trote del lunes.
+```
+
+---
+
+#### FASE CONSTRUCCIÓN (BUILD) — semana tipo ★
+
+**Rellena CON TU CASO:**
+
+```
+Lunes:      ___________________________________________________
+Martes:     ___________________________________________________
+Miércoles:  ___________________________________________________
+Jueves:     ___________________________________________________
+Viernes:    ___________________________________________________
+Sábado:     ___________________________________________________
+Domingo:    ___________________________________________________
+
+Volumen total aprox.: ______ horas/semana
+Sesiones de calidad: ___________________________________________
+¿Cómo cambia respecto a la base?: ______________________________
+Notas: ________________________________________________________
+```
+
+**Ejemplo rellenado — estilo Friel build (triatleta N5-N6):**
+
+```
+Lunes:      Descanso o natación muy suave 45 min Z1
+Martes:     Sesión de calidad — Bici: 20 min calentamiento + 3×10 min Z4 + 15 min vuelta calma
+Miércoles:  Carrera rodaje 1 h Z2 + Natación 1 h Z2
+Jueves:     Sesión de calidad — Carrera: 15 min cal. + 5×1 km Z5 + 15 min vuelta calma
+Viernes:    Descanso o movilidad 30 min
+Sábado:     Bici larga 2:30-3 h (60 % Z2, 20 % Z3, 20 % Z4 en subidas)
+Domingo:    Ladrillo bici+carrera — 1:30 h bici Z2 + 30 min carrera Z3
+
+Volumen total aprox.: 11-12 h/sem (más que en base, pero no mucho más)
+Sesiones de calidad: 2 por semana (martes y jueves)
+¿Cómo cambia respecto a la base?: aparecen Z4 y Z5, bici larga baja un poco, sesión de ladrillo
+Notas: Los días de calidad (martes y jueves) no se mueven aunque haya que reorganizar lo demás.
+```
+
+---
+
+#### FASE AFILAMIENTO (PEAK) — semana tipo ★
+
+**Rellena CON TU CASO:**
+
+```
+Lunes:      ___________________________________________________
+Martes:     ___________________________________________________
+Miércoles:  ___________________________________________________
+Jueves:     ___________________________________________________
+Viernes:    ___________________________________________________
+Sábado:     ___________________________________________________
+Domingo:    ___________________________________________________
+
+Volumen total aprox.: ______ horas/semana (debe ser MENOR que build)
+Sesiones de calidad: ___________________________________________
+¿Qué se reduce respecto a build?: ______________________________
+Notas: ________________________________________________________
+```
+
+---
+
+#### FASE TAPER — semana tipo ★
+
+```
+Lunes:      ___________________________________________________
+Martes:     ___________________________________________________
+Miércoles:  ___________________________________________________
+Jueves:     ___________________________________________________
+Viernes:    ___________________________________________________
+Sábado:     ___________________________________________________
+Domingo:    ___________________________________________________
+
+Volumen total: ______ horas/semana (60-70 % menos que semana punta)
+¿Qué sesiones quedan? ¿Qué se elimina primero?:
+_______________________________________________________________
+```
+
+---
+
+## 8. Plan real de referencia (14 a 20 semanas) — MUY IMPORTANTE
+
+*Esta sección es el "caso de oro" del cuestionario. Si el entrenador proporciona un plan real completo, el sistema puede comparar lo que genera frente a lo que haría el entrenador — y calibrarse. Sin esto, el motor funciona, pero no puede validarse.*
+
+### 8.1. Plan real semana a semana ★
+
+Pon un plan real (o representativo) que hayas usado o uses con un atleta. No tiene que ser perfecto ni con nombres — puede ser anónimo. Lo que importa es la estructura: cuántas semanas, qué fase en cada semana, si es de carga o descarga, y el volumen/intensidad relativa.
+
+**¿Para qué distancia y nivel de atleta es este plan?**
+```
+Distancia objetivo: _______________________
+Nivel del atleta:  N___  (1=principiante, 10=élite)
+Duración del plan: _____ semanas
+```
+
+**Tabla del plan (añade o quita filas según necesites):**
+
+| Sem | Fase | Carga/Descarga | Volumen relativo | Intensidades dominantes | Notas |
+|-----|------|---------------|-----------------|------------------------|-------|
+| 1 | Base | Carga | Bajo (inicio) | Z1-Z2 | Adaptación |
+| 2 | Base | Carga | Medio | Z2 | |
+| 3 | Base | Carga | Medio-alto | Z2 | |
+| 4 | Base | **Descarga** | Bajo (-35 %) | Z1-Z2 | |
+| 5 | Base | Carga | Medio | Z2 | |
+| 6 | Base | Carga | Alto | Z2, algo Z3 | |
+| 7 | Base | Carga | Alto | Z2, Z3 | |
+| 8 | Base | **Descarga** | Bajo (-35 %) | Z1-Z2 | |
+| 9 | Build | Carga | Medio-alto | Z2, Z4 | 1ª sesión calidad |
+| 10 | Build | Carga | Alto | Z2, Z4, Z5 | |
+| 11 | Build | Carga | Alto | Z2, Z4, Z5 | |
+| 12 | Build | **Descarga** | Bajo (-35 %) | Z2, Z4 | |
+| 13 | Peak | Carga | Medio | Z2, Z4, Z5 | Volumen baja |
+| 14 | Peak | **Descarga** | Bajo | Z2, Z4 | Pre-taper |
+| 15 | Taper | Taper | Muy bajo (-60 %) | Z2, activaciones Z5 | |
+| 16 | Taper | **Evento** | Mínimo | Calentamiento + carrera | EVENTO |
+
+*Este ejemplo es una estructura Friel para un 70.3 de 16 semanas. Reemplázalo con el tuyo.*
+
+**Tu plan real (vacío para rellenar):**
+
+| Sem | Fase | Carga/Descarga | Volumen relativo | Intensidades dominantes | Notas |
+|-----|------|---------------|-----------------|------------------------|-------|
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+| 4 | | | | | |
+| 5 | | | | | |
+| 6 | | | | | |
+| 7 | | | | | |
+| 8 | | | | | |
+| 9 | | | | | |
+| 10 | | | | | |
+| 11 | | | | | |
+| 12 | | | | | |
+| 13 | | | | | |
+| 14 | | | | | |
+| 15 | | | | | |
+| 16 | | | | | |
+*(añade semanas si tu plan es más largo)*
+
+---
+
+### 8.2. Un ejemplo por distancia ★
+
+*Si manejas varias distancias, cuéntanos cómo cambia la estructura del plan. No hace falta la tabla completa — con unas frases que describan las diferencias principales es suficiente.*
+
+```
+Diferencia entre un plan de 10K y un plan de media maratón en tu metodología:
+_______________________________________________
+
+Diferencia entre un plan de 70.3 y un plan de Ironman:
+_______________________________________________
+
+Diferencia entre un plan de maratón y un 10K:
+_______________________________________________
+```
+
+**Ejemplo de respuesta:**
+> "Para un 10K frente a un medio maratón: en 10K hay más Z5-Z6 desde el principio (el atleta necesita potencia aeróbica rápido), la base es más corta (40 % del plan vs 55 %), y el taper es 1 semana. Para un medio maratón hay más volumen Z2 en base, Z4 tiene más protagonismo, y el taper es 1-2 semanas."
+
+---
+
+## 9. Variaciones por distancia y nivel — OBLIGATORIO
+
+*El motor aplica la misma metodología a atletas distintos. Para que lo haga bien, necesita saber exactamente cómo cambias tú la metodología según el atleta.*
+
+### 9.1. ¿Qué cambia para un principiante (N1-N3) vs avanzado (N8-N10)? ⚠️
+
+Da un ejemplo concreto para CADA punto que cambie. "Cambia la intensidad" no basta — pon los números.
+
+```
+¿Qué cambia en la distribución de fases (% base/build/peak/race)?
+  Principiante (N1-N3): Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+  Avanzado (N8-N10):    Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+  Razón de la diferencia: _______________________________________________
+
+¿Qué cambia en las zonas? (¿excluyes zonas para principiantes?)
+  Principiante: ¿Usas Z5-Z6? [ ] Sí [ ] No  ¿Cuándo aparecen por primera vez? ___________
+  Avanzado: ___________________________________________________________
+
+¿Qué cambia en el patrón de carga?
+  Principiante: _+_   Avanzado: _+_
+  Razón: _______________________________________________________________
+
+¿Qué cambia en las sesiones semanales?
+  Principiante: ___ sesiones/semana (máximo)   Avanzado: ___ sesiones/semana
+  ¿Hay tipos de sesión que excluyes para principiantes?: _________________
+
+Ejemplo concreto:
+  "Un N2 haciendo un 10K de 12 semanas con mi metodología tendría esto:
+  _______________________________________________"
+  
+  "Un N8 haciendo un Ironman de 24 semanas tendría esto:
+  _______________________________________________"
+```
+
+---
+
+### 9.2. ¿Qué cambia para atletas master (>50 años)? ★
+
+```
+[ ] No cambio nada específicamente por la edad.
+[ ] Sí cambio:
+    Patrón de carga: _______________ (p.ej. siempre 2+1 para >50 años)
+    Zonas: _______________________________________________________________
+    Taper: _______________________________________________________________
+    Otros: _______________________________________________________________
+```
+
+---
+
+## 10. Casos límite y reglas de excepción — OBLIGATORIO
+
+*El motor encontrará situaciones atípicas. Sin instrucciones explícitas, hará lo que "suene bien" — pero puede no coincidir con lo que tú harías. Cuanto más claro seas aquí, menos improvisa el motor.*
+
+### 10.1. Planes cortos (menos de 8 semanas) ⚠️
+
+```
+¿Qué haces cuando solo tienes 6-8 semanas para preparar un evento?
+[ ] Mantengo las mismas fases pero en proporción (base 50 %, build 33 %, peak 8 %, race 9 %)
+[ ] Reduzco o elimino alguna fase. ¿Cuál eliminas primero? _______________
+[ ] Me enfoco solo en [fase] y [fase]: _________________________________
+[ ] Otro: _____________________________________________________________
+
+Ejemplo: "Con 8 semanas para un 10K haría: 
+  Semanas 1-4: [fase y tipo de trabajo]
+  Semanas 5-7: [fase y tipo de trabajo]  
+  Semana 8:    [taper]"
+_______________________________________________
+```
+
+### 10.2. Planes largos (más de 20 semanas) ⚠️
+
+```
+¿Qué haces cuando tienes 20-24+ semanas?
+[ ] Alargo la base proporcionalmente
+[ ] Añado una segunda fase de base o de transición
+[ ] Hago dos ciclos de build
+[ ] Otro: _____________________________________________________________
+
+Ejemplo: "Con 24 semanas para un Ironman haría: 
+_______________________________________________"
+```
+
+### 10.3. Semana perdida o atleta cansado ⚠️
+
+```
+¿Qué haces cuando el atleta pierde una semana completa (enfermedad, viaje)?
+[ ] Avanzo el plan sin cambios
+[ ] Repito la semana perdida
+[ ] Ajusto el resto del plan. ¿Cómo? _________________________________
+[ ] Depende de cuándo en el ciclo. Explica: __________________________
+
+¿Qué haces cuando el atleta llega excesivamente cansado a una semana de carga?
+[ ] Fuerzo el plan original
+[ ] Convierto esa semana en descarga
+[ ] Reduzco la intensidad pero mantengo el volumen
+[ ] Otro: _____________________________________________________________
+```
+
+### 10.4. Doble objetivo (dos eventos importantes) ★
+
+```
+¿Cómo estructuras el plan si el atleta tiene dos eventos A separados por 8-12 semanas?
+_______________________________________________
+_______________________________________________
+```
+
+---
+
+## 11. Guía de texto para el motor IA — OBLIGATORIO
+
+*Esta sección es diferente a todo lo demás: es el "manual de instrucciones" que la IA lee cuando genera el plan. Los números le dicen cuánto, el texto le dice cómo y por qué.*
+
+### 11.1. Descripción de cada fase para el motor ⚠️
+
+*Para cada fase, escribe 2-4 frases que el motor lea antes de generar las sesiones de esa fase. Incluye qué está permitido, qué está prohibido, y cuál es el objetivo principal.*
+
+```
+FASE BASE — instrucción para el motor IA:
+¿Cuál es el objetivo principal de esta fase?:
+_______________________________________________
+¿Qué tipos de sesión están permitidos?:
+_______________________________________________
+¿Qué está prohibido o debe minimizarse?:
+_______________________________________________
+¿Cómo sabe el motor que esta fase fue exitosa?:
+_______________________________________________
+
+FASE CONSTRUCCIÓN — instrucción para el motor IA:
+¿Cuál es el objetivo principal?:
+_______________________________________________
+¿Qué aparece de nuevo que no había en base?:
+_______________________________________________
+¿Qué de la base se mantiene?:
+_______________________________________________
+¿Qué NO debe hacer el motor en construcción?:
+_______________________________________________
+
+FASE AFILAMIENTO — instrucción para el motor IA:
+¿Cuál es el objetivo principal?:
+_______________________________________________
+¿Qué se reduce? ¿Qué se mantiene? ¿Qué se añade?:
+_______________________________________________
+
+FASE TAPER — instrucción para el motor IA:
+¿Cuál es la prioridad absoluta en esta fase?:
+_______________________________________________
+¿Qué sesiones son intocables? ¿Cuáles se eliminan primero?:
+_______________________________________________
+¿Cómo sabe el motor que el atleta está "listo" para el evento?:
+_______________________________________________
+```
+
+### 11.2. Señales de alerta que el motor debe detectar ★
+
+*¿Hay situaciones en las que el motor debería advertirte antes de generar el plan?*
+
+```
+[ ] Si el atleta tiene menos de X semanas para el evento (¿cuántas?: ___)
+[ ] Si el atleta tiene nivel N1-N3 y el evento es [distancia]: ___________
+[ ] Si el volumen semanal objetivo supera X horas para este nivel: _______
+[ ] Si la carga sube más de X % de una semana a otra: ___________________
+[ ] Otra señal: _______________________________________________________
+```
+
+---
+
+## 12. Principios y reglas propias — MUY VALIOSO
+
+*Esta sección es libre. Aquí van las reglas que hacen ÚNICA tu metodología. El motor las recibirá como guía dura para la generación de semanas y sesiones.*
+
+**Para cada regla, sé tan específico como puedas. "No hago mucha intensidad" no sirve. "Nunca más de 2 sesiones de calidad por semana y nunca en días consecutivos" sí sirve.**
+
+**12.1. Reglas absolutas ("siempre" / "nunca") ★**
+
+*Reglas que no se rompen nunca, independientemente del atleta o la situación.*
+
+```
+SIEMPRE:
 1. ___________________________________________________________________
-
 2. ___________________________________________________________________
-
 3. ___________________________________________________________________
-
 4. ___________________________________________________________________
 
-5. ___________________________________________________________________
-
-(añade las que necesites)
+NUNCA:
+1. ___________________________________________________________________
+2. ___________________________________________________________________
+3. ___________________________________________________________________
+4. ___________________________________________________________________
 ```
+
+**Ejemplos de reglas bien escritas:**
+- "Nunca dos sesiones de alta intensidad (Z5+) en días consecutivos."
+- "Siempre al menos 1 día completo de descanso por semana."
+- "En fase base, el volumen semanal no sube más de 10 % de una semana a otra."
+- "Siempre incluyo 2 sesiones de fuerza funcional por semana durante base."
+- "En triatlón, la sesión larga de bici siempre va el sábado."
+- "Para atletas master, el patrón es siempre 2+1, sin excepciones."
+- "En la semana de taper, la última sesión de calidad va como mínimo 48 h antes del evento."
+- "Nunca programo una sesión larga nueva 3 días antes de un evento B o C."
+- "Siempre hago un test de umbral al inicio de cada nueva fase."
+
+**12.2. Reglas condicionadas ("si... entonces...") ★**
+
+```
+Si [condición], entonces [acción]:
+1. ___________________________________________________________________
+2. ___________________________________________________________________
+3. ___________________________________________________________________
+```
+
+**Ejemplos:**
+- "Si el atleta lleva 3 semanas seguidas de carga sin descarga, insertar semana de recuperación aunque no toque."
+- "Si el atleta es N1-N3, no añadir Z6-Z7 hasta la semana 6 como mínimo."
+- "Si hay más de 2 eventos B en la temporada, reducir el volumen de la semana anterior a cada uno en un 20 %."
 
 ---
 
-## 8. Variación por nivel del atleta — OPCIONAL
+## 13. Plantilla compacta en blanco
 
-*El sistema clasifica a los atletas en 10 niveles (N1 = principiante total, N10 = élite). Si tu metodología cambia según el nivel, descríbelo aquí.*
-
-**8.1. ¿Aplicas la metodología igual a todos los niveles?**
-
-```
-[ ] Sí, aplico las mismas proporciones y patrones independientemente del nivel.
-[ ] No. Descripción de las diferencias principales:
-
-  Atletas principiantes (N1-N3):
-  ______________________________________________________________________
-
-  Atletas intermedios (N4-N6):
-  ______________________________________________________________________
-
-  Atletas avanzados/élite (N7-N10):
-  ______________________________________________________________________
-```
-
-**8.2. ¿Hay zonas o tipos de trabajo que excluyes para ciertos niveles?**
-
-*Ejemplo: "No hago Z6-Z7 con atletas N1-N3" o "Con N1-N2 el primer bloque de base es siempre solo Z1-Z2".*
-
-```
-Restricciones por nivel:
-______________________________________________________________________
-______________________________________________________________________
-```
-
----
-
-## 9. Plantilla en blanco para rellenar
-
-*Copia esta sección, rellénala y devuélvela. Es un resumen compacto de todas las secciones obligatorias más las opcionales.*
+*Copia esta sección, rellénala y devuélvela. Es el resumen compacto de todas las secciones obligatorias.*
 
 ---
 
 ### METODOLOGÍA: ___________________________________
 
-**Filosofía:** _______________________________________________________________
+**Filosofía breve:** _______________________________________________________________
+
+**Descripción larga (para el motor IA):**
+```
+_______________________________________________
+_______________________________________________
+_______________________________________________
+```
 
 **Deportes/distancias:** ____________________________________________________
 
@@ -476,7 +979,11 @@ ______________________________________________________________________
 | Taper/Comp. | % |
 | **Total** | **100 %** |
 
-Varía por distancia: [ ] No  [ ] Sí → _______________________________
+Varía por distancia: [ ] No  [ ] Sí:
+- Sprint/5K:           Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+- 10K/olímpico:        Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+- Media/70.3:          Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+- Maratón/Ironman:     Base ___ % / Build ___ % / Peak ___ % / Race ___ %
 
 ---
 
@@ -488,6 +995,23 @@ Varía por distancia: [ ] No  [ ] Sí → _______________________________
 | Construcción | % | % | % | % | % | % | % | % |
 | Afilamiento | % | % | % | % | % | % | % | % |
 | Taper/Comp. | % | % | % | % | % | % | % | % |
+
+Instrucción IA para BASE:
+```
+_______________________________________________
+```
+Instrucción IA para BUILD:
+```
+_______________________________________________
+```
+Instrucción IA para PEAK:
+```
+_______________________________________________
+```
+Instrucción IA para TAPER:
+```
+_______________________________________________
+```
 
 ---
 
@@ -514,22 +1038,143 @@ Durante el taper: [ ] Mantengo intensidad  [ ] Reduzco intensidad  [ ] Activacio
 
 ---
 
-**SECCIÓN 7 — REGLAS PROPIAS** *(opcional)*
+**SECCIÓN 7 — SEMANA TIPO**
 
+BASE (resumen):
 ```
-1.
-2.
-3.
+Lunes: _________  Martes: _________  Miércoles: _________
+Jueves: _________  Viernes: _________  Sáb: _________  Dom: _________
+Horas/sem: _____  Sesiones calidad: _____
 ```
 
-**SECCIÓN 8 — VARIACIÓN POR NIVEL** *(opcional)*
-
+BUILD (resumen):
 ```
-N1-N3:
-N4-N6:
-N7-N10:
+Lunes: _________  Martes: _________  Miércoles: _________
+Jueves: _________  Viernes: _________  Sáb: _________  Dom: _________
+Horas/sem: _____  Sesiones calidad: _____
+```
+
+PEAK (resumen):
+```
+Lunes: _________  Martes: _________  Miércoles: _________
+Jueves: _________  Viernes: _________  Sáb: _________  Dom: _________
+Horas/sem: _____  Sesiones calidad: _____
+```
+
+TAPER (resumen):
+```
+Lunes: _________  Martes: _________  Miércoles: _________
+Jueves: _________  Viernes: _________  Sáb: _________  Dom: _________
+Horas/sem: _____  Sesiones calidad: _____
 ```
 
 ---
 
-*Gracias por completar este cuestionario. Con esta información podremos añadir tu metodología al sistema y utilizarla para generar planes personalizados para tus atletas.*
+**SECCIÓN 8 — PLAN REAL DE REFERENCIA**
+
+Distancia: ___  Nivel: N___  Duración: ___ semanas
+
+| Sem | Fase | Carga/Desc. | Vol. relativo | Zonas dominantes |
+|-----|------|-------------|--------------|-----------------|
+| 1 | | | | |
+| 2 | | | | |
+| ... | | | | |
+
+---
+
+**SECCIÓN 9 — VARIACIONES**
+
+Principiante (N1-N3): Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+Avanzado (N8-N10):    Base ___ % / Build ___ % / Peak ___ % / Race ___ %
+¿Excluyes zonas para principiantes?: ___
+
+---
+
+**SECCIÓN 10 — CASOS LÍMITE**
+
+Plan muy corto (<8 sem): _______________________________________________
+Plan muy largo (>20 sem): _____________________________________________
+Atleta cansado/semana perdida: ________________________________________
+
+---
+
+**SECCIÓN 12 — REGLAS PROPIAS**
+
+```
+SIEMPRE:
+1.
+2.
+3.
+
+NUNCA:
+1.
+2.
+3.
+
+SI/ENTONCES:
+1.
+2.
+```
+
+---
+
+## 14. Checklist de completitud — Firma antes de enviar
+
+*El entrenador debe revisar y marcar cada punto antes de enviar el cuestionario. Si algún punto está en blanco, el motor tendrá que inventar ese parámetro — y puede no coincidir con tu filosofía.*
+
+### Campos obligatorios ⚠️ (sin estos el motor NO funciona)
+
+```
+[ ] Sección 2.1 — Nombre de la metodología
+[ ] Sección 2.2 — Descripción larga / filosofía (min. 3 frases)
+[ ] Sección 2.3 — Deportes y distancias
+[ ] Sección 3.1 — % de cada fase (base, build, peak, race — suman 100 %)
+[ ] Sección 4.1 — Tabla de zonas por fase (4 filas, cada una suma 100 %)
+[ ] Sección 4.2 — Instrucción en texto para cada fase (base, build, peak, taper)
+[ ] Sección 5.1 — Patrón de carga por fase (4+1 / 3+1 / 2+1)
+[ ] Sección 5.2 — % de reducción en semana de descarga
+[ ] Sección 6.1 — Duración del taper por distancia
+[ ] Sección 6.2 — % de reducción de volumen en taper (por semanas)
+[ ] Sección 6.3 — Qué se mantiene durante el taper
+[ ] Sección 9.1 — Diferencias N1-N3 vs N8-N10 (con números, no solo descripción)
+[ ] Sección 10.1 — Qué hacer con planes cortos (<8 semanas)
+[ ] Sección 10.2 — Qué hacer con planes largos (>20 semanas)
+[ ] Sección 10.3 — Qué hacer ante semana perdida o atleta cansado
+[ ] Sección 11.1 — Instrucciones de texto para cada fase (para el motor IA)
+```
+
+### Campos muy valiosos ★ (el motor funciona sin ellos, pero peor)
+
+```
+[ ] Sección 3.2 — % de fases por distancia (si varías)
+[ ] Sección 3.3 — % de fases por nivel del atleta (si varías)
+[ ] Sección 5.3 — Patrón de carga por nivel del atleta (si varías)
+[ ] Sección 6.4 — Ajustes de taper por nivel y edad
+[ ] Sección 7.1 — Semana tipo de cada fase (base, build, peak, taper)
+[ ] Sección 8.1 — Plan real completo semana a semana
+[ ] Sección 8.2 — Diferencias entre distancias en tu plan
+[ ] Sección 9.2 — Reglas específicas para atletas master (>50 años)
+[ ] Sección 10.4 — Doble objetivo (dos eventos A)
+[ ] Sección 11.2 — Señales de alerta para el motor
+[ ] Sección 12.1 — Reglas absolutas "siempre" y "nunca"
+[ ] Sección 12.2 — Reglas condicionadas "si... entonces..."
+```
+
+### Firma
+
+```
+Nombre del entrenador: ______________________________
+Fecha: ____________________________________________
+Versión de la metodología: _________________________
+
+Confirmo que he rellenado todos los campos obligatorios y que
+la información es representativa de mi forma real de entrenar.
+
+[ ] Confirmado
+```
+
+---
+
+*Gracias por completar este cuestionario. Con esta información el motor podrá generar planes estructurados según TU criterio, sin necesidad de inventar ni un solo parámetro. Tú revisas y apruebas cada propuesta antes de que llegue al atleta.*
+
+*Si tienes dudas sobre alguna sección, puedes dejar en blanco el campo numérico y escribir una explicación en texto — el motor preferirá siempre tu descripción a un parámetro por defecto.*
