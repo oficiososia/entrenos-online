@@ -262,7 +262,7 @@ async function batchGoalEvents(
   const { data, error } = await supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
+      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
     )
     .in("athlete_id", athleteIds)
     .gte("event_date", todayStr)
@@ -279,6 +279,7 @@ async function batchGoalEvents(
   for (const row of data as Array<{
     id: string;
     athlete_id: string;
+    periodization_id: string | null;
     event_date: string;
     name: string;
     priority: string;
@@ -297,6 +298,7 @@ async function batchGoalEvents(
     arr.push({
       id: row.id,
       athlete_id: row.athlete_id,
+      periodization_id: row.periodization_id ?? null,
       event_date: row.event_date,
       name: row.name,
       priority:

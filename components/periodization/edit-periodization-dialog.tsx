@@ -39,15 +39,50 @@ import {
   deletePeriodization,
   updatePeriodization,
 } from "@/app/(app)/periodization/actions";
-import {
-  EVENT_TYPE_CODES,
-  eventTypeLabel,
-  type EventTypeCode,
-} from "@/lib/format";
+import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyListItem } from "@/lib/methodologies/queries";
+import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
+
+const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string; description: string }> = [
+  { value: "A", label: "A — Principal", description: "Evento objetivo de la temporada. Taper completo." },
+  { value: "B", label: "B — Secundario", description: "Evento de preparación. Taper parcial." },
+  { value: "C", label: "C — Auxiliar", description: "Carrera de entrenamiento. Sin taper." },
+];
+
+const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
+  { value: "triathlon", label: "Triatlón" },
+  { value: "run", label: "Carrera a pie" },
+  { value: "bike", label: "Ciclismo" },
+  { value: "swim", label: "Natación" },
+  { value: "duathlon", label: "Duatlón" },
+  { value: "other", label: "Otro" },
+];
+
+interface DistanceOption { value: GoalDistance; label: string; sports: GoalSport[] }
+
+const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
+  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
+  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
+  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
+  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
+  { value: "5k",            label: "5K",                    sports: ["run"] },
+  { value: "10k",           label: "10K",                   sports: ["run"] },
+  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
+  { value: "marathon",      label: "Maratón",               sports: ["run"] },
+  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
+  { value: "custom",        label: "Personalizada",         sports: [] },
+];
+
+function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
+  if (!sport) return ALL_DISTANCE_OPTIONS;
+  return ALL_DISTANCE_OPTIONS.filter(
+    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
+  );
+}
 
 interface EditPeriodizationDialogProps {
   id: string;
+  athleteId: string;
   defaultValues: {
     name: string;
     start_date: string;
@@ -58,6 +93,14 @@ interface EditPeriodizationDialogProps {
     event_date: string | null;
     methodology_id?: string | null;
   };
+  /** Current goal event linked to this periodization (from athlete_goal_events). */
+  linkedGoalEvent?: {
+    event_date: string;
+    name: string;
+    priority: GoalPriority;
+    sport: GoalSport | null;
+    distance: GoalDistance | null;
+  } | null;
   methodologies?: MethodologyListItem[];
   /** Controlled open state. When provided, the dialog is fully controlled. */
   open?: boolean;
@@ -67,7 +110,9 @@ interface EditPeriodizationDialogProps {
 
 export function EditPeriodizationDialog({
   id,
+  athleteId,
   defaultValues,
+  linkedGoalEvent,
   methodologies = [],
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
@@ -90,13 +135,23 @@ export function EditPeriodizationDialog({
   const [pending, startTransition] = React.useTransition();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
-  const [eventType, setEventType] = React.useState<EventTypeCode | "">(
-    (defaultValues.event_type as EventTypeCode | null) ?? "",
-  );
   const [startDate, setStartDate] = React.useState(defaultValues.start_date);
   const [endDate, setEndDate] = React.useState(defaultValues.end_date);
+  // Event fields — prefer the linked goal event, fall back to legacy periodization columns
   const [eventDate, setEventDate] = React.useState(
-    defaultValues.event_date ?? "",
+    linkedGoalEvent?.event_date ?? defaultValues.event_date ?? "",
+  );
+  const [eventName, setEventName] = React.useState(
+    linkedGoalEvent?.name ?? defaultValues.target_event ?? "",
+  );
+  const [eventPriority, setEventPriority] = React.useState<GoalPriority>(
+    linkedGoalEvent?.priority ?? "A",
+  );
+  const [eventSport, setEventSport] = React.useState<GoalSport | "">(
+    linkedGoalEvent?.sport ?? "",
+  );
+  const [eventDistance, setEventDistance] = React.useState<GoalDistance | "">(
+    linkedGoalEvent?.distance ?? "",
   );
   const [methodologyId, setMethodologyId] = React.useState<string>(
     defaultValues.methodology_id ?? "",
@@ -104,6 +159,18 @@ export function EditPeriodizationDialog({
 
   const eventDateOutOfRange =
     !!eventDate && (eventDate < startDate || eventDate > endDate);
+
+  // When sport changes, clear distance if it no longer applies.
+  function handleSportChange(val: string | null) {
+    const sport = !val || val === "__none__" ? "" : (val as GoalSport);
+    setEventSport(sport);
+    if (sport && eventDistance) {
+      const opts = getDistanceOptions(sport);
+      if (!opts.some((o) => o.value === eventDistance)) {
+        setEventDistance("");
+      }
+    }
+  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,6 +186,20 @@ export function EditPeriodizationDialog({
       if (!res.ok) {
         toast.error(res.error);
         return;
+      }
+      // If an event date is set, upsert the goal event in athlete_goal_events
+      if (eventDate) {
+        const evRes = await upsertPeriodizationGoalEvent(id, athleteId, {
+          name: eventName || defaultValues.name,
+          event_date: eventDate,
+          priority: eventPriority,
+          sport: eventSport || null,
+          distance: eventDistance || null,
+          notes: null,
+        });
+        if (!evRes.ok) {
+          toast.error(`Evento guardado en periodización pero no en eventos objetivo: ${evRes.error}`);
+        }
       }
       toast.success("Cambios guardados.");
       router.refresh();
@@ -197,39 +278,15 @@ export function EditPeriodizationDialog({
                 />
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ep-event">Evento objetivo</Label>
-              <Input
-                id="ep-event"
-                name="target_event"
-                defaultValue={defaultValues.target_event ?? ""}
-              />
-            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ep-event-type">Tipo de evento</Label>
-                <Select
-                  value={eventType}
-                  onValueChange={(v) =>
-                    setEventType((v as EventTypeCode | null) ?? "")
-                  }
-                >
-                  <SelectTrigger id="ep-event-type">
-                    <SelectValue placeholder="Sin especificar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EVENT_TYPE_CODES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {eventTypeLabel(c)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {/* Espejo oculto para FormData. */}
-                <input
-                  type="hidden"
-                  name="event_type"
-                  value={eventType}
+                <Label htmlFor="ep-event-name">Nombre del evento</Label>
+                <Input
+                  id="ep-event-name"
+                  name="target_event"
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                  placeholder="Ej. Ironman Lanzarote"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -250,6 +307,68 @@ export function EditPeriodizationDialog({
                 ) : null}
               </div>
             </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-event-priority">Prioridad</Label>
+                <Select
+                  value={eventPriority}
+                  onValueChange={(v) => setEventPriority(v as GoalPriority)}
+                >
+                  <SelectTrigger id="ep-event-priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRIORITY_OPTIONS.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-event-sport">Deporte</Label>
+                <Select
+                  value={eventSport || "__none__"}
+                  onValueChange={handleSportChange}
+                >
+                  <SelectTrigger id="ep-event-sport">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin especificar</SelectItem>
+                    {SPORT_OPTIONS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ep-event-distance">Distancia</Label>
+                <Select
+                  value={eventDistance || "__none__"}
+                  onValueChange={(v) =>
+                    setEventDistance(v === "__none__" ? "" : (v as GoalDistance))
+                  }
+                >
+                  <SelectTrigger id="ep-event-distance">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin especificar</SelectItem>
+                    {getDistanceOptions(eventSport).map((d) => (
+                      <SelectItem key={d.value} value={d.value}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {/* Hidden inputs so updatePeriodization action still receives event_type */}
+            <input type="hidden" name="event_type" value="" />
             {methodologies.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ep-methodology">Metodología</Label>

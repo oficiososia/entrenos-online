@@ -16,9 +16,11 @@ import {
   MethodologyMissingCard,
 } from "./methodology-hero-card";
 import type { MethodologyListItem } from "@/lib/methodologies/queries";
+import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 
 interface PeriodizationEditTriggerProps {
   id: string;
+  athleteId: string;
   defaultValues: {
     name: string;
     start_date: string;
@@ -29,6 +31,13 @@ interface PeriodizationEditTriggerProps {
     event_date: string | null;
     methodology_id?: string | null;
   };
+  linkedGoalEvent?: {
+    event_date: string;
+    name: string;
+    priority: GoalPriority;
+    sport: GoalSport | null;
+    distance: GoalDistance | null;
+  } | null;
   methodologies: MethodologyListItem[];
   /** null → show missing-card; string → show active-badge */
   activeMethodologyName: string | null;
@@ -36,7 +45,9 @@ interface PeriodizationEditTriggerProps {
 
 export function PeriodizationEditTrigger({
   id,
+  athleteId,
   defaultValues,
+  linkedGoalEvent,
   methodologies,
   activeMethodologyName,
 }: PeriodizationEditTriggerProps) {
@@ -58,7 +69,9 @@ export function PeriodizationEditTrigger({
           programmatically from the hero card / badge above */}
       <EditPeriodizationDialog
         id={id}
+        athleteId={athleteId}
         defaultValues={defaultValues}
+        linkedGoalEvent={linkedGoalEvent}
         methodologies={methodologies}
         open={editOpen}
         onOpenChange={setEditOpen}

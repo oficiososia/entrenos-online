@@ -18,6 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MacroInput, MacroOutput } from "./types";
 import { OrchestrateError, callMacroCommit } from "./db-helpers";
 import type { MacroMesocycleInput } from "./db-helpers";
+import { resolveAthleteCtl } from "./resolve-athlete-ctl";
 import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import { computePeakWeeks } from "@/lib/planning/peak-weeks";
 import type { LoadingPattern, WeekSlot } from "@/lib/planning/peak-weeks";
@@ -178,31 +179,69 @@ export async function resolveMacroInputFromDb(
     );
   }
 
-  // Derive CTL values
-  const ctlActual = overrides.ctl_actual ?? athleteFromPeriodization.current_ctl ?? 0;
+  // Derive CTL values — compute on-demand if not cached in the DB.
+  const ctlActual = overrides.ctl_actual !== undefined && overrides.ctl_actual !== null
+    ? overrides.ctl_actual
+    : await resolveAthleteCtl(supabase, athleteId, athleteFromPeriodization.current_ctl ?? null);
 
   // ctl_objetivo: if not explicitly provided, use ctl_actual * 1.15 (15% improvement target)
   // This mirrors a safe season progression goal when no explicit target is set.
   const ctlObjetivo = overrides.ctl_objetivo ?? Math.round(ctlActual * 1.15);
 
-  // Fetch athlete's goal events in the periodization date window
-  const { data: eventsData, error: eventsError } = await supabase
-    .from("athlete_goal_events")
-    .select("id, event_date, priority, sport, distance")
-    .eq("athlete_id", athleteId)
-    .gte("event_date", perio.start_date)
-    .lte("event_date", perio.end_date)
-    .order("event_date", { ascending: true });
+  // Fetch athlete's goal events.
+  // Strategy: prefer events linked via periodization_id (the unified source of
+  // truth after Phase A migration). If none exist, fall back to date-range scan
+  // so that pre-migration plans (or manually created events) still work.
+  type GoalEventRow = {
+    id: string;
+    event_date: string;
+    priority: string;
+    sport: string | null;
+    distance: string | null;
+  };
 
-  if (eventsError) {
-    throw new OrchestrateError(
-      500,
-      "DbError",
-      `Failed to fetch goal events: ${eventsError.message}`,
-    );
+  let eventsData: GoalEventRow[] = [];
+
+  {
+    const { data: byPeriodization, error: byPeriodizationError } = await supabase
+      .from("athlete_goal_events")
+      .select("id, event_date, priority, sport, distance")
+      .eq("periodization_id", periodizationId)
+      .order("event_date", { ascending: true });
+
+    if (byPeriodizationError) {
+      throw new OrchestrateError(
+        500,
+        "DbError",
+        `Failed to fetch goal events by periodization_id: ${byPeriodizationError.message}`,
+      );
+    }
+
+    if (byPeriodization && byPeriodization.length > 0) {
+      eventsData = byPeriodization as unknown as GoalEventRow[];
+    } else {
+      // Fallback: scan by date range (pre-migration or standalone events)
+      const { data: byDateRange, error: byDateRangeError } = await supabase
+        .from("athlete_goal_events")
+        .select("id, event_date, priority, sport, distance")
+        .eq("athlete_id", athleteId)
+        .gte("event_date", perio.start_date)
+        .lte("event_date", perio.end_date)
+        .order("event_date", { ascending: true });
+
+      if (byDateRangeError) {
+        throw new OrchestrateError(
+          500,
+          "DbError",
+          `Failed to fetch goal events: ${byDateRangeError.message}`,
+        );
+      }
+
+      eventsData = (byDateRange ?? []) as unknown as GoalEventRow[];
+    }
   }
 
-  if (!eventsData || eventsData.length === 0) {
+  if (eventsData.length === 0) {
     throw new OrchestrateError(
       422,
       "NoGoalEvents",
@@ -260,7 +299,6 @@ interface AthleteRow {
   coach_id: string;
   birthdate: string | null;
   weekly_hours_target: number | null;
-  current_fitness_level: string | null;
   athlete_discipline_levels: Array<{ level_id: number }> | null;
 }
 
@@ -268,6 +306,7 @@ interface MethodologyRow {
   id: string;
   code: string | null;
   name: string;
+  /** Populated after fetching from methodology_zone_templates (not a DB column). */
   zone_target_distribution: Record<string, number> | null;
 }
 
@@ -676,7 +715,7 @@ export async function runMacroPipeline(
   const { data: athleteData, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, coach_id, birthdate, weekly_hours_target, current_fitness_level, athlete_discipline_levels(level_id)",
+      "id, coach_id, birthdate, weekly_hours_target, athlete_discipline_levels(level_id)",
     )
     .eq("id", input.athlete_id)
     .maybeSingle();
@@ -709,7 +748,7 @@ export async function runMacroPipeline(
   if (input.methodology_id) {
     const { data: methodologyData, error: methodologyError } = await supabase
       .from("training_methodologies")
-      .select("id, code, name, zone_target_distribution")
+      .select("id, code, name")
       .eq("id", input.methodology_id)
       .maybeSingle();
 
@@ -721,7 +760,24 @@ export async function runMacroPipeline(
       );
     }
 
-    methodology = methodologyData as MethodologyRow;
+    // Fetch zone distribution from methodology_zone_templates (same pattern as micro-pipeline).
+    const { data: zoneRows } = await supabase
+      .from("methodology_zone_templates")
+      .select("zone_code, target_pct")
+      .eq("methodology_id", input.methodology_id);
+
+    const zoneDist: Record<string, number> = {};
+    for (const z of zoneRows ?? []) {
+      const row = z as { zone_code: string; target_pct: number };
+      zoneDist[row.zone_code] = Number(row.target_pct);
+    }
+
+    methodology = {
+      id: (methodologyData as { id: string }).id,
+      code: (methodologyData as { code: string | null }).code,
+      name: (methodologyData as { name: string }).name,
+      zone_target_distribution: Object.keys(zoneDist).length > 0 ? zoneDist : null,
+    };
   } else {
     // Mode B: description only — virtual methodology with neutral values
     methodology = {
@@ -1001,7 +1057,7 @@ export async function runMacroPipeline(
         end_date: input.end_date,
         athlete_id: input.athlete_id,
       } as unknown as Record<string, unknown>,
-      proposed_payload: proposedPayload as unknown as Record<string, unknown>,
+      proposed_assignments: proposedPayload as unknown as Record<string, unknown>,
       quality_score: scoreResult.total_score,
       score_breakdown: scoreResult.breakdown as unknown as Record<string, unknown>,
       score_warnings: warnings,

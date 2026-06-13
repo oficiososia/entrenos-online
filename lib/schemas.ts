@@ -569,10 +569,7 @@ export const periodizationCreateSchema = z.object({
     .max(120, "El nombre es demasiado largo"),
   start_date: dateOnly,
   end_date: dateOnly,
-  target_event: optionalString,
   notes: optionalString,
-  event_type: eventTypeSchema,
-  event_date: optionalDateOnly,
   methodology_id: z
     .string()
     .uuid()
@@ -594,10 +591,7 @@ export const periodizationUpdateSchema = z.object({
     .max(120, "El nombre es demasiado largo"),
   start_date: dateOnly,
   end_date: dateOnly,
-  target_event: optionalString,
   notes: optionalString,
-  event_type: eventTypeSchema,
-  event_date: optionalDateOnly,
   methodology_id: z
     .preprocess(
       (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),

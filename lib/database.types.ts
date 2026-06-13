@@ -190,10 +190,10 @@ export type Database = {
           id: string
           input_snapshot: Json
           is_gold_standard: boolean
-          mesocycle_id: string
-          periodization_id: string
+          mesocycle_id: string | null
+          periodization_id: string | null
           proposed_assignments: Json
-          quality_score: number
+          quality_score: number | null
           score_breakdown: Json
           score_warnings: string[]
         }
@@ -210,10 +210,10 @@ export type Database = {
           id?: string
           input_snapshot: Json
           is_gold_standard?: boolean
-          mesocycle_id: string
-          periodization_id: string
+          mesocycle_id?: string | null
+          periodization_id?: string | null
           proposed_assignments: Json
-          quality_score: number
+          quality_score?: number | null
           score_breakdown: Json
           score_warnings?: string[]
         }
@@ -230,10 +230,10 @@ export type Database = {
           id?: string
           input_snapshot?: Json
           is_gold_standard?: boolean
-          mesocycle_id?: string
-          periodization_id?: string
+          mesocycle_id?: string | null
+          periodization_id?: string | null
           proposed_assignments?: Json
-          quality_score?: number
+          quality_score?: number | null
           score_breakdown?: Json
           score_warnings?: string[]
         }
@@ -543,6 +543,7 @@ export type Database = {
           name: string
           notes: string | null
           peak_block_id: number | null
+          periodization_id: string | null
           priority: string
           sport: string | null
           updated_at: string
@@ -557,6 +558,7 @@ export type Database = {
           name: string
           notes?: string | null
           peak_block_id?: number | null
+          periodization_id?: string | null
           priority: string
           sport?: string | null
           updated_at?: string
@@ -571,6 +573,7 @@ export type Database = {
           name?: string
           notes?: string | null
           peak_block_id?: number | null
+          periodization_id?: string | null
           priority?: string
           sport?: string | null
           updated_at?: string
@@ -595,6 +598,13 @@ export type Database = {
             columns: ["peak_block_id"]
             isOneToOne: false
             referencedRelation: "workout_blocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_goal_events_periodization_id_fkey"
+            columns: ["periodization_id"]
+            isOneToOne: false
+            referencedRelation: "periodizations"
             referencedColumns: ["id"]
           },
         ]
@@ -804,6 +814,7 @@ export type Database = {
           coach_notes: string | null
           constraints_notes: string | null
           created_at: string
+          current_ctl: number | null
           current_fitness_level: string | null
           email: string | null
           first_name: string
@@ -827,6 +838,7 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
+          current_ctl?: number | null
           current_fitness_level?: string | null
           email?: string | null
           first_name: string
@@ -850,6 +862,7 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
+          current_ctl?: number | null
           current_fitness_level?: string | null
           email?: string | null
           first_name?: string
@@ -1302,8 +1315,6 @@ export type Database = {
           athlete_id: string
           created_at: string
           end_date: string
-          event_date: string | null
-          event_type: string | null
           id: string
           methodology_id: string | null
           name: string
@@ -1311,14 +1322,11 @@ export type Database = {
           periodization_mode: string | null
           recovery_cycle_weeks_override: number | null
           start_date: string
-          target_event: string | null
         }
         Insert: {
           athlete_id: string
           created_at?: string
           end_date: string
-          event_date?: string | null
-          event_type?: string | null
           id?: string
           methodology_id?: string | null
           name: string
@@ -1326,14 +1334,11 @@ export type Database = {
           periodization_mode?: string | null
           recovery_cycle_weeks_override?: number | null
           start_date: string
-          target_event?: string | null
         }
         Update: {
           athlete_id?: string
           created_at?: string
           end_date?: string
-          event_date?: string | null
-          event_type?: string | null
           id?: string
           methodology_id?: string | null
           name?: string
@@ -1341,7 +1346,6 @@ export type Database = {
           periodization_mode?: string | null
           recovery_cycle_weeks_override?: number | null
           start_date?: string
-          target_event?: string | null
         }
         Relationships: [
           {

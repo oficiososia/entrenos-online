@@ -34,6 +34,7 @@ import { PeriodizationVoiceFab } from "@/components/periodization/periodization-
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { eventTypeLabel } from "@/lib/format";
+import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
@@ -124,6 +125,7 @@ export default async function PeriodizationDetailPage({
     aiPlanProposals,
     warmupSessionsRes,
     cooldownSessionsRes,
+    athleteGoalEvents,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -145,7 +147,13 @@ export default async function PeriodizationDetailPage({
       .select("id, name, total_duration_estimate_s, disciplines(code)")
       .eq("piece_kind", "cooldown")
       .order("name"),
+    fetchGoalEventsByAthlete(supabase, periodization.athlete.id),
   ]);
+
+  // The goal event linked to this specific periodization (priority A)
+  const linkedGoalEvent = athleteGoalEvents.find(
+    (e) => e.periodization_id === id,
+  ) ?? null;
 
   type WcRow = {
     id: string;
@@ -284,9 +292,9 @@ export default async function PeriodizationDetailPage({
               <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
                 {periodization.name}
               </h1>
-              {periodization.event_type ? (
+              {linkedGoalEvent ? (
                 <Badge variant="secondary" className="shrink-0">
-                  {eventTypeLabel(periodization.event_type)}
+                  {linkedGoalEvent.priority} — {linkedGoalEvent.distance ?? linkedGoalEvent.sport ?? "Evento"}
                 </Badge>
               ) : null}
             </div>
@@ -305,23 +313,12 @@ export default async function PeriodizationDetailPage({
                 {formatLongDate(periodization.start_date)} —{" "}
                 {formatLongDate(periodization.end_date)}
               </span>
-              {periodization.event_date ? (
+              {linkedGoalEvent ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1">
                     <Target className="size-3" aria-hidden="true" />
-                    Evento: {formatLongDate(periodization.event_date)}
-                    {periodization.event_type
-                      ? ` — ${eventTypeLabel(periodization.event_type)}`
-                      : ""}
-                  </span>
-                </>
-              ) : periodization.target_event ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Target className="size-3" aria-hidden="true" />
-                    {periodization.target_event}
+                    {linkedGoalEvent.name}: {formatLongDate(linkedGoalEvent.event_date)}
                   </span>
                 </>
               ) : null}
@@ -344,16 +341,18 @@ export default async function PeriodizationDetailPage({
           />
           <EditPeriodizationDialog
             id={periodization.id}
+            athleteId={periodization.athlete.id}
             defaultValues={{
               name: periodization.name,
               start_date: periodization.start_date,
               end_date: periodization.end_date,
-              target_event: periodization.target_event,
+              target_event: null,
               notes: periodization.notes,
-              event_type: periodization.event_type,
-              event_date: periodization.event_date,
+              event_type: null,
+              event_date: null,
               methodology_id: periodization.methodology_id,
             }}
+            linkedGoalEvent={linkedGoalEvent}
             methodologies={methodologies}
           />
         </div>
@@ -362,16 +361,18 @@ export default async function PeriodizationDetailPage({
       {/* 2. Methodology hero (CTA if null, badge if set) */}
       <PeriodizationEditTrigger
         id={periodization.id}
+        athleteId={periodization.athlete.id}
         defaultValues={{
           name: periodization.name,
           start_date: periodization.start_date,
           end_date: periodization.end_date,
-          target_event: periodization.target_event,
+          target_event: null,
           notes: periodization.notes,
-          event_type: periodization.event_type,
-          event_date: periodization.event_date,
+          event_type: null,
+          event_date: null,
           methodology_id: periodization.methodology_id,
         }}
+        linkedGoalEvent={linkedGoalEvent}
         methodologies={methodologies}
         activeMethodologyName={activeMethodology?.name ?? null}
       />

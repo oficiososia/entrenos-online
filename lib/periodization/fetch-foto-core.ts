@@ -14,9 +14,6 @@ export type PeriodizationFoto = {
     name: string;
     start_date: string;
     end_date: string;
-    target_event: string | null;
-    event_date: string | null;
-    event_type: string | null;
     methodology_name: string | null;
     periodization_mode: string | null;
     recovery_cycle_weeks_override: number | null;
@@ -94,7 +91,7 @@ export async function fetchPeriodizationFotoWithClient(
     .from("periodizations")
     .select(
       `
-      id, name, start_date, end_date, target_event, event_date, event_type,
+      id, name, start_date, end_date,
       periodization_mode, recovery_cycle_weeks_override, methodology_id,
       athletes!inner (
         id, first_name, last_name, weekly_hours_target,
@@ -121,9 +118,6 @@ export async function fetchPeriodizationFotoWithClient(
     name: string;
     start_date: string;
     end_date: string;
-    target_event: string | null;
-    event_date: string | null;
-    event_type: string | null;
     periodization_mode: string | null;
     recovery_cycle_weeks_override: number | null;
     methodology_id: string | null;
@@ -407,9 +401,6 @@ export async function fetchPeriodizationFotoWithClient(
       name: raw.name,
       start_date: raw.start_date,
       end_date: raw.end_date,
-      target_event: raw.target_event,
-      event_date: raw.event_date,
-      event_type: raw.event_type,
       methodology_name: methodologyName,
       periodization_mode: raw.periodization_mode,
       recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override,

@@ -6,7 +6,9 @@ import {
   type MicrocycleRow,
   type PeriodizationDetail,
 } from "@/lib/periodization/queries";
+import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { parseDate } from "@/lib/periodization/utils";
+import { createClient } from "@/lib/supabase/server";
 import {
   analyzeMicrocycle,
   type CoachingSuggestion,
@@ -205,8 +207,13 @@ export async function getMicrocycleSuggestions(
   if (!p) return [];
 
   const flat = flattenMicrocycles(p);
-  const eventType = (p.event_type ?? null) as EventType;
-  const eventDate = p.event_date;
+  // Fetch goal event linked to this periodization (priority A first, then any)
+  const supabase = await createClient();
+  const allGoalEvents = await fetchGoalEventsByAthlete(supabase, p.athlete.id);
+  const linkedEvent = allGoalEvents.find((e) => e.periodization_id === periodizationId)
+    ?? allGoalEvents.find((e) => e.priority === "A") ?? null;
+  const eventType = (linkedEvent?.distance ?? null) as EventType;
+  const eventDate = linkedEvent?.event_date ?? null;
 
   const out: MicrocycleSuggestions[] = [];
 

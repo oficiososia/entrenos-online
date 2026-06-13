@@ -46,6 +46,7 @@ interface GoalEventInput {
   sport: string | null;
   distance: string | null;
   notes: string | null;
+  periodization_id: string | null;
 }
 
 function readForm(formData: FormData): GoalEventInput {
@@ -62,6 +63,7 @@ function readForm(formData: FormData): GoalEventInput {
     sport: trim(formData.get("sport")),
     distance: trim(formData.get("distance")),
     notes: trim(formData.get("notes")),
+    periodization_id: trim(formData.get("periodization_id")),
   };
 }
 
@@ -105,6 +107,7 @@ export async function createCoachGoalEvent(
     distance: input.distance,
     notes: input.notes,
     created_by: user.id,
+    periodization_id: input.periodization_id ?? null,
   });
 
   if (error) {
@@ -148,6 +151,87 @@ export async function updateCoachGoalEvent(
   }
 
   if (athleteId) revalidatePath(`/athletes/${athleteId}`, "page");
+  return { ok: true };
+}
+
+/**
+ * Upserts the primary (priority A) goal event linked to a periodization.
+ * If an event with this periodization_id already exists, updates it.
+ * Otherwise inserts a new one.
+ *
+ * Called by EditPeriodizationDialog / NewPeriodizationDialog after saving
+ * the periodization, so the AI engine always has an event to read.
+ */
+export async function upsertPeriodizationGoalEvent(
+  periodizationId: string,
+  athleteId: string,
+  input: {
+    name: string;
+    event_date: string;
+    priority: string;
+    sport: string | null;
+    distance: string | null;
+    notes: string | null;
+  },
+): Promise<CoachGoalEventActionResult> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  if (!periodizationId) return { ok: false, error: "Falta periodization_id." };
+  if (!athleteId) return { ok: false, error: "Falta athleteId." };
+
+  if (input.name.length === 0) return { ok: false, error: "El nombre del evento es obligatorio." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.event_date)) return { ok: false, error: "Fecha de evento inválida." };
+  if (!PRIORITIES.has(input.priority)) return { ok: false, error: "Prioridad inválida." };
+  if (input.sport != null && !SPORTS.has(input.sport)) return { ok: false, error: "Deporte inválido." };
+  if (input.distance != null && !DISTANCES.has(input.distance)) return { ok: false, error: "Distancia inválida." };
+
+  // Check if an event already exists for this periodization_id
+  const { data: existing } = await supabase
+    .from("athlete_goal_events")
+    .select("id")
+    .eq("periodization_id", periodizationId)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("athlete_goal_events")
+      .update({
+        name: input.name,
+        event_date: input.event_date,
+        priority: input.priority,
+        sport: input.sport,
+        distance: input.distance,
+        notes: input.notes,
+      })
+      .eq("id", existing.id);
+
+    if (error) {
+      console.error("[upsertPeriodizationGoalEvent] update", error);
+      return { ok: false, error: error.message };
+    }
+  } else {
+    const { error } = await supabase.from("athlete_goal_events").insert({
+      athlete_id: athleteId,
+      periodization_id: periodizationId,
+      name: input.name,
+      event_date: input.event_date,
+      priority: input.priority,
+      sport: input.sport,
+      distance: input.distance,
+      notes: input.notes,
+      created_by: user.id,
+    });
+
+    if (error) {
+      console.error("[upsertPeriodizationGoalEvent] insert", error);
+      return { ok: false, error: error.message };
+    }
+  }
+
+  revalidatePath(`/athletes/${athleteId}`, "page");
+  revalidatePath(`/periodization/${periodizationId}`, "page");
   return { ok: true };
 }
 

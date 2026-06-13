@@ -218,10 +218,7 @@ describe("periodizationCreateSchema", () => {
     name: "Plan IM Vichy 2026",
     start_date: "2026-01-01",
     end_date: "2026-08-15",
-    target_event: "Ironman Vichy",
     notes: null,
-    event_type: "iron" as const,
-    event_date: "2026-08-29",
     mesocycles: [validMeso],
   };
 
@@ -241,24 +238,6 @@ describe("periodizationCreateSchema", () => {
   it("rechaza name vacío", () => {
     const res = periodizationCreateSchema.safeParse({ ...valid, name: " " });
     expect(res.success).toBe(false);
-  });
-
-  it("rechaza event_type fuera del enum", () => {
-    const res = periodizationCreateSchema.safeParse({
-      ...valid,
-      event_type: "ultraman",
-    });
-    expect(res.success).toBe(false);
-  });
-
-  it("acepta event_type null/vacío (opcional)", () => {
-    const res = periodizationCreateSchema.safeParse({
-      ...valid,
-      event_type: "",
-      event_date: "",
-    });
-    expect(res.success).toBe(true);
-    if (res.success) expect(res.data.event_type).toBeNull();
   });
 
   it("rechaza sin mesociclos", () => {

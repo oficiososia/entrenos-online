@@ -73,7 +73,6 @@ interface FakeAthleteRow {
   coach_id: string;
   birthdate: string | null;
   weekly_hours_target: number | null;
-  current_fitness_level: string | null;
 }
 
 interface FakeMethodologyRow {
@@ -96,7 +95,6 @@ function defaultFixture(): SupabaseFixture {
       coach_id: "coach-uuid-9999",
       birthdate: "1990-06-15",
       weekly_hours_target: 10,
-      current_fitness_level: null,
     },
     athleteError: null,
     methodology: {

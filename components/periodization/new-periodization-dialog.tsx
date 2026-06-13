@@ -39,8 +39,9 @@ import {
   type PhaseCode,
 } from "@/lib/periodization/utils";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
-import { EVENT_TYPE_CODES, eventTypeLabel, type EventTypeCode } from "@/lib/format";
+import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
+import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
 import {
   proposeMesocycleStructure,
@@ -79,6 +80,43 @@ interface MesoDraft {
   start_date: string;
   end_date: string;
   notes: string;
+}
+
+const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
+  { value: "A", label: "A — Principal" },
+  { value: "B", label: "B — Secundario" },
+  { value: "C", label: "C — Auxiliar" },
+];
+
+const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
+  { value: "triathlon", label: "Triatlón" },
+  { value: "run", label: "Carrera a pie" },
+  { value: "bike", label: "Ciclismo" },
+  { value: "swim", label: "Natación" },
+  { value: "duathlon", label: "Duatlón" },
+  { value: "other", label: "Otro" },
+];
+
+interface DistanceOption { value: GoalDistance; label: string; sports: GoalSport[] }
+
+const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
+  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
+  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
+  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
+  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
+  { value: "5k",            label: "5K",                    sports: ["run"] },
+  { value: "10k",           label: "10K",                   sports: ["run"] },
+  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
+  { value: "marathon",      label: "Maratón",               sports: ["run"] },
+  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
+  { value: "custom",        label: "Personalizada",         sports: [] },
+];
+
+function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
+  if (!sport) return ALL_DISTANCE_OPTIONS;
+  return ALL_DISTANCE_OPTIONS.filter(
+    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
+  );
 }
 
 const PHASE_LABELS: Record<string, string> = {
@@ -120,9 +158,11 @@ export function NewPeriodizationDialog({
   const [name, setName] = React.useState("");
   const [startDate, setStartDate] = React.useState("");
   const [endDate, setEndDate] = React.useState("");
-  const [targetEvent, setTargetEvent] = React.useState("");
-  const [eventType, setEventType] = React.useState<EventTypeCode | "">("");
+  const [eventName, setEventName] = React.useState("");
   const [eventDate, setEventDate] = React.useState("");
+  const [eventPriority, setEventPriority] = React.useState<GoalPriority>("A");
+  const [eventSport, setEventSport] = React.useState<GoalSport | "">("");
+  const [eventDistance, setEventDistance] = React.useState<GoalDistance | "">("");
   const [notes, setNotes] = React.useState("");
   const [methodologyId, setMethodologyId] = React.useState<string>("");
   const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
@@ -153,9 +193,11 @@ export function NewPeriodizationDialog({
     setName("");
     setStartDate("");
     setEndDate("");
-    setTargetEvent("");
-    setEventType("");
+    setEventName("");
     setEventDate("");
+    setEventPriority("A");
+    setEventSport("");
+    setEventDistance("");
     setNotes("");
     setMethodologyId("");
     setMesos([]);
@@ -349,8 +391,8 @@ export function NewPeriodizationDialog({
           start_date: startDate,
           end_date: endDate,
           event_date: eventDate || null,
-          event_type: eventType || null,
-          target_event: targetEvent || null,
+          event_type: eventDistance || null,
+          target_event: eventName || null,
           initial_proposal: buildInitialProposal(),
         }),
       });
@@ -403,10 +445,7 @@ export function NewPeriodizationDialog({
         name: name.trim(),
         start_date: startDate,
         end_date: endDate,
-        target_event: targetEvent.trim() ? targetEvent.trim() : null,
         notes: notes.trim() ? notes.trim() : null,
-        event_type: eventType === "" ? null : eventType,
-        event_date: eventDate ? eventDate : null,
         methodology_id: methodologyId || null,
         mesocycles: mesos.map((m) => ({
           phase_code: m.phase_code,
@@ -421,6 +460,19 @@ export function NewPeriodizationDialog({
         toast.error(res.error);
         return;
       }
+
+      // If an event date was provided, upsert the goal event
+      if (eventDate && res.data?.id) {
+        await upsertPeriodizationGoalEvent(res.data.id, athleteId, {
+          name: eventName.trim() || name.trim(),
+          event_date: eventDate,
+          priority: eventPriority,
+          sport: eventSport || null,
+          distance: eventDistance || null,
+          notes: null,
+        });
+      }
+
       toast.success("Periodización creada.");
       if (res.data?.id) {
         router.push(`/periodization/${res.data.id}`);
@@ -563,9 +615,9 @@ export function NewPeriodizationDialog({
                     athleteId={athleteId}
                     startDate={startDate}
                     endDate={endDate}
-                    eventType={eventType || null}
+                    eventDistance={eventDistance || null}
                     eventDate={eventDate || null}
-                    targetEvent={targetEvent || null}
+                    eventName={eventName || null}
                     methodologies={methodologies}
                     onApply={(code: MethodologyCode) => {
                       const found = methodologies.find((m) => m.code === code);
@@ -595,33 +647,13 @@ export function NewPeriodizationDialog({
                 />
               </div>
               <div className="sm:col-span-2 flex flex-col gap-1.5">
-                <Label htmlFor="np-event">Evento objetivo (opcional)</Label>
+                <Label htmlFor="np-event">Nombre del evento (opcional)</Label>
                 <Input
                   id="np-event"
-                  value={targetEvent}
-                  onChange={(e) => setTargetEvent(e.target.value)}
-                  placeholder="P. ej. Triatlón Madrid 2026-09-15"
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                  placeholder="P. ej. Ironman Vitoria 2026"
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="np-event-type">Tipo de evento</Label>
-                <Select
-                  value={eventType}
-                  onValueChange={(v) =>
-                    setEventType((v as EventTypeCode | null) ?? "")
-                  }
-                >
-                  <SelectTrigger id="np-event-type">
-                    <SelectValue placeholder="Sin especificar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EVENT_TYPE_CODES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {eventTypeLabel(c)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="np-event-date">Fecha del evento</Label>
@@ -641,6 +673,66 @@ export function NewPeriodizationDialog({
                     La fecha debe estar dentro del rango.
                   </span>
                 ) : null}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="np-event-priority">Prioridad</Label>
+                <Select
+                  value={eventPriority}
+                  onValueChange={(v) => setEventPriority((v as GoalPriority) ?? "A")}
+                >
+                  <SelectTrigger id="np-event-priority">
+                    <SelectValue placeholder="Prioridad" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRIORITY_OPTIONS.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="np-event-sport">Deporte</Label>
+                <Select
+                  value={eventSport}
+                  onValueChange={(v) => {
+                    const raw = v as string | null;
+                    const val = (!raw || raw === "__none__") ? "" : raw as GoalSport;
+                    setEventSport(val);
+                    if (val) {
+                      const opts = getDistanceOptions(val);
+                      if (eventDistance && !opts.find((o) => o.value === eventDistance)) {
+                        setEventDistance("");
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger id="np-event-sport">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin especificar</SelectItem>
+                    {SPORT_OPTIONS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="np-event-distance">Distancia</Label>
+                <Select
+                  value={eventDistance}
+                  onValueChange={(v) => { const raw = v as string | null; setEventDistance((!raw || raw === "__none__") ? "" : raw as GoalDistance); }}
+                >
+                  <SelectTrigger id="np-event-distance">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin especificar</SelectItem>
+                    {getDistanceOptions(eventSport).map((d) => (
+                      <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="sm:col-span-2 flex flex-col gap-1.5">
                 <Label htmlFor="np-notes">Notas (opcional)</Label>
@@ -831,9 +923,9 @@ export function NewPeriodizationDialog({
                     {formatLongDate(startDate)} — {formatLongDate(endDate)}
                   </span>
                 </p>
-                {targetEvent ? (
+                {eventName ? (
                   <p className="text-xs text-muted-foreground">
-                    Evento: {targetEvent}
+                    Evento: {eventName}
                   </p>
                 ) : null}
               </div>

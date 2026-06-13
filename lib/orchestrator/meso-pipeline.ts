@@ -70,7 +70,6 @@ interface MesocycleRow {
     training_methodologies: {
       id: string
       name: string
-      level_n: number | null
     } | null
     athletes: {
       id: string
@@ -336,7 +335,7 @@ export async function runMesoPipeline(
         mode: "meso",
         mesocycle_id: input.mesocycle_id,
       } as unknown as Record<string, unknown>,
-      proposed_payload: proposedPayload as unknown as Record<string, unknown>,
+      proposed_assignments: proposedPayload as unknown as Record<string, unknown>,
       quality_score: null,
       score_breakdown: {} as Record<string, unknown>,
       score_warnings: warnings,

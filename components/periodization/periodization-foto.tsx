@@ -195,8 +195,6 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
         />
         <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
         <ContextField label="Modo" value={p.periodization_mode ?? "—"} />
-        <ContextField label="Evento" value={p.target_event ?? "—"} />
-        <ContextField label="Fecha objetivo" value={p.event_date ?? "—"} />
       </div>
     </div>
   );

@@ -24,9 +24,9 @@ interface MethodologyAiSuggestionProps {
   athleteId: string;
   startDate: string;
   endDate: string;
-  eventType: string | null;
+  eventDistance: string | null;
   eventDate: string | null;
-  targetEvent: string | null;
+  eventName: string | null;
   /** Full methodology list so we can look up names from codes */
   methodologies: MethodologyListItem[];
   onApply: (methodologyCode: MethodologyCode) => void;
@@ -53,9 +53,9 @@ export function MethodologyAiSuggestion({
   athleteId,
   startDate,
   endDate,
-  eventType,
+  eventDistance,
   eventDate,
-  targetEvent,
+  eventName,
   methodologies,
   onApply,
 }: MethodologyAiSuggestionProps) {
@@ -84,9 +84,9 @@ export function MethodologyAiSuggestion({
           athlete_id: athleteId,
           start_date: startDate,
           end_date: endDate,
-          event_type: eventType ?? null,
+          event_type: eventDistance ?? null,
           event_date: eventDate ?? null,
-          target_event: targetEvent ?? null,
+          target_event: eventName ?? null,
         }),
       });
       if (!res.ok) {

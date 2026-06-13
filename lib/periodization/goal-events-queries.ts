@@ -37,6 +37,7 @@ export type GoalDistance =
 export interface CoachGoalEvent {
   id: string;
   athlete_id: string;
+  periodization_id: string | null;
   event_date: string;
   name: string;
   priority: GoalPriority;
@@ -95,7 +96,7 @@ export async function fetchGoalEventsByAthlete(
   let q = supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
+      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
     )
     .eq("athlete_id", athleteId)
     .order("event_date", { ascending: true });
@@ -114,6 +115,7 @@ export async function fetchGoalEventsByAthlete(
   return data.map<CoachGoalEvent>((row) => ({
     id: row.id,
     athlete_id: row.athlete_id,
+    periodization_id: (row as { periodization_id?: string | null }).periodization_id ?? null,
     event_date: row.event_date,
     name: row.name,
     priority: coercePriority(row.priority),

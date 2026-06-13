@@ -254,11 +254,11 @@ export async function runMicroPipeline(
     if (code && n != null) athleteLevels[code] = n
   }
 
-  // Representative level (lowest available, or 3 default)
+  // Representative level (lowest available, or N5 default — unified across all pipelines).
   const athleteLevelN =
     Object.values(athleteLevels).length > 0
       ? Math.min(...Object.values(athleteLevels))
-      : 3
+      : 5
 
   // -------------------------------------------------------------------------
   // Step 2 — Select candidate workouts (inline query — no cookies() involved)

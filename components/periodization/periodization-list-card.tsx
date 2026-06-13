@@ -1,16 +1,14 @@
 import * as React from "react";
 import Link from "next/link";
-import { CalendarRange, Target } from "lucide-react";
+import { CalendarRange } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   formatLongDate,
   parseDate,
   todayIso,
 } from "@/lib/periodization/utils";
 import type { PeriodizationListRow } from "@/lib/periodization/queries";
-import { eventTypeLabel } from "@/lib/format";
 
 interface PeriodizationListCardProps {
   row: PeriodizationListRow;
@@ -42,11 +40,6 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
                 <h3 className="truncate text-base font-semibold text-foreground">
                   {row.name}
                 </h3>
-                {row.event_type ? (
-                  <Badge variant="secondary" className="shrink-0 text-[10px]">
-                    {eventTypeLabel(row.event_type)}
-                  </Badge>
-                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
@@ -61,12 +54,6 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
                   {row.total_days} días
                 </span>
               </div>
-              {row.target_event ? (
-                <span className="inline-flex items-center gap-1 text-xs text-foreground">
-                  <Target className="size-3" aria-hidden="true" />
-                  {row.target_event}
-                </span>
-              ) : null}
             </div>
             {row.current_phase ? (
               <span

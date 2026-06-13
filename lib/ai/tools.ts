@@ -301,7 +301,7 @@ const getActivePeriodization = tool({
     const { data: active, error: activeErr } = await supabase
       .from("periodizations")
       .select(
-        `id, name, start_date, end_date, event_date, event_type, target_event, notes,
+        `id, name, start_date, end_date, notes,
          mesocycles (
            id, order_index, start_date, end_date, weekly_hours_target,
            training_phases ( code, name )
@@ -319,7 +319,7 @@ const getActivePeriodization = tool({
       const { data: upcoming } = await supabase
         .from("periodizations")
         .select(
-          `id, name, start_date, end_date, event_date, event_type, target_event, notes,
+          `id, name, start_date, end_date, notes,
            mesocycles (
              id, order_index, start_date, end_date, weekly_hours_target,
              training_phases ( code, name )
@@ -336,6 +336,18 @@ const getActivePeriodization = tool({
     if (!periodization) {
       return { periodization: null };
     }
+
+    // Fetch the goal event linked to this periodization
+    const { data: goalEventRows } = await supabase
+      .from("athlete_goal_events")
+      .select("event_date, name, priority, sport, distance")
+      .eq("periodization_id", periodization.id)
+      .eq("priority", "A")
+      .limit(1);
+
+    const primaryGoalEvent = goalEventRows && goalEventRows.length > 0
+      ? goalEventRows[0]
+      : null;
 
     const mesocycles = (
       periodization.mesocycles as unknown as Array<{
@@ -367,9 +379,10 @@ const getActivePeriodization = tool({
         name: periodization.name,
         start_date: periodization.start_date,
         end_date: periodization.end_date,
-        event_date: periodization.event_date,
-        event_type: periodization.event_type,
-        target_event: periodization.target_event,
+        event_date: primaryGoalEvent?.event_date ?? null,
+        event_name: primaryGoalEvent?.name ?? null,
+        event_priority: primaryGoalEvent?.priority ?? null,
+        event_distance: primaryGoalEvent?.distance ?? null,
         notes: periodization.notes,
         mesocycles,
         current_mesocycle: currentMeso,

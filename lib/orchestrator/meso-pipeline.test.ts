@@ -97,7 +97,6 @@ function makeMesoRow(opts: {
         training_methodologies: {
           id: "method-1",
           name: "Polarizado",
-          level_n: 2,
         },
       },
     },
@@ -443,7 +442,7 @@ describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
           id: ATHLETE_ID,
           coach_id: COACH_ID,
           current_ctl: 50,
-          training_methodologies: { id: "m1", name: "Polarizado", level_n: 2 },
+          training_methodologies: { id: "m1", name: "Polarizado" },
         },
       },
     }
