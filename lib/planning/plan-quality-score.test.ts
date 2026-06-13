@@ -1137,3 +1137,228 @@ describe("scorePlanQuality — Bug C: catalog_match excluded when proposal is em
     expect(out.total_score).toBe(Math.round(expected));
   });
 });
+
+// ─── scope="macro" — structural-only scoring (3 dimensions active)
+
+describe("scorePlanQuality — scope=macro (structural scoring)", () => {
+  const start = "2026-01-05";
+  const weeks = 20;
+
+  /**
+   * Builds mock assignments as macro-pipeline does: 1 session per week at
+   * week-start with tss = (tssSemanalPromedio * intensityMultiplier) / 3.
+   * Covers a 20-week Ironman Friel plan with 18 structural + 2 taper weeks.
+   */
+  function buildMacroMockAssignments(
+    planStart: string,
+    totalWeeks: number,
+    tssSemanalPromedio: number,
+  ): ProposedAssignment[] {
+    const assignments: ProposedAssignment[] = [];
+    // Structural: weeks 1-18 with peak pattern (2+1 repeating). Last week = deload.
+    const structuralWeeks = totalWeeks - 2; // taper uses last 2 weeks
+    for (let w = 0; w < structuralWeeks; w++) {
+      // Simulate rough peak multipliers: 0.7, 0.85, 1.0, 0.5 cycling (3+1)
+      const cycle = w % 4;
+      const multiplier = [0.7, 0.85, 1.0, 0.5][cycle]!;
+      const tss = (tssSemanalPromedio * multiplier) / 3;
+      assignments.push({
+        date: isoAdd(planStart, w * 7),
+        discipline_id: 1,
+        block_id: (w + 1) * 100,
+        planned_tss: Math.max(1, Math.round(tss)),
+        zone_code: undefined,
+      });
+    }
+    // Taper: weeks 19-20 with multipliers 0.5, 0.3
+    const taperMultipliers = [0.5, 0.3];
+    for (let t = 0; t < 2; t++) {
+      const tss = (tssSemanalPromedio * taperMultipliers[t]!) / 3;
+      assignments.push({
+        date: isoAdd(planStart, (structuralWeeks + t) * 7),
+        discipline_id: 1,
+        block_id: (structuralWeeks + t + 1) * 100,
+        planned_tss: Math.max(1, Math.round(tss)),
+        zone_code: undefined,
+      });
+    }
+    return assignments;
+  }
+
+  function ironmanMacroInput(extraOverrides: Partial<ScorePlanInput> = {}): ScorePlanInput {
+    const eventDate = isoAdd(start, weeks * 7 - 1); // last day of 20-week plan
+    return {
+      proposal: buildMacroMockAssignments(start, weeks, 500),
+      context: {
+        mesocycle: {
+          start_date: start,
+          end_date: eventDate,
+          duration_weeks: weeks,
+          loading_pattern: "3+1",
+          phase: "base",
+        },
+        athlete: { current_ctl: 65, weekly_hours_target: 10, age: 35 },
+        events: [
+          {
+            id: "ev-ironman",
+            date: eventDate,
+            priority: "A",
+            distance: "ironman",
+            athlete_age: 35,
+          },
+        ],
+        // Friel methodology has zone targets — this is what the production bug hit:
+        // zone_distribution would score 0 with mock assignments (no zone_code).
+        methodology_target_distribution: { Z1: 0.5, Z2: 0.3, Z3: 0.1, Z4: 0.05, Z5: 0.05 },
+      },
+      catalog_blocks_used: [],
+      scope: "macro",
+      ...extraOverrides,
+    };
+  }
+
+  it("scope=macro excluye taper_compliance, zone_distribution y catalog_match del total", () => {
+    const input = ironmanMacroInput();
+    const out = scorePlanQuality(input);
+
+    // All 6 sub-scores appear in breakdown
+    expect(Object.keys(out.breakdown).sort()).toEqual(
+      ["catalog_match", "event_proximity", "loading_pattern", "ramp_rate", "taper_compliance", "zone_distribution"].sort(),
+    );
+
+    // The 3 non-structural sub-scores are in breakdown but don't drive total.
+    // Verify total matches only the 3 active structural dimensions (ramp, loading, proximity).
+    const activeWeightSum = WEIGHTS.ramp_rate + WEIGHTS.loading_pattern + WEIGHTS.event_proximity;
+    const expectedTotal = Math.round(
+      out.breakdown.ramp_rate * (WEIGHTS.ramp_rate / activeWeightSum) +
+      out.breakdown.loading_pattern * (WEIGHTS.loading_pattern / activeWeightSum) +
+      out.breakdown.event_proximity * (WEIGHTS.event_proximity / activeWeightSum),
+    );
+    expect(out.total_score).toBe(expectedTotal);
+  });
+
+  it("scope=macro con taper_compliance=0 (bug producción) → total_score alto >=80", () => {
+    // Simulates the Ironman/Friel production case where taper_compliance scores
+    // 0 due to mock assignment sparsity causing a negative reduction vs baseline.
+    const input = ironmanMacroInput();
+    const out = scorePlanQuality(input);
+
+    // taper_compliance appears in breakdown (may be low due to mock assignments)
+    expect(out.breakdown.taper_compliance).toBeDefined();
+
+    // But it does NOT drag down the total. A good structural plan scores >=80.
+    expect(out.total_score).toBeGreaterThanOrEqual(80);
+  });
+
+  it("scope=macro con zone_distribution=0 (sin zone_code en mocks) → no penaliza total", () => {
+    const input = ironmanMacroInput();
+    const out = scorePlanQuality(input);
+
+    // Mock assignments have no zone_code → zone_distribution=0
+    expect(out.breakdown.zone_distribution).toBe(0);
+
+    // But total doesn't include zone_distribution in macro scope.
+    // If it did, the score would be dragged toward 0.
+    const activeWeightSum = WEIGHTS.ramp_rate + WEIGHTS.loading_pattern + WEIGHTS.event_proximity;
+    const expectedWithoutZone = Math.round(
+      out.breakdown.ramp_rate * (WEIGHTS.ramp_rate / activeWeightSum) +
+      out.breakdown.loading_pattern * (WEIGHTS.loading_pattern / activeWeightSum) +
+      out.breakdown.event_proximity * (WEIGHTS.event_proximity / activeWeightSum),
+    );
+    expect(out.total_score).toBe(expectedWithoutZone);
+  });
+
+  it("scope=macro con catalog_match=0 → no penaliza total (catalog_blocks_used=[])", () => {
+    const input = ironmanMacroInput();
+    const out = scorePlanQuality(input);
+
+    // catalog_blocks_used=[] → catalog_match is 0 in breakdown
+    expect(out.breakdown.catalog_match).toBe(0);
+
+    // But macro scope excludes it from the weighted total.
+    // The total should be higher than if catalog_match were included (old behavior).
+    const oldTotalWithCatalog = Math.round(
+      out.breakdown.ramp_rate * WEIGHTS.ramp_rate +
+        out.breakdown.taper_compliance * WEIGHTS.taper_compliance +
+        out.breakdown.loading_pattern * WEIGHTS.loading_pattern +
+        out.breakdown.zone_distribution * WEIGHTS.zone_distribution +
+        out.breakdown.event_proximity * WEIGHTS.event_proximity +
+        0 * WEIGHTS.catalog_match,
+    );
+    expect(out.total_score).toBeGreaterThan(oldTotalWithCatalog);
+  });
+
+  it("scope=macro activa = [ramp_rate, loading_pattern, event_proximity]", () => {
+    // Un plan con buenos patrones estructurales debe puntuar >85 incluso con
+    // taper_compliance, zone_distribution y catalog_match todos en 0.
+    const planStart = "2026-04-06"; // lunes
+    // 24 weeks, 0 events (no A races) → event_proximity=100, taper=100 (no events)
+    const proposal = variableWeeklyPlan(
+      planStart,
+      // 6-month base: 6 ciclos 3+1
+      [420, 510, 600, 300, 420, 510, 600, 300, 420, 510, 600, 300,
+       420, 510, 600, 300, 420, 510, 600, 300, 420, 510, 600, 300],
+    ).map((a) => ({ ...a, zone_code: undefined, block_id: 999 }));
+
+    const input: ScorePlanInput = {
+      proposal,
+      context: {
+        mesocycle: {
+          start_date: planStart,
+          end_date: isoAdd(planStart, 24 * 7 - 1),
+          duration_weeks: 24,
+          loading_pattern: "3+1",
+          phase: "base",
+        },
+        athlete: { current_ctl: 60, weekly_hours_target: 10, age: 30 },
+        events: [],
+        methodology_target_distribution: { Z2: 0.8, Z5: 0.2 }, // has target but no zone_code in mocks
+      },
+      catalog_blocks_used: [],
+      scope: "macro",
+    };
+
+    const out = scorePlanQuality(input);
+    // ramp_rate: load is moderate from ctl=60 → should be 100
+    // loading_pattern: 6 × (3+1) with correct multipliers → should be ≥85
+    // event_proximity: no events → 100
+    expect(out.breakdown.event_proximity).toBe(100);
+    expect(out.breakdown.zone_distribution).toBe(0);
+    expect(out.breakdown.catalog_match).toBe(0);
+    expect(out.total_score).toBeGreaterThanOrEqual(85);
+  });
+
+  it("scope full (default) continúa incluyendo las 6 dimensiones con bloques reales", () => {
+    // Verify that NOT passing scope="macro" keeps the old behavior.
+    const proposal = uniformWeeklyPlan(start, 4, 350, 1, "Z2");
+    const input: ScorePlanInput = {
+      proposal,
+      context: {
+        mesocycle: {
+          start_date: start,
+          end_date: isoAdd(start, 4 * 7 - 1),
+          duration_weeks: 4,
+          loading_pattern: "3+1",
+          phase: "build",
+        },
+        athlete: { current_ctl: 50, weekly_hours_target: 8, age: 35 },
+        events: [],
+        methodology_target_distribution: { Z2: 1.0 },
+      },
+      catalog_blocks_used: [makeBlock(1, { discipline_id: 2, estimated_tss: 117 })],
+      // scope not set → defaults to "full"
+    };
+
+    const out = scorePlanQuality(input);
+    // All 6 dimensions should be active; total matches 6-score formula.
+    const expected = Math.round(
+      out.breakdown.ramp_rate * WEIGHTS.ramp_rate +
+        out.breakdown.taper_compliance * WEIGHTS.taper_compliance +
+        out.breakdown.loading_pattern * WEIGHTS.loading_pattern +
+        out.breakdown.zone_distribution * WEIGHTS.zone_distribution +
+        out.breakdown.event_proximity * WEIGHTS.event_proximity +
+        out.breakdown.catalog_match * WEIGHTS.catalog_match,
+    );
+    expect(out.total_score).toBe(expected);
+  });
+});

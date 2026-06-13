@@ -76,6 +76,20 @@ export type ScorePlanInput = {
     methodology_target_distribution: Record<string, number> | null;
   };
   catalog_blocks_used: CatalogBlock[];
+  /**
+   * Scoring scope:
+   *   "macro"  — only structural dimensions (ramp_rate, loading_pattern,
+   *              event_proximity) count toward total_score. Dimensions that
+   *              require real session data (taper_compliance, zone_distribution,
+   *              catalog_match) are computed and appear in the breakdown for
+   *              transparency, but are excluded from the weighted average and
+   *              their weights are redistributed proportionally.
+   *   "full"   — all 6 dimensions contribute to total_score (default).
+   *
+   * Use "macro" when scoring a macro plan proposal where only structural
+   * mesocycle assignments exist (no real sessions, no real catalog blocks).
+   */
+  scope?: "macro" | "full";
 };
 
 // ─── Output shape
@@ -732,57 +746,65 @@ export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
     catalog_match: catalog.score,
   };
 
-  // Determine which dimensions are active (not skipped from the weighted average).
+  // Determine which dimensions are active (contribute to the weighted average).
   //
-  // catalog_match: excluded when catalog_blocks_used is empty (macro mode passes
-  // mock assignments but no real catalog blocks — always 0 with no signal value)
-  // or when proposal is empty.
+  // Dimensions excluded in macro scope ("macro"):
+  //   - taper_compliance: requires real session density to compare taper vs
+  //     baseline TSS windows reliably. Mock assignments (1 per week at week-
+  //     start) produce unreliable comparisons, especially when the baseline
+  //     window coincides with a deload week in the preceding mesocycle.
+  //   - zone_distribution: requires real sessions with zone_code labels. Mock
+  //     assignments carry no zone information.
+  //   - catalog_match: requires real catalog blocks. Macro passes [] always.
   //
-  // zone_distribution: excluded when methodology_target_distribution is null
-  // (Mode B / custom methodology — no structured target to compare against).
-  // The sub-score still appears in breakdown for transparency.
+  // Dimensions excluded in full scope when data is absent:
+  //   - catalog_match: excluded when catalog_blocks_used is empty.
+  //   - zone_distribution: excluded when methodology_target_distribution is
+  //     null or empty (Mode B / custom methodology — no structured target).
   //
-  // When dimensions are excluded, their weights are redistributed proportionally
-  // across the remaining active dimensions.
-  let total: number;
+  // All excluded dimensions still appear in breakdown for transparency but
+  // their weights are redistributed proportionally to remaining dimensions.
+  const isMacro = input.scope === "macro";
+
   const hasNoCatalogBlocks =
     input.proposal.length === 0 || input.catalog_blocks_used.length === 0;
   const hasNoZoneTarget =
     !input.context.methodology_target_distribution ||
     Object.keys(input.context.methodology_target_distribution).length === 0;
 
-  if (hasNoCatalogBlocks || hasNoZoneTarget) {
-    const activeDimensions: SubScoreName[] = (
-      [
-        "ramp_rate",
-        "taper_compliance",
-        "loading_pattern",
-        "zone_distribution",
-        "event_proximity",
-        "catalog_match",
-      ] as SubScoreName[]
-    ).filter((dim) => {
-      if (dim === "catalog_match" && hasNoCatalogBlocks) return false;
-      if (dim === "zone_distribution" && hasNoZoneTarget) return false;
+  const activeDimensions: SubScoreName[] = (
+    [
+      "ramp_rate",
+      "taper_compliance",
+      "loading_pattern",
+      "zone_distribution",
+      "event_proximity",
+      "catalog_match",
+    ] as SubScoreName[]
+  ).filter((dim) => {
+    if (isMacro) {
+      // In macro scope, only structural dimensions that work without real
+      // session data are active.
+      if (dim === "taper_compliance") return false;
+      if (dim === "zone_distribution") return false;
+      if (dim === "catalog_match") return false;
       return true;
-    });
-    const activeWeightSum = activeDimensions.reduce(
-      (s, k) => s + WEIGHTS[k],
-      0,
-    );
-    total = activeDimensions.reduce(
-      (s, k) => s + breakdown[k] * (WEIGHTS[k] / activeWeightSum),
-      0,
-    );
-  } else {
-    total =
-      breakdown.ramp_rate * WEIGHTS.ramp_rate +
-      breakdown.taper_compliance * WEIGHTS.taper_compliance +
-      breakdown.loading_pattern * WEIGHTS.loading_pattern +
-      breakdown.zone_distribution * WEIGHTS.zone_distribution +
-      breakdown.event_proximity * WEIGHTS.event_proximity +
-      breakdown.catalog_match * WEIGHTS.catalog_match;
-  }
+    }
+    // Full scope: exclude when data is absent.
+    if (dim === "catalog_match" && hasNoCatalogBlocks) return false;
+    if (dim === "zone_distribution" && hasNoZoneTarget) return false;
+    return true;
+  });
+
+  const activeWeightSum = activeDimensions.reduce(
+    (s, k) => s + WEIGHTS[k],
+    0,
+  );
+
+  const total = activeDimensions.reduce(
+    (s, k) => s + breakdown[k] * (WEIGHTS[k] / activeWeightSum),
+    0,
+  );
 
   return {
     total_score: Math.round(total),

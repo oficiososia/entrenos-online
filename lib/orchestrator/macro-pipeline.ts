@@ -996,6 +996,7 @@ export async function runMacroPipeline(
         methodology.zone_target_distribution ?? null,
     },
     catalog_blocks_used: [],
+    scope: "macro",
   });
 
   // Collect quality warnings as strings
