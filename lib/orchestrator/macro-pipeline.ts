@@ -1000,16 +1000,12 @@ export async function runMacroPipeline(
 
   const qualityThreshold = input.quality_threshold;
 
+  // El umbral de calidad NO bloquea en el flujo de revisión humana: la propuesta
+  // se genera y persiste igualmente para que el coach la revise y decida al ver
+  // el score. Si está por debajo del umbral recomendado, se antepone un aviso.
   if (scoreResult.total_score < qualityThreshold) {
-    throw new OrchestrateError(
-      422,
-      "QualityGateFailed",
-      undefined,
-      {
-        quality_score: scoreResult.total_score,
-        threshold: qualityThreshold,
-        warnings: scoreResult.warnings.map((w) => w.message_es),
-      },
+    warnings.unshift(
+      `[quality:overall:warning] Calidad ${scoreResult.total_score}/100 por debajo del umbral recomendado (${qualityThreshold}). Revisa el plan con atención antes de aceptar.`,
     );
   }
 

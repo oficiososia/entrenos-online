@@ -290,9 +290,12 @@ describe("runMacroPipeline", () => {
     expect(commitArgs[1].p_mesocycles.length).toBeGreaterThan(0);
   });
 
-  // ── Case 2: quality_score < threshold → OrchestrateError 422, rpc NOT called ──
+  // ── Case 2: quality_score < threshold → NO bloquea, genera propuesta + warning ──
+  // En el flujo de revisión humana el umbral NO bloquea: la propuesta se genera
+  // y persiste igualmente, con un aviso de calidad para que el coach decida.
 
-  it("Case 2: quality_score < threshold → OrchestrateError 422, callMacroCommit NOT called", async () => {
+  it("Case 2: quality_score < threshold → genera propuesta con aviso, callMacroCommit SÍ llamado", async () => {
+    // El beforeEach ya configura mockCallLLM y mockMacroCommit; solo bajamos el score.
     mockScorePlan.mockReturnValue({
       total_score: 30,
       breakdown: {
@@ -316,15 +319,17 @@ describe("runMacroPipeline", () => {
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
     const input = makeValidInput({ quality_threshold: 60 });
 
-    await expect(
-      runMacroPipeline(input, supabase, COACH_ID),
-    ).rejects.toSatisfy((err: unknown) => {
-      if (!(err instanceof OrchestrateError)) return false;
-      return err.httpStatus === 422 && err.code === "QualityGateFailed";
-    });
+    const result = await runMacroPipeline(input, supabase, COACH_ID);
 
-    // callMacroCommit must NOT have been called
-    expect(mockMacroCommit).not.toHaveBeenCalled();
+    // No bloquea: devuelve el plan con su score bajo
+    expect(result.mode).toBe("macro");
+    expect(result.quality_score).toBe(30);
+    // Incluye un aviso de calidad por debajo del umbral
+    expect(
+      result.warnings.some((w: string) => w.includes("por debajo del umbral")),
+    ).toBe(true);
+    // callMacroCommit SÍ se llama ahora (la estructura se crea para revisar)
+    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
   });
 
   // ── Case 3: Athlete not found → OrchestrateError 404 ──
