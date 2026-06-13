@@ -380,7 +380,7 @@ export async function runMicroPipeline(
   if (mesocycleId) {
     const { data: acceptedMeso } = await supabase
       .from("ai_plan_proposals")
-      .select("proposed_payload")
+      .select("proposed_assignments")
       .eq("mesocycle_id", mesocycleId)
       .eq("coach_decision", "accepted")
       .order("created_at", { ascending: false })
@@ -388,7 +388,7 @@ export async function runMicroPipeline(
       .maybeSingle()
 
     if (acceptedMeso) {
-      const payload = (acceptedMeso as { proposed_payload: Record<string, unknown> }).proposed_payload
+      const payload = (acceptedMeso as { proposed_assignments: Record<string, unknown> }).proposed_assignments
       mesoContext = summarizeMesoForMicro(payload as Parameters<typeof summarizeMesoForMicro>[0])
     }
   }
@@ -608,13 +608,13 @@ export async function runMicroPipeline(
   // persist === true — insert proposal first, then optionally commit
 
   // Derive periodization_id from context
-  const periodizationId = mc.mesocycles?.periodizations?.id ?? ""
+  const periodizationId = mc.mesocycles?.periodizations?.id ?? null
   const athleteId = athlete.id
 
   // INSERT into ai_plan_proposals
   const proposalInsert = {
     athlete_id: athleteId,
-    mesocycle_id: mesocycleId ?? "",
+    mesocycle_id: mesocycleId ?? null,
     periodization_id: periodizationId,
     ai_model: llmAiMeta.model_used,
     ai_rationale: llmResult.rationale,

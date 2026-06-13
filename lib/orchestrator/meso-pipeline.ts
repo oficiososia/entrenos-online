@@ -17,7 +17,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { computeTssInverse } from "@/lib/planning/tss-inverse"
 import { computePeakWeeks } from "@/lib/planning/peak-weeks"
-import { OrchestrateError, callMesoCommit } from "@/lib/orchestrator/db-helpers"
+import { OrchestrateError } from "@/lib/orchestrator/db-helpers"
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller"
 import {
   buildSystemPrompt,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/orchestrator/prompts/meso"
 import type { ResolvedMesoInput, MesoOutput } from "@/lib/orchestrator/types"
 import { summarizeMacroForMeso } from "@/lib/orchestrator/phase-summary"
+import { resolveAthleteCtl } from "@/lib/orchestrator/resolve-athlete-ctl"
 
 // ---------------------------------------------------------------------------
 // Date helper — adds N days to a YYYY-MM-DD string without TZ surprises.
@@ -175,22 +176,20 @@ export async function runMesoPipeline(
   const loadingPattern: string =
     input.loading_pattern ?? mesoRow.loading_pattern ?? "3+1"
 
-  // CTL: input override takes precedence over athlete's current_ctl
-  const ctlActual: number = input.ctl_actual ?? athlete.current_ctl ?? 0
+  // CTL: resolve on-demand from DB (like macro pipeline) if not in input or athlete row
+  const ctlActual: number = await resolveAthleteCtl(
+    supabase,
+    athlete.id,
+    input.ctl_actual !== undefined && input.ctl_actual !== null
+      ? input.ctl_actual
+      : (athlete.current_ctl ?? null),
+  )
 
-  // CTL objetivo: input override, or throw 422 if neither provided
-  let ctlObjetivo: number
-  if (input.ctl_objetivo !== undefined && input.ctl_objetivo !== null) {
-    ctlObjetivo = input.ctl_objetivo
-  } else {
-    // Cannot derive from phase without explicit methodology rules here;
-    // require explicit value per spec §"ctl_objetivo_required"
-    throw new OrchestrateError(
-      422,
-      "UnprocessableEntity",
-      "ctl_objetivo_required",
-    )
-  }
+  // CTL objetivo: input override, or derive from ctlActual (15% improvement target)
+  const ctlObjetivo: number =
+    input.ctl_objetivo !== undefined && input.ctl_objetivo !== null
+      ? input.ctl_objetivo
+      : Math.round(ctlActual * 1.15)
 
   // ── Paso 2: Guard — custom loading_pattern ───────────────────────────────
 
@@ -248,7 +247,7 @@ export async function runMesoPipeline(
   if (periodizationId) {
     const { data: acceptedMacro } = await supabase
       .from("ai_plan_proposals")
-      .select("proposed_payload")
+      .select("proposed_assignments")
       .eq("periodization_id", periodizationId)
       .eq("coach_decision", "accepted")
       .order("created_at", { ascending: false })
@@ -256,7 +255,7 @@ export async function runMesoPipeline(
       .maybeSingle()
 
     if (acceptedMacro) {
-      const payload = (acceptedMacro as { proposed_payload: Record<string, unknown> }).proposed_payload
+      const payload = (acceptedMacro as { proposed_assignments: Record<string, unknown> }).proposed_assignments
       macroContext = summarizeMacroForMeso(payload as Parameters<typeof summarizeMacroForMeso>[0])
     }
   }
@@ -303,8 +302,10 @@ export async function runMesoPipeline(
     duration_weeks: durationWeeks,
     tss_semanal_promedio,
     methodology: methodologyName,
+    // week_slots includes week_start so acceptAiProposal can call callMesoCommit
     week_slots: weekSlots.map((s) => ({
       week_number: s.week_number,
+      week_start: ymdAdd(startDate, (s.week_number - 1) * 7),
       type: s.type,
       target_tss: Math.round(tss_semanal_promedio * s.intensity_multiplier),
       intensity_multiplier: s.intensity_multiplier,
@@ -334,6 +335,7 @@ export async function runMesoPipeline(
       input_snapshot: {
         mode: "meso",
         mesocycle_id: input.mesocycle_id,
+        periodization_id: periodizationId ?? null,
       } as unknown as Record<string, unknown>,
       proposed_assignments: proposedPayload as unknown as Record<string, unknown>,
       quality_score: null,
@@ -351,26 +353,14 @@ export async function runMesoPipeline(
 
   const proposalId = (proposalRow as { id: string } | null)?.id ?? null
 
-  // ── Paso 6b: callMesoCommit ────────────────────────────────────────────────
+  // ── Construct output (pending — commit deferred to acceptAiProposal) ─────────
+  // Microcycles are NOT materialized here. The coach reviews the proposal and
+  // calls acceptAiProposal which calls callMesoCommit via db-helpers.
+  // microcycle_ids is empty until then; microcycle_id per slot is "" (not in DB yet).
 
-  const microcyclesPayload = weekSlots.map((slot) => ({
-    week_start: ymdAdd(startDate, (slot.week_number - 1) * 7),
-    microcycle_type: slot.type,
-    target_tss: Math.round(tss_semanal_promedio * slot.intensity_multiplier),
-    notes: null as string | null,
-  }))
-
-  const commitResult = await callMesoCommit(supabase, {
-    p_coach_id: coachId,
-    p_mesocycle_id: input.mesocycle_id,
-    p_microcycles: microcyclesPayload,
-  })
-
-  // ── Construct output ──────────────────────────────────────────────────────
-
-  const weekSlotsResult = weekSlots.map((s, i) => ({
+  const weekSlotsResult = weekSlots.map((s) => ({
     week_number: s.week_number,
-    microcycle_id: commitResult.microcycle_ids[i] ?? "",
+    microcycle_id: "",
     type: s.type,
     target_tss: Math.round(tss_semanal_promedio * s.intensity_multiplier),
     intensity_multiplier: s.intensity_multiplier,
@@ -387,13 +377,11 @@ export async function runMesoPipeline(
     mode: "meso",
     proposal_id: proposalId,
     mesocycle_id: input.mesocycle_id,
-    microcycle_ids: commitResult.microcycle_ids,
+    microcycle_ids: [],
     week_slots: weekSlotsResult,
     rationale: llmResult.rationale,
     warnings,
-    executed_writes: [
-      { table: "microcycles", ids: commitResult.microcycle_ids },
-    ],
+    executed_writes: [],
     ai_meta: {
       model_used: llmAiMeta.model_used,
       escalated: llmAiMeta.escalated,

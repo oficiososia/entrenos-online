@@ -16,7 +16,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { callMicroCommit, callMacroMaterialize } from "@/lib/orchestrator/db-helpers";
+import { callMicroCommit, callMacroMaterialize, callMesoCommit } from "@/lib/orchestrator/db-helpers";
 
 // ---------------------------------------------------------------------------
 // acceptAiProposal
@@ -118,7 +118,56 @@ export async function acceptAiProposal(proposalId: string): Promise<void> {
     return;
   }
 
-  // meso and other modes: just mark accepted (structure already in DB)
+  if (mode === "meso") {
+    // Meso: materialize microcycles by calling orchestrate_meso_commit.
+    // The proposal's proposed_assignments contains week_slots with week_start,
+    // type, and target_tss — exactly what callMesoCommit needs.
+    const mesocycleId = String(p.input_snapshot.mesocycle_id ?? "");
+    if (!mesocycleId) {
+      throw new Error(`La propuesta ${proposalId} no tiene mesocycle_id en input_snapshot`);
+    }
+
+    const payload = p.proposed_assignments as Record<string, unknown> | null;
+    const weekSlots = Array.isArray((payload as Record<string, unknown> | null)?.["week_slots"])
+      ? ((payload as Record<string, unknown>)["week_slots"] as Array<{
+          week_start: string;
+          type: string;
+          target_tss: number;
+        }>)
+      : [];
+
+    if (weekSlots.length === 0) {
+      throw new Error(`La propuesta ${proposalId} no tiene week_slots en proposed_assignments`);
+    }
+
+    await callMesoCommit(supabase, {
+      p_coach_id: coachId,
+      p_mesocycle_id: mesocycleId,
+      p_microcycles: weekSlots.map((s) => ({
+        week_start: s.week_start,
+        microcycle_type: s.type,
+        target_tss: s.target_tss ?? null,
+        notes: null,
+      })),
+    });
+
+    await supabase
+      .from("ai_plan_proposals")
+      .update({
+        coach_decision: "accepted",
+        coach_decision_at: new Date().toISOString(),
+      })
+      .eq("id", proposalId);
+
+    const periodizationId = String(p.input_snapshot.periodization_id ?? "");
+    if (periodizationId) {
+      revalidatePath(`/periodization/${periodizationId}`);
+    }
+    revalidatePath(`/periodization`);
+    return;
+  }
+
+  // Fallback: just mark accepted (unknown mode)
   await supabase
     .from("ai_plan_proposals")
     .update({

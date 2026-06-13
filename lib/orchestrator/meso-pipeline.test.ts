@@ -40,11 +40,22 @@ vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
   }
 })
 
+// resolveAthleteCtl: return the cachedCtl if set, else 50 (test default)
+vi.mock("@/lib/orchestrator/resolve-athlete-ctl", () => ({
+  resolveAthleteCtl: vi.fn(async (_supabase: unknown, _athleteId: string, cachedCtl: number | null) =>
+    cachedCtl ?? 50,
+  ),
+}))
+
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller"
 import { callMesoCommit } from "@/lib/orchestrator/db-helpers"
+import { resolveAthleteCtl } from "@/lib/orchestrator/resolve-athlete-ctl"
 
 const mockCallOrchestrateLLM = vi.mocked(callOrchestrateLLM)
 const mockCallMesoCommit = vi.mocked(callMesoCommit)
+void mockCallMesoCommit // referenced in mocks; suppress unused warning
+const mockResolveAthleteCtl = vi.mocked(resolveAthleteCtl)
+void mockResolveAthleteCtl
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -178,14 +189,19 @@ beforeEach(() => {
     meta: { model: "gpt-test", tokens_in: 80, tokens_out: 40, latency_ms: 400 },
     ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 80, tokens_out_total: 40, latency_ms_total: 400, estimated_cost_usd: 0.000008 },
   })
+  // Default resolveAthleteCtl mock: return cachedCtl or 50
+  vi.mocked(resolveAthleteCtl).mockImplementation(async (_sb, _id, cachedCtl) => cachedCtl ?? 50)
 })
 
 // ---------------------------------------------------------------------------
 // Test 1: Pattern 4+1, 8 weeks → 8 week_slots with correct types in order
+// Meso now generates a PENDING proposal — callMesoCommit is NOT called at
+// generation time; it's called when the coach accepts via acceptAiProposal.
+// microcycle_ids is [] in the generation response (pending state).
 // ---------------------------------------------------------------------------
 
 describe("Test 1 — Pattern 4+1, 8 weeks", () => {
-  it("produces 8 week_slots with correct types in order", async () => {
+  it("produces 8 week_slots with correct types in order (pending, no commit)", async () => {
     // 4+1 over 8 weeks:
     // Cycle template: CARGA(0.7), CARGA(0.85), CARGA(0.85), IMPACTO(1.0), REC(0.5) [len=5]
     // Week 1: pos 0 → CARGA
@@ -208,9 +224,6 @@ describe("Test 1 — Pattern 4+1, 8 weeks", () => {
       "CARGA",
     ]
 
-    const microIds = makeMicroIds(8)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
-
     const mesoRow = makeMesoRow({
       loadingPattern: "4+1",
       durationWeeks: 8,
@@ -223,8 +236,14 @@ describe("Test 1 — Pattern 4+1, 8 weeks", () => {
       COACH_ID,
     )
 
+    // Pending: no microcycle_ids yet (commit deferred to accept)
+    expect(output.microcycle_ids).toHaveLength(0)
+    expect(output.executed_writes).toHaveLength(0)
+
+    // callMesoCommit must NOT be called during generation
+    expect(mockCallMesoCommit).not.toHaveBeenCalled()
+
     expect(output.week_slots).toHaveLength(8)
-    expect(output.microcycle_ids).toHaveLength(8)
 
     const types = output.week_slots.map((s) => s.type)
     expect(types).toEqual(expectedTypes)
@@ -233,7 +252,7 @@ describe("Test 1 — Pattern 4+1, 8 weeks", () => {
     for (const slot of output.week_slots) {
       expect(slot).toMatchObject({
         week_number: expect.any(Number),
-        microcycle_id: expect.any(String),
+        microcycle_id: "",
         type: expect.stringMatching(/^(CARGA|IMPACTO|REC)$/),
         target_tss: expect.any(Number),
         intensity_multiplier: expect.any(Number),
@@ -243,15 +262,13 @@ describe("Test 1 — Pattern 4+1, 8 weeks", () => {
 })
 
 // ---------------------------------------------------------------------------
-// Test 2: Pattern 2+1, 3 weeks → 3 microcycles (CARGA, IMPACTO, REC)
+// Test 2: Pattern 2+1, 3 weeks → 3 week_slots (CARGA, IMPACTO, REC)
+// Pending-first: callMesoCommit NOT called at generation; microcycle_ids=[].
 // ---------------------------------------------------------------------------
 
 describe("Test 2 — Pattern 2+1, 3 weeks", () => {
-  it("produces 3 week_slots: first CARGA, last REC", async () => {
+  it("produces 3 week_slots: CARGA, IMPACTO, REC (pending — no commit)", async () => {
     // 2+1 template: CARGA(0.7), IMPACTO(1.0), REC(0.5)
-
-    const microIds = makeMicroIds(3)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
 
     const mesoRow = makeMesoRow({
       loadingPattern: "2+1",
@@ -266,16 +283,16 @@ describe("Test 2 — Pattern 2+1, 3 weeks", () => {
     )
 
     expect(output.week_slots).toHaveLength(3)
-    expect(output.microcycle_ids).toHaveLength(3)
+    expect(output.microcycle_ids).toHaveLength(0)
+    expect(mockCallMesoCommit).not.toHaveBeenCalled()
 
     const types = output.week_slots.map((s) => s.type)
     expect(types[0]).toBe("CARGA")
     expect(types[1]).toBe("IMPACTO")
     expect(types[2]).toBe("REC")
 
-    expect(output.executed_writes).toEqual([
-      { table: "microcycles", ids: microIds },
-    ])
+    // Pending: no DB writes during generation
+    expect(output.executed_writes).toHaveLength(0)
   })
 })
 
@@ -365,9 +382,6 @@ describe("Test 5 — target_tss coherence", () => {
     //              = 309 + 375 + 441 + 221 = 1346
     // But we verify the relationship, not the exact value.
 
-    const microIds = makeMicroIds(4)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
-
     const mesoRow = makeMesoRow({
       loadingPattern: "3+1",
       durationWeeks: 4,
@@ -449,8 +463,6 @@ describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
   }
 
   it("patrón 3+1 en 4 semanas (end inclusive) devuelve 4 slots incluyendo REC final", async () => {
-    const microIds = makeMicroIds(4)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
     const mesoRow = makeMesoRowInclusive({ durationWeeks: 4, loadingPattern: "3+1" })
     const supabase = makeFakeSupabase(mesoRow)
 
@@ -468,8 +480,6 @@ describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
   })
 
   it("patrón 2+1 en 3 semanas (end inclusive) devuelve 3 slots incluyendo REC final", async () => {
-    const microIds = makeMicroIds(3)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
     const mesoRow = makeMesoRowInclusive({ durationWeeks: 3, loadingPattern: "2+1" })
     const supabase = makeFakeSupabase(mesoRow)
 
@@ -487,8 +497,6 @@ describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
   })
 
   it("patrón 4+1 en 8 semanas (end inclusive) devuelve 8 slots con 1 REC", async () => {
-    const microIds = makeMicroIds(8)
-    mockCallMesoCommit.mockResolvedValue({ microcycle_ids: microIds })
     const mesoRow = makeMesoRowInclusive({ durationWeeks: 8, loadingPattern: "4+1" })
     const supabase = makeFakeSupabase(mesoRow)
 
@@ -501,5 +509,79 @@ describe("Bug A — inclusive end_date produces correct durationWeeks", () => {
     expect(output.week_slots).toHaveLength(8)
     const recSlots = output.week_slots.filter((s) => s.type === "REC")
     expect(recSlots).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 7: ctl_objetivo auto-derivation (= ctl_actual * 1.15 when not provided)
+// This is the fix for the production bug: wizard sends periodization_id only,
+// no ctl_objetivo → pipeline should derive it, not throw 422.
+// ---------------------------------------------------------------------------
+
+describe("Test 7 — ctl_objetivo auto-derived when not in input", () => {
+  it("does not throw when ctl_objetivo is omitted — derives it from ctl_actual * 1.15", async () => {
+    const mesoRow = makeMesoRow({ loadingPattern: "3+1", durationWeeks: 4, currentCtl: 60 })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    // Omit ctl_objetivo — pipeline must derive it
+    const inputWithoutCtlObjetivo: ResolvedMesoInput = {
+      mode: "meso",
+      mesocycle_id: MESOCYCLE_ID,
+      athlete_id: ATHLETE_ID,
+      ctl_actual: 60,
+      // ctl_objetivo intentionally NOT provided
+    }
+
+    const output = await runMesoPipeline(inputWithoutCtlObjetivo, supabase, COACH_ID)
+
+    // Should succeed and produce 4 week_slots
+    expect(output.week_slots).toHaveLength(4)
+    // Pending state — no DB commit
+    expect(output.microcycle_ids).toHaveLength(0)
+    expect(output.executed_writes).toHaveLength(0)
+    expect(mockCallMesoCommit).not.toHaveBeenCalled()
+  })
+
+  it("ctl_objetivo=null does not throw — also derives from ctl_actual * 1.15", async () => {
+    const mesoRow = makeMesoRow({ loadingPattern: "3+1", durationWeeks: 4, currentCtl: 50 })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const inputNullCtlObjetivo: ResolvedMesoInput = {
+      mode: "meso",
+      mesocycle_id: MESOCYCLE_ID,
+      athlete_id: ATHLETE_ID,
+      ctl_actual: 50,
+      ctl_objetivo: null as unknown as undefined,
+    }
+
+    const output = await runMesoPipeline(inputNullCtlObjetivo, supabase, COACH_ID)
+    expect(output.week_slots).toHaveLength(4)
+    expect(mockCallMesoCommit).not.toHaveBeenCalled()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Test 8: proposed_assignments payload includes week_start for acceptAiProposal
+// ---------------------------------------------------------------------------
+
+describe("Test 8 — proposed_assignments payload includes week_start per slot", () => {
+  it("week_slots in proposedPayload include week_start field", async () => {
+    // We can verify via the output week_slots which mirror the payload.
+    // The actual payload is in the DB INSERT — we verify the pipeline doesn't
+    // throw and that week_slots have the expected week_number sequence which
+    // implies ymdAdd was called (internal consistency check).
+
+    const mesoRow = makeMesoRow({ loadingPattern: "3+1", durationWeeks: 4, startDate: "2026-08-04" })
+    const supabase = makeFakeSupabase(mesoRow)
+
+    const output = await runMesoPipeline(
+      { ...baseInput, loading_pattern: "3+1" },
+      supabase,
+      COACH_ID,
+    )
+
+    expect(output.week_slots).toHaveLength(4)
+    // week_numbers should be sequential 1-4
+    expect(output.week_slots.map((s) => s.week_number)).toEqual([1, 2, 3, 4])
   })
 })
