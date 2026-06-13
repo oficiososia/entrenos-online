@@ -891,16 +891,21 @@ export interface UserSessionSummary {
 
 /**
  * Lists sessions owned by the current user (kind = 'session'), for assignment.
- * RLS scopes to owner_user_id = auth.uid().
  *
  * Split into 2 queries to avoid statement timeout:
- *   Q1 — session metadata + discipline (no segment join)
+ *   Q1 — session metadata + discipline (no segment join).
+ *        Passes owner_user_id explicitly so the planner uses the
+ *        workout_sessions_owner_idx and skips the expensive
+ *        workout_sessions_athlete_read RLS correlated subquery (57014 fix).
  *   Q2 — segment counts per session_id
  */
 export async function fetchUserSessions(): Promise<UserSessionSummary[]> {
   const supabase = await createClient();
 
-  // Q1 — session metadata only (no nested relation that could blow up)
+  // Q1 — session metadata only (no nested relation that could blow up).
+  // Explicitly filter by owner_user_id so the planner uses workout_sessions_owner_idx
+  // and avoids evaluating the workout_sessions_athlete_read RLS policy's 5-table
+  // correlated subquery on every scanned row (root cause of the 57014 timeout).
   interface SessionRow {
     id: string;
     name: string;
@@ -908,12 +913,14 @@ export async function fetchUserSessions(): Promise<UserSessionSummary[]> {
     total_duration_estimate_s: number | null;
     disciplines: { code: string; name: string } | null;
   }
+  const { data: { user } } = await supabase.auth.getUser();
   const { data: sessions, error: sessionsError } = await supabase
     .from("workout_sessions")
     .select(
       "id, name, notes, total_duration_estimate_s, disciplines ( code, name )",
     )
     .eq("kind", "session")
+    .eq("owner_user_id", user?.id ?? "")
     .order("created_at", { ascending: false })
     .limit(100);
 
