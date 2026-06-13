@@ -28,6 +28,11 @@ import { createClient } from "@/lib/supabase/server";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import { generateAllVariations } from "@/lib/library/variation-cache";
 
+const optionalUuidOrNull = z
+  .union([z.string().uuid("UUID no válido"), z.null()])
+  .optional()
+  .transform((v) => (v === undefined ? undefined : (v ?? null)));
+
 /* -------------------------------------------------------------------------- */
 /* Result types                                                                */
 /* -------------------------------------------------------------------------- */
@@ -319,6 +324,60 @@ export async function requestAiProgressionProposal(input: {
   if (updErr) {
     console.error("[requestAiProgressionProposal] persist:", updErr);
     return { ok: false, error: "No se pudo guardar la propuesta." };
+  }
+
+  updateTag(`library:blocks:${loaded.userId}`);
+  revalidatePath(pathFor(blockId), "page");
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* updateBlockWarmupCooldown                                                    */
+/* -------------------------------------------------------------------------- */
+
+const updateWarmupCooldownSchema = z.object({
+  blockId: z.number().int().positive(),
+  default_warmup_session_id: optionalUuidOrNull,
+  default_cooldown_session_id: optionalUuidOrNull,
+});
+
+/**
+ * Persists the default warmup and/or cooldown session IDs on a block.
+ * Pass `null` to clear a field; pass `undefined` / omit to leave it unchanged.
+ */
+export async function updateBlockWarmupCooldown(input: {
+  blockId: number;
+  default_warmup_session_id?: string | null;
+  default_cooldown_session_id?: string | null;
+}): Promise<SimpleResult> {
+  const parsed = updateWarmupCooldownSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos." };
+  const { blockId } = parsed.data;
+
+  const loaded = await loadOwnedBlock(blockId);
+  if (!loaded.ok) return { ok: false, error: loaded.error };
+  const { supabase } = loaded;
+
+  const updates: Record<string, unknown> = {};
+  if (parsed.data.default_warmup_session_id !== undefined) {
+    updates.default_warmup_session_id = parsed.data.default_warmup_session_id;
+  }
+  if (parsed.data.default_cooldown_session_id !== undefined) {
+    updates.default_cooldown_session_id = parsed.data.default_cooldown_session_id;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return { ok: true };
+  }
+
+  const { error: updErr } = await supabase
+    .from("workout_blocks")
+    .update(updates)
+    .eq("id", blockId);
+
+  if (updErr) {
+    console.error("[updateBlockWarmupCooldown] update:", updErr);
+    return { ok: false, error: "No se pudo guardar el calentamiento/vuelta a la calma." };
   }
 
   updateTag(`library:blocks:${loaded.userId}`);

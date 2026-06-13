@@ -39,6 +39,7 @@ import {
   acceptProgressionRules,
   rejectProgressionRules,
   requestAiProgressionProposal,
+  updateBlockWarmupCooldown,
 } from "./actions";
 
 /* -------------------------------------------------------------------------- */
@@ -348,6 +349,119 @@ describe("requestAiProgressionProposal", () => {
   it("rechaza si el bloque no es del coach", async () => {
     fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
     const res = await requestAiProgressionProposal({ blockId: 100 });
+    expect(res.ok).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* updateBlockWarmupCooldown                                                    */
+/* -------------------------------------------------------------------------- */
+
+const WU_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+const CD_UUID = "b2c3d4e5-f6a7-8901-bcde-f12345678901";
+
+describe("updateBlockWarmupCooldown", () => {
+  it("persiste default_warmup_session_id en el bloque", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.id).toBe(100);
+    expect(upd.values.default_warmup_session_id).toBe(WU_UUID);
+    expect(upd.values.default_cooldown_session_id).toBeUndefined();
+  });
+
+  it("persiste default_cooldown_session_id en el bloque", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_cooldown_session_id: CD_UUID,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.default_cooldown_session_id).toBe(CD_UUID);
+    expect(upd.values.default_warmup_session_id).toBeUndefined();
+  });
+
+  it("persiste ambos campos a la vez", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+      default_cooldown_session_id: CD_UUID,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.default_warmup_session_id).toBe(WU_UUID);
+    expect(upd.values.default_cooldown_session_id).toBe(CD_UUID);
+  });
+
+  it("limpia (null) un campo al pasar null", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: null,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.default_warmup_session_id).toBeNull();
+  });
+
+  it("no hace nada (no update) si no se pasan campos", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({ blockId: 100 });
+    expect(res.ok).toBe(true);
+    expect(fixture.updates).toHaveLength(0);
+  });
+
+  it("rechaza bloques canónicos (owner_user_id null)", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("canónicos");
+  });
+
+  it("rechaza bloques de otro coach", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("permisos");
+  });
+
+  it("rechaza si el bloque no existe", async () => {
+    const res = await updateBlockWarmupCooldown({
+      blockId: 999,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it("rechaza UUID inválido", async () => {
+    fixture.blocks.push(ownedBlock());
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: "not-a-uuid",
+    });
     expect(res.ok).toBe(false);
   });
 });

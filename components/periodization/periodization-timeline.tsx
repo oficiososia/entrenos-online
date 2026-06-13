@@ -25,6 +25,7 @@ import type {
   SuggestedWorkout,
   UserSessionSummary,
 } from "@/lib/periodization/queries";
+import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
@@ -86,6 +87,8 @@ interface PeriodizationTimelineProps {
    * enable/disable the "Generar semana" AI button.
    */
   methodologyId?: string | null;
+  warmupOptions?: WarmupCooldownOption[];
+  cooldownOptions?: WarmupCooldownOption[];
 }
 
 export function PeriodizationTimeline({
@@ -98,6 +101,8 @@ export function PeriodizationTimeline({
   userSessions,
   athleteZones,
   methodologyId,
+  warmupOptions = [],
+  cooldownOptions = [],
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -361,6 +366,8 @@ export function PeriodizationTimeline({
           detailTarget ? (microcycleWeekMap.get(detailTarget.microcycle_id) ?? 1) : 1
         }
         athleteLevels={athleteLevels}
+        warmupOptions={warmupOptions}
+        cooldownOptions={cooldownOptions}
       />
 
       {/*

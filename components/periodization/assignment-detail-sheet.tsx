@@ -64,6 +64,8 @@ import {
   deleteAssignment,
   updateAssignment,
 } from "@/app/(app)/periodization/actions";
+import { AssignmentWarmupCooldownOverride } from "@/components/periodization/assignment-warmup-cooldown-override";
+import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 
 interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
@@ -77,6 +79,8 @@ interface AssignmentDetailSheetProps {
   weekInMeso?: number;
   /** Niveles del atleta por disciplina (ej. { natacion: 5, ciclismo: 6, carrera: 4 }). */
   athleteLevels?: Record<string, number>;
+  warmupOptions?: WarmupCooldownOption[];
+  cooldownOptions?: WarmupCooldownOption[];
 }
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
@@ -114,6 +118,8 @@ export function AssignmentDetailSheet({
   athleteZones,
   weekInMeso = 1,
   athleteLevels = {},
+  warmupOptions = [],
+  cooldownOptions = [],
 }: AssignmentDetailSheetProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -263,6 +269,21 @@ export function AssignmentDetailSheet({
                         {assignment.athlete_feedback}
                       </p>
                     </section>
+                  </>
+                ) : null}
+
+                {assignment.workout?.block && (warmupOptions.length > 0 || cooldownOptions.length > 0) ? (
+                  <>
+                    <Separator />
+                    <AssignmentWarmupCooldownOverride
+                      assignmentId={assignment.id}
+                      warmupOptions={warmupOptions}
+                      cooldownOptions={cooldownOptions}
+                      overrideWarmupId={assignment.override_warmup_session_id}
+                      overrideCooldownId={assignment.override_cooldown_session_id}
+                      blockDefaultWarmupId={assignment.workout.block.default_warmup_session_id}
+                      blockDefaultCooldownId={assignment.workout.block.default_cooldown_session_id}
+                    />
                   </>
                 ) : null}
 

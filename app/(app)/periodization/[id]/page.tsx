@@ -111,6 +111,8 @@ export default async function PeriodizationDetailPage({
     m.microcycles.map((mc) => mc.id),
   );
 
+  const supabase = await createClient();
+
   const [
     userSessions,
     athleteZones,
@@ -120,6 +122,8 @@ export default async function PeriodizationDetailPage({
     pendingProposals,
     foto,
     aiPlanProposals,
+    warmupSessionsRes,
+    cooldownSessionsRes,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -131,7 +135,37 @@ export default async function PeriodizationDetailPage({
     fetchPendingProposalsByPeriodization(periodization.id),
     fetchPeriodizationFoto(periodization.id),
     fetchAiPlanProposalsByPeriodization(periodization.id),
+    supabase
+      .from("workout_sessions")
+      .select("id, name, total_duration_estimate_s, disciplines(code)")
+      .eq("piece_kind", "warmup")
+      .order("name"),
+    supabase
+      .from("workout_sessions")
+      .select("id, name, total_duration_estimate_s, disciplines(code)")
+      .eq("piece_kind", "cooldown")
+      .order("name"),
   ]);
+
+  type WcRow = {
+    id: string;
+    name: string;
+    total_duration_estimate_s: number | null;
+    disciplines: { code: string } | Array<{ code: string }> | null;
+  };
+  function mapWcOption(row: WcRow) {
+    const disc = Array.isArray(row.disciplines)
+      ? (row.disciplines[0] ?? null)
+      : row.disciplines;
+    return {
+      id: row.id,
+      name: row.name,
+      discipline_code: disc?.code ?? "",
+      total_duration_estimate_s: row.total_duration_estimate_s,
+    };
+  }
+  const warmupOptions = ((warmupSessionsRes.data ?? []) as WcRow[]).map(mapWcOption);
+  const cooldownOptions = ((cooldownSessionsRes.data ?? []) as WcRow[]).map(mapWcOption);
 
   const activeMethodology = periodization.methodology_id
     ? methodologies.find((m) => m.id === periodization.methodology_id) ?? null
@@ -423,6 +457,8 @@ export default async function PeriodizationDetailPage({
             userSessions={userSessions}
             athleteZones={athleteZones}
             methodologyId={periodization.methodology_id}
+            warmupOptions={warmupOptions}
+            cooldownOptions={cooldownOptions}
           />
 
           {/* 7. Totales del plan */}

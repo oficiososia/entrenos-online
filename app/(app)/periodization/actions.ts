@@ -563,6 +563,8 @@ export async function updateAssignment(
     status?: "planned" | "completed" | "skipped";
     athlete_feedback?: string | null;
     scheduled_time?: string | null;
+    override_warmup_session_id?: string | null;
+    override_cooldown_session_id?: string | null;
   },
 ): Promise<ActionResult> {
   const parsed = assignmentUpdateSchema.safeParse(payload);
@@ -579,6 +581,12 @@ export async function updateAssignment(
   }
   if (parsed.data.scheduled_time !== undefined) {
     updates.scheduled_time = parsed.data.scheduled_time ?? null;
+  }
+  if (parsed.data.override_warmup_session_id !== undefined) {
+    updates.override_warmup_session_id = parsed.data.override_warmup_session_id ?? null;
+  }
+  if (parsed.data.override_cooldown_session_id !== undefined) {
+    updates.override_cooldown_session_id = parsed.data.override_cooldown_session_id ?? null;
   }
 
   const { data: updated, error } = await supabase
