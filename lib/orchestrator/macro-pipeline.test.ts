@@ -911,7 +911,7 @@ describe("resolveMacroInputFromDb", () => {
     const rowsWithDistance = [
       { id: "ev-aaaa", event_date: "2026-09-15", priority: "A", sport: "triathlon", distance: "ironman" },
     ];
-    const supabase = makeResolverSupabase({ goalEvents: rowsWithDistance as typeof GOAL_EVENTS_ROWS });
+    const supabase = makeResolverSupabase({ goalEvents: rowsWithDistance as unknown as typeof GOAL_EVENTS_ROWS });
 
     const resolved = await resolveMacroInputFromDb(
       supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
