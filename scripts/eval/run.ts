@@ -48,7 +48,7 @@ import {
   type JudgeContext,
 } from "./validators/llm-judge";
 import { writeReport, saveReport, type ScenarioResult, type EvalSummary } from "./report";
-import { runCleanup, cleanupFixtureMesos } from "./cleanup";
+import { runCleanup } from "./cleanup";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -76,33 +76,57 @@ function buildSupabaseClient() {
 // ─── Fixture meso creation ────────────────────────────────────────────────────
 
 /**
- * Creates a temporary mesocycle under the reference periodization.
- * Used for S6/S7/S8 which need a fresh mesocycle to run runMesoPipeline on.
+ * Creates an isolated periodization + mesocycle for one meso scenario.
  *
- * Decision: we INSERT directly via service-role instead of going through
- * runMacroPipeline because these scenarios specifically test meso mode.
- * The mesocycle is created with a predictable name so cleanup can find it.
+ * Each scenario gets its own fresh periodization (no ai_plan_proposals rows),
+ * so the meso-pipeline phase lock (macro_not_accepted) never fires.
+ * The periodization name follows "EVAL-D4.3-{suffix}" so the standard cleanup
+ * picks it up automatically via LIKE 'EVAL-D4.3-%'.
+ *
+ * Returns the new mesocycle ID.
  */
 async function createFixtureMeso(
   supabase: SupabaseClient<Database>,
   spec: NewMesoSpec,
 ): Promise<string> {
-  // Fetch a phase_id for "base" (order_index 0 scenarios use base phase)
-  // Note: training_phases uses "code" column, not "label"
+  const phaseCode = spec.order_index === 0 ? "base" : spec.order_index === 1 ? "build" : "peak";
+
   const { data: phases } = await supabase
     .from("training_phases")
     .select("id, code")
-    .eq("code", "base")
+    .eq("code", phaseCode)
     .limit(1);
 
   const phaseId = (phases as Array<{ id: number; code: string }> | null)?.[0]?.id ?? 1;
+
+  // Create an isolated periodization so no pending ai_plan_proposals exist for it.
+  // Name matches EVAL-D4.3-* so standard cleanup handles it.
+  const { data: period, error: periodError } = await supabase
+    .from("periodizations")
+    .insert({
+      athlete_id: EVAL_FIXTURES.athletes.advanced.athlete_id,
+      name: `EVAL-D4.3-${spec.name_suffix}`,
+      start_date: spec.start_date,
+      end_date: spec.end_date,
+      methodology_id: EVAL_FIXTURES.methodology.polarized_80_20.id,
+    })
+    .select("id")
+    .single();
+
+  if (periodError || !period) {
+    throw new Error(
+      `Failed to create fixture periodization for '${spec.name_suffix}': ${periodError?.message ?? "unknown"}`,
+    );
+  }
+
+  const periodizationId = (period as { id: string }).id;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
   const { data, error } = await sb
     .from("mesocycles")
     .insert({
-      periodization_id: EVAL_FIXTURES.reference_periodization_id,
+      periodization_id: periodizationId,
       phase_id: phaseId,
       start_date: spec.start_date,
       end_date: spec.end_date,
@@ -119,7 +143,7 @@ async function createFixtureMeso(
   }
 
   console.log(
-    `[setup] Created fixture mesocycle ${data.id} for ${spec.name_suffix}`,
+    `[setup] Created fixture periodization ${periodizationId} + mesocycle ${data.id} for ${spec.name_suffix}`,
   );
   return data.id;
 }
@@ -225,7 +249,6 @@ async function runMicroScenario(
 async function runMesoScenario(
   scenario: MesoScenario,
   supabase: SupabaseClient<Database>,
-  fixtureMesoIds: string[],
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MesoOutput | undefined;
@@ -244,7 +267,7 @@ async function runMesoScenario(
         supabase,
         scenario.fixture_meso_spec,
       );
-      fixtureMesoIds.push(fixtureId);
+      // Fixture periodization is named EVAL-D4.3-* — standard cleanup handles it.
       input.mesocycle_id = fixtureId;
     } catch (err) {
       return {
@@ -408,194 +431,18 @@ async function runMacroScenario(
   };
 }
 
-// ─── Cascade scenario ─────────────────────────────────────────────────────────
+// ─── Integration macro scenario ───────────────────────────────────────────────
+//
+// S_CASCADE was renamed to the macro integration scenario in Sprint 2.
+// Cascade generation (macro→meso→micro in one shot) was removed; generation is
+// now phase-by-phase with manual coach acceptance between phases.
+// This runner validates the macro leg only — same as runMacroScenario.
 
-async function runCascadeScenario(
+async function runMacroIntegrationScenario(
   supabase: SupabaseClient<Database>,
 ): Promise<ScenarioResult> {
-  const start = Date.now();
-  const scenario = CASCADE_SCENARIO;
-  const tokensBefore = { in: _totalTokensIn, out: _totalTokensOut };
-
-  console.log(`\n[eval] Running CASCADE scenario ${scenario.id}...`);
-
-  const cascadeOutput: {
-    macro: MacroOutput | null;
-    mesos: MesoOutput[];
-    micros: MicroOutput[];
-    errors: string[];
-  } = { macro: null, mesos: [], micros: [], errors: [] };
-
-  let hardChecks: HardCheckResult = { passed: false, failures: [], checks_run: [] };
-  let judge: JudgeResult | null = null;
-  let error: string | undefined;
-
-  try {
-    // Step 1: Macro
-    const macroOut = await runMacroPipeline(
-      scenario.input as MacroInputResolved,
-      supabase,
-      ATHLETE.coach_id,
-    );
-    cascadeOutput.macro = macroOut;
-    const proposedMesos = macroOut.proposed_mesocycles ?? [];
-    console.log(
-      `  [cascade] macro done — ${proposedMesos.length} proposed mesos (pending), quality_score=${macroOut.quality_score}`,
-    );
-
-    // NOTE: In the new flow, mesocycles are not materialized until the coach accepts.
-    // The eval harness cascade is approximated here: mesos are proposed but not yet
-    // in DB. For eval purposes we skip the meso/micro cascade loop.
-    // TODO: update eval harness to accept the proposal and then cascade meso/micro.
-    for (const mesoId of ([] as string[])) { // no real meso IDs available yet
-      try {
-        const mesoOut = await runMesoPipeline(
-          {
-            mode: "meso",
-            mesocycle_id: mesoId,
-            athlete_id: ATHLETE.athlete_id,
-            ctl_actual: scenario.input.ctl_actual,
-            ctl_objetivo: scenario.input.ctl_objetivo,
-          },
-          supabase,
-          ATHLETE.coach_id,
-        );
-        cascadeOutput.mesos.push(mesoOut);
-        console.log(
-          `  [cascade] meso ${mesoId} done — ${mesoOut.microcycle_ids.length} micros`,
-        );
-
-        // Step 3: For each micro → runMicroPipeline (persist: false — dry run)
-        for (const microId of mesoOut.microcycle_ids) {
-          try {
-            const microOut = await runMicroPipeline(
-              {
-                mode: "micro",
-                microcycle_id: microId,
-                athlete_id: ATHLETE.athlete_id,
-                persist: false,
-                auto_apply: false,
-              },
-              supabase,
-              ATHLETE.coach_id,
-            );
-            cascadeOutput.micros.push(microOut);
-          } catch (microErr) {
-            const msg =
-              microErr instanceof OrchestrateError
-                ? `OrchestrateError(${microErr.code}): ${microErr.detail}`
-                : microErr instanceof Error
-                  ? microErr.message
-                  : String(microErr);
-            cascadeOutput.errors.push(`micro ${microId}: ${msg}`);
-          }
-        }
-      } catch (mesoErr) {
-        const msg =
-          mesoErr instanceof OrchestrateError
-            ? `OrchestrateError(${mesoErr.code}): ${mesoErr.detail}`
-            : mesoErr instanceof Error
-              ? mesoErr.message
-              : String(mesoErr);
-        cascadeOutput.errors.push(`meso ${mesoId}: ${msg}`);
-      }
-    }
-
-    // Hard checks on cascade
-    const failures: string[] = [];
-    const checks_run: string[] = [];
-
-    checks_run.push("macro_quality_score");
-    if (cascadeOutput.macro.quality_score < scenario.input.quality_threshold) {
-      failures.push(
-        `QUALITY_GATE: quality_score=${cascadeOutput.macro.quality_score} < threshold=${scenario.input.quality_threshold}`,
-      );
-    }
-
-    checks_run.push("cascade_meso_count");
-    const proposedMesoCount = cascadeOutput.macro.proposed_mesocycles?.length ?? 0;
-    if (cascadeOutput.mesos.length !== proposedMesoCount) {
-      failures.push(
-        `CASCADE_MESO_COUNT: ran ${cascadeOutput.mesos.length}/${proposedMesoCount} proposed mesos`,
-      );
-    }
-
-    checks_run.push("cascade_micro_errors");
-    if (cascadeOutput.errors.length > 0) {
-      failures.push(
-        `CASCADE_ERRORS: ${cascadeOutput.errors.length} error(s) — ${cascadeOutput.errors[0]}`,
-      );
-    }
-
-    checks_run.push("micro_plans_generated");
-    if (cascadeOutput.micros.length === 0 && cascadeOutput.errors.length === 0) {
-      failures.push("NO_MICRO_PLANS: cascade ran but produced 0 micro plans");
-    }
-
-    // Per-micro hard checks (sample first 3 micros for performance)
-    const microsToCheck = cascadeOutput.micros.slice(0, 3);
-    for (const micro of microsToCheck) {
-      const microCheck = await checkMicroOutput(micro, supabase);
-      if (!microCheck.passed) {
-        failures.push(
-          ...microCheck.failures.map(
-            (f) => `micro[${micro.microcycle_id.slice(0, 8)}]: ${f}`,
-          ),
-        );
-      }
-    }
-
-    hardChecks = { passed: failures.length === 0, failures, checks_run };
-
-    // Judge on macro output
-    const judgeCtx: JudgeContext = {
-      scenario_id: scenario.id,
-      mode: "macro",
-      input: scenario.input,
-      output: {
-        ...cascadeOutput.macro,
-        cascade_meso_count: cascadeOutput.mesos.length,
-        cascade_micro_count: cascadeOutput.micros.length,
-        cascade_errors: cascadeOutput.errors,
-      },
-      athlete: {
-        name: ATHLETE.name,
-        modality: ATHLETE.modality,
-        current_levels: { ...ATHLETE.current_levels },
-        ctl_actual: scenario.input.ctl_actual,
-      },
-      methodology: METHODOLOGY,
-      hard_check_failures: hardChecks.failures,
-    };
-    judge = await judgePipelineOutput(judgeCtx);
-  } catch (err) {
-    error = err instanceof OrchestrateError
-      ? `OrchestrateError(${err.httpStatus}, ${err.code}): ${err.detail ?? ""}`
-      : err instanceof Error
-        ? err.message
-        : String(err);
-    hardChecks = {
-      passed: false,
-      failures: [`CASCADE_PIPELINE_ERROR: ${error}`],
-      checks_run: ["pipeline_execution"],
-    };
-  }
-
-  const latency = Date.now() - start;
-  return {
-    id: scenario.id,
-    mode: "macro",
-    description: scenario.description,
-    tags: scenario.tags,
-    input: scenario.input,
-    output: cascadeOutput,
-    hard_checks: hardChecks,
-    judge,
-    latency_ms: latency,
-    tokens_in: _totalTokensIn - tokensBefore.in,
-    tokens_out: _totalTokensOut - tokensBefore.out,
-    error,
-  };
+  console.log(`\n[eval] Running ${CASCADE_SCENARIO.id}: ${CASCADE_SCENARIO.description}...`);
+  return runMacroScenario(CASCADE_SCENARIO, supabase);
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -606,7 +453,6 @@ async function main() {
 
   const supabase = buildSupabaseClient();
   const results: ScenarioResult[] = [];
-  const fixtureMesoIds: string[] = [];
   const totalStart = Date.now();
 
   // ── Run standard scenarios ─────────────────────────────────────────────────
@@ -618,11 +464,7 @@ async function main() {
     if (scenario.mode === "micro") {
       result = await runMicroScenario(scenario as MicroScenario, supabase);
     } else if (scenario.mode === "meso") {
-      result = await runMesoScenario(
-        scenario as MesoScenario,
-        supabase,
-        fixtureMesoIds,
-      );
+      result = await runMesoScenario(scenario as MesoScenario, supabase);
     } else {
       result = await runMacroScenario(scenario as MacroScenario, supabase);
     }
@@ -637,22 +479,22 @@ async function main() {
     results.push(result);
   }
 
-  // ── Run cascade scenario ───────────────────────────────────────────────────
-  const cascadeResult = await runCascadeScenario(supabase);
-  const cascadeStatus = cascadeResult.hard_checks.passed
-    ? `PASS (judge: ${cascadeResult.judge?.overall ?? "N/A"}/10)`
-    : `FAIL: ${cascadeResult.hard_checks.failures[0] ?? "unknown"}`;
-  console.log(`  -> S_CASCADE: ${cascadeStatus} [${(cascadeResult.latency_ms / 1000).toFixed(1)}s]`);
+  // ── Run macro integration scenario (formerly S_CASCADE) ──────────────────
+  // Cascade was removed in Sprint 2; this now validates the macro leg only.
+  const cascadeResult = await runMacroIntegrationScenario(supabase);
+  const cascadeStatus = cascadeResult.error_scenario_passed
+    ? "PASS (expected error)"
+    : cascadeResult.hard_checks.passed
+      ? `PASS (judge: ${cascadeResult.judge?.overall ?? "N/A"}/10)`
+      : `FAIL: ${cascadeResult.hard_checks.failures[0] ?? "unknown"}`;
+  console.log(`  -> ${cascadeResult.id}: ${cascadeStatus} [${(cascadeResult.latency_ms / 1000).toFixed(1)}s]`);
   results.push(cascadeResult);
 
   // ── Cleanup ────────────────────────────────────────────────────────────────
+  // Fixture meso periodizations (S6/S7/S8) are named EVAL-D4.3-* so the
+  // standard cleanup picks them up. No separate cleanupFixtureMesos call needed.
   console.log("\n[eval] Running cleanup...");
   const cleanup = await runCleanup(supabase);
-
-  // Also cleanup fixture mesos (S6/S7/S8) that weren't under EVAL-D4.3-* periodizations
-  if (fixtureMesoIds.length > 0) {
-    await cleanupFixtureMesos(supabase, fixtureMesoIds);
-  }
 
   // ── Generate report ────────────────────────────────────────────────────────
   const timestamp = new Date()

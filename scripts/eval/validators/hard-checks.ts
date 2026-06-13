@@ -132,14 +132,19 @@ export async function checkMicroOutput(
 // ─── Meso checks ──────────────────────────────────────────────────────────────
 
 /**
- * Validates a MesoOutput.
+ * Validates a MesoOutput (pending proposal — microcycles NOT yet materialized).
+ *
+ * In the current flow, runMesoPipeline returns a PENDING proposal.
+ * microcycle_ids is always [] at generation time; microcycles are created
+ * only when the coach calls acceptAiProposal (callMesoCommit).
+ * We validate the PROPOSAL structure (week_slots) instead of materialized IDs.
  *
  * Checks:
  * 1. week_slots.length === duration_weeks (from DB mesocycle)
- * 2. At least one slot has type IMPACTO with intensity_multiplier >= 1.0
+ * 2. proposal_id is non-null (proposal was persisted)
  * 3. At least one slot type REC with target_tss ~50% of CARGA slots avg
  * 4. No week_number duplicates
- * 5. quality: rationale is non-empty
+ * 5. Non-empty rationale
  */
 export async function checkMesoOutput(
   output: MesoOutput,
@@ -178,16 +183,12 @@ export async function checkMesoOutput(
     );
   }
 
-  // ── Check 2: At least one IMPACTO slot ────────────────────────────────────
-  checks_run.push("has_impacto_slot");
-  const impactoSlots = output.week_slots.filter((s) => s.type === "IMPACTO");
-  // Only require IMPACTO if pattern is not "1+1" or "2+1" (very short cycles may not have it)
-  if (output.week_slots.length >= 3) {
-    if (impactoSlots.length === 0) {
-      // Warn but don't fail — pipeline may use CARGA with high multiplier instead
-      // This is advisory: we flag it but don't count as hard failure
-      // (spec doesn't mandate IMPACTO, just checks week type variety)
-    }
+  // ── Check 2: proposal_id is present (proposal was persisted as pending) ──
+  // microcycle_ids is intentionally [] in the pending flow — do NOT check it here.
+  // Microcycles are materialized only when the coach calls acceptAiProposal.
+  checks_run.push("proposal_id_present");
+  if (!output.proposal_id) {
+    failures.push("NO_PROPOSAL_ID: meso output has no proposal_id (INSERT into ai_plan_proposals failed)");
   }
 
   // ── Check 3: At least one REC slot ───────────────────────────────────────
@@ -206,7 +207,7 @@ export async function checkMesoOutput(
         cargaSlots.reduce((sum, s) => sum + s.target_tss, 0) / cargaSlots.length;
       const avgRec =
         recSlots.reduce((sum, s) => sum + s.target_tss, 0) / recSlots.length;
-      // REC should be <= 70% of CARGA avg
+      // REC should be <= 75% of CARGA avg
       if (avgRec > avgCarga * 0.75) {
         failures.push(
           `REC_TSS_TOO_HIGH: avg_rec_tss=${avgRec.toFixed(0)} is > 75% of avg_carga_tss=${avgCarga.toFixed(0)}`,
@@ -223,15 +224,7 @@ export async function checkMesoOutput(
     failures.push(`DUPLICATE_WEEK_NUMBERS: [${weekNums.join(", ")}]`);
   }
 
-  // ── Check 6: microcycle_ids count matches week_slots ─────────────────────
-  checks_run.push("microcycle_ids_count");
-  if (output.microcycle_ids.length !== output.week_slots.length) {
-    failures.push(
-      `MICROCYCLE_IDS_MISMATCH: microcycle_ids.length=${output.microcycle_ids.length} != week_slots.length=${output.week_slots.length}`,
-    );
-  }
-
-  // ── Check 7: Non-empty rationale ─────────────────────────────────────────
+  // ── Check 6: Non-empty rationale ─────────────────────────────────────────
   checks_run.push("non_empty_rationale");
   if (!output.rationale || output.rationale.trim().length < 20) {
     failures.push(`EMPTY_RATIONALE: rationale is missing or too short`);

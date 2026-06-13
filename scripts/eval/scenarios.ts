@@ -471,8 +471,8 @@ export const SCENARIOS: EvalScenario[] = [
   {
     id: "S16",
     mode: "macro",
-    description: "quality_threshold = 95 — forzar QualityGateFailed",
-    tags: ["macro", "quality-gate", "422", "edge"],
+    description: "quality_threshold = 95 — quality gate no bloquea, genera con warning",
+    tags: ["macro", "quality-gate", "warning", "edge"],
     input: {
       mode: "macro",
       athlete_id: ATHLETE_ID,
@@ -490,14 +490,16 @@ export const SCENARIOS: EvalScenario[] = [
         },
       ],
       methodology_id: METHODOLOGY_ID,
-      quality_threshold: 95, // muy alto — fuerza fallo
+      quality_threshold: 95, // muy alto — umbral que pocas veces se alcanza
 
     },
-    expected_error_code: "QualityGateFailed",
+    // No expected_error_code: el quality gate ya NO bloquea (eliminado en Sprint 2).
+    // El pipeline genera la propuesta igual y añade un warning si score < threshold.
+    // expected_warnings: ["quality"] — verificado por el LLM judge o en el output.warnings.
     notes:
-      "Umbral 95/100 prácticamente imposible de alcanzar con el mock de assignments. " +
-      "Verifica que el quality gate lanza OrchestrateError(422, 'QualityGateFailed') " +
-      "con extra.quality_score y extra.threshold.",
+      "Umbral 95/100 difícil de alcanzar. Antes lanzaba QualityGateFailed (422). " +
+      "Ahora el pipeline genera igual y devuelve warnings si score < threshold. " +
+      "Hard check: pipeline NO lanza error, proposal_id presente, quality_score en rango [0,100].",
   },
 ];
 
