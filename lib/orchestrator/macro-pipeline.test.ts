@@ -6,11 +6,16 @@
  * Mocks:
  *   - callOrchestrateLLM (llm-caller)   → devuelve rationale ficticio
  *   - scorePlanQuality (plan-quality-score) → controlamos el score
- *   - callMacroCommit (db-helpers)       → devuelve IDs ficticios
  *
  * Reales:
  *   - computeTssInverse, computePeakWeeks (funciones puras, sin side effects)
  *   - OrchestrateError (importada de db-helpers)
+ *
+ * Comportamiento correcto (post-rediseño):
+ *   - runMacroPipeline NO llama callMacroCommit — solo inserta proposal pending.
+ *   - El output incluye proposed_mesocycles (estructura propuesta) y
+ *     periodization_id (la periodización existente), NO mesocycle_ids reales.
+ *   - La materialización ocurre en acceptAiProposal → orchestrate_macro_materialize.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -24,21 +29,11 @@ vi.mock("@/lib/orchestrator/llm-caller", () => ({
 }));
 
 vi.mock("@/lib/planning/plan-quality-score", async (importOriginal) => {
-  // Keep the original module but allow override of scorePlanQuality
   const original =
     await importOriginal<typeof import("@/lib/planning/plan-quality-score")>();
   return {
     ...original,
     scorePlanQuality: vi.fn(),
-  };
-});
-
-vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("@/lib/orchestrator/db-helpers")>();
-  return {
-    ...original,
-    callMacroCommit: vi.fn(),
   };
 });
 
@@ -51,10 +46,6 @@ import { MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "./db-helpers";
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
 import { scorePlanQuality } from "@/lib/planning/plan-quality-score";
-import { callMacroCommit } from "@/lib/orchestrator/db-helpers";
-// computePeakWeeks and scorePlanQuality (real) are needed for the integration test.
-// computePeakWeeks is not mocked so we import it directly.
-import { computePeakWeeks } from "@/lib/planning/peak-weeks";
 
 // ---------------------------------------------------------------------------
 // Typed mock refs
@@ -62,7 +53,6 @@ import { computePeakWeeks } from "@/lib/planning/peak-weeks";
 
 const mockCallLLM = vi.mocked(callOrchestrateLLM);
 const mockScorePlan = vi.mocked(scorePlanQuality);
-const mockMacroCommit = vi.mocked(callMacroCommit);
 
 // ---------------------------------------------------------------------------
 // Fake Supabase builder
@@ -175,6 +165,7 @@ function makeSupabase(fx: SupabaseFixture) {
 const COACH_ID = "coach-uuid-9999";
 const ATHLETE_ID = "athlete-uuid-1111";
 const METHODOLOGY_ID = "method-uuid-2222";
+const PERIODIZATION_ID = "perio-existing-uuid-1111";
 
 function makeValidInput(overrides: Partial<{
   start_date: string;
@@ -186,6 +177,7 @@ function makeValidInput(overrides: Partial<{
   return {
     mode: "macro" as const,
     athlete_id: ATHLETE_ID,
+    periodization_id: PERIODIZATION_ID,
     periodization_name: "Plan 2026",
     start_date: overrides.start_date ?? "2026-01-01",
     end_date: overrides.end_date ?? "2026-09-30",
@@ -217,11 +209,6 @@ const GOOD_SCORE = {
   warnings: [],
 };
 
-const COMMIT_RESULT = {
-  periodization_id: "perio-uuid-1111",
-  mesocycle_ids: ["meso-uuid-1", "meso-uuid-2", "meso-uuid-3"],
-};
-
 // ---------------------------------------------------------------------------
 // beforeEach
 // ---------------------------------------------------------------------------
@@ -235,7 +222,6 @@ beforeEach(() => {
     ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 100, tokens_out_total: 50, latency_ms_total: 500, estimated_cost_usd: 0.00001 },
   });
   mockScorePlan.mockReturnValue(GOOD_SCORE);
-  mockMacroCommit.mockResolvedValue(COMMIT_RESULT);
 });
 
 // ---------------------------------------------------------------------------
@@ -243,9 +229,9 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("runMacroPipeline", () => {
-  // ── Case 1: Valid plan → correct output + callMacroCommit invoked once ──
+  // ── Case 1: plan válido → proposal pending sin materializar mesociclos ──
 
-  it("Case 1: valid plan → correct output + callMacroCommit called once", async () => {
+  it("Case 1: valid plan → proposal pending, proposed_mesocycles returned, NO callMacroCommit", async () => {
     const fx = defaultFixture();
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
     const input = makeValidInput();
@@ -255,9 +241,18 @@ describe("runMacroPipeline", () => {
     // Mode
     expect(result.mode).toBe("macro");
 
-    // IDs from commit
-    expect(result.periodization_id).toBe(COMMIT_RESULT.periodization_id);
-    expect(result.mesocycle_ids).toEqual(COMMIT_RESULT.mesocycle_ids);
+    // periodization_id debe ser el de la periodización EXISTENTE (del input)
+    expect(result.periodization_id).toBe(PERIODIZATION_ID);
+
+    // proposed_mesocycles debe existir y tener al menos un mesociclo
+    expect(Array.isArray(result.proposed_mesocycles)).toBe(true);
+    expect(result.proposed_mesocycles!.length).toBeGreaterThan(0);
+    const firstMeso = result.proposed_mesocycles![0]!;
+    expect(firstMeso).toHaveProperty("phase_label");
+    expect(firstMeso).toHaveProperty("start_date");
+    expect(firstMeso).toHaveProperty("end_date");
+    expect(firstMeso).toHaveProperty("duration_weeks");
+    expect(firstMeso).toHaveProperty("loading_pattern");
 
     // Quality score matches mock
     expect(result.quality_score).toBe(GOOD_SCORE.total_score);
@@ -266,36 +261,19 @@ describe("runMacroPipeline", () => {
     // Rationale from LLM
     expect(result.rationale).toBe("test rationale");
 
-    // executed_writes
-    expect(result.executed_writes).toHaveLength(2);
+    // executed_writes contiene solo ai_plan_proposals (no mesocycles reales)
+    expect(result.executed_writes).toHaveLength(1);
     expect(result.executed_writes[0]).toMatchObject({
-      table: "periodizations",
-      ids: [COMMIT_RESULT.periodization_id],
-    });
-    expect(result.executed_writes[1]).toMatchObject({
-      table: "mesocycles",
-      ids: COMMIT_RESULT.mesocycle_ids,
+      table: "ai_plan_proposals",
     });
 
-    // proposal_id may be null (supabase insert mock returns null)
+    // proposal_id puede ser null (el mock de supabase retorna null para el insert)
     expect(result.proposal_id).toBeNull();
-
-    // callMacroCommit called exactly once
-    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
-    const commitArgs = mockMacroCommit.mock.calls[0]!;
-    expect(commitArgs[1].p_athlete_id).toBe(ATHLETE_ID);
-    expect(commitArgs[1].p_name).toBe("Plan 2026");
-    expect(commitArgs[1].p_start_date).toBe("2026-01-01");
-    expect(Array.isArray(commitArgs[1].p_mesocycles)).toBe(true);
-    expect(commitArgs[1].p_mesocycles.length).toBeGreaterThan(0);
   });
 
   // ── Case 2: quality_score < threshold → NO bloquea, genera propuesta + warning ──
-  // En el flujo de revisión humana el umbral NO bloquea: la propuesta se genera
-  // y persiste igualmente, con un aviso de calidad para que el coach decida.
 
-  it("Case 2: quality_score < threshold → genera propuesta con aviso, callMacroCommit SÍ llamado", async () => {
-    // El beforeEach ya configura mockCallLLM y mockMacroCommit; solo bajamos el score.
+  it("Case 2: quality_score < threshold → propuesta pending con aviso, SIN materializar", async () => {
     mockScorePlan.mockReturnValue({
       total_score: 30,
       breakdown: {
@@ -328,15 +306,16 @@ describe("runMacroPipeline", () => {
     expect(
       result.warnings.some((w: string) => w.includes("por debajo del umbral")),
     ).toBe(true);
-    // callMacroCommit SÍ se llama ahora (la estructura se crea para revisar)
-    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+    // proposed_mesocycles sigue presente
+    expect(result.proposed_mesocycles).not.toBeNull();
+    expect(result.proposed_mesocycles!.length).toBeGreaterThan(0);
   });
 
   // ── Case 3: Athlete not found → OrchestrateError 404 ──
 
   it("Case 3: athlete not found → OrchestrateError 404", async () => {
     const fx = defaultFixture();
-    fx.athlete = null; // no athlete
+    fx.athlete = null;
 
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
     const input = makeValidInput();
@@ -347,8 +326,6 @@ describe("runMacroPipeline", () => {
       if (!(err instanceof OrchestrateError)) return false;
       return err.httpStatus === 404 && err.code === "AthleteNotFound";
     });
-
-    expect(mockMacroCommit).not.toHaveBeenCalled();
   });
 
   // ── Case 4: ctl_objetivo < ctl_actual → warning, no throw ──
@@ -360,18 +337,16 @@ describe("runMacroPipeline", () => {
 
     const result = await runMacroPipeline(input, supabase, COACH_ID);
 
-    // Should succeed (no throw)
     expect(result.mode).toBe("macro");
 
-    // Should have at least one offseason warning
     const offseasonWarning = result.warnings.find((w) =>
       w.toLowerCase().includes("offseason") ||
       w.includes("ctl_objetivo"),
     );
     expect(offseasonWarning).toBeTruthy();
 
-    // callMacroCommit should have been called (plan valid)
-    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+    // proposed_mesocycles presente (plan generado)
+    expect(result.proposed_mesocycles!.length).toBeGreaterThan(0);
   });
 
   // ── Case 5: range < 4 weeks → OrchestrateError 422 UnprocessableEntity ──
@@ -380,7 +355,6 @@ describe("runMacroPipeline", () => {
     const fx = defaultFixture();
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
 
-    // 20 days — less than 28
     const input = makeValidInput({
       start_date: "2026-01-01",
       end_date: "2026-01-20",
@@ -394,24 +368,19 @@ describe("runMacroPipeline", () => {
         err.httpStatus === 422 && err.code === "UnprocessableEntity"
       );
     });
-
-    expect(mockMacroCommit).not.toHaveBeenCalled();
   });
 
-  // ── Sprint 2: cascade removed — phase-by-phase generation replaces cascade ──
+  // ── periodization_id del input existente llega al output ──
 
-  it("valid plan generates proposal_id (from ai_plan_proposals insert)", async () => {
-    // cascade was removed in Sprint 2; this test verifies the proposal
-    // is created even when the DB mock returns null for the insert.
+  it("periodization_id del input existente se propaga al output (no se crea una nueva)", async () => {
     const fx = defaultFixture();
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
     const input = makeValidInput();
 
     const result = await runMacroPipeline(input, supabase, COACH_ID);
-    // The mock supabase returns null for ai_plan_proposals insert (not implemented in
-    // makeSupabase), so proposal_id will be null — but the pipeline doesn't fail.
-    expect(result.mode).toBe("macro");
-    expect(result.proposal_id).toBeNull(); // null because mock doesn't handle ai_plan_proposals
+    expect(result.periodization_id).toBe(PERIODIZATION_ID);
+    // No hay mesocycle_ids reales — la materialización aún no ocurrió
+    expect("mesocycle_ids" in result).toBe(false);
   });
 
   // ── Bonus: quality_threshold=0 → gate always passes ──
@@ -436,14 +405,13 @@ describe("runMacroPipeline", () => {
 
     const result = await runMacroPipeline(input, supabase, COACH_ID);
     expect(result.mode).toBe("macro");
-    expect(mockMacroCommit).toHaveBeenCalledTimes(1);
+    expect(result.proposed_mesocycles).not.toBeNull();
   });
 
-  // ── Case: methodology_description only (no id) → no DB fetch, description passed to prompt ──
+  // ── methodology_description only (no id) → no DB fetch, description passed to prompt ──
 
   it("methodology_description only: no methodology DB call, description passed to LLM prompt", async () => {
     const fx = defaultFixture();
-    // Remove methodology from fixture so any accidental DB query would return null
     fx.methodology = null;
 
     const supabase = makeSupabase(fx) as unknown as import("@supabase/supabase-js").SupabaseClient;
@@ -458,7 +426,6 @@ describe("runMacroPipeline", () => {
       methodology_description: methodologyDesc,
     };
 
-    // Remove methodology_id so Mode B is triggered
     const { methodology_id: _removed, ...inputWithoutId } = input;
 
     const result = await runMacroPipeline(
@@ -469,10 +436,8 @@ describe("runMacroPipeline", () => {
 
     expect(result.mode).toBe("macro");
 
-    // Verify the LLM was called with the description in the user prompt
     expect(mockCallLLM).toHaveBeenCalledTimes(1);
     const llmCall = mockCallLLM.mock.calls[0]!;
-    // userPrompt should contain the methodology description text
     expect(llmCall[0].userPrompt).toContain("INSTRUCCIONES DEL COACH");
     expect(llmCall[0].userPrompt).toContain(methodologyDesc);
   });
@@ -826,6 +791,7 @@ describe("resolveMacroInputFromDb", () => {
       { quality_threshold: 60 },
     );
 
+    expect(resolved.periodization_id).toBe(PERIO_ID_R);
     expect(resolved.periodization_name).toBe("Plan Ironman 2026");
     expect(resolved.start_date).toBe("2026-01-01");
     expect(resolved.end_date).toBe("2026-09-30");

@@ -205,18 +205,32 @@ describe("OrchestrateOutputSchema — macro", () => {
     mode: "macro" as const,
     periodization_id: VALID_UUID,
     proposal_id: null,
-    mesocycle_ids: [VALID_UUID_2, VALID_UUID_3],
+    proposed_mesocycles: [
+      {
+        phase_label: "base",
+        start_date: "2026-01-01",
+        end_date: "2026-04-30",
+        duration_weeks: 17,
+        loading_pattern: "4+1",
+      },
+      {
+        phase_label: "build",
+        start_date: "2026-05-01",
+        end_date: "2026-09-30",
+        duration_weeks: 22,
+        loading_pattern: "3+1",
+      },
+    ],
     quality_score: 78,
     quality_breakdown: { ramp_rate: 90, taper_compliance: 85 },
-    rationale: "Plan válido con 3 mesociclos.",
+    rationale: "Plan válido con 2 mesociclos propuestos.",
     warnings: [],
     executed_writes: [
-      { table: "periodizations", ids: [VALID_UUID] },
-      { table: "mesocycles", ids: [VALID_UUID_2, VALID_UUID_3] },
+      { table: "ai_plan_proposals", ids: [] },
     ],
   };
 
-  it("output macro válido sin cascaded_meso produce success: true", () => {
+  it("output macro válido produce success: true", () => {
     const result = OrchestrateOutputSchema.safeParse(validMacroOutput);
     expect(result.success).toBe(true);
   });
@@ -230,6 +244,14 @@ describe("OrchestrateOutputSchema — macro", () => {
     if (result.success && result.data.mode === "macro") {
       expect(result.data.proposal_id).toBeNull();
     }
+  });
+
+  it("proposed_mesocycles puede ser null en output macro", () => {
+    const result = OrchestrateOutputSchema.safeParse({
+      ...validMacroOutput,
+      proposed_mesocycles: null,
+    });
+    expect(result.success).toBe(true);
   });
 });
 
