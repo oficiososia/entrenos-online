@@ -235,6 +235,10 @@ export function writeReport(summary: EvalSummary): string {
   lines.push(`- Mesociclos borrados: ${summary.cleanup.mesocycles_deleted}`);
   lines.push(`- Microciclos borrados: ${summary.cleanup.microcycles_deleted}`);
   lines.push(`- Assignments borrados: ${summary.cleanup.assignments_deleted}`);
+  lines.push(`- Proposals borradas: ${summary.cleanup.proposals_deleted}`);
+  if (summary.cleanup.skipped_unknown_ids.length > 0) {
+    lines.push(`- **IDs omitidos (fuera del contexto del harness)**: ${summary.cleanup.skipped_unknown_ids.join(", ")}`);
+  }
   if (summary.cleanup.errors.length > 0) {
     lines.push(`- **Errores de cleanup**: ${summary.cleanup.errors.join("; ")}`);
   }

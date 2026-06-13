@@ -48,7 +48,7 @@ import {
   type JudgeContext,
 } from "./validators/llm-judge";
 import { writeReport, saveReport, type ScenarioResult, type EvalSummary } from "./report";
-import { runCleanup } from "./cleanup";
+import { runCleanup, createEvalRunContext, type EvalRunContext } from "./cleanup";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -80,14 +80,15 @@ function buildSupabaseClient() {
  *
  * Each scenario gets its own fresh periodization (no ai_plan_proposals rows),
  * so the meso-pipeline phase lock (macro_not_accepted) never fires.
- * The periodization name follows "EVAL-D4.3-{suffix}" so the standard cleanup
- * picks it up automatically via LIKE 'EVAL-D4.3-%'.
+ * Both the new periodization ID and mesocycle ID are registered in ctx so
+ * runCleanup can delete them without relying on any name pattern.
  *
  * Returns the new mesocycle ID.
  */
 async function createFixtureMeso(
   supabase: SupabaseClient<Database>,
   spec: NewMesoSpec,
+  ctx: EvalRunContext,
 ): Promise<string> {
   const phaseCode = spec.order_index === 0 ? "base" : spec.order_index === 1 ? "build" : "peak";
 
@@ -100,7 +101,6 @@ async function createFixtureMeso(
   const phaseId = (phases as Array<{ id: number; code: string }> | null)?.[0]?.id ?? 1;
 
   // Create an isolated periodization so no pending ai_plan_proposals exist for it.
-  // Name matches EVAL-D4.3-* so standard cleanup handles it.
   const { data: period, error: periodError } = await supabase
     .from("periodizations")
     .insert({
@@ -120,6 +120,7 @@ async function createFixtureMeso(
   }
 
   const periodizationId = (period as { id: string }).id;
+  ctx.periodization_ids.add(periodizationId);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
@@ -142,6 +143,7 @@ async function createFixtureMeso(
     );
   }
 
+  ctx.mesocycle_ids.add(data.id);
   console.log(
     `[setup] Created fixture periodization ${periodizationId} + mesocycle ${data.id} for ${spec.name_suffix}`,
   );
@@ -174,6 +176,7 @@ console.info = (...args: unknown[]) => {
 async function runMicroScenario(
   scenario: MicroScenario,
   supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MicroOutput | undefined;
@@ -186,6 +189,15 @@ async function runMicroScenario(
 
   try {
     output = await runMicroPipeline(scenario.input, supabase, ATHLETE.coach_id);
+
+    // Register any persisted artifacts so cleanup can target them precisely.
+    if (output) {
+      if (output.proposal_id) ctx.proposal_ids.add(output.proposal_id);
+      // assignments are only persisted when persist:true; track them regardless.
+      for (const a of output.assignments ?? []) {
+        if (a.id) ctx.assignment_ids.add(a.id);
+      }
+    }
 
     if (scenario.expected_error_code) {
       // Expected an error but got success
@@ -249,6 +261,7 @@ async function runMicroScenario(
 async function runMesoScenario(
   scenario: MesoScenario,
   supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MesoOutput | undefined;
@@ -266,8 +279,8 @@ async function runMesoScenario(
       const fixtureId = await createFixtureMeso(
         supabase,
         scenario.fixture_meso_spec,
+        ctx,
       );
-      // Fixture periodization is named EVAL-D4.3-* — standard cleanup handles it.
       input.mesocycle_id = fixtureId;
     } catch (err) {
       return {
@@ -293,6 +306,14 @@ async function runMesoScenario(
 
   try {
     output = await runMesoPipeline(input as ResolvedMesoInput, supabase, ATHLETE.coach_id);
+
+    // Register persisted artifacts for targeted cleanup.
+    if (output) {
+      if (output.proposal_id) ctx.proposal_ids.add(output.proposal_id);
+      for (const id of output.microcycle_ids ?? []) {
+        ctx.microcycle_ids.add(id);
+      }
+    }
 
     if (scenario.expected_error_code) {
       hardChecks = checkExpectedError(undefined, scenario.expected_error_code);
@@ -355,6 +376,7 @@ async function runMesoScenario(
 async function runMacroScenario(
   scenario: MacroScenario,
   supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
 ): Promise<ScenarioResult> {
   const start = Date.now();
   let output: MacroOutput | undefined;
@@ -372,6 +394,12 @@ async function runMacroScenario(
       supabase,
       ATHLETE.coach_id,
     );
+
+    // Register persisted artifacts for targeted cleanup.
+    if (output) {
+      ctx.periodization_ids.add(output.periodization_id);
+      if (output.proposal_id) ctx.proposal_ids.add(output.proposal_id);
+    }
 
     if (scenario.expected_error_code) {
       hardChecks = checkExpectedError(undefined, scenario.expected_error_code);
@@ -440,9 +468,10 @@ async function runMacroScenario(
 
 async function runMacroIntegrationScenario(
   supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
 ): Promise<ScenarioResult> {
   console.log(`\n[eval] Running ${CASCADE_SCENARIO.id}: ${CASCADE_SCENARIO.description}...`);
-  return runMacroScenario(CASCADE_SCENARIO, supabase);
+  return runMacroScenario(CASCADE_SCENARIO, supabase, ctx);
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -452,6 +481,7 @@ async function main() {
   console.log(`Running ${SCENARIOS.length + 1} scenarios\n`);
 
   const supabase = buildSupabaseClient();
+  const ctx = createEvalRunContext();
   const results: ScenarioResult[] = [];
   const totalStart = Date.now();
 
@@ -462,11 +492,11 @@ async function main() {
     let result: ScenarioResult;
 
     if (scenario.mode === "micro") {
-      result = await runMicroScenario(scenario as MicroScenario, supabase);
+      result = await runMicroScenario(scenario as MicroScenario, supabase, ctx);
     } else if (scenario.mode === "meso") {
-      result = await runMesoScenario(scenario as MesoScenario, supabase);
+      result = await runMesoScenario(scenario as MesoScenario, supabase, ctx);
     } else {
-      result = await runMacroScenario(scenario as MacroScenario, supabase);
+      result = await runMacroScenario(scenario as MacroScenario, supabase, ctx);
     }
 
     const status = result.error_scenario_passed
@@ -481,7 +511,7 @@ async function main() {
 
   // ── Run macro integration scenario (formerly S_CASCADE) ──────────────────
   // Cascade was removed in Sprint 2; this now validates the macro leg only.
-  const cascadeResult = await runMacroIntegrationScenario(supabase);
+  const cascadeResult = await runMacroIntegrationScenario(supabase, ctx);
   const cascadeStatus = cascadeResult.error_scenario_passed
     ? "PASS (expected error)"
     : cascadeResult.hard_checks.passed
@@ -491,10 +521,10 @@ async function main() {
   results.push(cascadeResult);
 
   // ── Cleanup ────────────────────────────────────────────────────────────────
-  // Fixture meso periodizations (S6/S7/S8) are named EVAL-D4.3-* so the
-  // standard cleanup picks them up. No separate cleanupFixtureMesos call needed.
+  // Only IDs registered in ctx during this run are deleted.
+  // No name-pattern matching — prevents accidental deletion of user data.
   console.log("\n[eval] Running cleanup...");
-  const cleanup = await runCleanup(supabase);
+  const cleanup = await runCleanup(supabase, ctx);
 
   // ── Generate report ────────────────────────────────────────────────────────
   const timestamp = new Date()
