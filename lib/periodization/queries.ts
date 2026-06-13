@@ -41,6 +41,8 @@ export interface WorkoutSummary {
     target_volume_meters: number | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     progression_rules: any | null;
+    default_warmup_session_id: string | null;
+    default_cooldown_session_id: string | null;
     disc_code: string;
     zone_code: string;
     obj_code: string;
@@ -90,6 +92,8 @@ export interface AssignmentRow {
   custom_description: string | null;
   status: "planned" | "completed" | "skipped";
   athlete_feedback: string | null;
+  override_warmup_session_id: string | null;
+  override_cooldown_session_id: string | null;
   workout: WorkoutSummary | null;
   session: SessionSummary | null;
 }
@@ -249,6 +253,8 @@ interface RawAssignment {
   custom_description: string | null;
   status: string;
   athlete_feedback: string | null;
+  override_warmup_session_id: string | null;
+  override_cooldown_session_id: string | null;
 }
 
 interface RawMicro {
@@ -304,6 +310,8 @@ interface RawWorkoutFull {
     target_volume_meters: number | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     progression_rules: any | null;
+    default_warmup_session_id: string | null;
+    default_cooldown_session_id: string | null;
     disciplines: { code: string } | null;
     zones: { code: string } | null;
     objectives: { code: string; name: string } | null;
@@ -403,7 +411,7 @@ export async function fetchPeriodizationById(
     const { data: asgData, error: asgError } = await supabase
       .from("workout_assignments")
       .select(
-        "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback",
+        "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id",
       )
       .in("microcycle_id", allMicrocycleIds)
       .order("scheduled_date", { ascending: true });
@@ -459,6 +467,7 @@ export async function fetchPeriodizationById(
             id, description, variation_index,
             workout_blocks (
               id, target_duration_seconds, target_volume_meters, progression_rules,
+              default_warmup_session_id, default_cooldown_session_id,
               disciplines ( code ),
               zones ( code ),
               objectives ( code, name ),
@@ -482,6 +491,7 @@ export async function fetchPeriodizationById(
                 id, description, variation_index,
                 workout_blocks (
                   id, target_duration_seconds, target_volume_meters, progression_rules,
+                  default_warmup_session_id, default_cooldown_session_id,
                   disciplines ( code ),
                   zones ( code ),
                   objectives ( code, name ),
@@ -554,6 +564,8 @@ export async function fetchPeriodizationById(
               custom_description: a.custom_description,
               status: (a.status as AssignmentRow["status"]) ?? "planned",
               athlete_feedback: a.athlete_feedback,
+              override_warmup_session_id: a.override_warmup_session_id ?? null,
+              override_cooldown_session_id: a.override_cooldown_session_id ?? null,
               workout: mapWorkoutSummary(rawWorkout),
               session: rawSession
                 ? {
@@ -632,6 +644,8 @@ type RawWorkoutFromJoin = {
     target_volume_meters: number | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     progression_rules: any | null;
+    default_warmup_session_id: string | null;
+    default_cooldown_session_id: string | null;
     disciplines: { code: string } | null;
     zones: { code: string } | null;
     objectives: { code: string; name: string } | null;
@@ -651,6 +665,8 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
           target_duration_seconds: w.workout_blocks.target_duration_seconds,
           target_volume_meters: w.workout_blocks.target_volume_meters,
           progression_rules: w.workout_blocks.progression_rules ?? null,
+          default_warmup_session_id: w.workout_blocks.default_warmup_session_id ?? null,
+          default_cooldown_session_id: w.workout_blocks.default_cooldown_session_id ?? null,
           disc_code: w.workout_blocks.disciplines?.code ?? "",
           zone_code: w.workout_blocks.zones?.code ?? "",
           obj_code: w.workout_blocks.objectives?.code ?? "",

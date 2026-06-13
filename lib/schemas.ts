@@ -684,10 +684,16 @@ export const assignSessionSchema = z.object({
 
 export type AssignSessionInput = z.infer<typeof assignSessionSchema>;
 
+const optionalUuidOrNull = z
+  .union([z.string().uuid("UUID no válido"), z.null()])
+  .optional();
+
 export const assignmentUpdateSchema = z.object({
   status: z.enum(["planned", "completed", "skipped"]).optional(),
   athlete_feedback: optionalString,
   scheduled_time: optionalTime,
+  override_warmup_session_id: optionalUuidOrNull,
+  override_cooldown_session_id: optionalUuidOrNull,
 });
 
 export type AssignmentUpdateInput = z.infer<typeof assignmentUpdateSchema>;

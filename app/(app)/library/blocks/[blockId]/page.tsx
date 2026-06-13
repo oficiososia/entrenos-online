@@ -32,6 +32,10 @@ import { extractDisplayName } from "@/lib/library/display-name";
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
+import {
+  BlockWarmupCooldownPicker,
+  type WarmupCooldownOption,
+} from "@/components/library/block-warmup-cooldown-picker";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -90,6 +94,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         "progression_rules_accepted_at",
         "target_duration_seconds",
         "target_volume_meters",
+        "default_warmup_session_id",
+        "default_cooldown_session_id",
         "disciplines(code, name)",
         "zones(code, name)",
         "athlete_levels(n)",
@@ -119,6 +125,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     progression_rules_accepted_at: string | null;
     target_duration_seconds: number | null;
     target_volume_meters: number | null;
+    default_warmup_session_id: string | null;
+    default_cooldown_session_id: string | null;
     disciplines: Embed<{ code: string; name: string }>;
     zones: Embed<{ code: string; name: string }>;
     athlete_levels: Embed<{ n: number }>;
@@ -133,8 +141,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`);
   const isCanonical = b.owner_user_id === null;
 
-  // 2. Variations count + tags. Run in parallel.
-  const [variationsRes, tagsRes] = await Promise.all([
+  // 2. Variations count + tags + warmup/cooldown catalog. Run in parallel.
+  const [variationsRes, tagsRes, warmupRes, cooldownRes] = await Promise.all([
     supabase
       .from("workout_variations")
       .select("id", { count: "exact", head: true })
@@ -143,6 +151,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .from("workout_tag_assignments")
       .select("workout_tags(code, label, dimension)")
       .eq("block_id", blockId),
+    supabase
+      .from("workout_sessions")
+      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
+      .eq("piece_kind", "warmup")
+      .order("name"),
+    supabase
+      .from("workout_sessions")
+      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
+      .eq("piece_kind", "cooldown")
+      .order("name"),
   ]);
 
   const variationsCount = variationsRes.count ?? 0;
@@ -173,6 +191,31 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   const duration = formatDuration(b.target_duration_seconds);
   const volume = formatVolume(b.target_volume_meters);
+
+  // Map warmup/cooldown catalog rows to picker options.
+  type WcRaw = {
+    id: string;
+    name: string;
+    total_duration_estimate_s: number | null;
+    disciplines: { code: string } | Array<{ code: string }> | null;
+  };
+  function mapWcOption(row: WcRaw): WarmupCooldownOption {
+    const disc = Array.isArray(row.disciplines)
+      ? (row.disciplines[0] ?? null)
+      : row.disciplines;
+    return {
+      id: row.id,
+      name: row.name,
+      discipline_code: disc?.code ?? "",
+      total_duration_estimate_s: row.total_duration_estimate_s,
+    };
+  }
+  const warmupOptions: WarmupCooldownOption[] = (
+    (warmupRes.data ?? []) as WcRaw[]
+  ).map(mapWcOption);
+  const cooldownOptions: WarmupCooldownOption[] = (
+    (cooldownRes.data ?? []) as WcRaw[]
+  ).map(mapWcOption);
 
   return (
     <div className="mx-auto w-full max-w-screen-lg px-6 py-6">
@@ -261,6 +304,21 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             acceptedAt={acceptedAt}
           />
         )}
+      </section>
+
+      {/* Calentamiento y vuelta a la calma */}
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Calentamiento y vuelta a la calma
+        </h2>
+        <BlockWarmupCooldownPicker
+          blockId={blockId}
+          warmupOptions={warmupOptions}
+          cooldownOptions={cooldownOptions}
+          initialWarmupId={b.default_warmup_session_id}
+          initialCooldownId={b.default_cooldown_session_id}
+          readOnly={isCanonical}
+        />
       </section>
 
       {/* Variaciones cacheadas */}
