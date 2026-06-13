@@ -16,7 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { runMesoPipeline } from "./meso-pipeline"
 import { OrchestrateError } from "./db-helpers"
-import type { MesoInput } from "./types"
+import type { ResolvedMesoInput } from "./types"
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -159,7 +159,7 @@ function makeFakeSupabase(mesoRow: unknown): SupabaseClient {
 // Base input
 // ---------------------------------------------------------------------------
 
-const baseInput: MesoInput = {
+const baseInput: ResolvedMesoInput = {
   mode: "meso",
   mesocycle_id: MESOCYCLE_ID,
   athlete_id: ATHLETE_ID,

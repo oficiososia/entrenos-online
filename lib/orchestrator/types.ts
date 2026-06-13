@@ -112,7 +112,14 @@ const MacroInputSchema = MacroInputRawSchema.refine(
 const MesoInputSchema = z.object({
   mode: z.literal("meso"),
 
-  mesocycle_id: z.string().uuid(),
+  /**
+   * Either mesocycle_id (direct) or periodization_id (auto-resolve) must be
+   * provided. When periodization_id is given, the route resolves the first
+   * mesocycle of that periodization ordered by order_index — this avoids
+   * client-side staleness after orchestrate_macro_materialize replaces old IDs.
+   */
+  mesocycle_id: z.string().uuid().optional(),
+  periodization_id: z.string().uuid().optional(),
   athlete_id: AthleteIdSchema,
 
   loading_pattern: LoadingPatternSchema.optional(),
@@ -175,6 +182,14 @@ export type OrchestrateInput = z.infer<typeof OrchestrateInputSchema>;
 export type MacroInput = z.infer<typeof MacroInputBaseSchema>;
 export type MesoInput = z.infer<typeof MesoInputSchema>;
 export type MicroInput = z.infer<typeof MicroInputSchema>;
+
+/**
+ * MesoInput after route-level resolution: mesocycle_id is guaranteed to be
+ * a non-null string (resolved from periodization_id if necessary).
+ */
+export type ResolvedMesoInput = Omit<MesoInput, "mesocycle_id"> & {
+  mesocycle_id: string;
+};
 
 // ─── Shared (output) ──────────────────────────────────────────────────────────
 

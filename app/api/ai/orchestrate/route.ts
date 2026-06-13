@@ -165,7 +165,47 @@ export async function POST(req: Request) {
         );
       }
     } else if (parsed.data.mode === "meso") {
-      result = await runMesoPipeline(parsed.data, supabase, user.id);
+      const mesoData = parsed.data;
+
+      // Resolve mesocycle_id from periodization_id when not provided directly.
+      // This prevents stale IDs after orchestrate_macro_materialize replaces mesocycles.
+      let resolvedMesocycleId = mesoData.mesocycle_id;
+      if (!resolvedMesocycleId && mesoData.periodization_id) {
+        const { data: firstMeso, error: mesoLookupError } = await supabase
+          .from("mesocycles")
+          .select("id")
+          .eq("periodization_id", mesoData.periodization_id)
+          .order("order_index", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (mesoLookupError) {
+          return NextResponse.json(
+            { error: "DbError", detail: mesoLookupError.message },
+            { status: 500 },
+          );
+        }
+        if (!firstMeso) {
+          return NextResponse.json(
+            { error: "NotFound", detail: `No mesocycles found for periodization ${mesoData.periodization_id}` },
+            { status: 404 },
+          );
+        }
+        resolvedMesocycleId = firstMeso.id as string;
+      }
+
+      if (!resolvedMesocycleId) {
+        return NextResponse.json(
+          { error: "ValidationError", detail: "Provide mesocycle_id or periodization_id for meso mode" },
+          { status: 400 },
+        );
+      }
+
+      result = await runMesoPipeline(
+        { ...mesoData, mesocycle_id: resolvedMesocycleId },
+        supabase,
+        user.id,
+      );
     } else {
       // mode === "micro"
       result = await runMicroPipeline(parsed.data, supabase, user.id);

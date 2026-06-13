@@ -24,7 +24,7 @@ import {
   buildUserPrompt,
   MesoRationaleSchema,
 } from "@/lib/orchestrator/prompts/meso"
-import type { MesoInput, MesoOutput } from "@/lib/orchestrator/types"
+import type { ResolvedMesoInput, MesoOutput } from "@/lib/orchestrator/types"
 import { summarizeMacroForMeso } from "@/lib/orchestrator/phase-summary"
 
 // ---------------------------------------------------------------------------
@@ -84,7 +84,7 @@ interface MesocycleRow {
 // ---------------------------------------------------------------------------
 
 export async function runMesoPipeline(
-  input: MesoInput,
+  input: ResolvedMesoInput,
   supabase: SupabaseClient,
   coachId: string,
 ): Promise<MesoOutput> {

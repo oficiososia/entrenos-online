@@ -23,7 +23,7 @@ import { runMacroPipeline, type MacroInputResolved } from "@/lib/orchestrator/ma
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
 import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
-import type { MacroOutput, MesoOutput, MicroOutput } from "@/lib/orchestrator/types";
+import type { MacroOutput, MesoOutput, MicroOutput, ResolvedMesoInput } from "@/lib/orchestrator/types";
 
 import { EVAL_FIXTURES } from "./fixtures";
 import {
@@ -269,7 +269,7 @@ async function runMesoScenario(
   }
 
   try {
-    output = await runMesoPipeline(input, supabase, ATHLETE.coach_id);
+    output = await runMesoPipeline(input as ResolvedMesoInput, supabase, ATHLETE.coach_id);
 
     if (scenario.expected_error_code) {
       hardChecks = checkExpectedError(undefined, scenario.expected_error_code);

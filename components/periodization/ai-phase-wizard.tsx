@@ -509,8 +509,10 @@ export function AiPhaseWizard({
         toast.info("Generando macrociclo... esto puede tardar unos segundos.");
       }
       if (mode === "meso") {
-        if (!mesocycleId) throw new Error("No hay mesociclo activo seleccionado.");
-        body.mesocycle_id = mesocycleId;
+        // Send periodization_id so the server resolves the current mesocycle fresh
+        // from the DB — avoids stale mesocycle_id after orchestrate_macro_materialize
+        // replaces old IDs with new ones.
+        body.periodization_id = periodizationId;
       }
       if (mode === "micro") {
         if (!microcycleId) throw new Error("No hay microciclo activo seleccionado.");
@@ -558,7 +560,7 @@ export function AiPhaseWizard({
           created_at: new Date().toISOString(),
           mesocycle_id:
             mode === "meso"
-              ? mesocycleId
+              ? (data.mesocycle_id as string | null) ?? null
               : mode === "micro"
                 ? mesocycleId
                 : null,

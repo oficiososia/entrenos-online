@@ -116,15 +116,21 @@ describe("OrchestrateInputSchema — meso", () => {
     expect(result.success).toBe(true);
   });
 
-  it("payload meso sin mesocycle_id produce success: false con mensaje claro", () => {
+  it("payload meso sin mesocycle_id pero con periodization_id produce success: true", () => {
+    // mesocycle_id is optional — the route resolves it from periodization_id.
+    const { mesocycle_id: _, ...withoutMesoId } = validMesoPayload;
+    const result = OrchestrateInputSchema.safeParse({
+      ...withoutMesoId,
+      periodization_id: VALID_UUID,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("payload meso sin mesocycle_id ni periodization_id produce success: true en schema (validado en route)", () => {
+    // Schema-level: both are optional. The route enforces the OR at runtime.
     const { mesocycle_id: _, ...withoutMesoId } = validMesoPayload;
     const result = OrchestrateInputSchema.safeParse(withoutMesoId);
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      const paths = result.error.issues.map((i) => i.path.join("."));
-      // should flag mesocycle_id or mode (discriminated union failure)
-      expect(result.error.issues.length).toBeGreaterThan(0);
-    }
+    expect(result.success).toBe(true);
   });
 
   it("loading_pattern y phase_label son opcionales en meso", () => {
