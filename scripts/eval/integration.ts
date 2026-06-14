@@ -36,6 +36,7 @@ import {
   callMicroCommit,
   OrchestrateError,
 } from "@/lib/orchestrator/db-helpers";
+import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
 import { EVAL_FIXTURES } from "./fixtures";
 import { createEvalRunContext, runCleanup, type EvalRunContext } from "./cleanup";
 
@@ -47,6 +48,13 @@ const WRONG_COACH_ID = "00000000-0000-0000-0000-000000000000";
 
 // training_phases: 1=base, 2=especifico(→build), 3=pico(→peak), 4=descarga, 5=transicion
 const PHASE = { base: 1, build: 2, peak: 3, deload: 4 } as const;
+const PHASE_CODE_BY_ID: Record<number, string> = {
+  1: "base",
+  2: "especifico",
+  3: "pico",
+  4: "descarga",
+  5: "transicion",
+};
 
 const VALID_ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
 
@@ -541,6 +549,118 @@ async function runNegativeTests(
   return { id: "negatives", legs };
 }
 
+// ─── Dialog path: zone seeding (createPeriodization) ────────────────────────────
+//
+// Exercises the SAME seedMicrocycleZoneTargets helper that createPeriodization
+// (the dialog) uses. Builds a periodization + mesocycles + microcycles the way
+// the dialog does, then seeds zone targets and asserts they land (incl. Z6-Z8
+// for methodologies with templates). This is the regression guard for the two
+// silent dialog bugs: the bogus `source` column and the Z1-Z5 constraint.
+
+async function runDialogSeedScenario(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  methodology: MethodologyFixture,
+): Promise<ScenarioReport> {
+  const id = `dialog-seed-${methodology.code}`;
+  const legs: LegResult[] = [];
+  if (!methodology.id) {
+    legs.push({ name: "dialog_zone_seed", passed: false, detail: "scenario requires a methodology id" });
+    return { id, legs };
+  }
+
+  const startMonday = isoMonday(ANCHOR_MONDAY);
+  const mesos = buildMesocycles(startMonday, 9);
+  const perioStart = mesos[0]!.start_date;
+  const perioEnd = mesos[mesos.length - 1]!.end_date;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const micros: Array<{ id: string; mesocycle_id: string }> = [];
+  const mesoIdToPhaseCode = new Map<string, string>();
+
+  try {
+    const periodizationId = await insertPeriodization(
+      supabase,
+      ctx,
+      `EVAL-INT-DLG-${methodology.code}-${RUN_NONCE}`,
+      perioStart,
+      perioEnd,
+      methodology.id,
+    );
+
+    // Insert mesocycles + microcycles directly, mirroring createPeriodization.
+    for (const m of mesos) {
+      const { data: meso, error: me } = await sb
+        .from("mesocycles")
+        .insert({
+          periodization_id: periodizationId,
+          phase_id: m.phase_id,
+          start_date: m.start_date,
+          end_date: m.end_date,
+          order_index: m.order_index,
+          loading_pattern: m.loading_pattern,
+        })
+        .select("id")
+        .single();
+      if (me || !meso) throw new Error(`meso insert: ${me?.message ?? "no row"}`);
+      ctx.mesocycle_ids.add(meso.id);
+      mesoIdToPhaseCode.set(meso.id, PHASE_CODE_BY_ID[m.phase_id] ?? "base");
+
+      for (const w of weeksInRange(m.start_date, m.end_date)) {
+        const { data: mic, error: mie } = await sb
+          .from("microcycles")
+          .insert({ mesocycle_id: meso.id, week_start: w, intensity_target: null })
+          .select("id")
+          .single();
+        if (mie || !mic) throw new Error(`micro insert: ${mie?.message ?? "no row"}`);
+        ctx.microcycle_ids.add(mic.id);
+        micros.push({ id: mic.id, mesocycle_id: meso.id });
+      }
+    }
+  } catch (err) {
+    legs.push({ name: "dialog_structure", passed: false, detail: msg(err) });
+    return { id, legs };
+  }
+
+  // Seed via the SHARED helper (the exact code createPeriodization runs).
+  try {
+    const seed = await seedMicrocycleZoneTargets(
+      supabase,
+      methodology.id,
+      micros,
+      mesoIdToPhaseCode,
+    );
+    const { data: ztRows } = await sb
+      .from("microcycle_zone_targets")
+      .select("zone_code")
+      .in("microcycle_id", micros.map((m) => m.id));
+    const zt = (ztRows ?? []) as Array<{ zone_code: string }>;
+    const z6z8 = zt.filter((r) => r.zone_code === "Z6" || r.zone_code === "Z7" || r.zone_code === "Z8").length;
+    const bad = zt.filter((r) => !VALID_ZONES.includes(r.zone_code)).map((r) => r.zone_code);
+
+    const f: string[] = [];
+    if (seed.error) f.push(`seed error: ${seed.error}`);
+    if (bad.length > 0) f.push(`INVALID zone_codes: [${[...new Set(bad)].join(", ")}]`);
+    if (methodology.hasTemplates) {
+      if (seed.inserted === 0) f.push("expected zone targets seeded, got 0");
+      if (z6z8 === 0) f.push("REGRESSION: expected Z6-Z8 from dialog seed, got 0");
+    } else if (seed.inserted !== 0) {
+      f.push(`expected 0 (no templates), got ${seed.inserted}`);
+    }
+
+    legs.push({
+      name: "dialog_zone_seed",
+      passed: f.length === 0,
+      detail: f.length > 0 ? f.join("; ") : `inserted=${seed.inserted} (Z6-8=${z6z8})`,
+    });
+  } catch (err) {
+    legs.push({ name: "dialog_zone_seed", passed: false, detail: msg(err) });
+  }
+
+  return { id, legs };
+}
+
 // ─── Output ────────────────────────────────────────────────────────────────────
 
 function printReport(r: ScenarioReport): void {
@@ -574,6 +694,19 @@ async function main() {
   const neg = await runNegativeTests(supabase, ctx);
   printReport(neg);
   reports.push(neg);
+
+  // ── Dialog path: zone seeding (createPeriodization) ──
+  // One methodology with templates, one without — same helper the dialog uses.
+  const dialogMethodologies = [
+    METHODOLOGIES.find((m) => m.hasTemplates)!,
+    METHODOLOGIES.find((m) => !m.hasTemplates && m.id !== null)!,
+  ];
+  for (const m of dialogMethodologies) {
+    console.log(`\n[scenario] dialog zone-seeding — ${m.code}`);
+    const report = await runDialogSeedScenario(supabase, ctx, m);
+    printReport(report);
+    reports.push(report);
+  }
 
   // ── Cleanup (ID-tracked) ──
   console.log("\n[cleanup] removing tracked artifacts...");

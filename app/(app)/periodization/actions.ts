@@ -20,7 +20,7 @@ import {
   getISOWeekStart,
   parseDate,
 } from "@/lib/periodization/utils";
-import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
+import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -177,59 +177,22 @@ export async function createPeriodization(
   }
 
   // -------------------------------------------------------------------------
-  // Auto-seed microcycle_zone_targets if a methodology was chosen
+  // Auto-seed microcycle_zone_targets if a methodology was chosen.
+  // Extracted to seedMicrocycleZoneTargets so the deterministic integration
+  // harness (scripts/eval/integration.ts) exercises the EXACT same code path.
+  // Previously this inline block inserted a non-existent `source` column, which
+  // silently failed every seed → periodizations with zero zone targets.
   // -------------------------------------------------------------------------
   if (data.methodology_id && insertedMicroIds.length > 0) {
-    // Fetch zone templates for this methodology (all phases at once)
-    const { data: zoneTemplates, error: ztErr } = await supabase
-      .from("methodology_zone_templates")
-      .select("phase_code, zone_code, target_pct")
-      .eq("methodology_id", data.methodology_id);
-
-    if (ztErr) {
-      console.error("[createPeriodization] zone_templates", ztErr);
-    } else if (zoneTemplates && zoneTemplates.length > 0) {
-      // Group templates by phase_code for fast lookup
-      const templatesByPhase = new Map<
-        string,
-        Array<{ zone_code: string; target_pct: number }>
-      >();
-      for (const t of zoneTemplates) {
-        const arr = templatesByPhase.get(t.phase_code) ?? [];
-        arr.push({ zone_code: t.zone_code, target_pct: t.target_pct });
-        templatesByPhase.set(t.phase_code, arr);
-      }
-
-      const zoneTargetRows: Array<{
-        microcycle_id: string;
-        zone_code: string;
-        target_pct: number;
-        source: string;
-      }> = [];
-
-      for (const micro of insertedMicroIds) {
-        const rawPhaseCode = mesoIdToPhaseCode.get(micro.mesocycle_id) ?? "base";
-        const methodologyPhase = toMethodologyPhaseCode(rawPhaseCode);
-        const templates = templatesByPhase.get(methodologyPhase) ?? [];
-        for (const t of templates) {
-          zoneTargetRows.push({
-            microcycle_id: micro.id,
-            zone_code: t.zone_code,
-            target_pct: t.target_pct,
-            source: "auto",
-          });
-        }
-      }
-
-      if (zoneTargetRows.length > 0) {
-        const { error: ztInsertErr } = await supabase
-          .from("microcycle_zone_targets")
-          .insert(zoneTargetRows);
-        if (ztInsertErr) {
-          console.error("[createPeriodization] microcycle_zone_targets", ztInsertErr);
-          // Non-fatal — don't roll back
-        }
-      }
+    const seed = await seedMicrocycleZoneTargets(
+      supabase,
+      data.methodology_id,
+      insertedMicroIds,
+      mesoIdToPhaseCode,
+    );
+    if (seed.error) {
+      console.error("[createPeriodization] seedMicrocycleZoneTargets", seed.error);
+      // Non-fatal — don't roll back; the periodization is still usable.
     }
   }
 

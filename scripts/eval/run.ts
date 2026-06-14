@@ -22,7 +22,7 @@ import type { Database } from "@/lib/database.types";
 import { runMacroPipeline, type MacroInputResolved } from "@/lib/orchestrator/macro-pipeline";
 import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
-import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
+import { OrchestrateError, callMacroMaterialize } from "@/lib/orchestrator/db-helpers";
 import type { MacroOutput, MesoOutput, MicroOutput, ResolvedMesoInput } from "@/lib/orchestrator/types";
 
 import { EVAL_FIXTURES } from "./fixtures";
@@ -373,6 +373,75 @@ async function runMesoScenario(
   };
 }
 
+// Materializes a generated macro proposal (the real accept path) and asserts the
+// DB structure. This closes the gap where the eval validated the proposal payload
+// but never ran orchestrate_macro_materialize — the RPC that broke in prod on the
+// stale Z1-Z5 zone constraint. Returns failure strings (empty = pass). Registers
+// created mesocycle/microcycle IDs in ctx so cleanup removes them.
+async function materializeAndCheckMacro(
+  output: MacroOutput,
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+): Promise<string[]> {
+  if (!output.proposal_id) return ["MATERIALIZE_SKIPPED: macro output has no proposal_id"];
+
+  try {
+    await callMacroMaterialize(supabase, {
+      p_proposal_id: output.proposal_id,
+      p_coach_id: ATHLETE.coach_id,
+    });
+  } catch (err) {
+    return [
+      `MATERIALIZE_THREW: ${
+        err instanceof OrchestrateError
+          ? `${err.code}: ${err.detail ?? ""}`
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      }`,
+    ];
+  }
+
+  const failures: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+
+  const { data: mesoRows } = await sb
+    .from("mesocycles")
+    .select("id")
+    .eq("periodization_id", output.periodization_id);
+  const mesoIds = (mesoRows ?? []).map((r: { id: string }) => r.id);
+  mesoIds.forEach((id: string) => ctx.mesocycle_ids.add(id));
+  if (mesoIds.length === 0) failures.push("MATERIALIZE_NO_MESOS: 0 mesocycles in DB after accept");
+
+  let microIds: string[] = [];
+  if (mesoIds.length > 0) {
+    const { data: micRows } = await sb
+      .from("microcycles")
+      .select("id")
+      .in("mesocycle_id", mesoIds);
+    microIds = (micRows ?? []).map((r: { id: string }) => r.id);
+    microIds.forEach((id: string) => ctx.microcycle_ids.add(id));
+  }
+  if (microIds.length === 0) failures.push("MATERIALIZE_NO_MICROS: 0 microcycles in DB after accept");
+
+  if (microIds.length > 0) {
+    const valid = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
+    const { data: ztRows } = await sb
+      .from("microcycle_zone_targets")
+      .select("zone_code")
+      .in("microcycle_id", microIds);
+    const bad = (ztRows ?? [])
+      .map((r: { zone_code: string }) => r.zone_code)
+      .filter((z: string) => !valid.includes(z));
+    if (bad.length > 0) {
+      failures.push(`MATERIALIZE_BAD_ZONES: [${[...new Set(bad)].join(", ")}]`);
+    }
+  }
+
+  return failures;
+}
+
 async function runMacroScenario(
   scenario: MacroScenario,
   supabase: SupabaseClient<Database>,
@@ -405,6 +474,14 @@ async function runMacroScenario(
       hardChecks = checkExpectedError(undefined, scenario.expected_error_code);
     } else {
       hardChecks = await checkMacroOutput(output, supabase, hasEventA);
+
+      // Accept + materialize the proposal and assert the DB structure (real RPC).
+      const matFailures = await materializeAndCheckMacro(output, supabase, ctx);
+      hardChecks.checks_run.push("macro_materialize");
+      if (matFailures.length > 0) {
+        hardChecks.failures.push(...matFailures);
+        hardChecks.passed = false;
+      }
 
       const judgeCtx: JudgeContext = {
         scenario_id: scenario.id,
