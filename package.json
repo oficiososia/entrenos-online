@@ -15,7 +15,8 @@
     "test:e2e:ai": "cross-env RUN_AI_TESTS=true playwright test --grep @ai-required",
     "test:e2e:list": "playwright test --list",
     "migrate:structures": "npx tsx scripts/migrate-workout-structures.ts --input scripts/_input_unparsed.json --emit-sql scripts/_emit_regex.sql",
-    "eval": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/run.ts"
+    "eval": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/run.ts",
+    "eval:integration": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.65",

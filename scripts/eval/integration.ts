@@ -1,0 +1,612 @@
+/**
+ * integration.ts — D4.3 MATERIALIZE/COMMIT integration harness (deterministic, no-LLM).
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * run.ts (the LLM eval) validates the proposal PAYLOAD but never calls the
+ * accept/materialize RPCs. So schema-drift bugs at the app↔DB boundary — stale
+ * check constraints, renamed/missing columns, FK violations — ship to production
+ * undetected. That is exactly how the Z1-Z5 `microcycle_zone_targets` constraint
+ * bug reached prod (fixed 2026-06-14): the eval generated macro proposals but
+ * never materialized them, so the seeding INSERT that violated the constraint was
+ * never exercised.
+ *
+ * This harness exercises the REAL write paths end-to-end:
+ *   orchestrate_macro_materialize → orchestrate_meso_commit → orchestrate_micro_commit
+ * with deterministic synthetic payloads (no OpenAI calls), across:
+ *   - every methodology WITH zone templates (asserts Z1-Z8 incl. Z6-Z8 seeding)
+ *   - methodologies WITHOUT templates (asserts materialize succeeds, 0 zone targets)
+ *   - the no-methodology case
+ *   - negative cases (wrong owner → Forbidden; re-accept → not-pending)
+ * and asserts the materialized DB state after each RPC.
+ *
+ * Deterministic + free → safe to run constantly. Cleanup is ID-tracked
+ * (createEvalRunContext / runCleanup): it deletes ONLY rows this run created.
+ *
+ * Usage:
+ *   npm run eval:integration
+ */
+
+import "dotenv/config";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database.types";
+import {
+  callMacroMaterialize,
+  callMesoCommit,
+  callMicroCommit,
+  OrchestrateError,
+} from "@/lib/orchestrator/db-helpers";
+import { EVAL_FIXTURES } from "./fixtures";
+import { createEvalRunContext, runCleanup, type EvalRunContext } from "./cleanup";
+
+// ─── Constants (verified against prod DB 2026-06-14) ───────────────────────────
+
+const ATHLETE_ID = EVAL_FIXTURES.athletes.advanced.athlete_id;
+const COACH_ID = EVAL_FIXTURES.athletes.advanced.coach_id;
+const WRONG_COACH_ID = "00000000-0000-0000-0000-000000000000";
+
+// training_phases: 1=base, 2=especifico(→build), 3=pico(→peak), 4=descarga, 5=transicion
+const PHASE = { base: 1, build: 2, peak: 3, deload: 4 } as const;
+
+const VALID_ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
+
+const RUN_NONCE = Date.now().toString(36);
+
+interface MethodologyFixture {
+  code: string;
+  id: string | null;
+  hasTemplates: boolean;
+}
+
+// All active methodologies. hasTemplates → materialize must seed zone targets
+// (incl. Z6-Z8 — the regression). The two running-only ones have no templates.
+const METHODOLOGIES: MethodologyFixture[] = [
+  { code: "polarized_80_20", id: "e1b3fd6a-52bc-4507-863d-072e5ad45412", hasTemplates: true },
+  { code: "threshold_sweet_spot", id: "01c5e90e-5127-4e99-b674-9caba63056cd", hasTemplates: true },
+  { code: "pyramidal", id: "e1e212e6-fcfe-4010-805b-bac0d8ce5e2c", hasTemplates: true },
+  { code: "friel", id: "53b69b2e-ea2c-4342-8a8c-530258d6314c", hasTemplates: true },
+  { code: "block_issurin", id: "6215f96a-c967-42f2-a935-c1a01b3c10e3", hasTemplates: true },
+  { code: "linear_matveyev", id: "cdfffc16-6453-4bb2-b265-72a7405f9b46", hasTemplates: true },
+  { code: "daniels_vdot", id: "f77e506f-f8d2-40fc-a2a9-8a2710b44edd", hasTemplates: false },
+  { code: "pfitzinger", id: "95fa05e9-6a78-4918-8eaa-2431eca65286", hasTemplates: false },
+  { code: "(none)", id: null, hasTemplates: false },
+];
+
+const WEEKS_CYCLE = [24, 16, 12, 8];
+const ANCHOR_MONDAY = "2026-09-07"; // a Monday well in the future
+
+// ─── Date helpers ──────────────────────────────────────────────────────────────
+
+function ymd(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+function parseIso(iso: string): Date {
+  return new Date(iso + "T00:00:00.000Z");
+}
+function addDays(iso: string, n: number): string {
+  const d = parseIso(iso);
+  d.setUTCDate(d.getUTCDate() + n);
+  return ymd(d);
+}
+function isoMonday(iso: string): string {
+  const d = parseIso(iso);
+  const dow = (d.getUTCDay() + 6) % 7; // 0 = Monday
+  d.setUTCDate(d.getUTCDate() - dow);
+  return ymd(d);
+}
+function weeksInRange(startInclusive: string, endInclusive: string): string[] {
+  const out: string[] = [];
+  let wk = isoMonday(startInclusive);
+  while (wk <= endInclusive) {
+    out.push(wk);
+    wk = addDays(wk, 7);
+  }
+  return out;
+}
+
+// ─── Macro payload builder ─────────────────────────────────────────────────────
+
+interface MesoSpec {
+  phase_id: number;
+  start_date: string;
+  end_date: string;
+  order_index: number;
+  loading_pattern: string;
+}
+
+/** Tiles [startMonday, startMonday + weeks) into 2-5 mesocycles on week boundaries. */
+function buildMesocycles(startMonday: string, weeks: number): MesoSpec[] {
+  const nMesos = Math.min(5, Math.max(2, Math.round(weeks / 4)));
+  const base = Math.floor(weeks / nMesos);
+  let remainder = weeks - base * nMesos;
+  const specs: MesoSpec[] = [];
+  let cursorWeek = 0;
+  for (let i = 0; i < nMesos; i++) {
+    const chunk = base + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder--;
+    const start = addDays(startMonday, cursorWeek * 7);
+    const end = addDays(startMonday, (cursorWeek + chunk) * 7 - 1); // inclusive Sunday
+    const phase_id =
+      i === nMesos - 1 ? PHASE.peak : i === 0 ? PHASE.base : PHASE.build;
+    // Valid loading_pattern values (mesocycles_loading_pattern_check): 2+1 | 3+1 | 4+1
+    const loading_pattern = (["2+1", "3+1", "4+1"] as const)[i % 3]!;
+    specs.push({
+      phase_id,
+      start_date: start,
+      end_date: end,
+      order_index: i,
+      loading_pattern,
+    });
+    cursorWeek += chunk;
+  }
+  return specs;
+}
+
+// ─── Report types ──────────────────────────────────────────────────────────────
+
+interface LegResult {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+interface ScenarioReport {
+  id: string;
+  legs: LegResult[];
+}
+
+function msg(err: unknown): string {
+  if (err instanceof OrchestrateError)
+    return `OrchestrateError(${err.httpStatus}, ${err.code}): ${err.detail ?? ""}`;
+  return err instanceof Error ? err.message : String(err);
+}
+
+// ─── Setup ─────────────────────────────────────────────────────────────────────
+
+function buildSupabaseClient(): SupabaseClient<Database> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) {
+    throw new Error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY. " +
+        "Run via `npm run eval:integration` (loads .env.local).",
+    );
+  }
+  return createClient<Database>(url, serviceKey, {
+    auth: { persistSession: false },
+  });
+}
+
+// ─── DB helpers ────────────────────────────────────────────────────────────────
+
+async function insertPeriodization(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  name: string,
+  startDate: string,
+  endDate: string,
+  methodologyId: string | null,
+): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data, error } = await sb
+    .from("periodizations")
+    .insert({
+      athlete_id: ATHLETE_ID,
+      name,
+      start_date: startDate,
+      end_date: endDate,
+      methodology_id: methodologyId,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`periodization insert: ${error?.message ?? "no row"}`);
+  ctx.periodization_ids.add(data.id);
+  return data.id;
+}
+
+async function insertMacroProposal(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  periodizationId: string,
+  mesos: MesoSpec[],
+): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data, error } = await sb
+    .from("ai_plan_proposals")
+    .insert({
+      athlete_id: ATHLETE_ID,
+      periodization_id: periodizationId,
+      input_snapshot: { mode: "macro", periodization_id: periodizationId },
+      proposed_assignments: { mesocycles: mesos },
+      ai_model: "eval-integration",
+      score_breakdown: {},
+      quality_score: 91,
+      coach_decision: "pending",
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`proposal insert: ${error?.message ?? "no row"}`);
+  ctx.proposal_ids.add(data.id);
+  return data.id;
+}
+
+interface MaterializedState {
+  mesos: string[];
+  micros: string[];
+  zoneTargets: number;
+  z6z8: number;
+  badZones: string[];
+  accepted: boolean;
+}
+
+async function fetchMaterializedState(
+  supabase: SupabaseClient<Database>,
+  periodizationId: string,
+  proposalId: string,
+): Promise<MaterializedState> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data: mesoRows } = await sb
+    .from("mesocycles")
+    .select("id")
+    .eq("periodization_id", periodizationId);
+  const mesos = (mesoRows ?? []).map((r: { id: string }) => r.id);
+
+  let micros: string[] = [];
+  if (mesos.length > 0) {
+    const { data: micRows } = await sb
+      .from("microcycles")
+      .select("id")
+      .in("mesocycle_id", mesos);
+    micros = (micRows ?? []).map((r: { id: string }) => r.id);
+  }
+
+  let zoneTargets = 0;
+  let z6z8 = 0;
+  const badZones: string[] = [];
+  if (micros.length > 0) {
+    const { data: ztRows } = await sb
+      .from("microcycle_zone_targets")
+      .select("zone_code")
+      .in("microcycle_id", micros);
+    for (const r of (ztRows ?? []) as Array<{ zone_code: string }>) {
+      zoneTargets++;
+      if (r.zone_code === "Z6" || r.zone_code === "Z7" || r.zone_code === "Z8") z6z8++;
+      if (!VALID_ZONES.includes(r.zone_code)) badZones.push(r.zone_code);
+    }
+  }
+
+  const { data: prop } = await sb
+    .from("ai_plan_proposals")
+    .select("coach_decision")
+    .eq("id", proposalId)
+    .maybeSingle();
+
+  return {
+    mesos,
+    micros,
+    zoneTargets,
+    z6z8,
+    badZones,
+    accepted: prop?.coach_decision === "accepted",
+  };
+}
+
+// ─── Lifecycle runner ──────────────────────────────────────────────────────────
+
+async function runLifecycle(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  methodology: MethodologyFixture,
+  weeks: number,
+): Promise<ScenarioReport> {
+  const id = `${methodology.code}-${weeks}w`;
+  const legs: LegResult[] = [];
+
+  const startMonday = isoMonday(ANCHOR_MONDAY);
+  const mesos = buildMesocycles(startMonday, weeks);
+  const perioStart = mesos[0]!.start_date;
+  const perioEnd = mesos[mesos.length - 1]!.end_date;
+
+  // ── Setup ──
+  let periodizationId: string;
+  let proposalId: string;
+  try {
+    periodizationId = await insertPeriodization(
+      supabase,
+      ctx,
+      `EVAL-INT-${id}-${RUN_NONCE}`,
+      perioStart,
+      perioEnd,
+      methodology.id,
+    );
+    proposalId = await insertMacroProposal(supabase, ctx, periodizationId, mesos);
+  } catch (err) {
+    legs.push({ name: "setup", passed: false, detail: msg(err) });
+    return { id, legs };
+  }
+
+  // ── Leg 1: macro materialize ──
+  let firstMesoId: string | null = null;
+  try {
+    await callMacroMaterialize(supabase, {
+      p_proposal_id: proposalId,
+      p_coach_id: COACH_ID,
+    });
+
+    const st = await fetchMaterializedState(supabase, periodizationId, proposalId);
+    st.mesos.forEach((m) => ctx.mesocycle_ids.add(m));
+    st.micros.forEach((m) => ctx.microcycle_ids.add(m));
+
+    const f: string[] = [];
+    if (st.mesos.length !== mesos.length)
+      f.push(`meso count ${st.mesos.length} != ${mesos.length}`);
+    if (st.micros.length !== weeks)
+      f.push(`micro count ${st.micros.length} != ${weeks} weeks`);
+    if (st.badZones.length > 0)
+      f.push(`INVALID zone_codes: [${[...new Set(st.badZones)].join(", ")}]`);
+    if (!st.accepted) f.push(`proposal not marked accepted`);
+    if (methodology.hasTemplates) {
+      if (st.zoneTargets === 0) f.push(`expected zone targets seeded, got 0`);
+      if (st.z6z8 === 0) f.push(`REGRESSION: expected Z6-Z8 seeded, got 0`);
+    } else if (st.zoneTargets !== 0) {
+      f.push(`expected 0 zone targets (no templates), got ${st.zoneTargets}`);
+    }
+
+    legs.push({
+      name: "macro_materialize",
+      passed: f.length === 0,
+      detail:
+        f.length > 0
+          ? f.join("; ")
+          : `mesos=${st.mesos.length} micros=${st.micros.length} zones=${st.zoneTargets} (Z6-8=${st.z6z8})`,
+    });
+  } catch (err) {
+    legs.push({ name: "macro_materialize", passed: false, detail: `RPC threw: ${msg(err)}` });
+    return { id, legs }; // no structure → cannot run meso/micro legs
+  }
+
+  // ── Leg 2: meso commit (replace microcycles of the first mesocycle) ──
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sb = supabase as any;
+    const { data: mesoRows } = await sb
+      .from("mesocycles")
+      .select("id, start_date, end_date")
+      .eq("periodization_id", periodizationId)
+      .order("order_index", { ascending: true })
+      .limit(1);
+    const meso = mesoRows?.[0] as { id: string; start_date: string; end_date: string } | undefined;
+    if (!meso) throw new Error("no mesocycle to commit");
+    firstMesoId = meso.id;
+
+    const wks = weeksInRange(meso.start_date, meso.end_date);
+    const slots = wks.map((w, i) => ({
+      week_start: w,
+      microcycle_type: (i + 1) % 4 === 0 ? "REC" : "CARGA",
+      target_tss: (i + 1) % 4 === 0 ? 200 : 420,
+      notes: null,
+    }));
+
+    const res = await callMesoCommit(supabase, {
+      p_coach_id: COACH_ID,
+      p_mesocycle_id: meso.id,
+      p_microcycles: slots,
+    });
+    res.microcycle_ids.forEach((mid) => ctx.microcycle_ids.add(mid));
+
+    const { count } = await sb
+      .from("microcycles")
+      .select("id", { count: "exact", head: true })
+      .eq("mesocycle_id", meso.id);
+
+    const f: string[] = [];
+    if (res.microcycle_ids.length !== slots.length)
+      f.push(`committed ${res.microcycle_ids.length} != ${slots.length} slots`);
+    if (count !== slots.length) f.push(`DB microcycles ${count} != ${slots.length}`);
+
+    legs.push({
+      name: "meso_commit",
+      passed: f.length === 0,
+      detail: f.length > 0 ? f.join("; ") : `microcycles=${res.microcycle_ids.length}`,
+    });
+  } catch (err) {
+    legs.push({ name: "meso_commit", passed: false, detail: `RPC threw: ${msg(err)}` });
+  }
+
+  // ── Leg 3: micro commit (assign sessions into a fresh microcycle) ──
+  try {
+    if (!firstMesoId) throw new Error("no mesocycle for micro leg");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sb = supabase as any;
+    const { data: micRows } = await sb
+      .from("microcycles")
+      .select("id, week_start")
+      .eq("mesocycle_id", firstMesoId)
+      .order("week_start", { ascending: true })
+      .limit(1);
+    const mic = micRows?.[0] as { id: string; week_start: string } | undefined;
+    if (!mic) throw new Error("no microcycle for micro leg");
+
+    const assignments = [0, 2, 4].map((off, i) => ({
+      scheduled_date: addDays(mic.week_start, off),
+      workout_id: (i % 10) + 1,
+      planned_tss: [80, 100, 60][i]!,
+    }));
+
+    const res = await callMicroCommit(supabase, {
+      p_coach_id: COACH_ID,
+      p_microcycle_id: mic.id,
+      p_assignments: assignments,
+    });
+    res.assignment_ids.forEach((aid) => ctx.assignment_ids.add(aid));
+
+    const { count } = await sb
+      .from("workout_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("microcycle_id", mic.id);
+
+    const f: string[] = [];
+    if (res.assignment_ids.length !== assignments.length)
+      f.push(`committed ${res.assignment_ids.length} != ${assignments.length}`);
+    if (count !== assignments.length) f.push(`DB assignments ${count} != ${assignments.length}`);
+
+    legs.push({
+      name: "micro_commit",
+      passed: f.length === 0,
+      detail: f.length > 0 ? f.join("; ") : `assignments=${res.assignment_ids.length}`,
+    });
+  } catch (err) {
+    legs.push({ name: "micro_commit", passed: false, detail: `RPC threw: ${msg(err)}` });
+  }
+
+  return { id, legs };
+}
+
+// ─── Negative tests ────────────────────────────────────────────────────────────
+
+async function runNegativeTests(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+): Promise<ScenarioReport> {
+  const legs: LegResult[] = [];
+  const startMonday = isoMonday(ANCHOR_MONDAY);
+  const mesos = buildMesocycles(startMonday, 8);
+  const perioStart = mesos[0]!.start_date;
+  const perioEnd = mesos[mesos.length - 1]!.end_date;
+
+  let periodizationId: string;
+  let proposalId: string;
+  try {
+    periodizationId = await insertPeriodization(
+      supabase,
+      ctx,
+      `EVAL-INT-NEG-${RUN_NONCE}`,
+      perioStart,
+      perioEnd,
+      METHODOLOGIES[0]!.id,
+    );
+    proposalId = await insertMacroProposal(supabase, ctx, periodizationId, mesos);
+  } catch (err) {
+    legs.push({ name: "neg_setup", passed: false, detail: msg(err) });
+    return { id: "negatives", legs };
+  }
+
+  // Test A: wrong owner → Forbidden (proposal stays pending)
+  try {
+    await callMacroMaterialize(supabase, {
+      p_proposal_id: proposalId,
+      p_coach_id: WRONG_COACH_ID,
+    });
+    legs.push({ name: "neg_wrong_owner", passed: false, detail: "expected Forbidden, RPC succeeded" });
+  } catch (err) {
+    const ok = err instanceof OrchestrateError && err.code === "Forbidden";
+    legs.push({
+      name: "neg_wrong_owner",
+      passed: ok,
+      detail: ok ? "Forbidden as expected" : `wrong error: ${msg(err)}`,
+    });
+  }
+
+  // Test B: correct owner materializes once (must succeed)...
+  try {
+    await callMacroMaterialize(supabase, { p_proposal_id: proposalId, p_coach_id: COACH_ID });
+    // track created mesos/micros for cleanup
+    const st = await fetchMaterializedState(supabase, periodizationId, proposalId);
+    st.mesos.forEach((m) => ctx.mesocycle_ids.add(m));
+    st.micros.forEach((m) => ctx.microcycle_ids.add(m));
+  } catch (err) {
+    legs.push({ name: "neg_double_accept", passed: false, detail: `first materialize failed: ${msg(err)}` });
+    return { id: "negatives", legs };
+  }
+
+  // ...then a second accept must be rejected ("proposal is not pending").
+  try {
+    await callMacroMaterialize(supabase, { p_proposal_id: proposalId, p_coach_id: COACH_ID });
+    legs.push({
+      name: "neg_double_accept",
+      passed: false,
+      detail: "expected 'not pending' error, RPC succeeded twice",
+    });
+  } catch (err) {
+    const ok = /pending/i.test(msg(err));
+    legs.push({
+      name: "neg_double_accept",
+      passed: ok,
+      detail: ok ? "rejected re-accept as expected" : `unexpected: ${msg(err)}`,
+    });
+  }
+
+  return { id: "negatives", legs };
+}
+
+// ─── Output ────────────────────────────────────────────────────────────────────
+
+function printReport(r: ScenarioReport): void {
+  for (const l of r.legs) {
+    const icon = l.passed ? "✓" : "✗";
+    console.log(`  ${icon} ${r.id} :: ${l.name} — ${l.detail}`);
+  }
+}
+
+// ─── Main ──────────────────────────────────────────────────────────────────────
+
+async function main() {
+  console.log("=== D4.3 Integration Harness (materialize/commit, deterministic) ===");
+  console.log(`Run nonce: ${RUN_NONCE}\n`);
+
+  const supabase = buildSupabaseClient();
+  const ctx = createEvalRunContext();
+  const reports: ScenarioReport[] = [];
+  const start = Date.now();
+
+  for (let i = 0; i < METHODOLOGIES.length; i++) {
+    const m = METHODOLOGIES[i]!;
+    const weeks = WEEKS_CYCLE[i % WEEKS_CYCLE.length]!;
+    console.log(`\n[scenario] ${m.code} (${weeks}w, templates=${m.hasTemplates})`);
+    const report = await runLifecycle(supabase, ctx, m, weeks);
+    printReport(report);
+    reports.push(report);
+  }
+
+  console.log(`\n[scenario] negative tests`);
+  const neg = await runNegativeTests(supabase, ctx);
+  printReport(neg);
+  reports.push(neg);
+
+  // ── Cleanup (ID-tracked) ──
+  console.log("\n[cleanup] removing tracked artifacts...");
+  const cleanup = await runCleanup(supabase, ctx);
+  console.log(
+    `[cleanup] periodizations=${cleanup.periodizations_deleted} mesocycles=${cleanup.mesocycles_deleted} ` +
+      `microcycles=${cleanup.microcycles_deleted} assignments=${cleanup.assignments_deleted} ` +
+      `proposals=${cleanup.proposals_deleted}`,
+  );
+  if (cleanup.errors.length > 0) console.error("[cleanup] ERRORS:", cleanup.errors);
+  if (cleanup.skipped_unknown_ids.length > 0)
+    console.warn("[cleanup] skipped untracked ids:", cleanup.skipped_unknown_ids);
+
+  // ── Summary ──
+  const allLegs = reports.flatMap((r) => r.legs);
+  const passed = allLegs.filter((l) => l.passed).length;
+  const failed = allLegs.length - passed;
+
+  console.log(`\n=== Summary: ${passed}/${allLegs.length} legs passed (${failed} failed) in ${((Date.now() - start) / 1000).toFixed(1)}s ===`);
+  if (failed > 0) {
+    console.log("\nFAILURES:");
+    for (const r of reports) {
+      for (const l of r.legs) {
+        if (!l.passed) console.log(`  ✗ ${r.id} :: ${l.name} — ${l.detail}`);
+      }
+    }
+    process.exitCode = 1;
+  } else {
+    console.log("All materialize/commit paths green ✅");
+  }
+}
+
+main().catch((err) => {
+  console.error("Fatal integration error:", err);
+  process.exit(1);
+});
