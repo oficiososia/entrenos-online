@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fillFotoGridCore, type FillFotoResult } from "@/lib/periodization/foto-fill-core";
 
 /**
  * Server actions used by the inline editors of the periodization "foto" pivot
@@ -315,4 +316,40 @@ export async function deleteMicrocycleTest(input: {
 
   await revalidateFotoForMicrocycle(supabase, input.microcycleId);
   return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* fillFotoGrid — deterministic auto-fill of the zone × discipline grid       */
+/* -------------------------------------------------------------------------- */
+
+const fillModeSchema = z.enum(["fill-empty", "overwrite"]);
+
+/**
+ * Thin server wrapper around the testable core (lib/periodization/foto-fill-core).
+ * The core holds the deterministic distribution + DB I/O so it can be exercised
+ * end-to-end by the integration harness with a service-role client; here we only
+ * add auth + revalidation.
+ *
+ * mode:
+ *   - "fill-empty": only touches microcycles with NO distribution yet (never
+ *     clobbers cells the coach already edited).
+ *   - "overwrite": deletes and regenerates the grid for every week.
+ */
+export async function fillFotoGrid(input: {
+  periodizationId: string;
+  mode: "fill-empty" | "overwrite";
+}): Promise<FillFotoResult> {
+  await requireUser();
+
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  const modeCheck = fillModeSchema.safeParse(input.mode);
+  if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
+
+  const supabase = await createClient();
+  const result = await fillFotoGridCore(supabase, input.periodizationId, input.mode);
+  if (result.ok) {
+    revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  }
+  return result;
 }

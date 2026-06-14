@@ -1,0 +1,180 @@
+/**
+ * foto-fill-core.ts — Testable core of the deterministic "Rellenar foto" action.
+ *
+ * No `server-only`, no `revalidatePath`: takes a Supabase-like client so it can
+ * be driven by the SSR client (the server action) AND by the service-role client
+ * (the integration harness) for real end-to-end verification.
+ *
+ * The thin server wrapper lives in app/(app)/periodization/[id]/foto-actions.ts
+ * (fillFotoGrid) and only adds auth + revalidation.
+ */
+
+import {
+  computeZoneDistribution,
+  ENDURANCE_DISCIPLINES,
+  type FotoFillWeekInput,
+} from "./foto-fill";
+
+export type FillFotoMode = "fill-empty" | "overwrite";
+
+export type FillFotoResult =
+  | { ok: true; filledMicrocycles: number; cells: number }
+  | { ok: false; error: string };
+
+export interface SupabaseLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+}
+
+/**
+ * Deterministically fills `microcycle_zone_distribution` for ALL weeks of a
+ * periodization from the per-zone % targets (the coach's methodology) and the
+ * per-discipline weekly session counts (coach's plan volume when present, else a
+ * tunable baseline).
+ */
+export async function fillFotoGridCore(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  mode: FillFotoMode,
+): Promise<FillFotoResult> {
+  // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
+  const { data: mesos, error: mesoErr } = await supabase
+    .from("mesocycles")
+    .select("id")
+    .eq("periodization_id", periodizationId);
+  if (mesoErr) return { ok: false, error: mesoErr.message };
+  const mesoIds = (mesos ?? []).map((m: { id: string }) => m.id);
+  if (mesoIds.length === 0) {
+    return { ok: false, error: "La periodización no tiene mesociclos. Genera y acepta el macrociclo primero." };
+  }
+
+  const { data: micros, error: microErr } = await supabase
+    .from("microcycles")
+    .select("id, microcycle_type")
+    .in("mesocycle_id", mesoIds);
+  if (microErr) return { ok: false, error: microErr.message };
+  const microRows = (micros ?? []) as Array<{ id: string; microcycle_type: string | null }>;
+  if (microRows.length === 0) {
+    return { ok: false, error: "La periodización no tiene microciclos todavía." };
+  }
+  const microIds = microRows.map((m) => m.id);
+
+  // 2. Per-zone % targets (the methodology).
+  const { data: ztRows } = await supabase
+    .from("microcycle_zone_targets")
+    .select("microcycle_id, zone_code, target_pct")
+    .in("microcycle_id", microIds);
+  const zoneTargetsByMicro = new Map<string, Array<{ zone_code: string; target_pct: number }>>();
+  for (const r of (ztRows ?? []) as Array<{ microcycle_id: string; zone_code: string; target_pct: number }>) {
+    const arr = zoneTargetsByMicro.get(r.microcycle_id) ?? [];
+    arr.push({ zone_code: r.zone_code, target_pct: Number(r.target_pct) });
+    zoneTargetsByMicro.set(r.microcycle_id, arr);
+  }
+  if (zoneTargetsByMicro.size === 0) {
+    return {
+      ok: false,
+      error: "No hay objetivos de zona (%). La periodización necesita una metodología con plantilla de zonas para poder repartir.",
+    };
+  }
+
+  // 3. Discipline + zone lookups (zones are per-discipline).
+  const { data: discs } = await supabase.from("disciplines").select("id, code");
+  const disciplineIdByCode = new Map<string, number>();
+  const disciplineCodeById = new Map<number, string>();
+  for (const d of (discs ?? []) as Array<{ id: number; code: string }>) {
+    disciplineIdByCode.set(d.code, d.id);
+    disciplineCodeById.set(d.id, d.code);
+  }
+
+  const { data: zonesRows } = await supabase.from("zones").select("id, code, discipline_id");
+  const zoneIdByCodeDisc = new Map<string, number>();
+  for (const z of (zonesRows ?? []) as Array<{ id: number; code: string; discipline_id: number }>) {
+    zoneIdByCodeDisc.set(`${z.code}|${z.discipline_id}`, z.id);
+  }
+
+  // 4. Coach-entered planned sessions per discipline (override the baseline).
+  const { data: pvRows } = await supabase
+    .from("microcycle_plan_volume")
+    .select("microcycle_id, discipline_id, planned_sessions_count")
+    .in("microcycle_id", microIds);
+  const plannedByMicro = new Map<string, Record<string, number>>();
+  for (const r of (pvRows ?? []) as Array<{ microcycle_id: string; discipline_id: number; planned_sessions_count: number | null }>) {
+    if (r.planned_sessions_count == null) continue;
+    const code = disciplineCodeById.get(r.discipline_id);
+    if (!code) continue;
+    const rec = plannedByMicro.get(r.microcycle_id) ?? {};
+    rec[code] = r.planned_sessions_count;
+    plannedByMicro.set(r.microcycle_id, rec);
+  }
+
+  // 5. fill-empty: skip microcycles that already have any distribution.
+  let microIdsToFill = microIds;
+  if (mode === "fill-empty") {
+    const { data: existing } = await supabase
+      .from("microcycle_zone_distribution")
+      .select("microcycle_id")
+      .in("microcycle_id", microIds);
+    const haveDist = new Set((existing ?? []).map((r: { microcycle_id: string }) => r.microcycle_id));
+    microIdsToFill = microIds.filter((id) => !haveDist.has(id));
+    if (microIdsToFill.length === 0) {
+      return { ok: true, filledMicrocycles: 0, cells: 0 };
+    }
+  }
+  const fillSet = new Set(microIdsToFill);
+
+  // 6. Compute the deterministic grid.
+  const weeks: FotoFillWeekInput[] = microRows
+    .filter((m) => fillSet.has(m.id))
+    .map((m) => ({
+      microcycle_id: m.id,
+      microcycle_type: m.microcycle_type,
+      zone_targets: zoneTargetsByMicro.get(m.id) ?? [],
+      planned_sessions_by_discipline: plannedByMicro.get(m.id),
+    }));
+  const cells = computeZoneDistribution(weeks, { disciplines: [...ENDURANCE_DISCIPLINES] });
+
+  // 7. Map cells → rows (resolve discipline-specific zone_id).
+  const now = new Date().toISOString();
+  const rows: Array<{
+    microcycle_id: string;
+    zone_id: number;
+    discipline_id: number;
+    planned_sessions_count: number;
+    updated_at: string;
+  }> = [];
+  for (const c of cells) {
+    const discId = disciplineIdByCode.get(c.discipline_code);
+    if (discId == null) continue;
+    const zoneId = zoneIdByCodeDisc.get(`${c.zone_code}|${discId}`);
+    if (zoneId == null) continue;
+    rows.push({
+      microcycle_id: c.microcycle_id,
+      zone_id: zoneId,
+      discipline_id: discId,
+      planned_sessions_count: c.sessions,
+      updated_at: now,
+    });
+  }
+
+  // 8. overwrite: clear the grid for the target weeks first.
+  if (mode === "overwrite") {
+    const { error: delErr } = await supabase
+      .from("microcycle_zone_distribution")
+      .delete()
+      .in("microcycle_id", microIdsToFill);
+    if (delErr) {
+      return { ok: false, error: `No se pudo limpiar la rejilla previa: ${delErr.message}` };
+    }
+  }
+
+  if (rows.length > 0) {
+    const { error: insErr } = await supabase
+      .from("microcycle_zone_distribution")
+      .upsert(rows, { onConflict: "microcycle_id,zone_id,discipline_id" });
+    if (insErr) {
+      return { ok: false, error: insErr.message };
+    }
+  }
+
+  return { ok: true, filledMicrocycles: microIdsToFill.length, cells: rows.length };
+}

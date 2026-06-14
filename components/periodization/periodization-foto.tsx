@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Trophy } from "lucide-react";
+import { Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -11,6 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
 import {
@@ -19,6 +29,7 @@ import {
   upsertZoneDistribution,
   upsertMicrocycleTest,
   deleteMicrocycleTest,
+  fillFotoGrid,
 } from "@/app/(app)/periodization/[id]/foto-actions";
 
 /* -------------------------------------------------------------------------- */
@@ -576,6 +587,82 @@ function TestCell({
   );
 }
 
+/* ---------- Fill toolbar (deterministic zone-grid auto-fill) ---------- */
+
+function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
+  const [isPending, startTransition] = React.useTransition();
+  const [confirmOverwrite, setConfirmOverwrite] = React.useState(false);
+
+  const run = (mode: "fill-empty" | "overwrite") => {
+    setConfirmOverwrite(false);
+    startTransition(async () => {
+      try {
+        const r = await fillFotoGrid({ periodizationId, mode });
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        if (r.filledMicrocycles === 0) {
+          toast.info(
+            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla.",
+          );
+        } else {
+          toast.success(
+            `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.`,
+          );
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Error al rellenar la foto");
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        onClick={() => run("fill-empty")}
+        disabled={isPending}
+        className="gap-1.5"
+      >
+        <Sparkles className="size-3.5" aria-hidden="true" />
+        {isPending ? "Rellenando…" : "Rellenar foto"}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setConfirmOverwrite(true)}
+        disabled={isPending}
+      >
+        Regenerar
+      </Button>
+      <span className="text-[11px] text-muted-foreground">
+        Reparte sesiones por zona según el % del método. «Rellenar» solo toca
+        semanas vacías; «Regenerar» recalcula todas.
+      </span>
+
+      <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Regenerar toda la rejilla de zonas</AlertDialogTitle>
+            <AlertDialogDescription>
+              Recalcula la distribución por zona de <strong>todas las semanas</strong>{" "}
+              y reemplaza cualquier edición manual de la rejilla. Los tipos,
+              fechas, competiciones y volúmenes no se tocan. ¿Continuar?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => run("overwrite")}>
+              Sí, regenerar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Main component                                                             */
 /* -------------------------------------------------------------------------- */
@@ -610,6 +697,7 @@ export function PeriodizationFotoView({ data }: { data: PeriodizationFoto }) {
   return (
     <section className="flex flex-col gap-3">
       <AthleteContextCard data={data} />
+      <FotoFillToolbar periodizationId={data.periodization.id} />
       <FotoTable
         data={data}
         isPending={isPending}

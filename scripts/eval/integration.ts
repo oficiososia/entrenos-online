@@ -37,6 +37,7 @@ import {
   OrchestrateError,
 } from "@/lib/orchestrator/db-helpers";
 import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
+import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import { EVAL_FIXTURES } from "./fixtures";
 import { createEvalRunContext, runCleanup, type EvalRunContext } from "./cleanup";
 
@@ -661,6 +662,108 @@ async function runDialogSeedScenario(
   return { id, legs };
 }
 
+// ─── Foto fill: deterministic zone × discipline grid ────────────────────────────
+//
+// Materializes a real macro (weeks + zone targets), then runs the REAL
+// fillFotoGridCore (the exact code the "Rellenar foto" button calls) and asserts
+// the grid lands in microcycle_zone_distribution, incl. Z6-Z8, only endurance
+// disciplines, and row count matching what the core reported.
+
+async function runFotoFillScenario(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  methodology: MethodologyFixture,
+): Promise<ScenarioReport> {
+  const id = `foto-fill-${methodology.code}`;
+  const legs: LegResult[] = [];
+  if (!methodology.id) {
+    legs.push({ name: "foto_fill", passed: false, detail: "scenario requires a methodology id" });
+    return { id, legs };
+  }
+
+  const startMonday = isoMonday(ANCHOR_MONDAY);
+  const mesos = buildMesocycles(startMonday, 12);
+  const perioStart = mesos[0]!.start_date;
+  const perioEnd = mesos[mesos.length - 1]!.end_date;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  let periodizationId: string;
+  try {
+    periodizationId = await insertPeriodization(
+      supabase,
+      ctx,
+      `EVAL-INT-FOTO-${methodology.code}-${RUN_NONCE}`,
+      perioStart,
+      perioEnd,
+      methodology.id,
+    );
+    const proposalId = await insertMacroProposal(supabase, ctx, periodizationId, mesos);
+    await callMacroMaterialize(supabase, { p_proposal_id: proposalId, p_coach_id: COACH_ID });
+    const st = await fetchMaterializedState(supabase, periodizationId, proposalId);
+    st.mesos.forEach((m) => ctx.mesocycle_ids.add(m));
+    st.micros.forEach((m) => ctx.microcycle_ids.add(m));
+    if (st.micros.length === 0) throw new Error("no microcycles materialized");
+  } catch (err) {
+    legs.push({ name: "foto_setup", passed: false, detail: msg(err) });
+    return { id, legs };
+  }
+
+  try {
+    const res = await fillFotoGridCore(supabase, periodizationId, "overwrite");
+
+    // Read back the distribution and map ids → codes for assertions.
+    const { data: zonesRows } = await sb.from("zones").select("id, code");
+    const zoneCodeById = new Map<number, string>(
+      (zonesRows ?? []).map((z: { id: number; code: string }) => [z.id, z.code]),
+    );
+    const { data: discRows } = await sb.from("disciplines").select("id, code");
+    const discCodeById = new Map<number, string>(
+      (discRows ?? []).map((d: { id: number; code: string }) => [d.id, d.code]),
+    );
+    const { data: mesoRows } = await sb
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", periodizationId);
+    const mesoIds = (mesoRows ?? []).map((r: { id: string }) => r.id);
+    const { data: micRows } = await sb.from("microcycles").select("id").in("mesocycle_id", mesoIds);
+    const micIds = (micRows ?? []).map((r: { id: string }) => r.id);
+    const { data: dist } = await sb
+      .from("microcycle_zone_distribution")
+      .select("zone_id, discipline_id, planned_sessions_count")
+      .in("microcycle_id", micIds);
+    const distRows = (dist ?? []) as Array<{ zone_id: number; discipline_id: number; planned_sessions_count: number }>;
+
+    const z6z8 = distRows.filter((r) => ["Z6", "Z7", "Z8"].includes(zoneCodeById.get(r.zone_id) ?? "")).length;
+    const badDisc = distRows.filter(
+      (r) => !["natacion", "ciclismo", "carrera"].includes(discCodeById.get(r.discipline_id) ?? ""),
+    );
+    const negatives = distRows.filter((r) => !(r.planned_sessions_count > 0));
+
+    const f: string[] = [];
+    if (!res.ok) f.push(`fill failed: ${res.error}`);
+    else {
+      if (res.filledMicrocycles === 0) f.push("filled 0 microcycles");
+      if (res.cells === 0) f.push("0 cells reported");
+      if (res.cells !== distRows.length) f.push(`DB rows ${distRows.length} != reported ${res.cells}`);
+    }
+    if (distRows.length === 0) f.push("DB: 0 distribution rows");
+    if (z6z8 === 0) f.push("REGRESSION: no Z6-Z8 in distribution");
+    if (badDisc.length > 0) f.push("invalid discipline in distribution");
+    if (negatives.length > 0) f.push("non-positive session counts");
+
+    legs.push({
+      name: "foto_fill",
+      passed: f.length === 0,
+      detail: f.length > 0 ? f.join("; ") : `cells=${res.ok ? res.cells : 0} rows=${distRows.length} (Z6-8=${z6z8})`,
+    });
+  } catch (err) {
+    legs.push({ name: "foto_fill", passed: false, detail: msg(err) });
+  }
+
+  return { id, legs };
+}
+
 // ─── Output ────────────────────────────────────────────────────────────────────
 
 function printReport(r: ScenarioReport): void {
@@ -704,6 +807,15 @@ async function main() {
   for (const m of dialogMethodologies) {
     console.log(`\n[scenario] dialog zone-seeding — ${m.code}`);
     const report = await runDialogSeedScenario(supabase, ctx, m);
+    printReport(report);
+    reports.push(report);
+  }
+
+  // ── Foto fill: deterministic zone × discipline grid (the "Rellenar foto" path) ──
+  {
+    const m = METHODOLOGIES.find((x) => x.hasTemplates)!;
+    console.log(`\n[scenario] foto fill — ${m.code}`);
+    const report = await runFotoFillScenario(supabase, ctx, m);
     printReport(report);
     reports.push(report);
   }
