@@ -179,6 +179,78 @@ function renderWizard(overrides: Partial<AiPhaseWizardProps> = {}) {
 // Tests
 // ---------------------------------------------------------------------------
 
+describe("AiPhaseWizard — empty periodization (mesocycleId/microcycleId null)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders all 3 steps when mesocycleId and microcycleId are null", () => {
+    render(
+      <AiPhaseWizard
+        periodizationId={PERIODIZATION_ID}
+        athleteId={ATHLETE_ID}
+        mesocycleId={null}
+        microcycleId={null}
+        proposals={[]}
+      />,
+    );
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+    expect(screen.getByText("Mesociclo")).toBeDefined();
+    expect(screen.getByText("Microciclo")).toBeDefined();
+  });
+
+  it("with null mesocycleId and no proposals: macro available, meso/micro locked", () => {
+    render(
+      <AiPhaseWizard
+        periodizationId={PERIODIZATION_ID}
+        athleteId={ATHLETE_ID}
+        mesocycleId={null}
+        microcycleId={null}
+        proposals={[]}
+      />,
+    );
+    const genButtons = screen.getAllByRole("button", { name: /Generar/i });
+    expect(genButtons.length).toBe(1);
+    expect(screen.getAllByText("Bloqueado").length).toBe(2);
+  });
+
+  it("with null mesocycleId, calls fetch with macro mode when Generar is clicked", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        proposal_id: "99999999-9999-4999-8999-000000000000",
+        quality_score: null,
+        rationale: null,
+      }),
+    });
+
+    render(
+      <AiPhaseWizard
+        periodizationId={PERIODIZATION_ID}
+        athleteId={ATHLETE_ID}
+        mesocycleId={null}
+        microcycleId={null}
+        proposals={[]}
+      />,
+    );
+
+    const genBtn = screen.getByRole("button", { name: /Generar/i });
+    fireEvent.click(genBtn);
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/ai/orchestrate",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
+    const call = mockFetch.mock.calls[0];
+    const bodyParsed = JSON.parse((call as [string, RequestInit])[1].body as string);
+    expect(bodyParsed.mode).toBe("macro");
+    expect(bodyParsed.periodization_id).toBe(PERIODIZATION_ID);
+  });
+});
+
 describe("AiPhaseWizard — step statuses", () => {
   beforeEach(() => {
     vi.clearAllMocks();

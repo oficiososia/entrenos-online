@@ -414,40 +414,47 @@ export default async function PeriodizationDetailPage({
         </section>
       ) : null}
 
+      {/* 5. Wizard de fases IA (macro → meso → micro) — siempre visible */}
+      <section
+        aria-labelledby="ai-phase-wizard-heading"
+        className="rounded-md border border-border bg-card p-4"
+      >
+        <AiPhaseWizard
+          periodizationId={periodization.id}
+          athleteId={periodization.athlete.id}
+          mesocycleId={currentMeso?.id ?? null}
+          microcycleId={currentMicrocycle?.id ?? null}
+          proposals={aiPlanProposals}
+        />
+      </section>
+
       {periodization.mesocycles.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
             <p className="text-sm font-medium text-foreground">
-              Esta periodización no tiene mesociclos.
+              Esta periodización no tiene mesociclos todavía.
             </p>
-            <p className="text-xs text-muted-foreground">
-              Edita la periodización para definir su estructura.
-            </p>
+            <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+              <p>
+                <span className="font-medium text-foreground">Opción 1:</span>{" "}
+                Usa el wizard <span className="font-medium">Plan IA — fases</span> de arriba para generar el macrociclo automáticamente.
+              </p>
+              <p>
+                <span className="font-medium text-foreground">Opción 2:</span>{" "}
+                Usa el botón <span className="font-medium">Editar</span> (esquina superior derecha) para definir la estructura manualmente.
+              </p>
+            </div>
           </CardContent>
         </Card>
       ) : (
         <>
-          {/* 5. Sugerencias de entrenamiento (subidas sobre el timeline) */}
+          {/* 6. Sugerencias de entrenamiento (subidas sobre el timeline) */}
           <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
-          {/* 5b. Propuestas de IA pendientes (generate-week output) */}
+          {/* 6b. Propuestas de IA pendientes (generate-week output) */}
           <PeriodizationProposalsPanel proposals={pendingProposals} />
 
-          {/* 5c. Wizard de fases IA (macro → meso → micro) */}
-          <section
-            aria-labelledby="ai-phase-wizard-heading"
-            className="rounded-md border border-border bg-card p-4"
-          >
-            <AiPhaseWizard
-              periodizationId={periodization.id}
-              athleteId={periodization.athlete.id}
-              mesocycleId={currentMeso?.id ?? null}
-              microcycleId={currentMicrocycle?.id ?? null}
-              proposals={aiPlanProposals}
-            />
-          </section>
-
-          {/* 6. Timeline con panel workouts colapsable */}
+          {/* 7. Timeline con panel workouts colapsable */}
           <PeriodizationTimeline
             periodizationId={periodization.id}
             mesocycles={periodization.mesocycles}
@@ -462,7 +469,7 @@ export default async function PeriodizationDetailPage({
             cooldownOptions={cooldownOptions}
           />
 
-          {/* 7. Totales del plan */}
+          {/* 8. Totales del plan */}
           <p className="text-[11px] text-muted-foreground">
             Total{" "}
             <span className="font-mono tabular-nums text-foreground">

@@ -600,8 +600,8 @@ export function PeriodizationFotoView({ data }: { data: PeriodizationFoto }) {
       <section className="flex flex-col gap-3">
         <AthleteContextCard data={data} />
         <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          No hay microciclos para mostrar todavía. Edita la periodización para
-          crear su estructura.
+          No hay microciclos para mostrar todavía. Genera el macrociclo con el
+          wizard Plan IA o edita la periodización para definir su estructura.
         </div>
       </section>
     );
