@@ -38,6 +38,7 @@ import {
 } from "@/lib/orchestrator/db-helpers";
 import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
+import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import { EVAL_FIXTURES } from "./fixtures";
 import { createEvalRunContext, runCleanup, type EvalRunContext } from "./cleanup";
 
@@ -764,6 +765,100 @@ async function runFotoFillScenario(
   return { id, legs };
 }
 
+// ─── Plan-volume seeding: deterministic sessions/discipline at macro accept ─────
+//
+// Materializes a real macro, then runs the REAL seedPlanVolumeCore (the code the
+// macro-accept flow calls) and asserts microcycle_plan_volume fills with sane
+// per-discipline session counts (positive integers, swim ≥ 3 in load weeks).
+
+async function runPlanVolumeSeedScenario(
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+  methodology: MethodologyFixture,
+): Promise<ScenarioReport> {
+  const id = `plan-volume-${methodology.code}`;
+  const legs: LegResult[] = [];
+
+  const startMonday = isoMonday(ANCHOR_MONDAY);
+  const mesos = buildMesocycles(startMonday, 12);
+  const perioStart = mesos[0]!.start_date;
+  const perioEnd = mesos[mesos.length - 1]!.end_date;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  let periodizationId: string;
+  try {
+    periodizationId = await insertPeriodization(
+      supabase,
+      ctx,
+      `EVAL-INT-PV-${methodology.code}-${RUN_NONCE}`,
+      perioStart,
+      perioEnd,
+      methodology.id,
+    );
+    const proposalId = await insertMacroProposal(supabase, ctx, periodizationId, mesos);
+    await callMacroMaterialize(supabase, { p_proposal_id: proposalId, p_coach_id: COACH_ID });
+    const st = await fetchMaterializedState(supabase, periodizationId, proposalId);
+    st.mesos.forEach((m) => ctx.mesocycle_ids.add(m));
+    st.micros.forEach((m) => ctx.microcycle_ids.add(m));
+    if (st.micros.length === 0) throw new Error("no microcycles materialized");
+  } catch (err) {
+    legs.push({ name: "pv_setup", passed: false, detail: msg(err) });
+    return { id, legs };
+  }
+
+  try {
+    const res = await seedPlanVolumeCore(supabase, periodizationId);
+
+    const { data: discRows } = await sb.from("disciplines").select("id, code");
+    const discCodeById = new Map<number, string>(
+      (discRows ?? []).map((d: { id: number; code: string }) => [d.id, d.code]),
+    );
+    const { data: mesoRows } = await sb
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", periodizationId);
+    const mesoIds = (mesoRows ?? []).map((r: { id: string }) => r.id);
+    const { data: micRows } = await sb.from("microcycles").select("id").in("mesocycle_id", mesoIds);
+    const micIds = (micRows ?? []).map((r: { id: string }) => r.id);
+    const { data: pv } = await sb
+      .from("microcycle_plan_volume")
+      .select("discipline_id, planned_sessions_count")
+      .in("microcycle_id", micIds);
+    const pvRows = (pv ?? []) as Array<{ discipline_id: number; planned_sessions_count: number }>;
+
+    const badDisc = pvRows.filter(
+      (r) => !["natacion", "ciclismo", "carrera"].includes(discCodeById.get(r.discipline_id) ?? ""),
+    );
+    const nonPositive = pvRows.filter((r) => !(r.planned_sessions_count > 0));
+    const swimMax = Math.max(
+      0,
+      ...pvRows
+        .filter((r) => discCodeById.get(r.discipline_id) === "natacion")
+        .map((r) => r.planned_sessions_count),
+    );
+
+    const f: string[] = [];
+    if (!res.ok) f.push(`seed failed: ${res.error}`);
+    else if (res.seededMicrocycles === 0) f.push("seeded 0 microcycles");
+    if (pvRows.length === 0) f.push("DB: 0 plan_volume rows");
+    if (badDisc.length > 0) f.push("invalid discipline");
+    if (nonPositive.length > 0) f.push("non-positive session counts");
+    if (swimMax < 3) f.push(`swim never reaches 3 (max ${swimMax}) — frequency rule broken`);
+
+    legs.push({
+      name: "plan_volume_seed",
+      passed: f.length === 0,
+      detail:
+        f.length > 0 ? f.join("; ") : `rows=${pvRows.length} micros=${res.ok ? res.seededMicrocycles : 0} swimMax=${swimMax}`,
+    });
+  } catch (err) {
+    legs.push({ name: "plan_volume_seed", passed: false, detail: msg(err) });
+  }
+
+  return { id, legs };
+}
+
 // ─── Output ────────────────────────────────────────────────────────────────────
 
 function printReport(r: ScenarioReport): void {
@@ -816,6 +911,15 @@ async function main() {
     const m = METHODOLOGIES.find((x) => x.hasTemplates)!;
     console.log(`\n[scenario] foto fill — ${m.code}`);
     const report = await runFotoFillScenario(supabase, ctx, m);
+    printReport(report);
+    reports.push(report);
+  }
+
+  // ── Plan-volume seeding: deterministic sessions/discipline at macro accept ──
+  {
+    const m = METHODOLOGIES.find((x) => x.hasTemplates)!;
+    console.log(`\n[scenario] plan-volume seed — ${m.code}`);
+    const report = await runPlanVolumeSeedScenario(supabase, ctx, m);
     printReport(report);
     reports.push(report);
   }

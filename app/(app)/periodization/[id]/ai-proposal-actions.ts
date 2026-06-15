@@ -17,6 +17,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { callMicroCommit, callMacroMaterialize, callMesoCommit } from "@/lib/orchestrator/db-helpers";
+import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 
 // ---------------------------------------------------------------------------
 // MacroConfirmationNeeded — returned when content would be lost
@@ -113,6 +114,16 @@ export async function acceptAiProposal(
       p_proposal_id: proposalId,
       p_coach_id: coachId,
     });
+
+    // Seed per-discipline weekly sessions (microcycle_plan_volume) from the
+    // deterministic resolver so the foto shows the planned sessions immediately.
+    // Fill-empty (respects coach edits) and non-fatal (never blocks the accept).
+    try {
+      const seed = await seedPlanVolumeCore(supabase, periodizationId);
+      if (!seed.ok) console.error("[acceptAiProposal] seedPlanVolume", seed.error);
+    } catch (err) {
+      console.error("[acceptAiProposal] seedPlanVolume threw", err);
+    }
 
     revalidatePath(`/periodization/${periodizationId}`);
     revalidatePath(`/periodization`);

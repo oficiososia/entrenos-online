@@ -17,11 +17,12 @@
 7. [Semana tipo por fase](#7-semana-tipo-por-fase--muy-importante) — MUY IMPORTANTE
 8. [Plan real de referencia](#8-plan-real-de-referencia-14-a-20-semanas--muy-importante) — MUY IMPORTANTE
 9. [Variaciones por distancia y nivel](#9-variaciones-por-distancia-y-nivel--obligatorio) — OBLIGATORIO
-10. [Casos límite y reglas de excepción](#10-casos-límite-y-reglas-de-excepción--obligatorio) — OBLIGATORIO
-11. [Guía de texto para el motor IA](#11-guía-de-texto-para-el-motor-ia--obligatorio) — OBLIGATORIO
-12. [Principios y reglas propias](#12-principios-y-reglas-propias--muy-valioso) — MUY VALIOSO
-13. [Plantilla compacta en blanco](#13-plantilla-compacta-en-blanco)
-14. [Checklist de completitud](#14-checklist-de-completitud-firma-antes-de-enviar)
+10. [Reparto de sesiones por disciplina y fase](#10-reparto-de-sesiones-por-disciplina-y-fase--muy-importante) — MUY IMPORTANTE
+11. [Casos límite y reglas de excepción](#11-casos-límite-y-reglas-de-excepción--obligatorio) — OBLIGATORIO
+12. [Guía de texto para el motor IA](#12-guía-de-texto-para-el-motor-ia--obligatorio) — OBLIGATORIO
+13. [Principios y reglas propias](#13-principios-y-reglas-propias--muy-valioso) — MUY VALIOSO
+14. [Plantilla compacta en blanco](#14-plantilla-compacta-en-blanco)
+15. [Checklist de completitud](#15-checklist-de-completitud-firma-antes-de-enviar)
 
 ---
 
@@ -780,11 +781,319 @@ Ejemplo concreto:
 
 ---
 
-## 10. Casos límite y reglas de excepción — OBLIGATORIO
+---
+
+## 10. Reparto de sesiones por disciplina y fase — MUY IMPORTANTE
+
+*Esta sección define cuántas sesiones semanales hace el atleta de cada disciplina (Natación, Bici, Carrera) en cada fase y para cada distancia objetivo. Es la pieza que faltaba entre las zonas (sección 4) y la semana tipo (sección 7): los % de zonas dicen QUÉ intensidad, la semana tipo dice qué días y cómo, pero solo esta sección dice CUÁNTAS sesiones de cada disciplina hay por semana.*
+
+*El motor usa este número para construir la rejilla semanal y asignar sesiones. Sin este dato, distribuye sesiones de forma genérica — puede que pongas 5 nataciones donde tú querrías 3, o que la bici quede corta en Ironman. Con este dato, la rejilla sale de tu cabeza, no de una media estadística.*
+
+*Las tablas de abajo tienen unos valores de referencia ya rellenados (age-grouper competitivo, N5-N6) — CONFÍRMALOS o AJÚSTALOS celda a celda. Cada celda que dejes sin comentar se tomará como "de acuerdo con el valor por defecto".*
+
+---
+
+### ¿Qué consume el motor?
+
+Para cada **modalidad** (triatlón o corredor puro), para cada **distancia objetivo**, y para cada **fase**, necesita saber:
+
+- Cuántas sesiones de Natación / Bici / Carrera hace el atleta en una semana normal de carga.
+- Si ese número cambia para la semana de descarga (normalmente no cambia el número, solo la duración).
+- Los moduladores que ajustan esos números hacia arriba o hacia abajo: nivel del atleta, limiter/disciplina débil, presupuesto de horas semanales.
+
+---
+
+### 10.1. TRIATLÓN — sesiones/semana por distancia y fase ★
+
+*Para cada distancia rellena la tabla: cuántas sesiones de Natación (Nat), Bici (Bic) y Carrera (Car) hace el atleta en una semana normal de carga. Formato: Nat · Bic · Car.*
+
+*Los valores por defecto que aparecen son el punto de partida validado para un atleta age-grouper competitivo (N5-N6). Un rango (p.ej. "3-4") significa que el número oscila dentro de esa fase según el bloque de carga.*
+
+---
+
+#### 10.1.1. Sprint triatlón
+
+| Fase | Nat (defecto) | Bic (defecto) | Car (defecto) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3 | 3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Construcción** | 3 | 3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Pico (peak)** | 3 | 2-3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Taper** | 2 | 2 | 2 | Nat ___ / Bic ___ / Car ___ |
+
+```
+Notas / excepciones para Sprint: _______________________________________________
+```
+
+---
+
+#### 10.1.2. Olímpico
+
+| Fase | Nat (defecto) | Bic (defecto) | Car (defecto) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3 | 3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Construcción** | 3-4 | 3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Pico (peak)** | 3 | 3 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Taper** | 2 | 2 | 2 | Nat ___ / Bic ___ / Car ___ |
+
+```
+Notas / excepciones para Olímpico: _______________________________________________
+```
+
+---
+
+#### 10.1.3. 70.3 (Media distancia)
+
+| Fase | Nat (defecto) | Bic (defecto) | Car (defecto) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3 | 3-4 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Construcción** | 3-4 | 3-4 | 3-4 | Nat ___ / Bic ___ / Car ___ |
+| **Pico (peak)** | 3 | 3 | 3-4 | Nat ___ / Bic ___ / Car ___ |
+| **Taper** | 2 | 2 | 2 | Nat ___ / Bic ___ / Car ___ |
+
+```
+Notas / excepciones para 70.3: _______________________________________________
+```
+
+---
+
+#### 10.1.4. Ironman (Larga distancia)
+
+| Fase | Nat (defecto) | Bic (defecto) | Car (defecto) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3-4 | 4 | 3 | Nat ___ / Bic ___ / Car ___ |
+| **Construcción** | 3-4 | 4 | 3-4 | Nat ___ / Bic ___ / Car ___ |
+| **Pico (peak)** | 3 | 3 | 4 | Nat ___ / Bic ___ / Car ___ |
+| **Taper** | 2 | 2 | 3 | Nat ___ / Bic ___ / Car ___ |
+
+```
+Notas / excepciones para Ironman: _______________________________________________
+```
+
+---
+
+**Ejemplo relleno — triatleta N6, Ironman, Construcción, 12 h/sem:**
+
+> *"Atleta nivel competitivo, Ironman, fase Construcción, 12 h/sem. Ajuste: 4 sesiones de natación (el atleta es limiter en agua) / 4 sesiones de bici (sesión larga domina) / 4 sesiones de carrera (incluye ladrillo del domingo). Total = 12 sesiones, reparto equilibrado porque tiene presupuesto para aguantarlo."*
+
+*Semana resultante: Lunes natación, Martes bici calidad, Miércoles carrera + natación, Jueves bici técnica, Viernes natación, Sábado bici larga, Domingo ladrillo bici corta + carrera.*
+
+---
+
+### 10.2. CORREDOR PURO — estructura semanal por distancia y fase ★
+
+*Para corredores puros el reparto no es entre disciplinas, sino entre tipos de sesión: rodajes fáciles (Z1-Z2), sesiones de calidad (intervalos, umbral), y tirada larga. Rellena cuántas de cada tipo por semana en cada fase.*
+
+*Los valores por defecto son para un corredor competitivo N5-N6. Formato de cada celda: Fácil · Calidad · Larga.*
+
+---
+
+#### 10.2.1. 5K / 10K
+
+| Fase | Rodaje fácil (def.) | Calidad (def.) | Tirada larga (def.) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3-4 | 1 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Construcción** | 2-3 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Pico (peak)** | 2 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Taper** | 2 | 1 | 0 | Fácil ___ / Cal ___ / Larga ___ |
+
+```
+¿Cuántos días de descanso completo por semana? ___
+¿En qué días van las sesiones de calidad? _______________________________________________
+Notas / excepciones para 5K-10K: _______________________________________________
+```
+
+---
+
+#### 10.2.2. Media maratón
+
+| Fase | Rodaje fácil (def.) | Calidad (def.) | Tirada larga (def.) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 3-4 | 1 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Construcción** | 2-3 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Pico (peak)** | 2 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Taper** | 2 | 1 | 0 | Fácil ___ / Cal ___ / Larga ___ |
+
+```
+Notas / excepciones para media maratón: _______________________________________________
+```
+
+---
+
+#### 10.2.3. Maratón
+
+| Fase | Rodaje fácil (def.) | Calidad (def.) | Tirada larga (def.) | Tu valor |
+|------|:---:|:---:|:---:|:---:|
+| **Base** | 4 | 1 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Construcción** | 3 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Pico (peak)** | 2-3 | 2 | 1 | Fácil ___ / Cal ___ / Larga ___ |
+| **Taper** | 2 | 1 | 0 | Fácil ___ / Cal ___ / Larga ___ |
+
+```
+¿La tirada larga siempre va el domingo? [ ] Sí  [ ] No — ¿cuándo?: ___
+¿Hay semanas de maratón donde metes dos sesiones de calidad?: _______________________________________________
+Notas / excepciones para maratón: _______________________________________________
+```
+
+---
+
+### 10.3. Moduladores del reparto de sesiones ⚠️
+
+*Estos son los factores que ajustan los números de las tablas de arriba. El motor los aplica en orden: primero el nivel, luego el limiter, luego el presupuesto de horas. Explícale a cada uno cómo reacciona tu metodología.*
+
+---
+
+#### 10.3.1. Mínimo de sesiones por disciplina
+
+*¿Cuántas sesiones semanales es el mínimo que pones de cada disciplina, independientemente del presupuesto de horas del atleta?*
+
+*La natación es el caso más frecuente: bajar de 3 sesiones/semana penaliza mucho la técnica y el tacto de agua, aunque el atleta tenga poco tiempo.*
+
+```
+¿Cuántas sesiones mínimas de natación por semana pones en CUALQUIER plan de triatlón?
+  [ ] 2 sesiones mínimo
+  [ ] 3 sesiones mínimo  ← lo más habitual por técnica/frecuencia
+  [ ] Depende del nivel: Principiante ___ / Intermedio ___ / Competitivo ___
+  [ ] Otro: _______________________________________________
+
+¿Cuántas sesiones mínimas de bici?   ___   (en triatlón)
+¿Cuántas sesiones mínimas de carrera? ___  (en triatlón)
+
+¿Hay alguna disciplina donde sí aceptes bajar a 1 sesión/semana en casos extremos (pocas horas disponibles)?
+  [ ] No, nunca bajo del mínimo indicado arriba.
+  [ ] Sí: _______________________________________________
+```
+
+---
+
+#### 10.3.2. Escalado por nivel del atleta
+
+*¿Cómo cambia el número de sesiones por disciplina según el nivel del atleta? No basta con decir "más sesiones para los avanzados" — da los números.*
+
+```
+¿Cuántas sesiones/semana totales (Nat+Bic+Car) para cada nivel en fase Construcción?
+
+  Principiante (N1-N3):  Nat ___ / Bic ___ / Car ___  → Total ___
+  Intermedio   (N4-N6):  Nat ___ / Bic ___ / Car ___  → Total ___
+  Competitivo  (N7-N8):  Nat ___ / Bic ___ / Car ___  → Total ___
+  Élite        (N9-N10): Nat ___ / Bic ___ / Car ___  → Total ___
+
+¿Qué disciplina escala primero al subir de nivel (la que más sesiones gana)?
+  [ ] Natación  [ ] Bici  [ ] Carrera  [ ] Las tres a la vez
+
+¿Qué disciplina recortas primero cuando el nivel es bajo (la que más pierdes)?
+  [ ] Natación  [ ] Bici  [ ] Carrera
+
+¿Hay zonas de "confort" de sesiones que no tocas aunque el nivel cambie? (p.ej. "siempre 3 nat aunque sea N2"):
+_______________________________________________
+```
+
+**Ejemplo bien relleno:**
+> "Principiante (N2): 2 nat / 2 bici / 2 carrera (total 6, una por día excepto descanso). No bajo de 2 nataciones porque si solo nada 1 vez/semana la técnica no avanza. Competitivo (N6): 3 nat / 4 bici / 3-4 carrera (total 10-11). Élite (N9): 4 nat / 5 bici / 5 carrera (total 14, dos sesiones/día algunos días). En todos los niveles la natación se mantiene con al menos 1 sesión más que lo que el presupuesto sugiere."
+
+---
+
+#### 10.3.3. Regla del limiter / disciplina más floja
+
+*¿Qué haces con la disciplina en la que el atleta es más débil? ¿Añades sesiones extra para compensar? ¿Durante cuántas semanas? ¿A costa de qué disciplina?*
+
+```
+Cuando identificas que el atleta es limiter en una disciplina (la más floja):
+
+  [ ] Sí añado sesiones extra de esa disciplina.
+      ¿Cuántas sesiones extras añades por encima de las que pondría por defecto? ___
+      ¿Durante cuántas semanas del plan aplicas ese extra? ___
+      ¿En qué fase empieza el énfasis en el limiter? [ ] Base  [ ] Construcción  [ ] Todo el plan
+      ¿A costa de qué? [ ] Recorto sesiones de otra disciplina — ¿cuál? ___
+                        [ ] Amplío el total de sesiones semanales (más carga total)
+                        [ ] Acorto la duración de otras sesiones, no el número
+
+  [ ] No cambio el número de sesiones, pero cambio la calidad/prioridad.
+      ¿Cómo?: _______________________________________________
+
+  [ ] Depende de la disciplina:
+      Si el limiter es Natación: _______________________________________________
+      Si el limiter es Bici:     _______________________________________________
+      Si el limiter es Carrera:  _______________________________________________
+
+Ejemplo real (descríbelo):
+"Un atleta mío con limiter en carrera, preparando un 70.3 de 20 semanas, haría:
+_______________________________________________"
+```
+
+---
+
+#### 10.3.4. Presupuesto de horas semanales del atleta
+
+*El número de sesiones que aparece en las tablas asume que el atleta puede entrenar las horas necesarias para completarlas. Cuando el presupuesto es limitado (trabajo, familia, viajes), el número de sesiones baja. ¿Cómo decides qué cae primero?*
+
+```
+Cuando el atleta tiene un presupuesto de horas reducido:
+
+  ¿Cuál es el mínimo de horas semanales para preparar cada distancia con tu metodología?
+    Sprint:    ___ h/sem mínimo viable    (¿con cuántas sesiones?: ___)
+    Olímpico:  ___ h/sem mínimo viable    (¿con cuántas sesiones?: ___)
+    70.3:      ___ h/sem mínimo viable    (¿con cuántas sesiones?: ___)
+    Ironman:   ___ h/sem mínimo viable    (¿con cuántas sesiones?: ___)
+
+  Si el atleta tiene menos horas de lo que el plan pide, ¿qué recortas primero?
+    1º: _______________________________________________  (primera en caer)
+    2º: _______________________________________________
+    3º: _______________________________________________  (la última en tocar)
+
+  ¿Hay alguna sesión/disciplina que NUNCA recortas aunque falte tiempo?
+    _______________________________________________
+
+  Tabla de referencia rápida (rellena o confirma):
+
+  | Horas/sem disponibles | Sesiones sugeridas (triatlón, fase Construcción) |
+  |:---:|:---|
+  | < 6 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+  | 6-8 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+  | 8-10 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+  | 10-12 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+  | 12-15 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+  | > 15 h | Nat ___ / Bic ___ / Car ___ — nota: __________________ |
+```
+
+**Ejemplo bien relleno:**
+> "Con menos de 6 h/sem no preparo un Ironman — le recomiendo que baje a un 70.3. Con 8-10 h/sem para un 70.3: 3 nat / 2 bici / 2 carrera = 7 sesiones, las bicis las fusiono en una larga + una de calidad. Por debajo de 10 h el número de sesiones de bici cae primero (las fusiono), la natación no la toco nunca porque la frecuencia es técnicamente crítica."
+
+---
+
+### 10.4. Ejemplo integrado completo ★
+
+*Rellena un caso real con todos los moduladores aplicados. Esto le da al motor el mejor ejemplo posible de tu lógica.*
+
+```
+Atleta de referencia para esta sección:
+  Nombre ficticio: _______________
+  Nivel: N___
+  Distancia objetivo: _______________
+  Fase: _______________
+  Horas/sem disponibles: ___
+  Limiter identificado: [ ] Natación  [ ] Bici  [ ] Carrera  [ ] Ninguno
+
+Sesiones resultantes (con todos los moduladores aplicados):
+  Natación: ___ sesiones/sem  (duración media por sesión: ___ min)
+  Bici:     ___ sesiones/sem  (duración media: ___ min)
+  Carrera:  ___ sesiones/sem  (duración media: ___ min)
+  Total:    ___ sesiones/sem | ___ horas/sem
+
+¿Cómo llegaste a ese número? (razona brevemente):
+_______________________________________________
+_______________________________________________
+```
+
+**Ejemplo de respuesta rellena:**
+> *"Atleta nivel competitivo (N6), Ironman, fase Construcción, 12 h/sem disponibles, limiter en natación. Sesiones: 4 nataciones (una más de lo habitual por el limiter) / 4 bicis (sesión larga sábado 3-4 h + 3 sesiones cortas/calidad) / 4 carreras (incluyendo ladrillo bici+carrera del domingo). Total: 12 sesiones / ~12 h. Llegué a ese número porque el presupuesto de 12 h aguanta 12 sesiones si la bici larga pesa más (4 h sola) y las demás son 45-60 min. Si el atleta bajara a 10 h/sem, quitaría una sesión de bici, no una de natación."*
+
+---
+
+## 11. Casos límite y reglas de excepción — OBLIGATORIO
 
 *El motor encontrará situaciones atípicas. Sin instrucciones explícitas, hará lo que "suene bien" — pero puede no coincidir con lo que tú harías. Cuanto más claro seas aquí, menos improvisa el motor.*
 
-### 10.1. Planes cortos (menos de 8 semanas) ⚠️
+### 11.1. Planes cortos (menos de 8 semanas) ⚠️
 
 ```
 ¿Qué haces cuando solo tienes 6-8 semanas para preparar un evento?
@@ -800,7 +1109,7 @@ Ejemplo: "Con 8 semanas para un 10K haría:
 _______________________________________________
 ```
 
-### 10.2. Planes largos (más de 20 semanas) ⚠️
+### 11.2. Planes largos (más de 20 semanas) ⚠️
 
 ```
 ¿Qué haces cuando tienes 20-24+ semanas?
@@ -813,7 +1122,7 @@ Ejemplo: "Con 24 semanas para un Ironman haría:
 _______________________________________________"
 ```
 
-### 10.3. Semana perdida o atleta cansado ⚠️
+### 11.3. Semana perdida o atleta cansado ⚠️
 
 ```
 ¿Qué haces cuando el atleta pierde una semana completa (enfermedad, viaje)?
@@ -829,7 +1138,7 @@ _______________________________________________"
 [ ] Otro: _____________________________________________________________
 ```
 
-### 10.4. Doble objetivo (dos eventos importantes) ★
+### 11.4. Doble objetivo (dos eventos importantes) ★
 
 ```
 ¿Cómo estructuras el plan si el atleta tiene dos eventos A separados por 8-12 semanas?
@@ -839,11 +1148,11 @@ _______________________________________________
 
 ---
 
-## 11. Guía de texto para el motor IA — OBLIGATORIO
+## 12. Guía de texto para el motor IA — OBLIGATORIO
 
 *Esta sección es diferente a todo lo demás: es el "manual de instrucciones" que la IA lee cuando genera el plan. Los números le dicen cuánto, el texto le dice cómo y por qué.*
 
-### 11.1. Descripción de cada fase para el motor ⚠️
+### 12.1. Descripción de cada fase para el motor ⚠️
 
 *Para cada fase, escribe 2-4 frases que el motor lea antes de generar las sesiones de esa fase. Incluye qué está permitido, qué está prohibido, y cuál es el objetivo principal.*
 
@@ -883,7 +1192,7 @@ _______________________________________________
 _______________________________________________
 ```
 
-### 11.2. Señales de alerta que el motor debe detectar ★
+### 12.2. Señales de alerta que el motor debe detectar ★
 
 *¿Hay situaciones en las que el motor debería advertirte antes de generar el plan?*
 
@@ -897,13 +1206,13 @@ _______________________________________________
 
 ---
 
-## 12. Principios y reglas propias — MUY VALIOSO
+## 13. Principios y reglas propias — MUY VALIOSO
 
 *Esta sección es libre. Aquí van las reglas que hacen ÚNICA tu metodología. El motor las recibirá como guía dura para la generación de semanas y sesiones.*
 
 **Para cada regla, sé tan específico como puedas. "No hago mucha intensidad" no sirve. "Nunca más de 2 sesiones de calidad por semana y nunca en días consecutivos" sí sirve.**
 
-**12.1. Reglas absolutas ("siempre" / "nunca") ★**
+**13.1. Reglas absolutas ("siempre" / "nunca") ★**
 
 *Reglas que no se rompen nunca, independientemente del atleta o la situación.*
 
@@ -932,7 +1241,7 @@ NUNCA:
 - "Nunca programo una sesión larga nueva 3 días antes de un evento B o C."
 - "Siempre hago un test de umbral al inicio de cada nueva fase."
 
-**12.2. Reglas condicionadas ("si... entonces...") ★**
+**13.2. Reglas condicionadas ("si... entonces...") ★**
 
 ```
 Si [condición], entonces [acción]:
@@ -948,7 +1257,7 @@ Si [condición], entonces [acción]:
 
 ---
 
-## 13. Plantilla compacta en blanco
+## 14. Plantilla compacta en blanco
 
 *Copia esta sección, rellénala y devuélvela. Es el resumen compacto de todas las secciones obligatorias.*
 
@@ -1090,7 +1399,15 @@ Avanzado (N8-N10):    Base ___ % / Build ___ % / Peak ___ % / Race ___ %
 
 ---
 
-**SECCIÓN 10 — CASOS LÍMITE**
+**SECCIÓN 10 — REPARTO DE SESIONES POR DISCIPLINA Y FASE**
+
+Triatlón (Nat · Bic · Car por distancia y fase): _______________________________________________
+Corredor puro (Fácil · Calidad · Larga por distancia y fase): _______________________________________________
+Mínimo nat/sem: ___  Escalado por nivel: ___  Regla limiter: ___  Horas mínimas: ___
+
+---
+
+**SECCIÓN 11 — CASOS LÍMITE**
 
 Plan muy corto (<8 sem): _______________________________________________
 Plan muy largo (>20 sem): _____________________________________________
@@ -1098,7 +1415,7 @@ Atleta cansado/semana perdida: ________________________________________
 
 ---
 
-**SECCIÓN 12 — REGLAS PROPIAS**
+**SECCIÓN 13 — REGLAS PROPIAS**
 
 ```
 SIEMPRE:
@@ -1118,7 +1435,7 @@ SI/ENTONCES:
 
 ---
 
-## 14. Checklist de completitud — Firma antes de enviar
+## 15. Checklist de completitud — Firma antes de enviar
 
 *El entrenador debe revisar y marcar cada punto antes de enviar el cuestionario. Si algún punto está en blanco, el motor tendrá que inventar ese parámetro — y puede no coincidir con tu filosofía.*
 
@@ -1137,10 +1454,12 @@ SI/ENTONCES:
 [ ] Sección 6.2 — % de reducción de volumen en taper (por semanas)
 [ ] Sección 6.3 — Qué se mantiene durante el taper
 [ ] Sección 9.1 — Diferencias N1-N3 vs N8-N10 (con números, no solo descripción)
-[ ] Sección 10.1 — Qué hacer con planes cortos (<8 semanas)
-[ ] Sección 10.2 — Qué hacer con planes largos (>20 semanas)
-[ ] Sección 10.3 — Qué hacer ante semana perdida o atleta cansado
-[ ] Sección 11.1 — Instrucciones de texto para cada fase (para el motor IA)
+[ ] Sección 10.3 — Mínimo de sesiones por disciplina
+[ ] Sección 10.3 — Escalado por nivel del atleta (sesiones por disciplina)
+[ ] Sección 11.1 — Qué hacer con planes cortos (<8 semanas)
+[ ] Sección 11.2 — Qué hacer con planes largos (>20 semanas)
+[ ] Sección 11.3 — Qué hacer ante semana perdida o atleta cansado
+[ ] Sección 12.1 — Instrucciones de texto para cada fase (para el motor IA)
 ```
 
 ### Campos muy valiosos ★ (el motor funciona sin ellos, pero peor)
@@ -1154,10 +1473,14 @@ SI/ENTONCES:
 [ ] Sección 8.1 — Plan real completo semana a semana
 [ ] Sección 8.2 — Diferencias entre distancias en tu plan
 [ ] Sección 9.2 — Reglas específicas para atletas master (>50 años)
-[ ] Sección 10.4 — Doble objetivo (dos eventos A)
-[ ] Sección 11.2 — Señales de alerta para el motor
-[ ] Sección 12.1 — Reglas absolutas "siempre" y "nunca"
-[ ] Sección 12.2 — Reglas condicionadas "si... entonces..."
+[ ] Sección 10.1 — Tablas triatlón (sesiones Nat/Bic/Car por distancia y fase)
+[ ] Sección 10.2 — Tablas corredor puro (Fácil/Calidad/Larga por distancia y fase)
+[ ] Sección 10.3 — Mínimo de sesiones, escalado por nivel, regla limiter, presupuesto horas
+[ ] Sección 10.4 — Ejemplo integrado completo
+[ ] Sección 11.4 — Doble objetivo (dos eventos A)
+[ ] Sección 12.2 — Señales de alerta para el motor
+[ ] Sección 13.1 — Reglas absolutas "siempre" y "nunca"
+[ ] Sección 13.2 — Reglas condicionadas "si... entonces..."
 ```
 
 ### Firma
