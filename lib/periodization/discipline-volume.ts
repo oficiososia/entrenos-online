@@ -44,7 +44,7 @@ export interface ResolveVolumeInput {
   modality: Modality;
   distance: EventDistance;
   phase: PlanPhase;
-  /** Athlete level N (1 = beginner … 7 = elite). Default 5 (competitive). */
+  /** Athlete level N on the 1–10 scale (athlete_levels.n). Default 5 (competitive). */
   level_n: number;
   /** Weakest discipline (limiter) — gets +1 frequency. Optional. */
   weakest_discipline?: Discipline | null;
@@ -100,8 +100,10 @@ const ELITE_CAP: DisciplineSessions = { natacion: 6, ciclismo: 5, carrera: 5 };
 type Tier = "beginner" | "competitive" | "elite";
 
 function tierFromLevel(levelN: number): Tier {
-  if (levelN <= 2) return "beginner";
-  if (levelN >= 6) return "elite";
+  // athlete_levels.n is a 1–10 scale (verified against DB). N1–3 = beginner,
+  // N4–7 = the competitive age-grouper reference, N8–10 = elite/pro.
+  if (levelN <= 3) return "beginner";
+  if (levelN >= 8) return "elite";
   return "competitive";
 }
 

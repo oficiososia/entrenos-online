@@ -39,12 +39,12 @@ describe("resolveWeeklySessionsByDiscipline — triathlon", () => {
     expect(out).toEqual({ natacion: 2, ciclismo: 2, carrera: 2 });
   });
 
-  it("elite (level ≥ 6) bumps frequency, capped", () => {
+  it("elite (level ≥ 8) bumps frequency, capped", () => {
     const comp = resolveWeeklySessionsByDiscipline(
       input({ distance: "ironman", phase: "build", level_n: 5 }),
     );
     const elite = resolveWeeklySessionsByDiscipline(
-      input({ distance: "ironman", phase: "build", level_n: 7 }),
+      input({ distance: "ironman", phase: "build", level_n: 9 }),
     );
     expect(elite.natacion).toBeGreaterThan(comp.natacion);
     // never exceeds the elite swim cap of 6
@@ -72,7 +72,7 @@ describe("resolveWeeklySessionsByDiscipline — triathlon", () => {
 
   it("limiter respects the elite cap", () => {
     const out = resolveWeeklySessionsByDiscipline(
-      input({ distance: "ironman", phase: "build", level_n: 7, weakest_discipline: "natacion" }),
+      input({ distance: "ironman", phase: "build", level_n: 9, weakest_discipline: "natacion" }),
     );
     expect(out.natacion).toBeLessThanOrEqual(6);
   });
@@ -96,7 +96,7 @@ describe("resolveWeeklySessionsByDiscipline — triathlon", () => {
   it("never returns negatives or non-integers", () => {
     for (const distance of ["sprint", "olympic", "70.3", "ironman"] as const) {
       for (const phase of ["base", "build", "peak", "taper"] as const) {
-        for (const level_n of [1, 3, 5, 7]) {
+        for (const level_n of [1, 3, 5, 7, 9]) {
           const out = resolveWeeklySessionsByDiscipline(input({ distance, phase, level_n }));
           for (const v of Object.values(out)) {
             expect(Number.isInteger(v)).toBe(true);
