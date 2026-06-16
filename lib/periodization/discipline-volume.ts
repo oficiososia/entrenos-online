@@ -165,6 +165,22 @@ const FALLBACK_WEEKLY_HOURS: Record<Modality, Record<Tier, number>> = {
 };
 
 /**
+ * Macro volume periodization by phase. The %-time table only changes the SPLIT
+ * across disciplines (it sums to 100% per phase), so without this the total
+ * weekly volume would be identical in every phase — a taper that isn't a taper.
+ * This scales the total: build = reference (the athlete's weekly_hours_target =
+ * their peak week), base ramps up to it, peak trims volume as intensity rises,
+ * taper cuts ~50% (sport consensus 40–60%). Combines with the microcycle type
+ * factor for intra-meso variation. Tunable (coach criterion / cuestionario §10).
+ */
+const PHASE_VOLUME_FACTOR: Record<PlanPhase, number> = {
+  base: 0.85,
+  build: 1.0,
+  peak: 0.9,
+  taper: 0.5,
+};
+
+/**
  * Resolves the deterministic weekly session count per discipline.
  *
  * Steps: (1) base from the competitive reference table; (2) scale by level tier
@@ -242,11 +258,12 @@ export interface ResolveHoursInput {
  * Resolves the deterministic weekly DURATION (hours) per discipline — the
  * "presupuesto" half of the hours model (vs the frequency resolver above).
  *
- *   horas_disciplina = weekly_hours × %tiempo[distancia][fase] × micro_type_factor
+ *   horas_disc = weekly_hours × phase_volume[fase] × %tiempo[disc][fase] × micro_factor
  *
  * Total weekly hours come from the athlete's own budget (fallback by tier only
- * when null); the time-share table splits them across disciplines; the load
- * factor scales recovery weeks down. Running modality → all hours to carrera.
+ * when null); phase_volume periodizes the MACRO volume (base ramps, build = peak
+ * reference, peak trims, taper ~50%); the time-share table splits across
+ * disciplines; the micro load factor scales recovery weeks. Running → all carrera.
  * Returns HOURS (the seeder multiplies by 3600 for planned_duration_s).
  *
  * Doctrine + sources: docs/REPARTO-disciplinas-investigacion.md §1.
@@ -265,7 +282,8 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
     input.weekly_hours > 0
       ? input.weekly_hours
       : FALLBACK_WEEKLY_HOURS[input.modality][tier];
-  const scaled = weekly * factor;
+  // Macro phase periodization: base ramps, build = peak reference, taper ~50%.
+  const scaled = weekly * factor * PHASE_VOLUME_FACTOR[input.phase];
 
   // Running modality: all duration to carrera.
   if (input.modality === "running") {

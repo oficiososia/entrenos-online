@@ -39,9 +39,10 @@ costa de la natación.
 | Ironman | B / Bu / P / T | 13 / 11 / 10 / 12 | 57 / 61 / 62 / 58 | 30 / 28 / 28 / 30 |
 
 **Modelo de horas = presupuesto + relleno** (estándar Friel / TrainingPeaks / intervals.icu):
-- **Fórmula de siembra:** `planned_duration_s[disc] = weekly_hours_target × %tiempo[disc][fase] × micro_type_factor × 3600`.
+- **Fórmula de siembra:** `planned_duration_s[disc] = weekly_hours_target × phase_volume[fase] × %tiempo[disc][fase] × micro_type_factor × 3600`.
 - Las horas totales vienen del **dato real del atleta** (`athletes.weekly_hours_target`), **no** del nivel. El nivel solo es fallback (tri: 7 / 11 / 18 h por tier principiante/competitivo/élite; running: 3.5 / 6 / 11 h).
-- `micro_type_factor` reusa los factores de microciclo (CARGA 1.0, AJUSTE 0.8, IMPACTO 1.1, REC 0.5, RECU 0.4): una semana de recuperación recibe menos horas.
+- **`phase_volume[fase]`** periodiza el VOLUMEN macro (el % solo cambia el reparto, suma 100% por fila): **base 0.85 · build 1.0 · peak 0.9 · taper 0.5** (build = semana de referencia = `weekly_hours_target`; el taper recorta ~50%, consenso 40‑60%). Sin esto el taper tendría el MISMO volumen que la base — "un taper que no es taper". Validado por el eval `scripts/eval/plan-quality.ts`.
+- `micro_type_factor` reusa los factores de microciclo (CARGA 1.0, AJUSTE 0.8, IMPACTO 1.1, REC 0.5, RECU 0.4): una semana de recuperación recibe menos horas. Se combina con `phase_volume` (macro × micro).
 - El **%** es el PRESUPUESTO que decide cuánto dura cada entreno; las horas reales finales las "mandan" los entrenos (su suma debe cuadrar con el presupuesto, tolerancia **±10 %**).
 - **Frecuencia ≠ horas**: la natación es muchas sesiones pero poco % de tiempo (en Ironman ~36 % de las sesiones pero ~10 % del tiempo) — por eso no se puede derivar horas del nº de sesiones, y son dimensiones separadas.
 - Capa de sesiones (v2): al generar los entrenos, la sesión larga ≈ 35 % de las horas de bici/carrera (natación más plana ~25 %); el resto repartido ~igual; la intensidad la fija la rejilla de zonas.
