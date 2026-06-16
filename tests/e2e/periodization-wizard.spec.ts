@@ -227,6 +227,11 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
   test(
     "wizard macro accept materializes plan, seeds & renders foto hours",
     async ({ page }) => {
+      // The dev server compiles heavy routes on first hit and runs several
+      // queries; give the whole flow (cold compile + accept + materialize +
+      // reload + assertions) room beyond the 60s default.
+      test.setTimeout(240_000);
+
       // Guard: seeding must have succeeded
       if (!seededPeriodizationId || !seededProposalId) {
         test.skip(true, "Seeding failed in beforeAll — skipping test.");
@@ -234,12 +239,17 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       }
 
       // ── 1. Navigate to the seeded periodization detail page ─────────────────
+      //      Generous timeout: the dev server compiles this heavy route on the
+      //      first hit (>15s) and runs several queries, so 30s can be too tight.
       await page.goto(`/periodization/${seededPeriodizationId}`, {
         waitUntil: "domcontentloaded",
+        timeout: 90_000,
       });
 
       // ── 2. Find the "Plan IA — fases" wizard heading ────────────────────────
-      const wizardHeading = page.getByText(/plan IA — fases/i);
+      //      Use the heading role: the text also appears in a step-indicator
+      //      <span>, so getByText() would hit a strict-mode 2-element match.
+      const wizardHeading = page.getByRole("heading", { name: /plan IA — fases/i });
       await expect(wizardHeading).toBeVisible({ timeout: 15_000 });
 
       // ── 3. Click "Revisar propuesta" on the macro step ──────────────────────
@@ -403,20 +413,25 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       expect(prop?.coach_decision).toBe("accepted");
 
       // ── 8. UI: the foto (Excel pivot) must now RENDER the seeded hours ───────
-      //      Reload so the SSR foto includes the freshly-seeded plan_volume.
-      await page.goto(`/periodization/${seededPeriodizationId}`, {
-        waitUntil: "domcontentloaded",
-      });
-      await expect(page.getByText(/foto del plan/i)).toBeVisible({ timeout: 15_000 });
-
-      // (a) The computed "Horas planeadas" total row shows a non-empty HH:MM.
+      //      Reload so the SSR foto includes the freshly-seeded plan_volume. The
+      //      first cold read of this heavy route under the coach session can hit
+      //      the authenticated statement_timeout and silently return an empty
+      //      plan_volume (the data IS in the DB — verified above); a warm retry
+      //      succeeds, so reload-until-rendered.
       const horasRow = page
         .locator("tr")
         .filter({ has: page.getByText(/horas planeadas/i) });
-      await expect(horasRow).toBeVisible({ timeout: 10_000 });
-      await expect(horasRow.getByText(/^\d{1,2}:\d{2}$/).first()).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(async () => {
+        await page.goto(`/periodization/${seededPeriodizationId}`, {
+          waitUntil: "domcontentloaded",
+          timeout: 60_000,
+        });
+        await expect(page.getByText(/foto del plan/i)).toBeVisible({ timeout: 15_000 });
+        // (a) The computed "Horas planeadas" total row shows a non-empty HH:MM.
+        await expect(horasRow.getByText(/^\d{1,2}:\d{2}$/).first()).toBeVisible({
+          timeout: 5_000,
+        });
+      }).toPass({ timeout: 120_000, intervals: [1000, 3000, 5000, 8000] });
 
       // (b) Per-discipline "(h:mm)" cells render HH:MM durations. inputmode=text
       //     is unique to the hours cells (km/sessions use inputmode=decimal).

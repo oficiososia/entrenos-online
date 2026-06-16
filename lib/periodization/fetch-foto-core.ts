@@ -206,6 +206,21 @@ export async function fetchPeriodizationFotoWithClient(
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  // Surface sub-query failures (e.g. the authenticated role's statement_timeout)
+  // instead of silently rendering a foto with missing volume/zone data.
+  for (const [label, r] of [
+    ["phases", phasesResult],
+    ["disciplines", disciplinesResult],
+    ["zones", zonesResult],
+    ["events", eventsResult],
+    ["plan_volume", planVolumeResult],
+    ["zone_dist", zoneDistResult],
+    ["tests", testsResult],
+  ] as const) {
+    const err = (r as { error?: unknown }).error;
+    if (err) console.error(`[fetchPeriodizationFoto] ${label}`, err);
+  }
+
   interface PhaseRow {
     id: number;
     code: string;
