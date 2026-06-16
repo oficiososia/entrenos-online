@@ -285,7 +285,14 @@ export function PeriodizationVoiceDrawer({
       setProposalToRender(null);
       setErrorMsg(null);
     }
-  }, [open, recorder]);
+    // Depend ONLY on `open`. The `recorder` object is a fresh reference every
+    // render (its `state`/`elapsedMs` change), and recorder.cancel() itself sets
+    // recorder state — so listing `recorder` here caused an infinite
+    // render → cancel → setState → render loop ("Maximum update depth exceeded")
+    // that pegged the CPU on every /periodization load (drawer closed by default).
+    // recorder.cancel is a stable useCallback, so the closure is safe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   /* ---------------------------- grabación --------------------------------- */
 
