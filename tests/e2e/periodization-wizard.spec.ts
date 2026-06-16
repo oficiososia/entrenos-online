@@ -14,9 +14,12 @@
  *   3. In the "Plan IA — fases" wizard, click "Revisar propuesta" (macro step),
  *      then "Aceptar" in the review sheet.
  *   4. Assert the UI reflects success ("Aceptado" badge or success toast).
- *   5. Verify via the service client that accept MATERIALIZED:
- *      mesocycles and microcycle_zone_targets rows exist as expected.
- *   6. Cleanup in afterAll (by tracked IDs only — no name-pattern deletes).
+ *   5. Verify via the service client that accept MATERIALIZED mesocycles +
+ *      microcycle_zone_targets AND seeded microcycle_plan_volume hours
+ *      (planned_duration_s per discipline = weekly_hours × %time × factor).
+ *   6. Reload the page and assert the foto (Excel pivot) RENDERS those hours
+ *      (the "Horas planeadas" total row + per-discipline h:mm cells).
+ *   7. Cleanup in afterAll (by tracked IDs only — no name-pattern deletes).
  *
  * This test was written to catch the production bug where accepting a macro
  * proposal failed because orchestrate_macro_materialize hit a stale DB
@@ -222,7 +225,7 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
 
   // ── Main test ────────────────────────────────────────────────────────────────
   test(
-    "wizard macro accept materializes mesocycles and zone targets",
+    "wizard macro accept materializes plan, seeds & renders foto hours",
     async ({ page }) => {
       // Guard: seeding must have succeeded
       if (!seededPeriodizationId || !seededProposalId) {
@@ -327,6 +330,67 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
           zoneCodes.has("Z6") || zoneCodes.has("Z7") || zoneCodes.has("Z8"),
           `Expected Z6/Z7/Z8 in zone targets for polarized_80_20; got: [${[...zoneCodes].join(", ")}]`,
         ).toBe(true);
+
+        // ── Plan-volume HOURS: accept must have seeded planned_duration_s per
+        //    discipline (budget = weekly_hours × %time[disc][phase] × factor).
+        const { data: pvRows, error: pvErr } = await (supabase as AnySupabase)
+          .from("microcycle_plan_volume")
+          .select("microcycle_id, discipline_id, planned_duration_s")
+          .in("microcycle_id", microIds);
+
+        expect(pvErr, `plan_volume query failed: ${pvErr?.message}`).toBeNull();
+        const pv = (pvRows ?? []) as Array<{
+          microcycle_id: string;
+          discipline_id: number;
+          planned_duration_s: number | null;
+        }>;
+        expect(
+          pv.length,
+          "expected microcycle_plan_volume rows after accept",
+        ).toBeGreaterThan(0);
+
+        // Every seeded row must carry a positive hours budget.
+        const missingHours = pv.filter(
+          (r) => !(typeof r.planned_duration_s === "number" && r.planned_duration_s > 0),
+        );
+        expect(
+          missingHours.length,
+          `${missingHours.length} plan_volume rows missing planned_duration_s`,
+        ).toBe(0);
+
+        // Per-microcycle weekly hours must be physically sane (0 < h ≤ 30).
+        const hoursByMicro = new Map<string, number>();
+        for (const r of pv) {
+          hoursByMicro.set(
+            r.microcycle_id,
+            (hoursByMicro.get(r.microcycle_id) ?? 0) + (r.planned_duration_s ?? 0),
+          );
+        }
+        const maxWeeklyHours = Math.max(
+          0,
+          ...[...hoursByMicro.values()].map((s) => s / 3600),
+        );
+        expect(maxWeeklyHours).toBeGreaterThan(0);
+        expect(maxWeeklyHours).toBeLessThanOrEqual(30);
+
+        // All three endurance disciplines get a slice of the hours budget.
+        const { data: discRows } = await (supabase as AnySupabase)
+          .from("disciplines")
+          .select("id, code");
+        const codeById = new Map<number, string>(
+          (discRows ?? []).map((d: { id: number; code: string }) => [d.id, d.code]),
+        );
+        const disciplinesWithHours = new Set(
+          pv
+            .filter((r) => (r.planned_duration_s ?? 0) > 0)
+            .map((r) => codeById.get(r.discipline_id)),
+        );
+        for (const code of ["natacion", "ciclismo", "carrera"]) {
+          expect(
+            disciplinesWithHours.has(code),
+            `discipline ${code} has no seeded hours`,
+          ).toBe(true);
+        }
       }
 
       // Verify the proposal is marked accepted in the DB
@@ -337,6 +401,40 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
         .maybeSingle();
 
       expect(prop?.coach_decision).toBe("accepted");
+
+      // ── 8. UI: the foto (Excel pivot) must now RENDER the seeded hours ───────
+      //      Reload so the SSR foto includes the freshly-seeded plan_volume.
+      await page.goto(`/periodization/${seededPeriodizationId}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.getByText(/foto del plan/i)).toBeVisible({ timeout: 15_000 });
+
+      // (a) The computed "Horas planeadas" total row shows a non-empty HH:MM.
+      const horasRow = page
+        .locator("tr")
+        .filter({ has: page.getByText(/horas planeadas/i) });
+      await expect(horasRow).toBeVisible({ timeout: 10_000 });
+      await expect(horasRow.getByText(/^\d{1,2}:\d{2}$/).first()).toBeVisible({
+        timeout: 10_000,
+      });
+
+      // (b) Per-discipline "(h:mm)" cells render HH:MM durations. inputmode=text
+      //     is unique to the hours cells (km/sessions use inputmode=decimal).
+      const hhmmInputs = page.locator('input[inputmode="text"]');
+      const inputCount = await hhmmInputs.count();
+      expect(
+        inputCount,
+        "expected per-discipline h:mm inputs in the foto",
+      ).toBeGreaterThan(0);
+      let nonEmptyHhmm = 0;
+      for (let i = 0; i < inputCount; i++) {
+        const v = (await hhmmInputs.nth(i).inputValue()).trim();
+        if (/^\d{1,2}:\d{2}$/.test(v)) nonEmptyHhmm++;
+      }
+      expect(
+        nonEmptyHhmm,
+        "expected ≥3 discipline-week h:mm cells to render seeded hours",
+      ).toBeGreaterThanOrEqual(3);
     },
   );
 });
