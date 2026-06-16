@@ -16,7 +16,6 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { callMicroCommit, callMacroMaterialize, callMesoCommit } from "@/lib/orchestrator/db-helpers";
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 
@@ -117,17 +116,12 @@ export async function acceptAiProposal(
     });
 
     // Seed per-discipline weekly sessions + hours (microcycle_plan_volume) from
-    // the deterministic resolver so the foto shows the plan immediately.
-    // Fill-empty (respects coach edits) and non-fatal (never blocks the accept).
-    //
-    // Runs with a service-role client: the seed does many reads + a multi-row
-    // upsert that, under the coach's `authenticated` role, hits the tight
-    // statement_timeout / per-row RLS and silently seeds nothing. The macro
-    // materialize RPC above already enforced coach ownership, so this trusted
-    // internal write is safe. Falls back to the SSR client if no service key.
+    // the deterministic resolver so the foto shows the plan immediately. The
+    // write goes through the seed_microcycle_plan_volume SECURITY DEFINER RPC
+    // (privileged → no authenticated statement_timeout, no service_role key in
+    // the app; re-checks ownership in SQL). Non-fatal: never blocks the accept.
     try {
-      const seedClient = createAdminClient() ?? supabase;
-      const seed = await seedPlanVolumeCore(seedClient, periodizationId);
+      const seed = await seedPlanVolumeCore(supabase, periodizationId, coachId);
       if (!seed.ok) console.error("[acceptAiProposal] seedPlanVolume", seed.error);
     } catch (err) {
       console.error("[acceptAiProposal] seedPlanVolume threw", err);

@@ -8,8 +8,11 @@
  *   • FREQUENCY — sessions/discipline (resolveWeeklySessionsByDiscipline), and
  *   • HOURS — duration/discipline (resolveDisciplineHours): the weekly-hours
  *     budget (athletes.weekly_hours_target) split by the %-time table per phase,
- * each scaled by the microcycle type factor. Fills only NULL columns so it never
- * clobbers coach edits (also backfills duration on sessions-only rows).
+ * each scaled by the microcycle type factor. Computes the rows here (resolver in
+ * TS = single source of truth) and writes them via the SECURITY DEFINER RPC
+ * seed_microcycle_plan_volume, which re-checks ownership and does a fill-empty
+ * upsert privileged — fast, never clobbers coach edits, and needs NO service_role
+ * key in the app runtime (the coach session would otherwise hit statement_timeout).
  *
  * No `server-only`, no revalidate: takes a Supabase-like client so the macro
  * accept (SSR client) and the integration harness (service-role) both drive it.
@@ -39,6 +42,8 @@ const DISCIPLINES: Discipline[] = ["natacion", "ciclismo", "carrera"];
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rpc: (...args: any[]) => any;
 }
 
 export type SeedPlanVolumeResult =
@@ -89,6 +94,7 @@ async function resolveWeakestDiscipline(
 export async function seedPlanVolumeCore(
   supabase: SupabaseLike,
   periodizationId: string,
+  coachId: string,
 ): Promise<SeedPlanVolumeResult> {
   // 1. Periodization → athlete.
   const { data: perio } = await supabase
@@ -151,36 +157,15 @@ export async function seedPlanVolumeCore(
   if (microRows.length === 0) return { ok: false, error: "La periodización no tiene microciclos." };
   const microIds = microRows.map((m) => m.id);
 
-  // 4. Fill-empty (per column): remember existing rows' sessions + duration so we
-  // fill only NULL columns and never clobber coach edits (also backfills duration
-  // on rows that were seeded with sessions only, before the hours dimension).
-  const { data: existing } = await supabase
-    .from("microcycle_plan_volume")
-    .select("microcycle_id, discipline_id, planned_sessions_count, planned_duration_s")
-    .in("microcycle_id", microIds);
-  const existingByKey = new Map<string, { sessions: number | null; duration: number | null }>();
-  for (const r of (existing ?? []) as Array<{
-    microcycle_id: string;
-    discipline_id: number;
-    planned_sessions_count: number | null;
-    planned_duration_s: number | null;
-  }>) {
-    existingByKey.set(`${r.microcycle_id}|${r.discipline_id}`, {
-      sessions: r.planned_sessions_count,
-      duration: r.planned_duration_s,
-    });
-  }
-
-  // 5. Resolve per microcycle (phase × type factor) → rows.
+  // 4. Resolve per microcycle (phase × type factor) → desired rows.
   //    FREQUENCY: planned_sessions_count (sessions resolver).
   //    HOURS:     planned_duration_s = weekly_hours × %time[disc][phase] × factor.
-  const now = new Date().toISOString();
+  // Fill-empty (don't clobber coach edits) is enforced in SQL by the RPC.
   const rows: Array<{
     microcycle_id: string;
     discipline_id: number;
     planned_sessions_count: number | null;
     planned_duration_s: number | null;
-    updated_at: string;
   }> = [];
   const seeded = new Set<string>();
   for (const mc of microRows) {
@@ -209,41 +194,34 @@ export async function seedPlanVolumeCore(
       const scaledSessions = Math.max(0, Math.round(sessions[disc] * factor));
       const durationS = Math.max(0, Math.round(hours[disc] * 3600));
       if (scaledSessions <= 0 && durationS <= 0) continue;
-
-      const ex = existingByKey.get(`${mc.id}|${discId}`);
-      if (ex) {
-        // Row exists: fill only NULL columns (carry coach values forward).
-        const needSessions = ex.sessions == null && scaledSessions > 0;
-        const needDuration = ex.duration == null && durationS > 0;
-        if (!needSessions && !needDuration) continue;
-        rows.push({
-          microcycle_id: mc.id,
-          discipline_id: discId,
-          planned_sessions_count: ex.sessions ?? (scaledSessions > 0 ? scaledSessions : null),
-          planned_duration_s: ex.duration ?? (durationS > 0 ? durationS : null),
-          updated_at: now,
-        });
-      } else {
-        rows.push({
-          microcycle_id: mc.id,
-          discipline_id: discId,
-          planned_sessions_count: scaledSessions > 0 ? scaledSessions : null,
-          planned_duration_s: durationS > 0 ? durationS : null,
-          updated_at: now,
-        });
-      }
+      rows.push({
+        microcycle_id: mc.id,
+        discipline_id: discId,
+        planned_sessions_count: scaledSessions > 0 ? scaledSessions : null,
+        planned_duration_s: durationS > 0 ? durationS : null,
+      });
       seeded.add(mc.id);
     }
   }
 
-  if (rows.length > 0) {
-    const { error } = await supabase
-      .from("microcycle_plan_volume")
-      .upsert(rows, { onConflict: "microcycle_id,discipline_id" });
-    if (error) return { ok: false, error: error.message };
-  }
+  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0 };
 
-  return { ok: true, seededMicrocycles: seeded.size, rows: rows.length };
+  // 5. Privileged fill-empty upsert via the SECURITY DEFINER RPC. Runs as the
+  // function owner (bypasses RLS + the authenticated role's statement_timeout
+  // that was silently cancelling this write), so NO service_role key is needed
+  // in the app runtime. The RPC re-checks coach ownership in SQL.
+  const { data: written, error } = await supabase.rpc("seed_microcycle_plan_volume", {
+    p_periodization_id: periodizationId,
+    p_coach_id: coachId,
+    p_rows: rows,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  return {
+    ok: true,
+    seededMicrocycles: seeded.size,
+    rows: typeof written === "number" ? written : Number(written ?? 0),
+  };
 }
 
 /** Inline weakest-link level resolver (avoids importing the server-only wrapper). */

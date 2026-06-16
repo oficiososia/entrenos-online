@@ -808,7 +808,7 @@ async function runPlanVolumeSeedScenario(
   }
 
   try {
-    const res = await seedPlanVolumeCore(supabase, periodizationId);
+    const res = await seedPlanVolumeCore(supabase, periodizationId, COACH_ID);
 
     const { data: discRows } = await sb.from("disciplines").select("id, code");
     const discCodeById = new Map<number, string>(
