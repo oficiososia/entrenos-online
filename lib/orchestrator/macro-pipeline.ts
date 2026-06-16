@@ -618,6 +618,17 @@ export function distributeMesocycles(
   // Apply taper overrides
   if (hasEventA && taperWeeks >= 1) {
     if (useSeparateTaperMeso) {
+      // The structural distribution ends with a short "race" block; with a
+      // dedicated taper meso about to be injected, that race block is redundant
+      // (race-prep IS the taper). Fold it into the previous phase so the sequence
+      // is the clean base→build→peak→taper, not base→build→peak→race→taper.
+      const tail = plans[plans.length - 1];
+      if (tail && tail.phase_label === "race" && plans.length >= 2) {
+        const prev = plans[plans.length - 2]!;
+        prev.duration_weeks += tail.duration_weeks;
+        prev.end_date = tail.end_date;
+        plans.pop();
+      }
       // Inject a dedicated taper mesocycle after the structural blocks
       const lastPlan = plans[plans.length - 1]!;
       const taperStart = addDays(lastPlan.end_date, 1);
@@ -653,12 +664,47 @@ export function distributeMesocycles(
         }
       }
       if (Object.keys(taperOverrides).length > 0) {
-        plans[plans.length - 1] = { ...lastPlan, taper_week_overrides: taperOverrides };
+        // The trailing "race" block IS the taper for short events (taper ≤ 1 wk):
+        // relabel it so coaches see a clear taper instead of a phantom "race".
+        const isRace = lastPlan.phase_label === "race";
+        plans[plans.length - 1] = {
+          ...lastPlan,
+          phase_label: isRace ? "taper" : lastPlan.phase_label,
+          phase_id: isRace ? phaseIdFromLabel("peak", phaseMap) : lastPlan.phase_id,
+          taper_week_overrides: taperOverrides,
+        };
       }
     }
   }
 
-  return plans;
+  return normalizeMesocyclePlanDates(plans);
+}
+
+/**
+ * Finalizes the mesocycle blocks: contiguous, valid, non-overlapping dates +
+ * sequential order_index. Each block starts the day after the previous ends and
+ * spans exactly duration_weeks*7 days. Fixes inverted (end < start), overlapping
+ * or gapped dates that the upstream phase carving can emit when phases are
+ * squeezed into a short window (observed: 8-week plans with several 1-week
+ * phases). The first block keeps its (Monday-aligned) start.
+ */
+export function normalizeMesocyclePlanDates(plans: MesocyclePlan[]): MesocyclePlan[] {
+  const out: MesocyclePlan[] = [];
+  let prevEnd: string | null = null;
+  for (const p of plans) {
+    const weeks = Math.max(1, Math.round(p.duration_weeks));
+    const start = prevEnd ? addDays(prevEnd, 1) : p.start_date;
+    const end = addDays(start, weeks * 7 - 1);
+    out.push({
+      ...p,
+      start_date: start,
+      end_date: end,
+      duration_weeks: weeks,
+      order_index: out.length,
+    });
+    prevEnd = end;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
