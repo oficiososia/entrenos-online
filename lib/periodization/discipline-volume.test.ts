@@ -2,9 +2,11 @@ import { describe, it, expect } from "vitest";
 
 import {
   resolveWeeklySessionsByDiscipline,
+  resolveDisciplineHours,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   type ResolveVolumeInput,
+  type ResolveHoursInput,
 } from "./discipline-volume";
 
 function input(overrides: Partial<ResolveVolumeInput> = {}): ResolveVolumeInput {
@@ -126,6 +128,104 @@ describe("resolveWeeklySessionsByDiscipline — running", () => {
       input({ modality: "running", distance: "marathon", phase: "taper", level_n: 5 }),
     );
     expect(build.carrera).toBeGreaterThan(taper.carrera);
+  });
+});
+
+function hoursInput(overrides: Partial<ResolveHoursInput> = {}): ResolveHoursInput {
+  return {
+    modality: "triathlon",
+    distance: "olympic",
+    phase: "base",
+    weekly_hours: 10,
+    level_n: 5,
+    ...overrides,
+  };
+}
+
+const hoursSum = (x: { natacion: number; ciclismo: number; carrera: number }) =>
+  x.natacion + x.ciclismo + x.carrera;
+
+describe("resolveDisciplineHours — presupuesto de horas", () => {
+  it("splits the weekly budget by the time-share table (olympic base)", () => {
+    const h = resolveDisciplineHours(hoursInput({ weekly_hours: 10, phase: "base" }));
+    expect(h).toEqual({ natacion: 2.5, ciclismo: 4.5, carrera: 3 });
+    expect(hoursSum(h)).toBeCloseTo(10, 5);
+  });
+
+  it("bike gets the most time, swim the least (long course)", () => {
+    const h = resolveDisciplineHours(
+      hoursInput({ distance: "ironman", phase: "peak", weekly_hours: 12 }),
+    );
+    expect(h.ciclismo).toBeGreaterThan(h.carrera);
+    expect(h.carrera).toBeGreaterThan(h.natacion);
+    expect(hoursSum(h)).toBeCloseTo(12, 5);
+  });
+
+  it("swim share falls as the distance grows (sprint > ironman)", () => {
+    const sprint = resolveDisciplineHours(
+      hoursInput({ distance: "sprint", phase: "base", weekly_hours: 10 }),
+    );
+    const ironman = resolveDisciplineHours(
+      hoursInput({ distance: "ironman", phase: "base", weekly_hours: 10 }),
+    );
+    expect(sprint.natacion).toBeGreaterThan(ironman.natacion);
+    expect(ironman.ciclismo).toBeGreaterThan(sprint.ciclismo);
+  });
+
+  it("bike time share grows from base to peak (same distance)", () => {
+    const base = resolveDisciplineHours(
+      hoursInput({ distance: "70.3", phase: "base", weekly_hours: 10 }),
+    );
+    const peak = resolveDisciplineHours(
+      hoursInput({ distance: "70.3", phase: "peak", weekly_hours: 10 }),
+    );
+    expect(peak.ciclismo).toBeGreaterThan(base.ciclismo);
+    expect(peak.natacion).toBeLessThan(base.natacion);
+  });
+
+  it("scales by the microcycle load factor (recovery week halves the budget)", () => {
+    const full = resolveDisciplineHours(hoursInput({ weekly_hours: 10, micro_type_factor: 1 }));
+    const rec = resolveDisciplineHours(hoursInput({ weekly_hours: 10, micro_type_factor: 0.5 }));
+    expect(rec.ciclismo).toBeCloseTo(full.ciclismo * 0.5, 5);
+    expect(hoursSum(rec)).toBeCloseTo(5, 5);
+  });
+
+  it("running modality puts all hours on carrera", () => {
+    const h = resolveDisciplineHours(
+      hoursInput({ modality: "running", distance: "marathon", weekly_hours: 6 }),
+    );
+    expect(h.natacion).toBe(0);
+    expect(h.ciclismo).toBe(0);
+    expect(h.carrera).toBeCloseTo(6, 5);
+  });
+
+  it("falls back to a by-tier budget when weekly_hours is null (competitive ≈ 11h)", () => {
+    const h = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 5, phase: "base" }));
+    expect(hoursSum(h)).toBeCloseTo(11, 1);
+    expect(h.ciclismo).toBeGreaterThan(0);
+  });
+
+  it("elite fallback budget is larger than beginner's", () => {
+    const beginner = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 2 }));
+    const elite = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 9 }));
+    expect(hoursSum(elite)).toBeGreaterThan(hoursSum(beginner));
+  });
+
+  it("ignores non-positive weekly_hours (uses fallback)", () => {
+    const zero = resolveDisciplineHours(hoursInput({ weekly_hours: 0, level_n: 5 }));
+    expect(hoursSum(zero)).toBeCloseTo(11, 1);
+  });
+
+  it("custom distance falls back to olympic shares", () => {
+    const custom = resolveDisciplineHours(hoursInput({ distance: "custom", weekly_hours: 10 }));
+    const olympic = resolveDisciplineHours(hoursInput({ distance: "olympic", weekly_hours: 10 }));
+    expect(custom).toEqual(olympic);
+  });
+
+  it("is deterministic", () => {
+    const a = resolveDisciplineHours(hoursInput({ distance: "70.3", phase: "build", weekly_hours: 13 }));
+    const b = resolveDisciplineHours(hoursInput({ distance: "70.3", phase: "build", weekly_hours: 13 }));
+    expect(a).toEqual(b);
   });
 });
 

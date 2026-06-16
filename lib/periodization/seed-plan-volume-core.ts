@@ -1,12 +1,15 @@
 /**
- * seed-plan-volume-core.ts — Seeds microcycle_plan_volume.planned_sessions_count
- * for every week of a periodization, deterministically, when the coach accepts
- * the macro (the hybrid resolver's "rule" half; the AI/coach refine afterwards).
+ * seed-plan-volume-core.ts — Seeds microcycle_plan_volume (planned_sessions_count
+ * + planned_duration_s) for every week of a periodization, deterministically,
+ * when the coach accepts the macro (the hybrid resolver's "rule" half; the
+ * AI/coach refine afterwards).
  *
- * Resolves, per microcycle: the plan phase (from its mesocycle), then the
- * sessions/discipline (resolveWeeklySessionsByDiscipline) scaled by the
- * microcycle type factor. Writes only EMPTY (microcycle, discipline) rows so it
- * never clobbers coach edits.
+ * Resolves, per microcycle: the plan phase (from its mesocycle), then both
+ *   • FREQUENCY — sessions/discipline (resolveWeeklySessionsByDiscipline), and
+ *   • HOURS — duration/discipline (resolveDisciplineHours): the weekly-hours
+ *     budget (athletes.weekly_hours_target) split by the %-time table per phase,
+ * each scaled by the microcycle type factor. Fills only NULL columns so it never
+ * clobbers coach edits (also backfills duration on sessions-only rows).
  *
  * No `server-only`, no revalidate: takes a Supabase-like client so the macro
  * accept (SSR client) and the integration harness (service-role) both drive it.
@@ -14,6 +17,7 @@
 
 import {
   resolveWeeklySessionsByDiscipline,
+  resolveDisciplineHours,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   type EventDistance,
@@ -108,6 +112,15 @@ export async function seedPlanVolumeCore(
   const modality: Modality = isRunningDistance(distance) ? "running" : "triathlon";
   const weakest = modality === "triathlon" ? await resolveWeakestDiscipline(supabase, athleteId) : null;
 
+  // Weekly-hours budget: the athlete's own target drives the HOURS dimension
+  // (never derived from level; resolveDisciplineHours falls back by tier if null).
+  const { data: ath } = await supabase
+    .from("athletes")
+    .select("weekly_hours_target")
+    .eq("id", athleteId)
+    .maybeSingle();
+  const weeklyHours = (ath as { weekly_hours_target: number | null } | null)?.weekly_hours_target ?? null;
+
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
     .from("mesocycles")
@@ -138,28 +151,42 @@ export async function seedPlanVolumeCore(
   if (microRows.length === 0) return { ok: false, error: "La periodización no tiene microciclos." };
   const microIds = microRows.map((m) => m.id);
 
-  // 4. Fill-empty: skip (microcycle, discipline) rows that already exist.
+  // 4. Fill-empty (per column): remember existing rows' sessions + duration so we
+  // fill only NULL columns and never clobber coach edits (also backfills duration
+  // on rows that were seeded with sessions only, before the hours dimension).
   const { data: existing } = await supabase
     .from("microcycle_plan_volume")
-    .select("microcycle_id, discipline_id")
+    .select("microcycle_id, discipline_id, planned_sessions_count, planned_duration_s")
     .in("microcycle_id", microIds);
-  const existingKeys = new Set(
-    ((existing ?? []) as Array<{ microcycle_id: string; discipline_id: number }>).map(
-      (r) => `${r.microcycle_id}|${r.discipline_id}`,
-    ),
-  );
+  const existingByKey = new Map<string, { sessions: number | null; duration: number | null }>();
+  for (const r of (existing ?? []) as Array<{
+    microcycle_id: string;
+    discipline_id: number;
+    planned_sessions_count: number | null;
+    planned_duration_s: number | null;
+  }>) {
+    existingByKey.set(`${r.microcycle_id}|${r.discipline_id}`, {
+      sessions: r.planned_sessions_count,
+      duration: r.planned_duration_s,
+    });
+  }
 
   // 5. Resolve per microcycle (phase × type factor) → rows.
+  //    FREQUENCY: planned_sessions_count (sessions resolver).
+  //    HOURS:     planned_duration_s = weekly_hours × %time[disc][phase] × factor.
   const now = new Date().toISOString();
   const rows: Array<{
     microcycle_id: string;
     discipline_id: number;
-    planned_sessions_count: number;
+    planned_sessions_count: number | null;
+    planned_duration_s: number | null;
     updated_at: string;
   }> = [];
   const seeded = new Set<string>();
   for (const mc of microRows) {
     const phase = phaseByMeso.get(mc.mesocycle_id) ?? "base";
+    const factor =
+      mc.microcycle_type != null ? (MICROCYCLE_TYPE_FACTORS[mc.microcycle_type] ?? 1.0) : 1.0;
     const sessions = resolveWeeklySessionsByDiscipline({
       modality,
       distance,
@@ -167,21 +194,44 @@ export async function seedPlanVolumeCore(
       level_n: levelN,
       weakest_discipline: weakest,
     });
-    const factor =
-      mc.microcycle_type != null ? (MICROCYCLE_TYPE_FACTORS[mc.microcycle_type] ?? 1.0) : 1.0;
+    const hours = resolveDisciplineHours({
+      modality,
+      distance,
+      phase,
+      weekly_hours: weeklyHours,
+      level_n: levelN,
+      micro_type_factor: factor,
+    });
 
     for (const disc of DISCIPLINES) {
-      const scaled = Math.max(0, Math.round(sessions[disc] * factor));
-      if (scaled <= 0) continue;
       const discId = discIdByCode.get(disc);
       if (discId == null) continue;
-      if (existingKeys.has(`${mc.id}|${discId}`)) continue; // respect coach edits
-      rows.push({
-        microcycle_id: mc.id,
-        discipline_id: discId,
-        planned_sessions_count: scaled,
-        updated_at: now,
-      });
+      const scaledSessions = Math.max(0, Math.round(sessions[disc] * factor));
+      const durationS = Math.max(0, Math.round(hours[disc] * 3600));
+      if (scaledSessions <= 0 && durationS <= 0) continue;
+
+      const ex = existingByKey.get(`${mc.id}|${discId}`);
+      if (ex) {
+        // Row exists: fill only NULL columns (carry coach values forward).
+        const needSessions = ex.sessions == null && scaledSessions > 0;
+        const needDuration = ex.duration == null && durationS > 0;
+        if (!needSessions && !needDuration) continue;
+        rows.push({
+          microcycle_id: mc.id,
+          discipline_id: discId,
+          planned_sessions_count: ex.sessions ?? (scaledSessions > 0 ? scaledSessions : null),
+          planned_duration_s: ex.duration ?? (durationS > 0 ? durationS : null),
+          updated_at: now,
+        });
+      } else {
+        rows.push({
+          microcycle_id: mc.id,
+          discipline_id: discId,
+          planned_sessions_count: scaledSessions > 0 ? scaledSessions : null,
+          planned_duration_s: durationS > 0 ? durationS : null,
+          updated_at: now,
+        });
+      }
       seeded.add(mc.id);
     }
   }

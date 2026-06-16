@@ -22,6 +22,30 @@ competitivo; lo que cambia entre fases es la duración y la intensidad, no tanto
 
 Notación de celda: `% horas (sesiones/sem)`. Atleta age-grouper competitivo, volumen medio.
 
+### Tabla canónica de % de TIEMPO — la que usa el motor (validada jun-2026)
+
+Reconciliada y **normalizada a 100 % por fila** (las tablas de rangos de abajo son la
+investigación de respaldo, con una inversión sprint↔olímpico en natación que aquí se
+corrige). Es la que implementa `resolveDisciplineHours` (`TRI_TIME_SHARE` en
+`lib/periodization/discipline-volume.ts`). **Monótona**: la natación baja y la bici sube
+con la distancia; la carrera se mantiene ~28–30 %. La bici gana ~5 pp de base→pico a
+costa de la natación.
+
+| Distancia | Fase (Base / Build / Peak / Taper) | Nat | Bici | Car |
+|---|---|---|---|---|
+| Sprint | B / Bu / P / T | 25 / 22 / 20 / 22 | 45 / 48 / 50 / 48 | 30 / 30 / 30 / 30 |
+| Olímpico | B / Bu / P / T | 25 / 22 / 20 / 22 | 45 / 50 / 52 / 48 | 30 / 28 / 28 / 30 |
+| 70.3 | B / Bu / P / T | 18 / 15 / 14 / 16 | 52 / 57 / 58 / 54 | 30 / 28 / 28 / 30 |
+| Ironman | B / Bu / P / T | 13 / 11 / 10 / 12 | 57 / 61 / 62 / 58 | 30 / 28 / 28 / 30 |
+
+**Modelo de horas = presupuesto + relleno** (estándar Friel / TrainingPeaks / intervals.icu):
+- **Fórmula de siembra:** `planned_duration_s[disc] = weekly_hours_target × %tiempo[disc][fase] × micro_type_factor × 3600`.
+- Las horas totales vienen del **dato real del atleta** (`athletes.weekly_hours_target`), **no** del nivel. El nivel solo es fallback (tri: 7 / 11 / 18 h por tier principiante/competitivo/élite; running: 3.5 / 6 / 11 h).
+- `micro_type_factor` reusa los factores de microciclo (CARGA 1.0, AJUSTE 0.8, IMPACTO 1.1, REC 0.5, RECU 0.4): una semana de recuperación recibe menos horas.
+- El **%** es el PRESUPUESTO que decide cuánto dura cada entreno; las horas reales finales las "mandan" los entrenos (su suma debe cuadrar con el presupuesto, tolerancia **±10 %**).
+- **Frecuencia ≠ horas**: la natación es muchas sesiones pero poco % de tiempo (en Ironman ~36 % de las sesiones pero ~10 % del tiempo) — por eso no se puede derivar horas del nº de sesiones, y son dimensiones separadas.
+- Capa de sesiones (v2): al generar los entrenos, la sesión larga ≈ 35 % de las horas de bici/carrera (natación más plana ~25 %); el resto repartido ~igual; la intensidad la fija la rejilla de zonas.
+
 ### Sprint (750 / 20 / 5)
 | Fase | Natación | Bici | Carrera |
 |---|---|---|---|

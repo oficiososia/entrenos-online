@@ -94,6 +94,42 @@ const RUN_TABLE: Record<string, Record<PlanPhase, number>> = {
   ultra: { base: 5, build: 6, peak: 6, taper: 4 },
 };
 
+// ── Time-share table: % of weekly TIME per discipline, by distance × phase ─────
+// The HOURS dimension (vs the frequency table above). Validated with the coach
+// (jun-2026) + research: monotone (swim share falls and bike share rises with
+// distance; run stays ~28–30%), each row sums to 1, bike gains ~5pp base→peak.
+// These are FRACTIONS of weekly time, not sessions. Doctrine + sources:
+// docs/REPARTO-disciplinas-investigacion.md §1.
+const TRI_TIME_SHARE: Record<
+  "sprint" | "olympic" | "70.3" | "ironman",
+  Record<PlanPhase, DisciplineSessions>
+> = {
+  sprint: {
+    base: { natacion: 0.25, ciclismo: 0.45, carrera: 0.3 },
+    build: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
+    peak: { natacion: 0.2, ciclismo: 0.5, carrera: 0.3 },
+    taper: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
+  },
+  olympic: {
+    base: { natacion: 0.25, ciclismo: 0.45, carrera: 0.3 },
+    build: { natacion: 0.22, ciclismo: 0.5, carrera: 0.28 },
+    peak: { natacion: 0.2, ciclismo: 0.52, carrera: 0.28 },
+    taper: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
+  },
+  "70.3": {
+    base: { natacion: 0.18, ciclismo: 0.52, carrera: 0.3 },
+    build: { natacion: 0.15, ciclismo: 0.57, carrera: 0.28 },
+    peak: { natacion: 0.14, ciclismo: 0.58, carrera: 0.28 },
+    taper: { natacion: 0.16, ciclismo: 0.54, carrera: 0.3 },
+  },
+  ironman: {
+    base: { natacion: 0.13, ciclismo: 0.57, carrera: 0.3 },
+    build: { natacion: 0.11, ciclismo: 0.61, carrera: 0.28 },
+    peak: { natacion: 0.1, ciclismo: 0.62, carrera: 0.28 },
+    taper: { natacion: 0.12, ciclismo: 0.58, carrera: 0.3 },
+  },
+};
+
 /** Elite per-discipline caps (frequency ceilings). */
 const ELITE_CAP: DisciplineSessions = { natacion: 6, ciclismo: 5, carrera: 5 };
 
@@ -110,6 +146,23 @@ function tierFromLevel(levelN: number): Tier {
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Weekly duration (hours) per discipline — the "presupuesto" output. */
+export type DisciplineHours = DisciplineSessions;
+
+/**
+ * Fallback weekly-hours budget when athletes.weekly_hours_target is null. The
+ * budget should come from the athlete's own data; this is only a by-level safety
+ * net. Tempered from research ranges (jun-2026).
+ */
+const FALLBACK_WEEKLY_HOURS: Record<Modality, Record<Tier, number>> = {
+  triathlon: { beginner: 7, competitive: 11, elite: 18 },
+  running: { beginner: 3.5, competitive: 6, elite: 11 },
+};
 
 /**
  * Resolves the deterministic weekly session count per discipline.
@@ -168,6 +221,70 @@ export function resolveWeeklySessionsByDiscipline(
   }
 
   return out;
+}
+
+export interface ResolveHoursInput {
+  modality: Modality;
+  distance: EventDistance;
+  phase: PlanPhase;
+  /**
+   * Athlete weekly-hours budget (athletes.weekly_hours_target). This is where the
+   * total hours come from — NOT derived from level. If null, falls back by tier.
+   */
+  weekly_hours: number | null;
+  /** Athlete level N (1–10). Only used for the fallback when weekly_hours is null. */
+  level_n?: number;
+  /** Microcycle load factor (CARGA 1.0, AJUSTE 0.8, IMPACTO 1.1, REC 0.5, RECU 0.4). Default 1. */
+  micro_type_factor?: number;
+}
+
+/**
+ * Resolves the deterministic weekly DURATION (hours) per discipline — the
+ * "presupuesto" half of the hours model (vs the frequency resolver above).
+ *
+ *   horas_disciplina = weekly_hours × %tiempo[distancia][fase] × micro_type_factor
+ *
+ * Total weekly hours come from the athlete's own budget (fallback by tier only
+ * when null); the time-share table splits them across disciplines; the load
+ * factor scales recovery weeks down. Running modality → all hours to carrera.
+ * Returns HOURS (the seeder multiplies by 3600 for planned_duration_s).
+ *
+ * Doctrine + sources: docs/REPARTO-disciplinas-investigacion.md §1.
+ */
+export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHours {
+  const tier = tierFromLevel(input.level_n ?? 5);
+  const factor =
+    input.micro_type_factor != null &&
+    Number.isFinite(input.micro_type_factor) &&
+    input.micro_type_factor > 0
+      ? input.micro_type_factor
+      : 1;
+  const weekly =
+    input.weekly_hours != null &&
+    Number.isFinite(input.weekly_hours) &&
+    input.weekly_hours > 0
+      ? input.weekly_hours
+      : FALLBACK_WEEKLY_HOURS[input.modality][tier];
+  const scaled = weekly * factor;
+
+  // Running modality: all duration to carrera.
+  if (input.modality === "running") {
+    return { natacion: 0, ciclismo: 0, carrera: round2(scaled) };
+  }
+
+  const distKey =
+    input.distance === "sprint" ||
+    input.distance === "olympic" ||
+    input.distance === "70.3" ||
+    input.distance === "ironman"
+      ? input.distance
+      : "olympic"; // custom / non-tri distance → olympic as the neutral default
+  const share = TRI_TIME_SHARE[distKey][input.phase];
+  return {
+    natacion: round2(scaled * share.natacion),
+    ciclismo: round2(scaled * share.ciclismo),
+    carrera: round2(scaled * share.carrera),
+  };
 }
 
 /**

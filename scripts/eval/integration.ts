@@ -823,9 +823,14 @@ async function runPlanVolumeSeedScenario(
     const micIds = (micRows ?? []).map((r: { id: string }) => r.id);
     const { data: pv } = await sb
       .from("microcycle_plan_volume")
-      .select("discipline_id, planned_sessions_count")
+      .select("microcycle_id, discipline_id, planned_sessions_count, planned_duration_s")
       .in("microcycle_id", micIds);
-    const pvRows = (pv ?? []) as Array<{ discipline_id: number; planned_sessions_count: number }>;
+    const pvRows = (pv ?? []) as Array<{
+      microcycle_id: string;
+      discipline_id: number;
+      planned_sessions_count: number;
+      planned_duration_s: number | null;
+    }>;
 
     const badDisc = pvRows.filter(
       (r) => !["natacion", "ciclismo", "carrera"].includes(discCodeById.get(r.discipline_id) ?? ""),
@@ -838,6 +843,20 @@ async function runPlanVolumeSeedScenario(
         .map((r) => r.planned_sessions_count),
     );
 
+    // Hours dimension: every seeded row must carry a positive planned_duration_s,
+    // and the weekly total (per microcycle) must be physically sane.
+    const noDuration = pvRows.filter(
+      (r) => !(typeof r.planned_duration_s === "number" && r.planned_duration_s > 0),
+    );
+    const hoursByMicro = new Map<string, number>();
+    for (const r of pvRows) {
+      hoursByMicro.set(
+        r.microcycle_id,
+        (hoursByMicro.get(r.microcycle_id) ?? 0) + (r.planned_duration_s ?? 0),
+      );
+    }
+    const maxWeeklyHours = Math.max(0, ...[...hoursByMicro.values()].map((s) => s / 3600));
+
     const f: string[] = [];
     if (!res.ok) f.push(`seed failed: ${res.error}`);
     else if (res.seededMicrocycles === 0) f.push("seeded 0 microcycles");
@@ -845,12 +864,18 @@ async function runPlanVolumeSeedScenario(
     if (badDisc.length > 0) f.push("invalid discipline");
     if (nonPositive.length > 0) f.push("non-positive session counts");
     if (swimMax < 3) f.push(`swim never reaches 3 (max ${swimMax}) — frequency rule broken`);
+    if (noDuration.length > 0)
+      f.push(`${noDuration.length} rows missing planned_duration_s (hours budget not seeded)`);
+    if (!(maxWeeklyHours > 0)) f.push("weekly hours budget is 0");
+    if (maxWeeklyHours > 30) f.push(`weekly hours implausibly high (${maxWeeklyHours.toFixed(1)}h)`);
 
     legs.push({
       name: "plan_volume_seed",
       passed: f.length === 0,
       detail:
-        f.length > 0 ? f.join("; ") : `rows=${pvRows.length} micros=${res.ok ? res.seededMicrocycles : 0} swimMax=${swimMax}`,
+        f.length > 0
+          ? f.join("; ")
+          : `rows=${pvRows.length} micros=${res.ok ? res.seededMicrocycles : 0} swimMax=${swimMax} maxWeekH=${maxWeeklyHours.toFixed(1)}`,
     });
   } catch (err) {
     legs.push({ name: "plan_volume_seed", passed: false, detail: msg(err) });
