@@ -74,6 +74,12 @@ export type ScorePlanInput = {
      * ej: { Z1: 0.20, Z2: 0.45, Z3: 0.20, Z4: 0.10, Z5: 0.03, Z6: 0.02 }
      */
     methodology_target_distribution: Record<string, number> | null;
+    /**
+     * Macro phase structure (mesocycle blocks). Enables macro-scope STRUCTURAL
+     * scoring (taper presence/duration + phase sequence) instead of the
+     * mock-data TSS taper. Only consumed when scope === "macro".
+     */
+    macro_phases?: Array<{ phase_label: string; duration_weeks: number }>;
   };
   catalog_blocks_used: CatalogBlock[];
   /**
@@ -698,6 +704,86 @@ function scoreCatalogMatch(input: ScorePlanInput): CatalogResult {
   return { score, warnings };
 }
 
+// ─── Macro structural taper + sequence (macro scope only)
+
+const PHASE_RANK: Record<string, number> = {
+  base: 0,
+  build: 1,
+  peak: 2,
+  race: 3,
+  taper: 4,
+  transition: 5,
+};
+
+/**
+ * Structural quality of a MACRO phase plan (no real sessions). Evaluates what a
+ * coach checks first on a skeleton: a proper taper before the priority-A event
+ * (present + duration vs the event window) and a sane phase sequence
+ * (base→build→peak→taper, no going backwards). Replaces the TSS-based
+ * taper_compliance at macro scope, where mock 1-session-per-week data makes the
+ * TSS taper unreliable (the baseline window may land on a deload week).
+ */
+function scoreMacroStructure(input: ScorePlanInput): {
+  score: number;
+  warnings: QualityWarning[];
+} {
+  const phases = input.context.macro_phases ?? [];
+  const { events, athlete } = input.context;
+  const warnings: QualityWarning[] = [];
+  if (phases.length === 0) return { score: 70, warnings: [] };
+
+  // ── Taper: present + duration vs the event window ──
+  const eventA = events.find((e) => e.priority === "A");
+  let taperScore = 100;
+  if (eventA) {
+    const win = computeEventWindow({
+      priority: "A",
+      distance: eventA.distance,
+      athlete_age: eventA.athlete_age ?? athlete.age,
+    });
+    const expectedWeeks = Math.max(1, Math.ceil(win.taper_days / 7));
+    const taper = phases.find((p) => p.phase_label === "taper");
+    if (!taper) {
+      taperScore = 30;
+      warnings.push({
+        severity: "critical",
+        sub_score: "taper_compliance",
+        message_es: `Sin fase de taper antes del evento A (se recomiendan ~${expectedWeeks} sem de afinamiento).`,
+      });
+    } else {
+      const diff = Math.abs(taper.duration_weeks - expectedWeeks);
+      taperScore = diff === 0 ? 100 : diff === 1 ? 80 : 50;
+      if (diff >= 2) {
+        warnings.push({
+          severity: "warning",
+          sub_score: "taper_compliance",
+          message_es: `Taper de ${taper.duration_weeks} sem; para esta prueba se esperan ~${expectedWeeks} sem.`,
+        });
+      }
+    }
+  }
+
+  // ── Sequence: phases must not go backwards (base→build→peak→taper). An
+  // out-of-order skeleton can't score high regardless of the taper → cap it. ──
+  let prevRank = -1;
+  for (const p of phases) {
+    const rank = PHASE_RANK[p.phase_label] ?? 99;
+    if (rank === PHASE_RANK.transition) continue; // transition can float
+    if (rank < prevRank) {
+      taperScore = Math.min(taperScore, 50);
+      warnings.push({
+        severity: "warning",
+        sub_score: "taper_compliance",
+        message_es: `Secuencia de fases fuera de orden (${p.phase_label} tras una fase más avanzada).`,
+      });
+      break;
+    }
+    prevRank = rank;
+  }
+
+  return { score: taperScore, warnings };
+}
+
 // ─── Función principal
 
 /**
@@ -718,28 +804,35 @@ export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
   }
 
   const allWarnings: QualityWarning[] = [];
+  const isMacro = input.scope === "macro";
+  const hasMacroPhases = !!input.context.macro_phases?.length;
 
   const ramp = scoreRampRate(input);
-  allWarnings.push(...ramp.warnings);
-
   const taper = scoreTaperCompliance(input);
-  allWarnings.push(...taper.warnings);
-
   const loading = scoreLoadingPattern(input);
-  allWarnings.push(...loading.warnings);
-
   const zones = scoreZoneDistribution(input);
-  allWarnings.push(...zones.warnings);
-
   const proximity = scoreEventProximity(input);
-  allWarnings.push(...proximity.warnings);
-
   const catalog = scoreCatalogMatch(input);
-  allWarnings.push(...catalog.warnings);
+
+  // At macro scope WITH a phase structure, the TSS-based taper is unreliable on
+  // mock data → use a structural taper/sequence assessment and let it count.
+  const useStructuralTaper = isMacro && hasMacroPhases;
+  const structural = useStructuralTaper ? scoreMacroStructure(input) : null;
+  const taperScore = structural ? structural.score : taper.score;
+  const taperWarnings = structural ? structural.warnings : taper.warnings;
+
+  allWarnings.push(
+    ...ramp.warnings,
+    ...taperWarnings,
+    ...loading.warnings,
+    ...zones.warnings,
+    ...proximity.warnings,
+    ...catalog.warnings,
+  );
 
   const breakdown: Record<SubScoreName, number> = {
     ramp_rate: ramp.score,
-    taper_compliance: taper.score,
+    taper_compliance: taperScore,
     loading_pattern: loading.score,
     zone_distribution: zones.score,
     event_proximity: proximity.score,
@@ -764,8 +857,6 @@ export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
   //
   // All excluded dimensions still appear in breakdown for transparency but
   // their weights are redistributed proportionally to remaining dimensions.
-  const isMacro = input.scope === "macro";
-
   const hasNoCatalogBlocks =
     input.proposal.length === 0 || input.catalog_blocks_used.length === 0;
   const hasNoZoneTarget =
@@ -783,9 +874,10 @@ export function scorePlanQuality(input: ScorePlanInput): ScorePlanOutput {
     ] as SubScoreName[]
   ).filter((dim) => {
     if (isMacro) {
-      // In macro scope, only structural dimensions that work without real
-      // session data are active.
-      if (dim === "taper_compliance") return false;
+      // Structural dimensions only. taper_compliance counts when the phase
+      // structure is present (reliable structural taper); excluded otherwise
+      // (mock-data TSS taper is noisy).
+      if (dim === "taper_compliance") return useStructuralTaper;
       if (dim === "zone_distribution") return false;
       if (dim === "catalog_match") return false;
       return true;

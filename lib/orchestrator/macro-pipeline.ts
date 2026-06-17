@@ -1027,6 +1027,10 @@ export async function runMacroPipeline(
       })),
       methodology_target_distribution:
         methodology.zone_target_distribution ?? null,
+      macro_phases: mesoplans.map((m) => ({
+        phase_label: m.phase_label,
+        duration_weeks: m.duration_weeks,
+      })),
     },
     catalog_blocks_used: [],
     scope: "macro",

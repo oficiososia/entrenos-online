@@ -1362,3 +1362,96 @@ describe("scorePlanQuality — scope=macro (structural scoring)", () => {
     expect(out.total_score).toBe(expected);
   });
 });
+
+// ─── Macro structural taper + honest score (5 tests)
+
+describe("scorePlanQuality — macro structural taper (score honesto)", () => {
+  const start = "2026-01-05";
+  const weeks = 12;
+  const eventDate = isoAdd(start, weeks * 7 - 3);
+
+  function macroInput(
+    phases: Array<{ phase_label: string; duration_weeks: number }>,
+  ): ScorePlanInput {
+    return {
+      proposal: uniformWeeklyPlan(start, weeks, 300),
+      context: {
+        mesocycle: {
+          start_date: start,
+          end_date: isoAdd(start, weeks * 7 - 1),
+          duration_weeks: weeks,
+          loading_pattern: "4+1",
+          phase: "base",
+        },
+        athlete: { current_ctl: 50, weekly_hours_target: 10, age: 35 },
+        events: [
+          { id: "e1", date: eventDate, priority: "A", distance: "70.3", athlete_age: 35 },
+        ],
+        methodology_target_distribution: null,
+        macro_phases: phases,
+      },
+      catalog_blocks_used: [],
+      scope: "macro",
+    };
+  }
+
+  const withTaper = [
+    { phase_label: "base", duration_weeks: 5 },
+    { phase_label: "build", duration_weeks: 3 },
+    { phase_label: "peak", duration_weeks: 2 },
+    { phase_label: "taper", duration_weeks: 2 },
+  ];
+  const noTaper = [
+    { phase_label: "base", duration_weeks: 5 },
+    { phase_label: "build", duration_weeks: 4 },
+    { phase_label: "peak", duration_weeks: 3 },
+  ];
+
+  it("plan con taper correcto → taper_compliance alto, sin warning crítico", () => {
+    const out = scorePlanQuality(macroInput(withTaper));
+    expect(out.breakdown.taper_compliance).toBeGreaterThanOrEqual(80);
+    expect(
+      out.warnings.some(
+        (w) => w.sub_score === "taper_compliance" && w.severity === "critical",
+      ),
+    ).toBe(false);
+  });
+
+  it("plan SIN taper → taper_compliance bajo + warning crítico", () => {
+    const out = scorePlanQuality(macroInput(noTaper));
+    expect(out.breakdown.taper_compliance).toBeLessThanOrEqual(40);
+    expect(
+      out.warnings.some(
+        (w) => w.sub_score === "taper_compliance" && w.severity === "critical",
+      ),
+    ).toBe(true);
+  });
+
+  it("el score DISCRIMINA: con taper puntúa claramente más que sin taper", () => {
+    const good = scorePlanQuality(macroInput(withTaper)).total_score;
+    const bad = scorePlanQuality(macroInput(noTaper)).total_score;
+    expect(good).toBeGreaterThan(bad + 10);
+  });
+
+  it("el taper cuenta en el total en macro (vs excluido sin macro_phases)", () => {
+    const conPhases = scorePlanQuality(macroInput(noTaper)).total_score;
+    const sinPhases = scorePlanQuality({
+      ...macroInput(noTaper),
+      context: { ...macroInput(noTaper).context, macro_phases: undefined },
+    }).total_score;
+    // Sin phases, el taper queda excluido (compat) → no penaliza → sube.
+    expect(sinPhases).toBeGreaterThan(conPhases);
+  });
+
+  it("secuencia de fases fuera de orden → warning + cap", () => {
+    const outOfOrder = [
+      { phase_label: "base", duration_weeks: 4 },
+      { phase_label: "peak", duration_weeks: 2 },
+      { phase_label: "build", duration_weeks: 4 },
+      { phase_label: "taper", duration_weeks: 2 },
+    ];
+    const out = scorePlanQuality(macroInput(outOfOrder));
+    expect(out.warnings.some((w) => w.message_es.includes("fuera de orden"))).toBe(true);
+    expect(out.breakdown.taper_compliance).toBeLessThanOrEqual(50);
+  });
+});
