@@ -442,6 +442,41 @@ async function materializeAndCheckMacro(
   return failures;
 }
 
+/**
+ * Eval macro scenarios predate the periodization_id-first flow (their inputs
+ * carry name/dates but no periodization_id). Create a real periodization so the
+ * proposal stores a valid periodization_id and orchestrate_macro_materialize can
+ * attach the mesocycles to it. Idempotent: skips if periodization_id is set.
+ */
+async function ensureMacroPeriodization(
+  scenario: MacroScenario,
+  supabase: SupabaseClient<Database>,
+  ctx: EvalRunContext,
+): Promise<void> {
+  const input = scenario.input as MacroInputResolved;
+  if (input.periodization_id) return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data, error } = await sb
+    .from("periodizations")
+    .insert({
+      athlete_id: input.athlete_id ?? ATHLETE.athlete_id,
+      name: input.periodization_name ?? `EVAL-D4.3-${scenario.id}`,
+      start_date: input.start_date,
+      end_date: input.end_date,
+      methodology_id: input.methodology_id ?? METHODOLOGY.id,
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    throw new Error(
+      `Failed to create periodization for ${scenario.id}: ${error?.message ?? "unknown"}`,
+    );
+  }
+  input.periodization_id = (data as { id: string }).id;
+  ctx.periodization_ids.add(input.periodization_id);
+}
+
 async function runMacroScenario(
   scenario: MacroScenario,
   supabase: SupabaseClient<Database>,
@@ -458,6 +493,10 @@ async function runMacroScenario(
   const hasEventA = (scenario.input.goal_events ?? []).some((ev) => ev.priority === "A");
 
   try {
+    // Seed a real periodization so the proposal carries a valid periodization_id
+    // (eval scenarios predate the periodization_id-first flow → materialize fails).
+    await ensureMacroPeriodization(scenario, supabase, ctx);
+
     output = await runMacroPipeline(
       scenario.input as MacroInputResolved,
       supabase,
