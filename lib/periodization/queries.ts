@@ -1107,6 +1107,17 @@ export interface AiPlanProposalSummary {
   mode: "macro" | "meso" | "micro";
   coach_decision: string | null;
   quality_score: number | null;
+  /** Detailed sub-score breakdown, present when the proposal was scored. */
+  score_breakdown: {
+    ramp_rate: number;
+    taper_compliance: number;
+    loading_pattern: number;
+    zone_distribution: number;
+    event_proximity: number;
+    catalog_match: number;
+  } | null;
+  /** Quality warnings, each string from the scoring engine. */
+  score_warnings: string[] | null;
   ai_rationale: string | null;
   created_at: string;
   mesocycle_id: string | null;
@@ -1126,7 +1137,7 @@ export const fetchAiPlanProposalsByPeriodization = cache(
     const { data, error } = await supabase
       .from("ai_plan_proposals")
       .select(
-        "id, coach_decision, quality_score, ai_rationale, created_at, mesocycle_id, input_snapshot",
+        "id, coach_decision, quality_score, score_breakdown, score_warnings, ai_rationale, created_at, mesocycle_id, input_snapshot",
       )
       .eq("periodization_id", periodizationId)
       .in("coach_decision", ["pending", "accepted"])
@@ -1147,6 +1158,8 @@ export const fetchAiPlanProposalsByPeriodization = cache(
         mode,
         coach_decision: row.coach_decision ?? null,
         quality_score: (row.quality_score as number | null) ?? null,
+        score_breakdown: (row.score_breakdown as AiPlanProposalSummary["score_breakdown"]) ?? null,
+        score_warnings: (row.score_warnings as string[] | null) ?? null,
         ai_rationale: row.ai_rationale ?? null,
         created_at: row.created_at,
         mesocycle_id: row.mesocycle_id ?? null,
@@ -1174,4 +1187,101 @@ export function getCurrentPhase(
       .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ??
     null
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* fetchPeriodizationsByAthleteId — for the assign-sheet cascade selector     */
+/* -------------------------------------------------------------------------- */
+
+export interface MicrocycleOption {
+  id: string;
+  week_start: string; // ISO date "YYYY-MM-DD"
+}
+
+export interface MesocycleOption {
+  id: string;
+  phase_name: string;
+  start_date: string;
+  end_date: string;
+  microcycles: MicrocycleOption[];
+}
+
+export interface PeriodizationOption {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  mesocycles: MesocycleOption[];
+}
+
+interface RawPeriodForSelector {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  mesocycles: Array<{
+    id: string;
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    order_index: number;
+    microcycles: Array<{
+      id: string;
+      week_start: string;
+    }>;
+  }>;
+}
+
+/**
+ * Fetches periodizations for an athlete, with nested mesocycles + microcycles.
+ * Intended for the cascading selector in AssignSheet (client calls via server action).
+ * Returns a lightweight shape: just the IDs, names and dates needed for the UI.
+ */
+export async function fetchPeriodizationsByAthleteId(
+  athleteId: string,
+): Promise<PeriodizationOption[]> {
+  const supabase = await createClient();
+  const phases = await fetchTrainingPhases();
+  const phaseById = new Map(phases.map((p) => [p.id, p] as const));
+
+  const { data, error } = await supabase
+    .from("periodizations")
+    .select(
+      `
+      id, name, start_date, end_date,
+      mesocycles (
+        id, phase_id, start_date, end_date, order_index,
+        microcycles ( id, week_start )
+      )
+    `,
+    )
+    .eq("athlete_id", athleteId)
+    .order("start_date", { ascending: false })
+    .limit(20);
+
+  if (error || !data) {
+    if (error) console.error("[fetchPeriodizationsByAthleteId]", error);
+    return [];
+  }
+
+  return (data as unknown as RawPeriodForSelector[]).map((p) => ({
+    id: p.id,
+    name: p.name,
+    start_date: p.start_date,
+    end_date: p.end_date,
+    mesocycles: [...(p.mesocycles ?? [])]
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((m) => ({
+        id: m.id,
+        phase_name: phaseById.get(m.phase_id)?.name ?? "Fase",
+        start_date: m.start_date,
+        end_date: m.end_date,
+        microcycles: [...(m.microcycles ?? [])]
+          .sort((a, b) => a.week_start.localeCompare(b.week_start))
+          .map((mc) => ({
+            id: mc.id,
+            week_start: mc.week_start,
+          })),
+      })),
+  }));
 }

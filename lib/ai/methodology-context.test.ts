@@ -70,7 +70,7 @@ describe("buildMethodologyPromptSection — content", () => {
     expect(output).toContain("80/20 Polarizada");
   });
 
-  it("contains all four phase labels (BASE, BUILD, PEAK, RACE)", () => {
+  it("contains all four legacy phase labels (BASE, BUILD, PEAK, RACE) for legacy ctx", () => {
     const output = buildMethodologyPromptSection(makeCtx());
     expect(output).toContain("BASE");
     expect(output).toContain("BUILD");
@@ -118,5 +118,125 @@ describe("buildMethodologyPromptSection — content", () => {
     // race phase has null min/max
     const raceSection = output.split("#### RACE")[1] ?? "";
     expect(raceSection).toContain("?–?");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: new 6-phase real codes rendering
+// ---------------------------------------------------------------------------
+
+describe("buildMethodologyPromptSection — 6-phase real codes", () => {
+  function make6PhaseCtx(): MethodologyAiContext {
+    return {
+      methodology_code: "polarized_80_20",
+      methodology_name: "80/20 Polarizada",
+      ai_system_instructions: "Mantén el 80% en Z1-Z2.",
+      phases: {
+        base: {
+          phase_focus: "Base aeróbica",
+          ai_guidance: "Rodajes largos Z1.",
+          weekly_pattern: "5 sesiones Z1",
+          warnings: [],
+          tss_weekly_min: 300,
+          tss_weekly_max: 450,
+        },
+        especifico: {
+          phase_focus: "Capacidad específica",
+          ai_guidance: "Intervalos Z4 dos veces.",
+          weekly_pattern: "5 sesiones: 3 Z1 + 2 Z4",
+          warnings: [],
+          tss_weekly_min: 450,
+          tss_weekly_max: 600,
+        },
+        pico: {
+          phase_focus: "Agudeza competitiva",
+          ai_guidance: "Reducir volumen, intervalos cortos Z5.",
+          weekly_pattern: "4 sesiones: 2 Z1 + 2 Z5",
+          warnings: ["No añadir carga nueva"],
+          tss_weekly_min: 350,
+          tss_weekly_max: 500,
+        },
+        descarga: {
+          phase_focus: "Taper pre-carrera",
+          ai_guidance: "Un activador semanal, resto Z1.",
+          weekly_pattern: "3 sesiones: 2 Z1 + 1 activador",
+          warnings: [],
+          tss_weekly_min: 180,
+          tss_weekly_max: 280,
+        },
+        transicion: {
+          phase_focus: "Recuperación activa",
+          ai_guidance: "Actividad libre sin estructura.",
+          weekly_pattern: "3-4 sesiones libres",
+          warnings: [],
+          tss_weekly_min: 100,
+          tss_weekly_max: 200,
+        },
+        mantenimiento: {
+          phase_focus: "Retener base aeróbica",
+          ai_guidance: "1 sesión HIT, resto Z1.",
+          weekly_pattern: "4 sesiones: 3 Z1 + 1 HIT",
+          warnings: [],
+          tss_weekly_min: 250,
+          tss_weekly_max: 400,
+        },
+      },
+    };
+  }
+
+  it("renders all 6 real phase labels in the output", () => {
+    const output = buildMethodologyPromptSection(make6PhaseCtx());
+    expect(output).toContain("#### BASE");
+    expect(output).toContain("#### ESPECIFICO");
+    expect(output).toContain("#### PICO");
+    expect(output).toContain("#### DESCARGA");
+    expect(output).toContain("#### TRANSICION");
+    expect(output).toContain("#### MANTENIMIENTO");
+  });
+
+  it("renders real phases before any legacy phases when both are present", () => {
+    const ctx: MethodologyAiContext = {
+      ...make6PhaseCtx(),
+      phases: {
+        ...make6PhaseCtx().phases,
+        build: {
+          phase_focus: "legacy build",
+          ai_guidance: "Legacy build guidance.",
+          weekly_pattern: "legacy",
+          warnings: [],
+          tss_weekly_min: null,
+          tss_weekly_max: null,
+        },
+      },
+    };
+    const output = buildMethodologyPromptSection(ctx);
+    const especificoIdx = output.indexOf("#### ESPECIFICO");
+    const buildIdx = output.indexOf("#### BUILD");
+    // When real phases are present, legacy phases should not be rendered
+    // (they would duplicate the content). build should not appear.
+    expect(buildIdx).toBe(-1);
+    expect(especificoIdx).toBeGreaterThan(-1);
+  });
+
+  it("renders phase focus from especifico", () => {
+    const output = buildMethodologyPromptSection(make6PhaseCtx());
+    expect(output).toContain("Capacidad específica");
+  });
+
+  it("renders warnings for pico", () => {
+    const output = buildMethodologyPromptSection(make6PhaseCtx());
+    expect(output).toContain("No añadir carga nueva");
+  });
+
+  it("renders TSS range for descarga", () => {
+    const output = buildMethodologyPromptSection(make6PhaseCtx());
+    const descargaSection = output.split("#### DESCARGA")[1]?.split("####")[0] ?? "";
+    expect(descargaSection).toContain("180");
+    expect(descargaSection).toContain("280");
+  });
+
+  it("includes system instructions even with 6-phase context", () => {
+    const output = buildMethodologyPromptSection(make6PhaseCtx());
+    expect(output).toContain("Mantén el 80% en Z1-Z2.");
   });
 });

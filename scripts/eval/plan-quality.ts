@@ -17,7 +17,7 @@ import {
   type PlanPhase,
 } from "../../lib/periodization/discipline-volume";
 
-const PHASES: PlanPhase[] = ["base", "build", "peak", "taper"];
+const PHASES: PlanPhase[] = ["base", "build", "peak", "taper", "maintenance", "transition"];
 
 /** Hours (decimal) → "H:MM". */
 function hhmm(hours: number): string {
@@ -44,6 +44,10 @@ const SCENARIOS: Scenario[] = [
   { label: "Ironman · competitivo (N5) · 14 h", modality: "triathlon", distance: "ironman", level_n: 5, weekly_hours: 14 },
   { label: "Ironman · élite (N9) · 22 h", modality: "triathlon", distance: "ironman", level_n: 9, weekly_hours: 22 },
   { label: "Maratón (running) · competitivo (N5) · 7 h", modality: "running", distance: "marathon", level_n: 5, weekly_hours: 7 },
+  // S12: multi-event B — same as 70.3 competitivo but covering offseason phases
+  { label: "S12 · 70.3 · competitivo (N5) · 12h · offseason phases", modality: "triathlon", distance: "70.3", level_n: 5, weekly_hours: 12 },
+  // S13: offseason (maintenance + transition) — should show lower volume, fewer sessions
+  { label: "S13 · Ironman · competitivo · 14h · offseason", modality: "triathlon", distance: "ironman", level_n: 5, weekly_hours: 14 },
 ];
 
 function row(s: Scenario, phase: PlanPhase): string {

@@ -86,6 +86,11 @@ export interface MacroInputResolved {
   coach_note?: string;
   quality_threshold: number;
   escalation_threshold?: number;
+  /**
+   * True when ctl_objetivo was inferred (ctl_actual * 1.15) rather than explicitly
+   * provided by the caller. Used to emit a warning in the pipeline output.
+   */
+  ctl_objetivo_inferred?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,7 +202,8 @@ export async function resolveMacroInputFromDb(
 
   // ctl_objetivo: if not explicitly provided, use ctl_actual * 1.15 (15% improvement target)
   // This mirrors a safe season progression goal when no explicit target is set.
-  const ctlObjetivo = overrides.ctl_objetivo ?? Math.round(ctlActual * 1.15);
+  const ctlObjetivoProvided = overrides.ctl_objetivo != null;
+  const ctlObjetivo = ctlObjetivoProvided ? overrides.ctl_objetivo! : Math.round(ctlActual * 1.15);
 
   // Fetch athlete's goal events.
   // Strategy: prefer events linked via periodization_id (the unified source of
@@ -293,6 +299,7 @@ export async function resolveMacroInputFromDb(
     end_date: perio.end_date,
     ctl_actual: ctlActual,
     ctl_objetivo: ctlObjetivo,
+    ctl_objetivo_inferred: !ctlObjetivoProvided,
     goal_events: goalEvents,
     methodology_id: perio.methodology_id ?? undefined,
     methodology_description: overrides.methodology_description,
@@ -379,6 +386,9 @@ const PHASE_FALLBACK: Record<string, number> = {
   peak: 3,
   race: 4,
   transition: 5,
+  maintenance: 6,
+  // "taper" uses peak phase_id (same as before)
+  taper: 3,
 };
 
 async function fetchPhaseMap(
@@ -386,13 +396,35 @@ async function fetchPhaseMap(
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   try {
-    // training_phases uses "code" column (not "label") per the DB schema
+    // training_phases uses "code" column (not "label") per the DB schema.
+    // The DB stores Spanish codes (base, especifico, pico, descarga, transicion,
+    // mantenimiento). After loading them, we add English aliases so that
+    // phaseIdFromLabel("maintenance", map) resolves correctly without relying
+    // solely on PHASE_FALLBACK.
     const { data } = await supabase
       .from("training_phases")
       .select("id, code");
     if (data) {
       for (const row of data as Array<{ id: number; code: string }>) {
         map.set(row.code, row.id);
+      }
+      // Map Spanish DB codes → English labels used internally.
+      // "taper" borrows pico's id (peak/taper share the same phase_id = 3).
+      const SPANISH_TO_ENGLISH: Record<string, string[]> = {
+        base: ["base"],
+        especifico: ["build"],
+        pico: ["peak", "taper"],
+        descarga: ["race"],
+        transicion: ["transition"],
+        mantenimiento: ["maintenance"],
+      };
+      for (const [spanishCode, englishLabels] of Object.entries(SPANISH_TO_ENGLISH)) {
+        const id = map.get(spanishCode);
+        if (id !== undefined) {
+          for (const eng of englishLabels) {
+            if (!map.has(eng)) map.set(eng, id);
+          }
+        }
       }
     }
   } catch {
@@ -455,6 +487,10 @@ const LOADING_PATTERN_BY_META: Record<string, LoadingPattern> = {
   peak: "2+1",
   race: "2+1",
   taper: "2+1",
+  // Offseason: low-stress patterns. Maintenance keeps some structure;
+  // transition is deliberately unstructured (custom / athlete-driven).
+  maintenance: "3+1",
+  transition: "custom",
 };
 
 // ---------------------------------------------------------------------------
@@ -467,6 +503,9 @@ const HOURS_MULTIPLIER_BY_META: Record<string, number> = {
   build: 1.00,
   peak: 0.90,
   race: 0.60,
+  // Offseason phases: lower than base — sustain fitness without accumulating fatigue.
+  maintenance: 0.60,
+  transition: 0.40,
 };
 
 // ---------------------------------------------------------------------------
@@ -519,6 +558,206 @@ function normalizeMethodologyCode(code: string | null | undefined): MethodologyC
 //     (not for zone targets, which are passed separately to the LLM).
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Mini-discharge constants (B events)
+// ---------------------------------------------------------------------------
+
+/**
+ * Reduced-load multiplier applied to the week containing a priority-B event.
+ * The athlete trains through B events; the week gets a soft off-load (0.65×)
+ * without a full taper mesocycle.
+ * Doctrine: Friel ATP / TrainingPeaks — B events get a "mini-rest", not a
+ * full peak/taper cycle.
+ *
+ * NOTE: The mini-discharge is applied at weekly granularity (whole week
+ * containing the B event gets multiplier 0.65). The macro has no day-level
+ * resolution, so this over-trims the days before/after the event that are NOT
+ * race day. A day-level implementation would require micro-pipeline
+ * intervention (out of scope here).
+ */
+const B_EVENT_MINIDISCHARGE_MULTIPLIER = 0.65;
+
+/**
+ * Applies mini-discharge intensity overrides for all priority-B events.
+ * Called from both distributeMesocycles (normal path) and after
+ * buildMaintenancePlan (maintenance path) so B events are honoured in all plans.
+ *
+ * Mutates plans in-place and returns the same array for convenience.
+ */
+function applyBEventMiniDischarge(
+  plans: MesocyclePlan[],
+  goal_events: GoalEventForDistrib[],
+): MesocyclePlan[] {
+  const eventsB = goal_events.filter((ev) => ev.priority === "B");
+  for (const evB of eventsB) {
+    for (const plan of plans) {
+      const daysFromStart = daysBetween(plan.start_date, evB.event_date);
+      const daysToEnd = daysBetween(evB.event_date, plan.end_date);
+      if (daysFromStart >= 0 && daysToEnd >= 0) {
+        const weekNum = Math.floor(daysFromStart / 7) + 1;
+        if (weekNum >= 1 && weekNum <= plan.duration_weeks) {
+          if (!plan.taper_week_overrides) plan.taper_week_overrides = {};
+          if (plan.taper_week_overrides[weekNum] === undefined) {
+            plan.taper_week_overrides[weekNum] = B_EVENT_MINIDISCHARGE_MULTIPLIER;
+          }
+        }
+        break;
+      }
+    }
+  }
+  return plans;
+}
+
+// ---------------------------------------------------------------------------
+// Transition post-A thresholds
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimum weeks remaining after the A event's taper to insert a transition block.
+ * If fewer than this, the remaining time is folded into the preceding phase.
+ */
+const TRANSITION_MIN_WEEKS = 3;
+
+/**
+ * Maximum transition duration (weeks). Beyond this, the post-event time is
+ * split: transition (3–4w) + re-base (remaining).
+ */
+const TRANSITION_MAX_WEEKS = 4;
+
+// ---------------------------------------------------------------------------
+// Double-peak detection — distance-dependent threshold
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimum weeks required between two A-priority races to allow a genuine
+ * second peak (as opposed to re-basing or maintaining).
+ *
+ * If the gap between the first and second A event is LESS than this threshold,
+ * the engine treats them as a "double-peak season" and skips the transition
+ * block (re-base instead).
+ *
+ * Values are the CONSERVATIVE (upper) end of published ranges per distance:
+ *   sprint      — 4–6 weeks   → 6 (TrainingPeaks / Friel sprint cycle)
+ *   olympic     — 6–8 weeks   → 8 (WTC/ITU Olympic peaking literature)
+ *   70.3 / half — 12–17 weeks → 16 (peer-review: sufficient aerobic re-stimulus)
+ *   ironman     — 17–24 weeks → 22 (Bompa/Friel IM: full base-build rebuild)
+ *   marathon    — 17–24 weeks → 22 (Pfitzinger/Daniels: full aerobic rebuild)
+ *   other       — 16 (safe default)
+ *
+ * This is the SINGLE SOURCE OF TRUTH for double-peak thresholds.
+ * TODO(coach-config): Allow a per-methodology override in training_methodologies
+ *   if the coach wants to shorten/lengthen these for a specific methodology
+ *   (e.g. block_issurin can peak faster). Until that override is wired, this
+ *   constant acts as the fallback for all methodologies.
+ */
+export const DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE: Record<EventDistance, number> = {
+  sprint: 6,
+  olympic: 8,
+  "70.3": 16,
+  ironman: 22,
+  half_marathon: 16,
+  marathon: 22,
+  "5k": 6,
+  "10k": 8,
+  ultra: 26,
+  custom: 16,
+};
+
+// ---------------------------------------------------------------------------
+// Offseason / detraining detection
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true when the plan is a "maintenance / detraining" scenario.
+ *
+ * Decision rule (5% margin, coach convention):
+ *   Only trigger maintenance when CTL_obj is CLEARLY lower than CTL_act
+ *   (more than 5% below). Differences < 5% are a normal plateau that should
+ *   be addressed with volume adjustments in a regular plan, not with a
+ *   structural maintenance block. This avoids mis-classifying athletes who
+ *   are roughly at their target fitness as "offseason" when they just need
+ *   a mild deload.
+ *
+ *   Maintenance if: CTL_obj < CTL_act * 0.95
+ */
+function isMaintenanceScenario(ctl_actual: number, ctl_objetivo: number): boolean {
+  return ctl_objetivo < ctl_actual * 0.95;
+}
+
+/**
+ * Builds a MAINTENANCE macro plan:
+ *   - All weeks are a single "maintenance" mesocycle (PHASE_VOLUME_FACTOR 0.6).
+ *   - No build, no peak, no taper — just enough load to hold CTL ±10%.
+ *   - If there's a priority-A event, we still insert a short taper (1 week)
+ *     around it so the athlete peaks for race day even without a build cycle.
+ */
+function buildMaintenancePlan(
+  total_weeks: number,
+  start_date: string,
+  phaseMap: Map<string, number>,
+  goal_events: GoalEventForDistrib[],
+  athlete_age: number | null,
+): MesocyclePlan[] {
+  const firstEventA = goal_events.find((ev) => ev.priority === "A");
+
+  // If there's an A event and enough room, insert a mini-taper (1–2 weeks)
+  if (firstEventA) {
+    const win = computeEventWindow({
+      priority: firstEventA.priority,
+      distance: firstEventA.distance,
+      athlete_age,
+    });
+    // Keep the taper short (max 2 weeks) — this is a maintenance context
+    const taperWeeks = Math.min(2, Math.max(1, Math.ceil(win.taper_days / 7)));
+    const maintenanceWeeks = Math.max(1, total_weeks - taperWeeks);
+
+    const maintEnd = addDays(start_date, maintenanceWeeks * 7 - 1);
+    const taperStart = addDays(maintEnd, 1);
+    const taperEnd = addDays(taperStart, taperWeeks * 7 - 1);
+
+    const multipliers = taperMultipliersForWeeks(taperWeeks);
+    const taperOverrides: Record<number, number> = {};
+    for (let w = 0; w < taperWeeks; w++) {
+      taperOverrides[w + 1] = multipliers[multipliers.length - taperWeeks + w] ?? 0.4;
+    }
+
+    return normalizeMesocyclePlanDates([
+      {
+        phase_id: phaseIdFromLabel("maintenance", phaseMap),
+        phase_label: "maintenance",
+        loading_pattern: LOADING_PATTERN_BY_META["maintenance"] ?? "3+1",
+        start_date,
+        end_date: maintEnd,
+        order_index: 0,
+        duration_weeks: maintenanceWeeks,
+      },
+      {
+        phase_id: phaseIdFromLabel("peak", phaseMap), // uses peak phase_id for taper
+        phase_label: "taper",
+        loading_pattern: "2+1",
+        start_date: taperStart,
+        end_date: taperEnd,
+        order_index: 1,
+        duration_weeks: taperWeeks,
+        taper_week_overrides: taperOverrides,
+      },
+    ]);
+  }
+
+  // No A event: pure maintenance block for the full duration
+  return normalizeMesocyclePlanDates([
+    {
+      phase_id: phaseIdFromLabel("maintenance", phaseMap),
+      phase_label: "maintenance",
+      loading_pattern: LOADING_PATTERN_BY_META["maintenance"] ?? "3+1",
+      start_date,
+      end_date: addDays(start_date, total_weeks * 7 - 1),
+      order_index: 0,
+      duration_weeks: total_weeks,
+    },
+  ]);
+}
+
 export function distributeMesocycles(
   total_weeks: number,
   start_date: string,
@@ -528,9 +767,29 @@ export function distributeMesocycles(
   athlete_age: number | null,
   methodology_code?: MethodologyCode | null,
   weekly_hours_target?: number | null,
+  ctl_actual?: number | null,
+  ctl_objetivo?: number | null,
 ): MesocyclePlan[] {
   const effectiveMethodology: MethodologyCode = methodology_code ?? "polarized_80_20";
   const availablePhases = phaseMapToAvailablePhases(phaseMap);
+
+  // ── Offseason / Maintenance scenario (S13) ──────────────────────────────
+  // When CTL_obj ≤ CTL_act the athlete is already at or above target fitness.
+  // A standard BUILD plan is incorrect — generate a MAINTENANCE plan instead.
+  if (
+    ctl_actual != null &&
+    ctl_objetivo != null &&
+    isMaintenanceScenario(ctl_actual, ctl_objetivo)
+  ) {
+    const maintenancePlans = buildMaintenancePlan(
+      total_weeks,
+      start_date,
+      phaseMap,
+      goal_events,
+      athlete_age,
+    );
+    return applyBEventMiniDischarge(maintenancePlans, goal_events);
+  }
 
   // Derive event_date for anchoring (first priority-A event, if present)
   const firstEventA = goal_events.find((ev) => ev.priority === "A");
@@ -676,6 +935,54 @@ export function distributeMesocycles(
       }
     }
   }
+
+  // ── Transition post-A (Fase 1, doctrina: "sí, salvo otra A cercana") ─────
+  // If there's a priority-A event AND there's meaningful time after the taper
+  // (≥ TRANSITION_MIN_WEEKS), insert a TRANSITION block for post-race recovery.
+  // Exception: if another A event is within ~16 weeks of this one, skip transition
+  // (double-peak season → re-base / maintenance instead).
+  if (hasEventA && firstEventA) {
+    const lastBlock = plans[plans.length - 1];
+    if (lastBlock) {
+      const remainingWeeks = daysBetween(lastBlock.end_date, addDays(start_date, total_weeks * 7 - 1)) / 7;
+
+      if (remainingWeeks >= TRANSITION_MIN_WEEKS) {
+        // Check for a second A event within the distance-dependent double-peak
+        // threshold of the first. The threshold is per DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE
+        // and is derived from the NEXT (second) A event's distance, since that
+        // determines how much preparation is needed for the second peak.
+        // If the gap is less than the threshold → double-peak season → re-base, no transition.
+        const eventsA = goal_events.filter((ev) => ev.priority === "A");
+        const hasNearbySecondA =
+          eventsA.length >= 2 &&
+          eventsA.some((ev) => {
+            const daysApart = Math.abs(daysBetween(firstEventA.event_date, ev.event_date));
+            const minWeeks = DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE[ev.distance] ?? 16;
+            return daysApart > 1 && daysApart <= minWeeks * 7;
+          });
+
+        if (!hasNearbySecondA) {
+          const transitionWeeks = Math.min(TRANSITION_MAX_WEEKS, Math.floor(remainingWeeks));
+          if (transitionWeeks >= TRANSITION_MIN_WEEKS) {
+            const transStart = addDays(lastBlock.end_date, 1);
+            const transEnd = addDays(transStart, transitionWeeks * 7 - 1);
+            plans.push({
+              phase_id: phaseIdFromLabel("transition", phaseMap),
+              phase_label: "transition",
+              loading_pattern: LOADING_PATTERN_BY_META["transition"] ?? "custom",
+              start_date: transStart,
+              end_date: transEnd,
+              order_index: plans.length,
+              duration_weeks: transitionWeeks,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // ── Mini-discharge for B events ────────────────────────────────────────────
+  applyBEventMiniDischarge(plans, goal_events);
 
   return normalizeMesocyclePlanDates(plans);
 }
@@ -880,6 +1187,13 @@ export async function runMacroPipeline(
     weeks_total: totalWeeks,
   });
 
+  // Warn when ctl_objetivo was inferred (not explicitly provided by the coach)
+  if (input.ctl_objetivo_inferred) {
+    warnings.push(
+      `[ctl_objetivo:inferido] CTL objetivo no especificado — se asumió +15% sobre CTL actual (${input.ctl_actual} → ${input.ctl_objetivo}). El coach puede ajustarlo explícitamente.`,
+    );
+  }
+
   // Add offseason warning if objective is lower than actual
   if (input.ctl_objetivo < input.ctl_actual) {
     warnings.push(
@@ -909,6 +1223,8 @@ export async function runMacroPipeline(
     athleteAge,
     methodologyCode,
     athlete.weekly_hours_target,
+    input.ctl_actual,
+    input.ctl_objetivo,
   );
 
   // ── Step 5: computePeakWeeks per mesocycle ───────────────────────────────
@@ -1010,7 +1326,8 @@ export async function runMacroPipeline(
               | "build"
               | "peak"
               | "race"
-              | "transition")
+              | "transition"
+              | "maintenance")
           : "base",
       },
       athlete: {

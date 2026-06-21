@@ -1,0 +1,386 @@
+/**
+ * Motor de propagación de familia (F2).
+ *
+ * Dado el `family_id` de una `workout_families`, deriva y materializa
+ * los 10 niveles (N1–N10) desde el canónico (N10). Siempre materializa
+ * los 10 niveles — no hay familias parciales (decisión cerrada §10 del spec).
+ *
+ * Reglas de lock:
+ * - Si un block-nivel tiene `level_locked = true` → se salta ese nivel completo.
+ * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
+ *   peldaño y no se sobrescribe.
+ *
+ * La regla de escalado proviene de la familia:
+ *   `family.scaling_rule ?? defaultScalingRule(zone, methodology, phase)`
+ *
+ * La matemática de resolución reutiliza `resolveWithRule` (refactorizado de
+ * `resolveBlockFor` — la regla se pasa como argumento en lugar de leerse de
+ * `workout_blocks.progression_rules`).
+ *
+ * `workout_variations` se regenera vía `generateAllVariations` al final de
+ * cada nivel materializado.
+ *
+ * NOTA: Este módulo es server-only. No importar desde componentes de cliente.
+ */
+
+import "server-only"
+
+import type { SupabaseClient } from "@supabase/supabase-js"
+import type { Database } from "@/lib/database.types"
+import type { Json } from "@/lib/database.types"
+import { resolveWithRule, type ProgressionRules } from "@/lib/library/block-resolver"
+import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
+import { summarizeWorkload } from "@/lib/workouts/progression"
+import { isValidStructure } from "@/lib/workouts/structure"
+
+type Db = SupabaseClient<Database>
+
+/* -------------------------------------------------------------------------- */
+/* Tipos públicos                                                              */
+/* -------------------------------------------------------------------------- */
+
+export interface PropagateFamilyOptions {
+  /**
+   * Si se especifica, solo re-deriva estos niveles (N1–N9).
+   * N10 nunca se deriva (es el canónico).
+   * Por defecto: 1..9 (todos los derivados).
+   *
+   * Nota de spec (§4.1): `onlyLevels` solo restringe un re-cómputo parcial,
+   * nunca deja una familia con menos de 10 niveles; los niveles no incluidos
+   * se crean si no existen (con level_locked=false) o se conservan.
+   * En la práctica, se usa para re-derivar un subconjunto eficientemente
+   * cuando ya se sabe que el resto está al día.
+   */
+  onlyLevels?: number[]
+
+  /**
+   * Código de metodología del coach/atleta. Si null, se usa el default
+   * sin metodología (tablas medias).
+   */
+  methodologyCode?: string | null
+
+  /**
+   * Código de fase actual del macro. Si null, incremento neutro.
+   */
+  phaseCode?: string | null
+}
+
+export type PropagateFamilyResult =
+  | { ok: true; levelsWritten: number; levelsSkipped: number }
+  | { ok: false; error: string }
+
+/* -------------------------------------------------------------------------- */
+/* Helpers internos                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lee el `zone_code` de un zone_id. Necesario para `defaultScalingRule`.
+ */
+async function fetchZoneCode(supabase: Db, zoneId: number): Promise<string | null> {
+  const { data } = await supabase
+    .from("zones")
+    .select("code")
+    .eq("id", zoneId)
+    .single()
+  return data?.code ?? null
+}
+
+/**
+ * Lee o crea el block-nivel para (familyId, levelId, discipline/zone/objective/owner).
+ * Devuelve el block_id del nivel y el flag `level_locked`.
+ */
+async function upsertDerivedBlock(
+  supabase: Db,
+  params: {
+    familyId: string
+    disciplineId: number
+    zoneId: number
+    objectiveId: number
+    levelId: number
+    ownerUserId: string | null
+  },
+): Promise<{ block_id: number; level_locked: boolean } | null> {
+  // Intentar leer el block existente
+  const { data: existing } = await supabase
+    .from("workout_blocks")
+    .select("id, level_locked")
+    .eq("discipline_id", params.disciplineId)
+    .eq("zone_id", params.zoneId)
+    .eq("objective_id", params.objectiveId)
+    .eq("level_id", params.levelId)
+    .maybeSingle()
+
+  if (existing) {
+    return { block_id: existing.id, level_locked: existing.level_locked }
+  }
+
+  // No existe: crear el block derivado
+  const { data: created, error } = await supabase
+    .from("workout_blocks")
+    .insert({
+      family_id: params.familyId,
+      discipline_id: params.disciplineId,
+      zone_id: params.zoneId,
+      objective_id: params.objectiveId,
+      level_id: params.levelId,
+      owner_user_id: params.ownerUserId,
+      level_locked: false,
+    })
+    .select("id, level_locked")
+    .single()
+
+  if (error || !created) return null
+  return { block_id: created.id, level_locked: created.level_locked }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Función principal                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Propaga la familia identificada por `familyId`, derivando N1–N9 desde N10.
+ *
+ * @param familyId - UUID de la familia en `workout_families`.
+ * @param supabase - Cliente Supabase (server con cookies o service-role).
+ * @param opts     - Opciones opcionales (filtro de niveles, metodología, fase).
+ *
+ * Algoritmo (spec §4.2):
+ * 1. Carga la familia + canónico (N10) + sus workouts ordenados.
+ * 2. Resuelve la regla de escalado (family.scaling_rule ?? defaultScalingRule).
+ * 3. Para cada nivel L en 1..9 (o el subconjunto en opts.onlyLevels):
+ *    a. Si level_locked → saltar.
+ *    b. Si no existe el block → crearlo.
+ *    c. Para cada peldaño canónico:
+ *       - Si peldano_locked → conservar.
+ *       - Si no: calcular estructura escalada con resolveWithRule + upsert.
+ *    d. Borrar peldaños del nivel cuyo variation_index ya no existe en N10.
+ *    e. Actualizar targets del block-nivel.
+ *    f. Set derived_from_canonical_at = now().
+ * 4. Para cada nivel tocado: generar workout_variations (generateAllVariations).
+ */
+export async function propagateFamily(
+  familyId: string,
+  supabase: Db,
+  opts: PropagateFamilyOptions = {},
+): Promise<PropagateFamilyResult> {
+  // ── 1. Cargar familia ────────────────────────────────────────────────────
+  const { data: family, error: familyErr } = await supabase
+    .from("workout_families")
+    .select("id, canonical_block_id, scaling_rule, discipline_id, zone_id, objective_id, owner_user_id")
+    .eq("id", familyId)
+    .single()
+
+  if (familyErr || !family) {
+    return { ok: false, error: `Familia ${familyId} no encontrada: ${familyErr?.message ?? "sin datos"}` }
+  }
+
+  if (!family.canonical_block_id) {
+    return { ok: false, error: `Familia ${familyId} no tiene canonical_block_id (N10). No se puede propagar.` }
+  }
+
+  // ── 2. Cargar el canónico (N10) y sus peldaños ──────────────────────────
+  const { data: canonical, error: canonErr } = await supabase
+    .from("workout_blocks")
+    .select("id, structure, level_id")
+    .eq("id", family.canonical_block_id)
+    .single()
+
+  if (canonErr || !canonical) {
+    return { ok: false, error: `Block canónico ${family.canonical_block_id} no encontrado.` }
+  }
+
+  const { data: canonicalPeldanos, error: peldErr } = await supabase
+    .from("workouts")
+    .select("id, variation_index, description, structure, structure_status")
+    .eq("block_id", canonical.id)
+    .order("variation_index", { ascending: true })
+
+  if (peldErr) {
+    return { ok: false, error: `Error leyendo peldaños del canónico: ${peldErr.message}` }
+  }
+
+  const peldanos = canonicalPeldanos ?? []
+  const canonicalVariationIndexes = new Set(peldanos.map((p) => p.variation_index))
+
+  // ── 3. Resolver regla de escalado ────────────────────────────────────────
+  const zoneCode = await fetchZoneCode(supabase, family.zone_id)
+  const effectiveRule: ProgressionRules = family.scaling_rule
+    ? (family.scaling_rule as unknown as ProgressionRules)
+    : defaultScalingRule(
+        zoneCode ?? "Z4",
+        opts.methodologyCode ?? null,
+        opts.phaseCode ?? null,
+      )
+
+  // ── 4. Leer los level_id disponibles (N1–N9) ─────────────────────────────
+  const { data: levelRows, error: levelErr } = await supabase
+    .from("athlete_levels")
+    .select("id, n")
+    .lte("n", 9)
+    .order("n", { ascending: true })
+
+  if (levelErr || !levelRows?.length) {
+    return { ok: false, error: `No se pudieron leer athlete_levels: ${levelErr?.message ?? "sin datos"}` }
+  }
+
+  // Filtrar por onlyLevels si se especifica
+  const levelsToDerive = opts.onlyLevels
+    ? levelRows.filter((l) => opts.onlyLevels!.includes(l.n))
+    : levelRows
+
+  let levelsWritten = 0
+  let levelsSkipped = 0
+  const now = new Date().toISOString()
+
+  // ── 5. Derivar cada nivel ─────────────────────────────────────────────────
+  for (const levelRow of levelsToDerive) {
+    // 5a. Upsert / leer el block-nivel derivado
+    const blockInfo = await upsertDerivedBlock(supabase, {
+      familyId,
+      disciplineId: family.discipline_id,
+      zoneId: family.zone_id,
+      objectiveId: family.objective_id,
+      levelId: levelRow.id,
+      ownerUserId: family.owner_user_id ?? null,
+    })
+
+    if (!blockInfo) {
+      // No se pudo crear/leer el block: saltar este nivel
+      levelsSkipped++
+      continue
+    }
+
+    // 5b. Si level_locked → saltar
+    if (blockInfo.level_locked) {
+      levelsSkipped++
+      continue
+    }
+
+    // 5c. Leer peldaños existentes de este nivel derivado (para lock check)
+    const { data: derivedPeldanos } = await supabase
+      .from("workouts")
+      .select("id, variation_index, peldano_locked")
+      .eq("block_id", blockInfo.block_id)
+
+    const derivedPeldanoMap = new Map(
+      (derivedPeldanos ?? []).map((p) => [p.variation_index, p]),
+    )
+
+    // 5d. Borrar peldaños derivados cuyo variation_index ya no existe en N10
+    //     (salvo locked)
+    for (const [vi, dp] of derivedPeldanoMap.entries()) {
+      if (!canonicalVariationIndexes.has(vi) && !dp.peldano_locked) {
+        await supabase.from("workouts").delete().eq("id", dp.id)
+      }
+    }
+
+    // 5e. Upsert cada peldaño derivado desde el canónico
+    let derivedTargetDuration: number | null = null
+    let derivedTargetVolume: number | null = null
+
+    for (const cp of peldanos) {
+      const existing = derivedPeldanoMap.get(cp.variation_index)
+
+      // peldano_locked → conservar sin tocar
+      if (existing?.peldano_locked) continue
+
+      // Calcular la estructura escalada para este nivel
+      // Usamos week=1 como base (el meso-incremento lo maneja el motor, no la familia)
+      const resolved = resolveWithRule(
+        cp.structure as Json | null,
+        levelRow.n,
+        1,
+        effectiveRule,
+      )
+
+      // Calcular targets del peldaño base (peldaño 1) para el block-nivel
+      if (cp.variation_index === 1 || (peldanos[0] && cp.variation_index === peldanos[0].variation_index)) {
+        if (resolved.structure && isValidStructure(resolved.structure as unknown)) {
+          const summary = summarizeWorkload(resolved.structure as unknown as Parameters<typeof summarizeWorkload>[0])
+          if (summary.total_distance_m > 0) derivedTargetVolume = Math.round(summary.total_distance_m)
+          if (summary.total_duration_s > 0) derivedTargetDuration = Math.round(summary.total_duration_s)
+        }
+      }
+
+      const peldanoPayload = {
+        block_id: blockInfo.block_id,
+        variation_index: cp.variation_index,
+        description: cp.description,
+        structure: (resolved.structure ?? { version: 1, steps: [] }) as Json,
+        structure_status: cp.structure_status ?? "parsed",
+        peldano_locked: false,
+      }
+
+      if (existing) {
+        await supabase.from("workouts").update({
+          description: peldanoPayload.description,
+          structure: peldanoPayload.structure as never,
+          structure_status: peldanoPayload.structure_status,
+          peldano_locked: false,
+        }).eq("id", existing.id)
+      } else {
+        await supabase.from("workouts").insert({
+          ...peldanoPayload,
+          structure: peldanoPayload.structure as never,
+        })
+      }
+    }
+
+    // 5f. Actualizar targets y derived_from_canonical_at del block-nivel
+    await supabase
+      .from("workout_blocks")
+      .update({
+        family_id: familyId,
+        derived_from_canonical_at: now,
+        target_duration_seconds: derivedTargetDuration,
+        target_volume_meters: derivedTargetVolume,
+      })
+      .eq("id", blockInfo.block_id)
+
+    // 5g. Asegurar que family_id está seteado en el canónico también
+    if (levelRow.n === 1) {
+      // Lo hacemos solo una vez (aprovechamos el primer nivel)
+      await supabase
+        .from("workout_blocks")
+        .update({ family_id: familyId })
+        .eq("id", canonical.id)
+        .is("family_id", null)
+    }
+
+    levelsWritten++
+  }
+
+  // ── 6. Regenerar workout_variations para los niveles tocados ──────────────
+  // Se importa dinámicamente para evitar circular deps (variation-cache importa
+  // block-resolver, que ahora exporta resolveWithRule).
+  // generateAllVariations regenera para TODOS los niveles × semanas del block,
+  // lo cual es idempotente (upsert).
+  //
+  // Nota: solo lo hacemos si se escribieron bloques (evitar trabajo innecesario).
+  if (levelsWritten > 0) {
+    try {
+      const { generateAllVariations } = await import("@/lib/library/variation-cache")
+
+      // Regenerar el canónico
+      await generateAllVariations(canonical.id)
+
+      // Regenerar los bloques derivados escritos
+      for (const levelRow of levelsToDerive) {
+        const { data: blockRow } = await supabase
+          .from("workout_blocks")
+          .select("id, level_locked")
+          .eq("family_id", familyId)
+          .eq("level_id", levelRow.id)
+          .maybeSingle()
+        if (blockRow && !blockRow.level_locked) {
+          await generateAllVariations(blockRow.id)
+        }
+      }
+    } catch (_err) {
+      // generateAllVariations es best-effort: no fallamos la propagación si falla.
+      // El caller puede reintentar la regeneración de caché por separado.
+    }
+  }
+
+  return { ok: true, levelsWritten, levelsSkipped }
+}

@@ -117,7 +117,7 @@ export async function findSimilarBlocks(
   //    siempre. Ver `catalog/variation-index-semantics` en engram.
   let candidatesQuery = client
     .from("workout_blocks")
-    .select("id, discipline_id, zone_id, notes, progression_rules, structure")
+    .select("id, discipline_id, zone_id, name, notes, progression_rules, structure")
     .eq("discipline_id", input.disciplineId)
     .not("progression_rules", "is", null)
     .order("id", { ascending: false })
@@ -213,6 +213,7 @@ export async function findSimilarBlocks(
       id: number
       discipline_id: number
       zone_id: number | null
+      name: string | null
       notes: string | null
       progression_rules: ProgressionRules
       structure: unknown
@@ -242,13 +243,15 @@ export async function findSimilarBlocks(
     const c = s.row as {
       id: number
       zone_id: number | null
+      name: string | null
       notes: string | null
       progression_rules: ProgressionRules
       structure: unknown
     }
     return {
       id: c.id,
-      name: c.notes,
+      // F2-T1: use name column (preferred) with notes as fallback
+      name: c.name ?? c.notes,
       discipline_code: disciplineCode,
       zone_code: c.zone_id !== null ? zoneCodeById.get(c.zone_id) ?? "" : "",
       structure: c.structure ?? null,

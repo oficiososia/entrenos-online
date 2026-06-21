@@ -72,7 +72,10 @@ interface RawAssignment {
   status: string;
   workouts: {
     structure: unknown;
-    workout_blocks: { disciplines: { code: string } | null } | null;
+    workout_blocks: {
+      structure: unknown;
+      disciplines: { code: string } | null;
+    } | null;
   } | null;
   workout_sessions: {
     name: string;
@@ -107,7 +110,7 @@ export async function fetchAthleteAssignmentsRange(
         id, scheduled_date, scheduled_time, status,
         workouts (
           structure,
-          workout_blocks ( disciplines ( code ) )
+          workout_blocks ( structure, disciplines ( code ) )
         ),
         workout_sessions (
           name,
@@ -185,9 +188,12 @@ export async function fetchAthleteAssignmentsRange(
       (discipline
         ? discipline.charAt(0).toUpperCase() + discipline.slice(1)
         : "Entreno");
+    // Coalesce: usa workouts.structure si es válida; si no, cae a workout_blocks.structure.
     const structure = isValidStructure(r.workouts?.structure)
       ? (r.workouts!.structure as WorkoutStructure)
-      : null;
+      : isValidStructure(r.workouts?.workout_blocks?.structure)
+        ? (r.workouts!.workout_blocks!.structure as WorkoutStructure)
+        : null;
     const status =
       r.status === "completed" || r.status === "skipped" ? r.status : "planned";
 

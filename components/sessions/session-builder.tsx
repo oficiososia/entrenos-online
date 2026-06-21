@@ -11,8 +11,14 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core"
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable"
 import { useRouter } from "next/navigation"
-import { Calendar, Loader2, Save } from "lucide-react"
+import { Calendar, Loader2, PlusCircle, Save } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -39,22 +45,24 @@ import {
   WorkoutsSidePanel,
   WorkoutItemPreview,
 } from "@/components/periodization/workouts-side-panel"
-import type { SuggestedWorkout } from "@/lib/periodization/queries"
-import type { SystemTemplateRow } from "@/lib/sessions/template-queries"
+import type { SuggestedWorkout, PeriodizationOption } from "@/lib/periodization/queries"
 import { formatSessionDuration, totalDurationSeconds } from "@/lib/sessions/duration"
 import { cn } from "@/lib/utils"
 import {
   createAndAssignSession,
   createSession,
+  getPeriodizationsForAthlete,
 } from "@/app/(app)/sessions/actions"
-import { emptyStructure, type WorkoutStructure } from "@/lib/workouts/structure"
-import { SessionSlot } from "./session-slot"
+import { SessionSegmentRow } from "./session-segment-row"
 import {
   emptySlot,
+  newSegmentItem,
   type DisciplineCode,
-  type SessionSlotKind,
-  type SlotState,
+  type SegmentItem,
+  type SegmentKind,
+  // SessionSlotKind kept for backwards compat — not used here
 } from "./session-builder-types"
+import type { CatalogDimensions } from "@/components/library/save-block-dialog"
 
 interface SessionBuilderProps {
   disciplines: Array<{
@@ -64,20 +72,30 @@ interface SessionBuilderProps {
     order_index: number
   }>
   levels: Array<{ id: number; n: number }>
-  templates: SystemTemplateRow[]
+  /**
+   * Dimensiones del catálogo (disciplinas, zonas, objetivos, niveles) para el
+   * dialog "Guardar como bloque". Se carga en el server component de la página.
+   */
+  catalog: CatalogDimensions
   athletes: Array<{ id: string; first_name: string; last_name: string }>
 }
-
-const SLOT_ORDER: SessionSlotKind[] = ["warmup", "main", "cooldown"]
 
 function isDisciplineCode(s: string): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera"
 }
 
+/** Duración efectiva de un SegmentItem (override > workout default > null). */
+function effectiveDuration(item: SegmentItem): number | null {
+  if (item.state.duration_seconds != null) return item.state.duration_seconds
+  if (item.state.workout?.target_duration_seconds != null)
+    return item.state.workout.target_duration_seconds
+  return null
+}
+
 export function SessionBuilder({
   disciplines,
   levels,
-  templates,
+  catalog,
   athletes,
 }: SessionBuilderProps) {
   const router = useRouter()
@@ -85,11 +103,13 @@ export function SessionBuilder({
   const [name, setName] = React.useState<string>("")
   const [discipline, setDiscipline] = React.useState<DisciplineCode | null>(null)
   const [levelN, setLevelN] = React.useState<number | null>(null)
-  const [slots, setSlots] = React.useState<Record<SessionSlotKind, SlotState>>({
-    warmup: emptySlot(),
-    main: emptySlot(),
-    cooldown: emptySlot(),
-  })
+
+  // Lista ordenada de N segmentos (array mutable).
+  const [segments, setSegments] = React.useState<SegmentItem[]>(() => [
+    newSegmentItem("warmup"),
+    newSegmentItem("main"),
+    newSegmentItem("cooldown"),
+  ])
 
   // Estado UI: drag overlay, save pending, modal de asignación.
   const [activeWorkout, setActiveWorkout] = React.useState<SuggestedWorkout | null>(
@@ -98,61 +118,40 @@ export function SessionBuilder({
   const [pending, setPending] = React.useState<"save" | "assign" | null>(null)
   const [assignOpen, setAssignOpen] = React.useState(false)
 
-  // Filtro del panel izquierdo
+  // Filtro del panel izquierdo.
   const [sidePanelDisc, setSidePanelDisc] = React.useState<DiscCode | "all">(
     "all",
   )
 
-  // E6: estructura de pasos del bloque principal (editor visual).
-  // NOTA: el guardado a DB (workouts.structure jsonb) queda PENDIENTE — esta
-  // estructura vive solo en estado local; conectar a una server action es una
-  // iteración posterior (no es boundary de E6).
-  const [mainStructure, setMainStructure] = React.useState<WorkoutStructure>(
-    emptyStructure(),
-  )
-
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   )
 
-  // Mapeo code → id de disciplina
+  // Mapeo code → id de disciplina.
   const disciplineIdByCode = React.useMemo(() => {
     const m = new Map<string, number>()
     for (const d of disciplines) m.set(d.code, d.id)
     return m
   }, [disciplines])
-  // Mapeo n → id de nivel
+  // Mapeo n → id de nivel.
   const levelIdByN = React.useMemo(() => {
     const m = new Map<number, number>()
     for (const l of levels) m.set(l.n, l.id)
     return m
   }, [levels])
 
-  // Cálculos derivados
-  const totalDuration = totalDurationSeconds([
-    {
-      duration_seconds:
-        slots.warmup.duration_seconds ??
-        slots.warmup.workout?.target_duration_seconds ??
-        null,
-    },
-    {
-      duration_seconds:
-        slots.main.duration_seconds ??
-        slots.main.workout?.target_duration_seconds ??
-        null,
-    },
-    {
-      duration_seconds:
-        slots.cooldown.duration_seconds ??
-        slots.cooldown.workout?.target_duration_seconds ??
-        null,
-    },
-  ])
+  // Duración total sumando todos los segmentos.
+  const totalDuration = React.useMemo(
+    () =>
+      totalDurationSeconds(
+        segments.map((seg) => ({ duration_seconds: effectiveDuration(seg) })),
+      ),
+    [segments],
+  )
 
-  // athleteLevels for the side panel: if user selected a discipline + level,
-  // pass it so the panel fetches level-filtered workouts.
   const sidePanelAthletelevels = React.useMemo<Record<string, number>>(() => {
     if (sidePanelDisc !== "all" && levelN != null) {
       return { [sidePanelDisc]: levelN }
@@ -160,116 +159,168 @@ export function SessionBuilder({
     return {}
   }, [sidePanelDisc, levelN])
 
-  /* ---------- mutadores ----------------------------------------------------*/
+  /* ---------- mutadores de segmentos --------------------------------------- */
 
-  function updateSlot(kind: SessionSlotKind, patch: Partial<SlotState>) {
-    setSlots((prev) => ({ ...prev, [kind]: { ...prev[kind], ...patch } }))
+  function updateSegment(id: string, patch: Partial<SegmentItem["state"]>) {
+    setSegments((prev) =>
+      prev.map((seg) =>
+        seg.id === id ? { ...seg, state: { ...seg.state, ...patch } } : seg,
+      ),
+    )
   }
 
-  function applyWorkoutToSlot(kind: SessionSlotKind, workout: SuggestedWorkout) {
-    setSlots((prev) => ({
-      ...prev,
-      [kind]: {
-        mode: "workout",
-        workout,
-        free_text: "",
-        duration_seconds: workout.target_duration_seconds,
-        volume_meters: workout.target_volume_meters,
-        notes: null,
-      },
-    }))
-    // Heurística: si aún no hay disciplina seleccionada y el slot es `main`,
-    // adopta la del workout.
-    if (kind === "main" && !discipline && isDisciplineCode(workout.disc_code)) {
+  function applyWorkoutToSegment(id: string, workout: SuggestedWorkout) {
+    setSegments((prev) =>
+      prev.map((seg) =>
+        seg.id === id
+          ? {
+              ...seg,
+              state: {
+                mode: "workout",
+                workout,
+                free_text: "",
+                // F2-T3: No copiamos la duración del workout como override explícito.
+                // La duración efectiva se resuelve en visualización via effectiveDuration()
+                // (override del coach > workout.target_duration_seconds > null).
+                // Solo se persiste un override real si el coach lo cambia manualmente.
+                duration_seconds: null,
+                volume_meters: null,
+                notes: null,
+              },
+            }
+          : seg,
+      ),
+    )
+    // Heurística: adopta la disciplina del primer workout `main` arrastrado.
+    const seg = segments.find((s) => s.id === id)
+    if (seg?.kind === "main" && !discipline && isDisciplineCode(workout.disc_code)) {
       setDiscipline(workout.disc_code)
       if (typeof workout.level_n === "number") setLevelN(workout.level_n)
     }
-  }
-
-  function applyTemplateToSlot(
-    kind: SessionSlotKind,
-    tpl: SystemTemplateRow,
-  ) {
-    if (kind === "main") return // las plantillas son warmup/cooldown
-    setSlots((prev) => ({
-      ...prev,
-      [kind]: {
-        mode: "free",
-        workout: null,
-        free_text: tpl.custom_description ?? "",
-        duration_seconds: tpl.duration_seconds,
-        volume_meters: tpl.volume_meters,
-        notes: null,
-      },
-    }))
-    if (!discipline && isDisciplineCode(tpl.disc_code)) {
-      setDiscipline(tpl.disc_code)
+    // Actualiza el nivel del segmento con el nivel del workout arrastrado (si tiene).
+    if (typeof workout.level_n === "number") {
+      setSegments((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, level: workout.level_n } : s)),
+      )
     }
   }
 
-  function clearSlot(kind: SessionSlotKind) {
-    setSlots((prev) => ({ ...prev, [kind]: emptySlot() }))
+  function clearSegment(id: string) {
+    setSegments((prev) =>
+      prev.map((seg) =>
+        seg.id === id ? { ...seg, state: emptySlot() } : seg,
+      ),
+    )
   }
 
-  function toggleFreeText(kind: SessionSlotKind) {
-    setSlots((prev) => {
-      const current = prev[kind]
-      if (current.mode === "free") {
-        return { ...prev, [kind]: emptySlot() }
-      }
-      // workout → free preservando descripción y duración
-      if (current.mode === "workout" && current.workout) {
+  function toggleFreeText(id: string) {
+    setSegments((prev) =>
+      prev.map((seg) => {
+        if (seg.id !== id) return seg
+        const current = seg.state
+        if (current.mode === "free") {
+          return { ...seg, state: emptySlot() }
+        }
+        if (current.mode === "workout" && current.workout) {
+          return {
+            ...seg,
+            state: {
+              mode: "free",
+              workout: null,
+              free_text: current.workout.description,
+              duration_seconds:
+                current.duration_seconds ?? current.workout.target_duration_seconds,
+              volume_meters:
+                current.volume_meters ?? current.workout.target_volume_meters,
+              notes: null,
+            },
+          }
+        }
         return {
-          ...prev,
-          [kind]: {
+          ...seg,
+          state: {
             mode: "free",
             workout: null,
-            free_text: current.workout.description,
-            duration_seconds:
-              current.duration_seconds ?? current.workout.target_duration_seconds,
-            volume_meters:
-              current.volume_meters ?? current.workout.target_volume_meters,
+            free_text: "",
+            duration_seconds: null,
+            volume_meters: null,
             notes: null,
           },
         }
-      }
-      // empty → free
-      return {
-        ...prev,
-        [kind]: {
-          mode: "free",
-          workout: null,
-          free_text: "",
-          duration_seconds: null,
-          volume_meters: null,
-          notes: null,
-        },
-      }
+      }),
+    )
+  }
+
+  function changeSegmentKind(id: string, kind: SegmentKind) {
+    setSegments((prev) =>
+      prev.map((seg) => (seg.id === id ? { ...seg, kind } : seg)),
+    )
+  }
+
+  function removeSegment(id: string) {
+    setSegments((prev) => prev.filter((seg) => seg.id !== id))
+  }
+
+  function addSegment() {
+    // El nuevo segmento hereda el nivel global de sesión si está fijado.
+    setSegments((prev) => [...prev, newSegmentItem("main", levelN)])
+  }
+
+  function changeSegmentLevel(id: string, level: number | null) {
+    setSegments((prev) =>
+      prev.map((seg) => (seg.id === id ? { ...seg, level } : seg)),
+    )
+  }
+
+  function moveSegment(id: string, direction: "up" | "down") {
+    setSegments((prev) => {
+      const idx = prev.findIndex((s) => s.id === id)
+      if (idx === -1) return prev
+      const target = direction === "up" ? idx - 1 : idx + 1
+      if (target < 0 || target >= prev.length) return prev
+      return arrayMove(prev, idx, target)
     })
   }
 
   /* ---------- DnD --------------------------------------------------------- */
 
   function handleDragStart(event: DragStartEvent) {
+    // Si el ítem arrastrado es un workout del panel lateral, guardamos el workout.
     const data = event.active.data.current as
       | { workoutId: number; workout: SuggestedWorkout }
+      | { sortable?: unknown }
       | undefined
-    setActiveWorkout(data?.workout ?? null)
+    if (data && "workoutId" in data) {
+      setActiveWorkout(data.workout)
+    }
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     setActiveWorkout(null)
+
     if (!over) return
-    const slotKind = (over.data.current as { slotKind?: SessionSlotKind } | undefined)
-      ?.slotKind
-    const workout = (
-      active.data.current as
-        | { workoutId: number; workout: SuggestedWorkout }
-        | undefined
-    )?.workout
-    if (!slotKind || !workout) return
-    applyWorkoutToSlot(slotKind, workout)
+
+    // Caso 1: se soltó un workout sobre un segmento (drop target: `segment-drop:<id>`).
+    const overData = over.data.current as { segmentId?: string; sortable?: unknown } | undefined
+    const activeData = active.data.current as
+      | { workoutId?: number; workout?: SuggestedWorkout }
+      | undefined
+
+    if (activeData?.workoutId != null && activeData.workout && overData?.segmentId) {
+      applyWorkoutToSegment(overData.segmentId, activeData.workout)
+      return
+    }
+
+    // Caso 2: reordenación sortable entre segmentos.
+    if (active.id !== over.id) {
+      setSegments((prev) => {
+        const oldIdx = prev.findIndex((s) => s.id === active.id)
+        const newIdx = prev.findIndex((s) => s.id === over.id)
+        if (oldIdx === -1 || newIdx === -1) return prev
+        return arrayMove(prev, oldIdx, newIdx)
+      })
+    }
   }
 
   function handleDragCancel() {
@@ -278,29 +329,32 @@ export function SessionBuilder({
 
   /* ---------- validación y submit ----------------------------------------- */
 
-  function buildPayloadSegments(): Array<{
-    position: number
-    segment_kind: "warmup" | "main" | "cooldown"
-    workout_id: number | null
-    custom_description: string | null
-    duration_seconds: number | null
-    volume_meters: number | null
-    notes: string | null
-  }> {
-    const out: ReturnType<typeof buildPayloadSegments> = []
+  function buildPayloadSegments() {
+    const out: Array<{
+      position: number
+      segment_kind: SegmentKind
+      workout_id: number | null
+      custom_description: string | null
+      duration_seconds: number | null
+      volume_meters: number | null
+      notes: string | null
+    }> = []
     let position = 0
-    for (const kind of SLOT_ORDER) {
-      const s = slots[kind]
+    for (const seg of segments) {
+      const s = seg.state
       if (s.mode === "empty") continue
       if (s.mode === "workout" && s.workout) {
         out.push({
           position,
-          segment_kind: kind,
+          segment_kind: seg.kind,
           workout_id: s.workout.id,
           custom_description: null,
-          duration_seconds:
-            s.duration_seconds ?? s.workout.target_duration_seconds,
-          volume_meters: s.volume_meters ?? s.workout.target_volume_meters,
+          // F2-T3: Solo persistir override REAL del coach (null = heredar del workout).
+          // La duración efectiva se resuelve en lectura: override > workout.target_duration_seconds > null.
+          // No propagamos workout.target_duration_seconds aquí para que la fuente de
+          // verdad sea workout_blocks, no la fila session_segments.
+          duration_seconds: s.duration_seconds,
+          volume_meters: s.volume_meters,
           notes: s.notes,
         })
         position += 1
@@ -309,7 +363,7 @@ export function SessionBuilder({
       if (s.mode === "free" && s.free_text.trim().length > 0) {
         out.push({
           position,
-          segment_kind: kind,
+          segment_kind: seg.kind,
           workout_id: null,
           custom_description: s.free_text.trim(),
           duration_seconds: s.duration_seconds,
@@ -325,12 +379,9 @@ export function SessionBuilder({
   function validate(): string | null {
     if (name.trim().length === 0) return "Ponle un nombre a la sesión."
     if (!discipline) return "Selecciona una disciplina."
-    if (
-      slots.main.mode === "empty" ||
-      (slots.main.mode === "workout" && !slots.main.workout) ||
-      (slots.main.mode === "free" && !slots.main.free_text.trim())
-    ) {
-      return "La sesión necesita al menos un bloque principal."
+    const payload = buildPayloadSegments()
+    if (payload.length === 0) {
+      return "Añade al menos un segmento con contenido (workout o texto libre)."
     }
     return null
   }
@@ -367,6 +418,8 @@ export function SessionBuilder({
   }
 
   /* ---------- render ------------------------------------------------------ */
+
+  const segmentIds = segments.map((s) => s.id)
 
   return (
     <DndContext
@@ -468,38 +521,47 @@ export function SessionBuilder({
             </div>
           </section>
 
-          {/* Slots */}
-          <div className="flex flex-col gap-3">
-            {SLOT_ORDER.map((kind) => (
-              <SessionSlot
-                key={kind}
-                kind={kind}
-                state={slots[kind]}
-                templates={
-                  kind === "main"
-                    ? null
-                    : templates.filter((t) => t.segment_kind === kind)
-                }
-                discipline={discipline}
-                onApplyWorkout={(w) => applyWorkoutToSlot(kind, w)}
-                onApplyTemplate={(t) => applyTemplateToSlot(kind, t)}
-                onSetFreeText={(text) =>
-                  updateSlot(kind, { mode: "free", free_text: text })
-                }
-                onSetDurationSeconds={(s) =>
-                  updateSlot(kind, { duration_seconds: s })
-                }
-                onSetVolumeMeters={(m) => updateSlot(kind, { volume_meters: m })}
-                onClear={() => clearSlot(kind)}
-                onToggleFreeText={() => toggleFreeText(kind)}
-                structure={kind === "main" ? mainStructure : null}
-                onStructureChange={
-                  kind === "main" ? setMainStructure : undefined
-                }
-                disciplineForStructure={discipline}
-              />
-            ))}
-          </div>
+          {/* Lista de segmentos */}
+          <SortableContext items={segmentIds} strategy={verticalListSortingStrategy}>
+            <div className="flex flex-col gap-3">
+              {segments.map((seg, idx) => (
+                <SessionSegmentRow
+                  key={seg.id}
+                  id={seg.id}
+                  index={idx}
+                  total={segments.length}
+                  kind={seg.kind}
+                  state={seg.state}
+                  disciplineCode={discipline}
+                  level={seg.level}
+                  onLevelChange={(l) => changeSegmentLevel(seg.id, l)}
+                  sortable={true}
+                  catalog={catalog}
+                  onKindChange={(k) => changeSegmentKind(seg.id, k)}
+                  onSetFreeText={(t) => updateSegment(seg.id, { mode: "free", free_text: t })}
+                  onSetDurationSeconds={(s) => updateSegment(seg.id, { duration_seconds: s })}
+                  onSetVolumeMeters={(m) => updateSegment(seg.id, { volume_meters: m })}
+                  onClear={() => clearSegment(seg.id)}
+                  onToggleFreeText={() => toggleFreeText(seg.id)}
+                  onRemove={() => removeSegment(seg.id)}
+                  onMoveUp={() => moveSegment(seg.id, "up")}
+                  onMoveDown={() => moveSegment(seg.id, "down")}
+                />
+              ))}
+            </div>
+          </SortableContext>
+
+          {/* Botón Añadir bloque */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-1 self-start"
+            onClick={addSegment}
+          >
+            <PlusCircle className="size-4" aria-hidden="true" />
+            Añadir bloque
+          </Button>
         </div>
       </div>
 
@@ -511,6 +573,12 @@ export function SessionBuilder({
             <span className="font-mono tabular-nums text-foreground">
               {formatSessionDuration(totalDuration)}
             </span>
+            {segments.length > 0 ? (
+              <span className="ml-2">
+                {segments.length}{" "}
+                {segments.length === 1 ? "bloque" : "bloques"}
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -607,13 +675,24 @@ interface AssignSheetProps {
   }) => Promise<void>
 }
 
+/** Formats a week_start ISO date as a short Spanish range, e.g. "12–18 may". */
+function formatWeekRange(weekStart: string): string {
+  const start = new Date(`${weekStart}T00:00:00`)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 6)
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("es-ES", { day: "numeric", month: "short" })
+  return `${fmt(start)} – ${fmt(end)}`
+}
+
 /**
- * Modal de "Guardar y asignar". Selección de atleta → carga sus
- * periodizaciones activas → microciclos disponibles → fecha.
+ * Modal de "Guardar y asignar". Flujo en cascada:
+ *   1. Selecciona atleta (lista precargada desde el servidor).
+ *   2. Selecciona periodización (carga lazy al elegir atleta).
+ *   3. Selecciona semana/microciclo (filtra según la periodización elegida).
+ *   4. Elige fecha del calendario.
  *
- * Para mantener G3 acotado, la selección se hace introduciendo manualmente el
- * `microcycle_id` (UUID) y la fecha. Una iteración posterior conectará con
- * un selector visual; por ahora basta para validar el flow.
+ * El `microcycle_id` (UUID) se resuelve internamente; el coach nunca lo ve.
  */
 function AssignSheet({
   open,
@@ -623,16 +702,69 @@ function AssignSheet({
   onSubmit,
 }: AssignSheetProps) {
   const [athleteId, setAthleteId] = React.useState<string>("")
+  const [periodizationId, setPeriodizationId] = React.useState<string>("")
   const [microcycleId, setMicrocycleId] = React.useState<string>("")
   const [date, setDate] = React.useState<string>("")
 
+  // Periodizations fetched lazily when an athlete is selected.
+  const [periodizations, setPeriodizations] = React.useState<PeriodizationOption[]>([])
+  const [loadingPeriodizations, setLoadingPeriodizations] = React.useState(false)
+
+  // Reset all cascading state when the sheet closes.
   React.useEffect(() => {
     if (!open) {
       setAthleteId("")
+      setPeriodizationId("")
       setMicrocycleId("")
       setDate("")
+      setPeriodizations([])
     }
   }, [open])
+
+  // Fetch periodizations when athlete changes.
+  React.useEffect(() => {
+    if (!athleteId) {
+      setPeriodizations([])
+      setPeriodizationId("")
+      setMicrocycleId("")
+      return
+    }
+    let cancelled = false
+    setLoadingPeriodizations(true)
+    setPeriodizationId("")
+    setMicrocycleId("")
+    getPeriodizationsForAthlete(athleteId)
+      .then((data) => {
+        if (!cancelled) setPeriodizations(data)
+      })
+      .catch(() => {
+        if (!cancelled) setPeriodizations([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPeriodizations(false)
+      })
+    return () => { cancelled = true }
+  }, [athleteId])
+
+  // Reset microcycle when periodization changes.
+  React.useEffect(() => {
+    setMicrocycleId("")
+  }, [periodizationId])
+
+  const selectedPeriodization = periodizations.find((p) => p.id === periodizationId)
+
+  // Flatten mesocycles → microcycles for the selected periodization.
+  const microcycleOptions = React.useMemo<Array<{ id: string; label: string }>>(() => {
+    if (!selectedPeriodization) return []
+    return selectedPeriodization.mesocycles.flatMap((meso) =>
+      meso.microcycles.map((mc) => ({
+        id: mc.id,
+        label: `Semana ${formatWeekRange(mc.week_start)} · ${meso.phase_name}`,
+      })),
+    )
+  }, [selectedPeriodization])
+
+  const canSubmit = Boolean(microcycleId && date)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -645,6 +777,7 @@ function AssignSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-3">
+          {/* ── 1. Atleta ── */}
           <div className="flex flex-col gap-1">
             <label
               htmlFor="assign-athlete"
@@ -654,11 +787,9 @@ function AssignSheet({
             </label>
             <Select
               value={athleteId}
-              onValueChange={(v) =>
-                setAthleteId(typeof v === "string" ? v : "")
-              }
+              onValueChange={(v) => setAthleteId(typeof v === "string" ? v : "")}
             >
-              <SelectTrigger className="h-9">
+              <SelectTrigger id="assign-athlete" className="h-9">
                 <SelectValue placeholder="Selecciona un atleta" />
               </SelectTrigger>
               <SelectContent>
@@ -671,26 +802,85 @@ function AssignSheet({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="assign-microcycle"
-              className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-            >
-              Microciclo (UUID)
-            </label>
-            <Input
-              id="assign-microcycle"
-              value={microcycleId}
-              onChange={(e) => setMicrocycleId(e.target.value)}
-              placeholder="00000000-0000-0000-0000-000000000000"
-              className="h-9 font-mono text-xs"
-            />
-            <p className="text-[10px] text-muted-foreground">
-              Cópialo desde la periodización del atleta. Se conectará a un
-              selector visual en una iteración posterior.
-            </p>
-          </div>
+          {/* ── 2. Periodización ── */}
+          {athleteId && (
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="assign-periodization"
+                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Periodización
+              </label>
+              {loadingPeriodizations ? (
+                <div
+                  className="flex h-9 items-center gap-2 rounded-md border px-3 text-xs text-muted-foreground"
+                  aria-busy="true"
+                >
+                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                  Cargando…
+                </div>
+              ) : periodizations.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Este atleta no tiene periodizaciones activas.
+                </p>
+              ) : (
+                <Select
+                  value={periodizationId}
+                  onValueChange={(v) =>
+                    setPeriodizationId(typeof v === "string" ? v : "")
+                  }
+                >
+                  <SelectTrigger id="assign-periodization" className="h-9">
+                    <SelectValue placeholder="Selecciona una periodización" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {periodizations.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
 
+          {/* ── 3. Semana (microciclo) ── */}
+          {periodizationId && (
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="assign-microcycle"
+                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Semana
+              </label>
+              {microcycleOptions.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Esta periodización no tiene semanas definidas.
+                </p>
+              ) : (
+                <Select
+                  value={microcycleId}
+                  onValueChange={(v) =>
+                    setMicrocycleId(typeof v === "string" ? v : "")
+                  }
+                >
+                  <SelectTrigger id="assign-microcycle" className="h-9">
+                    <SelectValue placeholder="Selecciona una semana" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {microcycleOptions.map((mc) => (
+                      <SelectItem key={mc.id} value={mc.id}>
+                        {mc.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
+
+          {/* ── 4. Fecha ── */}
           <div className="flex flex-col gap-1">
             <label
               htmlFor="assign-date"
@@ -719,12 +909,10 @@ function AssignSheet({
           <Button
             type="button"
             onClick={() => {
-              if (!microcycleId || !date) {
-                return
-              }
+              if (!canSubmit) return
               void onSubmit({ microcycle_id: microcycleId, scheduled_date: date })
             }}
-            disabled={pending || !microcycleId || !date}
+            disabled={pending || !canSubmit}
           >
             {pending ? (
               <Loader2 className="animate-spin" aria-hidden="true" />

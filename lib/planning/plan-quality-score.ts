@@ -62,7 +62,7 @@ export type ScorePlanInput = {
       end_date: string;
       duration_weeks: number;
       loading_pattern: LoadingPattern | null;
-      phase: "base" | "build" | "peak" | "race" | "transition";
+      phase: "base" | "build" | "peak" | "race" | "transition" | "maintenance";
     };
     athlete: {
       current_ctl: number;
@@ -713,6 +713,8 @@ const PHASE_RANK: Record<string, number> = {
   race: 3,
   taper: 4,
   transition: 5,
+  // Offseason phases can appear anywhere — they "float" like transition.
+  maintenance: 5,
 };
 
 /**
@@ -722,6 +724,13 @@ const PHASE_RANK: Record<string, number> = {
  * (base→build→peak→taper, no going backwards). Replaces the TSS-based
  * taper_compliance at macro scope, where mock 1-session-per-week data makes the
  * TSS taper unreliable (the baseline window may land on a deload week).
+ *
+ * Offseason / maintenance plans score high when they correctly skip build/peak:
+ *   - Pure maintenance (all weeks = maintenance): score 100 (correct doctrine).
+ *   - Maintenance + taper around A event: score high if taper is sized right.
+ *   - Build plan when doctrine says maintenance: NOT scored here (upstream
+ *     `distributeMesocycles` already generates the right structure; the score
+ *     reflects the structure it receives, not what the input CTL suggests).
  */
 function scoreMacroStructure(input: ScorePlanInput): {
   score: number;
@@ -731,6 +740,17 @@ function scoreMacroStructure(input: ScorePlanInput): {
   const { events, athlete } = input.context;
   const warnings: QualityWarning[] = [];
   if (phases.length === 0) return { score: 70, warnings: [] };
+
+  // ── Offseason / maintenance plan: a pure maintenance structure is correct ──
+  // If ALL phases are maintenance (or maintenance + taper), the structure is
+  // doctrinally correct — do NOT penalise the absence of build/peak.
+  const isMaintenancePlan =
+    phases.some((p) => p.phase_label === "maintenance") &&
+    phases.every((p) =>
+      p.phase_label === "maintenance" ||
+      p.phase_label === "taper" ||
+      p.phase_label === "transition",
+    );
 
   // ── Taper: present + duration vs the event window ──
   const eventA = events.find((e) => e.priority === "A");
@@ -744,16 +764,30 @@ function scoreMacroStructure(input: ScorePlanInput): {
     const expectedWeeks = Math.max(1, Math.ceil(win.taper_days / 7));
     const taper = phases.find((p) => p.phase_label === "taper");
     if (!taper) {
-      taperScore = 30;
-      warnings.push({
-        severity: "critical",
-        sub_score: "taper_compliance",
-        message_es: `Sin fase de taper antes del evento A (se recomiendan ~${expectedWeeks} sem de afinamiento).`,
-      });
+      // Maintenance plan with A event but no taper: warn but don't score critically —
+      // for very short events (sprint/olympic) a maintenance athlete may skip taper.
+      if (isMaintenancePlan) {
+        taperScore = 70;
+        warnings.push({
+          severity: "warning",
+          sub_score: "taper_compliance",
+          message_es: `Plan de mantenimiento sin fase de taper explícita antes del evento A (recomendado aunque sea 1 sem).`,
+        });
+      } else {
+        taperScore = 30;
+        warnings.push({
+          severity: "critical",
+          sub_score: "taper_compliance",
+          message_es: `Sin fase de taper antes del evento A (se recomiendan ~${expectedWeeks} sem de afinamiento).`,
+        });
+      }
     } else {
-      const diff = Math.abs(taper.duration_weeks - expectedWeeks);
+      // For maintenance plans, a short taper (1–2 weeks) is expected and correct —
+      // don't penalise if it's shorter than the full-build recommendation.
+      const minExpected = isMaintenancePlan ? 1 : expectedWeeks;
+      const diff = Math.abs(taper.duration_weeks - minExpected);
       taperScore = diff === 0 ? 100 : diff === 1 ? 80 : 50;
-      if (diff >= 2) {
+      if (diff >= 2 && !isMaintenancePlan) {
         warnings.push({
           severity: "warning",
           sub_score: "taper_compliance",
@@ -761,14 +795,21 @@ function scoreMacroStructure(input: ScorePlanInput): {
         });
       }
     }
+  } else if (!isMaintenancePlan) {
+    // Normal plan with no A event: taper not required → full score
+    taperScore = 100;
   }
+  // Maintenance plan with no A event: full score (no taper expected)
 
   // ── Sequence: phases must not go backwards (base→build→peak→taper). An
   // out-of-order skeleton can't score high regardless of the taper → cap it. ──
+  // Maintenance and transition phases float (like transition) and are excluded
+  // from the sequence check.
   let prevRank = -1;
   for (const p of phases) {
     const rank = PHASE_RANK[p.phase_label] ?? 99;
-    if (rank === PHASE_RANK.transition) continue; // transition can float
+    // Phases that can float: transition, maintenance, taper (taper always last)
+    if (rank >= (PHASE_RANK.transition ?? 5)) continue;
     if (rank < prevRank) {
       taperScore = Math.min(taperScore, 50);
       warnings.push({

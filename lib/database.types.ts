@@ -1026,9 +1026,13 @@ export type Database = {
       methodology_phase_guidance: {
         Row: {
           ai_guidance: string
+          continuity_target_by_zone: Json | null
+          deload_volume_reduction_pct: number | null
           methodology_id: string
           phase_code: string
           phase_focus: string
+          quality_sessions_per_week: number | null
+          taper_strategy: string
           tss_weekly_max: number | null
           tss_weekly_min: number | null
           warnings: string[]
@@ -1036,9 +1040,13 @@ export type Database = {
         }
         Insert: {
           ai_guidance: string
+          continuity_target_by_zone?: Json | null
+          deload_volume_reduction_pct?: number | null
           methodology_id: string
           phase_code: string
           phase_focus: string
+          quality_sessions_per_week?: number | null
+          taper_strategy?: string
           tss_weekly_max?: number | null
           tss_weekly_min?: number | null
           warnings?: string[]
@@ -1046,9 +1054,13 @@ export type Database = {
         }
         Update: {
           ai_guidance?: string
+          continuity_target_by_zone?: Json | null
+          deload_volume_reduction_pct?: number | null
           methodology_id?: string
           phase_code?: string
           phase_focus?: string
+          quality_sessions_per_week?: number | null
+          taper_strategy?: string
           tss_weekly_max?: number | null
           tss_weekly_min?: number | null
           warnings?: string[]
@@ -1863,10 +1875,14 @@ export type Database = {
         Row: {
           default_cooldown_session_id: string | null
           default_warmup_session_id: string | null
+          derived_from_canonical_at: string | null
           discipline_id: number
           estimated_tss: number | null
+          family_id: string | null
           id: number
           level_id: number
+          level_locked: boolean
+          name: string | null
           notes: string | null
           objective_id: number
           owner_user_id: string | null
@@ -1877,14 +1893,20 @@ export type Database = {
           target_duration_seconds: number | null
           target_volume_meters: number | null
           zone_id: number
+          zone_volume_meters: number | null
+          zone_volume_seconds: number | null
         }
         Insert: {
           default_cooldown_session_id?: string | null
           default_warmup_session_id?: string | null
+          derived_from_canonical_at?: string | null
           discipline_id: number
           estimated_tss?: number | null
+          family_id?: string | null
           id?: never
           level_id: number
+          level_locked?: boolean
+          name?: string | null
           notes?: string | null
           objective_id: number
           owner_user_id?: string | null
@@ -1895,14 +1917,20 @@ export type Database = {
           target_duration_seconds?: number | null
           target_volume_meters?: number | null
           zone_id: number
+          zone_volume_meters?: number | null
+          zone_volume_seconds?: number | null
         }
         Update: {
           default_cooldown_session_id?: string | null
           default_warmup_session_id?: string | null
+          derived_from_canonical_at?: string | null
           discipline_id?: number
           estimated_tss?: number | null
+          family_id?: string | null
           id?: never
           level_id?: number
+          level_locked?: boolean
+          name?: string | null
           notes?: string | null
           objective_id?: number
           owner_user_id?: string | null
@@ -1913,6 +1941,8 @@ export type Database = {
           target_duration_seconds?: number | null
           target_volume_meters?: number | null
           zone_id?: number
+          zone_volume_meters?: number | null
+          zone_volume_seconds?: number | null
         }
         Relationships: [
           {
@@ -1952,6 +1982,91 @@ export type Database = {
           },
           {
             foreignKeyName: "workout_blocks_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_blocks_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "workout_families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workout_families: {
+        Row: {
+          canonical_block_id: number | null
+          created_at: string
+          discipline_id: number
+          id: string
+          name: string | null
+          notes: string | null
+          objective_id: number
+          owner_user_id: string | null
+          scaling_rule: Json | null
+          updated_at: string
+          zone_id: number
+        }
+        Insert: {
+          canonical_block_id?: number | null
+          created_at?: string
+          discipline_id: number
+          id?: string
+          name?: string | null
+          notes?: string | null
+          objective_id: number
+          owner_user_id?: string | null
+          scaling_rule?: Json | null
+          updated_at?: string
+          zone_id: number
+        }
+        Update: {
+          canonical_block_id?: number | null
+          created_at?: string
+          discipline_id?: number
+          id?: string
+          name?: string | null
+          notes?: string | null
+          objective_id?: number
+          owner_user_id?: string | null
+          scaling_rule?: Json | null
+          updated_at?: string
+          zone_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_families_canonical_block_id_fkey"
+            columns: ["canonical_block_id"]
+            isOneToOne: false
+            referencedRelation: "workout_block_audit"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "workout_families_canonical_block_id_fkey"
+            columns: ["canonical_block_id"]
+            isOneToOne: false
+            referencedRelation: "workout_blocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_families_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_families_objective_id_fkey"
+            columns: ["objective_id"]
+            isOneToOne: false
+            referencedRelation: "objectives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_families_zone_id_fkey"
             columns: ["zone_id"]
             isOneToOne: false
             referencedRelation: "zones"
@@ -2164,6 +2279,7 @@ export type Database = {
           created_at: string
           description: string
           id: number
+          peldano_locked: boolean
           structure: Json | null
           structure_status: string
           variation_index: number
@@ -2173,6 +2289,7 @@ export type Database = {
           created_at?: string
           description: string
           id?: never
+          peldano_locked?: boolean
           structure?: Json | null
           structure_status?: string
           variation_index: number
@@ -2182,6 +2299,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: never
+          peldano_locked?: boolean
           structure?: Json | null
           structure_status?: string
           variation_index?: number

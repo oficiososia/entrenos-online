@@ -106,7 +106,7 @@ vi.mock("@base-ui/react/dialog", () => {
 // Import after mocks
 // ---------------------------------------------------------------------------
 
-import { AiPhaseWizard, type AiPhaseWizardProps } from "./ai-phase-wizard";
+import { AiPhaseWizard, type AiPhaseWizardProps, parseWarningSeverity, hasCriticalWarning } from "./ai-phase-wizard";
 import type { AiPlanProposalSummary } from "@/lib/periodization/queries";
 import { toast } from "sonner";
 
@@ -124,6 +124,8 @@ const MACRO_PROPOSAL_PENDING: AiPlanProposalSummary = {
   mode: "macro",
   coach_decision: "pending",
   quality_score: 78,
+  score_breakdown: null,
+  score_warnings: null,
   ai_rationale: "Buena estructura macro.",
   created_at: "2026-06-11T10:00:00Z",
   mesocycle_id: null,
@@ -140,6 +142,8 @@ const MESO_PROPOSAL_PENDING: AiPlanProposalSummary = {
   mode: "meso",
   coach_decision: "pending",
   quality_score: null,
+  score_breakdown: null,
+  score_warnings: null,
   ai_rationale: "Mesociclo con 4 microciclos.",
   created_at: "2026-06-11T10:05:00Z",
   mesocycle_id: MESO_ID,
@@ -156,6 +160,8 @@ const MICRO_PROPOSAL_PENDING: AiPlanProposalSummary = {
   mode: "micro",
   coach_decision: "pending",
   quality_score: 85,
+  score_breakdown: null,
+  score_warnings: null,
   ai_rationale: "3 sesiones polarizadas.",
   created_at: "2026-06-11T10:10:00Z",
   mesocycle_id: MESO_ID,
@@ -415,5 +421,74 @@ describe("AiPhaseWizard — review sheet", () => {
     await waitFor(() => {
       expect(screen.getByTestId("sheet-root")).toBeDefined();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// parseWarningSeverity + hasCriticalWarning
+// ---------------------------------------------------------------------------
+
+describe("parseWarningSeverity", () => {
+  it("classifies overreaching risk as critical", () => {
+    expect(parseWarningSeverity("Semana 3: ramp 10.2 TSS/día/sem, riesgo overreaching.")).toBe("critical");
+  });
+
+  it("classifies missing taper as critical", () => {
+    expect(parseWarningSeverity("Sin fase de taper antes del evento A (se recomiendan ~2 sem de afinamiento).")).toBe("critical");
+  });
+
+  it("classifies insufficient taper as critical", () => {
+    expect(parseWarningSeverity("Evento e1 (prioridad A): reducción real 5% vs esperada 50% — taper insuficiente o inexistente.")).toBe("critical");
+  });
+
+  it("classifies empty plan as critical", () => {
+    expect(parseWarningSeverity("Plan vacío: no es posible evaluar la progresión de carga.")).toBe("critical");
+  });
+
+  it("classifies block outside catalog as critical", () => {
+    expect(parseWarningSeverity("Asignación 2 (2026-06-01): block_id 999 fuera del catálogo.")).toBe("critical");
+  });
+
+  it("classifies missing deload as warning", () => {
+    expect(parseWarningSeverity("Semana 4: deload faltante (TSS ratio 80% vs esperado ~50%).")).toBe("warning");
+  });
+
+  it("classifies missing peak as warning", () => {
+    expect(parseWarningSeverity("Semana 3: pico esperado pero TSS ratio 70% (esperado ~100%).")).toBe("warning");
+  });
+
+  it("classifies out-of-order phase sequence as warning", () => {
+    expect(parseWarningSeverity("Secuencia de fases fuera de orden (base tras una fase más avanzada).")).toBe("warning");
+  });
+
+  it("classifies zone deviation as info (below warning threshold)", () => {
+    // Zone deviations <30% threshold → info
+    expect(parseWarningSeverity("Zona Z2: 48% real vs 45% objetivo (desvío 3%).")).toBe("info");
+  });
+
+  it("classifies CTL=0 note as info", () => {
+    expect(parseWarningSeverity("current_ctl=0: la progresión se calcula desde 0; puede subestimar el fitness real del atleta.")).toBe("info");
+  });
+});
+
+describe("hasCriticalWarning", () => {
+  it("returns true when at least one warning is critical", () => {
+    const warnings = [
+      "current_ctl=0: la progresión se calcula desde 0.",
+      "Semana 2: ramp 11.0 TSS/día/sem, riesgo overreaching.",
+    ];
+    expect(hasCriticalWarning(warnings)).toBe(true);
+  });
+
+  it("returns false when no warning is critical", () => {
+    const warnings = [
+      "Zona Z2: 48% real vs 45% objetivo (desvío 3%).",
+      "Loading pattern no determinable (null o custom); score neutral.",
+    ];
+    expect(hasCriticalWarning(warnings)).toBe(false);
+  });
+
+  it("returns false for empty array", () => {
+    expect(hasCriticalWarning([])).toBe(false);
   });
 });

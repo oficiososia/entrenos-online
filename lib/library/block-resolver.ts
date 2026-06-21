@@ -4,12 +4,20 @@
  * Este módulo es PURO: no toca DB, no tiene server-only, puede importarse
  * tanto desde Server Components como desde el cliente.
  *
- * La función principal `resolveBlockFor` aplica las `progression_rules` de un
- * block para calcular cuántas reps / segundos / metros corresponden a un atleta
- * de nivel N en la semana W del mesociclo, y devuelve la estructura de pasos
- * modificada.
+ * ### API principal — F2 (familia como motor de progresión)
  *
- * Estructura del JSON `progression_rules` (columna workout_blocks.progression_rules):
+ * `resolveWithRule(structure, levelN, weekInMeso, rule)` — toma la regla como
+ * argumento explícito (derivado de `workout_families.scaling_rule` o del default
+ * determinista). Es la función que usa el motor de propagación de familia.
+ *
+ * ### API legada — backward-compat shim
+ *
+ * `resolveBlockFor(block, levelN, weekInMeso)` — lee la regla de
+ * `block.progression_rules` y delega a `resolveWithRule`. Se conserva para no
+ * romper callers existentes (`variation-cache.ts`, tests). No la uses en código
+ * nuevo; la fuente canónica de la regla es ahora la familia.
+ *
+ * ### Estructura del JSON `ProgressionRules`
  * {
  *   weeks: number,             // total de semanas del mesociclo (normalmente 4)
  *   deload_week: number,       // semana de descarga (1-indexed, normalmente 4)
@@ -68,20 +76,92 @@ export interface ResolvedBlock {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Función principal                                                           */
+/* Función principal nueva — F2: regla como argumento explícito               */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Resuelve la estructura concreta de un block para un nivel y semana específicos.
+ * Resuelve la estructura concreta para un nivel y semana usando la regla
+ * pasada como argumento.
  *
- * @param block       - El block con su estructura y reglas de progresión.
- * @param levelN      - Nivel del atleta (1..10).
+ * Esta es la función canónica para el motor de familia (F2+): la regla proviene
+ * de `workout_families.scaling_rule ?? defaultScalingRule(...)`, no de
+ * `workout_blocks.progression_rules`.
+ *
+ * @param structure   - La estructura canónica del N10 (o null).
+ * @param levelN      - Nivel a calcular (1..10).
  * @param weekInMeso  - Semana dentro del mesociclo (1..N).
+ * @param rule        - Regla de escalado (de la familia o el default determinista).
  *
- * Si no hay progression_rules → devuelve la estructura tal cual, sin modificar.
- * Si el nivel no está en by_level → devuelve la estructura tal cual.
- * Si weekInMeso === deload_week → aplica factor de descarga.
- * En caso contrario → base + (week - 1) * increment.
+ * Comportamiento:
+ * - Si la regla no tiene `by_level[N${levelN}]` → devuelve estructura intacta,
+ *   computed_value = 0.
+ * - Si weekInMeso === rule.deload_week → aplica factor de descarga.
+ * - En caso contrario → base + (week - 1) * increment.
+ */
+export function resolveWithRule(
+  structure: Json | null,
+  levelN: number,
+  weekInMeso: number,
+  rule: ProgressionRules,
+): ResolvedBlock {
+  const levelKey = `N${levelN}`
+  const levelRule = rule.by_level[levelKey]
+
+  // Nivel no definido en reglas: devolver intacto
+  if (!levelRule) {
+    return {
+      structure,
+      is_deload: false,
+      computed_value: 0,
+    }
+  }
+
+  // Calcular valor para esta semana
+  const isDeload = weekInMeso === rule.deload_week
+  let computed: number
+
+  if (isDeload) {
+    computed = Math.max(1, Math.round(levelRule.base * rule.deload_pct))
+  } else {
+    // week 1 → base, week 2 → base + increment, week 3 → base + 2*increment
+    computed = levelRule.base + (weekInMeso - 1) * levelRule.increment
+  }
+
+  // Aplicar el valor a la estructura
+  const resolvedStructure = structure
+    ? applyValueToStructure(structure, rule.dimension, computed)
+    : structure
+
+  const result: ResolvedBlock = {
+    structure: resolvedStructure,
+    is_deload: isDeload,
+    computed_value: computed,
+  }
+
+  // Adjuntar métricas si la dimensión lo permite y hay estructura
+  if (resolvedStructure && typeof resolvedStructure === "object" && !Array.isArray(resolvedStructure)) {
+    const ws = resolvedStructure as unknown as WorkoutStructure
+    if (ws.version === 1 && Array.isArray(ws.steps)) {
+      if (rule.dimension === "distance_m") {
+        result.volume_meters = computeTotalDistance(ws.steps)
+      } else if (rule.dimension === "duration_s") {
+        result.duration_seconds = computeTotalDuration(ws.steps)
+      }
+    }
+  }
+
+  return result
+}
+
+/* -------------------------------------------------------------------------- */
+/* Backward-compat shim — no usar en código nuevo                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * @deprecated Shim de retro-compatibilidad. Lee la regla de
+ *   `block.progression_rules` y delega a `resolveWithRule`.
+ *   No usar en código nuevo: la fuente canónica de la regla es la familia
+ *   (`workout_families.scaling_rule ?? defaultScalingRule(...)`).
  */
 export function resolveBlockFor(
   block: BlockToResolve,
@@ -97,54 +177,7 @@ export function resolveBlockFor(
     }
   }
 
-  const rules = block.progression_rules
-  const levelKey = `N${levelN}`
-  const levelRule = rules.by_level[levelKey]
-
-  // Nivel no definido en reglas: devolver intacto
-  if (!levelRule) {
-    return {
-      structure: block.structure,
-      is_deload: false,
-      computed_value: 0,
-    }
-  }
-
-  // Calcular valor para esta semana
-  const isDeload = weekInMeso === rules.deload_week
-  let computed: number
-
-  if (isDeload) {
-    computed = Math.max(1, Math.round(levelRule.base * rules.deload_pct))
-  } else {
-    // week 1 → base, week 2 → base + increment, week 3 → base + 2*increment
-    computed = levelRule.base + (weekInMeso - 1) * levelRule.increment
-  }
-
-  // Aplicar el valor a la estructura
-  const resolvedStructure = block.structure
-    ? applyValueToStructure(block.structure, rules.dimension, computed)
-    : block.structure
-
-  const result: ResolvedBlock = {
-    structure: resolvedStructure,
-    is_deload: isDeload,
-    computed_value: computed,
-  }
-
-  // Adjuntar métricas si la dimensión lo permite y hay estructura
-  if (resolvedStructure && typeof resolvedStructure === "object" && !Array.isArray(resolvedStructure)) {
-    const ws = resolvedStructure as unknown as WorkoutStructure
-    if (ws.version === 1 && Array.isArray(ws.steps)) {
-      if (rules.dimension === "distance_m") {
-        result.volume_meters = computeTotalDistance(ws.steps)
-      } else if (rules.dimension === "duration_s") {
-        result.duration_seconds = computeTotalDuration(ws.steps)
-      }
-    }
-  }
-
-  return result
+  return resolveWithRule(block.structure, levelN, weekInMeso, block.progression_rules)
 }
 
 /* -------------------------------------------------------------------------- */

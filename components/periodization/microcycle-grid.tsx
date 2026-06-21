@@ -18,8 +18,12 @@ import { CsvExportButton } from "@/components/export/export-buttons";
 import { GenerateWeekButton } from "./generate-week-button";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
 
-/** Threshold above which "Generar semana" is disabled (week already full). */
-const FULL_WEEK_THRESHOLD = 5;
+/** Threshold above which "Generar semana" is disabled (week already full).
+ * Triathlon athletes can have 2 sessions/day (AM swim + PM bike), so a full
+ * week can legitimately have 10-14 sessions. We use 14 as the ceiling so the
+ * button stays enabled until the week is truly saturated.
+ */
+const FULL_WEEK_THRESHOLD = 14;
 
 interface MicrocycleGridProps {
   microcycle: MicrocycleRow;

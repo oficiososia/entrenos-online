@@ -14,10 +14,35 @@ import { totalDurationSeconds } from "@/lib/sessions/duration"
 import type {
   SessionSegmentInsert,
 } from "@/lib/sessions/types"
+import {
+  fetchPeriodizationsByAthleteId,
+  type PeriodizationOption,
+} from "@/lib/periodization/queries"
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string }
+
+/* -------------------------------------------------------------------------- */
+/* getPeriodizationsForAthlete — for the AssignSheet cascade selector         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Returns periodizations (with mesocycles and microcycles) for the given
+ * athlete. Called from the client side when the coach selects an athlete in
+ * the "Guardar y asignar" sheet.
+ */
+export async function getPeriodizationsForAthlete(
+  athleteId: string,
+): Promise<PeriodizationOption[]> {
+  if (!athleteId) return []
+  try {
+    return await fetchPeriodizationsByAthleteId(athleteId)
+  } catch (err) {
+    console.error("[getPeriodizationsForAthlete]", err)
+    return []
+  }
+}
 
 function firstZodMessage(err: { issues: { message: string }[] }): string {
   return err.issues[0]?.message ?? "Datos del formulario no válidos."

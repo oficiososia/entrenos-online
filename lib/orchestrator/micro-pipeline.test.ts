@@ -574,6 +574,73 @@ describe("runMicroPipeline", () => {
   })
 
   // -------------------------------------------------------------------------
+  // Test for multi-session per day (triathlon AM+PM doubles)
+  // Previously 4c threw 422 "duplicate_date" for any two sessions on the same
+  // date. The fix allows two DISTINCT sessions per day (different workout_ids).
+  // -------------------------------------------------------------------------
+
+  it("(multi-session) two DISTINCT sessions on same date → allowed (AM swim + PM bike)", async () => {
+    const supabase = makeFakeSupabase(makeMicrocycleRow())
+
+    // LLM returns nat+cic on 2026-06-09 (doubles) and car on 2026-06-10
+    const llmDoubles = {
+      ...validLlmResult,
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 303, planned_tss: 50 }, // swim AM
+          { scheduled_date: "2026-06-09", workout_id: 202, planned_tss: 80 }, // bike PM
+          { scheduled_date: "2026-06-10", workout_id: 101, planned_tss: 60 }, // run
+        ],
+        rationale: "Dobla el lunes (natación AM + bici PM), carrera martes.",
+      },
+    }
+
+    vi.mocked(callOrchestrateLLM).mockReset()
+    vi.mocked(callOrchestrateLLM).mockResolvedValueOnce(llmDoubles)
+    vi.mocked(callMicroCommit).mockResolvedValueOnce({
+      assignment_ids: [ASSIGN_ID_1, ASSIGN_ID_2, ASSIGN_ID_3],
+    })
+
+    const result = await runMicroPipeline(baseInput, supabase, COACH_ID)
+
+    // Must NOT throw — doubles are allowed
+    expect(result.assignments).toHaveLength(3)
+    // Two assignments on 2026-06-09
+    const day09 = result.assignments.filter((a) => a.scheduled_date === "2026-06-09")
+    expect(day09).toHaveLength(2)
+    expect(day09.map((a) => a.workout_id).sort()).toEqual([202, 303].sort())
+  })
+
+  it("(multi-session) same workout_id twice on same date → 422 duplicate_workout_on_date", async () => {
+    const supabase = makeFakeSupabase(makeMicrocycleRow())
+
+    // LLM returns the same workout_id 101 twice on 2026-06-09 — this is a true duplicate
+    vi.mocked(callOrchestrateLLM).mockReset()
+    vi.mocked(callOrchestrateLLM).mockResolvedValueOnce({
+      object: {
+        assignments: [
+          { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 },
+          { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 }, // exact duplicate
+          { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
+        ],
+        rationale: "Duplicado inválido.",
+      },
+      meta: { model: "gpt-test", tokens_in: 10, tokens_out: 5, latency_ms: 100 },
+      ai_meta: { model_used: "gpt-test", escalated: false, attempts: 1, tokens_in_total: 10, tokens_out_total: 5, latency_ms_total: 100, estimated_cost_usd: 0.000002 },
+    })
+
+    await expect(
+      runMicroPipeline(baseInput, supabase, COACH_ID),
+    ).rejects.toMatchObject({
+      httpStatus: 422,
+      code: "UnprocessableEntity",
+      detail: "duplicate_workout_on_date",
+    })
+
+    expect(callMicroCommit).not.toHaveBeenCalled()
+  })
+
+  // -------------------------------------------------------------------------
   // Test 6 — Bug B: LLM hallucinates workout_id 793 (not in candidates)
   //          Regression test: pipeline must throw hallucination_detected, NOT
   //          succeed with the hallucinated ID in the output.

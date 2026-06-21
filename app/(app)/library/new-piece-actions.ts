@@ -314,6 +314,9 @@ export async function createPiece(
         level_id: levelRow.id,
         target_duration_seconds: totalDurEstimate,
         target_volume_meters: totalVolMeters,
+        name: name.trim(),
+        // notes lleva texto compuesto: nombre + notas libres del coach + texto de estructura.
+        // No es un simple espejo de name — contiene información adicional legítima.
         notes: combinedNotes,
         structure: normalisedStructure as unknown as Record<string, unknown>,
         progression_rules: (progressionRules ?? null) as unknown as

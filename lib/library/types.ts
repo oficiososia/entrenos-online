@@ -7,45 +7,11 @@
  * romperás el bundle del cliente.
  */
 
+import type { StructureStatus } from "@/lib/workouts/structure";
+
+export type { StructureStatus };
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
-export type GroupBy = "zone" | "level" | "objective";
-
-export const GROUP_BY_VALUES: ReadonlyArray<GroupBy> = [
-  "zone",
-  "level",
-  "objective",
-];
-export const GROUP_BY_DEFAULT: GroupBy = "zone";
-
-/* -------------------------------------------------------------------------- */
-/* Content type (Principal / Calentamiento / Suave / Sesiones)                */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Tipo de contenido visible en `/library`.
- * - `main`      — workouts (bloques principales) — comportamiento histórico.
- * - `warmup`    — calentamientos (plantillas del sistema + del coach).
- * - `cooldown`  — vueltas a la calma (plantillas + del coach).
- * - `sessions`  — sesiones compuestas del coach (kind='session').
- * - `my_blocks` — bloques propios del coach (`workout_blocks.owner_user_id = auth.uid()`).
- */
-export type ContentType =
-  | "main"
-  | "warmup"
-  | "cooldown"
-  | "sessions"
-  | "my_blocks";
-
-export const CONTENT_TYPE_VALUES: ReadonlyArray<ContentType> = [
-  "main",
-  "warmup",
-  "cooldown",
-  "sessions",
-  "my_blocks",
-];
-
-export const CONTENT_TYPE_DEFAULT: ContentType = "main";
 
 /** Card minimalista para una plantilla / segmento de warmup-cooldown. */
 export interface TemplateCardData {
@@ -122,103 +88,51 @@ export interface LibraryCatalog {
   levelRows: Array<{ id: number; n: number }>;
 }
 
-export interface LibraryFilters {
-  disc: string[];
-  zone: string[];
-  obj: string[];
-  lvl: number[];
-  q: string;
-  tags: string[];
-  page: number;
-  perPage: number;
-}
-
-export interface LibraryRow {
-  id: number;
-  variation_index: number;
-  description: string;
-  block_id: number;
-  target_duration_seconds: number | null;
-  target_volume_meters: number | null;
-  notes: string | null;
-  disc_code: string;
-  disc_name: string;
-  disc_order: number;
-  zone_code: string;
-  zone_order: number;
-  obj_code: string;
-  obj_name: string;
-  obj_order: number;
-  level_n: number;
-  total_count: number;
-}
-
-export interface LibraryQueryResult {
-  rows: LibraryRow[];
-  total: number;
-  totalGlobal: number;
-}
-
-export interface WorkoutTagBadge {
-  code: string;
-  label: string;
-  dimension: "fisiologico" | "estructura" | "contexto" | "enfoque";
-}
-
-export interface GroupedWorkoutCard {
-  id: number;
-  variation_index: number;
-  description: string;
-  block_id: number;
-  target_duration_seconds: number | null;
-  target_volume_meters: number | null;
-  notes: string | null;
-  disc_code: string;
-  zone_code: string;
-  obj_code: string;
-  obj_name: string;
-  level_n: number;
-  /** Tags for this block (populated by server, may be empty). */
-  tags: WorkoutTagBadge[];
-  /** True when the block has progression_rules (auto-progression enabled). */
-  has_auto_progression?: boolean;
-}
-
-export interface GroupedWorkoutGroup {
-  /** Stable identifier (e.g. "Z4", "L05", "umbral"). */
-  key: string;
-  /** Human-readable label (e.g. "Z4", "Nivel 5", "Umbral"). */
-  label: string;
-  /** Numeric order for stable sorting of groups. */
-  order: number;
-  /** Total number of workouts matching filters in this group (within the discipline). */
-  totalInGroup: number;
-  /** Whether the RPC truncated rows for this group. */
-  truncated: boolean;
-  /** The (possibly truncated) workouts shown in this group. */
-  workouts: GroupedWorkoutCard[];
-}
-
-/**
- * Second-level grouping: workouts grouped first by discipline, then by the
- * chosen group axis (zone / level / objective) inside each discipline.
- */
-export interface GroupedWorkoutsByDiscipline {
-  discipline: {
-    code: DisciplineCode | string;
-    name: string;
-    order: number;
-  };
-  /** Sum of `totalInGroup` across all `groups` for this discipline. */
-  total: number;
-  groups: GroupedWorkoutGroup[];
-}
-
 export type SidebarTipo = "block" | "warmup" | "cooldown" | "session";
 export type SidebarDisc = "natacion" | "ciclismo" | "carrera";
+
+export const VALID_ZONE_CODES: ReadonlyArray<ZoneCode> = [
+  "Z1",
+  "Z2",
+  "Z3",
+  "Z4",
+  "Z5",
+  "Z6",
+  "Z7",
+  "Z8",
+];
+
+export const OBJECTIVE_CODES = [
+  "mantenimiento",
+  "desarrollo_activar",
+  "desarrollo_generico",
+  "desarrollo_habilidad",
+  "desarrollo_progresion",
+] as const;
+
+export type ObjectiveCode = (typeof OBJECTIVE_CODES)[number];
+
+export const OBJECTIVE_LABELS: Record<ObjectiveCode, string> = {
+  mantenimiento: "Mantenimiento",
+  desarrollo_activar: "Activar",
+  desarrollo_generico: "Genérico",
+  desarrollo_habilidad: "Habilidad",
+  desarrollo_progresion: "Progresión",
+};
+
+/** Filters specific to the block browsing path (type=block). */
+export interface BlockAxisFilters {
+  /** Zone code, e.g. "Z4". Absent = no filter. */
+  zone: ZoneCode | null;
+  /** Objective code, e.g. "desarrollo_habilidad". Absent = no filter. */
+  obj: ObjectiveCode | null;
+  /** Level N (1-10). Absent = no filter. */
+  lvl: number | null;
+}
 
 export interface LibraryNav {
   type: SidebarTipo;
   disc: SidebarDisc;
+  /** Axis filters — only applicable when type === "block". */
+  axisFilters: BlockAxisFilters;
 }
-

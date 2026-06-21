@@ -30,7 +30,7 @@ export type EventDistance =
   | "custom";
 
 /** Plan phase derived from the mesocycle's training phase. */
-export type PlanPhase = "base" | "build" | "peak" | "taper";
+export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "transition";
 
 export type Discipline = "natacion" | "ciclismo" | "carrera";
 
@@ -64,34 +64,43 @@ const TRI_TABLE: Record<
     build: { natacion: 3, ciclismo: 3, carrera: 3 },
     peak: { natacion: 3, ciclismo: 3, carrera: 3 },
     taper: { natacion: 2, ciclismo: 2, carrera: 2 },
+    // Offseason: low frequency, all disciplines maintained equally
+    maintenance: { natacion: 2, ciclismo: 2, carrera: 2 },
+    transition: { natacion: 1, ciclismo: 1, carrera: 1 },
   },
   olympic: {
     base: { natacion: 3, ciclismo: 3, carrera: 3 },
     build: { natacion: 3, ciclismo: 3, carrera: 3 },
     peak: { natacion: 3, ciclismo: 3, carrera: 3 },
     taper: { natacion: 2, ciclismo: 2, carrera: 2 },
+    maintenance: { natacion: 2, ciclismo: 2, carrera: 2 },
+    transition: { natacion: 1, ciclismo: 1, carrera: 1 },
   },
   "70.3": {
     base: { natacion: 3, ciclismo: 3, carrera: 3 },
     build: { natacion: 4, ciclismo: 4, carrera: 4 },
     peak: { natacion: 3, ciclismo: 3, carrera: 4 },
     taper: { natacion: 2, ciclismo: 2, carrera: 2 },
+    maintenance: { natacion: 2, ciclismo: 2, carrera: 2 },
+    transition: { natacion: 1, ciclismo: 1, carrera: 1 },
   },
   ironman: {
     base: { natacion: 3, ciclismo: 4, carrera: 3 },
     build: { natacion: 4, ciclismo: 4, carrera: 4 },
     peak: { natacion: 3, ciclismo: 3, carrera: 4 },
     taper: { natacion: 2, ciclismo: 2, carrera: 3 },
+    maintenance: { natacion: 2, ciclismo: 2, carrera: 2 },
+    transition: { natacion: 1, ciclismo: 1, carrera: 1 },
   },
 };
 
 // Pure-running total run sessions/week by distance × phase (natación/bici = 0).
 const RUN_TABLE: Record<string, Record<PlanPhase, number>> = {
-  "5k": { base: 4, build: 5, peak: 5, taper: 3 },
-  "10k": { base: 4, build: 5, peak: 5, taper: 3 },
-  half_marathon: { base: 4, build: 5, peak: 5, taper: 4 },
-  marathon: { base: 5, build: 6, peak: 6, taper: 4 },
-  ultra: { base: 5, build: 6, peak: 6, taper: 4 },
+  "5k": { base: 4, build: 5, peak: 5, taper: 3, maintenance: 3, transition: 2 },
+  "10k": { base: 4, build: 5, peak: 5, taper: 3, maintenance: 3, transition: 2 },
+  half_marathon: { base: 4, build: 5, peak: 5, taper: 4, maintenance: 3, transition: 2 },
+  marathon: { base: 5, build: 6, peak: 6, taper: 4, maintenance: 3, transition: 2 },
+  ultra: { base: 5, build: 6, peak: 6, taper: 4, maintenance: 3, transition: 2 },
 };
 
 // ── Time-share table: % of weekly TIME per discipline, by distance × phase ─────
@@ -109,24 +118,33 @@ const TRI_TIME_SHARE: Record<
     build: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
     peak: { natacion: 0.2, ciclismo: 0.5, carrera: 0.3 },
     taper: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
+    // Offseason: balanced split — no race specificity bias
+    maintenance: { natacion: 0.25, ciclismo: 0.42, carrera: 0.33 },
+    transition: { natacion: 0.25, ciclismo: 0.42, carrera: 0.33 },
   },
   olympic: {
     base: { natacion: 0.25, ciclismo: 0.45, carrera: 0.3 },
     build: { natacion: 0.22, ciclismo: 0.5, carrera: 0.28 },
     peak: { natacion: 0.2, ciclismo: 0.52, carrera: 0.28 },
     taper: { natacion: 0.22, ciclismo: 0.48, carrera: 0.3 },
+    maintenance: { natacion: 0.25, ciclismo: 0.42, carrera: 0.33 },
+    transition: { natacion: 0.25, ciclismo: 0.42, carrera: 0.33 },
   },
   "70.3": {
     base: { natacion: 0.18, ciclismo: 0.52, carrera: 0.3 },
     build: { natacion: 0.15, ciclismo: 0.57, carrera: 0.28 },
     peak: { natacion: 0.14, ciclismo: 0.58, carrera: 0.28 },
     taper: { natacion: 0.16, ciclismo: 0.54, carrera: 0.3 },
+    maintenance: { natacion: 0.22, ciclismo: 0.45, carrera: 0.33 },
+    transition: { natacion: 0.22, ciclismo: 0.45, carrera: 0.33 },
   },
   ironman: {
     base: { natacion: 0.13, ciclismo: 0.57, carrera: 0.3 },
     build: { natacion: 0.11, ciclismo: 0.61, carrera: 0.28 },
     peak: { natacion: 0.1, ciclismo: 0.62, carrera: 0.28 },
     taper: { natacion: 0.12, ciclismo: 0.58, carrera: 0.3 },
+    maintenance: { natacion: 0.2, ciclismo: 0.47, carrera: 0.33 },
+    transition: { natacion: 0.2, ciclismo: 0.47, carrera: 0.33 },
   },
 };
 
@@ -178,6 +196,13 @@ const PHASE_VOLUME_FACTOR: Record<PlanPhase, number> = {
   build: 1.0,
   peak: 0.9,
   taper: 0.5,
+  // Offseason / detraining phases (Fase 1 detraining, jun-2026).
+  // maintenance: sustains ~60% of reference load — enough to preserve fitness
+  //   within ~10% CTL loss while shedding fatigue. Friel ATP offseason protocol.
+  // transition: very low volume (35–40%) — unstructured; no prescribed zones.
+  //   Only used for 3–4 weeks post-A when no second A event is nearby.
+  maintenance: 0.6,
+  transition: 0.4,
 };
 
 /**
@@ -308,7 +333,7 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
 /**
  * Maps a training_phases code (Spanish) to the plan phase used by the table.
  *   base → base · especifico → build · pico → peak · descarga → taper ·
- *   transicion → base · (anything else → base)
+ *   mantenimiento → maintenance · transicion → transition · (anything else → base)
  */
 export function planPhaseFromTrainingPhaseCode(code: string | null | undefined): PlanPhase {
   if (!code) return "base";
@@ -316,6 +341,8 @@ export function planPhaseFromTrainingPhaseCode(code: string | null | undefined):
   if (c.includes("especif") || c.includes("build")) return "build";
   if (c.includes("pico") || c.includes("peak")) return "peak";
   if (c.includes("descarga") || c.includes("taper") || c.includes("afil")) return "taper";
+  if (c.includes("mantenim") || c.includes("maintenance")) return "maintenance";
+  if (c.includes("transic") || c.includes("transition")) return "transition";
   return "base";
 }
 

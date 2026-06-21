@@ -16,6 +16,7 @@ import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, Ruler } from "lucide-react";
+import { connection } from "next/server";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +32,9 @@ import { extractDisplayName } from "@/lib/library/display-name";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
+import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
+import type { StructureStatus } from "@/lib/workouts/structure";
 import {
   BlockWarmupCooldownPicker,
   type WarmupCooldownOption,
@@ -69,6 +72,13 @@ function asProposalSource(v: string | null): ProposalSource {
 
 
 export default async function BlockDetailPage({ params }: BlockDetailPageProps) {
+  // connection() ensures this page is NEVER served from any prerender or dev cache.
+  // With cacheComponents: true (PPR active), Next.js may attempt to prerender the
+  // static shell before auth cookies are available, causing requireUser() to run
+  // in an anonymous context → block fetch returns null → notFound().
+  // Calling connection() first tells the runtime: wait for a real request.
+  await connection();
+
   await requireUser();
   const { blockId: blockIdRaw } = await params;
   const blockId = Number.parseInt(blockIdRaw, 10);
@@ -97,7 +107,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         "default_warmup_session_id",
         "default_cooldown_session_id",
         "disciplines(code, name)",
-        "zones(code, name)",
+        "zones(code)",
         "athlete_levels(n)",
         "objectives(name)",
       ].join(", "),
@@ -128,7 +138,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     default_warmup_session_id: string | null;
     default_cooldown_session_id: string | null;
     disciplines: Embed<{ code: string; name: string }>;
-    zones: Embed<{ code: string; name: string }>;
+    zones: Embed<{ code: string }>;
     athlete_levels: Embed<{ n: number }>;
     objectives: Embed<{ name: string }>;
   };
@@ -141,12 +151,18 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`);
   const isCanonical = b.owner_user_id === null;
 
-  // 2. Variations count + tags + warmup/cooldown catalog. Run in parallel.
-  const [variationsRes, tagsRes, warmupRes, cooldownRes] = await Promise.all([
+  // 2. Variations count + ALL workouts (ladder) + tags + warmup/cooldown catalog. Run in parallel.
+  const [variationsRes, workoutsRes, tagsRes, warmupRes, cooldownRes] = await Promise.all([
     supabase
       .from("workout_variations")
       .select("id", { count: "exact", head: true })
       .eq("block_id", blockId),
+    // Fetch ALL workouts for the block ordered by variation_index — this is the ladder.
+    supabase
+      .from("workouts")
+      .select("id, variation_index, description, structure, structure_status")
+      .eq("block_id", blockId)
+      .order("variation_index", { ascending: true }),
     supabase
       .from("workout_tag_assignments")
       .select("workout_tags(code, label, dimension)")
@@ -164,6 +180,18 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   ]);
 
   const variationsCount = variationsRes.count ?? 0;
+
+  // Ladder rungs — all workouts ordered by variation_index.
+  const ladderRungs: LadderRung[] = (workoutsRes.data ?? []).map((w) => ({
+    id: w.id as number,
+    variation_index: w.variation_index as number,
+    description: w.description as string | null,
+    structure: w.structure,
+    structure_status: w.structure_status as StructureStatus | null,
+  }));
+
+  // First workout for the legacy "Estructura" section (fallback when no ladder).
+  const firstWorkout = ladderRungs[0] ?? null;
 
   interface TagRow {
     workout_tags:
@@ -279,32 +307,45 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         </div>
       </header>
 
-      {/* Estructura */}
+      {/* ── ESCALERA DE PROGRESIÓN (protagonista) ─────────────────────── */}
       <section className="mb-8">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Estructura
+          Escalera de progresión
         </h2>
-        <BlockDetailStructureView structure={b.structure} />
+        <BlockLadderView
+          rungs={ladderRungs}
+          disciplineCode={disc?.code}
+        />
       </section>
 
-      {/* Progresión semanal por nivel */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Progresión semanal por nivel
-        </h2>
-        {isCanonical ? (
-          <p className="text-sm italic text-muted-foreground">
-            Los bloques canónicos no se editan desde aquí.
-          </p>
-        ) : (
+      {/* ── ESTRUCTURA (peldaño 1, fallback para bloques sin workouts) ── */}
+      {ladderRungs.length === 0 && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Estructura
+          </h2>
+          <BlockDetailStructureView
+            structure={b.structure}
+            description={firstWorkout?.description ?? b.notes}
+            structure_status={firstWorkout?.structure_status as StructureStatus | null | undefined}
+          />
+        </section>
+      )}
+
+      {/* ── PROGRESIÓN SEMANAL POR NIVEL (demoted, kept working) ────── */}
+      {!isCanonical && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Reglas de progresión automática
+          </h2>
           <BlockDetailProgressionPane
             blockId={blockId}
             initialRules={rules}
             source={source}
             acceptedAt={acceptedAt}
           />
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Calentamiento y vuelta a la calma */}
       <section className="mb-8">

@@ -62,7 +62,11 @@ ya vienen calculados de forma determinista y son fijos.
 - No incluyes nombres propios, emails ni ningún dato personal del atleta.
 - El campo \`rationale\` debe tener entre 20 y 800 caracteres.
 - Si añades \`phase_notes\`, cada nota debe ser concisa (máx. 300 caracteres).
-- Tono profesional, orientado al coach. Sin emojis.`;
+- Tono profesional, orientado al coach. Sin emojis.
+- FASE MANTENIMIENTO (Friel ATP): si el plan incluye mesociclos de fase \
+"maintenance", recuerda al coach que la doctrina exige ≥1 sesión de alta \
+intensidad por semana para conservar las adaptaciones neuromusculares, \
+aunque el volumen total sea reducido.`;
 }
 
 // ---------------------------------------------------------------------------

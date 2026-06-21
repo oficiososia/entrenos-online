@@ -8,6 +8,11 @@ import path from "node:path";
  * - Env `jsdom` para que módulos que toquen `window` no rompan (los unit tests
  *   actuales son puros, pero dejamos jsdom por defecto para Testing Library).
  * - Excluye `node_modules`, `.next`, `tests/e2e` (Playwright).
+ * - Alias `server-only` → stub vacío para que módulos server-only se puedan
+ *   importar en tests sin fallar en la fase de transform de Vite. El stub no
+ *   hace nada; la garantía de "solo servidor" la da Next.js en build, no Vitest.
+ *   Patrón consistente con find-similar-blocks.test.ts y variante de
+ *   https://github.com/nicholasgasior/next-server-only-testing.
  */
 export default defineConfig({
   test: {
@@ -28,6 +33,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "."),
+      // Stub de "server-only" para tests (Next lo hace cumplir en build).
+      "server-only": path.resolve(__dirname, "lib/__stubs__/server-only.ts"),
     },
   },
 });

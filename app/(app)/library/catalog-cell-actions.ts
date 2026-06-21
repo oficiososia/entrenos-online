@@ -1,0 +1,446 @@
+"use server";
+
+import { revalidatePath, updateTag } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  SCAFFOLD_ZONE_CODES,
+  SCAFFOLD_OBJECTIVES,
+  SCAFFOLD_LEVELS,
+} from "@/lib/library/catalog-scaffold";
+import {
+  upsertCellCore,
+  upsertCellsBatchCore,
+  clearCellCore,
+  clearCellsBatchCore,
+  setLadderCore,
+  resolveCellIds,
+  markBlockLevelLocked,
+  markPeldanoLocked,
+  unlockBlockLevel,
+  unlockPeldano,
+  type CellCoord,
+} from "@/lib/library/catalog-cell-core";
+import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
+import { propagateFamily } from "@/lib/library/propagate-family";
+
+export type ActionResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* Schemas                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
+const ZONE_CODES = SCAFFOLD_ZONE_CODES as readonly string[];
+const OBJECTIVE_CODES = SCAFFOLD_OBJECTIVES.map((o) => o.code) as [string, ...string[]];
+
+const cellCoordSchema = z.object({
+  discipline_code: z.enum(DISCIPLINE_CODES),
+  zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
+  objective_code: z.enum(OBJECTIVE_CODES),
+  level_n: z
+    .number()
+    .int()
+    .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n), {
+      message: "Nivel fuera de rango",
+    }),
+});
+
+const upsertCellSchema = cellCoordSchema.extend({
+  text: z.string().trim().min(1, "Escribe el contenido de la celda").max(4000),
+  name: z.string().trim().max(120).optional(),
+});
+
+const batchCellSchema = z.object({
+  discipline_code: z.enum(DISCIPLINE_CODES),
+  cells: z
+    .array(
+      z.object({
+        zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
+        objective_code: z.enum(OBJECTIVE_CODES),
+        level_n: z
+          .number()
+          .int()
+          .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n)),
+        text: z.string().trim().min(1).max(4000),
+      }),
+    )
+    .min(1, "No hay celdas que guardar")
+    .max(400, "Demasiadas celdas en una sola operación"),
+});
+
+const batchClearSchema = z.object({
+  discipline_code: z.enum(DISCIPLINE_CODES),
+  cells: z
+    .array(
+      z.object({
+        zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
+        objective_code: z.enum(OBJECTIVE_CODES),
+        level_n: z.number().int(),
+      }),
+    )
+    .min(1)
+    .max(400),
+});
+
+const setLadderSchema = cellCoordSchema.extend({
+  peldanos: z
+    .array(
+      z.object({
+        peldano: z.number().int().min(1).max(12),
+        text: z.string().trim().min(1).max(4000),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+
+export type UpsertCatalogCellInput = z.input<typeof upsertCellSchema>;
+export type ClearCatalogCellInput = z.input<typeof cellCoordSchema>;
+export type UpsertCatalogCellsBatchInput = z.input<typeof batchCellSchema>;
+export type ClearCatalogCellsBatchInput = z.input<typeof batchClearSchema>;
+export type SetCatalogLadderInput = z.input<typeof setLadderSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Tipos de resultado extendidos (F3)                                         */
+/* -------------------------------------------------------------------------- */
+
+/** Resultado de una operación de celda con propagación opcional. */
+export interface CellSaveData {
+  block_id: number;
+  /** Número de peldaños escritos (solo en setCatalogLadder). */
+  count?: number;
+  /** Presente solo cuando se guardó N10 y se disparó la propagación. */
+  family?: {
+    family_id: string;
+    levels_written: number;
+    levels_skipped: number;
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Actions (thin: validar → auth → core → F3 branching → revalidate)          */
+/* -------------------------------------------------------------------------- */
+
+function bustCache(userId: string) {
+  updateTag(`library:blocks:${userId}`);
+  revalidatePath("/library", "page");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lógica F3: N10 → crear familia + propagar; derivado → lock                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Después de que el bloque N10 fue escrito (core OK), resuelve/crea la familia
+ * y llama a propagateFamily.
+ *
+ * @param supabase - Cliente Supabase (server con cookies).
+ * @param userId   - ID del coach/owner.
+ * @param coord    - Coordenada de la celda (level_n DEBE ser 10).
+ * @param blockId  - ID del bloque N10 ya escrito.
+ * @returns Datos de la familia + resultado de la propagación, o null si falló.
+ */
+async function handleCanonicalSave(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  coord: CellCoord,
+  blockId: number,
+): Promise<CellSaveData["family"] | null> {
+  // Resolver IDs de coordenada (ya los tenemos del core, pero los re-resolvemos
+  // para no cambiar la firma del core — cost mínimo, 1 query por tabla).
+  const resolved = await resolveCellIds(supabase, coord);
+  if (!resolved.ok) return null;
+  const { ids } = resolved;
+
+  // 1. Resolver o crear la familia para esta coordenada.
+  const familyResult = await resolveOrCreateFamily(supabase, {
+    disciplineId: ids.discipline_id,
+    zoneId: ids.zone_id,
+    objectiveId: ids.objective_id,
+    ownerUserId: userId,
+    canonicalBlockId: blockId,
+  });
+  if (!familyResult.ok) return null;
+
+  // 2. Disparar propagación (N1–N9 desde N10).
+  //    methodologyCode y phaseCode: no disponibles en la action de celda
+  //    (requeriría pasar el contexto del macro activo). Se pasan como null →
+  //    propagateFamily usará defaultScalingRule(zone, null, null), que es el
+  //    default determinista con tablas medias (spec §5.1). El coach puede
+  //    ajustar la scaling_rule de la familia vía el route de propuesta IA (F6).
+  const propResult = await propagateFamily(familyResult.familyId, supabase, {
+    methodologyCode: null,
+    phaseCode: null,
+  });
+
+  if (!propResult.ok) {
+    // La propagación falló pero la familia ya existe — no fallamos la acción
+    // principal (el N10 ya se guardó). Devolvemos null para que el caller
+    // no incluya los datos de familia en la respuesta.
+    return null;
+  }
+
+  return {
+    family_id: familyResult.familyId,
+    levels_written: propResult.levelsWritten,
+    levels_skipped: propResult.levelsSkipped,
+  };
+}
+
+/**
+ * Después de que un bloque derivado (N1–N9) fue escrito, marca el bloque
+ * como level_locked = true. Si también se escribieron peldaños (setCatalogLadder),
+ * marca cada uno como peldano_locked = true.
+ *
+ * @param supabase  - Cliente Supabase.
+ * @param blockId   - ID del bloque derivado escrito.
+ * @param peldanoWorkoutIds - IDs de workouts escritos (solo en el caso de ladder).
+ */
+async function handleDerivedSave(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  blockId: number,
+  peldanoWorkoutIds?: number[],
+): Promise<void> {
+  // Marcar el nivel completo como override manual.
+  await markBlockLevelLocked(supabase, blockId);
+
+  // Si se escribieron peldaños específicos, marcarlos individualmente.
+  if (peldanoWorkoutIds?.length) {
+    await Promise.all(peldanoWorkoutIds.map((id) => markPeldanoLocked(supabase, id)));
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertCatalogCell (texto único, variation_index=1)                          */
+/* -------------------------------------------------------------------------- */
+
+export async function upsertCatalogCell(
+  input: UpsertCatalogCellInput,
+): Promise<ActionResult<CellSaveData>> {
+  const user = await requireUser();
+  const parsed = upsertCellSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { text, name, ...coord } = parsed.data;
+  const supabase = await createClient();
+
+  // 1. Escritura del bloque (núcleo sin cambios).
+  const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, name);
+  if (!out.ok) return out;
+
+  const blockId = out.data.block_id;
+  let family: CellSaveData["family"] | undefined = undefined;
+
+  // 2. Branching F3.
+  if (coord.level_n === 10) {
+    // N10 (canónico): crear/actualizar familia y propagar.
+    const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+    if (famData) family = famData;
+  } else {
+    // Derivado (N1–N9): marcar como override manual.
+    // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
+    // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
+    // solo el bloque (no rota peldaños individuales con IDs recuperables sin
+    // una query adicional). El lock de nivel es suficiente para el override:
+    // la propagación ya respeta level_locked y no pisará este bloque.
+    await handleDerivedSave(supabase, blockId);
+  }
+
+  bustCache(user.id);
+  return { ok: true, data: { block_id: blockId, family } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsertCatalogCellsBatch (fill-down / paste / columna)                      */
+/* -------------------------------------------------------------------------- */
+
+export async function upsertCatalogCellsBatch(
+  input: UpsertCatalogCellsBatchInput,
+): Promise<ActionResult<{ count: number }>> {
+  const user = await requireUser();
+  const parsed = batchCellSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const supabase = await createClient();
+  const out = await upsertCellsBatchCore(
+    supabase,
+    user.id,
+    parsed.data.discipline_code,
+    parsed.data.cells,
+  );
+  if (!out.ok) return out;
+
+  // Batch: no disparamos propagación aquí. Las celdas batch pueden ser de
+  // cualquier nivel (fill-down incluye todos los niveles). Si el batch incluye
+  // N10, la propagación se dispara en el próximo save individual de N10
+  // (el fill-down copia notación idéntica, no establece una familia nueva).
+  // Los derivados escritos en batch quedan sin level_locked (son celdas
+  // independientes pre-familia, como el modelo anterior).
+  // TODO F5: la migración retroactiva agrupará estos bloques en familias.
+
+  bustCache(user.id);
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* clearCatalogCell / clearCatalogCellsBatch                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function clearCatalogCell(
+  input: ClearCatalogCellInput,
+): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = cellCoordSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const supabase = await createClient();
+  const out = await clearCellCore(supabase, parsed.data as CellCoord);
+  if (out.ok) bustCache(user.id);
+  return out;
+}
+
+export async function clearCatalogCellsBatch(
+  input: ClearCatalogCellsBatchInput,
+): Promise<ActionResult<{ count: number }>> {
+  const user = await requireUser();
+  const parsed = batchClearSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const supabase = await createClient();
+  const out = await clearCellsBatchCore(
+    supabase,
+    parsed.data.discipline_code,
+    parsed.data.cells,
+  );
+  if (out.ok) bustCache(user.id);
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* setCatalogLadder (escalera de peldaños)                                    */
+/* -------------------------------------------------------------------------- */
+
+export async function setCatalogLadder(
+  input: SetCatalogLadderInput,
+): Promise<ActionResult<CellSaveData>> {
+  const user = await requireUser();
+  const parsed = setLadderSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { peldanos, ...coord } = parsed.data;
+  const supabase = await createClient();
+
+  // 1. Escritura del bloque y sus peldaños (núcleo sin cambios).
+  const out = await setLadderCore(supabase, user.id, coord as CellCoord, peldanos);
+  if (!out.ok) return out;
+
+  const blockId = out.data.block_id;
+  let family: CellSaveData["family"] | undefined = undefined;
+
+  // 2. Branching F3.
+  if (coord.level_n === 10) {
+    // N10 (canónico): crear/actualizar familia y propagar.
+    const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+    if (famData) family = famData;
+  } else {
+    // Derivado (N1–N9) con escalera: marcar el nivel Y cada peldaño escrito.
+    // Para ello necesitamos los IDs de los workouts que se acaban de escribir.
+    const { data: writtenWorkouts } = await supabase
+      .from("workouts")
+      .select("id")
+      .eq("block_id", blockId)
+      .in("variation_index", peldanos.map((p) => p.peldano));
+
+    const peldanoIds = (writtenWorkouts ?? []).map((w) => w.id);
+    await handleDerivedSave(supabase, blockId, peldanoIds);
+  }
+
+  bustCache(user.id);
+  return { ok: true, data: { block_id: blockId, count: out.data.count, family } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* toggleLevelLock — desbloquear / fijar un nivel derivado (F4)               */
+/* -------------------------------------------------------------------------- */
+
+const toggleLevelLockSchema = z.object({
+  block_id: z.number().int().positive(),
+  locked: z.boolean(),
+});
+
+export type ToggleLevelLockInput = z.input<typeof toggleLevelLockSchema>;
+
+/**
+ * Alterna el `level_locked` de un bloque derivado (N1–N9).
+ *
+ * - `locked: true`  → fija el nivel (override manual; la propagación lo saltará).
+ * - `locked: false` → desvincula el nivel (volverá a seguir N10 en la próxima propagación).
+ *
+ * Solo aplica a niveles derivados (N1–N9). N10 no tiene `level_locked` significativo.
+ */
+export async function toggleLevelLock(
+  input: ToggleLevelLockInput,
+): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = toggleLevelLockSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { block_id, locked } = parsed.data;
+  const supabase = await createClient();
+
+  const out = locked
+    ? await markBlockLevelLocked(supabase, block_id)
+    : await unlockBlockLevel(supabase, block_id);
+  if (!out.ok) return out;
+
+  bustCache(user.id);
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* togglePeldanoLock — desbloquear / fijar un peldaño concreto (F4)           */
+/* -------------------------------------------------------------------------- */
+
+const togglePeldanoLockSchema = z.object({
+  workout_id: z.number().int().positive(),
+  locked: z.boolean(),
+});
+
+export type TogglePeldanoLockInput = z.input<typeof togglePeldanoLockSchema>;
+
+/**
+ * Alterna el `peldano_locked` de un workout (peldaño) concreto.
+ *
+ * - `locked: true`  → el peldaño está fijado; la propagación lo saltará.
+ * - `locked: false` → el peldaño vuelve a seguir al canónico en la próxima propagación.
+ */
+export async function togglePeldanoLock(
+  input: TogglePeldanoLockInput,
+): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = togglePeldanoLockSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { workout_id, locked } = parsed.data;
+  const supabase = await createClient();
+
+  const out = locked
+    ? await markPeldanoLocked(supabase, workout_id)
+    : await unlockPeldano(supabase, workout_id);
+  if (!out.ok) return out;
+
+  bustCache(user.id);
+  return { ok: true };
+}

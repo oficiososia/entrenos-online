@@ -34,6 +34,8 @@ export interface MyBlockRow {
   objective_name: string
   level_id: number
   level_n: number
+  /** F2-T1: dedicated name column (preferred for display). */
+  name: string | null
   notes: string | null
   structure: unknown
   progression_rules: unknown
@@ -72,6 +74,7 @@ async function fetchMyBlocksImpl(
         "zone_id",
         "objective_id",
         "level_id",
+        "name",
         "notes",
         "structure",
         "progression_rules",
@@ -102,6 +105,7 @@ async function fetchMyBlocksImpl(
     zone_id: number
     objective_id: number
     level_id: number
+    name: string | null
     notes: string | null
     structure: unknown
     progression_rules: unknown
@@ -136,6 +140,8 @@ async function fetchMyBlocksImpl(
       objective_name: objectiveName,
       level_id: raw.level_id,
       level_n: levelN,
+      // F2-T1: expose both name and notes; callers use name ?? notes for display
+      name: raw.name ?? null,
       notes: raw.notes,
       structure: raw.structure ?? null,
       progression_rules: raw.progression_rules ?? null,

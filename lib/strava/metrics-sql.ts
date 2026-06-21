@@ -120,7 +120,10 @@ interface FutureAssignmentRow {
   scheduled_date: string;
   workouts: {
     structure: unknown;
-    workout_blocks: { disciplines: { code: string } | null } | null;
+    workout_blocks: {
+      structure: unknown;
+      disciplines: { code: string } | null;
+    } | null;
   } | null;
   workout_sessions: {
     disciplines: { code: string } | null;
@@ -171,7 +174,7 @@ export async function getAthletePmcForecast(
         scheduled_date,
         workouts (
           structure,
-          workout_blocks ( disciplines ( code ) )
+          workout_blocks ( structure, disciplines ( code ) )
         ),
         workout_sessions (
           disciplines ( code )
@@ -199,9 +202,12 @@ export async function getAthletePmcForecast(
   const plannedByDate = new Map<string, number>();
   for (const row of (data ?? []) as unknown as FutureAssignmentRow[]) {
     if (!row.workouts) continue;
+    // Coalesce: usa workouts.structure si es válida; si no, cae a workout_blocks.structure.
     const structure = isValidStructure(row.workouts.structure)
       ? (row.workouts.structure as WorkoutStructure)
-      : null;
+      : isValidStructure(row.workouts.workout_blocks?.structure)
+        ? (row.workouts.workout_blocks!.structure as WorkoutStructure)
+        : null;
     const discipline =
       asDiscipline(row.workouts.workout_blocks?.disciplines?.code) ??
       asDiscipline(row.workout_sessions?.disciplines?.code);

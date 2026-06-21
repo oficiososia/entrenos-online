@@ -258,7 +258,9 @@ describe("planPhaseFromTrainingPhaseCode", () => {
     expect(planPhaseFromTrainingPhaseCode("especifico")).toBe("build");
     expect(planPhaseFromTrainingPhaseCode("pico")).toBe("peak");
     expect(planPhaseFromTrainingPhaseCode("descarga")).toBe("taper");
-    expect(planPhaseFromTrainingPhaseCode("transicion")).toBe("base");
+    // Phase 1 detraining (jun-2026): transicion → "transition" (NOT "base" anymore)
+    expect(planPhaseFromTrainingPhaseCode("transicion")).toBe("transition");
+    expect(planPhaseFromTrainingPhaseCode("mantenimiento")).toBe("maintenance");
     expect(planPhaseFromTrainingPhaseCode(null)).toBe("base");
   });
 });

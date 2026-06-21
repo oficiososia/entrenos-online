@@ -25,8 +25,10 @@ export type AiTask =
   | "workout_parse"
   /** Modificar la estructura de un workout existente. */
   | "workout_modify"
-  /** Generar una variación de un workout. */
+  /** Generar una variación de un workout (escalado por nivel, columna). */
   | "workout_variation"
+  /** Generar la escalera de peldaños de una celda (más exigente → modelo grande). */
+  | "workout_ladder"
   /** Explicar un workout al atleta en lenguaje claro. */
   | "workout_explain";
 
@@ -42,6 +44,7 @@ export const MODEL_FOR_TASK = {
 
   // ─── gpt-5-mini: structured output con constraints ─────────────────
   methodology_suggestion: openai("gpt-5-mini"),
+  workout_ladder: openai("gpt-5-mini"),
   mesocycle_refinement: openai("gpt-5-mini"),
   week_generation: openai("gpt-5-mini"),
   workout_modify: openai("gpt-5-mini"),
@@ -63,6 +66,7 @@ export function modelFor(task: AiTask) {
  */
 export const MODEL_KEY_FOR_TASK: Record<AiTask, string> = {
   chat: "openai/gpt-5",
+  workout_ladder: "openai/gpt-5-mini",
   methodology_suggestion: "openai/gpt-5-mini",
   mesocycle_refinement: "openai/gpt-5-mini",
   week_generation: "openai/gpt-5-mini",

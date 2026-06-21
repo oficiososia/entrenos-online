@@ -135,15 +135,15 @@ describe("buildMicroUserPrompt", () => {
 });
 
 describe("buildSystemPrompt", () => {
-  it("buildSystemPrompt con weekType=REC incluye la tabla TSS y limita a 3 sesiones", () => {
+  it("buildSystemPrompt con weekType=REC incluye la tabla TSS y limita sesiones REC", () => {
     const prompt = buildSystemPrompt("polarizado", "REC");
 
     // Must include the REGLA DURA TSS table
     expect(prompt).toContain("REGLA DURA");
     expect(prompt).toContain("REC:");
     expect(prompt).toContain("[0.40, 0.65]");
-    // Must explicitly state max 3 sessions for REC
-    expect(prompt).toContain("3 sesiones");
+    // Must explicitly state max sessions for REC (updated to 4 to allow triathlon doubles)
+    expect(prompt).toContain("4 sesiones");
     // Must forbid Z4+ in REC weeks
     expect(prompt.toUpperCase()).toContain("Z4+");
     expect(prompt).toContain("NO hay sesiones Z4+");
@@ -157,8 +157,8 @@ describe("buildSystemPrompt", () => {
     // Must include the TSS table with IMPACTO range
     expect(prompt).toContain("IMPACTO:");
     expect(prompt).toContain("[0.95, 1.20]");
-    // IMPACTO allows Z4+
-    expect(prompt).toContain("2-3 de alta calidad");
+    // IMPACTO allows Z4+ and explicitly mentions quality sessions
+    expect(prompt).toContain("2-3 sesiones de alta calidad");
     // Should NOT have the REC restriction
     expect(prompt).not.toContain("NO hay sesiones Z4+ en semanas REC");
   });
@@ -168,7 +168,8 @@ describe("buildSystemPrompt", () => {
 
     expect(prompt).toContain("CARGA:");
     expect(prompt).toContain("[0.85, 1.10]");
-    expect(prompt).toContain("4 a 6 sesiones");
+    // Updated to reflect triathlon doubles (5-9 sessions, was 4-6)
+    expect(prompt).toContain("5 a 9 sesiones");
   });
 
   it("buildSystemPrompt incluye la tabla de TSS por sesión orientativa", () => {

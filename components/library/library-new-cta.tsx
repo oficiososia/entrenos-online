@@ -24,16 +24,13 @@ export function LibraryNewCta() {
         }
       />
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem render={<Link href="/library/new?kind=main_block" />}>
-          Bloque
-        </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/library/new?kind=warmup" />}>
           Calentamiento
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/library/new?kind=cooldown" />}>
           Cooldown
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/library/new?kind=full_session" />}>
+        <DropdownMenuItem render={<Link href="/sessions/new" />}>
           Sesión
         </DropdownMenuItem>
       </DropdownMenuContent>

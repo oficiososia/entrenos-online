@@ -71,19 +71,12 @@ export function normalizeNotation(raw: string): string {
  * `partial`/`unparsed` antes que inventar una estructura.
  */
 const FREE_TEXT_HINTS: RegExp[] = [
-  /\bcuesta\b/i,
-  /\bde pie\b/i,
-  /\bsentad/i,
-  /\bprogresiv/i,
   /\bregresiv/i,
-  /\bal\s*\d+\s*%/i, // "al 100%"
-  /\d+\s*-\s*\d+\s*%/, // "5-7%"
-  /\bPZ\d/i, // potencia zona ciclismo "PZ5"
-  /\bsprint\b/i,
   /\btécnic/i,
+  /\bremad/i,
+  /\bnado\b/i,
   /\bcalentamiento\b/i,
   /\bvuelta a la calma\b/i,
-  /\s+o\s+/, // alternativa " o "
 ]
 
 function looksLikeFreeText(text: string): boolean {
@@ -116,12 +109,115 @@ function parseTimeToken(raw: string): number | undefined {
   // solo segundos: 30"
   const secOnly = raw.match(/^(\d+)\s*"$/)
   if (secOnly) return Number(secOnly[1])
+  // formato con dos puntos M:SS (natación c/2:45, c/1:30) → minutos:segundos
+  const colon = raw.match(/^(\d+)\s*:\s*(\d{1,2})$/)
+  if (colon) return Number(colon[1]) * 60 + Number(colon[2])
   return undefined
 }
 
 /** ¿El token contiene marcadores de tiempo (`'` o `"`)? */
 function hasTimeMarker(raw: string): boolean {
   return raw.includes("'") || raw.includes('"')
+}
+
+/**
+ * Separa una zona pegada al final, soportando potencia (`PZ6`) además de FC
+ * (`Z4`). Devuelve la zona normalizada, la métrica ("power" si llevaba `P`) y
+ * el cuerpo restante.
+ */
+function parseZoneSuffix(text: string): {
+  zone?: string
+  metric?: "power"
+  body: string
+} {
+  const m = text.match(/(p?)\s*z\s*([1-8])\s*$/i)
+  if (!m) return { body: text }
+  const metric = m[1].toLowerCase() === "p" ? ("power" as const) : undefined
+  return { zone: `Z${m[2]}`, metric, body: text.slice(0, m.index).trim() }
+}
+
+/**
+ * Extrae los modificadores de ciclismo de un fragmento (cuesta, de pie/sentado,
+ * en llano, al X%) y la rampa de progresión (`progresivo PZ5 a PZ6`).
+ * Devuelve el texto restante (la medida/zona) y los datos estructurados.
+ */
+interface Modifiers {
+  modifier?: string
+  pctLow?: number
+  pctHigh?: number
+  ramp?: { fromZone: string; toZone: string; metric?: "power" }
+  remainder: string
+}
+
+function extractModifiers(text: string): Modifiers {
+  let remainder = text
+  const mods: string[] = []
+  let pctLow: number | undefined
+  let pctHigh: number | undefined
+  let ramp: Modifiers["ramp"]
+
+  const cut = (m: RegExpMatchArray) => {
+    remainder = (remainder.slice(0, m.index) + remainder.slice(m.index! + m[0].length)).trim()
+  }
+
+  // progresivo/prog (P)Zx a (P)Zy → rampa
+  const rampM = remainder.match(/prog(?:resiv\w*)?\s*(p?)\s*z\s*([1-8])\s*a\s*(p?)\s*z\s*([1-8])/i)
+  if (rampM) {
+    ramp = {
+      fromZone: `Z${rampM[2]}`,
+      toZone: `Z${rampM[4]}`,
+      metric: rampM[1] || rampM[3] ? "power" : undefined,
+    }
+    mods.push(rampM[0].trim())
+    cut(rampM)
+  }
+
+  // cuesta 5-7% / cuesta 3-4% / cuesta
+  const cuestaM = remainder.match(/cuesta\s*\d+\s*-\s*\d+\s*%|cuesta\s*\d+\s*%|cuesta/i)
+  if (cuestaM) {
+    mods.push(cuestaM[0].replace(/\s+/g, " ").trim())
+    cut(cuestaM)
+  }
+
+  // en llano
+  const llanoM = remainder.match(/en\s+llano/i)
+  if (llanoM) {
+    mods.push("en llano")
+    cut(llanoM)
+  }
+
+  // de pie / sentado
+  const posM = remainder.match(/de\s+pie|sentad[oa]/i)
+  if (posM) {
+    mods.push(posM[0].replace(/\s+/g, " ").trim())
+    cut(posM)
+  }
+
+  // al X% (intensidad)
+  const alM = remainder.match(/al\s*(\d+)\s*%/i)
+  if (alM) {
+    pctLow = Number(alM[1])
+    pctHigh = Number(alM[1])
+    mods.push(alM[0].replace(/\s+/g, " ").trim())
+    cut(alM)
+  }
+
+  return {
+    modifier: mods.length ? mods.join(" ") : undefined,
+    pctLow,
+    pctHigh,
+    ramp,
+    remainder: remainder.replace(/\s+/g, " ").trim(),
+  }
+}
+
+/** Envuelve `inner` en una cadena de `repeat` (de dentro hacia fuera). */
+function wrapReps(chain: number[], inner: Step[]): Step[] {
+  let steps = inner
+  for (let i = chain.length - 1; i >= 0; i--) {
+    steps = [{ type: "repeat", reps: chain[i], children: steps }]
+  }
+  return steps
 }
 
 /* -------------------------------------------------------------------------- */
@@ -166,35 +262,56 @@ interface Ctx {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Extrae una cláusula de recuperación de un fragmento y devuelve el `rest`
- * resultante + el resto del fragmento sin esa cláusula.
+ * Extrae TODAS las cláusulas de recuperación de un fragmento.
  *
- * Reconoce: `r=2'`, `r=100Z1`, `R=200Z1`, `R'=3'`, `R':3'`, `r:1'30"`.
+ * Reconoce: `r=2'`, `r=100Z1`, `r=2' Z1` (zona separada por espacio),
+ * `R=200Z1`, `R'=3'`, `R':3'`, `r:1'30"`, y `r=` pegado a un dígito (`Z6r=1'`).
+ *
+ * Distingue por mayúscula/minúscula del marcador (convención de Borja):
+ *  - `r=` minúscula → recuperación INTRA (entre repeticiones de una serie).
+ *  - `R=` mayúscula → recuperación de SERIE (entre series / tras el grupo).
+ *
+ * El valor admite una zona pegada (`1'30"Z1`) o separada por espacio (`2' Z1`),
+ * pero NO cruza separadores (`+`, `;`) ni paréntesis.
  */
-const RECOVERY_RE = /\b([rR])['’]?\s*[=:]\s*([^\s+;]+)/
+const RECOVERY_RE = /([rR])['’]?\s*[=:]\s*([^\s+;()]+(?:\s+p?\s*z\s*[1-8])?)/gi
 
-function extractRecovery(
-  fragment: string,
-  ctx: Ctx,
-): { rest: Step | null; remainder: string } {
-  const m = fragment.match(RECOVERY_RE)
-  if (!m) return { rest: null, remainder: fragment }
-  const value = m[2]
-  const rest = parseRecoveryValue(value, ctx)
-  const remainder = (fragment.slice(0, m.index) + fragment.slice(m.index! + m[0].length)).trim()
-  return { rest, remainder }
+interface RecoverySplit {
+  intra: Step[]
+  series: Step[]
+  remainder: string
 }
 
-/** `100Z1`, `2'`, `1'30"`, `90"` → `rest` step. */
-function parseRecoveryValue(value: string, ctx: Ctx): Step {
-  // separar zona pegada al final
-  const zoneMatch = value.match(/(z\s*[1-8])\s*$/i)
-  let zone: string | undefined
-  let core = value
-  if (zoneMatch) {
-    zone = normalizeZone(zoneMatch[1].replace(/\s+/g, ""))
-    core = value.slice(0, zoneMatch.index).trim()
+function extractAllRecoveries(fragment: string, ctx: Ctx): RecoverySplit {
+  const intra: Step[] = []
+  const series: Step[] = []
+  const ranges: Array<[number, number]> = []
+
+  RECOVERY_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = RECOVERY_RE.exec(fragment)) !== null) {
+    const rest = parseRecoveryValue(m[2], ctx)
+    if (m[1] === "R") series.push(rest)
+    else intra.push(rest)
+    ranges.push([m.index, m.index + m[0].length])
   }
+
+  if (ranges.length === 0) return { intra, series, remainder: fragment }
+
+  let remainder = ""
+  let last = 0
+  for (const [s, e] of ranges) {
+    remainder += fragment.slice(last, s)
+    last = e
+  }
+  remainder += fragment.slice(last)
+  return { intra, series, remainder: remainder.replace(/\s+/g, " ").trim() }
+}
+
+/** `100Z1`, `2'`, `1'30"`, `90"`, `2' PZ2` → `rest` step. */
+function parseRecoveryValue(value: string, ctx: Ctx): Step {
+  // separar zona pegada al final (FC `Z1` o potencia `PZ2`)
+  const { zone, metric, body: core } = parseZoneSuffix(value)
   const rest: Step = { type: "rest" }
   const time = parseTimeToken(core)
   if (time !== undefined) {
@@ -213,7 +330,10 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
       rest.distance_m = 1
     }
   }
-  if (zone) rest.target = { zone }
+  if (zone) {
+    rest.target = { zone }
+    if (metric) rest.target.metric = metric
+  }
   return rest
 }
 
@@ -221,7 +341,7 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
 /* Parseo de "send_off" natación (c/ , C/)                                    */
 /* -------------------------------------------------------------------------- */
 
-const SENDOFF_RE = /[cC]\/\s*([0-9]+['’"]?(?:[0-9]+["]?)?)/
+const SENDOFF_RE = /[cC]\/\s*([0-9][0-9'’":]*)/
 
 function extractSendOff(
   fragment: string,
@@ -281,14 +401,8 @@ function parseLeaf(fragment: string, ctx: Ctx): Step | null {
   const text = fragment.trim()
   if (!text) return null
 
-  // zona pegada al final (z6 / Z4)
-  let zone: string | undefined
-  let body = text
-  const zoneMatch = text.match(/(z\s*[1-8])\s*$/i)
-  if (zoneMatch) {
-    zone = normalizeZone(zoneMatch[1].replace(/\s+/g, ""))
-    body = text.slice(0, zoneMatch.index).trim()
-  }
+  // zona pegada al final (FC `Z4` o potencia `PZ6`)
+  const { zone, metric, body } = parseZoneSuffix(text)
 
   const step: Step = { type: "interval" }
   const time = parseTimeToken(body)
@@ -307,8 +421,11 @@ function parseLeaf(fragment: string, ctx: Ctx): Step | null {
     }
   }
 
-  const target: Target | undefined = zone ? { zone } : undefined
-  if (target) step.target = target
+  if (zone) {
+    const target: Target = { zone }
+    if (metric) target.metric = metric
+    step.target = target
+  }
   return step
 }
 
@@ -327,12 +444,14 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   let text = segment.trim()
   if (!text) return []
 
-  // reps al inicio: "3x", "10 x", "4×"
-  let reps: number | undefined
-  const repsMatch = text.match(/^(\d+)\s*[x×]\s*/i)
-  if (repsMatch) {
-    reps = Number(repsMatch[1])
-    text = text.slice(repsMatch[0].length).trim()
+  // Cadena de reps al inicio: "3x", "10 x", "4×", y reps anidadas "2x4x30"".
+  const repsChain: number[] = []
+  while (true) {
+    const m = text.match(/^(\d+)\s*[x×]\s*/i)
+    if (!m) break
+    repsChain.push(Number(m[1]))
+    text = text.slice(m[0].length).trim()
+    if (text.startsWith("(")) break // el resto es un grupo → su última rep lo envuelve
   }
 
   // ¿empieza por grupo "(...)"?
@@ -351,8 +470,8 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     // recuperación tras el grupo (entre series): R=200Z1, R':3'
     const tailSteps: Step[] = []
     if (tail) {
-      const { rest, remainder } = extractRecovery(tail, ctx)
-      if (rest) tailSteps.push(rest)
+      const { intra, series, remainder } = extractAllRecoveries(tail, ctx)
+      tailSteps.push(...intra, ...series)
       if (remainder) {
         // posible leaf colgando tras el grupo (ej. "…)200Z1" sin R=)
         const leaf = parseLeaf(remainder, ctx)
@@ -366,44 +485,70 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       }
     }
 
-    if (reps !== undefined) {
-      const repeatStep: Step = { type: "repeat", reps, children: childSteps }
-      return [repeatStep, ...tailSteps]
-    }
-    // sin reps: el grupo es solo agrupación → devolver hijos + cola
-    return [...childSteps, ...tailSteps]
+    return [...wrapReps(repsChain, childSteps), ...tailSteps]
   }
 
-  // leaf (posiblemente con send_off, recuperación intra `r=` y `/REST` natación)
+  // leaf (send_off, recuperación intra `r=`, serie `R=`, `/REST` natación,
+  // modificadores de ciclismo y rampa de progresión).
   const { sendOff, remainder: afterSendoff } = extractSendOff(text)
-  const { rest: eqRest, remainder: afterEqRest } = extractRecovery(afterSendoff, ctx)
-  // `/REST` (NxDIST/REST) solo si no hubo ya un `r=` explícito.
-  const { rest: slashRest, remainder: leafText } = eqRest
-    ? { rest: null, remainder: afterEqRest }
-    : extractSlashRest(afterEqRest, ctx)
-  const rest = eqRest ?? slashRest
+  const { intra, series, remainder: afterRec } = extractAllRecoveries(afterSendoff, ctx)
+  const { rest: slashRest, remainder: afterSlash } =
+    intra.length > 0
+      ? { rest: null, remainder: afterRec }
+      : extractSlashRest(afterRec, ctx)
 
-  // Segmento que es SOLO recuperación entre series (ej. "R=200Z1"): sin reps,
-  // sin medida → devolver únicamente el rest.
-  if (rest && !leafText && reps === undefined && sendOff === undefined) {
-    return [rest]
+  const intraRests: Step[] = [...intra]
+  if (slashRest) intraRests.push(slashRest)
+
+  // Modificadores de ciclismo (cuesta / de pie / al % / en llano) y rampa.
+  const mods = extractModifiers(afterSlash)
+  const leafText = mods.remainder
+
+  // Segmento que es SOLO recuperación (ej. "R=200Z1"): sin medida, sin reps.
+  if (
+    !leafText &&
+    repsChain.length === 0 &&
+    sendOff === undefined &&
+    !mods.ramp &&
+    (intraRests.length > 0 || series.length > 0)
+  ) {
+    return [...intraRests, ...series]
   }
 
-  const leaf = parseLeaf(leafText, ctx)
-  if (!leaf) {
-    ctx.degraded = true
-    ctx.warnings.push(`Fragmento no parseable: "${segment}"`)
-    return [{ type: "interval", distance_m: 1, note: segment.trim() }]
+  // Rampa de progresión (`progresivo PZ5 a PZ6`): construir un step `ramp`.
+  let main: Step | null = null
+  if (mods.ramp) {
+    const measure = parseLeaf(leafText || "0", ctx) // para extraer duración/distancia
+    const from: Target = { zone: mods.ramp.fromZone }
+    const to: Target = { zone: mods.ramp.toZone }
+    if (mods.ramp.metric) {
+      from.metric = mods.ramp.metric
+      to.metric = mods.ramp.metric
+    }
+    main = { type: "ramp", ramp_from: from, ramp_to: to }
+    if (measure?.duration_s) main.duration_s = measure.duration_s
+    else if (measure?.distance_m && measure.distance_m > 1) main.distance_m = measure.distance_m
+    if (mods.modifier) main.note = mods.modifier
+  } else {
+    main = parseLeaf(leafText, ctx)
+    if (!main) {
+      ctx.degraded = true
+      ctx.warnings.push(`Fragmento no parseable: "${segment}"`)
+      return [{ type: "interval", distance_m: 1, note: segment.trim() }]
+    }
+    if (sendOff !== undefined) main.send_off_s = sendOff
+    // Adjuntar modificadores / intensidad al target del esfuerzo.
+    if (mods.modifier || mods.pctLow !== undefined) {
+      const target: Target = { ...(main.target ?? {}) }
+      if (mods.modifier) target.modifier = mods.modifier
+      if (mods.pctLow !== undefined) target.pct_low = mods.pctLow
+      if (mods.pctHigh !== undefined) target.pct_high = mods.pctHigh
+      main.target = target
+    }
   }
-  if (sendOff !== undefined) leaf.send_off_s = sendOff
 
-  const body: Step[] = [leaf]
-  if (rest) body.push(rest)
-
-  if (reps !== undefined) {
-    return [{ type: "repeat", reps, children: body }]
-  }
-  return body
+  const body: Step[] = [main, ...intraRests]
+  return [...wrapReps(repsChain, body), ...series]
 }
 
 /** Índice del `)` que cierra el `(` en `open`. -1 si no hay. */
@@ -423,7 +568,89 @@ function findMatchingParen(text: string, open: number): number {
 /* Parseo de una secuencia (separada por + y ;)                               */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Detecta y parsea una "pirámide" / secuencia de esfuerzos unidos por `+` donde
+ * la ZONA aparece solo en el último término (aplica a todos) y la recuperación
+ * es un valor único o una LISTA `R=r1/r2/...` repartida ENTRE los esfuerzos.
+ *
+ * Ej: `1'+2'+3'+2'+1'Z5 R=1'/1'30/2'/2'/1'30/1'`, `2000+1500+1000Z4 r=3'/2'`,
+ *     `5'+4'+3'Z4 r=2'Z1`, `400+300+200+100 R=7'/5'/3'`.
+ *
+ * Devuelve null si no encaja (entonces se usa el camino normal).
+ */
+function tryParsePyramid(plusSegs: string[], ctx: Ctx): Step[] | null {
+  // Solo esfuerzos simples: sin sub-series `;`, sin grupos, sin reps, sin c/.
+  for (const s of plusSegs) {
+    if (/[;()]/.test(s) || /\d\s*[x×]/i.test(s) || /[cC]\//.test(s)) return null
+  }
+
+  const last = plusSegs[plusSegs.length - 1]
+  const recMatch = last.match(/([rR])['’]?\s*[=:]\s*(.+)$/)
+  let recValue: string | null = null
+  let lastEffort = last
+  if (recMatch) {
+    recValue = recMatch[2].trim()
+    lastEffort = last.slice(0, recMatch.index).trim()
+  }
+
+  // Zona compartida tomada del último esfuerzo.
+  const zoneM = lastEffort.match(/(z\s*[1-8])\s*$/i)
+  const sharedZone = zoneM
+    ? normalizeZone(zoneM[1].replace(/\s+/g, ""))
+    : undefined
+
+  // Para no secuestrar casos normales: exige zona compartida o recuperación.
+  if (!recValue && !sharedZone) return null
+
+  const effortTexts = [...plusSegs.slice(0, -1), lastEffort]
+  const efforts: Step[] = []
+  for (const et of effortTexts) {
+    const leaf = parseLeaf(et, ctx)
+    if (!leaf) return null // algún término no es un esfuerzo limpio → no es pirámide
+    if (!leaf.target && sharedZone) leaf.target = { zone: sharedZone }
+    efforts.push(leaf)
+  }
+
+  // Recuperación: zona final opcional + lista separada por `/`.
+  const restList: Step[] = []
+  if (recValue) {
+    let restZone: string | undefined
+    const rz = recValue.match(/(z\s*[1-8])\s*$/i)
+    if (rz) {
+      restZone = normalizeZone(rz[1].replace(/\s+/g, ""))
+      recValue = recValue.slice(0, rz.index).trim()
+    }
+    for (const part of recValue.split("/").map((p) => p.trim()).filter(Boolean)) {
+      const r = parseRecoveryValue(part, ctx)
+      if (restZone && !r.target) r.target = { zone: restZone }
+      restList.push(r)
+    }
+  }
+
+  const cloneRest = (r: Step): Step => ({
+    ...r,
+    target: r.target ? { ...r.target } : undefined,
+  })
+
+  const out: Step[] = []
+  for (let i = 0; i < efforts.length; i++) {
+    out.push(efforts[i])
+    if (i < efforts.length - 1 && restList.length > 0) {
+      const r = restList.length === 1 ? restList[0] : restList[Math.min(i, restList.length - 1)]
+      out.push(cloneRest(r))
+    }
+  }
+  return out
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
+  // Intento de pirámide/secuencia (esfuerzos unidos por `+` con zona/recup al final).
+  const plusSegs = splitTopLevel(text, ["+"])
+  if (plusSegs.length >= 2) {
+    const pyramid = tryParsePyramid(plusSegs, ctx)
+    if (pyramid) return pyramid
+  }
+
   const segments = splitTopLevel(text, ["+", ";"])
   const steps: Step[] = []
   for (const seg of segments) {
@@ -463,9 +690,24 @@ export function parseWorkoutDescription(
     }
   }
 
+  // Alternativa " o " (ej. "2x(3x50 c/2') R':3' o 200Z1"): parseamos la opción
+  // PRINCIPAL y guardamos la alternativa como nota en el último paso.
+  let main = raw
+  let alternativeNote: string | undefined
+  const oMatch = raw.match(/\s+o\s+/)
+  if (oMatch) {
+    main = raw.slice(0, oMatch.index).trim()
+    alternativeNote = raw.slice(oMatch.index! + oMatch[0].length).trim()
+  }
+
   try {
     const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false }
-    const steps = parseSequence(raw, ctx)
+    const steps = parseSequence(main, ctx)
+
+    if (alternativeNote && steps.length > 0) {
+      const last = steps[steps.length - 1]
+      last.note = last.note ? `${last.note} · o ${alternativeNote}` : `o ${alternativeNote}`
+    }
 
     if (steps.length === 0) {
       return {

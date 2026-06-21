@@ -97,15 +97,8 @@ export const createSessionSchema = z
     notes: optionalTrimmedStringOrNull,
     segments: z
       .array(sessionSegmentInputSchema)
-      .min(1, "La sesión necesita al menos un segmento."),
+      .min(1, "La sesión necesita al menos un segmento con contenido."),
   })
-  .refine(
-    (v) => v.segments.some((s) => s.segment_kind === "main"),
-    {
-      message: "La sesión necesita un bloque principal.",
-      path: ["segments"],
-    },
-  )
   .refine(
     (v) => {
       const positions = v.segments.map((s) => s.position)
@@ -133,13 +126,6 @@ export const createAndAssignSessionSchema = z
     microcycle_id: z.string().uuid("Microciclo no válido."),
     scheduled_date: dateOnly,
   })
-  .refine(
-    (v) => v.segments.some((s) => s.segment_kind === "main"),
-    {
-      message: "La sesión necesita un bloque principal.",
-      path: ["segments"],
-    },
-  )
 
 export type CreateAndAssignSessionInput = z.infer<
   typeof createAndAssignSessionSchema

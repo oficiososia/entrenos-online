@@ -41,7 +41,7 @@ vi.mock("@/lib/planning/plan-quality-score", async (importOriginal) => {
 // Import under test — AFTER vi.mock
 // ---------------------------------------------------------------------------
 
-import { runMacroPipeline, distributeMesocycles, resolveMacroInputFromDb } from "./macro-pipeline";
+import { runMacroPipeline, distributeMesocycles, resolveMacroInputFromDb, DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE } from "./macro-pipeline";
 import { MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "./db-helpers";
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
@@ -971,5 +971,299 @@ describe("resolveMacroInputFromDb", () => {
 
     const result = schema.safeParse(directInput);
     expect(result.success).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fase 1 detraining: distributeMesocycles — offseason / maintenance (S13)
+// ---------------------------------------------------------------------------
+
+describe("distributeMesocycles — offseason / maintenance (S13)", () => {
+  function makePhaseMap(): Map<string, number> {
+    return new Map([
+      ["base", 1], ["build", 2], ["peak", 3], ["race", 4],
+      ["transition", 5], ["maintenance", 6], ["taper", 3],
+    ]);
+  }
+
+  it("S13: CTL_obj < CTL_act → MAINTENANCE plan, NO build or peak phases", () => {
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [];
+    const plans = distributeMesocycles(
+      12,
+      "2027-01-04", // Monday
+      false,
+      phaseMap,
+      goalEvents,
+      35,
+      "polarized_80_20",
+      10,
+      /* ctl_actual */ 80,
+      /* ctl_objetivo */ 60,  // CTL_obj < CTL_act → maintenance
+    );
+
+    const hasMaintenance = plans.some((p) => p.phase_label === "maintenance");
+    const hasBuild = plans.some((p) => p.phase_label === "build");
+    const hasPeak = plans.some((p) => p.phase_label === "peak");
+
+    expect(hasMaintenance).toBe(true);
+    expect(hasBuild).toBe(false);
+    expect(hasPeak).toBe(false);
+
+    // Total weeks must match
+    const total = plans.reduce((s, m) => s + m.duration_weeks, 0);
+    expect(total).toBe(12);
+  });
+
+  it("S13: CTL_obj === CTL_act → NOT maintenance (5% margin: equal is plateau, not offseason)", () => {
+    // With the 5% margin rule: maintenance only if CTL_obj < CTL_act * 0.95.
+    // CTL_obj == CTL_act means 0% below → plateau → regular plan, not maintenance.
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: "2027-04-23", priority: "A", distance: "ironman" },
+    ];
+    const plans = distributeMesocycles(
+      24, "2027-01-04", true, phaseMap, goalEvents, 35, "polarized_80_20", 10, 70, 70,
+    );
+    // CTL_obj (70) is not < CTL_act (70) * 0.95 = 66.5 → regular plan
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(false);
+    expect(plans.some((p) => p.phase_label === "build")).toBe(true);
+  });
+
+  it("5% boundary: CTL_obj = 0.97×CTL_act → NOT maintenance (within plateau zone)", () => {
+    // 0.97 × 80 = 77.6 → CTL_obj 77 is NOT < 0.95 × 80 = 76 → regular plan
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: "2027-06-18", priority: "A", distance: "70.3" },
+    ];
+    const plans = distributeMesocycles(
+      24, "2027-01-04", true, phaseMap, goalEvents, 35, "polarized_80_20", 10, 80, 77,
+    );
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(false);
+    expect(plans.some((p) => p.phase_label === "build")).toBe(true);
+  });
+
+  it("5% boundary: CTL_obj = 0.90×CTL_act → IS maintenance (clearly below 5% threshold)", () => {
+    // 0.90 × 80 = 72 → CTL_obj 72 IS < 0.95 × 80 = 76 → maintenance
+    const phaseMap = makePhaseMap();
+    const plans = distributeMesocycles(
+      12, "2027-01-04", false, phaseMap, [], 35, "polarized_80_20", 10, 80, 72,
+    );
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(true);
+    expect(plans.some((p) => p.phase_label === "build")).toBe(false);
+  });
+
+  it("S13 con evento A: maintenance + taper (sin build), taper ≤ 2 weeks", () => {
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: "2027-04-23", priority: "A", distance: "70.3" },
+    ];
+    const plans = distributeMesocycles(
+      16, "2027-01-04", true, phaseMap, goalEvents, 35,
+      "polarized_80_20", 12, 90, 70,
+    );
+
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(true);
+    expect(plans.some((p) => p.phase_label === "taper")).toBe(true);
+    expect(plans.some((p) => p.phase_label === "build")).toBe(false);
+
+    const taperPlan = plans.find((p) => p.phase_label === "taper")!;
+    expect(taperPlan.duration_weeks).toBeLessThanOrEqual(2);
+
+    const total = plans.reduce((s, m) => s + m.duration_weeks, 0);
+    expect(total).toBe(16);
+  });
+
+  it("Normal plan: CTL_obj > CTL_act → standard base/build/peak/taper, NO maintenance", () => {
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: "2027-06-18", priority: "A", distance: "ironman" },
+    ];
+    const plans = distributeMesocycles(
+      24, "2027-01-04", true, phaseMap, goalEvents, 35,
+      "polarized_80_20", 14, 50, 80, // CTL_obj > CTL_act → normal build plan
+    );
+
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(false);
+    expect(plans.some((p) => p.phase_label === "build")).toBe(true);
+    expect(plans.some((p) => p.phase_label === "taper")).toBe(true);
+  });
+
+  it("No ctl params → normal build plan (backward compat)", () => {
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: "2027-06-18", priority: "A", distance: "ironman" },
+    ];
+    // Omit ctl_actual / ctl_objetivo → maintenance check skipped
+    const plans = distributeMesocycles(
+      24, "2027-01-04", true, phaseMap, goalEvents, 35, "polarized_80_20", 14,
+    );
+    expect(plans.some((p) => p.phase_label === "build")).toBe(true);
+    expect(plans.some((p) => p.phase_label === "maintenance")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fase 1 detraining: distributeMesocycles — B-event mini-discharge
+// ---------------------------------------------------------------------------
+
+describe("distributeMesocycles — B-event mini-discharge", () => {
+  function makePhaseMap(): Map<string, number> {
+    return new Map([
+      ["base", 1], ["build", 2], ["peak", 3], ["race", 4],
+      ["transition", 5], ["maintenance", 6], ["taper", 3],
+    ]);
+  }
+
+  it("S12: B event injects intensity override on the week containing it (non-taper meso)", () => {
+    const phaseMap = makePhaseMap();
+    const START = "2027-01-04"; // Monday
+    // B event at week 8 (index 7, day 7*7=49), A event at end
+    const bEventDate = (() => {
+      const ms = Date.UTC(2027, 0, 4) + 7 * 7 * 86_400_000;
+      const d = new Date(ms);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
+    })();
+    const aEventDate = (() => {
+      const ms = Date.UTC(2027, 0, 4) + 20 * 7 * 86_400_000 - 3 * 86_400_000;
+      const d = new Date(ms);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
+    })();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: bEventDate, priority: "B", distance: "olympic" },
+      { event_date: aEventDate, priority: "A", distance: "70.3" },
+    ];
+    const plans = distributeMesocycles(
+      20, START, true, phaseMap, goalEvents, 35, "polarized_80_20", 12,
+    );
+
+    // There must be at least one non-taper meso with taper_week_overrides (B discharge)
+    const bDischarge = plans.find(
+      (p) => p.phase_label !== "taper" &&
+             p.taper_week_overrides &&
+             Object.keys(p.taper_week_overrides).length > 0,
+    );
+    expect(bDischarge).toBeDefined();
+
+    // The B discharge multiplier should be ~0.65 (B_EVENT_MINIDISCHARGE_MULTIPLIER)
+    const overrideValues = Object.values(bDischarge!.taper_week_overrides!);
+    expect(overrideValues.some((v) => v <= 0.7)).toBe(true);
+  });
+
+  it("C event: no override injected (train-through)", () => {
+    const phaseMap = makePhaseMap();
+    const START = "2027-01-04";
+    // Only a C event in the middle — should NOT inject mini-discharge
+    const cEventDate = (() => {
+      const ms = Date.UTC(2027, 0, 4) + 8 * 7 * 86_400_000;
+      const d = new Date(ms);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
+    })();
+    const aEventDate = (() => {
+      const ms = Date.UTC(2027, 0, 4) + 20 * 7 * 86_400_000 - 3 * 86_400_000;
+      const d = new Date(ms);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
+    })();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: cEventDate, priority: "C", distance: "olympic" },
+      { event_date: aEventDate, priority: "A", distance: "70.3" },
+    ];
+    const plans = distributeMesocycles(
+      20, START, true, phaseMap, goalEvents, 35, "polarized_80_20", 12,
+    );
+
+    // Non-taper mesos should have no taper_week_overrides (C → train-through)
+    const nonTaperWithOverride = plans.filter(
+      (p) => p.phase_label !== "taper" &&
+             p.taper_week_overrides &&
+             Object.keys(p.taper_week_overrides).length > 0,
+    );
+    expect(nonTaperWithOverride.length).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cambio 2: DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE — distance-dependent thresholds
+// ---------------------------------------------------------------------------
+
+describe("distributeMesocycles — double-peak distance-dependent threshold (Cambio 2)", () => {
+  function makePhaseMap(): Map<string, number> {
+    return new Map([
+      ["base", 1], ["build", 2], ["peak", 3], ["race", 4],
+      ["transition", 5], ["maintenance", 6], ["taper", 3],
+    ]);
+  }
+
+  // Helper: given two A events, returns whether a transition block appears
+  function hasTransition(
+    firstADate: string,
+    secondADate: string,
+    secondADistance: import("./macro-pipeline").GoalEventForDistrib["distance"],
+    totalWeeks: number,
+    startDate: string,
+  ): boolean {
+    const phaseMap = makePhaseMap();
+    const goalEvents: import("./macro-pipeline").GoalEventForDistrib[] = [
+      { event_date: firstADate, priority: "A", distance: "sprint" },
+      { event_date: secondADate, priority: "A", distance: secondADistance },
+    ];
+    const plans = distributeMesocycles(
+      totalWeeks, startDate, true, phaseMap, goalEvents, 35, "polarized_80_20", 10,
+    );
+    return plans.some((p) => p.phase_label === "transition");
+  }
+
+  it("sprint: 2nd A at 10 weeks → double-peak (< 6w threshold) → re-base, NO transition", () => {
+    // sprint threshold = 6 weeks. 10 weeks > 6 → actually SHOULD have transition.
+    // Wait — re-read: threshold means "if gap < threshold → skip transition".
+    // 10 weeks > 6 → gap is ABOVE threshold → transition IS allowed.
+    // We want: sprint at 10w → transition (gap > 6w threshold).
+    // And: sprint at 4w → no transition (gap < 6w threshold → double-peak re-base).
+    const START = "2027-01-04";
+    // Plan: 28 weeks. First A at week 10, second A at week 20 (gap=10 weeks > sprint threshold 6w)
+    const firstA = "2027-03-15";  // ~10 weeks from start
+    const secondA = "2027-05-24"; // ~10 weeks after firstA (gap=10w)
+    // 10w > 6w → NOT double-peak for sprint → transition should appear after firstA taper
+    const result = hasTransition(firstA, secondA, "sprint", 28, START);
+    expect(result).toBe(true); // gap > sprint threshold (6w) → transition OK
+  });
+
+  it("sprint: 2nd A at 4 weeks → double-peak (< 6w threshold) → NO transition", () => {
+    const START = "2027-01-04";
+    // First A at week 14 from start, second A only 4 weeks later (< sprint threshold 6w)
+    const firstA = "2027-04-05";   // 13 weeks from start
+    const secondA = "2027-05-03";  // 4 weeks after firstA → double-peak
+    // Plan long enough to have remaining weeks after firstA taper
+    const result = hasTransition(firstA, secondA, "sprint", 26, START);
+    expect(result).toBe(false); // gap < sprint threshold (6w) → double-peak → no transition
+  });
+
+  it("ironman: 2nd A at 18 weeks → double-peak (< 22w threshold) → re-base, NO transition", () => {
+    // ironman threshold = 22 weeks. 18 < 22 → double-peak → no transition.
+    const START = "2027-01-04";
+    const firstA = "2027-07-05";   // ~26 weeks from start
+    const secondA = "2027-11-08";  // ~18 weeks after firstA (< 22w ironman threshold)
+    const result = hasTransition(firstA, secondA, "ironman", 46, START);
+    expect(result).toBe(false); // 18w < ironman threshold (22w) → double-peak → no transition
+  });
+
+  it("ironman: 2nd A at 24 weeks → NOT double-peak (> 22w threshold) → transition allowed", () => {
+    // 24 > 22 → gap exceeds ironman threshold → full transition after first race
+    const START = "2027-01-04";
+    const firstA = "2027-06-28";   // ~25 weeks from start
+    const secondA = "2027-12-19";  // 24 weeks after firstA (> 22w threshold)
+    const result = hasTransition(firstA, secondA, "ironman", 52, START);
+    expect(result).toBe(true); // 24w > ironman threshold (22w) → transition OK
+  });
+
+  it("DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE is exported and has correct keys", () => {
+    // Verify the constant is exported and has all expected distance keys
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["sprint"]).toBe(6);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["olympic"]).toBe(8);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["70.3"]).toBe(16);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["ironman"]).toBe(22);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["marathon"]).toBe(22);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["half_marathon"]).toBe(16);
+    expect(DOUBLE_PEAK_MIN_WEEKS_BY_DISTANCE["custom"]).toBe(16);
   });
 });

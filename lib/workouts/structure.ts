@@ -51,12 +51,15 @@ export const structureStatusSchema = z.enum(STRUCTURE_STATUSES)
  * - `pct_low`  — % del umbral (límite inferior). Lo rellena más tarde la fase
  *                de progresión/zonas; opcional en el parseo inicial.
  * - `pct_high` — % del umbral (límite superior).
+ * - `metric`   — métrica de la zona: "power" (ciclismo PZ), "hr" (Z por
+ *                pulso/ritmo) o "pace". Por defecto sin especificar = "hr".
  * - `modifier` — texto libre irreductible de ciclismo ("cuesta 5-7%", "de pie",
- *                "al 100%", "progresivo"...). Se conserva tal cual.
+ *                "al 100%", "en llano"...). Se conserva tal cual.
  */
 export const targetSchema = z
   .object({
     zone: z.string().min(1).optional(),
+    metric: z.enum(["power", "hr", "pace"]).optional(),
     pct_low: z.number().optional(),
     pct_high: z.number().optional(),
     modifier: z.string().min(1).optional(),

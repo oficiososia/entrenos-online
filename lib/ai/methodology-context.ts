@@ -4,22 +4,44 @@ import { createClient } from "@/lib/supabase/server";
 import type {
   MethodologyPhaseContext,
   MethodologyAiContext,
+  AnyPhaseCode,
 } from "@/lib/ai/methodology-prompt";
 
 export type { MethodologyPhaseContext, MethodologyAiContext } from "@/lib/ai/methodology-prompt";
 export { buildMethodologyPromptSection } from "@/lib/ai/methodology-prompt";
 
-function emptyPhase(): MethodologyPhaseContext {
-  return {
-    phase_focus: "",
-    ai_guidance: "",
-    weekly_pattern: "",
-    warnings: [],
-    tss_weekly_min: null,
-    tss_weekly_max: null,
-  };
-}
+/**
+ * All known phase codes — real 6-phase set + legacy 4-phase set.
+ * Used to safely narrow the raw DB string to a known AnyPhaseCode.
+ */
+const KNOWN_PHASE_CODES = new Set<AnyPhaseCode>([
+  // Real (canonical) codes — matching training_phases.code
+  "base",
+  "especifico",
+  "pico",
+  "descarga",
+  "transicion",
+  "mantenimiento",
+  // Legacy codes (backward compat — kept until all consumers migrate)
+  "build",
+  "peak",
+  "race",
+]);
 
+/**
+ * Fetches AI context for a periodization's methodology.
+ *
+ * Returns phases keyed by both real codes (base, especifico, pico, descarga,
+ * transicion, mantenimiento) and legacy codes (build, peak, race) — whatever
+ * rows exist in the DB for this methodology.
+ *
+ * Missing phases are simply not included in the returned phases map. The
+ * prompt builder (buildMethodologyPromptSection) renders whatever is present.
+ *
+ * Backward compat: callers that index ctx.phases["build"] etc. still work
+ * because legacy rows are retained in the DB until a follow-up migration
+ * removes them.
+ */
 export async function fetchMethodologyAiContextByPeriodizationId(
   periodizationId: string,
 ): Promise<MethodologyAiContext | null> {
@@ -36,7 +58,7 @@ export async function fetchMethodologyAiContextByPeriodizationId(
 
   if (!period?.methodology_id || !period.training_methodologies) return null;
 
-  // 2. phase guidances for this methodology
+  // 2. phase guidances for this methodology (all phase codes — real + legacy)
   const { data: guidances } = await supabase
     .from("methodology_phase_guidance")
     .select(
@@ -50,16 +72,12 @@ export async function fetchMethodologyAiContextByPeriodizationId(
     ai_system_instructions: string;
   };
 
-  const phases: MethodologyAiContext["phases"] = {
-    base: emptyPhase(),
-    build: emptyPhase(),
-    peak: emptyPhase(),
-    race: emptyPhase(),
-  };
+  // Build phases map — only include codes we recognise; skip unknown ones
+  const phases: Partial<Record<AnyPhaseCode, MethodologyPhaseContext>> = {};
 
   for (const g of guidances ?? []) {
-    const code = g.phase_code as "base" | "build" | "peak" | "race";
-    if (code === "base" || code === "build" || code === "peak" || code === "race") {
+    const code = g.phase_code as AnyPhaseCode;
+    if (KNOWN_PHASE_CODES.has(code)) {
       phases[code] = {
         phase_focus: g.phase_focus ?? "",
         ai_guidance: g.ai_guidance ?? "",
@@ -78,4 +96,3 @@ export async function fetchMethodologyAiContextByPeriodizationId(
     phases,
   };
 }
-

@@ -51,6 +51,8 @@ interface MicrocycleContextRow {
   target_tss: number | null
   mesocycles: {
     id: string
+    phase_id: number | null
+    training_phases: { code: string } | null
     periodizations: {
       id: string
       methodology_id: string | null
@@ -119,6 +121,8 @@ export async function runMicroPipeline(
       id, week_start, microcycle_type, target_tss,
       mesocycles (
         id,
+        phase_id,
+        training_phases ( code ),
         periodizations (
           id, methodology_id,
           athletes!inner (
@@ -189,6 +193,13 @@ export async function runMicroPipeline(
   const weekStart = mc.week_start
   const weekEnd = addDays(weekStart, 6)
   const targetTss = mc.target_tss ?? 400
+
+  // Phase code from mesocycle → training_phases join.
+  // Valid codes: base | especifico | pico | descarga | transicion | mantenimiento.
+  // Unused by the LLM in this task; available for peldaño selection in a later step.
+  const phaseCode: string | null = mc.mesocycles?.training_phases?.code ?? null
+
+  void phaseCode // prevent unused-variable lint errors until wired into selection
 
   // Fetch methodology (if set)
   const methodologyId = mc.mesocycles?.periodizations?.methodology_id
@@ -285,13 +296,17 @@ export async function runMicroPipeline(
   }
   // Any other value falls through to null (all disciplines).
 
+  // Fetch limit raised to 200: we post-filter by level per discipline, so we need
+  // enough raw rows to survive both the modality filter and the level window filter
+  // without starving any (discipline, zone) combination.
   const workoutsQuery = supabase
     .from("workouts")
     .select(
       `
-      id, variation_index, description,
+      id, block_id, variation_index, description, structure, structure_status,
       workout_blocks!inner (
-        target_duration_seconds, target_volume_meters, progression_rules,
+        id, target_duration_seconds, target_volume_meters, progression_rules,
+        zone_volume_seconds, zone_volume_meters,
         disciplines!inner ( id, code ),
         zones!inner ( id, code ),
         objectives!inner ( code, name ),
@@ -299,18 +314,24 @@ export async function runMicroPipeline(
       )
     `,
     )
-    .limit(80)
+    .limit(200)
 
   const { data: workoutData } = await workoutsQuery
 
   interface WorkoutRowWithIds {
     id: number
+    block_id: number
     variation_index: number
     description: string
+    structure: unknown | null
+    structure_status: string | null
     workout_blocks: {
+      id: number
       target_duration_seconds: number | null
       target_volume_meters: number | null
       progression_rules: unknown | null
+      zone_volume_seconds: number | null
+      zone_volume_meters: number | null
       disciplines: { id: number; code: string } | null
       zones: { id: number; code: string } | null
       objectives: { code: string; name: string } | null
@@ -326,7 +347,11 @@ export async function runMicroPipeline(
       }
       return {
         id: r.id,
+        block_id: r.block_id,
+        variation_index: r.variation_index,
         description: r.description,
+        structure: r.structure ?? null,
+        structure_status: r.structure_status ?? null,
         disc_code: b.disciplines.code,
         disc_id: b.disciplines.id,
         zone_code: b.zones.code,
@@ -335,14 +360,71 @@ export async function runMicroPipeline(
         level_id: b.athlete_levels.id,
         obj_code: b.objectives.code,
         target_duration_seconds: b.target_duration_seconds,
+        zone_volume_seconds: b.zone_volume_seconds ?? null,
+        zone_volume_meters: b.zone_volume_meters ?? null,
       }
     })
     .filter((r): r is NonNullable<typeof r> => r !== null)
 
   // Apply modality filter to reduce prompt size and avoid cross-discipline hallucinations
-  const candidates = allowedDisciplineCodes !== null
+  const afterModalityFilter = allowedDisciplineCodes !== null
     ? candidatesRaw.filter((c) => allowedDisciplineCodes!.includes(c.disc_code))
     : candidatesRaw
+
+  // ── Per-discipline nearest-level filter ──────────────────────────────────────
+  // For each discipline, keep only blocks whose level_n is "near" the athlete's
+  // configured level for that discipline. Expanding window:
+  //   window=0 → exact match; window=1 → ±1; window=2 → ±2; … up to window=3
+  //   If still no blocks for a discipline, include ALL levels for that discipline
+  //   (nearest-level fallback guarantees a non-empty set whenever blocks exist).
+  //
+  // Why TS post-filter (not SQL): each discipline has a different target level N,
+  // so a single WHERE clause can't express it. SQL would need dynamic per-row
+  // conditions or a lateral join, which is far more complex than a simple TS pass.
+  //
+  // Default level for disciplines not in athleteLevels: use athleteLevelN (the
+  // min across known disciplines, same fallback used for the LLM prompt).
+  const DEFAULT_LEVEL_WINDOW = 3 // max radius before we open fully
+
+  const disciplinesInPool = [...new Set(afterModalityFilter.map((c) => c.disc_code))]
+
+  // For each discipline, determine the effective window and collect accepted blocks.
+  const levelFilteredByDisc = new Map<string, typeof afterModalityFilter>()
+  const levelFallbackDiscs: string[] = []
+
+  for (const disc of disciplinesInPool) {
+    const athleteLevel = athleteLevels[disc] ?? athleteLevelN
+    const blocksForDisc = afterModalityFilter.filter((c) => c.disc_code === disc)
+
+    let accepted: typeof afterModalityFilter = []
+    let window = 0
+    while (accepted.length === 0 && window <= DEFAULT_LEVEL_WINDOW) {
+      accepted = blocksForDisc.filter(
+        (c) => Math.abs(c.level_n - athleteLevel) <= window,
+      )
+      if (accepted.length === 0) window++
+    }
+
+    if (accepted.length === 0) {
+      // Absolute fallback: the discipline has no blocks matching any window — include all.
+      accepted = blocksForDisc
+      if (blocksForDisc.length > 0) {
+        levelFallbackDiscs.push(disc)
+      }
+    } else if (window > 0) {
+      levelFallbackDiscs.push(`${disc}(±${window})`)
+    }
+
+    levelFilteredByDisc.set(disc, accepted)
+  }
+
+  if (levelFallbackDiscs.length > 0) {
+    warnings.push(`level_fallback:${levelFallbackDiscs.join(",")}`)
+  }
+
+  const candidates = disciplinesInPool.flatMap(
+    (disc) => levelFilteredByDisc.get(disc) ?? [],
+  )
 
   if (candidates.length < 3) {
     warnings.push("catalog_sparse")
@@ -432,8 +514,10 @@ export async function runMicroPipeline(
         Math.max(0, Math.min(100, 100 - Math.abs(1 - tssCompliance) * 200)),
       )
       const sessionCount = obj.assignments.length
+      // Triathlon athletes can have 2 sessions/day (AM+PM), so up to ~14/week.
+      // Score 100 for 3-14 sessions, 50 otherwise (too few or unrealistically many).
       const sessionScore =
-        sessionCount >= 3 && sessionCount <= 7 ? 100 : 50
+        sessionCount >= 3 && sessionCount <= 14 ? 100 : 50
       return Math.round(tssScore * 0.7 + sessionScore * 0.3)
     },
   })
@@ -468,19 +552,47 @@ export async function runMicroPipeline(
     )
   }
 
-  // 4c. No duplicate scheduled_date
-  const dates = llmResult.assignments.map((a) => a.scheduled_date)
-  if (new Set(dates).size !== dates.length) {
-    throw new OrchestrateError(
-      422,
-      "UnprocessableEntity",
-      "duplicate_date",
-    )
+  // 4c. No duplicate (scheduled_date + workout_id) — two distinct sessions on
+  // the same date are ALLOWED (AM swim + PM bike is normal in triathlon, and
+  // the foto prescribes ~11 sessions/week which cannot fit one-per-day in 7 days).
+  // We only reject a true conflict: the exact same workout scheduled twice on the
+  // same date (would create an identical duplicate entry with no training value).
+  const seenDateWorkout = new Set<string>()
+  for (const a of llmResult.assignments) {
+    const key = `${a.scheduled_date}::${a.workout_id}`
+    if (seenDateWorkout.has(key)) {
+      throw new OrchestrateError(
+        422,
+        "UnprocessableEntity",
+        "duplicate_workout_on_date",
+      )
+    }
+    seenDateWorkout.add(key)
+  }
+
+  // 4c-soft. Sequencing quality warnings — these do NOT block the plan but are
+  // surfaced as warnings so the coach sees potential sport-science issues.
+  // Hard rule: ≥2 high-intensity (Z4+) sessions on the same day.
+  const HIGH_INTENSITY_ZONES = new Set(["Z4", "Z5", "Z6", "Z7"])
+  const sessionsByDate = new Map<string, Array<{ workout_id: number; zone_code: string | null }>>()
+  for (const a of llmResult.assignments) {
+    const candidate = candidateByWorkoutId.get(a.workout_id)
+    const zone = candidate?.zone_code ?? null
+    const existing = sessionsByDate.get(a.scheduled_date) ?? []
+    existing.push({ workout_id: a.workout_id, zone_code: zone })
+    sessionsByDate.set(a.scheduled_date, existing)
+  }
+  for (const [date, sessions] of sessionsByDate) {
+    if (sessions.length < 2) continue
+    const highCount = sessions.filter((s) => s.zone_code && HIGH_INTENSITY_ZONES.has(s.zone_code)).length
+    if (highCount >= 2) {
+      warnings.push(`[sequencing:double_high_intensity] ${date}: ${highCount} sesiones Z4+ el mismo día — riesgo de sobreentrenamiento`)
+    }
   }
 
   // 4d. All dates inside [week_start, week_end]
-  for (const d of dates) {
-    if (d < weekStart || d > weekEnd) {
+  for (const a of llmResult.assignments) {
+    if (a.scheduled_date < weekStart || a.scheduled_date > weekEnd) {
       throw new OrchestrateError(
         422,
         "UnprocessableEntity",

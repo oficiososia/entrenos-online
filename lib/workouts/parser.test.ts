@@ -297,21 +297,52 @@ describe("ambigüedad metros vs tiempo por disciplina", () => {
 /* Casos que caen a unparsed / partial                                        */
 /* -------------------------------------------------------------------------- */
 
-describe("texto libre → unparsed", () => {
-  it("ciclismo progresivo + cuesta → unparsed", () => {
+describe("ciclismo (potencia) y alternativas — antes caían a unparsed", () => {
+  it("ciclismo progresivo + cuesta → rampa de potencia con modificador", () => {
     const r = parseWorkoutDescription(
       "5x3' progresivo PZ5 a PZ6 cuesta 5-7%",
       "ciclismo",
     )
-    expect(r.status).toBe("unparsed")
-    expect(r.ok).toBe(false)
-    expect(r.unparsedRemainder).toBeTruthy()
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    const ramp = rep.children![0]
+    expect(ramp.type).toBe("ramp")
+    expect(ramp.ramp_from?.zone).toBe("Z5")
+    expect(ramp.ramp_from?.metric).toBe("power")
+    expect(ramp.ramp_to?.zone).toBe("Z6")
+    expect(ramp.note).toMatch(/cuesta/)
   })
 
-  it("alternativa ' o ' → unparsed", () => {
+  it("PZ + cuesta + recupero PZ2: 8x1' cuesta 5-7% PZ6 r'=1'15 PZ2", () => {
+    const r = parseWorkoutDescription("8x1' cuesta 5-7% PZ6 r'=1'15 PZ2", "ciclismo")
+    expect(r.ok).toBe(true)
+    const rep = r.structure!.steps[0]
+    const interval = rep.children!.find((s) => s.type === "interval")!
+    expect(interval.target?.zone).toBe("Z6")
+    expect(interval.target?.metric).toBe("power")
+    expect(interval.target?.modifier).toMatch(/cuesta/)
+    const rest = rep.children!.find((s) => s.type === "rest")!
+    expect(rest.target?.zone).toBe("Z2")
+    expect(rest.target?.metric).toBe("power")
+  })
+
+  it("reps anidadas sin paréntesis: 2x4x30\" PZ6 → repeat(2,[repeat(4,...)])", () => {
+    const r = parseWorkoutDescription('2x4x30" PZ6', "ciclismo")
+    expect(r.ok).toBe(true)
+    const outer = r.structure!.steps[0]
+    expect(outer.type).toBe("repeat")
+    expect(outer.reps).toBe(2)
+    const inner = outer.children![0]
+    expect(inner.type).toBe("repeat")
+    expect(inner.reps).toBe(4)
+  })
+
+  it("alternativa ' o ' → parsea la principal y guarda la alternativa en nota", () => {
     const r = parseWorkoutDescription("R':3' o 200Z1", "natacion")
-    expect(r.status).toBe("unparsed")
-    expect(r.ok).toBe(false)
+    expect(r.ok).toBe(true)
+    const last = r.structure!.steps[r.structure!.steps.length - 1]
+    expect(last.note).toMatch(/200Z1/)
   })
 
   it("descripción vacía → unparsed", () => {
@@ -346,5 +377,88 @@ describe("robustez", () => {
         expect(isValidStructure(r.structure)).toBe(true)
       }
     }
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* #6 — mejoras de cobertura (recupero con zona espaciada, doble recupero,    */
+/* tiempo con dos puntos, pirámides/secuencias)                               */
+/* -------------------------------------------------------------------------- */
+
+describe("recuperación: zona separada por espacio y r= pegado", () => {
+  it("10x5'Z4 r=2' Z1 → parsed (zona del recupero separada por espacio)", () => {
+    const r = parseWorkoutDescription("10x5'Z4 r=2' Z1", "carrera")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    const rest = rep.children!.find((s) => s.type === "rest")!
+    expect(rest.duration_s).toBe(120)
+    expect(rest.target?.zone).toBe("Z1")
+  })
+
+  it("10x1'Z6r=1'Z1 → parsed (r= pegado a la zona)", () => {
+    const r = parseWorkoutDescription("10x1'Z6r=1'Z1", "carrera")
+    expect(r.status).toBe("parsed")
+  })
+
+  it("min+seg en recupero: 11x4'Z4 r=1'30\"Z1 → parsed", () => {
+    const r = parseWorkoutDescription("11x4'Z4 r=1'30\"Z1", "carrera")
+    expect(r.status).toBe("parsed")
+  })
+})
+
+describe("doble recuperación intra (r=) + serie (R=)", () => {
+  it("3x300Z6 r=1'Z1 R=5'Z1 → repeat con rest intra + rest de serie fuera", () => {
+    const r = parseWorkoutDescription("3x300Z6 r=1'Z1 R=5'Z1", "carrera")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    expect(steps[0].type).toBe("repeat")
+    // último step de primer nivel = rest de serie (5')
+    const series = steps[steps.length - 1]
+    expect(series.type).toBe("rest")
+    expect(series.duration_s).toBe(300)
+  })
+})
+
+describe("tiempo con dos puntos (natación c/M:SS)", () => {
+  it("3x75 c/2:45 Z8 → send_off 165s", () => {
+    const r = parseWorkoutDescription("3x75 c/2:45 Z8", "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    const interval = rep.children!.find((s) => s.type === "interval")!
+    expect(interval.send_off_s).toBe(165)
+  })
+})
+
+describe("pirámides y secuencias (zona compartida + lista de recupero)", () => {
+  it("5'+4'+3'Z4 r=2'Z1 → 3 intervalos Z4 con rest 2' entre ellos", () => {
+    const r = parseWorkoutDescription("5'+4'+3'Z4 r=2'Z1", "carrera")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    const intervals = steps.filter((s) => s.type === "interval")
+    expect(intervals.length).toBe(3)
+    expect(intervals.every((s) => s.target?.zone === "Z4")).toBe(true)
+    expect(intervals[0].duration_s).toBe(300)
+  })
+
+  it("2000+1500+1000Z4 r=3'/2' → distancias Z4 con recupero lista", () => {
+    const r = parseWorkoutDescription("2000+1500+1000Z4 r=3'/2'", "carrera")
+    expect(r.status).toBe("parsed")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.distance_m)).toEqual([2000, 1500, 1000])
+    expect(intervals.every((s) => s.target?.zone === "Z4")).toBe(true)
+    const rests = r.structure!.steps.filter((s) => s.type === "rest")
+    expect(rests.map((s) => s.duration_s)).toEqual([180, 120])
+  })
+
+  it("pirámide larga 1'+2'+3'+2'+1'Z5 R=1'/1'30/2'/2'/1'30/1' → parsed", () => {
+    const r = parseWorkoutDescription(
+      "1'+2'+3'+2'+1'Z5 R=1'/1'30/2'/2'/1'30/1'",
+      "carrera",
+    )
+    expect(r.status).toBe("parsed")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.length).toBe(5)
+    expect(intervals.every((s) => s.target?.zone === "Z5")).toBe(true)
   })
 })

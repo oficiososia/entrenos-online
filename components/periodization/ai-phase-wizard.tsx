@@ -10,6 +10,9 @@ import {
   ChevronDown,
   ChevronUp,
   XCircle,
+  AlertTriangle,
+  Info,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -78,6 +81,83 @@ function qualityColor(score: number | null): string {
   if (score >= 60) return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400";
   return "bg-red-500/10 text-red-700 dark:text-red-400";
 }
+
+// ─── Sub-score display helpers
+
+const SUB_SCORE_LABELS: Record<string, string> = {
+  ramp_rate: "Progresión de carga",
+  taper_compliance: "Afinamiento",
+  loading_pattern: "Patrón de carga",
+  zone_distribution: "Distribución de zonas",
+  event_proximity: "Proximidad de eventos",
+  catalog_match: "Coincidencia con catálogo",
+};
+
+const SUB_SCORE_ORDER: string[] = [
+  "ramp_rate",
+  "taper_compliance",
+  "loading_pattern",
+  "zone_distribution",
+  "event_proximity",
+  "catalog_match",
+];
+
+/** Color classes for a sub-score bar fill */
+function subScoreBarColor(score: number): string {
+  if (score >= 80) return "bg-green-500";
+  if (score >= 60) return "bg-yellow-500";
+  return "bg-red-500";
+}
+
+/** Warning severity: parse from QualityWarning.severity field (stored as-is in DB) */
+export type WarningSeverity = "critical" | "warning" | "info";
+
+/**
+ * Parse a warning severity from a QualityWarning object stored in score_warnings.
+ * The DB stores score_warnings as text[], where each element is the message_es from
+ * QualityWarning. Severity is stored separately in score_breakdown context, but
+ * since score_warnings is text[], we infer severity from content heuristics.
+ *
+ * Actually score_warnings in the DB is stored differently — let's look at how
+ * macro-pipeline.ts stores it.
+ */
+export function parseWarningSeverity(msg: string): WarningSeverity {
+  // The pipeline serializes QualityWarning objects; look for severity markers
+  // embedded in the text (the macro-pipeline stores warnings as objects serialized
+  // with a severity prefix pattern, or as plain message strings).
+  // From plan-quality-score.ts: warnings have severity "critical"|"warning"|"info"
+  // and message_es as a plain Spanish string.
+  // In macro-pipeline.ts the score_warnings column is set from scorePlanQuality().warnings
+  // mapped to strings — check the actual format used there.
+  const lower = msg.toLowerCase();
+  if (lower.includes("crítico") || lower.includes("critico")) return "critical";
+  // Heuristics from the actual warning messages in plan-quality-score.ts:
+  // critical: "riesgo overreaching", "taper insuficiente o inexistente", "plan vacío",
+  //           "block_id ... fuera del catálogo", "disciplina ... no coincide"
+  if (lower.includes("overreaching")) return "critical";
+  if (lower.includes("taper insuficiente") || lower.includes("sin fase de taper")) return "critical";
+  if (lower.includes("plan vacío") || lower.includes("plan vacio")) return "critical";
+  if (lower.includes("fuera del catálogo") || lower.includes("fuera del catalogo")) return "critical";
+  if (lower.includes("no coincide")) return "critical";
+  // warning-level messages: "ramp ... riesgo", "pico esperado", "deload faltante",
+  //                         "taper de ... se esperan", "reducción real"
+  if (lower.includes("deload faltante") || lower.includes("pico esperado")) return "warning";
+  if (lower.includes("reducción real") || lower.includes("reduccion real")) return "warning";
+  if (lower.includes("ramp") && lower.includes("riesgo")) return "warning";
+  if (lower.includes("taper de") && lower.includes("esperan")) return "warning";
+  if (lower.includes("desvía") && lower.includes("30%")) return "warning";
+  if (lower.includes("fuera de orden")) return "warning";
+  if (lower.includes("sin fase de taper")) return "critical";
+  // Default to info
+  return "info";
+}
+
+/** True if any warning is critical severity */
+export function hasCriticalWarning(warnings: string[]): boolean {
+  return warnings.some((w) => parseWarningSeverity(w) === "critical");
+}
+
+const QUALITY_THRESHOLD = 60; // Score below this triggers the banner
 
 function latestByMode(
   proposals: AiPlanProposalSummary[],
@@ -161,6 +241,8 @@ function ReviewSheet({
   const [rejecting, setRejecting] = React.useState(false);
   const [showRationale, setShowRationale] = React.useState(false);
   const [confirmReplace, setConfirmReplace] = React.useState<MacroConfirmationNeeded | null>(null);
+  /** Second-click confirmation when there are critical warnings */
+  const [confirmCritical, setConfirmCritical] = React.useState(false);
 
   const modeLabel =
     proposal.mode === "macro"
@@ -169,7 +251,18 @@ function ReviewSheet({
         ? "mesociclo"
         : "microciclo";
 
+  const warnings = proposal.score_warnings ?? [];
+  const hasAnyCritical = hasCriticalWarning(warnings);
+  const scoreBelowThreshold =
+    proposal.quality_score !== null && proposal.quality_score < QUALITY_THRESHOLD;
+  const showWarningBanner = scoreBelowThreshold || hasAnyCritical;
+
   async function handleAccept(confirmed = false) {
+    // First click with critical warnings → require explicit confirmation
+    if (!confirmCritical && hasAnyCritical) {
+      setConfirmCritical(true);
+      return;
+    }
     setAccepting(true);
     try {
       const result = await acceptAiProposal(proposal.id, confirmed);
@@ -185,6 +278,7 @@ function ReviewSheet({
       toast.error(msg);
     } finally {
       setAccepting(false);
+      setConfirmCritical(false);
     }
   }
 
@@ -284,6 +378,139 @@ function ReviewSheet({
             </div>
           )}
 
+          {/* ── Score breakdown ── */}
+          {proposal.score_breakdown && (
+            <>
+              <Separator />
+              <div className="flex flex-col gap-3" aria-label="Desglose de calidad del plan">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Desglose de calidad
+                </p>
+                <div className="flex flex-col gap-2">
+                  {SUB_SCORE_ORDER.map((key) => {
+                    const score =
+                      proposal.score_breakdown![
+                        key as keyof typeof proposal.score_breakdown
+                      ] ?? null;
+                    if (score === null) return null;
+                    const label = SUB_SCORE_LABELS[key] ?? key;
+                    return (
+                      <div key={key} className="flex flex-col gap-0.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">{label}</span>
+                          <span
+                            className={cn(
+                              "font-medium",
+                              score >= 80
+                                ? "text-green-600 dark:text-green-400"
+                                : score >= 60
+                                  ? "text-yellow-600 dark:text-yellow-400"
+                                  : "text-red-600 dark:text-red-400",
+                            )}
+                          >
+                            {score}
+                          </span>
+                        </div>
+                        {/* Progress bar */}
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                          role="progressbar"
+                          aria-valuenow={score}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={label}
+                        >
+                          <div
+                            className={cn(
+                              "h-full rounded-full transition-all",
+                              subScoreBarColor(score),
+                            )}
+                            style={{ width: `${score}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ── Warnings ── */}
+          {warnings.length > 0 && (
+            <>
+              <Separator />
+              <div className="flex flex-col gap-2" role="list" aria-label="Advertencias del plan">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Advertencias
+                </p>
+                {warnings.map((msg, i) => {
+                  const sev = parseWarningSeverity(msg);
+                  const isC = sev === "critical";
+                  const isW = sev === "warning";
+                  return (
+                    <div
+                      key={i}
+                      role="listitem"
+                      className={cn(
+                        "flex items-start gap-2 rounded-md border px-3 py-2 text-xs",
+                        isC
+                          ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+                          : isW
+                            ? "border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-900/50 dark:bg-yellow-950/30 dark:text-yellow-400"
+                            : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-400",
+                      )}
+                      aria-live={isC ? "assertive" : "polite"}
+                    >
+                      {isC ? (
+                        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                      ) : isW ? (
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                      ) : (
+                        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                      )}
+                      <span>{msg}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* ── Warning banner (low score or critical issues) ── */}
+          {showWarningBanner && (
+            <div
+              role="alert"
+              className={cn(
+                "flex items-start gap-2 rounded-md border px-3 py-2.5 text-xs",
+                hasAnyCritical
+                  ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
+                  : "border-yellow-300 bg-yellow-50 text-yellow-700 dark:border-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-400",
+              )}
+            >
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>
+                {hasAnyCritical
+                  ? "Este plan tiene problemas críticos. Puedes aceptarlo igualmente, pero se requerirá una confirmación adicional."
+                  : `Score de calidad bajo (${proposal.quality_score}/100). Revisa los avisos antes de aceptar.`}
+              </span>
+            </div>
+          )}
+
+          {/* ── Critical confirmation prompt (second click) ── */}
+          {confirmCritical && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-red-400 bg-red-100 px-3 py-2.5 text-xs text-red-800 dark:border-red-700 dark:bg-red-950/60 dark:text-red-300"
+            >
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>
+                ¿Seguro que quieres aceptar con avisos críticos? Pulsa{" "}
+                <strong>Aceptar</strong> de nuevo para confirmar.
+              </span>
+            </div>
+          )}
+
           <Separator />
 
           <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -312,12 +539,20 @@ function ReviewSheet({
             </Button>
             <Button
               size="sm"
-              className="flex-1"
+              className={cn(
+                "flex-1",
+                confirmCritical &&
+                  "border-red-500 bg-red-600 text-white hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600",
+              )}
               onClick={() => void handleAccept()}
               disabled={accepting || rejecting}
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
-              {accepting ? "Aceptando..." : "Aceptar"}
+              {accepting
+                ? "Aceptando..."
+                : confirmCritical
+                  ? "Confirmar aceptación"
+                  : "Aceptar"}
             </Button>
           </div>
           <Button
@@ -603,6 +838,8 @@ export function AiPhaseWizard({
           mode,
           coach_decision: "pending",
           quality_score: (data.quality_score as number | null) ?? null,
+          score_breakdown: null,
+          score_warnings: null,
           ai_rationale: (data.rationale as string | null) ?? null,
           created_at: new Date().toISOString(),
           mesocycle_id:

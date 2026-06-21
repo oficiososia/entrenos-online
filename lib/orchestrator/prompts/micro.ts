@@ -35,8 +35,8 @@ export const MicroPlanSchema = z.object({
       }),
     )
     .min(1)
-    .max(7)
-    .describe("Sesiones seleccionadas para la semana (mínimo 1, máximo 7)."),
+    .max(14)
+    .describe("Sesiones seleccionadas para la semana (mínimo 1, máximo 14). En triatlón es normal 2 sesiones/día (ej. natación AM + bici PM)."),
   rationale: z
     .string()
     .min(10)
@@ -70,10 +70,10 @@ export function buildSystemPrompt(
 
   const sessionCountRule =
     weekType === "REC"
-      ? "Máximo 3 sesiones, TODAS Z1-Z2 o Z3 técnico. TSS por sesión ≤ 60. NO hay sesiones Z4+ en semanas REC."
+      ? "Máximo 4 sesiones, TODAS Z1-Z2 o Z3 técnico. TSS por sesión ≤ 60. NO hay sesiones Z4+ en semanas REC."
       : weekType === "IMPACTO"
-        ? "5 a 7 sesiones, incluyendo 2-3 de alta calidad (Z4+). Balance polarizado según metodología."
-        : "4 a 6 sesiones, balance polarizado según metodología.";
+        ? "6 a 11 sesiones (triatlón puede tener 2 sesiones/día). Incluye 2-3 sesiones de alta calidad (Z4+). Balance polarizado según metodología."
+        : "5 a 9 sesiones (triatlón puede tener 2 sesiones/día). Balance polarizado según metodología.";
 
   return `Eres un entrenador de triatlón experto en metodología ${methodology}.
 Tu tarea: seleccionar de la lista de workouts candidatos los que mejor componen \
@@ -103,7 +103,12 @@ REGLAS GENERALES (no negociables):
 2. El TSS total debe quedar dentro del rango aceptable para ${weekType} (ver tabla arriba).
 3. Máximo ${maxHighIntensity} sesiones de alta intensidad (Z4+) en una semana ${weekType}${weekType === "REC" ? " — en semanas REC NO hay sesiones de alta intensidad, solo recuperación activa" : ""}.
 4. Distribuye las disciplinas según zone_distribution de la metodología.
-5. No asignes dos sesiones el mismo día de la semana.
+5. Dos sesiones el mismo día (doble) están PERMITIDAS para triatlón (ej. natación AM + bici PM). \
+Reglas de secuenciación para doblas:
+   a. NUNCA dos sesiones de alta intensidad (Z4+) el mismo día.
+   b. Combina: calidad + fácil (Z1-Z2) o fácil + fácil.
+   c. Respeta ≥48h entre sesiones de alta intensidad a lo largo de la semana.
+   d. No pongas una sesión larga/brick el día previo a una sesión clave de calidad.
 6. Responde en español en el campo rationale (2-3 frases).
 7. Selecciona el número de sesiones indicado para el tipo ${weekType} (ver reglas por tipo arriba).`;
 }

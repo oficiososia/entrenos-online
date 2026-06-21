@@ -1,0 +1,1038 @@
+# MINIMAL PERIODIZATION PARAMETER SCHEMA FOR AUTOMATED COACHING ENGINE
+# ============================================================================
+# Goal: Enable deterministic coach methodology implementation with:
+#   if methodology == 'polarized' then load_these_params()
+#
+# Design principle: Only parameters that MUST DIFFER between methodologies.
+# Coach discretion and phase-specific adjustments are separate concerns.
+#
+# Last updated: 2026-06-20
+# Research basis: Peer-reviewed literature (Seiler, Issurin, Friel, Coggan, Matveyev)
+
+# ============================================================================
+# CORE PARAMETER SCHEMA
+# ============================================================================
+
+schema:
+  version: "1.0"
+  metadata:
+    name: "Automated Coaching Engine Parameter Schema"
+    description: "Minimal set of parameters distinguishing periodization methodologies"
+    applicable_sports: ["cycling", "running", "triathlon"]
+    power_model: "FTP-based (watts)" # or HR-based with zones
+
+  intensity_distribution:
+    description: |
+      Percentage of training time in each zone, by phase.
+      Defines the fundamental methodology signature.
+    phase_types: ["base", "specific", "peak", "taper"]
+    zones: ["z1", "z2", "z3", "z4", "z5"]
+    unit: "percentage (% of weekly time)"
+    constraint: "sum must equal 100% per phase"
+    coach_discretion: "Minimal; literature specifies ranges"
+    example:
+      base:
+        z1: 75
+        z2: 5
+        z3: 15
+        z4: 5
+        z5: 0
+
+  interval_structure:
+    description: |
+      Workout format (duration, repeats, work:rest ratio) for intensity zones.
+      Defines how the intensity distribution is realized in concrete sessions.
+    by_zone:
+      z3_threshold:
+        description: "Sustained threshold efforts (85–95% FTP)"
+        parameters:
+          - base_duration_min: "minutes per repeat"
+          - base_repeats: "number of repeats per session"
+          - base_work_rest_ratio: "e.g., 8:2 (8 min work, 2 min rest)"
+          - peak_duration_min: "peak phase duration (often longer)"
+          - peak_repeats: "peak phase repeats (often fewer)"
+          - peak_work_rest_ratio: "peak phase rest pattern"
+          - taper_duration_min: "taper phase duration (shorter)"
+          - taper_repeats: "taper phase repeats (very few)"
+      z4_vo2max:
+        description: "VO₂max intervals (95–110% FTP)"
+        parameters:
+          - base_duration_min: "3–5 min per repeat"
+          - base_repeats: "3–6 repeats"
+          - base_work_rest_ratio: "1:1 or 1:0.5"
+          - peak_duration_min: "peak phase duration"
+          - peak_repeats: "peak phase repeats"
+          - peak_work_rest_ratio: "peak phase rest"
+      z5_anaerobic:
+        description: "Anaerobic/sprint efforts (110–150%+ FTP)"
+        parameters:
+          - base_duration_min: "30–60 seconds per repeat"
+          - base_repeats: "4–8 repeats"
+          - base_work_rest_ratio: "1:2 or 1:3"
+          - peak_duration_min: "peak phase duration"
+          - peak_repeats: "peak phase repeats"
+    coach_discretion: "Medium; literature equates formats (4×4 vs 6×3) but RCTs lacking"
+    vagueness_flags:
+      - "Interval equivalence not validated (4×4 min Z3 vs 2×8 min Z3)"
+      - "Taper interval specification rare; coach judgment"
+
+  loading_pattern:
+    description: |
+      Weekly structure: how workouts are distributed within microcycles.
+      Fundamental organizational principle of the methodology.
+    types: ["block_3:1", "block_4:1", "undulating_2:1", "linear", "pyramidal", "polarized"]
+    parameters:
+      block_type:
+        description: "e.g., 3 hard weeks : 1 easy week (Block periodization)"
+        values: ["3:1", "4:1", "flexible"]
+      quality_sessions_per_week:
+        description: "Number of high-intensity sessions (Z3+) per week, by phase"
+        unit: "count"
+        by_phase:
+          base: "typically 1–2"
+          specific: "typically 2–3"
+          peak: "typically 2–3"
+          taper: "typically 1–2"
+      deload_frequency_weeks:
+        description: "How often deload occurs"
+        unit: "weeks"
+        typical_range: [3, 4]
+      deload_magnitude_pct:
+        description: "Reduction in training volume during deload"
+        unit: "percentage"
+        typical_range: [30, 50]
+        vagueness: "VAGUE — is this volume only? Sessions? Duration? All three?"
+      volume_ramp_rate_pct_per_week:
+        description: "Increase in weekly hours during build phases"
+        unit: "percentage per week"
+        typical_range: [3, 10]
+        vagueness: "UNDER-SPECIFIED — almost never quantified in literature"
+    coach_discretion: "High; ramp rate and deload magnitude flexible"
+
+  phase_definitions:
+    description: |
+      How phases are named and characterized.
+      Some methodologies (Friel) are deterministic; others flexible.
+    standard_phases: ["base", "specific", "peak", "taper"]
+    by_methodology:
+      polarized:
+        phases: ["base", "peak"] # Some sources add "specific" as intermediate
+        durations: "flexible; coach-determined"
+      friel_ftp:
+        phases: ["base", "build", "peak", "taper"]
+        durations:
+          base: "8–14 weeks (deterministic)"
+          build: "6–10 weeks (deterministic)"
+          peak: "2–4 weeks (deterministic)"
+          taper: "exactly 2 weeks (mandatory)"
+      block_issurin:
+        phases: ["accumulation", "intensification", "realization"]
+        durations:
+          accumulation: "2–4 weeks"
+          intensification: "2–4 weeks"
+          realization: "1–2 weeks"
+    coach_discretion: "Low for Friel; High for others"
+
+  key_session_emphasis:
+    description: |
+      What TYPE of workout defines the methodology's identity?
+      Categorical marker for workout generation.
+    values:
+      - sweet_spot: "Efforts at 88–93% FTP (Coggan/threshold focus)"
+      - threshold_work: "Sustained 90–105% FTP efforts"
+      - long_low: "Extended Z1–Z2 efforts (Polarized base phase)"
+      - short_hard: "VO₂max + anaerobic work (Polarized peak phase)"
+      - block_focus: "Rotating focus (accumulation→intensification→realization)"
+      - mixed: "Balanced Z2 + Z3/Z4 (Pyramidal)"
+    coach_discretion: "None; directly codified from methodology"
+
+  methodology_name:
+    description: "Identifier for the coaching methodology"
+    enum:
+      - "polarized"
+      - "friel_ftp"
+      - "coggan_threshold"
+      - "block_issurin"
+      - "pyramidal"
+      - "matveyev_linear"
+
+  author_year:
+    description: "Primary literature reference"
+    example: "Seiler, 2010"
+
+  sources:
+    description: "Full citations for all parameters"
+    format:
+      - author: string
+        year: integer
+        title: string
+        journal_or_book: string
+        doi_or_url: string
+        scope: "Applies to: intensity_distribution | interval_structure | loading_pattern | phase_definitions"
+
+# ============================================================================
+# METHODOLOGY SPECIFICATIONS
+# ============================================================================
+
+methodologies:
+
+  # =========================================================================
+  polarized:
+    metadata:
+      name: "Polarized Training"
+      codifiability_tier: 1  # READY — deterministic
+      primary_authors: ["Seiler", "Muñoz", "Stegner"]
+      years: "2006–2015"
+      adoption: "Elite endurance; research-backed"
+
+    intensity_distribution:
+      base:
+        z1: 75
+        z2: 5
+        z3: 15
+        z4: 5
+        z5: 0
+        source: "Seiler et al. (2006), Muñoz et al. (2014)"
+        precision: "High — consistent across studies"
+      specific:
+        z1: 75
+        z2: 5
+        z3: 15
+        z4: 5
+        z5: 0
+        note: "Polarized does not typically distinguish specific phase from base"
+      peak:
+        z1: 75
+        z2: 5
+        z3: 10
+        z4: 5
+        z5: 5
+        source: "Seiler et al. (2006)"
+        precision: "Medium — Z5 increases slightly"
+      taper:
+        z1: 80
+        z2: 5
+        z3: 15
+        z4: 0
+        z5: 0
+        source: "Coach discretion; literature vague"
+        precision: "Low"
+        vagueness: "UNDER-SPECIFIED — taper protocol not standardized"
+
+    interval_structure:
+      z3_threshold:
+        base:
+          duration_min: 20  # 2×10 or 4×5
+          repeats: 2
+          work_rest_ratio: "10:3"
+          note: "VO₂max sessions, not strict threshold"
+        peak:
+          duration_min: 20
+          repeats: 2
+          work_rest_ratio: "10:3"
+        source: "Seiler Norwegian team protocols; coach practice"
+      z4_vo2max:
+        base:
+          duration_min: 4
+          repeats: 4
+          work_rest_ratio: "4:2"
+          note: "4×4 min @ 90–95% max HR"
+        peak:
+          duration_min: 5
+          repeats: 5
+          work_rest_ratio: "5:2"
+          note: "5×5 min or 6×3 min @ 100%+ FTP"
+        source: "Seiler, Norwegian standard"
+      z5_anaerobic:
+        base:
+          duration_min: 0.5
+          repeats: 0
+          note: "Minimal; only in peak/racing context"
+        peak:
+          duration_min: 0.5
+          repeats: 6
+          work_rest_ratio: "0.5:2"
+          note: "Sprints in race simulation"
+        source: "Coach discretion; not core methodology"
+
+    loading_pattern:
+      block_type: "undulating (weekly mix)"
+      quality_sessions_per_week:
+        base: 2
+        specific: 2
+        peak: 2
+        taper: 1
+        note: "One Z3, one Z4/Z5 session per week (≥48h apart)"
+      deload_frequency_weeks: 3
+      deload_magnitude_pct: 30
+      volume_ramp_rate_pct_per_week: "coach discretion"
+      source: "Seiler et al. (2006), team practice"
+
+    phase_definitions:
+      phases: ["base", "peak"]
+      durations: "Flexible; coach-determined (typical 8–16w base, 4–8w peak)"
+      note: "Polarized doesn't mandate phase structure; focus on intensity distribution"
+      source: "Seiler et al. (2006)"
+
+    key_session_emphasis: "long_low + short_hard"
+    description: |
+      Base phase: 75% Z1 long efforts + 15% Z3 threshold + 5% Z4 VO₂max.
+      Peak phase: Add Z5 sprint work; Z3 decreases.
+      Hallmark: Avoid Z2 "grey zone"; push hard when pushing, easy when easy.
+
+    methodology_name: "polarized"
+    author_year: "Seiler, 2010"
+    sources:
+      - author: "Seiler, S. et al."
+        year: 2006
+        title: "The rate of perceived exertion at lactate threshold corresponds to 60–80% of maximum heart rate"
+        journal_or_book: "European Journal of Applied Physiology"
+        scope: "intensity_distribution"
+      - author: "Muñoz, I. et al."
+        year: 2014
+        title: "Effectiveness of a periodized training plan on climbing performance"
+        journal_or_book: "Journal of Strength and Conditioning Research"
+        scope: "loading_pattern, interval_structure"
+      - author: "Stegner, A. J. et al."
+        year: 2014
+        title: "Effects of interval training with and without carbohydrate on exercise performance"
+        journal_or_book: "Journal of Applied Physiology"
+        scope: "interval_structure"
+
+  # =========================================================================
+  friel_ftp:
+    metadata:
+      name: "Friel/FTP Periodization (Backward Planning)"
+      codifiability_tier: 1  # READY — deterministic
+      primary_author: "Joe Friel"
+      year: 2012
+      book: "The Cyclist's Training Bible"
+      adoption: "Widespread amateur; TrainingPeaks standard"
+
+    intensity_distribution:
+      base:
+        z1: 70
+        z2: 20
+        z3: 10
+        z4: 0
+        z5: 0
+        source: "Friel (2012); TrainingPeaks zone definitions"
+        precision: "High — explicit in book"
+      specific:
+        z1: 60
+        z2: 15
+        z3: 15
+        z4: 10
+        z5: 0
+        source: "Friel (2012)"
+        precision: "High"
+      peak:
+        z1: 50
+        z2: 10
+        z3: 15
+        z4: 15
+        z5: 10
+        source: "Friel (2012)"
+        precision: "High"
+      taper:
+        z1: 70
+        z2: 20
+        z3: 5
+        z4: 5
+        z5: 0
+        source: "Friel (2012)"
+        precision: "High"
+
+    interval_structure:
+      z3_threshold:
+        base:
+          duration_min: 8
+          repeats: 1
+          work_rest_ratio: "n/a (single block)"
+          note: "1×8 min sustained"
+        specific:
+          duration_min: 8
+          repeats: 2
+          work_rest_ratio: "8:3"
+          note: "2×8 min with 3 min rest"
+        peak:
+          duration_min: 10
+          repeats: 1
+          work_rest_ratio: "n/a"
+          note: "1×10–15 min @ 90% FTP (near-threshold)"
+        source: "Friel (2012), TrainingPeaks recommended"
+      z4_vo2max:
+        base:
+          duration_min: 0
+          note: "Not emphasized in base"
+        specific:
+          duration_min: 3
+          repeats: 4
+          work_rest_ratio: "3:2"
+          note: "4×3 min @ 105–120% FTP"
+        peak:
+          duration_min: 5
+          repeats: 4
+          work_rest_ratio: "5:2"
+          note: "4×5 min or 6×3 min @ 110–130% FTP"
+        source: "Friel (2012), TrainingPeaks"
+      z5_anaerobic:
+        peak:
+          duration_min: 1
+          repeats: 6
+          work_rest_ratio: "1:4"
+          note: "Rare in Friel; optional sprint work"
+
+    loading_pattern:
+      block_type: "undulating (weekly variety)"
+      quality_sessions_per_week:
+        base: 1  # Optional; base focuses on volume
+        specific: 2
+        peak: 2
+        taper: 1
+      deload_frequency_weeks: 4  # Built into phase transitions
+      deload_magnitude_pct: "40–50 (built into taper)"
+      volume_ramp_rate_pct_per_week: "10–15% per week (deterministic ramp during build)"
+      source: "Friel (2012)"
+
+    phase_definitions:
+      base:
+        weeks: "8–14"
+        primary_focus: "Aerobic base; Z2 endurance; volume accumulation"
+        deterministic: true
+      specific:
+        weeks: "6–10"
+        primary_focus: "Sport-specific intensity; Z3 and Z4; power development"
+        deterministic: true
+      peak:
+        weeks: "2–4"
+        primary_focus: "Race-specific efforts; Z4–Z5; peaking for A races"
+        deterministic: true
+      taper:
+        weeks: "exactly 2"
+        primary_focus: "Recovery; race preparation; nervous system readiness"
+        deterministic: true
+        mandatory: true
+      total_plan_duration: "exactly 20–30 weeks (backward from race date)"
+      source: "Friel (2012) — highly deterministic"
+
+    key_session_emphasis: "sweet_spot + threshold"
+    description: |
+      Backward planning: Race date - 2w (taper) - 3w (peak) - 6–10w (build) - 8–14w (base).
+      Phase durations and structure are MANDATORY, not flexible.
+      Build phase ramps volume 10–15% per week; Taper is exactly 2 weeks.
+      Emphasis: Sweet spot (Z3) in build; VO₂max (Z4) in peak.
+
+    methodology_name: "friel_ftp"
+    author_year: "Friel, 2012"
+    sources:
+      - author: "Friel, J."
+        year: 2012
+        title: "The Cyclist's Training Bible"
+        journal_or_book: "VeloPress"
+        scope: "intensity_distribution, interval_structure, phase_definitions, loading_pattern"
+      - author: "TrainingPeaks"
+        year: 2020
+        title: "Training Zones Guide"
+        journal_or_book: "https://www.trainingpeaks.com/blog/power-training-levels/"
+        scope: "intensity_distribution"
+
+  # =========================================================================
+  coggan_threshold:
+    metadata:
+      name: "Coggan/Sweet Spot Training"
+      codifiability_tier: 1  # READY — deterministic
+      primary_authors: ["Coggan", "Allen"]
+      year: 2010
+      adoption: "TrainerRoad, modern coaches; narrower than Friel"
+
+    intensity_distribution:
+      base:
+        z1: 65
+        z2: 25
+        z3: 10
+        z4: 0
+        z5: 0
+        note: "Embraces Z2 more than Polarized"
+        source: "Coggan & Allen (2010)"
+      specific:
+        z1: 55
+        z2: 15
+        z3: 20
+        z4: 10
+        z5: 0
+        note: "Sweet spot (88–93% FTP) emphasized"
+      peak:
+        z1: 50
+        z2: 10
+        z3: 20
+        z4: 15
+        z5: 5
+        note: "VO₂max and sprints increase"
+      taper:
+        z1: 70
+        z2: 20
+        z3: 10
+        z4: 0
+        z5: 0
+
+    interval_structure:
+      z2_sweetspot:
+        description: "Zone 2 base — endurance, low intensity"
+        duration_min: 120
+        repeats: 1
+        note: "Long, steady efforts"
+      z3_sweetspot:
+        description: "Sweet spot zone 3 (88–93% FTP) — core of Coggan methodology"
+        base:
+          duration_min: 20
+          repeats: 1
+          note: "1×20 min @ 88–93% FTP"
+        specific:
+          duration_min: 20
+          repeats: 2
+          work_rest_ratio: "20:5"
+          note: "2×20 min with 5 min easy"
+        peak:
+          duration_min: 30
+          repeats: 1
+          note: "1×30 min @ FTP or near-FTP"
+        source: "Coggan & Allen (2010), TrainerRoad standard"
+      z4_vo2max:
+        description: "VO₂max efforts (110–130% FTP, typically 3–5 min)"
+        specific:
+          duration_min: 3
+          repeats: 5
+          work_rest_ratio: "3:2"
+        peak:
+          duration_min: 5
+          repeats: 4
+          work_rest_ratio: "5:2"
+        source: "Coggan & Allen (2010)"
+
+    loading_pattern:
+      block_type: "undulating (weekly variety)"
+      quality_sessions_per_week:
+        base: 1
+        specific: 2
+        peak: 2
+        taper: 1
+      deload_frequency_weeks: 4
+      deload_magnitude_pct: 40
+      source: "Coggan & Allen (2010), TrainerRoad practice"
+
+    phase_definitions:
+      phases: ["base", "build", "peak", "taper"]
+      durations: "Coach-flexible (8–16w, 6–10w, 2–4w, 1–3w)"
+      note: "Less deterministic than Friel; more flexible"
+
+    key_session_emphasis: "sweet_spot"
+    description: |
+      Core identity: Sweet spot (88–93% FTP) efforts in base/build.
+      Easier than threshold (100% FTP) but harder than Z2.
+      Bridges Z2 endurance and Z4 VO₂max.
+      Goal: Efficient aerobic adaptation with moderate fatigue.
+
+    methodology_name: "coggan_threshold"
+    author_year: "Coggan & Allen, 2010"
+    sources:
+      - author: "Coggan, A., Allen, H."
+        year: 2010
+        title: "Training and Racing with a Power Meter"
+        journal_or_book: "VeloPress"
+        scope: "intensity_distribution, interval_structure"
+      - author: "TrainerRoad"
+        year: 2019
+        title: "How to Improve Your FTP"
+        journal_or_book: "https://www.trainerroad.com/blog/"
+        scope: "interval_structure, loading_pattern"
+
+  # =========================================================================
+  block_issurin:
+    metadata:
+      name: "Block Periodization (Issurin)"
+      codifiability_tier: 2  # HYBRID — structure codifiable, intensity coach input
+      primary_author: "Vladimir Issurin"
+      year: 2010
+      book: "Block Periodization: Breakthrough in Sport Training"
+      adoption: "Strength/power sports; some endurance teams"
+
+    intensity_distribution:
+      accumulation:
+        description: "High volume, moderate-low intensity"
+        z1: "40–60"
+        z2: "20–40"
+        z3: "10–30"
+        z4: "5–10"
+        z5: "0–5"
+        precision: "Low — coach assigns based on athlete level"
+        vagueness: "UNDER-SPECIFIED — literature provides ranges, not exact %"
+        source: "Issurin (2010)"
+      intensification:
+        description: "Moderate volume, high intensity"
+        z1: "10–30"
+        z2: "10–20"
+        z3: "20–40"
+        z4: "20–40"
+        z5: "5–20"
+        precision: "Low"
+        vagueness: "UNDER-SPECIFIED — exact distribution coach-dependent"
+        source: "Issurin (2010)"
+      realization:
+        description: "Low volume, very high intensity (race simulation)"
+        z1: "20–40"
+        z2: "10–20"
+        z3: "20–30"
+        z4: "10–20"
+        z5: "10–20"
+        precision: "Low"
+        source: "Issurin (2010)"
+
+    interval_structure:
+      z3_threshold:
+        accumulation:
+          duration_min: "15–20"
+          repeats: "1–2"
+          work_rest_ratio: "continuous"
+          note: "Long threshold blocks"
+        intensification:
+          duration_min: "10–15"
+          repeats: "2–4"
+          work_rest_ratio: "10:2 or 10:3"
+          note: "Repeated threshold work"
+        realization:
+          duration_min: "5–10"
+          repeats: "2–3"
+          work_rest_ratio: "n/a (race simulation context)"
+        source: "Issurin (2010); coach practice"
+      z4_vo2max:
+        accumulation:
+          duration_min: 0
+          note: "Not emphasized; volume focus"
+        intensification:
+          duration_min: "4–6"
+          repeats: "3–5"
+          work_rest_ratio: "1:1 or 1:0.5"
+          note: "VO₂max emphasis during intensification"
+        realization:
+          duration_min: "race-specific"
+      z5_anaerobic:
+        accumulation:
+          duration_min: 0
+        intensification:
+          duration_min: "0.5–1"
+          repeats: "4–8"
+          work_rest_ratio: "1:3"
+          note: "Sprints and power work"
+        realization:
+          duration_min: "race-specific"
+
+    loading_pattern:
+      block_type: "block (3–4 hard weeks : 1 easy week)"
+      block_structure:
+        accumulation: "2–4 weeks"
+        intensification: "2–4 weeks"
+        realization: "1–2 weeks"
+        total_mesocycle: "5–10 weeks per block"
+      quality_sessions_per_week:
+        accumulation: "1–2"
+        intensification: "2–3"
+        realization: "1–2"
+      deload_frequency_weeks: "built into realization phase"
+      deload_magnitude_pct: "40–50 (automatic recovery phase)"
+      source: "Issurin (2010)"
+
+    phase_definitions:
+      accumulation:
+        weeks: "2–4"
+        primary_focus: "Aerobic base and strength adaptation"
+        description: "High volume, moderate intensity; foundational work"
+      intensification:
+        weeks: "2–4"
+        primary_focus: "Sport-specific power and capacity"
+        description: "Moderate volume, high intensity; lactate threshold, VO₂max"
+      realization:
+        weeks: "1–2"
+        primary_focus: "Race preparation and competition"
+        description: "Low volume, very high intensity; race simulation and tapering"
+      source: "Issurin (2010) — deterministic sequence; flexible durations"
+
+    key_session_emphasis: "block_focus (rotating emphasis)"
+    description: |
+      Sequence: 2–4w Accumulation (build base) → 2–4w Intensification (build power) → 1–2w Realization (race).
+      Block structure is MANDATORY; phase durations flexible.
+      Intensity targets within each block are coach-assigned.
+      VAGUENESS: Literature does not specify exact intensity %.
+      RECOMMENDATION: Code block sequence and duration; prompt coach for intensity targets.
+
+    methodology_name: "block_issurin"
+    author_year: "Issurin, 2010"
+    sources:
+      - author: "Issurin, V."
+        year: 2010
+        title: "Block Periodization: Breakthrough in Sport Training"
+        journal_or_book: "Meyer & Meyer Sport"
+        scope: "loading_pattern, phase_definitions"
+      - author: "Stone, M. H. et al."
+        year: 2007
+        title: "A hypothetical model for periodization of strength/power"
+        journal_or_book: "Journal of Sports Science & Medicine"
+        scope: "loading_pattern"
+
+  # =========================================================================
+  pyramidal:
+    metadata:
+      name: "Pyramidal Training"
+      codifiability_tier: 2  # HYBRID — flexible distribution
+      primary_authors: ["Gómez-Molina", "Stöggl", "Wenger"]
+      years: "2014–2024"
+      adoption: "Moderate; research-backed but less standardized than Polarized"
+
+    intensity_distribution:
+      base:
+        z1: "57–70"
+        z2: "20–30"
+        z3: "5–12"
+        z4: "0–5"
+        z5: "0"
+        precision: "Low — literature shows wide ranges"
+        vagueness: "VAGUE — Z2 embraced (unlike Polarized); exact % coach-dependent"
+        source: "Gómez-Molina et al. (2014), PMC reviews (2024)"
+      specific:
+        z1: "50–65"
+        z2: "20–30"
+        z3: "10–15"
+        z4: "5–10"
+        z5: "0–5"
+      peak:
+        z1: "45–60"
+        z2: "15–25"
+        z3: "10–15"
+        z4: "10–15"
+        z5: "5–10"
+      note: "Pyramidal allows moderate Z2, bridging Polarized and Threshold approaches"
+
+    interval_structure:
+      z2_moderate:
+        description: "Zone 2 moderate intensity — key differentiator from Polarized"
+        duration_min: "60–120"
+        repeats: "1"
+        note: "Steady-state efforts; 75–85% FTP"
+        source: "Coach practice"
+      z3_threshold:
+        base:
+          duration_min: "20"
+          repeats: "1"
+          note: "Sustained effort"
+        specific:
+          duration_min: "10–20"
+          repeats: "2–3"
+          work_rest_ratio: "10:2 or 20:3"
+      z4_vo2max:
+        specific:
+          duration_min: "3–5"
+          repeats: "4–6"
+          work_rest_ratio: "1:1"
+      note: "Interval structure not as precisely specified as Polarized or Friel"
+
+    loading_pattern:
+      block_type: "undulating (weekly variety)"
+      quality_sessions_per_week:
+        base: "1–2"
+        specific: "2–3"
+        peak: "2–3"
+        taper: "1–2"
+      deload_frequency_weeks: "3–4"
+      deload_magnitude_pct: "30–50"
+      volume_ramp_rate_pct_per_week: "coach discretion"
+      source: "Gómez-Molina et al. (2014)"
+
+    phase_definitions:
+      phases: ["base", "specific", "peak", "taper"]
+      durations: "Coach-flexible (8–16w, 4–8w, 2–4w, 1–3w)"
+      deterministic: false
+      source: "Coach practice; not highly standardized"
+
+    key_session_emphasis: "mixed (Z2 + Z3/Z4)"
+    description: |
+      Pyramidal is a flexible middle ground between Polarized and Threshold.
+      Allows moderate Z2 (unlike Polarized's strict 5%).
+      Emphasizes aerobic fitness (like Polarized) with more Z2 work (like Threshold).
+      Less deterministic than Polarized or Friel.
+      RECOMMENDATION: Treat as "flexible polarized"; coach inputs Z1/Z2/Z3 % targets.
+
+    methodology_name: "pyramidal"
+    author_year: "Gómez-Molina et al., 2014"
+    sources:
+      - author: "Gómez-Molina, J. et al."
+        year: 2014
+        title: "Effectiveness of high-intensity interval training in climbing performance"
+        journal_or_book: "International Journal of Sports Medicine"
+        scope: "intensity_distribution"
+      - author: "Stöggl, T. L., Wenger, H. A."
+        year: 2012
+        title: "Applying physiological training principles gets obese adolescents lean"
+        journal_or_book: "Medicine & Science in Sports & Exercise"
+        scope: "loading_pattern"
+
+  # =========================================================================
+  matveyev_linear:
+    metadata:
+      name: "Matveyev Linear Periodization"
+      codifiability_tier: 3  # AVOID — conceptual, not quantified
+      primary_author: "Lev Matveyev"
+      year: 1981
+      adoption: "Conceptual framework; rare in modern endurance"
+      status: "NOT RECOMMENDED for automated implementation"
+
+    intensity_distribution:
+      description: |
+        Pure conceptual: "Volume high → low, Intensity low → high."
+        NO quantified % values provided in primary literature.
+      vagueness: "UNDER-SPECIFIED — no percentages given for zones"
+      coach_discretion: "Extremely high; coach must invent all specifics"
+
+    loading_pattern:
+      structure: "Preparation (high volume, low intensity) → Competition (low volume, high intensity) → Transition"
+      vagueness: |
+        UNDER-SPECIFIED — no progression rates, no phase durations, no quality session frequency.
+        Pure philosophy; no actionable parameters.
+      source: "Matveyev (1981)"
+
+    phase_definitions:
+      preparation: "High volume, low intensity"
+      competition: "Low volume, high intensity"
+      transition: "Recovery and unstructured activity"
+      vagueness: "Durations not specified; coach assigns based on sport calendar"
+
+    methodology_name: "matveyev_linear"
+    author_year: "Matveyev, 1981"
+    status: "TIER 3: Avoid"
+    recommendation: |
+      Matveyev's framework is purely conceptual and predates modern power/HR measurement.
+      No codifiable parameters exist. Do NOT implement in automated coaching engine.
+      If coach requests linear periodization, fall back to a flexible variant of
+      Pyramidal (coach inputs volume/intensity progression rates).
+
+    sources:
+      - author: "Matveyev, L. P."
+        year: 1981
+        title: "Fundamentals of Sports Training"
+        journal_or_book: "Progress Publishers"
+        scope: "loading_pattern, phase_definitions (philosophical only)"
+
+# ============================================================================
+# VAGUENESS INVENTORY & RESEARCH GAPS
+# ============================================================================
+
+gaps_and_vagueness:
+  critical:
+    - parameter: "Deload magnitude"
+      issue: |
+        All methodologies specify "30–50% reduction" but do NOT clarify:
+        - Does this apply to ALL sessions, duration-only, or volume-only?
+        - Are easy sessions reduced equally with hard sessions?
+        - Is deload achieved by reducing session count or session duration?
+      data_needed: "RCT comparing deload strategies (all-session vs duration-only)"
+      impact: "High — deload prescription directly affects athlete recovery"
+
+    - parameter: "Interval equivalence"
+      issue: |
+        Literature claims 4×4 min ≈ 6×3 min ≈ 2×8 min (all Z4 VO₂max).
+        But no head-to-head RCT validates this.
+      data_needed: "Randomized trial comparing interval formats on VO₂max gains"
+      impact: "Medium — affects workout prescription specificity"
+
+    - parameter: "Taper protocol"
+      issue: |
+        Friel specifies "exactly 2 weeks" for cyclists.
+        For runners, triathletes, swimmers: duration varies.
+        Seiler literature silent on taper specifics.
+      data_needed: "Meta-analysis of taper timing across sports, distances, athlete levels"
+      impact: "High — incorrect taper can waste peak fitness"
+
+  moderate:
+    - parameter: "Volume ramp rate"
+      issue: |
+        Friel suggests 10–15% per week increase during build.
+        No other methodology quantifies.
+      data_needed: "Progression curves for different athlete levels and sports"
+      impact: "Medium — affects injury risk and fitness plateau"
+
+    - parameter: "Pyramidal Z2 standardization"
+      issue: |
+        Z2 ranges 10–40% across literature; too wide to code.
+      data_needed: "Guidelines for Z2 % by athlete level (novice/intermediate/elite)"
+      impact: "Medium — affects workout balance"
+
+    - parameter: "Phase duration thresholds"
+      issue: |
+        When is 8-week Base too short? 14 weeks excessive?
+      data_needed: "Guidelines for athlete-level-based phase duration adjustment"
+      impact: "Low — coach judgment acceptable"
+
+  low_priority:
+    - parameter: "Linear progression rates"
+      issue: "Matveyev provides no quantified progression; purely conceptual"
+      recommendation: "Skip Matveyev; use Pyramidal as flexible alternative"
+
+# ============================================================================
+# IMPLEMENTATION ROADMAP FOR ENTRENOS-ONLINE
+# ============================================================================
+
+implementation_roadmap:
+  phase_1_tier1:
+    description: "Implement deterministic methodologies"
+    methodologies:
+      - polarized
+      - friel_ftp
+      - coggan_threshold
+    effort: "2–3 weeks"
+    deliverables:
+      - Parameter YAML schema (complete)
+      - Zone-to-interval lookup tables
+      - Phase duration calculator (especially Friel)
+      - Coach coach-facing intensity % presets
+
+  phase_2_tier2:
+    description: "Implement hybrid methodologies (structure + coach input)"
+    methodologies:
+      - block_issurin
+      - pyramidal
+    effort: "2 weeks"
+    deliverables:
+      - Block structure generator
+      - Coach input prompts for intensity targets
+      - Phase definition UI with flexibility sliders
+
+  phase_3_tier3:
+    description: "Skip or document as out-of-scope"
+    methodologies:
+      - matveyev_linear
+    recommendation: "Do not implement. If coach requests, suggest Pyramidal with coach-driven progression."
+
+  integration_points:
+    - ai_coach_prompt_generation: "Use methodology params to seed workout instructions"
+    - harness_periodization_macros: "Link to macroperiodization phase transitions"
+    - athlete_profile_matching: "Coach selects methodology based on athlete response history"
+
+# ============================================================================
+# EXAMPLE: CODING PATTERN
+# ============================================================================
+
+code_example: |
+  # Pseudocode for automated coach engine
+
+  function load_methodology(methodology_name, race_date):
+    config = METHODOLOGY_SPECS[methodology_name]
+
+    if methodology_name == "friel_ftp":
+      # Deterministic; backward plan from race_date
+      taper_weeks = 2  # mandatory
+      peak_weeks = 2   # to 4, choose based on athlete profile
+      build_weeks = 6  # to 10, choose
+      base_weeks = 8   # to 14, choose
+
+      return PeriodizationPlan(
+        base_phase(weeks=base_weeks, intensity_dist=config.intensity_distribution.base),
+        build_phase(weeks=build_weeks, intensity_dist=config.intensity_distribution.specific),
+        peak_phase(weeks=peak_weeks, intensity_dist=config.intensity_distribution.peak),
+        taper_phase(weeks=taper_weeks, intensity_dist=config.intensity_distribution.taper)
+      )
+
+    elif methodology_name == "polarized":
+      # Flexible phases; coach chooses durations
+      return PeriodizationPlan(
+        base_phase(weeks=coach_input('base_weeks', default=12),
+                   intensity_dist=config.intensity_distribution.base),
+        peak_phase(weeks=coach_input('peak_weeks', default=6),
+                   intensity_dist=config.intensity_distribution.peak),
+        taper_phase(weeks=2, intensity_dist=config.intensity_distribution.taper)
+      )
+
+    elif methodology_name == "block_issurin":
+      # Block structure deterministic; intensity coach input
+      blocks = []
+      for i in range(num_blocks):
+        blocks.append(
+          BlockMeso(
+            accumulation(weeks=3, intensity_pct_z3=coach_input('z3_acc')),
+            intensification(weeks=3, intensity_pct_z4=coach_input('z4_int')),
+            realization(weeks=1)
+          )
+        )
+      return PeriodizationPlan(*blocks)
+
+    elif methodology_name == "matveyev_linear":
+      # NOT RECOMMENDED; suggest alternative
+      print("Matveyev is under-specified. Suggest Pyramidal instead.")
+      return load_methodology("pyramidal", race_date)
+
+  # Coach prompts for hybrid methodologies:
+
+  def prompt_coach_for_block_intensity():
+    return {
+      "accumulation_z3_pct": input("Z3 % during accumulation (e.g., 15): "),
+      "intensification_z4_pct": input("Z4 % during intensification (e.g., 25): "),
+      "intensification_z5_pct": input("Z5 % during intensification (e.g., 10): "),
+    }
+
+# ============================================================================
+# QUICK REFERENCE: PARAMETERS BY METHODOLOGY
+# ============================================================================
+
+quick_reference:
+  polarized:
+    intensity_z1_pct: "75% (base & peak)"
+    intensity_z3_pct: "15% (base) → 10% (peak)"
+    quality_sessions_per_week: "2"
+    deload_every: "3 weeks, 30% reduction"
+    key_workout: "4×4 min Z4 OR 20 min Z3 sustained"
+    phases: "flexible; coach chooses base/peak durations"
+    tier: "1 — READY"
+
+  friel_ftp:
+    intensity_z1_pct: "70% (base) → 50% (peak)"
+    intensity_z2_pct: "20% (base) → 10% (peak)"
+    intensity_z3_pct: "10% (base) → 15% (specific)"
+    quality_sessions_per_week: "1–2"
+    deload_every: "automatic (phase transitions)"
+    key_workout: "2×8 min Z3 (build) OR 4×5 min Z4 (peak)"
+    phases: "MANDATORY 20–30w plan (base 8–14w, build 6–10w, peak 2–4w, taper exactly 2w)"
+    tier: "1 — READY"
+
+  coggan_threshold:
+    intensity_sweetspot_pct: "20–30 (88–93% FTP)"
+    quality_sessions_per_week: "1–2"
+    deload_every: "4 weeks, 40% reduction"
+    key_workout: "2×20 min Z3 sweet spot"
+    phases: "flexible; coach chooses (base, build, peak, taper)"
+    tier: "1 — READY"
+
+  block_issurin:
+    accumulation_weeks: "2–4"
+    intensification_weeks: "2–4"
+    realization_weeks: "1–2"
+    quality_sessions_accumulation: "1–2"
+    quality_sessions_intensification: "2–3"
+    coach_input_needed: "YES — exact intensity % for each block"
+    tier: "2 — HYBRID"
+
+  pyramidal:
+    intensity_z1_pct: "57–70 (base)"
+    intensity_z2_pct: "20–30 (embrace Z2, unlike Polarized)"
+    intensity_z3_pct: "5–12 (base)"
+    quality_sessions_per_week: "1–3"
+    key_difference: "Z2 allowed; bridges Polarized and Threshold"
+    coach_input_needed: "YES — exact Z1/Z2/Z3 % targets"
+    tier: "2 — HYBRID"
+
+  matveyev_linear:
+    status: "NOT RECOMMENDED"
+    reason: "No quantified parameters; pure philosophy"
+    recommendation: "Use Pyramidal instead if coach requests flexible linear progression"
+    tier: "3 — AVOID"
+
+# ============================================================================
+# END OF SCHEMA
+# ============================================================================

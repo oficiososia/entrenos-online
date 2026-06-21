@@ -1,23 +1,25 @@
-import * as React from "react";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
-import Link from "next/link";
 
 import { requireUser } from "@/lib/auth";
 import {
   parseLibraryNav,
-  getLibraryBlocks,
   getWarmupOrCooldownTemplates,
   getUserSessions,
+  getCatalogSheet,
 } from "@/lib/library/queries";
-import { LibrarySidebar } from "@/components/library/library-sidebar";
+import {
+  LibraryTypeSwitcher,
+  LibraryDisciplineTabs,
+} from "@/components/library/library-type-switcher";
 import { LibraryNewCta } from "@/components/library/library-new-cta";
-import { LibraryMyBlocksGrid } from "@/components/library/library-my-blocks-grid";
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
+import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import type { SidebarDisc } from "@/lib/library/types";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -30,102 +32,114 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   const raw = await searchParams;
 
   const nav = parseLibraryNav(raw);
-  
-  // Extract search query q
-  const qVal = raw.q;
-  const q = typeof qVal === "string" ? qVal.trim() : Array.isArray(qVal) && typeof qVal[0] === "string" ? qVal[0].trim() : "";
 
-  // Get cookieList for caching strategy
+  const qVal = raw.q;
+  const q =
+    typeof qVal === "string"
+      ? qVal.trim()
+      : Array.isArray(qVal) && typeof qVal[0] === "string"
+        ? qVal[0].trim()
+        : "";
+
   const cookieStore = await cookies();
   const cookieList = cookieStore.getAll();
 
+  const isSheet = nav.type === "block";
+
   return (
-    <div className="mx-auto w-full max-w-screen-2xl px-6 py-6">
-      <div className="flex flex-col md:flex-row gap-8 items-start">
-        {/* Left Sticky Sidebar */}
-        <aside className="w-full md:w-64 shrink-0 md:sticky md:top-[calc(var(--header-height)+1.5rem)] self-start">
-          <LibrarySidebar activeType={nav.type} activeDisc={nav.disc} />
-        </aside>
-
-        {/* Right Scrollable Content Panel */}
-        <main className="flex-1 w-full min-w-0">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-6 mb-6">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-                Biblioteca
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Explora y gestiona tus recursos de entrenamiento.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <LibraryNewCta />
-            </div>
+    <div className="w-full px-4 py-4 sm:px-6">
+      {/* Header — title + horizontal type switcher (replaces the inner sidebar) */}
+      <div className="mb-4 flex flex-col gap-3 border-b pb-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+              {isSheet ? "Hoja del catálogo" : "Biblioteca"}
+            </h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {isSheet
+                ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
+                : "Explora y gestiona tus recursos de entrenamiento."}
+            </p>
           </div>
-
-          {/* Search bar row */}
-          <div className="flex items-center flex-wrap gap-3 mb-6">
-            <form method="GET" action="/library" className="flex items-center gap-2 w-full sm:w-auto">
-              <input type="hidden" name="type" value={nav.type} />
-              <input type="hidden" name="disc" value={nav.disc} />
-              <Input
-                type="search"
-                name="q"
-                placeholder="Buscar por nombre o descripción..."
-                defaultValue={q}
-                className="w-full sm:w-80"
-              />
-              <Button type="submit" variant="secondary" size="sm">
-                Buscar
-              </Button>
-            </form>
-            {q && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground hover:text-foreground"
-                render={
-                  <Link href={`/library?type=${nav.type}&disc=${nav.disc}`} replace />
-                }
-              >
-                Limpiar filtros
-              </Button>
-            )}
+          <div className="flex shrink-0 items-center gap-3">
+            <LibraryNewCta />
           </div>
+        </div>
+        <LibraryTypeSwitcher activeType={nav.type} activeDisc={nav.disc} />
+      </div>
 
-          {/* Grid display with Suspense */}
-          <Suspense
-            key={`${nav.type}-${nav.disc}-${q}`}
-            fallback={<LibraryGridSkeleton />}
-          >
-            <LibraryContentPanel nav={nav} q={q} userId={user.id} cookieList={cookieList} />
+      {/* Content — full width */}
+      <div className="w-full min-w-0">
+        {/* Catalog sheet — the single block view (keeps its own discipline tabs) */}
+        {isSheet && (
+          <Suspense key={`sheet-${nav.disc}`} fallback={<SheetSkeleton />}>
+            <SheetPanel
+              userId={user.id}
+              cookieList={cookieList}
+              activeDisc={nav.disc}
+            />
           </Suspense>
-        </main>
+        )}
+
+        {/* Warmups / cooldowns / sessions — list views */}
+        {!isSheet && (
+          <>
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <LibraryDisciplineTabs
+                activeType={nav.type}
+                activeDisc={nav.disc}
+              />
+              <form
+                method="GET"
+                action="/library"
+                className="flex w-full items-center gap-2 sm:w-auto"
+              >
+                <input type="hidden" name="type" value={nav.type} />
+                <input type="hidden" name="disc" value={nav.disc} />
+                <Input
+                  type="search"
+                  name="q"
+                  placeholder="Buscar por nombre o descripción..."
+                  defaultValue={q}
+                  className="w-full sm:w-80"
+                />
+                <Button type="submit" variant="secondary" size="sm">
+                  Buscar
+                </Button>
+              </form>
+            </div>
+
+            <Suspense
+              key={`${nav.type}-${nav.disc}-${q}`}
+              fallback={<LibraryGridSkeleton />}
+            >
+              <LibraryContentPanel
+                nav={nav}
+                q={q}
+                userId={user.id}
+                cookieList={cookieList}
+              />
+            </Suspense>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-function LibraryGridSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="border rounded-lg p-4 space-y-3 bg-card/50">
-          <div className="flex justify-between items-start gap-4">
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-5 w-12 shrink-0" />
-          </div>
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <div className="flex justify-between pt-2 border-t mt-auto">
-            <Skeleton className="h-4 w-1/4" />
-            <Skeleton className="h-4 w-1/4" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+/* -------------------------------------------------------------------------- */
+/* Panels                                                                      */
+/* -------------------------------------------------------------------------- */
+
+interface SheetPanelProps {
+  userId: string;
+  cookieList: Array<{ name: string; value: string }>;
+  activeDisc: SidebarDisc;
+}
+
+async function SheetPanel({ userId, cookieList, activeDisc }: SheetPanelProps) {
+  const rows = await getCatalogSheet(userId, activeDisc, cookieList);
+  return <CatalogSheet rows={rows} activeDisc={activeDisc} />;
 }
 
 interface LibraryContentPanelProps {
@@ -144,38 +158,12 @@ async function LibraryContentPanel({
   const hasActiveFilters = q.length > 0;
   const clearHref = `/library?type=${nav.type}&disc=${nav.disc}`;
 
-  if (nav.type === "block") {
-    // getLibraryBlocks only takes userId and disc, caches internally
-    const blocks = await getLibraryBlocks(userId, nav.disc, cookieList);
-    
-    // Client-side text search filtering of the returned blocks
-    const filteredBlocks = q
-      ? blocks.filter((b) =>
-          (b.notes ?? "").toLowerCase().includes(q.toLowerCase()) ||
-          (b.workouts ?? []).some((w) => (w.description ?? "").toLowerCase().includes(q.toLowerCase()))
-        )
-      : blocks;
-
-    return (
-      <LibraryMyBlocksGrid
-        blocks={filteredBlocks}
-        hasActiveFilters={hasActiveFilters}
-        clearHref={clearHref}
-      />
-    );
-  }
-
   if (nav.type === "warmup" || nav.type === "cooldown") {
     const result = await getWarmupOrCooldownTemplates(
-      {
-        segmentKind: nav.type,
-        disciplines: [nav.disc],
-        q,
-      },
+      { segmentKind: nav.type, disciplines: [nav.disc], q },
       userId,
-      cookieList
+      cookieList,
     );
-
     return (
       <LibraryTemplatesGrid
         kind={nav.type}
@@ -189,14 +177,10 @@ async function LibraryContentPanel({
 
   if (nav.type === "session") {
     const result = await getUserSessions(
-      {
-        disciplines: [nav.disc],
-        q,
-      },
+      { disciplines: [nav.disc], q },
       userId,
-      cookieList
+      cookieList,
     );
-
     return (
       <LibrarySessionsGrid
         byDiscipline={result.byDiscipline}
@@ -208,4 +192,46 @@ async function LibraryContentPanel({
   }
 
   return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Skeletons                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function LibraryGridSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="space-y-3 rounded-lg border bg-card/50 p-4">
+          <div className="flex items-start justify-between gap-4">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-5 w-12 shrink-0" />
+          </div>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SheetSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-4 border-b pb-2">
+        {["natacion", "ciclismo", "carrera"].map((d) => (
+          <Skeleton key={d} className="h-5 w-20" />
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-md border">
+        <div className="space-y-2 p-4">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-6 w-full" />
+          {Array.from({ length: 10 }).map((_, i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -617,7 +617,7 @@ async function fetchWorkoutWithStructure(
     .from("workouts")
     .select(
       `id, description, structure, structure_status,
-       workout_blocks ( disciplines ( code ) )`,
+       workout_blocks ( structure, disciplines ( code ) )`,
     )
     .eq("id", workout_id)
     .maybeSingle();
@@ -625,6 +625,7 @@ async function fetchWorkoutWithStructure(
   if (!data) return null;
 
   const block = data.workout_blocks as unknown as {
+    structure: unknown;
     disciplines: { code: string } | null;
   } | null;
   const disciplineRaw = block?.disciplines?.code ?? null;
@@ -640,14 +641,21 @@ async function fetchWorkoutWithStructure(
     structure_source: "none",
   };
 
-  // 1) Estructura almacenada y válida → fuente de verdad.
+  // 1) Estructura almacenada en workouts y válida → fuente de verdad.
   if (isValidStructure(data.structure)) {
     base.structure = data.structure;
     base.structure_source = "stored";
     return base;
   }
 
-  // 2) Parse al vuelo si tenemos descripción + disciplina conocida.
+  // 2) Coalesce: cae a workout_blocks.structure antes de parsear al vuelo.
+  if (isValidStructure(block?.structure)) {
+    base.structure = block!.structure as WorkoutStructure;
+    base.structure_source = "stored";
+    return base;
+  }
+
+  // 3) Parse al vuelo si tenemos descripción + disciplina conocida.
   if (discipline && data.description) {
     const parsed = parseWorkoutDescription(data.description, discipline);
     base.parse_status = parsed.status;
@@ -1160,7 +1168,7 @@ const proposeMicrocyclePlan = tool({
            id, weekly_hours_target, start_date, end_date,
            training_phases ( code, name ),
            periodizations (
-             id, target_event, event_date, event_type,
+             id,
              athletes (
                id, first_name, last_name, available_days, weekly_hours_target,
                constraints_notes,
@@ -1185,9 +1193,6 @@ const proposeMicrocyclePlan = tool({
       training_phases: { code: string; name: string } | null;
       periodizations: {
         id: string;
-        target_event: string | null;
-        event_date: string | null;
-        event_type: string | null;
         athletes: {
           id: string;
           first_name: string;
@@ -1207,6 +1212,19 @@ const proposeMicrocyclePlan = tool({
       return { error: "Microciclo sin mesociclo asociado." };
     }
     const athlete = meso.periodizations.athletes;
+
+    // Evento objetivo: vive en athlete_goal_events (FK periodization_id),
+    // no en periodizations. Priorizamos el evento "A".
+    const { data: goalEventRows } = await supabase
+      .from("athlete_goal_events")
+      .select("event_date, name, priority, sport, distance")
+      .eq("periodization_id", meso.periodizations.id)
+      .order("priority", { ascending: true })
+      .order("event_date", { ascending: true })
+      .limit(1);
+    const goalEvent =
+      goalEventRows && goalEventRows.length > 0 ? goalEventRows[0] : null;
+
     const phaseCode = meso.training_phases?.code ?? null;
     const intensity = intensityDistributionForPhase(phaseCode);
     const hours =
@@ -1340,11 +1358,15 @@ const proposeMicrocyclePlan = tool({
             mesocycle: {
               phase: meso.training_phases,
               intensity_distribution: intensity,
-              event: {
-                target_event: meso.periodizations.target_event,
-                event_date: meso.periodizations.event_date,
-                event_type: meso.periodizations.event_type,
-              },
+              event: goalEvent
+                ? {
+                    name: goalEvent.name,
+                    event_date: goalEvent.event_date,
+                    priority: goalEvent.priority,
+                    sport: goalEvent.sport,
+                    distance: goalEvent.distance,
+                  }
+                : null,
             },
             candidate_workouts: candidatesForPrompt,
           },

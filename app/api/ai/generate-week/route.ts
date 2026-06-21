@@ -171,7 +171,19 @@ export async function POST(req: Request) {
   /* 5. Map training phase code to methodology phase */
   const trainingPhaseCode = meso.training_phases?.code ?? "base";
   const phaseCode = toMethodologyPhaseCode(trainingPhaseCode);
-  const phaseGuidance = methodologyCtx.phases[phaseCode];
+  // phases is now a partial record — fall back to base guidance if the mapped
+  // phase code has no row yet (e.g. during migration when legacy rows exist but
+  // especifico/pico rows haven't been backfilled for this methodology).
+  const phaseGuidance =
+    methodologyCtx.phases[phaseCode] ??
+    methodologyCtx.phases["base"] ?? {
+      phase_focus: "",
+      ai_guidance: "",
+      weekly_pattern: "",
+      warnings: [],
+      tss_weekly_min: null,
+      tss_weekly_max: null,
+    };
 
   /* 6. Zone targets for this microcycle */
   const targetsMap = await fetchMicrocycleZoneTargets([microcycle_id]);

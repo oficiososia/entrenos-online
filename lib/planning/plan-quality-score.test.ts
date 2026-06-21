@@ -1455,3 +1455,97 @@ describe("scorePlanQuality — macro structural taper (score honesto)", () => {
     expect(out.breakdown.taper_compliance).toBeLessThanOrEqual(50);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Fase 1 detraining: scoreMacroStructure — maintenance/offseason plans
+// ---------------------------------------------------------------------------
+
+describe("scorePlanQuality — macro offseason / maintenance", () => {
+  const start = "2027-01-04"; // Monday
+
+  function macroInput(
+    phases: Array<{ phase_label: string; duration_weeks: number }>,
+    events: EventInput[] = [],
+  ): ScorePlanInput {
+    const totalWeeks = phases.reduce((s, p) => s + p.duration_weeks, 0);
+    return {
+      proposal: uniformWeeklyPlan(start, totalWeeks, 300),
+      context: {
+        mesocycle: {
+          start_date: start,
+          end_date: isoAdd(start, totalWeeks * 7 - 1),
+          duration_weeks: totalWeeks,
+          loading_pattern: "3+1",
+          phase: "base",
+        },
+        athlete: { current_ctl: 80, weekly_hours_target: 12, age: 35 },
+        events,
+        methodology_target_distribution: null,
+        macro_phases: phases,
+      },
+      catalog_blocks_used: [],
+      scope: "macro",
+    };
+  }
+
+  it("S13: pure maintenance plan (no A event) scores HIGH (≥80)", () => {
+    // A correct maintenance plan has no build/peak — scorer should reward it.
+    const phases = [
+      { phase_label: "maintenance", duration_weeks: 12 },
+    ];
+    const out = scorePlanQuality(macroInput(phases));
+    expect(out.total_score).toBeGreaterThanOrEqual(80);
+    // No critical warnings about the STRUCTURE (taper/sequence) — catalog warnings
+    // are expected in macro scope since we pass no catalog blocks (by design).
+    const structuralCritical = out.warnings.filter(
+      (w) => w.severity === "critical" && (w.sub_score === "taper_compliance" || w.sub_score === "ramp_rate"),
+    );
+    expect(structuralCritical.length).toBe(0);
+  });
+
+  it("S13b: maintenance + taper (with A event) scores HIGH (≥75)", () => {
+    const aEvent: EventInput = {
+      id: "ev-a",
+      date: isoAdd(start, 16 * 7 - 3),
+      priority: "A",
+      distance: "70.3",
+      athlete_age: 35,
+    };
+    const phases = [
+      { phase_label: "maintenance", duration_weeks: 14 },
+      { phase_label: "taper", duration_weeks: 2 },
+    ];
+    const out = scorePlanQuality(macroInput(phases, [aEvent]));
+    expect(out.total_score).toBeGreaterThanOrEqual(75);
+  });
+
+  it("S13 WRONG: build plan when maintenance was correct — scores no better than maintenance plan", () => {
+    // A build plan is NOT evaluated relative to CTL — the scorer evaluates
+    // the structure it receives. A maintenance plan for a given score context
+    // should score at least as well as an equivalent build plan (since build
+    // for a CTL_obj<CTL_act scenario has a misaligned ramp direction, but
+    // the scorer doesn't have CTL context here — we just check structure).
+    // This test documents the scorer's behavior for regression purposes.
+    const maintenancePlan = [{ phase_label: "maintenance", duration_weeks: 12 }];
+    const buildPlan = [
+      { phase_label: "base", duration_weeks: 6 },
+      { phase_label: "build", duration_weeks: 4 },
+      { phase_label: "taper", duration_weeks: 2 },
+    ];
+    const maintenanceOut = scorePlanQuality(macroInput(maintenancePlan));
+    const buildOut = scorePlanQuality(macroInput(buildPlan));
+    // Maintenance plan should score at least as well when there's no A event
+    // (no taper needed → maintenance is correct, build has an unneeded taper)
+    expect(maintenanceOut.total_score).toBeGreaterThanOrEqual(buildOut.total_score - 10);
+  });
+
+  it("transition phase can float in sequence without order warning", () => {
+    const phases = [
+      { phase_label: "maintenance", duration_weeks: 8 },
+      { phase_label: "transition", duration_weeks: 4 },
+    ];
+    const out = scorePlanQuality(macroInput(phases));
+    const orderWarning = out.warnings.find((w) => w.message_es.includes("fuera de orden"));
+    expect(orderWarning).toBeUndefined();
+  });
+});

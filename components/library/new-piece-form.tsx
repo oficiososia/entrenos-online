@@ -6,12 +6,13 @@ import {
   ChevronDown,
   ChevronUp,
   Flame,
-  Layers,
   Loader2,
   Minus,
+  PenLine,
   Plus,
   Snowflake,
   Sparkles,
+  Table2,
   Target,
   type LucideIcon,
 } from "lucide-react";
@@ -41,6 +42,12 @@ import {
 } from "@/lib/library/piece-detection";
 import { ProgressionEditor } from "@/components/library/progression-editor";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
+import {
+  NotationInput,
+  type NotationDisciplineCode,
+} from "@/components/library/notation-input";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import type { Step } from "@/lib/workouts/structure";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -50,7 +57,7 @@ export interface NewPieceCatalog {
   disciplines: Array<{ id: number; code: string; name: string }>;
 }
 
-type PieceTab = "warmup" | "main_block" | "cooldown" | "full_session";
+type PieceTab = "warmup" | "main_block" | "cooldown";
 
 const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
   "natacion",
@@ -60,6 +67,19 @@ const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
 function isDisciplineCode(value: string): value is DisciplineCode {
   return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
+
+const NOTATION_DISCIPLINE_CODES = new Set<NotationDisciplineCode>([
+  "natacion",
+  "ciclismo",
+  "carrera",
+]);
+function isNotationDisciplineCode(
+  value: string,
+): value is NotationDisciplineCode {
+  return NOTATION_DISCIPLINE_CODES.has(value as NotationDisciplineCode);
+}
+
+type MainBlockInputMode = "table" | "text";
 
 /* -------------------------------------------------------------------------- */
 /* Tab metadata                                                                */
@@ -93,12 +113,6 @@ const TAB_META: Record<PieceTab, TabMeta> = {
     description:
       "Pieza de recuperación reutilizable. Aparece en el selector de plantillas al construir sesiones.",
     placeholder: "Ej: 10' suave + estiramientos",
-  },
-  full_session: {
-    label: "Sesión completa",
-    icon: Layers,
-    description: "Sesión con calentamiento + bloque principal + vuelta a la calma ya unidos.",
-    placeholder: "Ej: 15' C.A. → 4×8' umbral r:2' → 10' suave",
   },
 };
 
@@ -269,6 +283,13 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
   const [notesOpen, setNotesOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
+  // Main block: input mode toggle ("table" = classic intervals, "text" = free notation).
+  const [mainBlockInputMode, setMainBlockInputMode] =
+    React.useState<MainBlockInputMode>("table");
+
+  // Main block: free-text notation (used only in "text" mode).
+  const [notationText, setNotationText] = React.useState("");
+
   // Main block: structured intervals.
   const [blocks, setBlocks] = React.useState<IntervalBlockState[]>([
     { id: crypto.randomUUID(), reps: "1", zone: "Z4", duration_min: "", volume_m: "" },
@@ -289,11 +310,41 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
     ]);
     setProgressionRules(null);
     setProgressionOpen(false);
+    setMainBlockInputMode("table");
+    setNotationText("");
   }, [activeTab]);
 
   // Compute inferred tags for preview.
   const structure = React.useMemo<WorkoutStructure>(() => {
     if (activeTab === "main_block") {
+      if (mainBlockInputMode === "text") {
+        // Text mode: the notation is the source of truth.
+        // We still need at least one block with a zone for createPiece's
+        // zone-lookup logic. Extract the primary zone from the parsed steps,
+        // falling back to Z4 when the notation is unparsed.
+        const trimmed = notationText.trim();
+        let primaryZone = "Z4";
+        if (trimmed && isNotationDisciplineCode(disciplineCode)) {
+          const parsed = parseWorkoutDescription(trimmed, disciplineCode);
+          if (parsed.structure) {
+            const zoneFromStep = (steps: Step[]): string | null => {
+              for (const step of steps) {
+                if (step.target?.zone) return step.target.zone;
+                if (step.type === "repeat" && step.children) {
+                  const z = zoneFromStep(step.children);
+                  if (z) return z;
+                }
+              }
+              return null;
+            };
+            primaryZone = zoneFromStep(parsed.structure.steps) ?? "Z4";
+          }
+        }
+        return {
+          blocks: [{ reps: 1, zone: primaryZone, duration_s: null, volume_m: null }],
+          description: trimmed || undefined,
+        };
+      }
       return {
         blocks: blocks
           .map((b) => {
@@ -314,19 +365,16 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
         description,
       };
     }
-    // For warmup/cooldown/full_session: just pass description.
+    // For warmup/cooldown: just pass description.
     const durMin = Number.parseFloat(durationMin);
     return {
       blocks: durMin > 0 ? [{ reps: 1, zone: "Z1", duration_s: Math.round(durMin * 60), volume_m: null }] : [],
       description,
     };
-  }, [activeTab, blocks, description, durationMin]);
+  }, [activeTab, mainBlockInputMode, notationText, blocks, description, durationMin, disciplineCode]);
 
   const inferredTags = React.useMemo(() => {
-    return inferPieceTags(
-      structure,
-      activeTab === "full_session" ? "full_session" : activeTab,
-    );
+    return inferPieceTags(structure, activeTab);
   }, [structure, activeTab]);
 
   function addBlock() {
@@ -362,21 +410,24 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
       toast.error("Ponle un nombre a la pieza.");
       return;
     }
-    if (
-      activeTab === "warmup" ||
-      activeTab === "cooldown" ||
-      activeTab === "full_session"
-    ) {
+    if (activeTab === "warmup" || activeTab === "cooldown") {
       if (!description.trim()) {
         toast.error("La descripción no puede estar vacía.");
         return;
       }
     }
     if (activeTab === "main_block") {
-      const hasZone = blocks.some((b) => b.zone);
-      if (!hasZone) {
-        toast.error("Añade al menos un bloque con zona.");
-        return;
+      if (mainBlockInputMode === "text") {
+        if (!notationText.trim()) {
+          toast.error("Escribe la notación del bloque.");
+          return;
+        }
+      } else {
+        const hasZone = blocks.some((b) => b.zone);
+        if (!hasZone) {
+          toast.error("Añade al menos un bloque con zona.");
+          return;
+        }
       }
     }
 
@@ -389,7 +440,7 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
     setSubmitting(true);
     try {
       const result = await createPiece({
-        kind: activeTab === "full_session" ? "main_block" : activeTab,
+        kind: activeTab,
         name: name.trim(),
         discipline_code: disciplineCode,
         structure,
@@ -425,7 +476,7 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
       <div
         role="tablist"
         aria-label="Tipo de pieza"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+        className="grid grid-cols-3 gap-2"
       >
         {(Object.entries(TAB_META) as [PieceTab, TabMeta][]).map(
           ([tab, tabMeta]) => {
@@ -523,18 +574,14 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
                 ? "Ej: Calentamiento progresivo con drills"
                 : activeTab === "cooldown"
                   ? "Ej: Vuelta a la calma suave 10'"
-                  : activeTab === "main_block"
-                    ? "Ej: 4×8min Z4 umbral"
-                    : "Ej: Sesión Z4 completa 70min"
+                  : "Ej: 4×8min Z4 umbral"
             }
             required
           />
         </div>
 
-        {/* Warmup / Cooldown / Full session: duration + description */}
-        {(activeTab === "warmup" ||
-          activeTab === "cooldown" ||
-          activeTab === "full_session") && (
+        {/* Warmup / Cooldown: duration + description */}
+        {(activeTab === "warmup" || activeTab === "cooldown") && (
           <>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="piece-duration">Duración (min)</Label>
@@ -565,52 +612,119 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
           </>
         )}
 
-        {/* Main block: structured intervals */}
+        {/* Main block: structured intervals OR free notation */}
         {activeTab === "main_block" && (
           <div className="flex flex-col gap-3">
-            <Label>Bloques de intervalos</Label>
-
-            <div className="flex flex-col gap-2">
-              {blocks.map((block, i) => (
-                <IntervalBlockRow
-                  key={block.id}
-                  block={block}
-                  index={i}
-                  onUpdate={updateBlock}
-                  onRemove={removeBlock}
-                  canRemove={blocks.length > 1}
-                />
-              ))}
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={addBlock}
-              className="w-fit"
+            {/* ── Input mode toggle ── */}
+            <div
+              role="group"
+              aria-label="Modo de entrada del bloque principal"
+              className="inline-flex self-start rounded-md border border-border bg-muted p-0.5 gap-0.5"
             >
-              <Plus aria-hidden="true" />
-              Añadir bloque
-            </Button>
-
-            {/* Optional description for main block */}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="piece-description-main">
-                Descripción libre{" "}
-                <span className="font-normal text-muted-foreground">
-                  (opcional)
-                </span>
-              </Label>
-              <Textarea
-                id="piece-description-main"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                placeholder={meta.placeholder}
-                className="font-mono text-[13px] leading-relaxed"
-              />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mainBlockInputMode === "table"}
+                onClick={() => setMainBlockInputMode("table")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors",
+                  mainBlockInputMode === "table"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Table2 className="size-3" aria-hidden="true" />
+                Tabla de intervalos
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mainBlockInputMode === "text"}
+                onClick={() => setMainBlockInputMode("text")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors",
+                  mainBlockInputMode === "text"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <PenLine className="size-3" aria-hidden="true" />
+                Notación de texto
+              </button>
             </div>
+
+            {/* ── Table mode ── */}
+            {mainBlockInputMode === "table" && (
+              <>
+                <div className="flex flex-col gap-2">
+                  {blocks.map((block, i) => (
+                    <IntervalBlockRow
+                      key={block.id}
+                      block={block}
+                      index={i}
+                      onUpdate={updateBlock}
+                      onRemove={removeBlock}
+                      canRemove={blocks.length > 1}
+                    />
+                  ))}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addBlock}
+                  className="w-fit"
+                >
+                  <Plus aria-hidden="true" />
+                  Añadir bloque
+                </Button>
+
+                {/* Optional description for main block */}
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="piece-description-main">
+                    Descripción libre{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (opcional)
+                    </span>
+                  </Label>
+                  <Textarea
+                    id="piece-description-main"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={3}
+                    placeholder={meta.placeholder}
+                    className="font-mono text-[13px] leading-relaxed"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ── Text / notation mode ── */}
+            {mainBlockInputMode === "text" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="piece-notation">
+                  Notación del coach
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Escribe la notación directamente (ej:{" "}
+                  <span className="font-mono">4×8&apos; Z4 r=2&apos;</span>
+                  ). La estructura se detecta al instante. Si no se reconoce,
+                  el texto se guarda tal cual.
+                </p>
+                <NotationInput
+                  value={notationText}
+                  onChange={setNotationText}
+                  disciplineCode={
+                    isNotationDisciplineCode(disciplineCode)
+                      ? disciplineCode
+                      : "natacion"
+                  }
+                  placeholder={meta.placeholder}
+                  rows={4}
+                />
+              </div>
+            )}
 
             {/* Progression section (collapsible) */}
             <div className="rounded-md border border-border">
