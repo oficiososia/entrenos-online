@@ -30,6 +30,7 @@ import {
 } from "@/lib/workouts/parser";
 import { stringifyStructure } from "@/lib/workouts/stringify";
 import { explainStructure } from "@/lib/workouts/explain";
+import { libraryWriteTools } from "@/lib/ai/library-write-tools";
 import {
   addReps,
   shiftZone,
@@ -2226,6 +2227,7 @@ export const chatTools = {
   progress_workout: progressWorkout,
   generate_variation: generateVariation,
   modify_workout: modifyWorkout,
+  ...libraryWriteTools,
 } as const;
 
 export type ChatTools = typeof chatTools;

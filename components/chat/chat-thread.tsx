@@ -13,9 +13,22 @@ import {
 } from "@/components/chat/chat-message";
 import type { ChatStoredMessage } from "@/components/chat/types";
 
+export interface ChatThreadApi {
+  /** Envía un mensaje al chat como si lo hubiera escrito el coach. */
+  send: (text: string) => void;
+}
+
 interface ChatThreadProps {
   conversationId: string;
   initialMessages: ChatStoredMessage[];
+  /**
+   * Devuelve campos extra a fusionar en el body de cada POST a /api/chat
+   * (p. ej. el contexto de la biblioteca que el coach está viendo). Se evalúa
+   * en el momento del envío para capturar el estado más reciente.
+   */
+  getExtraBody?: () => Record<string, unknown>;
+  /** Expone una API imperativa al montar (para enviar prompts desde fuera). */
+  onApiReady?: (api: ChatThreadApi) => void;
 }
 
 interface UIRequestMessage {
@@ -294,6 +307,8 @@ function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
 export function ChatThread({
   conversationId,
   initialMessages,
+  getExtraBody,
+  onApiReady,
 }: ChatThreadProps) {
   const [messages, setMessages] = React.useState<UiMessage[]>(() =>
     hydrateInitialMessages(initialMessages),
@@ -354,6 +369,7 @@ export function ChatThread({
           body: JSON.stringify({
             conversationId,
             messages: toRequestMessages(nextHistory),
+            ...(getExtraBody?.() ?? {}),
           }),
           signal: controller.signal,
         });
@@ -392,8 +408,13 @@ export function ChatThread({
         abortRef.current = null;
       }
     },
-    [conversationId, messages, streaming],
+    [conversationId, messages, streaming, getExtraBody],
   );
+
+  // Expone la API imperativa (send) al contenedor.
+  React.useEffect(() => {
+    onApiReady?.({ send: handleSend });
+  }, [onApiReady, handleSend]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

@@ -1,0 +1,279 @@
+import "server-only";
+
+import { tool } from "ai";
+import { z } from "zod";
+
+import { logEvent } from "@/lib/logger";
+import { createClient } from "@/lib/supabase/server";
+import { createPiece, type CreatePieceInput } from "@/app/(app)/library/new-piece-actions";
+import { createSession } from "@/app/(app)/sessions/actions";
+import type { CreateSessionInput } from "@/lib/schemas/sessions";
+
+/* -------------------------------------------------------------------------- */
+/* create_library_piece                                                        */
+/* -------------------------------------------------------------------------- */
+
+const blockSchema = z.object({
+  reps: z.number().int().positive().describe("Número de repeticiones de este bloque (1 si es continuo)."),
+  zone: z.string().min(1).max(10).describe("Código de zona, p. ej. Z1..Z8."),
+  duration_s: z
+    .number()
+    .int()
+    .positive()
+    .nullable()
+    .optional()
+    .describe("Duración por repetición en segundos (si aplica)."),
+  volume_m: z
+    .number()
+    .int()
+    .positive()
+    .nullable()
+    .optional()
+    .describe("Volumen por repetición en metros (si aplica)."),
+});
+
+function estimateDurationSeconds(
+  blocks: Array<z.infer<typeof blockSchema>>,
+): number {
+  return blocks.reduce((sum, b) => sum + (b.duration_s ?? 0) * b.reps, 0);
+}
+
+function summarizeBlocks(blocks: Array<z.infer<typeof blockSchema>>): string {
+  return blocks
+    .map((b) => {
+      const effort =
+        b.duration_s != null
+          ? b.duration_s >= 60
+            ? `${Math.round(b.duration_s / 60)}'`
+            : `${b.duration_s}"`
+          : b.volume_m != null
+            ? `${b.volume_m}m`
+            : "";
+      const reps = b.reps > 1 ? `${b.reps}×` : "";
+      return `${reps}${effort} ${b.zone}`.trim();
+    })
+    .join(" | ");
+}
+
+/**
+ * Crea una pieza de biblioteca (calentamiento, bloque principal o vuelta a la
+ * calma) reutilizando la server action `createPiece` — la MISMA vía que el
+ * formulario, por lo que respeta el modelo nuevo (N10, owner_user_id, tags,
+ * propuesta de progresión IA).
+ *
+ * Compuerta de confirmación: con `confirm=false` (por defecto) NO escribe nada;
+ * devuelve una previsualización para que el coach la apruebe. Solo con
+ * `confirm=true` persiste en la biblioteca.
+ */
+const createLibraryPiece = tool({
+  description:
+    "Crea una pieza de biblioteca (warmup | main_block | cooldown) para el coach. " +
+    "SIEMPRE llama primero con confirm=false para mostrar una previsualización; " +
+    "solo usa confirm=true cuando el coach apruebe explícitamente.",
+  inputSchema: z.object({
+    kind: z
+      .enum(["warmup", "main_block", "cooldown"])
+      .describe("Tipo de pieza."),
+    name: z.string().trim().min(1).max(120).describe("Nombre de la pieza."),
+    discipline_code: z
+      .enum(["natacion", "ciclismo", "carrera"])
+      .describe("Disciplina."),
+    blocks: z
+      .array(blockSchema)
+      .min(1)
+      .describe("Bloques/series que componen la estructura."),
+    notes: z.string().max(4000).optional().describe("Notas libres opcionales."),
+    confirm: z
+      .boolean()
+      .default(false)
+      .describe(
+        "false = previsualizar sin escribir; true = crear en la biblioteca.",
+      ),
+  }),
+  execute: async ({ kind, name, discipline_code, blocks, notes, confirm }) => {
+    const estimated_duration_s = estimateDurationSeconds(blocks);
+    const summary = summarizeBlocks(blocks);
+
+    if (!confirm) {
+      return {
+        preview: true,
+        message:
+          "Previsualización (no guardado). Pide confirmación al coach y vuelve a llamar con confirm=true para crearla.",
+        kind,
+        name,
+        discipline_code,
+        blocks,
+        summary,
+        estimated_duration_s: estimated_duration_s || null,
+      };
+    }
+
+    const input: CreatePieceInput = {
+      kind,
+      name,
+      discipline_code,
+      structure: {
+        blocks: blocks.map((b) => ({
+          reps: b.reps,
+          zone: b.zone,
+          duration_s: b.duration_s ?? null,
+          volume_m: b.volume_m ?? null,
+        })),
+      },
+      notes,
+    };
+
+    const result = await createPiece(input);
+
+    if (!result.ok) {
+      logEvent({
+        event: "chat.library.create_piece",
+        level: "warn",
+        status: "error",
+        kind,
+      });
+      return { created: false, error: result.error };
+    }
+
+    logEvent({
+      event: "chat.library.create_piece",
+      status: "ok",
+      kind,
+    });
+
+    return {
+      created: true,
+      kind,
+      name,
+      discipline_code,
+      summary,
+      ...(result.target === "block"
+        ? { target: "block" as const, block_id: result.block_id }
+        : { target: "session" as const, session_id: result.session_id }),
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* create_library_session                                                      */
+/* -------------------------------------------------------------------------- */
+
+const segmentInputSchema = z.object({
+  segment_kind: z
+    .enum(["warmup", "main", "cooldown", "transition", "free"])
+    .describe("Tipo de segmento dentro de la sesión."),
+  workout_id: z
+    .number()
+    .int()
+    .positive()
+    .nullable()
+    .optional()
+    .describe("Id de un workout existente de la biblioteca (de search_workouts)."),
+  custom_description: z
+    .string()
+    .max(2000)
+    .nullable()
+    .optional()
+    .describe("Descripción libre si el segmento no referencia un workout."),
+  duration_seconds: z.number().int().positive().nullable().optional(),
+  notes: z.string().max(1000).nullable().optional(),
+});
+
+/**
+ * Crea una sesión compuesta (varios segmentos: warmup/main/cooldown/…) en la
+ * biblioteca, vía la server action estable `createSession`. Cada segmento debe
+ * llevar un `workout_id` (de search_workouts) o una `custom_description`.
+ * Misma compuerta de confirmación que create_library_piece.
+ */
+const createLibrarySession = tool({
+  description:
+    "Crea una sesión compuesta de biblioteca (varios segmentos). Cada segmento lleva " +
+    "workout_id (de search_workouts) o custom_description. SIEMPRE confirm=false primero " +
+    "para previsualizar; confirm=true solo tras aprobación del coach.",
+  inputSchema: z.object({
+    name: z.string().trim().min(1).max(120).describe("Nombre de la sesión."),
+    discipline_code: z
+      .enum(["natacion", "ciclismo", "carrera"])
+      .describe("Disciplina."),
+    segments: z
+      .array(segmentInputSchema)
+      .min(1)
+      .describe("Segmentos en orden (la posición se asigna automáticamente)."),
+    notes: z.string().max(2000).optional(),
+    confirm: z.boolean().default(false),
+  }),
+  execute: async ({ name, discipline_code, segments, notes, confirm }) => {
+    const summary = segments
+      .map(
+        (s) =>
+          `${s.segment_kind}: ${
+            s.workout_id != null
+              ? `#${s.workout_id}`
+              : s.custom_description?.trim() || "(vacío)"
+          }`,
+      )
+      .join(" → ");
+
+    if (!confirm) {
+      return {
+        preview: true,
+        message:
+          "Previsualización (no guardado). Pide confirmación al coach y vuelve a llamar con confirm=true para crearla.",
+        name,
+        discipline_code,
+        segments,
+        summary,
+      };
+    }
+
+    const supabase = await createClient();
+    const { data: discRow } = await supabase
+      .from("disciplines")
+      .select("id")
+      .eq("code", discipline_code)
+      .maybeSingle();
+    if (!discRow) {
+      return { created: false, error: "Disciplina no válida." };
+    }
+
+    const input: CreateSessionInput = {
+      name,
+      discipline_id: discRow.id,
+      level_id: null,
+      notes: notes ?? null,
+      segments: segments.map((s, idx) => ({
+        position: idx,
+        segment_kind: s.segment_kind,
+        workout_id: s.workout_id ?? null,
+        custom_description: s.custom_description ?? null,
+        duration_seconds: s.duration_seconds ?? null,
+        volume_meters: null,
+        notes: s.notes ?? null,
+      })),
+    };
+
+    const result = await createSession(input);
+    if (!result.ok) {
+      logEvent({
+        event: "chat.library.create_session",
+        level: "warn",
+        status: "error",
+      });
+      return { created: false, error: result.error };
+    }
+
+    logEvent({ event: "chat.library.create_session", status: "ok" });
+    return {
+      created: true,
+      name,
+      discipline_code,
+      summary,
+      session_id: result.data?.session_id,
+    };
+  },
+});
+
+export const libraryWriteTools = {
+  create_library_piece: createLibraryPiece,
+  create_library_session: createLibrarySession,
+} as const;

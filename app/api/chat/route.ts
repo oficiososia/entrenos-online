@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
 import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { buildLibraryContextSection } from "@/lib/ai/library-context";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import {
@@ -22,6 +23,8 @@ import {
 interface ChatRequestBody {
   conversationId: string;
   messages: UIMessage[];
+  /** Contexto opcional de la biblioteca (cuando el chat es el copiloto). */
+  libraryContext?: unknown;
 }
 
 const CHAT_RATE_MAX = 20;
@@ -75,7 +78,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { conversationId, messages } = body;
+  const { conversationId, messages, libraryContext } = body;
   if (!conversationId || !Array.isArray(messages) || messages.length === 0) {
     return NextResponse.json(
       { error: "Datos del chat incompletos." },
@@ -144,7 +147,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model: openai("gpt-5"),
-    system: SYSTEM_PROMPT,
+    system: SYSTEM_PROMPT + buildLibraryContextSection(libraryContext),
     messages: modelMessages,
     tools: chatTools,
     stopWhen: stepCountIs(8),
