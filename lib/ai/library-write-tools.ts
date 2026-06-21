@@ -418,8 +418,77 @@ const editLadder = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* propose_family                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Propone un entreno canónico (N10) como una familia de 10 niveles.
+ *
+ * NO persiste nada: devuelve un objeto de propuesta que el frontend usa para
+ * abrir el modal de revisión. El coach revisa los 10 niveles (generados via
+ * `previewFamilyLevels`) y guarda con `saveFamilyFromProposal` cuando confirma.
+ *
+ * Usar cuando el coach pida "crear un entrenamiento/bloque para todos los niveles"
+ * o similar. Los peldaños deben estar en notación del catálogo (p. ej. "8x800Z5 r=2'").
+ */
+const proposeFamily = tool({
+  description:
+    "Propone un entreno canónico (N10) como una FAMILIA de 10 niveles. " +
+    "NO escribe nada: el coach revisa los 10 niveles derivados en un modal " +
+    "y guarda cuando confirma. " +
+    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o similar.",
+  inputSchema: z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .describe("Nombre del entreno canónico (N10)."),
+    discipline_code: z
+      .enum(["natacion", "ciclismo", "carrera"])
+      .describe("Disciplina del entreno."),
+    zone_code: z
+      .string()
+      .min(1)
+      .max(10)
+      .describe("Código de zona del entreno canónico, p. ej. Z1..Z8."),
+    objective_code: z
+      .string()
+      .min(1)
+      .max(80)
+      .describe(
+        "Código de objetivo del catálogo, p. ej. mantenimiento | desarrollo_activar | desarrollo_habilidad | desarrollo_progresion | desarrollo_generico.",
+      ),
+    peldanos: z
+      .array(z.string().trim().min(1).max(4000))
+      .min(1)
+      .describe(
+        "Peldaños del nivel canónico N10 en notación de texto del catálogo, p. ej. ['8x800Z5 r=2\\'', '10x800Z5 r=1\\'30\"']. Cada elemento es un peldaño distinto.",
+      ),
+  }),
+  execute: async ({ name, discipline_code, zone_code, objective_code, peldanos }) => {
+    // Generar resumen legible de los peldaños N10
+    const summary = peldanos
+      .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
+      .join(" | ")
+
+    // No escribe nada: devuelve propuesta para que el frontend abra el modal
+    return {
+      proposal: "family" as const,
+      name,
+      discipline_code,
+      zone_code,
+      objective_code,
+      peldanos,
+      summary,
+    }
+  },
+})
+
 export const libraryWriteTools = {
   create_library_piece: createLibraryPiece,
   create_library_session: createLibrarySession,
   edit_ladder: editLadder,
+  propose_family: proposeFamily,
 } as const;

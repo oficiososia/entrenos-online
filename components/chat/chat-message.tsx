@@ -23,6 +23,7 @@ import {
   ProposalBatchCard,
   type ProposalBatchCardData,
 } from "@/components/chat/proposal-batch-card";
+import { FamilyProposalCard } from "@/components/library/family-proposal-card";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
   "natacion",
@@ -480,6 +481,9 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
         />
       );
     }
+    case "propose_family":
+      // La IA propone una familia de entrenos (N10 canónico + propagación a N1..N9)
+      return <FamilyProposalCard output={part.output} />;
     case "propose_microcycle_plan": {
       const out = part.output as { error?: string } | undefined;
       if (out && typeof out === "object" && typeof out.error === "string") {
