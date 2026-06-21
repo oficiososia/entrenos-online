@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createPiece, type CreatePieceInput } from "@/app/(app)/library/new-piece-actions";
 import { createSession } from "@/app/(app)/sessions/actions";
 import type { CreateSessionInput } from "@/lib/schemas/sessions";
+import { setCatalogLadder } from "@/app/(app)/library/catalog-cell-actions";
 
 /* -------------------------------------------------------------------------- */
 /* create_library_piece                                                        */
@@ -273,7 +274,152 @@ const createLibrarySession = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* edit_ladder                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const peldanoInputSchema = z.object({
+  peldano: z
+    .number()
+    .int()
+    .min(1)
+    .max(12)
+    .describe("Índice del peldaño (1 = base, hasta 12)."),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(4000)
+    .describe("Descripción del entreno para este peldaño (texto plano en notación del catálogo)."),
+});
+
+/**
+ * Edita la escalera de peldaños de una coordenada del catálogo.
+ * Envuelve setCatalogLadder de catalog-cell-actions.ts.
+ *
+ * Si la coordenada es N10 (canónico), la server action dispara automáticamente
+ * la propagación a N1–N9 de la familia (no reimplementada aquí).
+ *
+ * Compuerta de confirmación: confirm=false devuelve previsualización sin tocar la DB;
+ * confirm=true persiste los peldaños.
+ */
+const editLadder = tool({
+  description:
+    "Edita la escalera de peldaños de una celda del catálogo (coordenada disciplina + zona + objetivo + nivel). " +
+    "Si el nivel es N10, la propagación a N1–N9 se dispara automáticamente. " +
+    "SIEMPRE llama primero con confirm=false para mostrar una previsualización; " +
+    "solo usa confirm=true cuando el coach apruebe explícitamente.",
+  inputSchema: z.object({
+    discipline_code: z
+      .enum(["natacion", "ciclismo", "carrera"])
+      .describe("Disciplina."),
+    zone_code: z
+      .string()
+      .min(1)
+      .max(10)
+      .describe("Código de zona, p. ej. Z1..Z8."),
+    objective_code: z
+      .string()
+      .min(1)
+      .max(80)
+      .describe(
+        "Código de objetivo, p. ej. mantenimiento | desarrollo_activar | desarrollo_habilidad | desarrollo_progresion | desarrollo_generico.",
+      ),
+    level_n: z
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .describe("Nivel del atleta (1 = más bajo, 10 = canónico/máximo)."),
+    peldanos: z
+      .array(peldanoInputSchema)
+      .min(1)
+      .max(12)
+      .describe(
+        "Peldaños que componen la escalera. Cada peldaño tiene un índice (1..12) y un texto de entreno.",
+      ),
+    confirm: z
+      .boolean()
+      .default(false)
+      .describe(
+        "false = previsualizar sin escribir; true = persistir la escalera en la DB.",
+      ),
+  }),
+  execute: async ({
+    discipline_code,
+    zone_code,
+    objective_code,
+    level_n,
+    peldanos,
+    confirm,
+  }) => {
+    const coordLabel = `${discipline_code} / ${zone_code} / ${objective_code} / N${level_n}`;
+    const peldanosSummary = peldanos
+      .map((p) => `  P${p.peldano}: ${p.text.slice(0, 80)}${p.text.length > 80 ? "…" : ""}`)
+      .join("\n");
+
+    if (!confirm) {
+      return {
+        preview: true,
+        message:
+          "Previsualización (no guardado). Pide confirmación al coach y vuelve a llamar con confirm=true para persistir.",
+        coord: coordLabel,
+        level_n,
+        is_canonical: level_n === 10,
+        will_propagate: level_n === 10,
+        peldanos_count: peldanos.length,
+        peldanos_preview: peldanosSummary,
+      };
+    }
+
+    const result = await setCatalogLadder({
+      discipline_code,
+      zone_code,
+      objective_code,
+      level_n,
+      peldanos,
+    });
+
+    if (!result.ok) {
+      logEvent({
+        event: "chat.library.edit_ladder",
+        level: "warn",
+        status: "error",
+        coord: coordLabel,
+      });
+      return { edited: false, error: result.error };
+    }
+
+    logEvent({
+      event: "chat.library.edit_ladder",
+      status: "ok",
+      coord: coordLabel,
+      level_n,
+      peldanos_count: peldanos.length,
+      block_id: result.data?.block_id,
+    });
+
+    return {
+      edited: true,
+      coord: coordLabel,
+      level_n,
+      block_id: result.data?.block_id,
+      peldanos_written: result.data?.count,
+      ...(result.data?.family
+        ? {
+            propagation: {
+              family_id: result.data.family.family_id,
+              levels_written: result.data.family.levels_written,
+              levels_skipped: result.data.family.levels_skipped,
+            },
+          }
+        : {}),
+    };
+  },
+});
+
 export const libraryWriteTools = {
   create_library_piece: createLibraryPiece,
   create_library_session: createLibrarySession,
+  edit_ladder: editLadder,
 } as const;

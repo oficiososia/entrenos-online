@@ -9,6 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryChatContext } from "@/lib/ai/library-context";
+import {
+  getCatalogSuggestions,
+  type CatalogSuggestion,
+} from "@/app/(app)/library/copilot-suggestions-actions";
 
 interface LibraryCopilotPanelProps {
   conversationId: string;
@@ -52,6 +56,7 @@ export function LibraryCopilotPanel({
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const apiRef = React.useRef<ChatThreadApi | null>(null);
+  const [suggestions, setSuggestions] = React.useState<CatalogSuggestion[]>([]);
 
   const blockMatch = pathname?.match(/\/library\/blocks\/([^/]+)/);
   const context: LibraryChatContext = React.useMemo(
@@ -63,6 +68,22 @@ export function LibraryCopilotPanel({
     }),
     [searchParams, blockMatch],
   );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    React.startTransition(() => {
+      getCatalogSuggestions(context.discipline)
+        .then((result) => {
+          if (!cancelled) setSuggestions(result);
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestions([]);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [context.discipline]);
 
   const getExtraBody = React.useCallback(
     () => ({ libraryContext: context }),
@@ -118,18 +139,41 @@ export function LibraryCopilotPanel({
         </Button>
       </div>
 
-      <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-3 py-2">
-        {quickActions.map((action) => (
-          <Button
-            key={action.label}
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => apiRef.current?.send(action.prompt)}
-          >
-            {action.label}
-          </Button>
-        ))}
+      <div className="flex shrink-0 flex-col gap-0 border-b">
+        <div className="flex flex-wrap gap-1.5 px-3 py-2">
+          {quickActions.map((action) => (
+            <Button
+              key={action.label}
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => apiRef.current?.send(action.prompt)}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
+
+        {suggestions.length > 0 && (
+          <div className="flex flex-col gap-1 border-t px-3 py-2">
+            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Sugerencias
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map((s) => (
+                <Button
+                  key={s.id}
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => apiRef.current?.send(s.prompt)}
+                >
+                  {s.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">

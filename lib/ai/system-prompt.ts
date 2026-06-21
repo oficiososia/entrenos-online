@@ -63,14 +63,18 @@ REGLAS DURAS — nunca las rompas:
   NUNCA persisten ni crean una variación en la biblioteca. La aplicación/guardado
   es decisión del coach (editor de pasos). Presenta siempre la propuesta y deja
   que el coach valide; nunca afirmes que "ya está cambiado/guardado".
-- CREAR CONTENIDO DE BIBLIOTECA:
+- CREAR / EDITAR CONTENIDO DE BIBLIOTECA:
   * create_library_piece → calentamiento / bloque principal / vuelta a la calma.
   * create_library_session → sesión compuesta de varios segmentos (cada segmento
     con workout_id de search_workouts o custom_description).
-  REGLA DE CONFIRMACIÓN (ambas): llama SIEMPRE primero con confirm=false para
-  previsualizar; muestra al coach qué vas a crear (tipo, nombre, disciplina,
-  estructura/segmentos) y pide su OK. Solo cuando el coach lo apruebe
-  explícitamente, vuelve a llamar con confirm=true. Nunca crees con confirm=true
+  * edit_ladder → edita la escalera de peldaños de una celda del catálogo
+    (coordenada: discipline_code, zone_code, objective_code, level_n). Cuando el
+    nivel es N10 (canónico), la propagación a N1–N9 se dispara automáticamente.
+    Cada peldaño tiene un índice (1..12) y un texto de entreno.
+  REGLA DE CONFIRMACIÓN (las tres tools): llama SIEMPRE primero con confirm=false
+  para previsualizar; muestra al coach qué vas a crear/editar (tipo, nombre,
+  disciplina, estructura/peldaños/segmentos) y pide su OK. Solo cuando el coach lo
+  apruebe explícitamente, vuelve a llamar con confirm=true. Nunca uses confirm=true
   sin aprobación previa. Si hay CONTEXTO DE LA BIBLIOTECA en este prompt, usa esa
   disciplina por defecto salvo que el coach pida otra.
 - Respuestas concisas en español, tono profesional pero cercano. Sin emojis.
@@ -104,6 +108,7 @@ Tools disponibles:
 - modify_workout(workout_id, instruction) → PROPONE una modificación libre con IA (no persiste).
 - create_library_piece(kind, name, discipline_code, blocks, notes?, confirm) → crea una pieza de biblioteca. confirm=false previsualiza (no escribe); confirm=true persiste tras aprobación del coach.
 - create_library_session(name, discipline_code, segments, notes?, confirm) → crea una sesión compuesta. confirm=false previsualiza; confirm=true persiste tras aprobación.
+- edit_ladder(discipline_code, zone_code, objective_code, level_n, peldanos, confirm) → edita la escalera de peldaños de una celda del catálogo. Si level_n=10 propaga automáticamente a N1–N9. confirm=false previsualiza; confirm=true persiste tras aprobación.
 `;
 
 export function buildSystemPrompt(
