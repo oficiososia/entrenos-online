@@ -1,5 +1,8 @@
+import * as React from "react";
+
 import { getOrCreateLibraryConversation } from "@/lib/ai/library-conversation";
 import { LibraryWorkspace } from "@/components/library/library-workspace";
+import { LibraryTopbar } from "@/components/library/library-topbar";
 
 export default async function LibraryLayout({
   children,
@@ -10,11 +13,20 @@ export default async function LibraryLayout({
     await getOrCreateLibraryConversation();
 
   return (
-    <LibraryWorkspace
-      conversationId={conversationId}
-      initialMessages={initialMessages}
-    >
-      {children}
-    </LibraryWorkspace>
+    <div className="h-[calc(100svh-var(--header-height))] flex flex-col">
+      {/* useSearchParams en LibraryTopbar requiere Suspense */}
+      <React.Suspense fallback={null}>
+        <LibraryTopbar />
+      </React.Suspense>
+
+      <div className="min-h-0 flex-1">
+        <LibraryWorkspace
+          conversationId={conversationId}
+          initialMessages={initialMessages}
+        >
+          {children}
+        </LibraryWorkspace>
+      </div>
+    </div>
   );
 }

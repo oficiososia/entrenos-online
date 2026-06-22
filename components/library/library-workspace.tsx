@@ -105,7 +105,7 @@ export function LibraryWorkspace({
 
   /* ------------------------------ Desktop ------------------------------- */
   return (
-    <div className="relative h-[calc(100svh-var(--header-height))] w-full overflow-hidden">
+    <div className="relative h-full w-full overflow-hidden">
       <ResizablePanelGroup
         direction="horizontal"
         autoSaveId="library-split-v2"
