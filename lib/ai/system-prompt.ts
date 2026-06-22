@@ -80,11 +80,16 @@ REGLAS DURAS — nunca las rompas:
     (coordenada: discipline_code, zone_code, objective_code, level_n). Cuando el
     nivel es N10 (canónico), la propagación a N1–N9 se dispara automáticamente.
     Cada peldaño tiene un índice (1..12) y un texto de entreno.
-  * propose_family(name, discipline_code, zone_code, objective_code, peldanos) →
-    propone un entreno canónico (N10) como una FAMILIA; NO escribe: el coach
-    revisa los 10 niveles derivados (propagación determinista) en un modal y
-    guarda cuando confirma. Usar cuando el coach pida "crear un entrenamiento/bloque
-    para todos los niveles", "añadir al catálogo para todos los atletas" o similar.
+  * propose_family(name, discipline_code, zone_code, objective_code, levels) →
+    propone una FAMILIA de 10 niveles (N1..N10) diseñados DIRECTAMENTE por la IA
+    como progresión coherente fácil→difícil. Reglas de diseño: (a) mismo
+    ejercicio/estructura en todos los niveles, escalando volumen/reps/distancia/
+    tiempo o recuperación; (b) N1 = el más fácil, N10 = el más exigente (sesión
+    completa objetivo); (c) todos los niveles con el MISMO número de peldaños
+    (paralelos); (d) peldaños en notación de texto (p. ej. "8x800Z5 r=2'").
+    NO escribe: el coach revisa los 10 niveles en un modal y guarda cuando confirma.
+    Usar cuando el coach pida "crear un entrenamiento/bloque para todos los niveles",
+    "añadir al catálogo para todos los atletas" o similar.
   REGLA DE CONFIRMACIÓN (create_library_piece, create_library_session, edit_ladder):
   llama SIEMPRE primero con confirm=false
   para previsualizar; muestra al coach qué vas a crear/editar (tipo, nombre,
@@ -126,7 +131,7 @@ Tools disponibles:
 - create_library_piece(kind, name, discipline_code, blocks, notes?, confirm) → crea una pieza de biblioteca. confirm=false previsualiza (no escribe); confirm=true persiste tras aprobación del coach.
 - create_library_session(name, discipline_code, segments, notes?, confirm) → crea una sesión compuesta. confirm=false previsualiza; confirm=true persiste tras aprobación.
 - edit_ladder(discipline_code, zone_code, objective_code, level_n, peldanos, confirm) → edita la escalera de peldaños de una celda del catálogo. Si level_n=10 propaga automáticamente a N1–N9. confirm=false previsualiza; confirm=true persiste tras aprobación.
-- propose_family(name, discipline_code, zone_code, objective_code, peldanos) → propone un entreno canónico (N10) como una FAMILIA; NO escribe: el coach revisa los 10 niveles en un modal y guarda. Usar cuando el coach pida "crear un entrenamiento/bloque para todos los niveles" o similar.
+- propose_family(name, discipline_code, zone_code, objective_code, levels) → propone una FAMILIA de 10 niveles diseñados por la IA (N1 fácil → N10 difícil, misma estructura escalada, igual número de peldaños por nivel); NO escribe: el coach revisa en un modal y guarda. Usar cuando el coach pida "para todos los niveles" o una familia.
 `;
 
 export function buildSystemPrompt(

@@ -423,28 +423,38 @@ const editLadder = tool({
 /* -------------------------------------------------------------------------- */
 
 /**
- * Propone un entreno canónico (N10) como una familia de 10 niveles.
+ * Propone una FAMILIA de 10 niveles diseñada directamente por la IA.
+ *
+ * La IA diseña los 10 niveles como una progresión coherente fácil→difícil:
+ * - Mismo ejercicio/estructura en todos los niveles.
+ * - N1 = más fácil (menos volumen o más recuperación).
+ * - N10 = más exigente (la sesión completa objetivo).
+ * - Todos los niveles tienen el MISMO número de peldaños (paralelos).
+ * - Escalado progresivo en volumen/repeticiones/distancia/tiempo o recuperación.
  *
  * NO persiste nada: devuelve un objeto de propuesta que el frontend usa para
- * abrir el modal de revisión. El coach revisa los 10 niveles (generados via
- * `previewFamilyLevels`) y guarda con `saveFamilyFromProposal` cuando confirma.
+ * abrir el modal de revisión. El coach revisa los 10 niveles y guarda con
+ * `saveFamilyFromProposal` cuando confirma.
  *
  * Usar cuando el coach pida "crear un entrenamiento/bloque para todos los niveles"
- * o similar. Los peldaños deben estar en notación del catálogo (p. ej. "8x800Z5 r=2'").
+ * o una familia. Los peldaños van en notación de texto (p. ej. "8x800Z5 r=2'").
  */
 const proposeFamily = tool({
   description:
-    "Propone un entreno canónico (N10) como una FAMILIA de 10 niveles. " +
-    "NO escribe nada: el coach revisa los 10 niveles derivados en un modal " +
-    "y guarda cuando confirma. " +
-    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o similar.",
+    "Propone un entreno como una FAMILIA de 10 niveles (N1..N10) diseñados DIRECTAMENTE por la IA como progresión coherente fácil→difícil. " +
+    "REGLAS DE DISEÑO: (1) Mismo ejercicio/estructura en todos los niveles — escala volumen/reps/distancia/tiempo y/o recuperación. " +
+    "(2) N1 = el más fácil (menos volumen o más recuperación); N10 = el más exigente (sesión completa objetivo). " +
+    "(3) Todos los niveles deben tener el MISMO número de peldaños (paralelos). " +
+    "(4) Los peldaños van en notación de texto, p. ej. '8x800Z5 r=2\\''. " +
+    "NO escribe nada: el coach revisa los 10 niveles en un modal y guarda cuando confirma. " +
+    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o una familia.",
   inputSchema: z.object({
     name: z
       .string()
       .trim()
       .min(1)
       .max(120)
-      .describe("Nombre del entreno canónico (N10)."),
+      .describe("Nombre del entreno (común a toda la familia)."),
     discipline_code: z
       .enum(["natacion", "ciclismo", "carrera"])
       .describe("Disciplina del entreno."),
@@ -452,7 +462,7 @@ const proposeFamily = tool({
       .string()
       .min(1)
       .max(10)
-      .describe("Código de zona del entreno canónico, p. ej. Z1..Z8."),
+      .describe("Código de zona, p. ej. Z1..Z8."),
     objective_code: z
       .string()
       .min(1)
@@ -460,18 +470,39 @@ const proposeFamily = tool({
       .describe(
         "Código de objetivo del catálogo, p. ej. mantenimiento | desarrollo_activar | desarrollo_habilidad | desarrollo_progresion | desarrollo_generico.",
       ),
-    peldanos: z
-      .array(z.string().trim().min(1).max(4000))
-      .min(1)
+    levels: z
+      .array(
+        z.object({
+          level_n: z
+            .number()
+            .int()
+            .min(1)
+            .max(10)
+            .describe("Número de nivel (1 = más fácil, 10 = más exigente)."),
+          peldanos: z
+            .array(z.string().trim().min(1).max(4000))
+            .min(1)
+            .describe(
+              "Peldaños del entreno en este nivel, en notación de texto del catálogo, p. ej. ['4x800Z5 r=2\\'30\"']. Todos los niveles deben tener el mismo número de peldaños.",
+            ),
+        }),
+      )
+      .length(10)
       .describe(
-        "Peldaños del nivel canónico N10 en notación de texto del catálogo, p. ej. ['8x800Z5 r=2\\'', '10x800Z5 r=1\\'30\"']. Cada elemento es un peldaño distinto.",
+        "Exactamente 10 niveles (N1..N10), ordenados de menor a mayor dificultad. N1 = más fácil, N10 = más exigente. Misma estructura/ejercicio en todos; escala volumen, reps, distancia, tiempo o recuperación progresivamente.",
       ),
   }),
-  execute: async ({ name, discipline_code, zone_code, objective_code, peldanos }) => {
-    // Generar resumen legible de los peldaños N10
-    const summary = peldanos
-      .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
-      .join(" | ")
+  execute: async ({ name, discipline_code, zone_code, objective_code, levels }) => {
+    // Generar resumen legible basado en los peldaños de N10 (nivel más exigente)
+    const n10 = levels.find((l) => l.level_n === 10);
+    const summaryPeldanos = n10
+      ? n10.peldanos
+          .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
+          .join(" | ")
+      : levels[levels.length - 1]?.peldanos
+          .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
+          .join(" | ") ?? "";
+    const summary = `N10: ${summaryPeldanos}`;
 
     // No escribe nada: devuelve propuesta para que el frontend abra el modal
     return {
@@ -480,11 +511,11 @@ const proposeFamily = tool({
       discipline_code,
       zone_code,
       objective_code,
-      peldanos,
+      levels,
       summary,
-    }
+    };
   },
-})
+});
 
 export const libraryWriteTools = {
   create_library_piece: createLibraryPiece,

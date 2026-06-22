@@ -2,14 +2,9 @@
 
 /**
  * FamilyLevelsModal — modal de revisión y edición de los 10 niveles de una
- * familia propuesta por la IA. Al abrirse, llama previewFamilyLevels para
- * obtener los peldaños propagados; el coach puede editar cualquier nivel y
- * guardar con saveFamilyFromProposal.
- *
- * Semántica de guardado:
- *  - El nivel N10 (canónico) se envía SIEMPRE.
- *  - Los niveles N1..N9 se envían SOLO si el coach los ha editado (comparando
- *    con el texto inicial del preview). Los no editados quedan auto-propagados.
+ * familia propuesta por la IA. Los niveles vienen directamente en proposal.levels
+ * (la IA los diseña); el coach puede editar cualquier nivel y guardar con
+ * saveFamilyFromProposal (envía los 10 niveles).
  */
 
 import * as React from "react";
@@ -24,10 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  previewFamilyLevels,
-  saveFamilyFromProposal,
-} from "@/app/(app)/library/family-actions";
+import { saveFamilyFromProposal } from "@/app/(app)/library/family-actions";
 import type { ProposeFamilyOutput } from "@/components/library/family-proposal-card";
 
 /* -------------------------------------------------------------------------- */
@@ -49,13 +41,7 @@ function textToPeldanos(text: string): string[] {
 
 /* -------------------------------------------------------------------------- */
 /* Subcomponente interno — se monta SOLO cuando el modal está abierto          */
-/* (evita setState sincrónico en useEffect al usar estado inicial "loading")  */
 /* -------------------------------------------------------------------------- */
-
-type PreviewState =
-  | { status: "loading" }
-  | { status: "error"; error: string }
-  | { status: "ready"; initialTexts: string[] };
 
 interface FamilyLevelsBodyProps {
   proposal: ProposeFamilyOutput;
@@ -63,49 +49,19 @@ interface FamilyLevelsBodyProps {
 }
 
 function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
-  // Estado del preview: arranca como "loading" desde el primer render
-  const [preview, setPreview] = React.useState<PreviewState>({ status: "loading" });
-  // Texto editable de cada nivel (índice 0=N1 … índice 9=N10)
-  const [texts, setTexts] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
-  /* Fetch del preview al montar el cuerpo */
-  React.useEffect(() => {
-    let cancelled = false;
+  // Validación defensiva: proposal.levels debe existir y tener 10 entradas
+  const hasValidLevels =
+    Array.isArray(proposal.levels) && proposal.levels.length === 10;
 
-    previewFamilyLevels({
-      discipline_code: proposal.discipline_code,
-      zone_code: proposal.zone_code,
-      peldanos: proposal.peldanos,
-    })
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setPreview({ status: "error", error: result.error });
-          return;
-        }
-        // Ordenar ascendente (N1..N10) por level_n
-        const sorted = [...result.levels].sort((a, b) => a.level_n - b.level_n);
-        const txts = sorted.map((l) => peldanosToText(l.peldanos));
-        setPreview({ status: "ready", initialTexts: txts });
-        setTexts(txts);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setPreview({
-          status: "error",
-          error:
-            err instanceof Error
-              ? err.message
-              : "Error al cargar los niveles.",
-        });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Solo al montar — el componente se recrea por key al re-abrir
+  // Inicializa textos desde proposal.levels (ordenado ascendente N1..N10 por índice)
+  const [texts, setTexts] = React.useState<string[]>(() => {
+    if (!hasValidLevels) return [];
+    // Ordenamos ascendente por level_n (índice 0=N1 … índice 9=N10)
+    const sorted = [...proposal.levels].sort((a, b) => a.level_n - b.level_n);
+    return sorted.map((l) => peldanosToText(l.peldanos));
+  });
 
   /* Actualizar texto de un nivel */
   function handleChange(levelIndex: number, value: string) {
@@ -116,29 +72,15 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
     });
   }
 
-  /* Guardar: N10 siempre + N1..N9 solo si fueron editados */
+  /* Guardar: envía los 10 niveles con sus peldaños actuales */
   async function handleSave() {
     setSaving(true);
     try {
-      const levelsToSend: Array<{ level_n: number; peldanos: string[] }> = [];
-
-      // N10 siempre (índice 9 = level_n 10)
-      levelsToSend.push({
-        level_n: 10,
-        peldanos: textToPeldanos(texts[9] ?? ""),
-      });
-
-      // N1..N9: solo los editados (texto diferente al inicial del preview)
-      const initialTexts =
-        preview.status === "ready" ? preview.initialTexts : [];
-      for (let i = 0; i <= 8; i++) {
-        if (texts[i] !== initialTexts[i]) {
-          levelsToSend.push({
-            level_n: i + 1,
-            peldanos: textToPeldanos(texts[i] ?? ""),
-          });
-        }
-      }
+      const levelsToSend: Array<{ level_n: number; peldanos: string[] }> =
+        texts.map((text, idx) => ({
+          level_n: idx + 1,
+          peldanos: textToPeldanos(text),
+        }));
 
       const result = await saveFamilyFromProposal({
         name: proposal.name,
@@ -169,31 +111,20 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
   /* Render                                                                   */
   /* ---------------------------------------------------------------------- */
 
-  const isLoading = preview.status === "loading";
-  const hasLevels = texts.length === 10;
-  const initialTexts =
-    preview.status === "ready" ? preview.initialTexts : [];
-
   return (
     <>
       {/* Cuerpo con scroll */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            Calculando niveles…
-          </div>
-        ) : preview.status === "error" ? (
+        {!hasValidLevels ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            <strong>Error:</strong> {preview.error}
+            <strong>Error:</strong> La propuesta no contiene 10 niveles válidos.
           </div>
-        ) : hasLevels ? (
+        ) : (
           <div className="flex flex-col gap-4">
             {/* Mostramos N10 arriba y N1 abajo (índice 9..0) */}
             {[9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((idx) => {
               const levelN = idx + 1;
               const isCanonical = levelN === 10;
-              const isEdited = texts[idx] !== initialTexts[idx];
 
               return (
                 <div key={levelN} className="flex flex-col gap-1.5">
@@ -204,11 +135,6 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
                     {isCanonical && (
                       <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary">
                         Canónico
-                      </span>
-                    )}
-                    {isEdited && !isCanonical && (
-                      <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                        Editado
                       </span>
                     )}
                   </div>
@@ -223,7 +149,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
               );
             })}
           </div>
-        ) : null}
+        )}
       </div>
 
       <DialogFooter className="px-6 py-4">
@@ -238,7 +164,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
         <Button
           size="sm"
           onClick={handleSave}
-          disabled={saving || !hasLevels || isLoading}
+          disabled={saving || !hasValidLevels}
           className="gap-1.5"
         >
           {saving ? (
@@ -280,7 +206,7 @@ export function FamilyLevelsModal({
         </DialogHeader>
 
         {/* key={open ? "open" : "closed"} fuerza recrear FamilyLevelsBody
-            cada vez que el modal se abre, reiniciando el estado de carga. */}
+            cada vez que el modal se abre, reiniciando el estado. */}
         {open && (
           <FamilyLevelsBody
             key="body"

@@ -26,14 +26,14 @@ import { FamilyLevelsModal } from "@/components/library/family-levels-modal";
 /* Tipos                                                                       */
 /* -------------------------------------------------------------------------- */
 
-/** Forma exacta del output de la tool `propose_family` */
+/** Forma exacta del output de la tool `propose_family` (nuevo contrato) */
 export interface ProposeFamilyOutput {
   proposal: "family";
   name: string;
   discipline_code: "natacion" | "ciclismo" | "carrera";
   zone_code: string;
   objective_code: string;
-  peldanos: string[];
+  levels: Array<{ level_n: number; peldanos: string[] }>;
   summary: string;
 }
 
@@ -63,11 +63,12 @@ interface FamilyProposalCardProps {
 export function FamilyProposalCard({ output }: FamilyProposalCardProps) {
   const [modalOpen, setModalOpen] = React.useState(false);
 
-  // Validación defensiva: si no es una propuesta de familia, no renderiza nada
+  // Validación defensiva: debe ser propuesta de familia con levels
   if (
     !output ||
     typeof output !== "object" ||
-    (output as Record<string, unknown>).proposal !== "family"
+    (output as Record<string, unknown>).proposal !== "family" ||
+    !Array.isArray((output as Record<string, unknown>).levels)
   ) {
     return null;
   }
@@ -75,6 +76,12 @@ export function FamilyProposalCard({ output }: FamilyProposalCardProps) {
   const proposal = output as ProposeFamilyOutput;
   const disc = asDisciplineCode(proposal.discipline_code);
   const zone = asZoneCode(proposal.zone_code);
+
+  // Obtener resumen: usar summary directo o derivar del nivel N10
+  const summaryText =
+    proposal.summary ||
+    proposal.levels.find((l) => l.level_n === 10)?.peldanos.join(" · ") ||
+    "";
 
   return (
     <>
@@ -102,9 +109,9 @@ export function FamilyProposalCard({ output }: FamilyProposalCardProps) {
         </CardHeader>
 
         <CardContent>
-          {/* Resumen de peldaños N10 */}
+          {/* Resumen legible de la propuesta */}
           <p className="whitespace-pre-wrap break-words font-mono text-[12px] leading-snug text-muted-foreground line-clamp-3">
-            {proposal.summary}
+            {summaryText}
           </p>
         </CardContent>
 
