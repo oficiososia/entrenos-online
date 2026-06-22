@@ -29,6 +29,12 @@ interface ChatThreadProps {
   getExtraBody?: () => Record<string, unknown>;
   /** Expone una API imperativa al montar (para enviar prompts desde fuera). */
   onApiReady?: (api: ChatThreadApi) => void;
+  /**
+   * Renderiza un empty state personalizado cuando no hay mensajes. Recibe
+   * `onPick` para que los starters rellenen el composer. Si no se pasa, se
+   * usa el `<ChatEmptyState>` genérico.
+   */
+  renderEmptyState?: (onPick: (text: string) => void) => React.ReactNode;
 }
 
 interface UIRequestMessage {
@@ -309,6 +315,7 @@ export function ChatThread({
   initialMessages,
   getExtraBody,
   onApiReady,
+  renderEmptyState,
 }: ChatThreadProps) {
   const [messages, setMessages] = React.useState<UiMessage[]>(() =>
     hydrateInitialMessages(initialMessages),
@@ -426,7 +433,9 @@ export function ChatThread({
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
           {messages.length === 0 ? (
-            <ChatEmptyState onPick={handleStarterPick} />
+            renderEmptyState
+              ? renderEmptyState(handleStarterPick)
+              : <ChatEmptyState onPick={handleStarterPick} />
           ) : (
             messages.map((m) => <ChatMessage key={m.id} message={m} />)
           )}

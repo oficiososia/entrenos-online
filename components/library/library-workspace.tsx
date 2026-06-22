@@ -108,14 +108,14 @@ export function LibraryWorkspace({
     <div className="relative h-[calc(100svh-var(--header-height))] w-full overflow-hidden">
       <ResizablePanelGroup
         direction="horizontal"
-        autoSaveId="library-copilot"
+        autoSaveId="library-split-v2"
         className="h-full"
       >
         <ResizablePanel
           id="library-content"
           order={1}
-          defaultSize={68}
-          minSize={40}
+          defaultSize={62}
+          minSize={48}
           className="min-w-0"
         >
           <div className="h-full overflow-y-auto">{children}</div>
@@ -130,8 +130,8 @@ export function LibraryWorkspace({
           id="library-copilot"
           order={2}
           ref={copilotRef}
-          defaultSize={32}
-          minSize={24}
+          defaultSize={30}
+          minSize={22}
           collapsible
           collapsedSize={0}
           onCollapse={() => setCollapsed(true)}

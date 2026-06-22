@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { PanelRightClose, Sparkles } from "lucide-react";
 
 import { ChatThread, type ChatThreadApi } from "@/components/chat/chat-thread";
+import { LibraryChatEmptyState } from "@/components/library/library-chat-empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { ChatStoredMessage } from "@/components/chat/types";
@@ -182,6 +183,9 @@ export function LibraryCopilotPanel({
           initialMessages={initialMessages}
           getExtraBody={getExtraBody}
           onApiReady={handleApiReady}
+          renderEmptyState={(onPick) => (
+            <LibraryChatEmptyState onPick={onPick} />
+          )}
         />
       </div>
     </div>

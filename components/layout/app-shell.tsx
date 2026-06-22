@@ -1,0 +1,55 @@
+"use client";
+
+import * as React from "react";
+
+import {
+  SidebarCollapseProvider,
+  useSidebarCollapse,
+} from "@/components/layout/sidebar-collapse-provider";
+import { CollapsibleSidebar } from "@/components/layout/sidebar";
+
+interface AppShellProps {
+  displayName: string;
+  email: string;
+  header: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/**
+ * Client wrapper for the app shell.
+ *
+ * The server layout (`app/(app)/layout.tsx`) is a Server Component and cannot
+ * hold client state.  This component owns the SidebarCollapseProvider so that
+ * both the sidebar and the header can read/write the collapsed state via context.
+ *
+ * The main-content padding is also managed here so it reacts to the same state.
+ */
+export function AppShell(props: AppShellProps) {
+  return (
+    <SidebarCollapseProvider>
+      <AppShellInner {...props} />
+    </SidebarCollapseProvider>
+  );
+}
+
+/** Inner component — lives inside the provider so it can consume the context. */
+function AppShellInner({ displayName, email, header, children }: AppShellProps) {
+  const { collapsed } = useSidebarCollapse();
+
+  return (
+    <>
+      <CollapsibleSidebar displayName={displayName} email={email} />
+      <div
+        className={[
+          "flex flex-1 flex-col transition-[padding] duration-300 ease-in-out",
+          collapsed ? "lg:pl-0" : "lg:pl-[var(--sidebar-width)]",
+        ].join(" ")}
+      >
+        {header}
+        <main id="main" className="flex flex-1 flex-col">
+          {children}
+        </main>
+      </div>
+    </>
+  );
+}

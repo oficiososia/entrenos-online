@@ -8,10 +8,7 @@ import {
   getUserSessions,
   getCatalogSheet,
 } from "@/lib/library/queries";
-import {
-  LibraryTypeSwitcher,
-  LibraryDisciplineTabs,
-} from "@/components/library/library-type-switcher";
+import { LibrarySidebar } from "@/components/library/library-sidebar";
 import { LibraryNewCta } from "@/components/library/library-new-cta";
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
@@ -47,30 +44,34 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   const isSheet = nav.type === "block";
 
   return (
-    <div className="w-full px-4 py-4 sm:px-6">
-      {/* Header — title + horizontal type switcher (replaces the inner sidebar) */}
-      <div className="mb-4 flex flex-col gap-3 border-b pb-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-              {isSheet ? "Hoja del catálogo" : "Biblioteca"}
-            </h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {isSheet
-                ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
-                : "Explora y gestiona tus recursos de entrenamiento."}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <LibraryNewCta />
+    <div className="flex w-full min-h-0 gap-6 px-4 py-4 sm:px-6">
+      {/* Nav lateral jerárquica — sticky dentro del área visible */}
+      <aside className="sticky top-4 self-start">
+        <LibrarySidebar activeType={nav.type} activeDisc={nav.disc} />
+      </aside>
+
+      {/* Área de contenido principal */}
+      <div className="min-w-0 flex-1">
+        {/* Header — título + CTA */}
+        <div className="mb-4 flex flex-col gap-3 border-b pb-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+                {isSheet ? "Hoja del catálogo" : "Biblioteca"}
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {isSheet
+                  ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
+                  : "Explora y gestiona tus recursos de entrenamiento."}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <LibraryNewCta />
+            </div>
           </div>
         </div>
-        <LibraryTypeSwitcher activeType={nav.type} activeDisc={nav.disc} />
-      </div>
 
-      {/* Content — full width */}
-      <div className="w-full min-w-0">
-        {/* Catalog sheet — the single block view (keeps its own discipline tabs) */}
+        {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}
         {isSheet && (
           <Suspense key={`sheet-${nav.disc}`} fallback={<SheetSkeleton />}>
             <SheetPanel
@@ -81,14 +82,10 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
           </Suspense>
         )}
 
-        {/* Warmups / cooldowns / sessions — list views */}
+        {/* Calentamientos / cooldowns / sesiones — vistas de lista */}
         {!isSheet && (
           <>
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <LibraryDisciplineTabs
-                activeType={nav.type}
-                activeDisc={nav.disc}
-              />
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
               <form
                 method="GET"
                 action="/library"

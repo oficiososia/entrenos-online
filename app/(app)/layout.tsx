@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
-import { Sidebar } from "@/components/layout/sidebar";
+import { AppShell } from "@/components/layout/app-shell";
 import { Header } from "@/components/layout/header";
 
 const CommandPalette = dynamic(
@@ -40,14 +40,13 @@ export default async function AppLayout({
         Ir al contenido
       </a>
 
-      <Sidebar displayName={displayName} email={email} />
-
-      <div className="flex flex-1 flex-col lg:pl-[var(--sidebar-width)]">
-        <Header displayName={displayName} email={email} />
-        <main id="main" className="flex flex-1 flex-col">
-          {children}
-        </main>
-      </div>
+      <AppShell
+        displayName={displayName}
+        email={email}
+        header={<Header displayName={displayName} email={email} />}
+      >
+        {children}
+      </AppShell>
 
       <CommandPalette />
     </div>
