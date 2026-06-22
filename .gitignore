@@ -66,3 +66,6 @@ tsconfig.test.tsbuildinfo
 
 # Scripts ad-hoc de auditoría
 audit_queries.mjs
+
+# Eval reports (artefactos generados)
+scripts/eval/_*.json
