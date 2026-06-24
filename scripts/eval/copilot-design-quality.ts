@@ -15,7 +15,7 @@ import { generateText, tool } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
-import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { LIBRARY_AGENT_SYSTEM_PROMPT } from "@/lib/ai/library-agent-prompt";
 
 const REQUESTS = [
   "Crea un entreno para desarrollo de Z6 de carrera, para todos los niveles.",
@@ -64,7 +64,7 @@ async function main() {
 
       const result = await generateText({
         model: openai("gpt-5"),
-        system: SYSTEM_PROMPT,
+        system: LIBRARY_AGENT_SYSTEM_PROMPT,
         prompt:
           request +
           "\n\nDiseña el entreno canónico (nivel 10, el más exigente) y propónlo con la herramienta propose_family.",

@@ -19,7 +19,7 @@ import { generateText, tool } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
-import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { LIBRARY_AGENT_SYSTEM_PROMPT } from "@/lib/ai/library-agent-prompt";
 
 /* -------------------------------------------------------------------------- */
 /* Escenarios                                                                  */
@@ -88,7 +88,7 @@ async function designFamily(scenario: Scenario): Promise<ProposeFamily | null> {
   });
   const result = await generateText({
     model: openai("gpt-5"),
-    system: SYSTEM_PROMPT,
+    system: LIBRARY_AGENT_SYSTEM_PROMPT,
     prompt:
       scenario.request +
       "\n\nDiseña los 10 niveles (N1 el más fácil → N10 el más difícil) como progresión coherente del MISMO entreno, y propónlos con propose_family.",
