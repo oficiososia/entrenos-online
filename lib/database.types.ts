@@ -491,6 +491,64 @@ export type Database = {
           },
         ]
       }
+      athlete_family_progress: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          current_level: number
+          family_id: string
+          id: string
+          inferred: boolean
+          last_assigned_at: string | null
+          last_microcycle_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          current_level: number
+          family_id: string
+          id?: string
+          inferred?: boolean
+          last_assigned_at?: string | null
+          last_microcycle_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          current_level?: number
+          family_id?: string
+          id?: string
+          inferred?: boolean
+          last_assigned_at?: string | null
+          last_microcycle_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_family_progress_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_family_progress_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "workout_families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_family_progress_last_microcycle_id_fkey"
+            columns: ["last_microcycle_id"]
+            isOneToOne: false
+            referencedRelation: "microcycles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_field_history: {
         Row: {
           athlete_id: string
@@ -907,6 +965,83 @@ export type Database = {
           id?: never
           name?: string
           order_index?: number
+        }
+        Relationships: []
+      }
+      knowledge_chunks: {
+        Row: {
+          chunk_index: number
+          content: string
+          created_at: string | null
+          document_id: string | null
+          embedding: string | null
+          heading: string | null
+          id: string
+          metadata: Json | null
+        }
+        Insert: {
+          chunk_index: number
+          content: string
+          created_at?: string | null
+          document_id?: string | null
+          embedding?: string | null
+          heading?: string | null
+          id?: string
+          metadata?: Json | null
+        }
+        Update: {
+          chunk_index?: number
+          content?: string
+          created_at?: string | null
+          document_id?: string | null
+          embedding?: string | null
+          heading?: string | null
+          id?: string
+          metadata?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_chunks_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_documents: {
+        Row: {
+          category: string
+          created_at: string | null
+          description: string | null
+          id: string
+          methodology_code: string | null
+          source: string | null
+          sport_code: string | null
+          title: string
+          updated_at: string | null
+        }
+        Insert: {
+          category: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          methodology_code?: string | null
+          source?: string | null
+          sport_code?: string | null
+          title: string
+          updated_at?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          methodology_code?: string | null
+          source?: string | null
+          sport_code?: string | null
+          title?: string
+          updated_at?: string | null
         }
         Relationships: []
       }
@@ -1701,6 +1836,7 @@ export type Database = {
         Row: {
           ai_system_instructions: string
           applicable_modalities: string[]
+          applicable_sports: string[]
           athlete_explanation: string
           coach_tips: string[]
           code: string
@@ -1718,6 +1854,7 @@ export type Database = {
         Insert: {
           ai_system_instructions: string
           applicable_modalities?: string[]
+          applicable_sports?: string[]
           athlete_explanation: string
           coach_tips?: string[]
           code: string
@@ -1735,6 +1872,7 @@ export type Database = {
         Update: {
           ai_system_instructions?: string
           applicable_modalities?: string[]
+          applicable_sports?: string[]
           athlete_explanation?: string
           coach_tips?: string[]
           code?: string
@@ -1967,6 +2105,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "workout_blocks_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "workout_families"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "workout_blocks_level_id_fkey"
             columns: ["level_id"]
             isOneToOne: false
@@ -1985,13 +2130,6 @@ export type Database = {
             columns: ["zone_id"]
             isOneToOne: false
             referencedRelation: "zones"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "workout_blocks_family_id_fkey"
-            columns: ["family_id"]
-            isOneToOne: false
-            referencedRelation: "workout_families"
             referencedColumns: ["id"]
           },
         ]
@@ -2467,6 +2605,7 @@ export type Database = {
           obj_code: string
           obj_name: string
           obj_order: number
+          structure_status: string
           target_duration_seconds: number
           target_volume_meters: number
           total_count: number
@@ -2475,82 +2614,103 @@ export type Database = {
           zone_order: number
         }[]
       }
-      filter_workouts_grouped:
-        | {
-            Args: {
-              p_disc?: string[]
-              p_group?: string
-              p_lvl?: number[]
-              p_obj?: string[]
-              p_per_group_limit?: number
-              p_q?: string
-              p_zones?: string[]
-            }
-            Returns: {
-              block_id: number
-              description: string
-              disc_code: string
-              disc_name: string
-              disc_order: number
-              group_count: number
-              group_key: string
-              group_label: string
-              group_order: number
-              id: number
-              level_n: number
-              notes: string
-              obj_code: string
-              obj_name: string
-              obj_order: number
-              target_duration_seconds: number
-              target_volume_meters: number
-              total_count: number
-              variation_index: number
-              zone_code: string
-              zone_order: number
-            }[]
-          }
-        | {
-            Args: {
-              p_disc?: string[]
-              p_group?: string
-              p_lvl?: number[]
-              p_obj?: string[]
-              p_per_group_limit?: number
-              p_q?: string
-              p_tags?: string[]
-              p_zones?: string[]
-            }
-            Returns: {
-              block_id: number
-              description: string
-              disc_code: string
-              disc_name: string
-              disc_order: number
-              group_count: number
-              group_key: string
-              group_label: string
-              group_order: number
-              id: number
-              level_n: number
-              notes: string
-              obj_code: string
-              obj_name: string
-              obj_order: number
-              target_duration_seconds: number
-              target_volume_meters: number
-              total_count: number
-              variation_index: number
-              zone_code: string
-              zone_order: number
-            }[]
-          }
+      filter_workouts_grouped: {
+        Args: {
+          p_disc?: string[]
+          p_group?: string
+          p_lvl?: number[]
+          p_obj?: string[]
+          p_per_group_limit?: number
+          p_q?: string
+          p_tags?: string[]
+          p_zones?: string[]
+        }
+        Returns: {
+          block_id: number
+          description: string
+          disc_code: string
+          disc_name: string
+          disc_order: number
+          group_count: number
+          group_key: string
+          group_label: string
+          group_order: number
+          id: number
+          level_n: number
+          notes: string
+          obj_code: string
+          obj_name: string
+          obj_order: number
+          structure_status: string
+          target_duration_seconds: number
+          target_volume_meters: number
+          total_count: number
+          variation_index: number
+          zone_code: string
+          zone_order: number
+        }[]
+      }
       get_blocks_with_all_tags: {
         Args: { p_tags: string[] }
         Returns: {
           block_id: number
         }[]
       }
+      match_knowledge_chunks:
+        | {
+            Args: {
+              filter_category?: string
+              match_count?: number
+              match_threshold?: number
+              query_embedding: string
+            }
+            Returns: {
+              category: string
+              content: string
+              document_id: string
+              heading: string
+              id: string
+              similarity: number
+            }[]
+          }
+        | {
+            Args: {
+              filter_category?: string
+              filter_methodology?: string
+              match_count?: number
+              match_threshold?: number
+              query_embedding: string
+            }
+            Returns: {
+              category: string
+              content: string
+              document_id: string
+              heading: string
+              id: string
+              methodology_code: string
+              similarity: number
+            }[]
+          }
+        | {
+            Args: {
+              filter_category?: string
+              filter_methodology?: string
+              filter_sport?: string
+              match_count?: number
+              match_threshold?: number
+              query_embedding: string
+            }
+            Returns: {
+              category: string
+              content: string
+              document_id: string
+              heading: string
+              id: string
+              methodology_code: string
+              similarity: number
+              sport_code: string
+            }[]
+          }
       orchestrate_macro_commit: {
         Args: {
           p_athlete_id: string
@@ -2560,6 +2720,10 @@ export type Database = {
           p_name: string
           p_start_date: string
         }
+        Returns: Json
+      }
+      orchestrate_macro_materialize: {
+        Args: { p_coach_id: string; p_proposal_id: string }
         Returns: Json
       }
       orchestrate_meso_commit: {
@@ -2577,6 +2741,10 @@ export type Database = {
           p_microcycle_id: string
         }
         Returns: Json
+      }
+      seed_microcycle_plan_volume: {
+        Args: { p_coach_id: string; p_periodization_id: string; p_rows: Json }
+        Returns: number
       }
       strava_disconnect: { Args: never; Returns: undefined }
       strava_get_tokens: {
@@ -2726,6 +2894,16 @@ export type Database = {
       undo_accept_proposal: {
         Args: { p_proposal_id: string }
         Returns: boolean
+      }
+      upsert_athlete_family_progress: {
+        Args: {
+          p_athlete_id: string
+          p_family_id: string
+          p_inferred: boolean
+          p_microcycle_id?: string
+          p_new_level: number
+        }
+        Returns: undefined
       }
       upsert_athlete_field_atomic: {
         Args: {

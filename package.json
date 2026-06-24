@@ -16,7 +16,11 @@
     "test:e2e:list": "playwright test --list",
     "migrate:structures": "npx tsx scripts/migrate-workout-structures.ts --input scripts/_input_unparsed.json --emit-sql scripts/_emit_regex.sql",
     "eval": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/run.ts",
-    "eval:integration": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration.ts"
+    "eval:integration": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration.ts",
+    "eval:integration:planner": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration-planner.ts",
+    "eval:coach-qa": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts",
+    "eval:plan-quality-battery": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/plan-quality-battery.ts",
+    "seed:knowledge": "npx dotenvx run -f .env.local -- npx tsx scripts/seed-knowledge-base.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.65",
@@ -31,7 +35,9 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "isomorphic-dompurify": "^3.18.0",
     "lucide-react": "^1.16.0",
+    "marked": "^18.0.5",
     "next": "16.2.6",
     "next-themes": "^0.4.6",
     "react": "19.2.4",
