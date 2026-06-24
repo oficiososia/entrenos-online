@@ -260,6 +260,20 @@ function unparsedFallback(
   const sorted = [...pool].sort((a, b) => a.variation_index - b.variation_index)
   const prev = criteria.previousVariationIndex
 
+  // Deload week: do NOT advance the rung. Maintain previousVariationIndex if it
+  // exists among the candidates, otherwise pick the lowest available rung.
+  if (criteria.deloadVolumeTier) {
+    if (prev !== null) {
+      const same = sorted.find((c) => c.variation_index === prev)
+      if (same) return pick(same)
+      // previousVariationIndex not present — pick the rung just below it, or the lowest.
+      const below = [...sorted].reverse().find((c) => c.variation_index < prev)
+      if (below) return pick(below)
+    }
+    return pick(sorted[0])
+  }
+
+  // Normal (non-deload): stateful climb — prefer the rung strictly above previous.
   if (prev !== null) {
     const nextRung = sorted.find((c) => c.variation_index > prev)
     if (nextRung) return pick(nextRung)

@@ -339,6 +339,26 @@ describe("selectPeldano — unparsed fallback", () => {
     expect(result?.variation_index).toBe(2)
     expect(result?.workout_id).toBe(2)
   })
+
+  it("6c. deload=true + all null structure + previousVariationIndex=4 → does NOT advance to 5", () => {
+    // Bug 6 regression: unparsedFallback must honour deloadVolumeTier.
+    // With prev=4 and deload=true the result must be <=4, never 5.
+    const candidates: PeldanoCandidate[] = [
+      makeCandidate({ workout_id: 1, variation_index: 2, level_n: 3, structure: null }),
+      makeCandidate({ workout_id: 2, variation_index: 4, level_n: 3, structure: null }),
+      makeCandidate({ workout_id: 3, variation_index: 5, level_n: 3, structure: null }),
+    ]
+
+    const result = selectPeldano(candidates, makeCriteria({
+      deloadVolumeTier: true,
+      previousVariationIndex: 4,
+    }))
+    // Must NOT climb to 5.
+    expect(result?.variation_index).not.toBe(5)
+    // Must maintain prev=4 (exact match exists) or fall to a lower rung.
+    expect(result?.variation_index).toBeLessThanOrEqual(4)
+    expect(result?.workout_id).toBe(2) // variation_index=4 is present → pick it
+  })
 })
 
 // ---------------------------------------------------------------------------

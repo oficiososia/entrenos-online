@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   fetchMethodologyAiContextByPeriodizationId,
 } from "@/lib/ai/methodology-context";
+import { searchKnowledge } from "@/lib/knowledge/search";
 import { fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { logEvent } from "@/lib/logger";
@@ -18,9 +19,8 @@ import {
 } from "@/lib/ai/week-planner";
 import type { WeekPlanInput, SlotProposal, MethodologyCode, ZoneCode, DisciplineCode } from "@/lib/ai/week-planner";
 import {
-  findCatalogMatches,
-  type CatalogWorkout,
-} from "@/lib/ai/workout-matcher";
+  selectWorkoutsForMicrocycle,
+} from "@/lib/planning/workout-selector";
 
 /* -------------------------------------------------------------------------- */
 /* Input schema                                                                 */
@@ -34,7 +34,7 @@ const InputSchema = z.object({
 /* AI schema for new workout generation                                        */
 /* -------------------------------------------------------------------------- */
 
-const VALID_ZONES = ["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
+const VALID_ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
 const VALID_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
 const VALID_OBJECTIVES = [
   "mantenimiento",
@@ -76,14 +76,15 @@ type NewWorkoutAI = z.infer<typeof NewWorkoutSchema>;
 /* Helpers                                                                      */
 /* -------------------------------------------------------------------------- */
 
-/** Map a slot's primary_zone to the nearest valid catalog zone.
- * Z1 recovery → use Z3 as minimum for AI generation (Z1/Z2 are pure aerobic,
- * we don't generate new workouts for them — catalog match handles those).
- * Z2 endurance → map to Z3 for AI generation fallback only.
+/** Map a slot's primary_zone to a valid generation zone.
+ * All 8 Friel zones are now supported for AI generation.
+ * Z1 (recovery) and Z2 (aerobic endurance) are kept as-is so that
+ * polarized methodologies do not accidentally generate Z3 (tempo) workouts
+ * for recovery/endurance slots.
  */
 function toCatalogZone(zone: ZoneCode | null): (typeof VALID_ZONES)[number] {
-  if (!zone || zone === "Z1" || zone === "Z2") return "Z3";
-  if (["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(zone)) {
+  if (!zone) return "Z3";
+  if (["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(zone)) {
     return zone as (typeof VALID_ZONES)[number];
   }
   return "Z3";
@@ -137,7 +138,12 @@ export async function POST(req: Request) {
           id, name, athlete_id, methodology_id,
           athletes!inner (
             id, first_name, last_name, weekly_hours_target, coach_id,
-            available_days
+            available_days,
+            athlete_discipline_levels (
+              discipline_id, level_id,
+              disciplines ( code ),
+              athlete_levels ( n )
+            )
           )
         )
       )
@@ -166,6 +172,10 @@ export async function POST(req: Request) {
         weekly_hours_target: number | null;
         coach_id: string;
         available_days: number[];
+        athlete_discipline_levels: Array<{
+          disciplines: { code: string } | null;
+          athlete_levels: { n: number } | null;
+        }>;
       };
     };
   };
@@ -189,7 +199,7 @@ export async function POST(req: Request) {
     );
   }
 
-  /* ── Stage 1: planWeekStructure() ──────────────────────────────────────── */
+  /* ── Stage 1: context, zone targets, week plan ──────────────────────────── */
 
   const methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
     periodization.id,
@@ -234,13 +244,22 @@ export async function POST(req: Request) {
     })
     .filter((d) => d >= 1 && d <= 7);
 
-  // Recent assignments (last 2 weeks) for variety scoring
-  const twoWeeksAgo = addDaysISO(weekStart, -14);
+  // Recent assignments (last 21 days) for variety scoring.
+  // Filtramos por la periodización del atleta (cadena microcycle→mesocycle→periodización)
+  // para excluir workouts de semanas previas, igual que el path de chat (tools.ts).
+  const recentFrom = new Date(weekStart + "T00:00:00Z");
+  recentFrom.setDate(recentFrom.getDate() - 21);
+  const recentFromISO = recentFrom.toISOString().slice(0, 10);
+
   const { data: recentAssignments } = await supabase
     .from("workout_assignments")
-    .select("workout_id")
-    .eq("microcycle_id", microcycle_id) // same microcycle for recent, or cross-microcycle if needed
-    .gte("scheduled_date", twoWeeksAgo);
+    .select(
+      `workout_id,
+       microcycles!inner ( mesocycles!inner ( periodization_id ) )`,
+    )
+    .gte("scheduled_date", recentFromISO)
+    .eq("microcycles.mesocycles.periodization_id", periodization.id)
+    .limit(200);
 
   const recentWorkoutIds = new Set<number>(
     (recentAssignments ?? [])
@@ -272,56 +291,68 @@ export async function POST(req: Request) {
     disciplines: ["natacion", "ciclismo", "carrera"],
   };
 
+  // weekPlan is used for its summary metadata in the response
   const weekPlan = planWeekStructure(weekPlanInput);
+  // activeSlots provides SlotProposal context (session_type, rationale, duration_min, etc.)
+  // for the AI generation branch below. The motor compartido re-runs planWeekStructure
+  // internally with the same parameters.
   const activeSlots = weekPlan.slots.filter((s) => s.session_type !== "rest");
 
-  /* ── Stage 2: catalog matching ──────────────────────────────────────────── */
+  /* ── Stage 2: per-discipline level lookup (used for AI generation fallback) ── */
 
-  // Load catalog: workouts joined to workout_blocks for discipline/zone/duration
-  // The real schema: workouts.block_id → workout_blocks.(discipline_id, zone_id, target_duration_seconds, level_id)
-  const { data: catalogRaw } = await supabase
-    .from("workouts")
-    .select(
-      `
-      id, description, block_id,
-      workout_blocks!inner (
-        discipline_id, zone_id, target_duration_seconds, level_id,
-        disciplines!inner ( code ),
-        zones!inner ( code ),
-        athlete_levels!inner ( n )
-      )
-    `,
-    )
-    .limit(300);
+  const disciplineLevelMap = new Map<string, number>();
+  for (const adl of (athlete.athlete_discipline_levels ?? []) as Array<{
+    disciplines: { code: string } | null;
+    athlete_levels: { n: number } | null;
+  }>) {
+    const code = adl.disciplines?.code;
+    const n = adl.athlete_levels?.n;
+    if (code && n != null) disciplineLevelMap.set(code, n);
+  }
 
-  // Normalize catalog rows
-  const catalog: CatalogWorkout[] = (catalogRaw ?? [])
-    .filter((w): w is NonNullable<typeof w> => w != null && w.id != null)
-    .map((w) => {
-      const wb = (w as Record<string, unknown>).workout_blocks as Record<
-        string,
-        unknown
-      >;
-      const discRel = wb?.disciplines as { code: string } | null;
-      const zoneRel = wb?.zones as { code: string } | null;
-      const levelRel = wb?.athlete_levels as { n: number } | null;
+  /**
+   * Returns the athlete's level for a given discipline.
+   * If the discipline has no entry, falls back to the lowest level found
+   * across all disciplines (conservative), or 5 if no levels exist at all.
+   */
+  function getAthleteLevel(disciplineCode: string | null): number {
+    if (disciplineCode && disciplineLevelMap.has(disciplineCode)) {
+      return disciplineLevelMap.get(disciplineCode)!;
+    }
+    // Fallback: use minimum level across disciplines (conservative),
+    // or 5 if no discipline levels are configured for this athlete.
+    if (disciplineLevelMap.size > 0) {
+      return Math.min(...disciplineLevelMap.values());
+    }
+    return 5; // default mid-range when no level data exists
+  }
 
-      return {
-        id: w.id as number,
-        description: (w.description as string) ?? "",
-        block_id: w.block_id as number,
-        discipline_code: discRel?.code ?? "",
-        zone_code: zoneRel?.code ?? "",
-        target_duration_seconds: wb?.target_duration_seconds as number | null,
-        level_n: levelRel?.n ?? 5,
-      };
-    })
-    .filter((w) => w.discipline_code !== "" && w.zone_code !== "");
+  // Global athlete level (conservative minimum across disciplines) — passed to motor
+  const athleteLevelN = getAthleteLevel(null);
 
-  // Athlete level — default to 5 if not available on the athlete record
-  const athleteLevelN = 5;
+  /* ── Stage 3: motor compartido de selección ─────────────────────────────── */
 
-  /* ── Stage 3: per-slot match or AI generate ─────────────────────────────── */
+  const selectorOutput = await selectWorkoutsForMicrocycle(
+    {
+      athleteId: periodization.athlete_id,
+      microcycleId: microcycle_id,
+      phase: trainingPhaseCode as "base" | "build" | "peak" | "race" | "taper" | "recovery",
+      methodologyId: periodization.methodology_id,
+      methodologyCode: methodologyCtx.methodology_code,
+      availableDays: (athlete.available_days ?? []) as number[],
+      weeklyHours: athlete.weekly_hours_target ? Number(athlete.weekly_hours_target) : 10,
+      zoneTargets,
+      recentWorkoutIds,
+      athleteLevelN,
+    },
+    supabase,
+  );
+
+  if (selectorOutput.warnings.length > 0) {
+    console.warn("[generate-week-v2] selector warnings:", selectorOutput.warnings);
+  }
+
+  /* ── Stage 3b: existing from motor OR AI generate for each slot ─────────── */
 
   type ProposalRow =
     | {
@@ -348,31 +379,69 @@ export async function POST(req: Request) {
     .select("code, label, dimension");
   const tagCodes = (tagRows ?? []).map((t) => t.code);
 
-  for (const slot of activeSlots) {
-    const matches = findCatalogMatches(
-      slot,
-      catalog,
-      recentWorkoutIds,
-      athleteLevelN,
-    );
-    const best = matches[0]?.workout ?? null;
+  // Build a day_of_week → SlotProposal map for AI generation context
+  const slotByDay = new Map<number, SlotProposal>();
+  for (const s of activeSlots) {
+    slotByDay.set(s.day_of_week, s);
+  }
 
-    if (best) {
+  for (const selected of selectorOutput.slots) {
+    // Recover the original SlotProposal for AI prompt context (session_type, rationale, duration_min, etc.)
+    const slot: SlotProposal = slotByDay.get(selected.dayOfWeek) ?? {
+      day_of_week: selected.dayOfWeek,
+      session_type: "endurance" as const,
+      discipline: selected.disciplineCode as DisciplineCode | null,
+      primary_zone: selected.zoneCode as ZoneCode | null,
+      duration_min: {
+        min: Math.floor(selected.plannedDurationSeconds / 60),
+        max: Math.ceil(selected.plannedDurationSeconds / 60),
+      },
+      estimated_tss: 0,
+      rationale: selected.selectionReason,
+    };
+
+    if (selected.workoutId !== null) {
+      // Motor found a workout in the catalog (exact match, peldano_advance, zone_fallback, or no_family)
       existingCount++;
-      recentWorkoutIds.add(best.id); // prevent same workout for multiple slots
+      recentWorkoutIds.add(selected.workoutId);
       proposalRows.push({
         kind: "existing",
         slot,
-        workout_id: best.id,
+        workout_id: selected.workoutId,
         rationale: slot.rationale,
       });
     } else {
-      // AI generates a new workout structure
+      // Motor found no catalog match → AI generates a new workout structure
       newCount++;
       const catalogZone = toCatalogZone(slot.primary_zone);
       const catalogDisc = toCatalogDiscipline(slot.discipline);
+      const slotLevelNForAI = getAthleteLevel(slot.discipline);
 
       try {
+        const ragResults = await searchKnowledge(
+          `entrenamiento ${slot.discipline} en ${slot.primary_zone} metodologia ${methodologyCtx.methodology_name}`,
+          { matchCount: 3 }
+        );
+        let prompt = `Genera un workout para este slot:
+- Disciplina: ${catalogDisc}
+- Zona principal: ${catalogZone}
+- Duración objetivo: ${slot.duration_min.min}-${slot.duration_min.max} minutos
+- Tipo de sesión: ${slot.session_type}
+- Metodología: ${methodologyCtx.methodology_name}
+- Nivel atleta (1-10): ${slotLevelNForAI}
+
+Tags válidos (usa 2-4): ${tagCodes.join(", ")}
+`;
+
+        if (ragResults && ragResults.length > 0) {
+          const context = ragResults.map(r => (r.heading ? `### ${r.heading}\n` : '') + r.content).join('\n\n');
+          prompt += `\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
+        }
+
+        prompt += `\nEl campo rationale debe ser 1 frase en español explicando por qué este workout.
+La suma de duration_s de todos los bloques debe estar entre ${slot.duration_min.min * 60} y ${slot.duration_min.max * 60} segundos.
+Usa solo zonas válidas: ${VALID_ZONES.join(", ")}. Si la zona principal del slot es Z1 o Z2, genera un workout COMPLETO en esa zona — no lo escales a Z3.`;
+
         const result = await generateObject({
           model: modelFor("week_generation"),
           schema: NewWorkoutSchema,
@@ -399,19 +468,7 @@ REGLAS CRÍTICAS — NUNCA violar:
 6. Si la zona del slot es Z3, el bloque principal es Z3. Pero el calentamiento sigue siendo Z1→Z2 y el cooldown Z1.
 7. Si la zona del slot es Z6/Z7/Z8: calentamiento Z1 con activadores cortos al final (4×20" pickups), bloque principal en la zona pedida, recuperaciones Z1, cooldown Z1.
 8. NUNCA asignes una zona más alta que la zona principal del slot al bloque de trabajo principal.`,
-          prompt: `Genera un workout para este slot:
-- Disciplina: ${catalogDisc}
-- Zona principal: ${catalogZone}
-- Duración objetivo: ${slot.duration_min.min}-${slot.duration_min.max} minutos
-- Tipo de sesión: ${slot.session_type}
-- Metodología: ${methodologyCtx.methodology_name}
-- Nivel atleta (1-10): ${athleteLevelN}
-
-Tags válidos (usa 2-4): ${tagCodes.join(", ")}
-
-El campo rationale debe ser 1 frase en español explicando por qué este workout.
-La suma de duration_s de todos los bloques debe estar entre ${slot.duration_min.min * 60} y ${slot.duration_min.max * 60} segundos.
-Usa solo zonas válidas: ${VALID_ZONES.join(", ")}.`,
+          prompt,
         });
 
         const aiWorkout = result.object;
@@ -445,7 +502,7 @@ Usa solo zonas válidas: ${VALID_ZONES.join(", ")}.`,
           meta: {
             discipline_code: catalogDisc,
             primary_zone: catalogZone,
-            level_n: athleteLevelN,
+            level_n: slotLevelNForAI,
             objective_code: "mantenimiento",
             tags: [],
             total_duration_s: slot.duration_min.min * 60,

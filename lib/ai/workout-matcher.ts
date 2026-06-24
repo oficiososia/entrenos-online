@@ -7,7 +7,7 @@
  * No I/O. Fully testable in vitest.
  */
 
-import type { SlotProposal, ZoneCode, DisciplineCode } from "./week-planner";
+import type { SlotProposal, ZoneCode } from "./week-planner";
 
 /** A single row from the catalog query (workouts JOIN workout_blocks) */
 export interface CatalogWorkout {
@@ -18,6 +18,16 @@ export interface CatalogWorkout {
   zone_code: string;
   target_duration_seconds: number | null;
   level_n: number;
+  family_id: string | null;        // UUID familia (de workout_blocks.family_id), null si sin familia
+  variation_index: number | null;  // Peldaño 1-10 dentro de la familia (de workouts.variation_index)
+  /** Raw parsed structure from workouts.structure (JSONB). Null when not yet parsed. */
+  structure: unknown | null;
+  /** Parser status from workouts.structure_status: 'parsed'|'partial'|'manual'|'unparsed' */
+  structure_status: string;
+  /** Zone-specific volume in seconds from workout_blocks.zone_volume_seconds. Null if not backfilled. */
+  zone_volume_seconds: number | null;
+  /** Zone-specific volume in meters from workout_blocks.zone_volume_meters. Null for time-based disciplines. */
+  zone_volume_meters: number | null;
 }
 
 export interface MatchResult {
@@ -37,6 +47,7 @@ export interface MatchResult {
  *   zona_alta  = Z6 + Z7 + Z8 (VO2max, anaerobic, neuromuscular)
  *
  * Fallback rules: prefer the neighboring zone within the same physiological group.
+ *
  */
 const ZONE_FALLBACK: Partial<Record<ZoneCode, ZoneCode[]>> = {
   // zona_baja: Z1 falls back to Z2 (still aerobic), never up to Z3
@@ -76,21 +87,36 @@ export function resolveCandidateZones(zone: ZoneCode | null): string[] {
  * @param catalog        Full in-memory catalog (filtered externally by discipline if desired)
  * @param recentIds      Workout IDs used recently (anti-repetition)
  * @param athleteLevelN  Athlete level 1..10 (filter: only blocks at or below this level)
+ * @param allowedZones   Zonas permitidas por la metodología activa (opcional; vacío = sin restricción)
  */
 export function findCatalogMatches(
   slot: SlotProposal,
   catalog: CatalogWorkout[],
   recentIds: Set<number>,
   athleteLevelN: number,
+  allowedZones: Set<string> = new Set(),  // NUEVO — zonas permitidas por metodología
 ): MatchResult[] {
   if (slot.session_type === "rest" || !slot.primary_zone) return [];
 
-  const candidateZones = new Set(resolveCandidateZones(slot.primary_zone));
+  const physiologicalZones = resolveCandidateZones(slot.primary_zone);
+  // Si allowedZones está configurado, limitar el fallback a zonas permitidas
+  // Si tras filtrar no queda ninguna, usar el fallback fisiológico sin restricción
+  const candidateZones = new Set(
+    allowedZones.size > 0
+      ? (physiologicalZones.filter(z => allowedZones.has(z)).length > 0
+          ? physiologicalZones.filter(z => allowedZones.has(z))
+          : physiologicalZones)  // fallback sin restricción si allowedZones no tiene ninguna zona del grupo
+      : physiologicalZones
+  );
   const targetDiscipline = slot.discipline;
 
-  // Duration range with ±10% margin
-  const durationMinSec = slot.duration_min.min * 60 * 0.9;
-  const durationMaxSec = slot.duration_min.max * 60 * 1.1;
+  // Expected main block duration: session midpoint × 0.65
+  // Rationale: a typical session = warmup (~15%) + main block (~65%) + cooldown (~20%).
+  // We compare the block's target_duration_seconds against this expected main block
+  // duration (not the full session duration) to avoid incorrectly penalising blocks
+  // that are correctly sized for the main set.
+  const midSec = ((slot.duration_min.min + slot.duration_min.max) / 2) * 60;
+  const expectedMainSeconds = midSec * 0.65;
 
   const results: MatchResult[] = [];
 
@@ -104,10 +130,10 @@ export function findCatalogMatches(
     // Athlete level filter
     if (w.level_n > athleteLevelN) continue;
 
-    // Duration filter (skip if block has no duration)
-    if (w.target_duration_seconds === null) continue;
-    if (w.target_duration_seconds < durationMinSec) continue;
-    if (w.target_duration_seconds > durationMaxSec) continue;
+    // NOTE: Duration is NOT a hard filter. A block's target_duration_seconds
+    // represents the main set duration, NOT the full session duration. Blocks
+    // are wrapped in warmup+main+cooldown to fill the slot. Filtering by session
+    // duration here would incorrectly exclude most catalog blocks (~97%).
 
     // Compute score (lower = better)
     let score = 0;
@@ -118,10 +144,15 @@ export function findCatalogMatches(
     // Penalty for recent use
     if (recentIds.has(w.id)) score += 50;
 
-    // Penalty for duration deviation from midpoint
-    const midSec = ((slot.duration_min.min + slot.duration_min.max) / 2) * 60;
-    const durationDeviation = Math.abs(w.target_duration_seconds - midSec) / midSec;
-    score += durationDeviation * 5;
+    // Soft duration penalty: prefer blocks whose duration is close to the expected
+    // main block duration. Blocks with null duration get a small fixed penalty (3)
+    // and remain fully eligible — they should not be excluded.
+    if (w.target_duration_seconds === null) {
+      score += 3; // small fixed penalty for unknown duration
+    } else {
+      const durationDeviation = Math.abs(w.target_duration_seconds - expectedMainSeconds) / expectedMainSeconds;
+      score += durationDeviation * 5; // weight 5: comparable to zone-inexact penalty (10)
+    }
 
     // Small bonus for level being closer to athlete level
     const levelDiff = Math.abs(w.level_n - athleteLevelN);
@@ -141,7 +172,8 @@ export function bestMatch(
   catalog: CatalogWorkout[],
   recentIds: Set<number>,
   athleteLevelN: number,
+  allowedZones: Set<string> = new Set(),
 ): CatalogWorkout | null {
-  const matches = findCatalogMatches(slot, catalog, recentIds, athleteLevelN);
+  const matches = findCatalogMatches(slot, catalog, recentIds, athleteLevelN, allowedZones);
   return matches[0]?.workout ?? null;
 }

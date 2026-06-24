@@ -2,6 +2,21 @@
  * Maps a training_phases.code string (from the DB catalogue) to the
  * methodology zone-template phase_code ('base' | 'build' | 'peak' | 'race').
  *
+ * Canonical training_phases.code values (from migrations):
+ *   base, especifico, pico, descarga, transicion, mantenimiento
+ *
+ * Mapping rationale:
+ *   - especifico  → build  (specific preparation, equivalent to build distribution)
+ *   - pico        → peak   (race sharpening)
+ *   - descarga    → base   (deload/recovery week: this selector drives the INTENSITY
+ *                           distribution, not volume — volume reduction is handled by
+ *                           weekly_hours_target. A recovery week wants an easy aerobic
+ *                           (base) distribution, NOT a peak/hard one. If "descarga" is
+ *                           ever used as a pre-race taper instead of a recovery week,
+ *                           this is the line to revisit — it's a methodology decision.)
+ *   - transicion  → base   (low-intensity recovery; base is the safest low-load pattern)
+ *   - mantenimiento → base (holding block; base pattern with light load)
+ *
  * Pure function — no I/O, fully testable.
  * Defaults to 'base' for any unrecognised code.
  */
@@ -9,6 +24,15 @@ export function toMethodologyPhaseCode(
   phaseCode: string,
 ): "base" | "build" | "peak" | "race" {
   const lower = phaseCode.toLowerCase();
+
+  // Canonical real-phase codes (from training_phases table)
+  if (lower === "especifico") return "build";
+  if (lower === "pico") return "peak";
+  if (lower === "descarga") return "base"; // deload/recovery → easy aerobic distribution
+  if (lower === "transicion") return "base"; // post-race recovery → low-load base
+  if (lower === "mantenimiento") return "base"; // holding block → base pattern
+
+  // Legacy / alternative codes
   if (
     lower.includes("build") ||
     lower.includes("preparatorio_especial") ||
@@ -30,6 +54,6 @@ export function toMethodologyPhaseCode(
   ) {
     return "race";
   }
-  // base / preparatorio_general / prep / transicion / descarga → 'base'
+  // base / preparatorio_general / prep → 'base'
   return "base";
 }

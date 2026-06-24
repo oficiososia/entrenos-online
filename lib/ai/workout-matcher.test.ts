@@ -33,6 +33,12 @@ function makeWorkout(overrides: Partial<CatalogWorkout> = {}): CatalogWorkout {
     zone_code: "Z4",
     target_duration_seconds: 4200, // 70 min
     level_n: 5,
+    family_id: null,
+    variation_index: null,
+    structure: null,
+    structure_status: "unparsed",
+    zone_volume_seconds: null,
+    zone_volume_meters: null,
     ...overrides,
   };
 }
@@ -175,24 +181,29 @@ describe("findCatalogMatches", () => {
     expect(matches.map((m) => m.workout.id)).toEqual([1]);
   });
 
-  it("filters by duration range (with ±10% margin)", () => {
-    const slot = makeSlot({ duration_min: { min: 60, max: 75 } }); // 54-82.5 min range
+  it("duration is NOT a hard filter — all blocks regardless of duration are eligible", () => {
+    // Previously, blocks outside [session_min*0.9, session_max*1.1] were excluded.
+    // Now duration is only a soft scoring signal. All blocks with correct zone/discipline/level
+    // should appear regardless of their target_duration_seconds.
+    const slot = makeSlot({ duration_min: { min: 60, max: 75 } });
     const catalog = [
-      makeWorkout({ id: 1, target_duration_seconds: 3300 }), // 55 min → ok (≥54)
-      makeWorkout({ id: 2, target_duration_seconds: 5000 }), // 83.3 min → out (>82.5)
-      makeWorkout({ id: 3, target_duration_seconds: 3000 }), // 50 min → out (<54)
-      makeWorkout({ id: 4, target_duration_seconds: 4200 }), // 70 min → ok
+      makeWorkout({ id: 1, target_duration_seconds: 3300 }), // 55 min session-equivalent → eligible
+      makeWorkout({ id: 2, target_duration_seconds: 5000 }), // 83 min session-equivalent → eligible
+      makeWorkout({ id: 3, target_duration_seconds: 1200 }), // 20 min block (typical) → eligible
+      makeWorkout({ id: 4, target_duration_seconds: 4200 }), // 70 min → eligible
     ];
     const matches = findCatalogMatches(slot, catalog, new Set(), 5);
     const ids = matches.map((m) => m.workout.id).sort();
-    expect(ids).toEqual([1, 4]);
+    expect(ids).toEqual([1, 2, 3, 4]);
   });
 
-  it("filters out workouts with null duration", () => {
+  it("blocks with null duration are now eligible (no hard exclusion)", () => {
+    // Previously: target_duration_seconds === null → continue (excluded).
+    // Now: null duration gets a small fixed penalty (3) but is fully eligible.
     const slot = makeSlot();
     const catalog = [makeWorkout({ target_duration_seconds: null })];
     const matches = findCatalogMatches(slot, catalog, new Set(), 5);
-    expect(matches).toHaveLength(0);
+    expect(matches).toHaveLength(1);
   });
 
   // ---------------------------------------------------------------------------
@@ -239,6 +250,68 @@ describe("findCatalogMatches", () => {
 });
 
 // ---------------------------------------------------------------------------
+// FIX: duración como señal suave, no filtro duro
+// ---------------------------------------------------------------------------
+//
+// Bug crítico previo: findCatalogMatches filtraba bloques cuya
+// target_duration_seconds no cayera en [session_min*60*0.9, session_max*60*1.1].
+// Dado que la mediana del catálogo es ~1200s (20min) y los slots son 60-90min,
+// casi todos los bloques quedaban excluidos → planes vacíos (0-20% de slots).
+//
+// Fix: la duración es una señal de scoring suave. expectedMainSeconds = midpoint*60*0.65.
+// Bloques con null: penalización fija 3. Ningún bloque es excluido por duración.
+
+describe("Fix duración: scoring suave en lugar de filtro duro", () => {
+  it("(a) bloque con target_duration_seconds NULL aparece en resultados", () => {
+    // Bug anterior: null → continue (excluido). Fix: penalización fija 3, elegible.
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 1, target_duration_seconds: null, zone_code: "Z4" }),
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].workout.id).toBe(1);
+    // El score debe incluir la penalización fija de 3 (sin penalización de zona ni recencia)
+    expect(matches[0].score).toBeCloseTo(3, 1);
+  });
+
+  it("(b) bloque de 1200s (20min, típico de bloque principal) para slot de 75min es candidato", () => {
+    // Bug anterior: 1200s < 60*60*0.9=3240s → excluido.
+    // expectedMainSeconds = (67.5*60)*0.65 ≈ 2632s. Desviación = |1200-2632|/2632 ≈ 0.54.
+    // Score = 0.54*5 ≈ 2.7 → bajo, elegible.
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 2, target_duration_seconds: 1200, zone_code: "Z4" }),
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].workout.id).toBe(2);
+  });
+
+  it("(c) entre dos bloques de misma zona/disciplina/nivel, gana el de duración más cercana a expectedMain", () => {
+    // expectedMainSeconds para slot 60-90min: midpoint=75min, 75*60*0.65 = 2925s
+    // Bloque A: 2925s → desviación 0 → durationScore = 0
+    // Bloque B: 1200s → desviación |1200-2925|/2925 ≈ 0.59 → durationScore ≈ 2.95
+    // Bloque A debe ganar (score más bajo).
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 90 } });
+    const midSec = ((60 + 90) / 2) * 60; // 4500s
+    const expectedMain = midSec * 0.65;   // 2925s
+    const catalog = [
+      makeWorkout({ id: 10, target_duration_seconds: Math.round(expectedMain), zone_code: "Z4", level_n: 5 }),
+      makeWorkout({ id: 20, target_duration_seconds: 1200, zone_code: "Z4", level_n: 5 }),
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(2);
+    // El bloque con duración igual al expected debe tener menor score
+    const scoreA = matches.find((m) => m.workout.id === 10)!.score;
+    const scoreB = matches.find((m) => m.workout.id === 20)!.score;
+    expect(scoreA).toBeLessThan(scoreB);
+    // El primero en la lista ordenada debe ser el de duración óptima
+    expect(matches[0].workout.id).toBe(10);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // bestMatch
 // ---------------------------------------------------------------------------
 
@@ -273,5 +346,76 @@ describe("bestMatch", () => {
     const recentIds = new Set([1]);
     const result = bestMatch(slot, catalog, recentIds, 5);
     expect(result?.id).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Anti-repetición — comportamiento completo
+// ---------------------------------------------------------------------------
+//
+// findCatalogMatches aplica score += 50 al workout presente en recentIds.
+// Verificamos que, dado dos candidatos igual de buenos (misma zona, duración,
+// nivel), el reciente siempre pierde frente a una alternativa equivalente.
+
+describe("Anti-repetición — workout reciente pierde frente a alternativa equivalente", () => {
+  it("dos candidatos idénticos en zona/duración/nivel: el reciente queda en segundo lugar", () => {
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 10, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }),
+      makeWorkout({ id: 20, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }),
+    ];
+
+    const recentIds = new Set([10]); // workout 10 es reciente
+    const matches = findCatalogMatches(slot, catalog, recentIds, 5);
+
+    expect(matches).toHaveLength(2);
+    // El reciente (id=10) debe tener un score mayor (peor) que el no-reciente (id=20)
+    const scoreReciente = matches.find((m) => m.workout.id === 10)!.score;
+    const scoreAlternativa = matches.find((m) => m.workout.id === 20)!.score;
+    expect(scoreReciente).toBeGreaterThan(scoreAlternativa);
+    // La diferencia debe ser exactamente 50 (la penalización de recentIds)
+    expect(scoreReciente - scoreAlternativa).toBe(50);
+  });
+
+  it("bestMatch: con recentIds, el primer resultado es el candidato NO reciente", () => {
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 10, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }), // reciente
+      makeWorkout({ id: 20, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }), // fresco
+    ];
+
+    const result = bestMatch(slot, catalog, new Set([10]), 5);
+    // Con anti-repetición, debe elegir el workout fresco
+    expect(result?.id).toBe(20);
+  });
+
+  it("sin recentIds vacíos: ambos candidatos compiten por score limpio", () => {
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 10, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }),
+      makeWorkout({ id: 20, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }),
+    ];
+
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+
+    expect(matches).toHaveLength(2);
+    // Sin penalización de recencia, ambos tienen el mismo score
+    expect(matches[0].score).toBe(matches[1].score);
+  });
+
+  it("workout reciente, pero el único disponible: aún aparece en los resultados", () => {
+    // La penalización es scoring, no exclusión. Si solo hay un candidato,
+    // debe aparecer aunque sea reciente.
+    const slot = makeSlot({ primary_zone: "Z4", duration_min: { min: 60, max: 75 } });
+    const catalog = [
+      makeWorkout({ id: 99, zone_code: "Z4", level_n: 5, target_duration_seconds: 4200 }),
+    ];
+
+    const matches = findCatalogMatches(slot, catalog, new Set([99]), 5);
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0].workout.id).toBe(99);
+    // El score debe incluir la penalización de 50
+    expect(matches[0].score).toBeGreaterThanOrEqual(50);
   });
 });

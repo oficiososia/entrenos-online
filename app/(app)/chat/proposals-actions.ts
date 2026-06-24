@@ -16,6 +16,7 @@ import {
   type ProposedMeta,
 } from "@/lib/workouts/structure-to-description";
 import { generateAllVariations } from "@/lib/library/variation-cache";
+import { updateFamilyProgress } from "@/lib/planning/family-progress";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de retorno                                                           */
@@ -95,6 +96,83 @@ function revalidatePeriodization(periodizationId: string | null): void {
   }
 }
 
+/**
+ * Dado un array de proposal_ids aceptados, deriva los `advances` de familia
+ * para llamar a updateFamilyProgress. Hace UNA sola query batch (no N+1).
+ *
+ * Solo aplica a propuestas con workout_id (catálogo). Las propuestas de tipo
+ * new_workout_suggestion (workout_id null) no se procesan aquí porque el
+ * workout aún no existe en catálogo con family_id asignado.
+ *
+ * Devuelve también el athleteId (del primer microciclo encontrado, ya que
+ * todas las propuestas del mismo batch comparten periodización).
+ */
+async function deriveProgressAdvances(
+  proposalIds: string[],
+  microcycleId: string,
+): Promise<{
+  athleteId: string | null;
+  advances: Array<{ familyId: string; newLevel: number; microcycleId: string }>;
+}> {
+  if (proposalIds.length === 0) return { athleteId: null, advances: [] };
+
+  const supabase = await createClient();
+
+  // 1. Resolver athleteId vía cadena microcycle → mesocycle → periodization
+  const { data: microRow } = await supabase
+    .from("microcycles")
+    .select("mesocycles!inner ( periodizations!inner ( athlete_id ) )")
+    .eq("id", microcycleId)
+    .maybeSingle();
+
+  const athleteId =
+    (microRow?.mesocycles as unknown as
+      | { periodizations: { athlete_id: string } | null }
+      | null)?.periodizations?.athlete_id ?? null;
+
+  if (!athleteId) return { athleteId: null, advances: [] };
+
+  // 2. Leer workout_ids de las propuestas aceptadas (solo las que tienen workout_id)
+  const { data: proposals } = await supabase
+    .from("ai_workout_proposals")
+    .select("workout_id")
+    .in("id", proposalIds)
+    .not("workout_id", "is", null);
+
+  if (!proposals?.length) return { athleteId, advances: [] };
+
+  const workoutIds = [...new Set(proposals.map((p) => p.workout_id as number))];
+
+  // 3. Una sola query: workouts JOIN workout_blocks para obtener family_id y variation_index
+  const { data: workouts } = await supabase
+    .from("workouts")
+    .select("id, variation_index, workout_blocks ( family_id )")
+    .in("id", workoutIds);
+
+  const advances: Array<{ familyId: string; newLevel: number; microcycleId: string }> = [];
+
+  for (const w of workouts ?? []) {
+    const blocks = Array.isArray(w.workout_blocks)
+      ? w.workout_blocks
+      : w.workout_blocks != null
+        ? [w.workout_blocks]
+        : [];
+
+    const familyId = (blocks[0] as { family_id: string | null } | undefined)?.family_id;
+    const variationIndex = (w as { variation_index: number | null }).variation_index;
+
+    if (familyId && variationIndex != null) {
+      advances.push({
+        familyId,
+        newLevel: variationIndex,
+        microcycleId,
+      });
+    }
+  }
+
+  return { athleteId, advances };
+}
+
 /* -------------------------------------------------------------------------- */
 /* acceptProposal                                                              */
 /* -------------------------------------------------------------------------- */
@@ -117,12 +195,22 @@ export async function acceptProposal(
     return { ok: false, error: "ID de propuesta no válido." };
   }
 
-  // Lookup del periodization_id ANTES de aceptar, porque tras aceptar la
-  // propuesta sigue existiendo y podemos hacer lookup, pero esto deja la
-  // revalidación bien acotada incluso si la RPC falla.
-  const periodizationId = await getPeriodizationIdForProposal(parsed.data);
-
+  // Lookup del periodization_id y microcycle_id ANTES de aceptar.
   const supabase = await createClient();
+  const { data: proposalMeta } = await supabase
+    .from("ai_workout_proposals")
+    .select(
+      "microcycle_id, microcycles!inner ( mesocycles!inner ( periodization_id ) )",
+    )
+    .eq("id", parsed.data)
+    .maybeSingle();
+
+  const periodizationId =
+    (proposalMeta?.microcycles as unknown as
+      | { mesocycles: { periodization_id: string } | null }
+      | null)?.mesocycles?.periodization_id ?? null;
+  const microcycleId = proposalMeta?.microcycle_id ?? null;
+
   const { data, error } = await supabase.rpc("accept_proposal_atomic", {
     p_proposal_id: parsed.data,
   });
@@ -145,6 +233,22 @@ export async function acceptProposal(
   }
 
   revalidatePeriodization(periodizationId);
+
+  // Actualizar progreso de familia SOLO tras la aceptación real (no al generar propuestas).
+  // Fire-and-forget: el progreso no es crítico para la respuesta al coach.
+  if (microcycleId) {
+    deriveProgressAdvances([parsed.data], microcycleId).then(
+      ({ athleteId, advances }) => {
+        if (athleteId && advances.length > 0) {
+          return createClient().then((supa) =>
+            updateFamilyProgress(athleteId, advances, supa),
+          );
+        }
+      },
+    ).catch((err) =>
+      console.error("[acceptProposal] updateFamilyProgress failed (non-fatal):", err),
+    );
+  }
 
   logEvent({
     event: "proposal.accept",
@@ -247,6 +351,17 @@ export async function acceptProposalBatch(
   const periodizationIds = await getPeriodizationIdsForBatch(parsed.data);
 
   const supabase = await createClient();
+
+  // Leer microcycle_id del batch antes de aceptar (para updateFamilyProgress).
+  // Todas las propuestas del batch comparten el mismo microciclo.
+  const { data: batchMeta } = await supabase
+    .from("ai_workout_proposals")
+    .select("microcycle_id")
+    .eq("batch_id", parsed.data)
+    .limit(1)
+    .maybeSingle();
+  const batchMicrocycleId = batchMeta?.microcycle_id ?? null;
+
   const { data, error } = await supabase.rpc("accept_batch_atomic", {
     p_batch_id: parsed.data,
   });
@@ -287,6 +402,23 @@ export async function acceptProposalBatch(
   }
   if (periodizationIds.length === 0) {
     revalidatePath("/periodization", "page");
+  }
+
+  // Actualizar progreso de familia SOLO tras la aceptación real del batch.
+  // Fire-and-forget: el progreso no es crítico para la respuesta al coach.
+  if (batchMicrocycleId && rows.length > 0) {
+    const acceptedProposalIds = rows.map((r) => r.proposal_id);
+    deriveProgressAdvances(acceptedProposalIds, batchMicrocycleId).then(
+      ({ athleteId, advances }) => {
+        if (athleteId && advances.length > 0) {
+          return createClient().then((supa) =>
+            updateFamilyProgress(athleteId, advances, supa),
+          );
+        }
+      },
+    ).catch((err) =>
+      console.error("[acceptProposalBatch] updateFamilyProgress failed (non-fatal):", err),
+    );
   }
 
   logEvent({

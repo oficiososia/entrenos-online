@@ -1,0 +1,480 @@
+/**
+ * workout-selector.test.ts
+ *
+ * Tests de integración para los comportamientos clave del motor de selección:
+ *   (a) Escalada de peldaño: selectPeldano elige previousVariationIndex+1
+ *   (b) allowedZones filtra zona prohibida en el fallback de findCatalogMatches
+ *   (c) NUEVO: candidato con structure parseada NO cae en unparsedFallback
+ *   (d) NUEVO: dos slots con disciplinas distintas usan niveles de atleta distintos
+ *
+ * Nota: selectWorkoutsForMicrocycle requiere supabase (no testeado aquí).
+ * Testeamos las piezas puras: findCatalogMatches + selectPeldano.
+ */
+
+import { describe, it, expect } from "vitest"
+import { findCatalogMatches, type CatalogWorkout } from "@/lib/ai/workout-matcher"
+import { selectPeldano, type PeldanoCandidate, type SelectionCriteria } from "@/lib/orchestrator/peldano-selection"
+import type { SlotProposal } from "@/lib/ai/week-planner"
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function makeSlot(overrides: Partial<SlotProposal> = {}): SlotProposal {
+  return {
+    day_of_week: 2,
+    session_type: "threshold",
+    primary_zone: "Z4",
+    duration_min: { min: 60, max: 75 },
+    estimated_tss: 80,
+    discipline: "carrera",
+    rationale: "Test slot",
+    ...overrides,
+  }
+}
+
+function makeWorkout(overrides: Partial<CatalogWorkout> = {}): CatalogWorkout {
+  return {
+    id: 1,
+    description: "Test workout",
+    block_id: 1,
+    discipline_code: "carrera",
+    zone_code: "Z4",
+    target_duration_seconds: 4200, // 70 min
+    level_n: 5,
+    family_id: null,
+    variation_index: null,
+    structure: null,
+    structure_status: "unparsed",
+    zone_volume_seconds: null,
+    zone_volume_meters: null,
+    ...overrides,
+  }
+}
+
+function makePeldanoCandidate(overrides: Partial<PeldanoCandidate> = {}): PeldanoCandidate {
+  return {
+    workout_id: 1,
+    block_id: 1,
+    variation_index: 1,
+    level_n: 5,
+    zone_volume_seconds: 4200,
+    zone_volume_meters: null,
+    structure: null,
+    structure_status: "unparsed",
+    ...overrides,
+  }
+}
+
+function makeCriteria(overrides: Partial<SelectionCriteria> = {}): SelectionCriteria {
+  return {
+    levelN: 5,
+    continuityTarget: "mixto",
+    targetZoneVolumeSeconds: 4200,
+    targetZoneVolumeMeters: null,
+    deloadVolumeTier: false,
+    previousVariationIndex: null,
+    ...overrides,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// (a) Escalada de peldaño: selectPeldano elige el peldaño siguiente
+// ---------------------------------------------------------------------------
+
+describe("Escalada de peldaño — selectPeldano elige el peldaño siguiente", () => {
+  it("con previousVariationIndex=3, elige variation_index=4 (escalada)", () => {
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 1, variation_index: 3, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 4, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 3, variation_index: 5, zone_volume_seconds: 4200 }),
+    ]
+
+    const criteria = makeCriteria({ previousVariationIndex: 3 })
+    const result = selectPeldano(candidates, criteria)
+
+    expect(result).not.toBeNull()
+    // La escalada stateful elige el rung inmediatamente por encima de previous=3
+    expect(result!.variation_index).toBe(4)
+  })
+
+  it("con previousVariationIndex=null (primera asignación), elige el peldaño más bajo", () => {
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 1, variation_index: 3, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 1, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 3, variation_index: 5, zone_volume_seconds: 4200 }),
+    ]
+
+    const criteria = makeCriteria({ previousVariationIndex: null })
+    const result = selectPeldano(candidates, criteria)
+
+    expect(result).not.toBeNull()
+    // Sin historial, el unparsed fallback elige el peldaño más bajo
+    expect(result!.variation_index).toBe(1)
+  })
+
+  it("con previousVariationIndex=10 (techo), no avanza más allá: elige variation_index=10", () => {
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 10, variation_index: 10, zone_volume_seconds: 4200 }),
+    ]
+
+    const criteria = makeCriteria({ previousVariationIndex: 10 })
+    const result = selectPeldano(candidates, criteria)
+
+    expect(result).not.toBeNull()
+    // No puede subir más: se queda en 10 (el más alto disponible)
+    expect(result!.variation_index).toBe(10)
+  })
+
+  it("nunca propone un salto de más de 1 nivel si hay candidato en nivel siguiente", () => {
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 1, variation_index: 3, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 4, zone_volume_seconds: 4200 }), // siguiente directo
+      makePeldanoCandidate({ workout_id: 3, variation_index: 7, zone_volume_seconds: 4200 }), // salto grande
+    ]
+
+    const criteria = makeCriteria({ previousVariationIndex: 3 })
+    const result = selectPeldano(candidates, criteria)
+
+    // Si hay variation_index=4 disponible, debe elegirlo antes que variation_index=7
+    expect(result!.variation_index).toBe(4)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (b) allowedZones — filtra zonas prohibidas por metodología
+// ---------------------------------------------------------------------------
+
+describe("allowedZones — filtra zonas prohibidas por metodología", () => {
+  it("Z3 prohibida: slot Z3 con allowedZones={Z1,Z2,Z4} elige workout de Z4 (fallback permitido)", () => {
+    const slot = makeSlot({ primary_zone: "Z3", session_type: "tempo" })
+    const catalog = [
+      makeWorkout({ id: 10, zone_code: "Z3", discipline_code: "carrera" }),
+      makeWorkout({ id: 11, zone_code: "Z4", discipline_code: "carrera" }),
+    ]
+    const allowedZones = new Set(["Z1", "Z2", "Z4"])
+
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowedZones)
+
+    // Z3 debe estar excluida aunque es la zona original del slot
+    const matchIds = matches.map((m) => m.workout.id)
+    expect(matchIds).not.toContain(10)
+    expect(matchIds).toContain(11)
+  })
+
+  it("allowedZones vacío: comportamiento idéntico al de los tests existentes (sin restricción)", () => {
+    const slot = makeSlot({ primary_zone: "Z4" })
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z4" }),
+      makeWorkout({ id: 2, zone_code: "Z3" }), // fallback fisiológico de Z4
+    ]
+
+    const matchesWithEmpty = findCatalogMatches(slot, catalog, new Set(), 5, new Set())
+    const matchesWithoutParam = findCatalogMatches(slot, catalog, new Set(), 5)
+
+    // Mismo resultado con allowedZones vacío que sin el parámetro
+    expect(matchesWithEmpty.map((m) => m.workout.id).sort()).toEqual(
+      matchesWithoutParam.map((m) => m.workout.id).sort(),
+    )
+  })
+
+  it("todos los fallbacks prohibidos: usa fallback fisiológico sin restricción (no devuelve vacío)", () => {
+    // Z1 tiene fallback fisiológico a Z2. Si Z2 está prohibida, usa Z2 igualmente.
+    const slot = makeSlot({ primary_zone: "Z1", session_type: "recovery" })
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z2", discipline_code: "carrera" }), // fallback fisiológico de Z1
+    ]
+    // allowedZones solo tiene Z4 (ninguna zona del grupo baja está permitida)
+    const allowedZones = new Set(["Z4"])
+
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowedZones)
+    // Cuando ningún fallback fisiológico está en allowedZones, usa el fallback sin restricción
+    // Z2 es fallback fisiológico de Z1, por lo que debe aparecer
+    expect(matches.length).toBeGreaterThan(0)
+    expect(matches[0].workout.id).toBe(1)
+  })
+
+  it("con familyContext en los workouts: family_id se incluye en CatalogWorkout correctamente", () => {
+    const slot = makeSlot({ primary_zone: "Z4" })
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z4", family_id: "fam-uuid-1", variation_index: 3 }),
+      makeWorkout({ id: 2, zone_code: "Z4", family_id: "fam-uuid-1", variation_index: 4 }),
+    ]
+
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, new Set())
+    expect(matches).toHaveLength(2)
+    // family_id y variation_index están disponibles en el resultado
+    expect(matches[0].workout.family_id).toBe("fam-uuid-1")
+    expect(matches[0].workout.variation_index).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (c) BUG 8 fix — candidato con structure parseada NO cae en unparsedFallback
+// ---------------------------------------------------------------------------
+
+describe("BUG 8 — structure passthrough: candidatos con structure real respetan continuityTarget", () => {
+  /**
+   * Un candidato con structure parseada debe activar deriveContinuity dentro de
+   * selectPeldano, lo que significa que NO entra en unparsedFallback.
+   * En unparsedFallback: con previousVariationIndex=null se elige el peldaño más BAJO.
+   * Con structure correcta + continuityTarget="continuo" + previousVariationIndex=null:
+   *   selectPeldano usa la rama de continuidad, elige el mejor match de volumen.
+   */
+  it("candidato con structure 'continuo' y continuityTarget='continuo' elige por volumen, no por orden", () => {
+    // Estructura con 1 step (continuo) — ver deriveContinuity en peldano-selection.ts
+    // total_reps <= 1 → 'continuo'
+    const continuousStructure = {
+      steps: [
+        { type: "step", duration_s: 4200, zone: "Z4" },
+      ],
+    }
+
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({
+        workout_id: 10,
+        variation_index: 2, // peldaño bajo
+        zone_volume_seconds: 1800,  // volumen lejos del target (4200)
+        structure: continuousStructure,
+        structure_status: "parsed",
+      }),
+      makePeldanoCandidate({
+        workout_id: 20,
+        variation_index: 5, // peldaño más alto
+        zone_volume_seconds: 4200,  // volumen exacto al target
+        structure: continuousStructure,
+        structure_status: "parsed",
+      }),
+    ]
+
+    const criteria = makeCriteria({
+      continuityTarget: "continuo",
+      targetZoneVolumeSeconds: 4200,
+      previousVariationIndex: null,
+    })
+
+    const result = selectPeldano(candidates, criteria)
+
+    expect(result).not.toBeNull()
+    // Con structure parseada, NO cae en unparsedFallback (que elegiría variation_index=2).
+    // En cambio usa la rama de volumen: elige el candidato con volumen más cercano al target.
+    // variation_index=5 tiene volumen exacto (delta=0) vs variation_index=2 (delta=2400)
+    expect(result!.workout_id).toBe(20)
+    expect(result!.variation_index).toBe(5)
+  })
+
+  it("candidato sin structure (null) cae en unparsedFallback y elige peldaño más bajo", () => {
+    // Sin structure → deriveContinuity devuelve null → allUnparsed=true → unparsedFallback
+    // unparsedFallback con prev=null: elige el peldaño más bajo
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({
+        workout_id: 10,
+        variation_index: 2,
+        zone_volume_seconds: 1800,
+        structure: null,
+        structure_status: "unparsed",
+      }),
+      makePeldanoCandidate({
+        workout_id: 20,
+        variation_index: 5,
+        zone_volume_seconds: 4200,
+        structure: null,
+        structure_status: "unparsed",
+      }),
+    ]
+
+    const criteria = makeCriteria({
+      continuityTarget: "continuo",
+      targetZoneVolumeSeconds: 4200,
+      previousVariationIndex: null,
+    })
+
+    const result = selectPeldano(candidates, criteria)
+
+    expect(result).not.toBeNull()
+    // unparsedFallback: sin previous, elige el peldaño más bajo
+    expect(result!.variation_index).toBe(2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (d) BUG 5/9 fix — nivel por disciplina en findCatalogMatches
+// ---------------------------------------------------------------------------
+
+describe("BUG 5/9 — nivel por disciplina: disciplinas distintas usan niveles distintos", () => {
+  /**
+   * El motor de selección debe usar el nivel específico de la disciplina del slot.
+   * Aquí probamos directamente findCatalogMatches con distintos athleteLevelN según disciplina.
+   */
+  it("slot de natación con nivel 3: filtra correctamente workouts por nivel 3", () => {
+    const slotNatacion = makeSlot({ discipline: "natacion", primary_zone: "Z2" })
+    const catalog = [
+      makeWorkout({ id: 1, discipline_code: "natacion", zone_code: "Z2", level_n: 2 }), // dentro de nivel 3
+      makeWorkout({ id: 2, discipline_code: "natacion", zone_code: "Z2", level_n: 3 }), // dentro de nivel 3
+      makeWorkout({ id: 3, discipline_code: "natacion", zone_code: "Z2", level_n: 5 }), // por encima — excluido
+    ]
+
+    // Nivel de atleta para natación = 3
+    const matches = findCatalogMatches(slotNatacion, catalog, new Set(), 3, new Set())
+    const matchIds = matches.map((m) => m.workout.id)
+
+    expect(matchIds).toContain(1) // nivel 2 ≤ 3 ✓
+    expect(matchIds).toContain(2) // nivel 3 ≤ 3 ✓
+    expect(matchIds).not.toContain(3) // nivel 5 > 3 — excluido
+  })
+
+  it("mismo slot de natación con nivel 7: acepta workouts de nivel 5", () => {
+    const slotNatacion = makeSlot({ discipline: "natacion", primary_zone: "Z2" })
+    const catalog = [
+      makeWorkout({ id: 1, discipline_code: "natacion", zone_code: "Z2", level_n: 5 }),
+      makeWorkout({ id: 2, discipline_code: "natacion", zone_code: "Z2", level_n: 3 }),
+    ]
+
+    // Nivel de atleta para natación = 7 (mayor que ciclismo hipotético = 3)
+    const matches = findCatalogMatches(slotNatacion, catalog, new Set(), 7, new Set())
+    const matchIds = matches.map((m) => m.workout.id)
+
+    // Con nivel 7, acepta workouts de nivel 5 y 3
+    expect(matchIds).toContain(1)
+    expect(matchIds).toContain(2)
+  })
+
+  it("dos slots con distintas disciplinas deben producir distintos conjuntos de candidatos si los niveles son distintos", () => {
+    const slotCarrera = makeSlot({ discipline: "carrera", primary_zone: "Z2" })
+    const slotNatacion = makeSlot({ discipline: "natacion", primary_zone: "Z2" })
+    const catalog = [
+      makeWorkout({ id: 1, discipline_code: "carrera", zone_code: "Z2", level_n: 7 }), // solo carrera N7
+      makeWorkout({ id: 2, discipline_code: "natacion", zone_code: "Z2", level_n: 3 }), // solo natación N3
+      makeWorkout({ id: 3, discipline_code: "carrera", zone_code: "Z2", level_n: 2 }),  // carrera N2
+      makeWorkout({ id: 4, discipline_code: "natacion", zone_code: "Z2", level_n: 7 }), // natación N7 — solo visible con nivel≥7
+    ]
+
+    // nivel para carrera = 8 (acepta N7), nivel para natación = 3 (NO acepta N7)
+    const matchesCarrera = findCatalogMatches(slotCarrera, catalog, new Set(), 8, new Set())
+    const matchesNatacion = findCatalogMatches(slotNatacion, catalog, new Set(), 3, new Set())
+
+    const idsCarrera = matchesCarrera.map((m) => m.workout.id)
+    const idsNatacion = matchesNatacion.map((m) => m.workout.id)
+
+    // Carrera con nivel 8: acepta N7 y N2
+    expect(idsCarrera).toContain(1)
+    expect(idsCarrera).toContain(3)
+
+    // Natación con nivel 3: acepta N3 pero NO N7
+    expect(idsNatacion).toContain(2)
+    expect(idsNatacion).not.toContain(4) // N7 excluido para nivel 3
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (e) DELOAD a nivel de selector: isDeloadWeek impide avanzar el peldaño
+// ---------------------------------------------------------------------------
+//
+// selectWorkoutsForMicrocycle pasa `deloadVolumeTier: isDeload` a selectPeldano.
+// Lo verificamos aquí de forma pura usando selectPeldano + familyContext manual,
+// que es exactamente lo que hace selectSlot internamente (sin supabase).
+//
+// Comportamiento esperado:
+//   - isDeloadWeek=false (normal): con previousVariationIndex=3 → escala a 4
+//   - isDeloadWeek=true  (deload) : con previousVariationIndex=3 → NO avanza; se queda en ≤3
+
+describe("DELOAD — deloadVolumeTier impide avanzar el peldaño respecto al progreso actual", () => {
+  it("sin deload (isDeloadWeek=false): previousVariationIndex=3 escala a 4", () => {
+    // Refleja la lógica de selectSlot cuando isDeload=false:
+    //   criteria.deloadVolumeTier = false → selectPeldano usa stateful climb → elige prev+1
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 1, variation_index: 2, zone_volume_seconds: 3000 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 3, zone_volume_seconds: 3600 }),
+      makePeldanoCandidate({ workout_id: 3, variation_index: 4, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 4, variation_index: 5, zone_volume_seconds: 4800 }),
+    ]
+
+    // Criterios normales (sin deload), progressByFamily dice previous=3
+    const criteriaNoDeload = makeCriteria({
+      previousVariationIndex: 3,
+      deloadVolumeTier: false,
+      targetZoneVolumeSeconds: 4200,
+    })
+
+    const result = selectPeldano(candidates, criteriaNoDeload)
+
+    expect(result).not.toBeNull()
+    // stateful climb: debe elegir variation_index=4 (prev+1)
+    expect(result!.variation_index).toBe(4)
+  })
+
+  it("con deload (isDeloadWeek=true): previousVariationIndex=3 NO avanza — se mantiene en ≤3", () => {
+    // Refleja la lógica de selectSlot cuando isDeload=true:
+    //   criteria.deloadVolumeTier = true → selectPeldano prefiere volumen por debajo del target
+    //   con unparsed fallback: deload + prev=3 → NO escala a 4
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 1, variation_index: 2, zone_volume_seconds: 3000 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 3, zone_volume_seconds: 3600 }),
+      makePeldanoCandidate({ workout_id: 3, variation_index: 4, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 4, variation_index: 5, zone_volume_seconds: 4800 }),
+    ]
+
+    // Criterios con deload
+    const criteriaDeload = makeCriteria({
+      previousVariationIndex: 3,
+      deloadVolumeTier: true,
+      targetZoneVolumeSeconds: 4200,
+    })
+
+    const result = selectPeldano(candidates, criteriaDeload)
+
+    expect(result).not.toBeNull()
+    // Con deload, el peldaño elegido NO debe superar previousVariationIndex (3)
+    expect(result!.variation_index).toBeLessThanOrEqual(3)
+  })
+
+  it("con deload: si previousVariationIndex=null (primera vez), elige el peldaño más bajo", () => {
+    // Sin historial + deload → unparsedFallback elige el más bajo
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 5, variation_index: 5, zone_volume_seconds: 4800 }),
+      makePeldanoCandidate({ workout_id: 2, variation_index: 2, zone_volume_seconds: 2400 }),
+      makePeldanoCandidate({ workout_id: 8, variation_index: 8, zone_volume_seconds: 6000 }),
+    ]
+
+    const criteriaDeloadNoPrev = makeCriteria({
+      previousVariationIndex: null,
+      deloadVolumeTier: true,
+      targetZoneVolumeSeconds: 4200,
+    })
+
+    const result = selectPeldano(candidates, criteriaDeloadNoPrev)
+
+    expect(result).not.toBeNull()
+    // Primera vez + deload: el peldaño elegido debe ser el más bajo disponible
+    expect(result!.variation_index).toBe(2)
+  })
+
+  it("contraste directo: mismo set de candidatos, deload=false escala; deload=true no escala", () => {
+    // Test de contraste: demuestra que el único cambio (deload flag) altera la decisión
+    const candidates: PeldanoCandidate[] = [
+      makePeldanoCandidate({ workout_id: 10, variation_index: 3, zone_volume_seconds: 3600 }),
+      makePeldanoCandidate({ workout_id: 11, variation_index: 4, zone_volume_seconds: 4200 }),
+      makePeldanoCandidate({ workout_id: 12, variation_index: 5, zone_volume_seconds: 4800 }),
+    ]
+
+    const noDeload = selectPeldano(candidates, makeCriteria({
+      previousVariationIndex: 3,
+      deloadVolumeTier: false,
+      targetZoneVolumeSeconds: 4200,
+    }))
+
+    const withDeload = selectPeldano(candidates, makeCriteria({
+      previousVariationIndex: 3,
+      deloadVolumeTier: true,
+      targetZoneVolumeSeconds: 4200,
+    }))
+
+    expect(noDeload).not.toBeNull()
+    expect(withDeload).not.toBeNull()
+
+    // Sin deload: avanza (variation_index > 3)
+    expect(noDeload!.variation_index).toBeGreaterThan(3)
+    // Con deload: no avanza (variation_index ≤ 3)
+    expect(withDeload!.variation_index).toBeLessThanOrEqual(3)
+  })
+})
