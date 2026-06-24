@@ -10,8 +10,14 @@ import { openai } from "@ai-sdk/openai";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
-import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
+import { buildLibraryAgentPrompt } from "@/lib/ai/library-agent-prompt";
+import { buildPlanningAgentPrompt } from "@/lib/ai/planning-agent-prompt";
 import { buildLibraryContextSection } from "@/lib/ai/library-context";
+import {
+  type PlanningChatContext,
+  buildPlanningContextSection,
+} from "@/lib/ai/planning-context";
+import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import {
@@ -23,8 +29,58 @@ import {
 interface ChatRequestBody {
   conversationId: string;
   messages: UIMessage[];
-  /** Contexto opcional de la biblioteca (cuando el chat es el copiloto). */
+  /** Contexto opcional de la biblioteca (cuando el chat es el copiloto de biblioteca). */
   libraryContext?: unknown;
+  /** Contexto opcional de planificación (cuando el chat es el copiloto de un atleta). */
+  planningContext?: PlanningChatContext;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tool filtering                                                              */
+/* -------------------------------------------------------------------------- */
+
+// Tool name sets by category (mirrors lib/ai/tools.ts chatTools export).
+const PLANNING_ONLY_TOOLS = new Set([
+  "get_active_methodology",
+  "list_my_athletes",
+  "get_athlete_profile",
+  "get_active_periodization",
+  "summarize_microcycle",
+  "propose_assignment",
+  "propose_session",
+  "propose_microcycle_plan",
+  "list_recent_assignments",
+  "get_mesocycle_targets",
+  "cancel_proposals_in_batch",
+]);
+
+const LIBRARY_ONLY_TOOLS = new Set([
+  "create_library_piece",
+  "create_library_session",
+  "edit_ladder",
+  "propose_family",
+]);
+
+const MODIFICATION_TOOLS = new Set([
+  "explain_workout",
+  "progress_workout",
+  "generate_variation",
+  "modify_workout",
+]);
+
+const SHARED_TOOLS = new Set(["search_workouts", "search_knowledge"]);
+
+type ChatToolsRecord = typeof chatTools;
+
+function selectTools(agent: "library" | "planning"): Partial<ChatToolsRecord> {
+  const allowed =
+    agent === "library"
+      ? new Set([...LIBRARY_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS])
+      : new Set([...PLANNING_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
+
+  return Object.fromEntries(
+    Object.entries(chatTools).filter(([key]) => allowed.has(key)),
+  ) as Partial<ChatToolsRecord>;
 }
 
 const CHAT_RATE_MAX = 20;
@@ -78,7 +134,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { conversationId, messages, libraryContext } = body;
+  const { conversationId, messages, libraryContext, planningContext } = body;
   if (!conversationId || !Array.isArray(messages) || messages.length === 0) {
     return NextResponse.json(
       { error: "Datos del chat incompletos." },
@@ -145,11 +201,60 @@ export async function POST(req: Request) {
 
   const modelMessages = await convertToModelMessages(messages);
 
+  // ------------------------------------------------------------------
+  // Build system prompt + select tools based on active agent context.
+  // ------------------------------------------------------------------
+  let systemPrompt: string;
+  let activeTools: Partial<typeof chatTools>;
+
+  if (libraryContext != null) {
+    // Library agent: coach is designing reusable content.
+    systemPrompt =
+      buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
+    activeTools = selectTools("library");
+  } else if (planningContext != null) {
+    // Planning agent: coach is planning workouts for an athlete.
+    // Fetch methodology server-side when we have an athleteId so the
+    // METODOLOGÍA ACTIVA section is populated without a round-trip tool call.
+    let methodologyCtx = null;
+    if (planningContext.athleteId) {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const { data: periodization } = await supabase
+          .from("periodizations")
+          .select("id")
+          .eq("athlete_id", planningContext.athleteId)
+          .lte("start_date", today)
+          .gte("end_date", today)
+          .order("start_date", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (periodization?.id) {
+          methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
+            periodization.id,
+          );
+        }
+      } catch (err) {
+        // Non-fatal: if the fetch fails the agent still works via the tool.
+        console.warn("[/api/chat] methodology prefetch failed:", err);
+      }
+    }
+    systemPrompt =
+      buildPlanningAgentPrompt(methodologyCtx) +
+      buildPlanningContextSection(planningContext);
+    activeTools = selectTools("planning");
+  } else {
+    // Default: planning agent without athlete context.
+    systemPrompt = buildPlanningAgentPrompt();
+    activeTools = selectTools("planning");
+  }
+
   const result = streamText({
     model: openai("gpt-5"),
-    system: SYSTEM_PROMPT + buildLibraryContextSection(libraryContext),
+    system: systemPrompt,
     messages: modelMessages,
-    tools: chatTools,
+    tools: activeTools,
     stopWhen: stepCountIs(8),
     providerOptions: {
       openai: {

@@ -290,7 +290,7 @@ const peldanoInputSchema = z.object({
     .trim()
     .min(1)
     .max(4000)
-    .describe("Descripción del entreno para este peldaño (texto plano en notación del catálogo)."),
+    .describe("Descripción del entreno para este peldaño (texto plano en notación del catálogo). Debe incluir ÚNICAMENTE el bloque principal, excluyendo calentamientos, vueltas a la calma o series auxiliares."),
 });
 
 /**
@@ -306,6 +306,7 @@ const peldanoInputSchema = z.object({
 const editLadder = tool({
   description:
     "Edita la escalera de peldaños de una celda del catálogo (coordenada disciplina + zona + objetivo + nivel). " +
+    "Cada peldaño/nivel debe incluir ÚNICAMENTE el bloque principal (\"bloque principal\"), excluyendo estrictamente calentamientos, vueltas a la calma o series auxiliares. " +
     "Si el nivel es N10, la propagación a N1–N9 se dispara automáticamente. " +
     "SIEMPRE llama primero con confirm=false para mostrar una previsualización; " +
     "solo usa confirm=true cuando el coach apruebe explícitamente.",
@@ -323,7 +324,12 @@ const editLadder = tool({
       .min(1)
       .max(80)
       .describe(
-        "Código de objetivo, p. ej. mantenimiento | desarrollo_activar | desarrollo_habilidad | desarrollo_progresion | desarrollo_generico.",
+        "Código de objetivo — INFERENCIA OBLIGATORIA: " +
+        "desarrollo_progresion si el coach menciona 'umbral', 'VO2', 'progresión', 'desarrollo de zona', escalera fraccionado→continuo. " +
+        "desarrollo_habilidad para series sostenidas en zona o trabajo técnico. " +
+        "desarrollo_activar para activación/recuperación activa de bajo volumen. " +
+        "mantenimiento para microciclos de descarga. " +
+        "desarrollo_generico es ÚLTIMO RECURSO: NUNCA si el coach menciona umbral, VO2, progresión o zona concreta.",
       ),
     level_n: z
       .number()
@@ -336,7 +342,7 @@ const editLadder = tool({
       .min(1)
       .max(12)
       .describe(
-        "Peldaños que componen la escalera. Cada peldaño tiene un índice (1..12) y un texto de entreno.",
+        "Peldaños que componen la escalera. Cada peldaño tiene un índice (1..12) y un texto de entreno. Debe contener ÚNICAMENTE el bloque principal (bloque principal), excluyendo calentamientos, vueltas a la calma o series auxiliares.",
       ),
     confirm: z
       .boolean()
@@ -443,11 +449,22 @@ const proposeFamily = tool({
   description:
     "Propone un entreno como una FAMILIA de 10 niveles (N1..N10) diseñados DIRECTAMENTE por la IA como progresión coherente fácil→difícil. " +
     "REGLAS DE DISEÑO: (1) Mismo ejercicio/estructura en todos los niveles — escala volumen/reps/distancia/tiempo y/o recuperación. " +
-    "(2) N1 = el más fácil (menos volumen o más recuperación); N10 = el más exigente (sesión completa objetivo). " +
+    "(2) N1 = el más fácil (menos volumen o más recuperación); N10 = el más exigente (bloque principal objetivo, NUNCA sesión completa). " +
     "(3) Todos los niveles deben tener el MISMO número de peldaños (paralelos). " +
-    "(4) Los peldaños van en notación de texto, p. ej. '8x800Z5 r=2\\''. " +
+    "(4) Los peldaños (variaciones) en la lista de cada nivel representan una escalera de progresión de densidad desde el más fraccionado al más continuo (Peldaño 1 = más fraccionado, Peldaño N = más continuo/desafiante, p. ej. P1: '16x100Z3 r=25\"', P2: '8x200Z3 r=30\"', P3: '4x400Z3 r=35\"', P4: '2x800Z3 r=40\"'), manteniendo aproximadamente el mismo volumen total de trabajo en la zona objetivo. " +
+    "TODOS los peldaños de todos los niveles deben estar en la zona indicada por zone_code. No mezcles diferentes zonas en los peldaños. NUNCA uses los peldaños para representar calentamiento, serie principal y soltado; solo deben representar variantes de densidad del bloque principal. " +
+    "(5) Los peldaños van en notación de texto, p. ej. '8x800Z5 r=2\\'', y deben incluir ÚNICAMENTE el bloque principal, excluyendo calentamientos, vueltas a la calma o series auxiliares. " +
+    "(6) La escalera de peldaños debe terminar cuando se alcanza el bloque continuo objetivo. NO añadas peldaños extra una vez llegado al peldaño más continuo — la escalera está completa en ese punto. El número de peldaños lo dicta la progresión natural de fraccionado a continuo. " +
+    "OBJETIVO (objective_code) — INFERENCIA OBLIGATORIA: " +
+    "desarrollo_progresion si el coach menciona 'umbral', 'VO2', 'progresión', 'desarrollo de [zona]', escalera fraccionado→continuo — ejemplo: 'familia Z4 natación, desarrollo de umbral' → objective_code='desarrollo_progresion'. " +
+    "desarrollo_habilidad para series sostenidas o trabajo técnico con calidad. " +
+    "desarrollo_activar para sesiones de activación/recuperación activa de bajo volumen. " +
+    "mantenimiento para microciclos de descarga o conservar adaptación. " +
+    "desarrollo_generico es ÚLTIMO RECURSO: NUNCA lo uses si el coach menciona umbral, VO2, progresión o zona concreta. " +
+    "REALISMO DE DISTANCIAS — NATACIÓN: distancias por repetición DEBEN ser múltiplos limpios de 25 m (50/100/200/300/400/500…). NUNCA uses distancias como 217/220/225/233 m. Para escalar volumen entre niveles ajusta el NÚMERO DE REPETICIONES (no la distancia), aceptando ±10% de variación de volumen. El peldaño continuo final es 1×N, NUNCA 2×N. Incorrecto: N5=5×220, N6=6×217. Correcto: N5=5×200, N6=6×200. CARRERA/CICLISMO: usa distancias y tiempos redondos (400/800/1000 m, 3'/5'/8'…), nunca fracciones arbitrarias. " +
     "NO escribe nada: el coach revisa los 10 niveles en un modal y guarda cuando confirma. " +
-    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o una familia.",
+    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o una familia. " +
+    "OBLIGATORIO: Llama a esta herramienta de inmediato si el coach pide un entreno 'para todos los niveles', 'para todos los atletas', o una 'familia'. No intentes describir o proponer la progresión de niveles en texto plano en la conversación; hazlo directamente a través del JSON de esta herramienta.",
   inputSchema: z.object({
     name: z
       .string()
@@ -468,7 +485,12 @@ const proposeFamily = tool({
       .min(1)
       .max(80)
       .describe(
-        "Código de objetivo del catálogo, p. ej. mantenimiento | desarrollo_activar | desarrollo_habilidad | desarrollo_progresion | desarrollo_generico.",
+        "Código de objetivo — INFERENCIA OBLIGATORIA: " +
+        "(1) desarrollo_progresion: CUALQUIER mención de 'umbral', 'VO2', 'progresión', 'desarrollo de zona/Z4/Z5', escalera fraccionado→continuo. Ejemplo: 'familia Z4 desarrollo de umbral' → desarrollo_progresion. NUNCA uses desarrollo_generico cuando el coach menciona umbral, VO2, progresión o zona concreta. " +
+        "(2) desarrollo_habilidad: series sostenidas en zona, 'habilidad de mantener', trabajo técnico con calidad. " +
+        "(3) desarrollo_activar: volumen bajo + mucho descanso, 'activación', 'recuperación activa', Z1–Z2 pre-competición. " +
+        "(4) mantenimiento: descarga, conservar adaptación sin sobrecarga, microciclo de mantenimiento. " +
+        "(5) desarrollo_generico: ÚLTIMO RECURSO, solo si el coach no da ninguna intención de desarrollo ni menciona zona, umbral, VO2 ni progresión.",
       ),
     levels: z
       .array(
@@ -483,13 +505,20 @@ const proposeFamily = tool({
             .array(z.string().trim().min(1).max(4000))
             .min(1)
             .describe(
-              "Peldaños del entreno en este nivel, en notación de texto del catálogo, p. ej. ['4x800Z5 r=2\\'30\"']. Todos los niveles deben tener el mismo número de peldaños.",
+              "Peldaños del entreno en este nivel, en notación de texto del catálogo, p. ej. ['4x800Z5 r=2\\'30\"']. " +
+              "Deben representar una escalera de densidad desde el más fraccionado (Peldaño 1) al más continuo (Peldaño N), manteniendo aproximadamente el mismo volumen total de trabajo en la zona objetivo. " +
+              "TODOS los peldaños deben estar estrictamente en la zona especificada por zone_code (no mezclar zonas). " +
+              "Deben incluir ÚNICAMENTE el bloque principal, excluyendo calentamientos, vueltas a la calma o series auxiliares. " +
+              "NUNCA uses los peldaños para representar calentamiento, serie principal y soltado de forma secuencial. " +
+              "Todos los niveles deben tener el mismo número de peldaños. " +
+              "La escalera termina naturalmente al alcanzar el bloque continuo — no añadir peldaños extra después. " +
+              "REALISMO DE DISTANCIAS — NATACIÓN: distancias por repetición DEBEN ser múltiplos de 25 m (50/100/200/400…). NUNCA uses distancias como 217/220/225 m. Para escalar volumen entre niveles ajusta el número de reps, no la distancia. El peldaño continuo final es 1×N, NUNCA 2×N. CARRERA/CICLISMO: usa distancias y tiempos redondos (400/800/1000 m, 3'/5'/8'…), nunca fracciones arbitrarias.",
             ),
         }),
       )
       .length(10)
       .describe(
-        "Exactamente 10 niveles (N1..N10), ordenados de menor a mayor dificultad. N1 = más fácil, N10 = más exigente. Misma estructura/ejercicio en todos; escala volumen, reps, distancia, tiempo o recuperación progresivamente.",
+        "Exactamente 10 niveles (N1..N10), ordenados de menor a mayor dificultad. N1 = más fácil, N10 = más exigente. Misma estructura/ejercicio en todos; escala volumen, reps, distancia, tiempo o recuperación progresivamente. Cada nivel debe contener ÚNICAMENTE el bloque principal (bloque principal), sin calentamientos, vueltas a la calma ni series auxiliares.",
       ),
   }),
   execute: async ({ name, discipline_code, zone_code, objective_code, levels }) => {
