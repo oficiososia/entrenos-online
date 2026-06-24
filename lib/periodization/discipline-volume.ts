@@ -14,7 +14,7 @@
  * macro-accept plan_volume seeder (seed-plan-volume-core.ts).
  */
 
-export type Modality = "triathlon" | "running";
+export type Modality = "triathlon" | "running" | "cycling" | "swimming" | "duathlon";
 
 /** athlete_goal_events.distance values. */
 export type EventDistance =
@@ -103,6 +103,28 @@ const RUN_TABLE: Record<string, Record<PlanPhase, number>> = {
   ultra: { base: 5, build: 6, peak: 6, taper: 4, maintenance: 3, transition: 2 },
 };
 
+// ── Mono-sport session tables (Fase 1 — conservative values derived from TRI_TABLE) ──
+
+// CYCLING — cyclist pure: only cycling. Frequencies based on TRI_TABLE ciclismo column.
+export const CYCLING_SESSIONS: Record<PlanPhase, number> = {
+  base: 4, build: 5, peak: 5, taper: 3, maintenance: 3, transition: 2,
+};
+
+// SWIMMING — swimmer pure: only natacion.
+export const SWIMMING_SESSIONS: Record<PlanPhase, number> = {
+  base: 4, build: 5, peak: 5, taper: 3, maintenance: 3, transition: 2,
+};
+
+// DUATHLON — cycling + running (no swimming). Swim share redistributed to bike/run.
+export const DUATHLON_SESSIONS: Record<PlanPhase, { ciclismo: number; carrera: number }> = {
+  base:        { ciclismo: 4, carrera: 3 },
+  build:       { ciclismo: 5, carrera: 4 },
+  peak:        { ciclismo: 5, carrera: 4 },
+  taper:       { ciclismo: 3, carrera: 3 },
+  maintenance: { ciclismo: 3, carrera: 3 },
+  transition:  { ciclismo: 2, carrera: 2 },
+};
+
 // ── Time-share table: % of weekly TIME per discipline, by distance × phase ─────
 // The HOURS dimension (vs the frequency table above). Validated with the coach
 // (jun-2026) + research: monotone (swim share falls and bike share rises with
@@ -179,7 +201,10 @@ export type DisciplineHours = DisciplineSessions;
  */
 const FALLBACK_WEEKLY_HOURS: Record<Modality, Record<Tier, number>> = {
   triathlon: { beginner: 7, competitive: 11, elite: 18 },
-  running: { beginner: 3.5, competitive: 6, elite: 11 },
+  running:   { beginner: 3.5, competitive: 6, elite: 11 },
+  cycling:   { beginner: 5, competitive: 8, elite: 14 },
+  swimming:  { beginner: 3, competitive: 5, elite: 9 },
+  duathlon:  { beginner: 5, competitive: 8, elite: 13 },
 };
 
 /**
@@ -225,6 +250,39 @@ export function resolveWeeklySessionsByDiscipline(
     if (tier === "beginner") run = Math.max(2, run - 1);
     else if (tier === "elite") run = clamp(run + 1, 0, 7);
     return { natacion: 0, ciclismo: 0, carrera: run };
+  }
+
+  // ── Cycling modality: only ciclismo ──
+  if (input.modality === "cycling") {
+    let cyc = CYCLING_SESSIONS[input.phase];
+    if (tier === "beginner") cyc = Math.max(2, cyc - 1);
+    else if (tier === "elite") cyc = clamp(cyc + 1, 0, ELITE_CAP.ciclismo);
+    return { natacion: 0, ciclismo: cyc, carrera: 0 };
+  }
+
+  // ── Swimming modality: only natacion ──
+  if (input.modality === "swimming") {
+    let swim = SWIMMING_SESSIONS[input.phase];
+    if (tier === "beginner") swim = Math.max(2, swim - 1);
+    else if (tier === "elite") swim = clamp(swim + 1, 0, ELITE_CAP.natacion);
+    return { natacion: swim, ciclismo: 0, carrera: 0 };
+  }
+
+  // ── Duathlon modality: ciclismo + carrera (no natacion) ──
+  if (input.modality === "duathlon") {
+    const d = DUATHLON_SESSIONS[input.phase];
+    let cyc = d.ciclismo;
+    let run = d.carrera;
+    if (tier === "beginner") {
+      cyc = Math.max(2, cyc - 1);
+      run = Math.max(2, run - 1);
+    } else if (tier === "elite") {
+      cyc = clamp(cyc + 1, 0, ELITE_CAP.ciclismo);
+      run = clamp(run + 1, 0, ELITE_CAP.carrera);
+    }
+    if (input.weakest_discipline === "ciclismo") cyc = clamp(cyc + 1, 0, ELITE_CAP.ciclismo);
+    else if (input.weakest_discipline === "carrera") run = clamp(run + 1, 0, ELITE_CAP.carrera);
+    return { natacion: 0, ciclismo: cyc, carrera: run };
   }
 
   // ── Triathlon ──
@@ -313,6 +371,26 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
   // Running modality: all duration to carrera.
   if (input.modality === "running") {
     return { natacion: 0, ciclismo: 0, carrera: round2(scaled) };
+  }
+
+  // Cycling modality: all duration to ciclismo.
+  if (input.modality === "cycling") {
+    return { natacion: 0, ciclismo: round2(scaled), carrera: 0 };
+  }
+
+  // Swimming modality: all duration to natacion.
+  if (input.modality === "swimming") {
+    return { natacion: round2(scaled), ciclismo: 0, carrera: 0 };
+  }
+
+  // Duathlon modality: split between ciclismo and carrera (no natacion).
+  // Use a 55/45 base split (bike-heavy, consistent with duathlon race profile).
+  if (input.modality === "duathlon") {
+    return {
+      natacion: 0,
+      ciclismo: round2(scaled * 0.55),
+      carrera: round2(scaled * 0.45),
+    };
   }
 
   const distKey =

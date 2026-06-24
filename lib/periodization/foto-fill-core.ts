@@ -11,7 +11,7 @@
 
 import {
   computeZoneDistribution,
-  ENDURANCE_DISCIPLINES,
+  getEnduranceDisciplines,
   type FotoFillWeekInput,
 } from "./foto-fill";
 
@@ -58,6 +58,26 @@ export async function fillFotoGridCore(
     return { ok: false, error: "La periodización no tiene microciclos todavía." };
   }
   const microIds = microRows.map((m) => m.id);
+
+  // 1b. Resolve the athlete's sport code from the goal event linked to this periodization.
+  //     Used to restrict the zone grid to relevant disciplines (e.g. cycling-only → no swim/run).
+  const { data: perioRow } = await supabase
+    .from("periodizations")
+    .select("athlete_id")
+    .eq("id", periodizationId)
+    .maybeSingle();
+  const athleteId = (perioRow as { athlete_id: string } | null)?.athlete_id ?? null;
+  let sportCode: string | null = null;
+  if (athleteId) {
+    const { data: evRows } = await supabase
+      .from("athlete_goal_events")
+      .select("sport, periodization_id")
+      .eq("athlete_id", athleteId);
+    const evs = (evRows ?? []) as Array<{ sport: string | null; periodization_id: string | null }>;
+    const linked = evs.find((e) => e.periodization_id === periodizationId) ?? evs[0] ?? null;
+    sportCode = linked?.sport ?? null;
+  }
+  const disciplines = getEnduranceDisciplines(sportCode);
 
   // 2. Per-zone % targets (the methodology).
   const { data: ztRows } = await supabase
@@ -131,7 +151,7 @@ export async function fillFotoGridCore(
       zone_targets: zoneTargetsByMicro.get(m.id) ?? [],
       planned_sessions_by_discipline: plannedByMicro.get(m.id),
     }));
-  const cells = computeZoneDistribution(weeks, { disciplines: [...ENDURANCE_DISCIPLINES] });
+  const cells = computeZoneDistribution(weeks, { disciplines: [...disciplines] });
 
   // 7. Map cells → rows (resolve discipline-specific zone_id).
   const now = new Date().toISOString();

@@ -28,6 +28,30 @@ import {
   type Modality,
 } from "./discipline-volume";
 
+/**
+ * Resolves the training modality from the athlete's goal event.
+ *
+ * Sport code has PRIORITY over distance — a 'bike' event never falls into the
+ * triathlon branch even if the distance is "ironman". When sport is null/unknown,
+ * falls back to the distance-based heuristic (running distances → "running",
+ * everything else → "triathlon").
+ *
+ * sport codes: 'triathlon' | 'run' | 'bike' | 'swim' | 'duathlon'
+ * (matching athlete_goal_events.sport values in the DB)
+ */
+export function resolveModality(
+  sport: string | null | undefined,
+  distance: EventDistance,
+): Modality {
+  if (sport === "run") return "running";
+  if (sport === "bike") return "cycling";
+  if (sport === "swim") return "swimming";
+  if (sport === "duathlon") return "duathlon";
+  if (sport === "triathlon") return "triathlon";
+  // sport is null, undefined, or an unrecognised code → fall back to distance
+  return isRunningDistance(distance) ? "running" : "triathlon";
+}
+
 // Same load factors as the foto-fill engine (per-week intensity of the type).
 const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
   AJUSTE: 0.8,
@@ -110,12 +134,12 @@ export async function seedPlanVolumeCore(
 
   const { data: events } = await supabase
     .from("athlete_goal_events")
-    .select("distance, periodization_id")
+    .select("distance, periodization_id, sport")
     .eq("athlete_id", athleteId);
-  const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null }>;
+  const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null; sport: string | null }>;
   const linked = evRows.find((e) => e.periodization_id === periodizationId) ?? evRows[0] ?? null;
   const distance = (linked?.distance ?? "custom") as EventDistance;
-  const modality: Modality = isRunningDistance(distance) ? "running" : "triathlon";
+  const modality: Modality = resolveModality(linked?.sport, distance);
   const weakest = modality === "triathlon" ? await resolveWeakestDiscipline(supabase, athleteId) : null;
 
   // Weekly-hours budget: the athlete's own target drives the HOURS dimension

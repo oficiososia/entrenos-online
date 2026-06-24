@@ -8,6 +8,7 @@ import {
   type ResolveVolumeInput,
   type ResolveHoursInput,
 } from "./discipline-volume";
+import { resolveModality } from "./seed-plan-volume-core";
 
 function input(overrides: Partial<ResolveVolumeInput> = {}): ResolveVolumeInput {
   return {
@@ -271,5 +272,155 @@ describe("isRunningDistance", () => {
     expect(isRunningDistance("10k")).toBe(true);
     expect(isRunningDistance("ironman")).toBe(false);
     expect(isRunningDistance("olympic")).toBe(false);
+  });
+});
+
+// ── T-1.6 / T-1.7 — New modalities (bug fix: bike/swim no longer fall into triathlon) ──
+
+describe("resolveModality — T-1.7", () => {
+  it("'bike' sport → cycling (regardless of distance)", () => {
+    expect(resolveModality("bike", "ironman")).toBe("cycling");
+    expect(resolveModality("bike", "olympic")).toBe("cycling");
+  });
+
+  it("'swim' sport → swimming", () => {
+    expect(resolveModality("swim", "ironman")).toBe("swimming");
+    expect(resolveModality("swim", "sprint")).toBe("swimming");
+  });
+
+  it("'run' sport → running", () => {
+    expect(resolveModality("run", "marathon")).toBe("running");
+    expect(resolveModality("run", "ironman")).toBe("running");
+  });
+
+  it("'duathlon' sport → duathlon", () => {
+    expect(resolveModality("duathlon", "olympic")).toBe("duathlon");
+    expect(resolveModality("duathlon", "custom")).toBe("duathlon");
+  });
+
+  it("'triathlon' sport → triathlon", () => {
+    expect(resolveModality("triathlon", "ironman")).toBe("triathlon");
+    expect(resolveModality("triathlon", "sprint")).toBe("triathlon");
+  });
+
+  it("null sport + running distance → running (distance fallback)", () => {
+    expect(resolveModality(null, "marathon")).toBe("running");
+    expect(resolveModality(undefined, "half_marathon")).toBe("running");
+    expect(resolveModality(null, "5k")).toBe("running");
+  });
+
+  it("null sport + tri distance → triathlon (distance fallback)", () => {
+    expect(resolveModality(null, "ironman")).toBe("triathlon");
+    expect(resolveModality(null, "olympic")).toBe("triathlon");
+    expect(resolveModality(undefined, "custom")).toBe("triathlon");
+  });
+
+  it("unknown sport string → falls back to distance (triathlon)", () => {
+    expect(resolveModality("cycling_road", "olympic")).toBe("triathlon");
+  });
+});
+
+describe("resolveWeeklySessionsByDiscipline — cycling (T-1.6)", () => {
+  it("cycling/build → only ciclismo > 0, natacion = carrera = 0", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "cycling", distance: "custom", phase: "build", level_n: 5 }),
+    );
+    expect(out.natacion).toBe(0);
+    expect(out.carrera).toBe(0);
+    expect(out.ciclismo).toBeGreaterThan(0);
+  });
+
+  it("cycling/build competitive = 5 sessions", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "cycling", distance: "custom", phase: "build", level_n: 5 }),
+    );
+    expect(out.ciclismo).toBe(5);
+  });
+
+  it("cycling beginner is reduced (floor 2)", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "cycling", distance: "custom", phase: "base", level_n: 2 }),
+    );
+    expect(out.ciclismo).toBeGreaterThanOrEqual(2);
+    expect(out.natacion).toBe(0);
+    expect(out.carrera).toBe(0);
+  });
+});
+
+describe("resolveWeeklySessionsByDiscipline — swimming (T-1.6)", () => {
+  it("swimming/base → only natacion > 0, ciclismo = carrera = 0", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "swimming", distance: "custom", phase: "base", level_n: 5 }),
+    );
+    expect(out.ciclismo).toBe(0);
+    expect(out.carrera).toBe(0);
+    expect(out.natacion).toBeGreaterThan(0);
+  });
+
+  it("swimming/base competitive = 4 sessions", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "swimming", distance: "custom", phase: "base", level_n: 5 }),
+    );
+    expect(out.natacion).toBe(4);
+  });
+});
+
+describe("resolveWeeklySessionsByDiscipline — duathlon (T-1.6)", () => {
+  it("duathlon/peak → natacion = 0, ciclismo > 0, carrera > 0", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "duathlon", distance: "custom", phase: "peak", level_n: 5 }),
+    );
+    expect(out.natacion).toBe(0);
+    expect(out.ciclismo).toBeGreaterThan(0);
+    expect(out.carrera).toBeGreaterThan(0);
+  });
+
+  it("duathlon/peak competitive → ciclismo=5 carrera=4", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "duathlon", distance: "custom", phase: "peak", level_n: 5 }),
+    );
+    expect(out.ciclismo).toBe(5);
+    expect(out.carrera).toBe(4);
+  });
+
+  it("duathlon limiter on carrera adds +1 to carrera", () => {
+    const base = resolveWeeklySessionsByDiscipline(
+      input({ modality: "duathlon", distance: "custom", phase: "build", level_n: 5 }),
+    );
+    const withLimiter = resolveWeeklySessionsByDiscipline(
+      input({ modality: "duathlon", distance: "custom", phase: "build", level_n: 5, weakest_discipline: "carrera" }),
+    );
+    expect(withLimiter.carrera).toBe(base.carrera + 1);
+    expect(withLimiter.natacion).toBe(0);
+  });
+});
+
+describe("No-regression: triathlon and running unchanged (T-1.6)", () => {
+  it("triathlon ironman build competitive still = 4·4·4", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "triathlon", distance: "ironman", phase: "build", level_n: 5 }),
+    );
+    expect(out).toEqual({ natacion: 4, ciclismo: 4, carrera: 4 });
+  });
+
+  it("running marathon build puts all sessions on carrera", () => {
+    const out = resolveWeeklySessionsByDiscipline(
+      input({ modality: "running", distance: "marathon", phase: "build", level_n: 5 }),
+    );
+    expect(out.natacion).toBe(0);
+    expect(out.ciclismo).toBe(0);
+    expect(out.carrera).toBe(6);
+  });
+
+  it("triathlon hours olympic build still split natacion/ciclismo/carrera", () => {
+    const h = resolveDisciplineHours(hoursInput({ modality: "triathlon", distance: "olympic", phase: "build", weekly_hours: 10 }));
+    expect(h).toEqual({ natacion: 2.2, ciclismo: 5, carrera: 2.8 });
+  });
+
+  it("running hours marathon build still all on carrera", () => {
+    const h = resolveDisciplineHours(hoursInput({ modality: "running", distance: "marathon", phase: "build", weekly_hours: 6 }));
+    expect(h.natacion).toBe(0);
+    expect(h.ciclismo).toBe(0);
+    expect(h.carrera).toBeCloseTo(6, 5);
   });
 });

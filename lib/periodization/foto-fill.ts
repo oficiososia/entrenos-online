@@ -24,6 +24,25 @@ export const ENDURANCE_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as cons
 export type EnduranceDiscipline = (typeof ENDURANCE_DISCIPLINES)[number];
 
 /**
+ * Returns the endurance disciplines that participate in the zone grid for the
+ * given sport code. Sport codes follow the `athlete_goal_events.sport` convention:
+ *   'bike'      → ['ciclismo']
+ *   'swim'      → ['natacion']
+ *   'run'       → ['carrera']
+ *   'duathlon'  → ['ciclismo', 'carrera']
+ *   'triathlon' / null / other → all three disciplines (default)
+ *
+ * `ENDURANCE_DISCIPLINES` is kept as the default for backwards compatibility.
+ */
+export function getEnduranceDisciplines(sport?: string | null): readonly string[] {
+  if (sport === "bike") return ["ciclismo"] as const;
+  if (sport === "swim") return ["natacion"] as const;
+  if (sport === "run") return ["carrera"] as const;
+  if (sport === "duathlon") return ["ciclismo", "carrera"] as const;
+  return ENDURANCE_DISCIPLINES;
+}
+
+/**
  * BASELINE sessions/week per discipline, used ONLY when the coach has not
  * entered a real session count for that (week, discipline). Tunable — this is a
  * provisional triathlon default, not fixed doctrine.
