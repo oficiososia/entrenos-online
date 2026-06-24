@@ -6,6 +6,7 @@ import {
   MessagesSquare,
   Settings,
   Users,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
@@ -13,6 +14,7 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  roles?: string[];
 }
 
 export const PRIMARY_NAV_ITEMS: NavItem[] = [
@@ -20,6 +22,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/athletes", label: "Atletas", icon: Users },
   { href: "/library", label: "Biblioteca", icon: Library },
   { href: "/periodization", label: "Periodización", icon: CalendarRange },
+  { href: "/knowledge", label: "Base de Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
   { href: "/chat", label: "Chat IA", icon: MessagesSquare },
 ];
 
@@ -36,4 +39,8 @@ export const ROUTE_LABELS: Record<string, string> = {
   chat: "Chat IA",
   usage: "Consumo IA",
   settings: "Ajustes",
+  admin: "Admin",
+  knowledge: "Base de Conocimiento",
+  new: "Nuevo",
+  edit: "Editar",
 };

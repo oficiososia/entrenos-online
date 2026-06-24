@@ -15,6 +15,7 @@ import { SidebarUser } from "@/components/layout/sidebar-user";
 interface SidebarContentProps {
   displayName: string;
   email: string;
+  role?: string | null;
   /** Called whenever an interactive element is clicked — used by the mobile
    * drawer to auto-close. */
   onItemSelect?: () => void;
@@ -23,8 +24,20 @@ interface SidebarContentProps {
 export function SidebarContent({
   displayName,
   email,
+  role,
   onItemSelect,
 }: SidebarContentProps) {
+  const filterNavItems = (items: typeof PRIMARY_NAV_ITEMS) => {
+    return items.filter((item) => {
+      if (!item.roles) return true;
+      if (!role) return false;
+      return item.roles.includes(role);
+    });
+  };
+
+  const primaryItems = filterNavItems(PRIMARY_NAV_ITEMS);
+  const secondaryItems = filterNavItems(SECONDARY_NAV_ITEMS);
+
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Logo */}
@@ -46,11 +59,11 @@ export function SidebarContent({
         aria-label="Navegación principal"
         className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4"
       >
-        <SidebarNav items={PRIMARY_NAV_ITEMS} onNavigate={onItemSelect} />
+        <SidebarNav items={primaryItems} onNavigate={onItemSelect} />
 
         <div className="mt-auto flex flex-col gap-2">
           <Separator />
-          <SidebarNav items={SECONDARY_NAV_ITEMS} onNavigate={onItemSelect} />
+          <SidebarNav items={secondaryItems} onNavigate={onItemSelect} />
         </div>
       </nav>
 

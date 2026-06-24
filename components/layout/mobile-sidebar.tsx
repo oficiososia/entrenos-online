@@ -15,9 +15,10 @@ import { SidebarContent } from "@/components/layout/sidebar-content";
 interface MobileSidebarProps {
   displayName: string;
   email: string;
+  role?: string | null;
 }
 
-export function MobileSidebar({ displayName, email }: MobileSidebarProps) {
+export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) {
   const [open, setOpen] = React.useState(false);
 
   return (
@@ -42,6 +43,7 @@ export function MobileSidebar({ displayName, email }: MobileSidebarProps) {
         <SidebarContent
           displayName={displayName}
           email={email}
+          role={role}
           onItemSelect={() => setOpen(false)}
         />
       </SheetContent>

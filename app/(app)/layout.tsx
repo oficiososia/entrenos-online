@@ -43,7 +43,8 @@ export default async function AppLayout({
       <AppShell
         displayName={displayName}
         email={email}
-        header={<Header displayName={displayName} email={email} />}
+        role={profile?.role}
+        header={<Header displayName={displayName} email={email} role={profile?.role} />}
       >
         {children}
       </AppShell>

@@ -118,7 +118,7 @@ export function LibraryWorkspace({
           minSize={48}
           className="min-w-0"
         >
-          <div className="h-full overflow-y-auto">{children}</div>
+          <div className="h-full flex flex-col min-h-0 overflow-hidden">{children}</div>
         </ResizablePanel>
 
         <ResizableHandle

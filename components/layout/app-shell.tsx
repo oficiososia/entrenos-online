@@ -11,6 +11,7 @@ import { CollapsibleSidebar } from "@/components/layout/sidebar";
 interface AppShellProps {
   displayName: string;
   email: string;
+  role?: string | null;
   header: React.ReactNode;
   children: React.ReactNode;
 }
@@ -33,12 +34,12 @@ export function AppShell(props: AppShellProps) {
 }
 
 /** Inner component — lives inside the provider so it can consume the context. */
-function AppShellInner({ displayName, email, header, children }: AppShellProps) {
+function AppShellInner({ displayName, email, role, header, children }: AppShellProps) {
   const { collapsed } = useSidebarCollapse();
 
   return (
     <>
-      <CollapsibleSidebar displayName={displayName} email={email} />
+      <CollapsibleSidebar displayName={displayName} email={email} role={role} />
       <div
         className={[
           "flex flex-1 flex-col transition-[padding] duration-300 ease-in-out",

@@ -14,9 +14,10 @@ import { useSidebarCollapse } from "@/components/layout/sidebar-collapse-provide
 interface HeaderProps {
   displayName: string;
   email: string;
+  role?: string | null;
 }
 
-export function Header({ displayName, email }: HeaderProps) {
+export function Header({ displayName, email, role }: HeaderProps) {
   const { collapsed, toggle } = useSidebarCollapse();
 
   return (
@@ -24,7 +25,7 @@ export function Header({ displayName, email }: HeaderProps) {
       className="sticky top-0 z-30 flex h-[var(--header-height)] items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6"
     >
       {/* Mobile menu trigger — visible only on mobile */}
-      <MobileSidebar displayName={displayName} email={email} />
+      <MobileSidebar displayName={displayName} email={email} role={role} />
 
       {/* Desktop sidebar toggle — visible only on lg+ */}
       <Button

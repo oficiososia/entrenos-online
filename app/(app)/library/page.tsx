@@ -42,9 +42,9 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   const isSheet = nav.type === "block";
 
   return (
-    <div className="w-full px-4 py-4 sm:px-6">
+    <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
       {/* Header — título */}
-      <div className="mb-4 border-b pb-4">
+      <div className="mb-4 border-b pb-4 shrink-0">
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
           {isSheet ? "Hoja del catálogo" : "Biblioteca"}
         </h1>
@@ -68,8 +68,8 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
 
       {/* Calentamientos / cooldowns / sesiones — vistas de lista */}
       {!isSheet && (
-        <>
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end shrink-0">
             <form
               method="GET"
               action="/library"
@@ -90,18 +90,20 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             </form>
           </div>
 
-          <Suspense
-            key={`${nav.type}-${nav.disc}-${q}`}
-            fallback={<LibraryGridSkeleton />}
-          >
-            <LibraryContentPanel
-              nav={nav}
-              q={q}
-              userId={user.id}
-              cookieList={cookieList}
-            />
-          </Suspense>
-        </>
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+            <Suspense
+              key={`${nav.type}-${nav.disc}-${q}`}
+              fallback={<LibraryGridSkeleton />}
+            >
+              <LibraryContentPanel
+                nav={nav}
+                q={q}
+                userId={user.id}
+                cookieList={cookieList}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
     </div>
   );

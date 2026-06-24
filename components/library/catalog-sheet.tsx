@@ -717,9 +717,9 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 flex-1 min-h-0">
       {/* Coverage summary */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <span className="ml-auto rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">
           <span className="font-bold text-foreground">{filledCount}</span>
           {" / "}
@@ -736,7 +736,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         onKeyDown={handleGridKeyDown}
         onPaste={handleGridPaste}
         className={cn(
-          "relative overflow-auto rounded-md border max-h-[calc(100vh-10rem)]",
+          "relative flex-1 overflow-auto rounded-md border min-h-0",
           "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           (batching || generating) && "opacity-70",
         )}
