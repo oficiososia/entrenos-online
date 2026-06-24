@@ -44,6 +44,9 @@ import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
 import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
 import { AiPhaseWizard } from "@/components/periodization/ai-phase-wizard";
+import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
+import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
+import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -265,7 +268,46 @@ export default async function PeriodizationDetailPage({
       ) ?? currentMeso.microcycles[0] ?? null)
     : null;
 
+  // Microciclo activo para el copiloto de planificación:
+  // 1. El microciclo cuya semana (week_start, week_start+7d) incluye hoy.
+  // 2. Si ninguno es activo (periodización futura o ya pasada), el más próximo al futuro.
+  // MicrocycleRow solo tiene week_start (sin week_end); derivamos el fin como +7 días.
+  const allMicrocycles = periodization.mesocycles.flatMap((m) => m.microcycles);
+  const activeMicrocycle =
+    allMicrocycles.find(
+      (mc) =>
+        mc.week_start <= today &&
+        new Date(mc.week_start).getTime() + 7 * 86_400_000 >
+          new Date(today).getTime(),
+    ) ??
+    allMicrocycles
+      .filter((mc) => mc.week_start >= today)
+      .sort((a, b) => a.week_start.localeCompare(b.week_start))[0];
+
+  // Conversación del copiloto de planificación (creada si no existe).
+  const { conversationId: copilotConversationId, initialMessages: copilotMessages } =
+    await getOrCreatePlanningConversation(id);
+
+  const athleteName =
+    `${periodization.athlete.first_name} ${periodization.athlete.last_name}`.trim();
+
   return (
+    <PlanningPageShell
+      copilotPanel={
+        <PlanningCopilotPanel
+          conversationId={copilotConversationId}
+          initialMessages={copilotMessages}
+          athleteId={periodization.athlete.id}
+          athleteName={athleteName}
+          periodizationId={periodization.id}
+          initialMicrocycleId={activeMicrocycle?.id}
+          currentPhase={currentMeso?.phase.code}
+          onCollapse={() => {
+            /* manejado por PlanningPageShell via cloneElement */
+          }}
+        />
+      }
+    >
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       <div>
         <Button
@@ -570,6 +612,7 @@ export default async function PeriodizationDetailPage({
         })()}
       />
     </div>
+    </PlanningPageShell>
   );
 }
 
