@@ -16,6 +16,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { modelFor } from "@/lib/ai/model-config";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
+import { searchKnowledge } from "@/lib/knowledge/search";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { summarizeWorkload } from "@/lib/workouts/progression";
+import { isValidStructure } from "@/lib/workouts/structure";
 
 // Cliente Supabase aceptado (server con cookies o service-role).
 type Db = SupabaseClient<Database>;
@@ -121,9 +125,14 @@ PROHIBICIONES (clave — el coach es la referencia de oro):
 - NO fusiones repeticiones ni cambies la ESTRUCTURA del patrón de N10. Si N10 es "10x400Z4", los niveles inferiores son "Nx400Z4" (cambia N), NO "1x4000Z4" ni otra forma.
 - CONSERVA EXACTAMENTE la notación y los recuperos del coach tal como aparecen (r=/R=, c/…, PZ, "cuesta 5-7%", "en llano"). No los cambies, reordenes ni omitas.
 - NO introduzcas distancias, duraciones ni zonas que no estén en el patrón del coach (si usa reps de 1000m, no metas de 1500m).
+- El texto de cada nivel N1..N9 debe incluir ÚNICAMENTE el bloque principal ("bloque principal"). Excluye estrictamente calentamientos (warm-ups), vueltas a la calma (cool-downs) o series auxiliares para evitar confundir la lógica de escalado de la progresión.
 - Devuelve N1..N9 (N10 ya lo da el coach). Rationale en español.`;
 
-function buildColumnPrompt(p: ColumnParams, examples: ExampleColumn[]): string {
+function buildColumnPrompt(
+  p: ColumnParams,
+  examples: ExampleColumn[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
   const examplesSection =
     examples.length === 0
       ? "(sin columnas de ejemplo)"
@@ -134,7 +143,8 @@ function buildColumnPrompt(p: ColumnParams, examples: ExampleColumn[]): string {
               c.levels.map((l) => `N${l.n}: ${l.text}`).join("\n"),
           )
           .join("\n\n");
-  return `## Columna objetivo
+
+  let prompt = `## Columna objetivo
 - Disciplina: ${p.discipline_code} · Zona: ${p.zone_code} (NO la cambies) · Objetivo: ${objectiveName(p.objective_code)}
 
 ## Entreno MÁXIMO (N10), del coach
@@ -142,9 +152,17 @@ ${p.max_text}
 
 ## Ejemplos de columnas reales del coach (imita su forma de escalar)
 ${examplesSection}
+`;
 
-## Tarea
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults.map(r => (r.heading ? `### ${r.heading}\n` : '') + r.content).join('\n\n');
+    prompt += `\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n## Tarea
 Genera N1..N9 escalando N10 hacia abajo (zona ${p.zone_code} fija) + un rationale de 1-2 frases.`;
+
+  return prompt;
 }
 
 export async function generateColumnProposal(
@@ -159,6 +177,11 @@ export async function generateColumnProposal(
     params.objective_code,
   );
 
+  const ragResults = await searchKnowledge(
+    "escalado de niveles " + params.discipline_code + " " + params.zone_code,
+    { matchCount: 3 }
+  );
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 30_000);
   try {
@@ -166,7 +189,7 @@ export async function generateColumnProposal(
       model: opts.modelId ? openai(opts.modelId) : modelFor("workout_variation"),
       schema: ColumnOutputSchema,
       system: COLUMN_SYSTEM,
-      prompt: buildColumnPrompt(params, examples),
+      prompt: buildColumnPrompt(params, examples, ragResults),
       abortSignal: controller.signal,
     });
     const seen = new Set<number>();
@@ -208,10 +231,69 @@ const LadderStepSchema = z.object({
   text: z.string().min(1).max(400),
 });
 
-const LadderOutputSchema = z.object({
-  peldanos: z.array(LadderStepSchema),
-  rationale: z.string().min(1),
-});
+function getWorkoutLoad(text: string, discipline: DisciplineCode): number | null {
+  const r = parseWorkoutDescription(text, discipline);
+  if (!r.structure || !isValidStructure(r.structure)) return null;
+  const s = summarizeWorkload(r.structure);
+  if (s.total_distance_m > 0) return s.total_distance_m;
+  if (s.total_duration_s > 0) return s.total_duration_s;
+  return null;
+}
+
+interface WorkoutMetrics {
+  totalReps: number;
+  maxIntervalSize: number;
+}
+
+function getWorkoutMetrics(text: string, discipline: DisciplineCode): WorkoutMetrics | null {
+  const r = parseWorkoutDescription(text, discipline);
+  if (!r.structure || !isValidStructure(r.structure)) return null;
+  
+  const s = summarizeWorkload(r.structure);
+  const totalReps = s.total_reps;
+  
+  let maxIntervalSize = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const visit = (steps: any[]) => {
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children);
+      } else if (step.type === "interval") {
+        const size = step.distance_m ?? step.duration_s ?? 0;
+        if (size > maxIntervalSize) maxIntervalSize = size;
+      }
+    }
+  };
+  visit(r.structure.steps);
+  
+  return { totalReps, maxIntervalSize };
+}
+
+const LADDER_SYSTEM = `Eres un entrenador de triatlón experto y riguroso. Generas la ESCALERA de peldaños (de 1 a N) de una celda del catálogo: varias versiones del MISMO trabajo (mismo volumen total en la misma zona) ordenadas estrictamente por dificultad y fragmentación decreciente.
+
+REGLA DE ORO 1: VOLUMEN MATEMÁTICAMENTE IDÉNTICO
+- El volumen total en la zona de esfuerzo principal de CADA peldaño debe ser MATEMÁTICAMENTE IDÉNTICO al del entreno de referencia.
+- Si el entreno de referencia es "20x100Z4" (volumen total = 20 * 100 = 2000 metros):
+  * TODOS los peldaños deben sumar EXACTAMENTE 2000 metros (ej. 20x100=2000, 10x200=2000, 5x400=2000, 4x500=2000, 2x1000=2000, 1x2000=2000).
+  * Está ESTRICTAMENTE PROHIBIDO que un peldaño tenga un volumen total diferente (por ejemplo, nada de "12x100Z4" [1200m] ni "12x200Z4" [2400m]).
+  * Si el entreno de referencia es por TIEMPO (ej. "8x3'Z4" = 24 minutos en total), todos los peldaños deben sumar exactamente 24 minutos (ej. 8x3'=24, 6x4'=24, 4x6'=24, 2x12'=24, 1x24'=24).
+  * Realiza la multiplicación mentalmente para CADA peldaño y valida que dé EXACTAMENTE la misma cifra que el entreno de referencia.
+
+REGLA DE ORO 2: PROGRESIÓN ESTRICTAMENTE MONÓTONA Y GRADUAL
+- Peldaño 1 es el MÁS fraccionado/fácil (mayor número de repeticiones, menor distancia/duración por repetición, mayor descanso).
+- Peldaño N es el MÁS continuo/difícil (bloque único continuo, o el menor número de repeticiones más largas posible, menor descanso).
+- Conforme sube el número de Peldaño (de 1 a N):
+  * La distancia o duración de cada repetición individual DEBE SER MONÓTONAMENTE NO DECRECIENTE (debe aumentar o mantenerse igual, NUNCA disminuir). Ej. 100m -> 200m -> 400m -> 500m -> 1000m -> 2000m.
+  * El número de repeticiones DEBE SER MONÓTONAMENTE NO CRECIENTE (debe disminuir o mantenerse igual, NUNCA aumentar). Ej. 20 -> 10 -> 5 -> 4 -> 2 -> 1.
+  * Está terminantemente prohibido romper este orden. Por ejemplo, si el Peldaño 4 es "4x500Z4", el Peldaño 5 no puede ser "12x100Z4" (rompe volumen y progresión), ni "10x200Z4" (las repeticiones disminuyen de longitud en lugar de aumentar).
+  * Si dos peldaños consecutivos tienen la misma estructura de series/repeticiones, la dificultad del peldaño posterior debe incrementarse reduciendo el descanso (ej. Peldaño 3: "10x200Z4 r=45\"" -> Peldaño 4: "10x200Z4 r=30\"").
+
+REGLAS ADICIONALES DE ESTILO:
+- La ZONA se mantiene fija (la zona del entreno de referencia). NO cambies la zona.
+- Conserva la notación del coach: "4x500Z4 r=1'", repeticiones anidadas "2x(3x200Z6 r=100Z1)R=200Z1", "'"=minutos, "\\""=segundos, natación "c/45\\"" (send-off), ciclismo "PZ6" o "cuesta 5-7%".
+- Distingue r= (recupero intra-rep) de R= (recupero de serie).
+- El texto de cada peldaño debe incluir ÚNICAMENTE el bloque principal ("bloque principal"), excluyendo estrictamente calentamientos, vueltas a la calma o series auxiliares.
+- Devuelve un rationale descriptivo en español que explique brevemente la estrategia de progresión adoptada.`;
 
 interface ExampleLadder {
   obj: string;
@@ -255,31 +337,27 @@ async function fetchExampleLadders(
     .slice(0, 2);
 }
 
-const LADDER_SYSTEM = `Eres un entrenador de triatlón experto. Generas la ESCALERA de peldaños de una celda del catálogo: varias versiones del MISMO trabajo (mismo volumen total en la misma zona) ordenadas por dificultad.
+function buildLadderPrompt(
+  p: LadderParams,
+  count: number,
+  examples: ExampleLadder[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
+  const discipline = p.discipline_code as DisciplineCode;
+  const targetLoad = getWorkoutLoad(p.target_text, discipline);
+  
+  let targetLoadText = "";
+  if (targetLoad !== null) {
+    const unit = discipline === "natacion" || discipline === "carrera" ? "metros" : "segundos (tiempo total)";
+    if (discipline === "ciclismo") {
+      targetLoadText = `${targetLoad} segundos (${targetLoad / 60} minutos)`;
+    } else {
+      targetLoadText = `${targetLoad} ${unit}`;
+    }
+  } else {
+    targetLoadText = "No determinado (asegúrate de que todos los peldaños tengan el mismo volumen que el entreno de referencia)";
+  }
 
-CONCEPTO DE PELDAÑO:
-- Peldaño 1 = el MÁS fraccionado / fácil (muchas reps cortas, más recupero).
-- Peldaño N = el MÁS continuo / difícil (pocas reps largas o un bloque continuo, menos recupero).
-- TODOS mantienen aproximadamente el MISMO volumen total en zona (cambia la fragmentación/recupero, NO el volumen).
-- La ZONA es fija. NO la cambies.
-
-ESTRATEGIA — IMITA LA EVOLUCIÓN DE LOS EJEMPLOS REALES (no asumas una sola):
-- Mira CÓMO progresan los ejemplos reales del coach del peldaño 1 al N y REPLICA esa misma forma de endurecer. Puede ser una mezcla de:
-  · CONSOLIDAR: menos repeticiones más largas, hasta un bloque continuo (p.ej. 16x1000 → 4x4000 → 3x5000 → 16000). ESTO ESTÁ PERMITIDO y suele ser lo correcto.
-  · REDUCIR EL RECUPERO manteniendo las repeticiones (p.ej. 10x2' r=2' → r=30").
-  · VARIAR la estructura interna (combinaciones de distancias/series), como hacen los ejemplos.
-- Elige la(s) estrategia(s) que muestren los ejemplos de ese objetivo/zona. NO te limites a "recortar el recupero" si los ejemplos consolidan.
-
-REGLAS (el coach es la referencia de oro):
-- Mantén el MISMO volumen total en zona en TODOS los peldaños (lo que cambia es la fragmentación/recupero/forma, NO el volumen). No aumentes el volumen de un peldaño a otro.
-- La transición fraccionado → continuo es GRADUAL; el continuo (si lo hay) va en los últimos peldaños, como en los ejemplos.
-- CONSERVA la notación del coach y distingue recupero intra-rep (r=) de recupero de serie (R=). No inventes recuperos absurdos (p.ej. 16x1000 con r=15" es inejecutable: si reduces tanto el recupero, consolida en reps más largas en su lugar).
-- Si dos peldaños del coach son iguales, mantenlos iguales (respeta la simetría).
-
-NOTACIÓN (respétala): "4x500Z4 r=1'", anidado "2x(3x200Z6 r=100Z1)R=200Z1", "'"=min "\\""=seg, natación "c/45\\"", ciclismo "PZ6"/"cuesta 5-7%".
-Rationale en español.`;
-
-function buildLadderPrompt(p: LadderParams, count: number, examples: ExampleLadder[]): string {
   const examplesSection =
     examples.length === 0
       ? "(sin escaleras de ejemplo)"
@@ -290,17 +368,28 @@ function buildLadderPrompt(p: LadderParams, count: number, examples: ExampleLadd
               l.steps.map((s) => `Peldaño ${s.idx}: ${s.text}`).join("\n"),
           )
           .join("\n\n");
-  return `## Celda objetivo
+
+  let prompt = `## Celda objetivo
 - Disciplina: ${p.discipline_code} · Zona: ${p.zone_code} (fija) · Objetivo: ${objectiveName(p.objective_code)} · Nivel: N${p.level_n}
 
 ## Entreno de referencia (volumen objetivo en zona)
-${p.target_text}
+- Texto: ${p.target_text}
+- Volumen total calculado: ${targetLoadText}
 
 ## Ejemplos de escaleras reales del coach (imita su estilo)
 ${examplesSection}
+`;
 
-## Tarea
-Genera ${count} peldaños (1 = más fraccionado, ${count} = continuo) con el MISMO volumen en zona ${p.zone_code} + un rationale de 1-2 frases.`;
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults.map(r => (r.heading ? `### ${r.heading}\n` : '') + r.content).join('\n\n');
+    prompt += `\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n## Tarea
+Genera ${count} peldaños (1 = más fraccionado, ${count} = continuo) con el MISMO volumen en zona ${p.zone_code} + un rationale de 1-2 frases.
+Recuerda: El volumen total de cada peldaño debe calcularse multiplicando repeticiones por distancia/duración y debe coincidir EXACTAMENTE con el Volumen total calculado (${targetLoadText}). Está prohibido generar volúmenes incorrectos.`;
+
+  return prompt;
 }
 
 export async function generateLadderProposal(
@@ -311,15 +400,111 @@ export async function generateLadderProposal(
   const count = params.count ?? 10;
   const examples = await fetchExampleLadders(supabase, params.discipline_code, params.objective_code);
 
+  const ragResults = await searchKnowledge(
+    "escalera de peldaños progresion " + params.discipline_code + " " + params.zone_code,
+    { matchCount: 3 }
+  );
+
+  const discipline = params.discipline_code as DisciplineCode;
+  const targetLoad = getWorkoutLoad(params.target_text, discipline);
+
+  // Define structured validation schema with refinements to enforce exact volume and strict progression
+  const DynamicLadderOutputSchema = z.object({
+    peldanos: z.array(LadderStepSchema),
+    rationale: z.string().min(1),
+  }).superRefine((data, ctx) => {
+    const parsedSteps: Array<{ peldano: number; load: number; reps: number; maxIntervalSize: number }> = [];
+    
+    for (let i = 0; i < data.peldanos.length; i++) {
+      const p = data.peldanos[i];
+      const r = parseWorkoutDescription(p.text, discipline);
+      if (r.status !== "parsed" || !r.structure || !isValidStructure(r.structure)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["peldanos", i, "text"],
+          message: `El entreno "${p.text}" no se pudo parsear correctamente. Asegúrate de usar la notación exacta (ej. 20x100Z4 r=1').`,
+        });
+        continue;
+      }
+      
+      const load = getWorkoutLoad(p.text, discipline);
+      if (load === null || load <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["peldanos", i, "text"],
+          message: `El entreno "${p.text}" no tiene un volumen medible.`,
+        });
+        continue;
+      }
+
+      if (targetLoad !== null && Math.abs(load - targetLoad) > 0.01) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["peldanos", i, "text"],
+          message: `El volumen total de este peldaño (${load}) no coincide matemáticamente con el objetivo (${targetLoad}).`,
+        });
+      }
+      
+      const metrics = getWorkoutMetrics(p.text, discipline);
+      if (metrics) {
+        parsedSteps.push({
+          peldano: p.peldano,
+          load,
+          reps: metrics.totalReps,
+          maxIntervalSize: metrics.maxIntervalSize,
+        });
+      }
+    }
+
+    if (targetLoad === null && parsedSteps.length > 1) {
+      const firstLoad = parsedSteps[0].load;
+      for (let i = 1; i < parsedSteps.length; i++) {
+        if (Math.abs(parsedSteps[i].load - firstLoad) > 0.01) {
+          const origIndex = data.peldanos.findIndex(p => p.peldano === parsedSteps[i].peldano);
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["peldanos", origIndex, "text"],
+            message: `El volumen de este peldaño (${parsedSteps[i].load}) no coincide con el del primer peldaño (${firstLoad}).`,
+          });
+        }
+      }
+    }
+
+    const sortedSteps = [...parsedSteps].sort((a, b) => a.peldano - b.peldano);
+
+    for (let i = 1; i < sortedSteps.length; i++) {
+      const prev = sortedSteps[i - 1];
+      const curr = sortedSteps[i];
+
+      if (curr.reps > prev.reps) {
+        const origIndex = data.peldanos.findIndex(p => p.peldano === curr.peldano);
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["peldanos", origIndex, "text"],
+          message: `Progresión rota: el número de repeticiones aumentó de ${prev.reps} a ${curr.reps} en el peldaño ${curr.peldano}. Debe disminuir o mantenerse.`,
+        });
+      }
+
+      if (curr.maxIntervalSize < prev.maxIntervalSize) {
+        const origIndex = data.peldanos.findIndex(p => p.peldano === curr.peldano);
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["peldanos", origIndex, "text"],
+          message: `Progresión rota: el tamaño de la repetición disminuyó de ${prev.maxIntervalSize} a ${curr.maxIntervalSize} en el peldaño ${curr.peldano}. Debe aumentar o mantenerse.`,
+        });
+      }
+    }
+  });
+
   const controller = new AbortController();
   // gpt-5 (razonamiento) es lento → timeout amplio por defecto para la escalera.
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
     const { object } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("workout_ladder"),
-      schema: LadderOutputSchema,
+      schema: DynamicLadderOutputSchema,
       system: LADDER_SYSTEM,
-      prompt: buildLadderPrompt(params, count, examples),
+      prompt: buildLadderPrompt(params, count, examples, ragResults),
       abortSignal: controller.signal,
     });
     const seen = new Set<number>();

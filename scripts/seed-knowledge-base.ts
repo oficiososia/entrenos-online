@@ -1,37 +1,61 @@
 #!/usr/bin/env node
 /**
- * Seeds the three core RAG knowledge base documents into Supabase:
- *   1. Zonas de Intensidad en Triatlón — Sistema Z1-Z8
- *   2. Objetivos del Catálogo de Entrenos — Definición y Uso
- *   3. Escaleras de Peldaños — Doctrina Fraccionado→Continuo
+ * Canonical seed script for the RAG knowledge base.
  *
- * Usage: npx tsx scripts/seed-knowledge-base.ts
+ * Supports both transversal (sport_code = null, methodology_code = null) and
+ * sport/methodology-specific documents.
  *
- * Idempotent: deletes existing chunks for each document before re-inserting.
+ * Usage:
+ *   npx tsx scripts/seed-knowledge-base.ts
+ *
+ * To add a new document: add an entry to DOCS below.
+ * To re-seed a specific document: run the script (idempotent).
  */
 
 import * as dotenv from 'dotenv'
 import * as path from 'path'
 import * as fs from 'fs'
 
-// Load .env.local first
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 
 import { createClient } from '@supabase/supabase-js'
 import { chunkMarkdown } from '../lib/knowledge/chunker'
 import { embedBatch } from '../lib/knowledge/embedder'
 
+// ─── DocConfig ────────────────────────────────────────────────────────────────
+
 interface DocConfig {
-  file: string
+  /** Path to the Markdown source file (relative to project root). */
+  filePath: string
+  /** Display title stored in knowledge_documents. */
   title: string
-  category: string
-  description: string
-  source: string
+  /** Knowledge category. Must match the enum in knowledge-tools.ts. */
+  category: 'material_tecnico' | 'zonas' | 'periodizacion' | 'general'
+  /** Optional short description of the document. */
+  description?: string
+  /** Attribution source (author / research name). */
+  source?: string
+  /**
+   * Methodology scope. NULL = transversal (returned for any methodology).
+   * Set to a code (e.g. 'polarizado') to scope to that methodology only.
+   */
+  methodology_code?: string | null
+  /**
+   * Sport scope. NULL = transversal (returned for any sport).
+   * Set to a code (triathlon|running|cycling|swimming|duathlon) to scope to
+   * that sport only — prevents mixing doctrine across sports.
+   */
+  sport_code?: string | null
 }
 
+// ─── Document catalogue ───────────────────────────────────────────────────────
+// All existing docs are transversal: sport_code = null, methodology_code = null.
+// They represent physiology and methodology knowledge that crosses sport lines.
+
 const DOCS: DocConfig[] = [
+  // ── Conocimiento AGNÓSTICO / TRANSVERSAL (sport_code y methodology_code = null) ──
   {
-    file: path.resolve(process.cwd(), 'scripts', 'docs', 'zonas-triathlon.md'),
+    filePath: 'scripts/docs/zonas-triathlon.md',
     title: 'Zonas de Intensidad en Triatlón — Sistema Z1-Z8',
     category: 'zonas',
     description:
@@ -39,7 +63,7 @@ const DOCS: DocConfig[] = [
     source: 'Metodología interna — Sistema Z1-Z8 de la plataforma',
   },
   {
-    file: path.resolve(process.cwd(), 'scripts', 'docs', 'objetivos-catalogo.md'),
+    filePath: 'scripts/docs/objetivos-catalogo.md',
     title: 'Objetivos del Catálogo de Entrenos — Definición y Uso',
     category: 'periodizacion',
     description:
@@ -47,74 +71,128 @@ const DOCS: DocConfig[] = [
     source: 'Metodología interna — Catálogo de Entrenos',
   },
   {
-    file: path.resolve(process.cwd(), 'scripts', 'docs', 'escaleras-peldanos.md'),
+    filePath: 'scripts/docs/escaleras-peldanos.md',
     title: 'Escaleras de Peldaños — Doctrina Fraccionado→Continuo',
     category: 'material_tecnico',
     description:
       'Doctrina de escaleras de peldaños: progresión de densidad fraccionado→continuo manteniendo volumen total constante. Ejemplos por disciplina, regla de oro, errores comunes y notación del catálogo.',
     source: 'Metodología interna — Catálogo de Entrenos',
   },
+  {
+    filePath: 'docs/PLANIFICACION-referencia-entrenador.md',
+    title: 'Sistema de Planificación — Referencia del Entrenador',
+    category: 'periodizacion',
+    description:
+      'Referencia metodológica del sistema de planificación: filosofía (jerarquía temporada→bloque→semana, control del coach), tres capas macro/meso/micro, flujo de generación por fases con revisión, distribución porcentual de fases por método, reglas de taper según distancia, patrón de deload 3:1/2:1, y protocolos de recalculación ante interrupciones.',
+    source: 'Metodología interna — Documento de referencia del entrenador (junio 2026)',
+  },
+  // ── Conocimiento ESPECÍFICO DE METODOLOGÍA (sellado con methodology_code) ──
+  {
+    filePath: 'docs/metodologias/polarized_80_20.md',
+    title: 'Metodología Polarizada 80/20',
+    category: 'periodizacion',
+    methodology_code: 'polarized_80_20',
+    description:
+      'Doctrina de la metodología polarizada 80/20: ~80% del tiempo en Z1-Z2 y ~20% en Z4+, minimizando Z3. Distribución de fases y zonas, patrón de carga 3:1, taper por distancia y semana tipo.',
+    source: 'Investigación — Seiler, Fitzgerald (80/20)',
+  },
+  {
+    filePath: 'docs/metodologias/pyramidal.md',
+    title: 'Metodología Piramidal',
+    category: 'periodizacion',
+    methodology_code: 'pyramidal',
+    description:
+      'Doctrina de la metodología piramidal: forma de pirámide de intensidad (mucho Z1-Z2, capa media de Z3-Z4 de umbral, poca alta intensidad). A diferencia del polarizado, NO elimina el umbral.',
+    source: 'Investigación — Issurin, Seiler, estudios pyramidal vs polarized',
+  },
+  {
+    filePath: 'docs/metodologias/threshold_sweet_spot.md',
+    title: 'Metodología Threshold / Sweet Spot',
+    category: 'periodizacion',
+    methodology_code: 'threshold_sweet_spot',
+    description:
+      'Doctrina threshold / sweet spot: concentra el trabajo en sweet spot (~88-94% FTP) y umbral Z4 para máximo retorno por tiempo. Fases, zonas, carga, taper, semana tipo y riesgos.',
+    source: 'Investigación — TrainerRoad, FasCat, CTS, TrainingPeaks',
+  },
+  {
+    filePath: 'docs/metodologias/friel.md',
+    title: "Metodología Joe Friel (Triathlete's Training Bible)",
+    category: 'periodizacion',
+    methodology_code: 'friel',
+    description:
+      'Doctrina de Joe Friel: periodización clásica por fases (Prep, Base, Build, Peak, Race, Transition), énfasis en habilidades y fuerza en base, bloques 3:1, taper de 1-2 semanas y ajuste por edad.',
+    source: "Investigación — Joe Friel, The Triathlete's Training Bible",
+  },
 ]
 
-async function upsertDocument(
-  supabase: ReturnType<typeof createClient>,
-  config: DocConfig,
-): Promise<void> {
-  const { file, title, category, description, source } = config
+// ─── Main ─────────────────────────────────────────────────────────────────────
 
-  if (!fs.existsSync(file)) {
-    console.error(`  File not found: ${file}`)
-    process.exit(1)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function seedDoc(supabase: any, doc: DocConfig) {
+  const absPath = path.resolve(process.cwd(), doc.filePath)
+  if (!fs.existsSync(absPath)) {
+    console.error(`  ✗ File not found: ${absPath}`)
+    return
   }
 
-  const markdown = fs.readFileSync(file, 'utf-8')
-  console.log(`\n📄 Processing: "${title}"`)
-  console.log(`   File: ${file} (${markdown.length} chars)`)
+  const markdown = fs.readFileSync(absPath, 'utf-8')
+  console.log(`  Processing: "${doc.title}" (${markdown.length} chars)`)
 
   const chunks = chunkMarkdown(markdown)
-  console.log(`   Chunks: ${chunks.length}`)
+  console.log(`  Split into ${chunks.length} chunks`)
 
-  // Upsert document — delete existing chunks first for idempotency
+  // Upsert document (idempotency key: title + category)
   const { data: existingDoc } = await supabase
     .from('knowledge_documents')
     .select('id')
-    .eq('title', title)
-    .eq('category', category)
+    .eq('title', doc.title)
+    .eq('category', doc.category)
     .single()
 
   let documentId: string
 
   if (existingDoc) {
     documentId = existingDoc.id
-    console.log(`   Existing doc (${documentId}) — deleting old chunks and updating metadata...`)
+    console.log(`  Updating existing document (${documentId})...`)
     await supabase.from('knowledge_chunks').delete().eq('document_id', documentId)
     const { error: updateError } = await supabase
       .from('knowledge_documents')
-      .update({ description, source })
+      .update({
+        description: doc.description ?? null,
+        source: doc.source ?? null,
+        methodology_code: doc.methodology_code ?? null,
+        sport_code: doc.sport_code ?? null,
+      })
       .eq('id', documentId)
     if (updateError) {
-      console.error('   Failed to update document metadata:', updateError)
-      process.exit(1)
+      console.error('  ✗ Failed to update document metadata:', updateError)
+      return
     }
   } else {
     const { data: newDoc, error } = await supabase
       .from('knowledge_documents')
-      .insert({ title, category, description, source })
+      .insert({
+        title: doc.title,
+        category: doc.category,
+        description: doc.description ?? null,
+        source: doc.source ?? null,
+        methodology_code: doc.methodology_code ?? null,
+        sport_code: doc.sport_code ?? null,
+      })
       .select('id')
       .single()
     if (error || !newDoc) {
-      console.error('   Failed to insert document:', error)
-      process.exit(1)
+      console.error('  ✗ Failed to insert document:', error)
+      return
     }
     documentId = newDoc.id
-    console.log(`   Created document: ${documentId}`)
+    console.log(`  Created document: ${documentId}`)
   }
 
-  // Generate embeddings in batch
-  console.log(`   Generating embeddings for ${chunks.length} chunks...`)
-  const texts = chunks.map((c) => c.content)
+  // Generate embeddings
+  console.log(`  Generating embeddings for ${chunks.length} chunks...`)
+  const texts = chunks.map(c => c.content)
   const embeddings = await embedBatch(texts)
-  console.log(`   Generated ${embeddings.length} embeddings`)
 
   // Insert chunks
   const rows = chunks.map((chunk, i) => ({
@@ -127,11 +205,11 @@ async function upsertDocument(
 
   const { error: insertError } = await supabase.from('knowledge_chunks').insert(rows)
   if (insertError) {
-    console.error('   Failed to insert chunks:', insertError)
-    process.exit(1)
+    console.error('  ✗ Failed to insert chunks:', insertError)
+    return
   }
 
-  console.log(`   ✅ Indexed ${rows.length} chunks for "${title}" (category: ${category})`)
+  console.log(`  Indexed ${rows.length} chunks (category: ${doc.category}, sport: ${doc.sport_code ?? 'transversal'}, methodology: ${doc.methodology_code ?? 'transversal'})`)
 }
 
 async function main() {
@@ -143,15 +221,21 @@ async function main() {
     process.exit(1)
   }
 
-  const supabase = createClient(supabaseUrl, serviceKey)
-
-  console.log(`🚀 Seeding ${DOCS.length} knowledge base documents...`)
-
-  for (const doc of DOCS) {
-    await upsertDocument(supabase, doc)
+  if (DOCS.length === 0) {
+    console.log('No documents configured in DOCS array. Add entries to seed-knowledge-base.ts.')
+    return
   }
 
-  console.log(`\n🎉 Done! ${DOCS.length} documents indexed into the knowledge base.`)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = createClient(supabaseUrl, serviceKey) as any
+
+  console.log(`Seeding ${DOCS.length} document(s)...`)
+  for (const doc of DOCS) {
+    console.log(`\n[${doc.title}]`)
+    await seedDoc(supabase, doc)
+  }
+
+  console.log('\nDone.')
 }
 
 main().catch(console.error)
