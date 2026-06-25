@@ -1,4 +1,5 @@
 import {
+  Bot,
   CalendarRange,
   LayoutDashboard,
   Library,
@@ -23,6 +24,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/library", label: "Biblioteca", icon: Library },
   { href: "/periodization", label: "Periodización", icon: CalendarRange },
   { href: "/knowledge", label: "Base de Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
+  { href: "/agentes", label: "Agentes", icon: Bot, roles: ["coach", "admin"] },
   { href: "/chat", label: "Chat IA", icon: MessagesSquare },
 ];
 
@@ -41,6 +43,7 @@ export const ROUTE_LABELS: Record<string, string> = {
   settings: "Ajustes",
   admin: "Admin",
   knowledge: "Base de Conocimiento",
+  agentes: "Agentes",
   new: "Nuevo",
   edit: "Editar",
 };

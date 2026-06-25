@@ -25,6 +25,12 @@ import {
   COMPARISON_MODEL,
   computeCost,
 } from "@/lib/ai/pricing";
+import {
+  PLANNING_ONLY_TOOLS,
+  LIBRARY_ONLY_TOOLS,
+  MODIFICATION_TOOLS,
+  SHARED_TOOLS,
+} from "@/lib/ai/agent-tools";
 
 interface ChatRequestBody {
   conversationId: string;
@@ -39,36 +45,7 @@ interface ChatRequestBody {
 /* Tool filtering                                                              */
 /* -------------------------------------------------------------------------- */
 
-// Tool name sets by category (mirrors lib/ai/tools.ts chatTools export).
-const PLANNING_ONLY_TOOLS = new Set([
-  "get_active_methodology",
-  "list_my_athletes",
-  "get_athlete_profile",
-  "get_active_periodization",
-  "summarize_microcycle",
-  "propose_assignment",
-  "propose_session",
-  "propose_microcycle_plan",
-  "list_recent_assignments",
-  "get_mesocycle_targets",
-  "cancel_proposals_in_batch",
-]);
-
-const LIBRARY_ONLY_TOOLS = new Set([
-  "create_library_piece",
-  "create_library_session",
-  "edit_ladder",
-  "propose_family",
-]);
-
-const MODIFICATION_TOOLS = new Set([
-  "explain_workout",
-  "progress_workout",
-  "generate_variation",
-  "modify_workout",
-]);
-
-const SHARED_TOOLS = new Set(["search_workouts", "search_knowledge"]);
+// Tool name sets imported from @/lib/ai/agent-tools (single source of truth).
 
 type ChatToolsRecord = typeof chatTools;
 
