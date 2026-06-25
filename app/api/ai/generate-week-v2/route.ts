@@ -379,15 +379,18 @@ export async function POST(req: Request) {
     .select("code, label, dimension");
   const tagCodes = (tagRows ?? []).map((t) => t.code);
 
-  // Build a day_of_week → SlotProposal map for AI generation context
-  const slotByDay = new Map<number, SlotProposal>();
+  // Build a day_of_week → SlotProposal[] queue for AI generation context.
+  // Cola FIFO por día para soportar DOBLES (varias sesiones el mismo día).
+  const slotsByDay = new Map<number, SlotProposal[]>();
   for (const s of activeSlots) {
-    slotByDay.set(s.day_of_week, s);
+    const arr = slotsByDay.get(s.day_of_week) ?? [];
+    arr.push(s);
+    slotsByDay.set(s.day_of_week, arr);
   }
 
   for (const selected of selectorOutput.slots) {
-    // Recover the original SlotProposal for AI prompt context (session_type, rationale, duration_min, etc.)
-    const slot: SlotProposal = slotByDay.get(selected.dayOfWeek) ?? {
+    // Recover the original SlotProposal (FIFO por día → empareja cada doble con su fuente).
+    const slot: SlotProposal = slotsByDay.get(selected.dayOfWeek)?.shift() ?? {
       day_of_week: selected.dayOfWeek,
       session_type: "endurance" as const,
       discipline: selected.disciplineCode as DisciplineCode | null,

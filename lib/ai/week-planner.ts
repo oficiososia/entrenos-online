@@ -942,6 +942,91 @@ function scaleSlotDurations(
 }
 
 // ---------------------------------------------------------------------------
+// Helper: doubles (segundas sesiones) por metodología
+// ---------------------------------------------------------------------------
+
+/** Umbral de horas/sem a partir del cual cada metodología permite desdoblar. */
+const DOUBLES_CONFIG: Record<MethodologyCode, { minHours: number }> = {
+  polarized_80_20: { minHours: 13 },
+  threshold_sweet_spot: { minHours: 13 },
+  pyramidal: { minHours: 13 },
+  friel: { minHours: 12 },
+  block_issurin: { minHours: 13 },
+  linear_matveyev: { minHours: 13 },
+  daniels_vdot: { minHours: 11 }, // running: mileage alto
+  pfitzinger: { minHours: 10 }, // dobles desde ~70 mi/sem (18/85)
+};
+
+const DAY_NAMES = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+/**
+ * Añade segundas sesiones fáciles (dobles) cuando el volumen objetivo no cabe en
+ * sesiones únicas (los topes por tipo lo impiden al escalar). El umbral a partir
+ * del cual se desdobla es POR METODOLOGÍA (Pfitzinger desde mileage alto, etc.).
+ * Los dobles son siempre Z1 fácil, repartidos en días con carga aeróbica, sin
+ * doblar dos veces el mismo día y con un tope de sesiones activas.
+ */
+function addDoublesIfNeeded(
+  slots: SlotProposal[],
+  methodology: MethodologyCode,
+  weeklyHours: number | null,
+  notes: string[],
+): SlotProposal[] {
+  if (!weeklyHours || weeklyHours <= 0) return slots;
+  const cfg = DOUBLES_CONFIG[methodology];
+  if (!cfg || weeklyHours < cfg.minHours) return slots;
+
+  const mid = (d: { min: number; max: number }) => (d.min + d.max) / 2;
+  const targetMin = weeklyHours * 60;
+  const activeMin = slots
+    .filter((s) => s.session_type !== "rest")
+    .reduce((a, s) => a + mid(s.duration_min), 0);
+
+  let deficit = targetMin - activeMin;
+  if (deficit <= targetMin * 0.1) return slots; // ya cerca; no hacen falta dobles
+
+  const MAX_ACTIVE = 13;
+  let activeCount = slots.filter((s) => s.session_type !== "rest").length;
+
+  // Prioriza días aeróbicos (endurance/long), luego recovery.
+  const order = (s: SlotProposal) =>
+    s.session_type === "endurance" || s.session_type === "long" ? 0 : s.session_type === "recovery" ? 1 : 2;
+  const candidates = slots
+    .filter((s) => s.session_type !== "rest")
+    .slice()
+    .sort((a, b) => order(a) - order(b));
+
+  const usedForDouble = new Set<number>();
+  const result = [...slots];
+  let added = 0;
+
+  for (const c of candidates) {
+    if (deficit <= targetMin * 0.08) break;
+    if (activeCount >= MAX_ACTIVE) break;
+    if (usedForDouble.has(c.day_of_week)) continue;
+    usedForDouble.add(c.day_of_week);
+    const dur = Math.max(30, Math.min(60, Math.round(deficit / 5) * 5));
+    result.push({
+      day_of_week: c.day_of_week,
+      session_type: "recovery",
+      primary_zone: "Z1",
+      duration_min: { min: Math.max(25, dur - 10), max: dur + 5 },
+      estimated_tss: 0,
+      discipline: c.discipline,
+      rationale: `${DAY_NAMES[c.day_of_week] ?? `Día ${c.day_of_week}`}: segunda sesión fácil (doble) Z1 para alcanzar el volumen semanal`,
+    });
+    deficit -= dur;
+    activeCount++;
+    added++;
+  }
+
+  if (added > 0) {
+    notes.push(`Añadidas ${added} sesión(es) doble(s) fácil(es) Z1 para acercarse a ${weeklyHours}h semanales.`);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Main function: planWeekStructure
 // ---------------------------------------------------------------------------
 
@@ -1118,7 +1203,7 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   const scaledDurations = scaleSlotDurations(assignedSlots, input.athlete_weekly_hours);
 
   // 10. Build output slots
-  const slots: SlotProposal[] = assignedSlots.map((slot) => ({
+  let slots: SlotProposal[] = assignedSlots.map((slot) => ({
     day_of_week: slot.day_of_week,
     session_type: slot.session_type,
     primary_zone: slot.primary_zone,
@@ -1127,6 +1212,10 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
     discipline: disciplineMap.get(slot.day_of_week) ?? null,
     rationale: generateRationale(slot, slot.day_of_week, methodology_code, phase_code),
   }));
+
+  // 10.4 Dobles por metodología: si el volumen objetivo no entra en sesiones
+  //      únicas (topes), añadir segundas sesiones fáciles Z1.
+  slots = addDoublesIfNeeded(slots, effectiveMethodology, input.athlete_weekly_hours, notes);
 
   // 11. Validate TSS sum
   const totalTSS = slots.reduce((sum, s) => sum + s.estimated_tss, 0);
