@@ -149,6 +149,8 @@ function buildMatrixScenarios(): BatteryScenario[] {
     "friel",
     "block_issurin",
     "linear_matveyev",
+    "daniels_vdot",
+    "pfitzinger",
   ];
   const phases = ["base", "especifico", "pico", "descarga", "transicion"];
   const hoursByPhase: Record<string, number> = {
@@ -176,14 +178,12 @@ function buildMatrixScenarios(): BatteryScenario[] {
     }
   }
 
-  // Escenarios de tolerancia a fallos
+  // Escenarios de tolerancia a fallos (volumen extremo y edges)
   const faults: BatteryScenario[] = [
-    { id: "F1", label: "daniels_vdot / base (sin patrón → tolerancia)", methodologyCode: "daniels_vdot", phaseCode: "base", phaseId: 1, athleteLevelN: 5, weeklyHours: 8, availableDays: [1, 2, 3, 4, 5, 6, 7] },
-    { id: "F2", label: "pfitzinger / base (sin patrón → tolerancia)", methodologyCode: "pfitzinger", phaseCode: "base", phaseId: 1, athleteLevelN: 5, weeklyHours: 8, availableDays: [1, 2, 3, 4, 5, 6, 7] },
-    { id: "F3", label: "polarized / base / 3h / 2 días (volumen mínimo)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 2, weeklyHours: 3, availableDays: [2, 6] },
-    { id: "F4", label: "polarized / base / 20h / 7 días (volumen alto)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 9, weeklyHours: 20, availableDays: [1, 2, 3, 4, 5, 6, 7] },
-    { id: "F5", label: "friel / transicion / N3 / 5h", methodologyCode: "friel", phaseCode: "transicion", phaseId: 5, athleteLevelN: 3, weeklyHours: 5, availableDays: [1, 3, 5] },
-    { id: "F6", label: "block_issurin / descarga / N6 / 6h", methodologyCode: "block_issurin", phaseCode: "descarga", phaseId: 4, athleteLevelN: 6, weeklyHours: 6, availableDays: [1, 3, 5, 6] },
+    { id: "F1", label: "polarized / base / 3h / 2 días (volumen mínimo)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 2, weeklyHours: 3, availableDays: [2, 6] },
+    { id: "F2", label: "polarized / base / 20h / 7 días (volumen alto)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 9, weeklyHours: 20, availableDays: [1, 2, 3, 4, 5, 6, 7] },
+    { id: "F3", label: "daniels_vdot / descarga / N3 / 4h / 3 días (running deload)", methodologyCode: "daniels_vdot", phaseCode: "descarga", phaseId: 4, athleteLevelN: 3, weeklyHours: 4, availableDays: [2, 4, 6] },
+    { id: "F4", label: "pfitzinger / pico / N7 / 11h (running peak)", methodologyCode: "pfitzinger", phaseCode: "pico", phaseId: 3, athleteLevelN: 7, weeklyHours: 11, availableDays: [1, 2, 3, 4, 5, 6, 7] },
   ];
 
   return [...out, ...faults];

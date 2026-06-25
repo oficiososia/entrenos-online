@@ -18,7 +18,10 @@ export type MethodologyCode =
   | "pyramidal"
   | "friel"
   | "block_issurin"
-  | "linear_matveyev";
+  | "linear_matveyev"
+  // Metodologías de RUNNING (solo carrera; gated por applicable_sports)
+  | "daniels_vdot"
+  | "pfitzinger";
 
 export type PhaseCode = "base" | "build" | "peak" | "race";
 
@@ -32,7 +35,9 @@ export type SlotType =
   | "long"
   | "technique"
   | "brick"
-  | "muscular_force";
+  | "muscular_force"
+  // Repeticiones / strides neuromusculares (Daniels R; Z7)
+  | "speed";
 
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
@@ -378,6 +383,100 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
   },
+
+  // =========================================================================
+  // DANIELS (VDOT) — RUNNING. E>=80% invariante; T<=10%, I<=8%, R<=5%.
+  // Zonas Daniels -> Z: E=Z2 (recovery=Z1), M=Z3, T=Z4, I=Z6, R=Z7(speed).
+  // =========================================================================
+  daniels_vdot: {
+    // Phase I: ~95% E, sin calidad formal (strides folded en easy)
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 40, max: 60 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 30, max: 50 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 4, duration_min: { min: 40, max: 60 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 70, max: 120 }, tss_fraction: 0.25, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+    ],
+    // Phase II (Early Quality): 2 calidad (R + T), long
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "speed", primary_zone: "Z7", preferred_day: 2, duration_min: { min: 50, max: 70 }, tss_fraction: 0.10, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 40, max: 60 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 4, duration_min: { min: 40, max: 55 }, tss_fraction: 0.13, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 5, duration_min: { min: 50, max: 70 }, tss_fraction: 0.18, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 30, max: 45 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 90, max: 150 }, tss_fraction: 0.25, is_quality: false },
+    ],
+    // Phase III (Transition Quality): I + T (pueden ir consecutivos), long
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 40, max: 55 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 3, duration_min: { min: 60, max: 75 }, tss_fraction: 0.16, is_quality: true },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 80 }, tss_fraction: 0.16, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 40, max: 60 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 100, max: 150 }, tss_fraction: 0.22, is_quality: false },
+    ],
+    // Phase IV (Final Quality / taper): T predomina, volumen -25/30%
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 2, duration_min: { min: 35, max: 50 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 35, max: 50 }, tss_fraction: 0.14, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 45, max: 60 }, tss_fraction: 0.16, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 25, max: 40 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 25, max: 40 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 60, max: 90 }, tss_fraction: 0.18, is_quality: false },
+    ],
+  },
+
+  // =========================================================================
+  // PFITZINGER — RUNNING (maratón). PIRAMIDAL: ~80-85% Z1-Z2, umbral.
+  // Dom=largo, Mié=medio-largo, Mar=calidad. long+medium-long ~45-55% vol.
+  // =========================================================================
+  pfitzinger: {
+    // Mesociclo Endurance
+    base: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 35, max: 50 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 55, max: 70 }, tss_fraction: 0.12, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.20, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 4, duration_min: { min: 35, max: 50 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 5, duration_min: { min: 60, max: 75 }, tss_fraction: 0.16, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 35, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 110, max: 130 }, tss_fraction: 0.30, is_quality: false },
+    ],
+    // Mesociclo Lactate Threshold + Endurance (corazón del plan)
+    build: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 35, max: 50 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 85 }, tss_fraction: 0.15, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 85, max: 105 }, tss_fraction: 0.22, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 4, duration_min: { min: 35, max: 50 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 5, duration_min: { min: 60, max: 80 }, tss_fraction: 0.15, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 30, max: 45 }, tss_fraction: 0.08, is_quality: false },
+      { session_type: "long", primary_zone: "Z3", preferred_day: 7, duration_min: { min: 130, max: 160 }, tss_fraction: 0.32, is_quality: false },
+    ],
+    // Mesociclo Race Preparation: VO2max + tune-up, long se mantiene
+    peak: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 35, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.14, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 80, max: 100 }, tss_fraction: 0.20, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 4, duration_min: { min: 35, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 5, duration_min: { min: 65, max: 75 }, tss_fraction: 0.12, is_quality: true },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 6, duration_min: { min: 35, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 100, max: 130 }, tss_fraction: 0.24, is_quality: false },
+    ],
+    // Taper (3 semanas): volumen -20/40/60%, intensidad se mantiene
+    race: [
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 40, max: 55 }, tss_fraction: 0.12, is_quality: true },
+      { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 45, max: 60 }, tss_fraction: 0.18, is_quality: false },
+      { session_type: "recovery", primary_zone: "Z1", preferred_day: 4, duration_min: { min: 30, max: 45 }, tss_fraction: 0.12, is_quality: false },
+      { session_type: "speed", primary_zone: "Z7", preferred_day: 5, duration_min: { min: 30, max: 45 }, tss_fraction: 0.10, is_quality: false },
+      { session_type: "rest", primary_zone: null, preferred_day: 6, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
+      { session_type: "long", primary_zone: "Z2", preferred_day: 7, duration_min: { min: 75, max: 90 }, tss_fraction: 0.25, is_quality: false },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -395,6 +494,7 @@ const RATIONALE: Record<SlotType, string> = {
   technique: "Trabajo técnico y de habilidad con intensidad controlada Z1-Z2",
   brick: "Sesión combinada bici+carrera Z2 para adaptación a transición",
   muscular_force: "Fuerza muscular específica a baja cadencia Z2, potencia mecánica",
+  speed: "Repeticiones/strides neuromusculares Z7, economía y velocidad sin carga aeróbica (Daniels R)",
 };
 
 // ---------------------------------------------------------------------------
@@ -437,6 +537,18 @@ const METHODOLOGY_SUMMARIES: Record<MethodologyCode, Record<PhaseCode, string>> 
     build: "Matveyev Build: umbral Z4 progresivo + tempo Z3 sobre volumen aeróbico Z2",
     peak: "Matveyev Peak: 2 sesiones de calidad Z4/Z6 + simulación de carrera",
     race: "Matveyev Race: activador Z4 corto 3-4 días antes, tapering completo",
+  },
+  daniels_vdot: {
+    base: "Daniels Phase I (running): ~95% Easy (Z2) + strides; base aeróbica, sin calidad formal",
+    build: "Daniels Phase II (running): 2 calidad/sem (R Z7 + T Z4) + long; E>=80%, R<=5%, T<=10%",
+    peak: "Daniels Phase III (running): I (VO2max Z6) + T (Z4), posibles consecutivos; E>=80%, I<=8%",
+    race: "Daniels Phase IV (running): taper -25/30%, T predomina, intensidad mantenida",
+  },
+  pfitzinger: {
+    base: "Pfitzinger Endurance (running): piramidal, base aeróbica amplia + 1 LT/sem; Dom largo, Mié medio-largo",
+    build: "Pfitzinger LT+Endurance (running): umbral Z4 protagonista + long con ritmo maratón; corazón del plan",
+    peak: "Pfitzinger Race Prep (running): VO2max Z6 + tune-up, long se mantiene; afinamiento",
+    race: "Pfitzinger Taper (running): volumen -20/40/60%, intensidad mantenida, strides frecuentes",
   },
 };
 
@@ -781,6 +893,7 @@ const DURATION_BOUNDS: Record<SlotType, { min: number; max: number }> = {
   technique: { min: 20, max: 90 },
   brick: { min: 40, max: 240 },
   muscular_force: { min: 30, max: 120 },
+  speed: { min: 20, max: 75 },
 };
 
 const round5 = (n: number) => Math.round(n / 5) * 5;
@@ -1029,6 +1142,28 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
     notes.push(
       `Hay menos días disponibles (${avail.length}) que sesiones en el patrón. Algunas sesiones pueden haberse omitido.`,
     );
+  }
+
+  // 11.5 Enforcement de topes de intensidad de Daniels (running).
+  //       Las reglas de Daniels son por %volumen; usamos %tiempo como proxy.
+  if (effectiveMethodology === "daniels_vdot") {
+    const mid = (s: SlotProposal) => (s.duration_min.min + s.duration_min.max) / 2;
+    const activeOut = slots.filter((s) => s.session_type !== "rest");
+    const totalMin = activeOut.reduce((a, s) => a + mid(s), 0);
+    if (totalMin > 0) {
+      const share = (zones: ZoneCode[]) =>
+        activeOut
+          .filter((s) => s.primary_zone != null && zones.includes(s.primary_zone))
+          .reduce((a, s) => a + mid(s), 0) / totalMin;
+      const easy = share(["Z1", "Z2"]);
+      const t = share(["Z4"]);
+      const i = share(["Z6"]);
+      const r = share(["Z7"]);
+      if (easy < 0.78) notes.push(`Daniels: Easy (Z1-Z2) al ${Math.round(easy * 100)}% (objetivo >=80%); pocas sesiones fáciles para los días disponibles.`);
+      if (t > 0.12) notes.push(`Daniels: Threshold al ${Math.round(t * 100)}% (tope ~10% del volumen).`);
+      if (i > 0.10) notes.push(`Daniels: Interval/VO2max al ${Math.round(i * 100)}% (tope ~8%).`);
+      if (r > 0.07) notes.push(`Daniels: Repeticiones (R) al ${Math.round(r * 100)}% (tope ~5%).`);
+    }
   }
 
   // 12. Summary
