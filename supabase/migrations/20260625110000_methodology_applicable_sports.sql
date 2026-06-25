@@ -157,6 +157,17 @@ update public.training_methodologies
   where code = 'css_swimming';
 
 -- ============================================================
+-- Duatlón (bike+run): toda metodología aplicable a TRIATLÓN (multideporte
+-- bike+run±swim) es también aplicable a DUATLÓN. Las mono-deporte de running
+-- (daniels_vdot, pfitzinger) NO se incluyen porque no cubren el segmento de
+-- ciclismo. Idempotente: solo añade duathlon si no estaba ya.
+-- ============================================================
+update public.training_methodologies
+  set applicable_sports = array_append(applicable_sports, 'duathlon')
+  where 'triathlon' = any(applicable_sports)
+    and not ('duathlon' = any(applicable_sports));
+
+-- ============================================================
 -- VERIFICACIÓN (para ejecutar manualmente post-migración):
 --
 --   SELECT code, applicable_sports

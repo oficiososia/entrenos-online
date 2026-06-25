@@ -214,11 +214,14 @@ export async function POST(req: Request) {
     activeTools = selectTools("library");
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
-    // Fetch methodology server-side when we have an athleteId so the
-    // METODOLOGÍA ACTIVA section is populated without a round-trip tool call.
+    // Fetch methodology server-side so the METODOLOGÍA ACTIVA section is
+    // populated without a round-trip tool call. Prefer the periodization the
+    // coach is actually viewing (planningContext.periodizationId); fall back to
+    // resolving the active periodization by athleteId.
     let methodologyCtx = null;
-    if (planningContext.athleteId) {
-      try {
+    try {
+      let periodizationId = planningContext.periodizationId ?? null;
+      if (!periodizationId && planningContext.athleteId) {
         const today = new Date().toISOString().slice(0, 10);
         const { data: periodization } = await supabase
           .from("periodizations")
@@ -229,16 +232,16 @@ export async function POST(req: Request) {
           .order("start_date", { ascending: false })
           .limit(1)
           .maybeSingle();
-
-        if (periodization?.id) {
-          methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
-            periodization.id,
-          );
-        }
-      } catch (err) {
-        // Non-fatal: if the fetch fails the agent still works via the tool.
-        console.warn("[/api/chat] methodology prefetch failed:", err);
+        periodizationId = periodization?.id ?? null;
       }
+      if (periodizationId) {
+        methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
+          periodizationId,
+        );
+      }
+    } catch (err) {
+      // Non-fatal: if the fetch fails the agent still works via the tool.
+      console.warn("[/api/chat] methodology prefetch failed:", err);
     }
     systemPrompt =
       buildPlanningAgentPrompt(methodologyCtx) +

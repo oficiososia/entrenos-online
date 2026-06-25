@@ -149,7 +149,10 @@ async function deriveProgressAdvances(
     .select("id, variation_index, workout_blocks ( family_id )")
     .in("id", workoutIds);
 
-  const advances: Array<{ familyId: string; newLevel: number; microcycleId: string }> = [];
+  // Acumula el peldaño máximo aceptado por familia (si dos workouts de la misma
+  // familia se aceptan en el batch, avanza al más alto; evita upserts no
+  // deterministas en paralelo sobre la misma (athlete, family)).
+  const maxLevelByFamily = new Map<string, number>();
 
   for (const w of workouts ?? []) {
     const blocks = Array.isArray(w.workout_blocks)
@@ -158,17 +161,26 @@ async function deriveProgressAdvances(
         ? [w.workout_blocks]
         : [];
 
-    const familyId = (blocks[0] as { family_id: string | null } | undefined)?.family_id;
+    // El bloque principal puede no ser el primero (puede haber warmup/cooldown
+    // como bloques sin family_id): toma el primer bloque CON family_id.
+    const familyId = (blocks as Array<{ family_id: string | null }>).find(
+      (b) => b?.family_id != null,
+    )?.family_id;
     const variationIndex = (w as { variation_index: number | null }).variation_index;
 
     if (familyId && variationIndex != null) {
-      advances.push({
-        familyId,
-        newLevel: variationIndex,
-        microcycleId,
-      });
+      const prev = maxLevelByFamily.get(familyId);
+      if (prev == null || variationIndex > prev) {
+        maxLevelByFamily.set(familyId, variationIndex);
+      }
     }
   }
+
+  const advances = Array.from(maxLevelByFamily, ([familyId, newLevel]) => ({
+    familyId,
+    newLevel,
+    microcycleId,
+  }));
 
   return { athleteId, advances };
 }
