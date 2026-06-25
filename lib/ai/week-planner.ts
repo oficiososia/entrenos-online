@@ -766,6 +766,69 @@ function resolveTSSTarget(input: WeekPlanInput): number {
 }
 
 // ---------------------------------------------------------------------------
+// Helper: scale slot durations to the athlete's weekly hours target
+// ---------------------------------------------------------------------------
+
+/** Topes realistas (min) por tipo de sesión para el escalado de volumen. */
+const DURATION_BOUNDS: Record<SlotType, { min: number; max: number }> = {
+  rest: { min: 0, max: 0 },
+  recovery: { min: 20, max: 90 },
+  endurance: { min: 30, max: 180 },
+  tempo: { min: 30, max: 150 },
+  threshold: { min: 30, max: 120 },
+  vo2max: { min: 30, max: 100 },
+  long: { min: 60, max: 300 },
+  technique: { min: 20, max: 90 },
+  brick: { min: 40, max: 240 },
+  muscular_force: { min: 30, max: 120 },
+};
+
+const round5 = (n: number) => Math.round(n / 5) * 5;
+
+/**
+ * Escala las duraciones de los slots activos para que el volumen semanal total
+ * se acerque a `weeklyHours`. El patrón base es estático (no escala con las horas
+ * del atleta): sin esto, un atleta de 12 h y otro de 5 h reciben el mismo plan de
+ * ~5-6 h. Devuelve un mapa day_of_week → rango de minutos escalado. Si no hay
+ * horas objetivo, devuelve el patrón sin tocar.
+ *
+ * Nota: con muy pocas sesiones (días de descanso fijos), los topes por tipo
+ * impiden alcanzar volúmenes altos (>~10 h) solo alargando; eso requiere añadir
+ * sesiones/dobles, fuera del alcance de este escalado.
+ */
+function scaleSlotDurations(
+  assignedSlots: Array<RawSlot & { day_of_week: number }>,
+  weeklyHours: number | null,
+): Map<number, { min: number; max: number }> {
+  const out = new Map<number, { min: number; max: number }>();
+  for (const s of assignedSlots) out.set(s.day_of_week, s.duration_min);
+
+  if (!weeklyHours || weeklyHours <= 0) return out;
+
+  const active = assignedSlots.filter((s) => s.session_type !== "rest");
+  const baselineMin = active.reduce(
+    (sum, s) => sum + (s.duration_min.min + s.duration_min.max) / 2,
+    0,
+  );
+  if (baselineMin <= 0) return out;
+
+  const targetMin = weeklyHours * 60;
+  // Clamp global para evitar resultados patológicos con datos extremos.
+  const scale = Math.max(0.4, Math.min(3.0, targetMin / baselineMin));
+
+  for (const s of active) {
+    const bounds = DURATION_BOUNDS[s.session_type] ?? { min: 20, max: 240 };
+    let lo = round5(s.duration_min.min * scale);
+    let hi = round5(s.duration_min.max * scale);
+    lo = Math.max(bounds.min, Math.min(bounds.max, lo));
+    hi = Math.max(lo, Math.min(bounds.max, hi));
+    out.set(s.day_of_week, { min: lo, max: hi });
+  }
+
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Main function: planWeekStructure
 // ---------------------------------------------------------------------------
 
@@ -773,8 +836,25 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   const notes: string[] = [];
   const { methodology_code, phase_code } = input;
 
-  // 1. Get raw pattern for this methodology × phase
-  const rawPattern = PATTERNS[methodology_code][phase_code];
+  // 1. Get raw pattern for this methodology × phase (con fallback tolerante a fallos)
+  //    methodology_code puede llegar como cualquier string desde la DB (cast en el
+  //    caller). Si no hay patrón para esa metodología o fase, degradamos a un
+  //    patrón por defecto en vez de crashear con un TypeError.
+  const FALLBACK_METHODOLOGY: MethodologyCode = "pyramidal";
+  const hasMethodologyPattern = (PATTERNS as Record<string, unknown>)[methodology_code] != null;
+  const effectiveMethodology = (hasMethodologyPattern ? methodology_code : FALLBACK_METHODOLOGY) as MethodologyCode;
+  if (!hasMethodologyPattern) {
+    notes.push(
+      `Metodología '${methodology_code}' sin patrón en el planner; se usa '${FALLBACK_METHODOLOGY}' como fallback.`,
+    );
+  }
+  const phasePatterns = PATTERNS[effectiveMethodology];
+  const rawPattern = phasePatterns[phase_code] ?? phasePatterns.base;
+  if (!phasePatterns[phase_code]) {
+    notes.push(
+      `Fase '${phase_code}' sin patrón para '${effectiveMethodology}'; se usa 'base' como fallback.`,
+    );
+  }
 
   // 2. Determine available days
   const avail = effectiveDays(input);
@@ -786,7 +866,7 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
       slots: [],
       total_tss_estimate: 0,
       notes,
-      methodology_summary: METHODOLOGY_SUMMARIES[methodology_code][phase_code],
+      methodology_summary: (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? ""),
     };
   }
 
@@ -920,12 +1000,16 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
     input.disciplines,
   );
 
+  // 9.5 Scale durations to the athlete's weekly hours target (the pattern is
+  //      static; without this the weekly volume never matches the athlete).
+  const scaledDurations = scaleSlotDurations(assignedSlots, input.athlete_weekly_hours);
+
   // 10. Build output slots
   const slots: SlotProposal[] = assignedSlots.map((slot) => ({
     day_of_week: slot.day_of_week,
     session_type: slot.session_type,
     primary_zone: slot.primary_zone,
-    duration_min: slot.duration_min,
+    duration_min: scaledDurations.get(slot.day_of_week) ?? slot.duration_min,
     estimated_tss: tssMap.get(slot.day_of_week) ?? 0,
     discipline: disciplineMap.get(slot.day_of_week) ?? null,
     rationale: generateRationale(slot, slot.day_of_week, methodology_code, phase_code),
@@ -948,7 +1032,7 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   }
 
   // 12. Summary
-  const methodology_summary = METHODOLOGY_SUMMARIES[methodology_code][phase_code];
+  const methodology_summary = (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? "");
 
   return {
     slots,

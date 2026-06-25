@@ -136,6 +136,63 @@ const SCENARIOS: BatteryScenario[] = [
   },
 ];
 
+/**
+ * Matriz completa: 6 metodologías deterministas × 5 fases + escenarios de fallo.
+ * Se activa con BATTERY_FULL=1. Sirve para ver el comportamiento del planner en
+ * TODAS las fases y su tolerancia a entradas adversas.
+ */
+function buildMatrixScenarios(): BatteryScenario[] {
+  const methodologies = [
+    "polarized_80_20",
+    "threshold_sweet_spot",
+    "pyramidal",
+    "friel",
+    "block_issurin",
+    "linear_matveyev",
+  ];
+  const phases = ["base", "especifico", "pico", "descarga", "transicion"];
+  const hoursByPhase: Record<string, number> = {
+    base: 10,
+    especifico: 10,
+    pico: 8,
+    descarga: 6,
+    transicion: 5,
+  };
+
+  const out: BatteryScenario[] = [];
+  let i = 1;
+  for (const m of methodologies) {
+    for (const p of phases) {
+      out.push({
+        id: `M${String(i++).padStart(2, "0")}`,
+        label: `${m} / ${p} / N5 / ${hoursByPhase[p]}h`,
+        methodologyCode: m,
+        phaseCode: p,
+        phaseId: PHASE_ID_BY_CODE[p]!,
+        athleteLevelN: 5,
+        weeklyHours: hoursByPhase[p]!,
+        availableDays: [1, 2, 3, 4, 5, 6, 7],
+      });
+    }
+  }
+
+  // Escenarios de tolerancia a fallos
+  const faults: BatteryScenario[] = [
+    { id: "F1", label: "daniels_vdot / base (sin patrón → tolerancia)", methodologyCode: "daniels_vdot", phaseCode: "base", phaseId: 1, athleteLevelN: 5, weeklyHours: 8, availableDays: [1, 2, 3, 4, 5, 6, 7] },
+    { id: "F2", label: "pfitzinger / base (sin patrón → tolerancia)", methodologyCode: "pfitzinger", phaseCode: "base", phaseId: 1, athleteLevelN: 5, weeklyHours: 8, availableDays: [1, 2, 3, 4, 5, 6, 7] },
+    { id: "F3", label: "polarized / base / 3h / 2 días (volumen mínimo)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 2, weeklyHours: 3, availableDays: [2, 6] },
+    { id: "F4", label: "polarized / base / 20h / 7 días (volumen alto)", methodologyCode: "polarized_80_20", phaseCode: "base", phaseId: 1, athleteLevelN: 9, weeklyHours: 20, availableDays: [1, 2, 3, 4, 5, 6, 7] },
+    { id: "F5", label: "friel / transicion / N3 / 5h", methodologyCode: "friel", phaseCode: "transicion", phaseId: 5, athleteLevelN: 3, weeklyHours: 5, availableDays: [1, 3, 5] },
+    { id: "F6", label: "block_issurin / descarga / N6 / 6h", methodologyCode: "block_issurin", phaseCode: "descarga", phaseId: 4, athleteLevelN: 6, weeklyHours: 6, availableDays: [1, 3, 5, 6] },
+  ];
+
+  return [...out, ...faults];
+}
+
+const ACTIVE_SCENARIOS: BatteryScenario[] = process.env.BATTERY_FULL
+  ? buildMatrixScenarios()
+  : SCENARIOS;
+
 // ─── Helpers de fecha ─────────────────────────────────────────────────────────
 
 function ymd(d: Date): string {
@@ -784,7 +841,7 @@ async function main() {
   try {
     // ── Lookup de IDs de metodologías ──────────────────────────────────────────
     // Agrupamos por code para no hacer redundantes queries
-    const uniqueCodes = [...new Set(SCENARIOS.map((s) => s.methodologyCode))];
+    const uniqueCodes = [...new Set(ACTIVE_SCENARIOS.map((s) => s.methodologyCode))];
     const methodologyIdByCode = new Map<string, string>();
 
     for (const code of uniqueCodes) {
@@ -798,8 +855,8 @@ async function main() {
     }
 
     // ── Ejecutar escenarios ────────────────────────────────────────────────────
-    for (let i = 0; i < SCENARIOS.length; i++) {
-      const scenario = SCENARIOS[i]!;
+    for (let i = 0; i < ACTIVE_SCENARIOS.length; i++) {
+      const scenario = ACTIVE_SCENARIOS[i]!;
       const methodologyId = methodologyIdByCode.get(scenario.methodologyCode);
 
       if (!methodologyId) {
