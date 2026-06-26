@@ -1070,8 +1070,23 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
 
   // 3. Filter pattern to only include slots that can fit given available days
   //    Separate quality vs non-quality slots for priority assignment
-  const qualitySlots = rawPattern.filter((s) => s.is_quality && s.session_type !== "rest");
+  const allQualitySlots = rawPattern.filter((s) => s.is_quality && s.session_type !== "rest");
   const nonQualitySlots = rawPattern.filter((s) => !s.is_quality);
+
+  // 3.5 Cap de calidad por días disponibles: con pocos días no se llena la semana
+  //     de sesiones duras (reservar >=60% para fácil). También respeta el techo
+  //     de ~2 sesiones de calidad/semana. Evita que una semana base con 2 días
+  //     salga 100% intensidad.
+  const maxQuality = Math.min(allQualitySlots.length, Math.floor(avail.length * 0.4));
+  const qualitySlots =
+    allQualitySlots.length <= maxQuality
+      ? allQualitySlots
+      : [...allQualitySlots].sort((a, b) => b.tss_fraction - a.tss_fraction).slice(0, maxQuality);
+  if (qualitySlots.length < allQualitySlots.length) {
+    notes.push(
+      `Días disponibles limitados (${avail.length}); se reduce de ${allQualitySlots.length} a ${qualitySlots.length} sesión(es) de calidad para preservar el volumen aeróbico.`,
+    );
+  }
 
   const usedDays = new Set<number>();
   const assignedQualityDays: number[] = [];

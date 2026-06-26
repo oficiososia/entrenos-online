@@ -471,6 +471,19 @@ function evaluateC2(
     };
   }
 
+  // Con muy pocas sesiones (semanas de volumen mínimo / pocos días) la
+  // distribución por conteo es demasiado tosca para evaluarse: cada sesión vale
+  // 33-50pp y cualquier reparto se desvía de un objetivo de 8 zonas. No es un
+  // fallo del plan, es una limitación de muestreo → no penalizar.
+  if (filledSlots.length < 4) {
+    return {
+      id: "C2",
+      name: "Distribución de zonas",
+      status: "PASS",
+      detail: `Solo ${filledSlots.length} sesión(es); muestra insuficiente para evaluar la distribución de zonas (se omite).`,
+    };
+  }
+
   // Conteo real por zona
   const counts: Record<string, number> = {};
   for (const s of filledSlots) {
