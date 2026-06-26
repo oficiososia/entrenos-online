@@ -1,0 +1,149 @@
+/**
+ * zone-distribution.ts — Distribución de intensidad por TIEMPO-EN-ZONA y carga ECO.
+ *
+ * Funciones PURAS (sin DB ni red) que recorren una `WorkoutStructure` y reparten
+ * su duración/distancia por zona. Es la base para medir la TID (Training
+ * Intensity Distribution) por TIEMPO — no por nº de sesiones — que es como está
+ * definida la doctrina (Cejuela 88/10/2, Daniels E>=80%, Seiler ~90-95% Z1 por
+ * tiempo). Una sesión Z6 de 30' y un rodaje Z2 de 2h NO pesan igual por tiempo.
+ *
+ * Carga ECO (Cejuela & Esteve-Lanao 2011): ECO = tiempo(min) x valor_zona x
+ * factor_disciplina (carrera 1.0 / natación 0.75 / ciclismo 0.5). El valor exacto
+ * 1–50 por zona es propietario; aquí se usa una escala exponencial APROXIMADA
+ * (documentada como tal) coherente con "ponderación exponencial" del modelo.
+ */
+
+import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
+
+export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8"
+
+export interface ZoneDistribution {
+  /** Segundos por zona. */
+  bySeconds: Record<string, number>
+  /** Metros por zona (natación). */
+  byMeters: Record<string, number>
+  totalSeconds: number
+  totalMeters: number
+}
+
+/**
+ * Reparte la duración/distancia de la estructura por zona. Los pasos sin
+ * `target.zone` explícito se atribuyen a `fallbackZone` (la zona principal del
+ * bloque) si se proporciona; si no, a la clave `"unzoned"`.
+ */
+export function zoneDistributionFromStructure(
+  s: WorkoutStructure | null | undefined,
+  fallbackZone?: string | null,
+): ZoneDistribution {
+  const bySeconds: Record<string, number> = {}
+  const byMeters: Record<string, number> = {}
+  let totalSeconds = 0
+  let totalMeters = 0
+
+  const add = (zone: string, seconds: number, meters: number) => {
+    if (seconds > 0) {
+      bySeconds[zone] = (bySeconds[zone] ?? 0) + seconds
+      totalSeconds += seconds
+    }
+    if (meters > 0) {
+      byMeters[zone] = (byMeters[zone] ?? 0) + meters
+      totalMeters += meters
+    }
+  }
+
+  const visit = (steps: Step[], multiplier: number) => {
+    for (const step of steps) {
+      switch (step.type) {
+        case "repeat": {
+          const reps = step.reps ?? 1
+          if (step.children) visit(step.children, multiplier * reps)
+          break
+        }
+        case "interval":
+        case "rest": {
+          const zone = step.target?.zone ?? fallbackZone ?? "unzoned"
+          const seconds = step.duration_s !== undefined ? step.duration_s * multiplier : 0
+          const meters = step.distance_m !== undefined ? step.distance_m * multiplier : 0
+          add(zone, seconds, meters)
+          break
+        }
+        case "ramp":
+          break
+      }
+    }
+  }
+
+  if (s?.steps) visit(s.steps, 1)
+  return { bySeconds, byMeters, totalSeconds, totalMeters }
+}
+
+/** Agrega varias distribuciones (p.ej. todas las sesiones de una semana). */
+export function mergeZoneDistributions(parts: ZoneDistribution[]): ZoneDistribution {
+  const out: ZoneDistribution = { bySeconds: {}, byMeters: {}, totalSeconds: 0, totalMeters: 0 }
+  for (const p of parts) {
+    for (const [z, v] of Object.entries(p.bySeconds)) {
+      out.bySeconds[z] = (out.bySeconds[z] ?? 0) + v
+      out.totalSeconds += v
+    }
+    for (const [z, v] of Object.entries(p.byMeters)) {
+      out.byMeters[z] = (out.byMeters[z] ?? 0) + v
+      out.totalMeters += v
+    }
+  }
+  return out
+}
+
+/**
+ * % de tiempo por zona (0–100), normalizado sobre el total de segundos.
+ * Si no hay segundos pero sí metros, normaliza por metros (natación).
+ */
+export function zoneTimePercents(d: ZoneDistribution): Record<string, number> {
+  const base = d.totalSeconds > 0 ? d.bySeconds : d.byMeters
+  const total = d.totalSeconds > 0 ? d.totalSeconds : d.totalMeters
+  const out: Record<string, number> = {}
+  if (total <= 0) return out
+  for (const [z, v] of Object.entries(base)) out[z] = (v / total) * 100
+  return out
+}
+
+/* -------------------------------------------------------------------------- */
+/* Carga ECO (aproximada)                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Factor de disciplina del modelo ECO (Cejuela & Esteve-Lanao 2011). DATO CITADO. */
+export const ECO_DISCIPLINE_FACTOR: Record<string, number> = {
+  carrera: 1.0,
+  natacion: 0.75,
+  ciclismo: 0.5,
+  gimnasio: 1.0,
+}
+
+/**
+ * Valor por zona del modelo ECO. La tabla exacta 1–50 de Cejuela es propietaria;
+ * esta es una APROXIMACIÓN exponencial monótona (documentada como tal).
+ */
+export const ECO_ZONE_VALUE: Record<string, number> = {
+  Z1: 1,
+  Z2: 2,
+  Z3: 4,
+  Z4: 8,
+  Z5: 12,
+  Z6: 20,
+  Z7: 30,
+  Z8: 45,
+}
+
+/**
+ * Carga ECO de una distribución de tiempo-en-zona, para una disciplina.
+ * ECO = Σ_zona [ minutos_en_zona × valor_zona × factor_disciplina ].
+ * (Aproximación: ver ECO_ZONE_VALUE.)
+ */
+export function ecoLoad(d: ZoneDistribution, disciplineCode: string | null | undefined): number {
+  const factor = ECO_DISCIPLINE_FACTOR[disciplineCode ?? ""] ?? 1.0
+  let eco = 0
+  for (const [zone, seconds] of Object.entries(d.bySeconds)) {
+    const value = ECO_ZONE_VALUE[zone] ?? 0
+    eco += (seconds / 60) * value * factor
+  }
+  return Math.round(eco)
+}

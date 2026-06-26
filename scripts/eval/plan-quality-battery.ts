@@ -31,6 +31,12 @@ import {
   type SelectedSlot,
 } from "@/lib/planning/workout-selector";
 import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
+import {
+  zoneDistributionFromStructure,
+  mergeZoneDistributions,
+  zoneTimePercents,
+  ecoLoad,
+} from "@/lib/planning/zone-distribution";
 
 // ─── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -800,6 +806,37 @@ async function runScenario(
     console.log(`  slots=${slots.length} warnings=${warnings.length}`);
     if (warnings.length > 0) {
       console.log(`  Warnings del selector: ${warnings.join(", ")}`);
+    }
+
+    // TID por TIEMPO (read-only): contrasta distribución por nº de sesiones (lo
+    // que mide C2 hoy) vs por TIEMPO-EN-ZONA real (la doctrina es por tiempo) + ECO.
+    try {
+      const filled = slots.filter((s) => s.workoutId !== null);
+      const ids = filled.map((s) => s.workoutId as number);
+      if (ids.length > 0) {
+        const { data: wk } = await supabase
+          .from("workouts")
+          .select("id, structure")
+          .in("id", ids);
+        const structById = new Map((wk ?? []).map((w) => [w.id, w.structure]));
+        const dists = filled.map((s) =>
+          zoneDistributionFromStructure(
+            structById.get(s.workoutId as number) as never,
+            s.zoneCode,
+          ),
+        );
+        const week = mergeZoneDistributions(dists);
+        const pctTime = zoneTimePercents(week);
+        const eco = filled.reduce((a, _s, i) => a + ecoLoad(dists[i]!, filled[i]!.disciplineCode), 0);
+        const pctCount: Record<string, number> = {};
+        for (const s of filled) pctCount[s.zoneCode] = (pctCount[s.zoneCode] ?? 0) + 100 / filled.length;
+        const fmt = (p: Record<string, number>) =>
+          Object.entries(p).filter(([, v]) => v >= 1).sort().map(([z, v]) => `${z}:${Math.round(v)}%`).join(" ");
+        console.log(`  TID conteo: ${fmt(pctCount)}`);
+        console.log(`  TID tiempo: ${fmt(pctTime)}  | ECO≈${eco}`);
+      }
+    } catch {
+      /* read-only: no afecta a los criterios */
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
