@@ -137,14 +137,20 @@ const PATTERNS: MethodologyPhasePatterns = {
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
       { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 60, max: 75 }, tss_fraction: 0.22, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.16, is_quality: false },
-      { session_type: "threshold", primary_zone: "Z4", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.20, is_quality: true },
+      // Polarizado: la doctrina exige MINIMIZAR media (Z3-Z5). Se usa vo2max (Z6 alta)
+      // en lugar de threshold (Z4 media) para que ambas sesiones de calidad sean alta
+      // intensidad y no se acumule tiempo en Z3-Z5. (anterior: threshold/Z4)
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.20, is_quality: true },
       { session_type: "rest", primary_zone: null, preferred_day: 5, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
       { session_type: "long", primary_zone: "Z2", preferred_day: 6, duration_min: { min: 90, max: 150 }, tss_fraction: 0.35, is_quality: false },
       { session_type: "rest", primary_zone: null, preferred_day: 7, duration_min: { min: 0, max: 0 }, tss_fraction: 0.00, is_quality: false },
     ],
     build: [
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 1, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },
-      { session_type: "threshold", primary_zone: "Z4", preferred_day: 2, duration_min: { min: 70, max: 90 }, tss_fraction: 0.24, is_quality: true },
+      // Polarizado build: se reemplaza threshold/Z4 por vo2max/Z6 para eliminar la
+      // zona media del plan polarizado. La doctrina 80/20 exige que la calidad sea
+      // únicamente alta (Z6+), sin sesiones de umbral en zona media. (anterior: threshold/Z4)
+      { session_type: "vo2max", primary_zone: "Z6", preferred_day: 2, duration_min: { min: 70, max: 90 }, tss_fraction: 0.24, is_quality: true },
       { session_type: "endurance", primary_zone: "Z2", preferred_day: 3, duration_min: { min: 75, max: 90 }, tss_fraction: 0.15, is_quality: false },
       { session_type: "vo2max", primary_zone: "Z6", preferred_day: 4, duration_min: { min: 60, max: 75 }, tss_fraction: 0.19, is_quality: true },
       { session_type: "recovery", primary_zone: "Z1", preferred_day: 5, duration_min: { min: 45, max: 60 }, tss_fraction: 0.07, is_quality: false },

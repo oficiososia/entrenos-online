@@ -106,6 +106,28 @@ export function zoneTimePercents(d: ZoneDistribution): Record<string, number> {
   return out
 }
 
+/**
+ * Reparte una duración REAL conocida (la `plannedDurationSeconds` del slot) por
+ * las proporciones de zona de la sesión, devolviendo SEGUNDOS por zona.
+ *
+ * Resuelve el sesgo de mezclar disciplinas por tiempo: la natación se modela por
+ * metros y la carrera/ciclismo por segundos; si se sumaran las distribuciones
+ * crudas, la natación (sin `duration_s`) aportaría 0 segundos y desaparecería del
+ * %. Aquí cada sesión aporta su duración real repartida por sus proporciones de
+ * zona (calculadas con su propia unidad), así todas las disciplinas cuentan.
+ */
+export function zoneSecondsScaled(
+  d: ZoneDistribution,
+  plannedDurationSeconds: number,
+): Record<string, number> {
+  const pct = zoneTimePercents(d) // % por la unidad propia de la sesión (s o m)
+  const out: Record<string, number> = {}
+  for (const [zone, p] of Object.entries(pct)) {
+    out[zone] = (p / 100) * plannedDurationSeconds
+  }
+  return out
+}
+
 /* -------------------------------------------------------------------------- */
 /* Carga ECO (aproximada)                                                      */
 /* -------------------------------------------------------------------------- */

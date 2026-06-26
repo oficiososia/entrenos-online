@@ -35,7 +35,7 @@ import {
   zoneDistributionFromStructure,
   mergeZoneDistributions,
   zoneTimePercents,
-  ecoLoad,
+  zoneSecondsScaled,
 } from "@/lib/planning/zone-distribution";
 
 // ─── Fixtures ──────────────────────────────────────────────────────────────────
@@ -444,24 +444,29 @@ function evaluateC1(slots: SelectedSlot[]): CriterionResult {
   };
 }
 
-// ─── CRITERIO C2 — Distribución de zonas ─────────────────────────────────────
+// ─── CRITERIO C2 — Distribución de zonas por TIEMPO-EN-ZONA ─────────────────
 
 /**
- * ¿La distribución de sesiones por zona coincide con los zone_targets?
- * Calcula la desviación promedio (en pp) entre distribución real y objetivo.
- * FAIL si desviación >30pp, WARN si >15pp, PASS si <=15pp.
+ * ¿La distribución de TIEMPO-EN-ZONA real coincide con los zone_targets?
  *
- * Nota: compara por sesiones (no por horas) porque SelectedSlot no tiene duración
- * diferenciada por zona asignada.
+ * Para cada slot con workoutId, obtiene la `structure` del workout de la DB,
+ * calcula la distribución por segundos con `zoneDistributionFromStructure`
+ * (usando slot.zoneCode como fallback), agrega todas las semanas con
+ * `mergeZoneDistributions` y convierte a porcentajes con `zoneTimePercents`.
+ *
+ * Los zone_targets se interpretan como % de TIEMPO (no por nº sesiones).
+ * Umbrales: PASS ≤15pp, WARN ≤30pp, FAIL >30pp.
+ * Guard: <4 sesiones con estructura → muestra insuficiente, PASS.
  */
-function evaluateC2(
+async function evaluateC2(
+  supabase: SupabaseClient<Database>,
   slots: SelectedSlot[],
   zoneTargets: Array<{ zone_code: string; target_pct: number }>,
-): CriterionResult {
+): Promise<CriterionResult> {
   if (zoneTargets.length === 0) {
     return {
       id: "C2",
-      name: "Distribución de zonas",
+      name: "Distribución de zonas (tiempo)",
       status: "WARN",
       detail: "Sin zone_targets en DB para esta metodología/fase — no evaluable.",
     };
@@ -471,64 +476,106 @@ function evaluateC2(
   if (filledSlots.length === 0) {
     return {
       id: "C2",
-      name: "Distribución de zonas",
+      name: "Distribución de zonas (tiempo)",
       status: "FAIL",
       detail: "Sin slots con workoutId; imposible evaluar distribución.",
     };
   }
 
-  // Con muy pocas sesiones (semanas de volumen mínimo / pocos días) la
-  // distribución por conteo es demasiado tosca para evaluarse: cada sesión vale
-  // 33-50pp y cualquier reparto se desvía de un objetivo de 8 zonas. No es un
-  // fallo del plan, es una limitación de muestreo → no penalizar.
-  if (filledSlots.length < 4) {
+  // Batch-fetch de structures por workoutId
+  const sb = supabase as AnySB;
+  const workoutIds = [...new Set(filledSlots.map((s) => s.workoutId as number))];
+  const { data: workoutRows, error: wErr } = await sb
+    .from("workouts")
+    .select("id, structure")
+    .in("id", workoutIds);
+
+  if (wErr) {
     return {
       id: "C2",
-      name: "Distribución de zonas",
-      status: "PASS",
-      detail: `Solo ${filledSlots.length} sesión(es); muestra insuficiente para evaluar la distribución de zonas (se omite).`,
+      name: "Distribución de zonas (tiempo)",
+      status: "WARN",
+      detail: `Error fetching workout structures: ${wErr.message}`,
     };
   }
 
-  // Conteo real por zona
-  const counts: Record<string, number> = {};
+  const structureById = new Map<number, unknown>(
+    (workoutRows ?? []).map((r: { id: number; structure: unknown }) => [r.id, r.structure]),
+  );
+
+  // Reparte la duración REAL de cada slot por sus proporciones de zona y suma en
+  // SEGUNDOS. Así natación (modelada por metros) y carrera/ciclismo (por segundos)
+  // cuentan por igual — evita el sesgo de que las series de natación, sin
+  // duration_s, aporten 0s y desaparezcan del % (hallazgo de la integración).
+  const zoneSeconds: Record<string, number> = {};
+  let totalSeconds = 0;
+  let usableSlots = 0;
   for (const s of filledSlots) {
-    counts[s.zoneCode] = (counts[s.zoneCode] ?? 0) + 1;
+    const raw = structureById.get(s.workoutId as number);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dist = zoneDistributionFromStructure(raw as any, s.zoneCode);
+    if (dist.totalSeconds <= 0 && dist.totalMeters <= 0) continue; // sin estructura
+    usableSlots++;
+    const secs = zoneSecondsScaled(dist, s.plannedDurationSeconds);
+    for (const [z, v] of Object.entries(secs)) {
+      zoneSeconds[z] = (zoneSeconds[z] ?? 0) + v;
+      totalSeconds += v;
+    }
   }
-  const total = filledSlots.length;
 
-  // Objetivo: normalizar target_pct a proporción (ya es porcentaje 0-100)
-  const targetByZone: Record<string, number> = {};
+  if (usableSlots < 4) {
+    return {
+      id: "C2",
+      name: "Distribución de zonas (tiempo)",
+      status: "PASS",
+      detail: `Solo ${usableSlots} sesión(es) con estructura; muestra insuficiente para evaluar TID por tiempo (se omite).`,
+    };
+  }
+
+  const realPercents: Record<string, number> = {};
+  if (totalSeconds > 0) {
+    for (const [z, v] of Object.entries(zoneSeconds)) realPercents[z] = (v / totalSeconds) * 100;
+  }
+
+  // Normalizar targets (target_pct ya es 0-100)
   const targetSum = zoneTargets.reduce((s, t) => s + t.target_pct, 0);
+  const targetByZone: Record<string, number> = {};
   for (const t of zoneTargets) {
-    targetByZone[t.zone_code] = targetSum > 0 ? t.target_pct / targetSum : 0;
+    targetByZone[t.zone_code] = targetSum > 0 ? (t.target_pct / targetSum) * 100 : 0;
   }
 
-  // Desvíos por zona presente en target
+  // Desvíos por zona presente en target (ignorar zonas <1%)
   const deviations: number[] = [];
   const deviationDetails: string[] = [];
-  for (const [zone, targetRatio] of Object.entries(targetByZone)) {
-    if (targetRatio < 0.01) continue; // ignorar zonas con target insignificante (<1%)
-    const realRatio = (counts[zone] ?? 0) / total;
-    const devPp = Math.abs(realRatio - targetRatio) * 100;
+  for (const [zone, targetPct] of Object.entries(targetByZone)) {
+    if (targetPct < 1) continue;
+    const realPct = realPercents[zone] ?? 0;
+    const devPp = Math.abs(realPct - targetPct);
     deviations.push(devPp);
     if (devPp > 10) {
       deviationDetails.push(
-        `${zone}: real=${(realRatio * 100).toFixed(0)}% vs target=${(targetRatio * 100).toFixed(0)}% (Δ${devPp.toFixed(0)}pp)`,
+        `${zone}: real=${realPct.toFixed(0)}% vs target=${targetPct.toFixed(0)}% (Δ${devPp.toFixed(0)}pp)`,
       );
     }
   }
 
-  const avgDev = deviations.length > 0
-    ? deviations.reduce((s, x) => s + x, 0) / deviations.length
-    : 0;
+  const avgDev =
+    deviations.length > 0 ? deviations.reduce((s, x) => s + x, 0) / deviations.length : 0;
 
   const status: CriterionStatus = avgDev <= 15 ? "PASS" : avgDev <= 30 ? "WARN" : "FAIL";
+
+  // Resumen de distribución real
+  const realSummary = Object.entries(realPercents)
+    .filter(([, v]) => v >= 1)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([z, v]) => `${z}=${v.toFixed(0)}%`)
+    .join(" ");
+
   const detail =
-    `Desviación promedio: ${avgDev.toFixed(1)}pp` +
+    `TID tiempo real: ${realSummary || "sin datos"}. Desviación promedio: ${avgDev.toFixed(1)}pp` +
     (deviationDetails.length > 0 ? `. Zonas con mayor desvío: ${deviationDetails.join(", ")}` : "");
 
-  return { id: "C2", name: "Distribución de zonas", status, detail, value: avgDev };
+  return { id: "C2", name: "Distribución de zonas (tiempo)", status, detail, value: avgDev };
 }
 
 // ─── CRITERIO C3 — Horas totales ─────────────────────────────────────────────
@@ -807,37 +854,6 @@ async function runScenario(
     if (warnings.length > 0) {
       console.log(`  Warnings del selector: ${warnings.join(", ")}`);
     }
-
-    // TID por TIEMPO (read-only): contrasta distribución por nº de sesiones (lo
-    // que mide C2 hoy) vs por TIEMPO-EN-ZONA real (la doctrina es por tiempo) + ECO.
-    try {
-      const filled = slots.filter((s) => s.workoutId !== null);
-      const ids = filled.map((s) => s.workoutId as number);
-      if (ids.length > 0) {
-        const { data: wk } = await supabase
-          .from("workouts")
-          .select("id, structure")
-          .in("id", ids);
-        const structById = new Map((wk ?? []).map((w) => [w.id, w.structure]));
-        const dists = filled.map((s) =>
-          zoneDistributionFromStructure(
-            structById.get(s.workoutId as number) as never,
-            s.zoneCode,
-          ),
-        );
-        const week = mergeZoneDistributions(dists);
-        const pctTime = zoneTimePercents(week);
-        const eco = filled.reduce((a, _s, i) => a + ecoLoad(dists[i]!, filled[i]!.disciplineCode), 0);
-        const pctCount: Record<string, number> = {};
-        for (const s of filled) pctCount[s.zoneCode] = (pctCount[s.zoneCode] ?? 0) + 100 / filled.length;
-        const fmt = (p: Record<string, number>) =>
-          Object.entries(p).filter(([, v]) => v >= 1).sort().map(([z, v]) => `${z}:${Math.round(v)}%`).join(" ");
-        console.log(`  TID conteo: ${fmt(pctCount)}`);
-        console.log(`  TID tiempo: ${fmt(pctTime)}  | ECO≈${eco}`);
-      }
-    } catch {
-      /* read-only: no afecta a los criterios */
-    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  [ERROR] ${msg}`);
@@ -850,10 +866,10 @@ async function runScenario(
     };
   }
 
-  // Evaluar los 6 criterios
+  // Evaluar los 6 criterios (C2 es async — requiere fetch de structures)
   const criteria: CriterionResult[] = [
     evaluateC1(slots),
-    evaluateC2(slots, micro.zoneTargets),
+    await evaluateC2(supabase, slots, micro.zoneTargets),
     evaluateC3(slots, scenario.weeklyHours),
     evaluateC4(slots, micro.weekStart),
     evaluateC5(slots, scenario.availableDays),
