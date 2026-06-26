@@ -854,6 +854,12 @@ async function runScenario(
     if (warnings.length > 0) {
       console.log(`  Warnings del selector: ${warnings.join(", ")}`);
     }
+    // Carga ECO (Cejuela) de la semana — moneda de carga multidisciplina.
+    const ecoByDisc = Object.entries(output.eco.byDiscipline)
+      .filter(([, v]) => v > 0)
+      .map(([d, v]) => `${d}:${v}`)
+      .join(" ");
+    console.log(`  ECO=${output.eco.totalEco}${ecoByDisc ? ` (${ecoByDisc})` : ""}`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  [ERROR] ${msg}`);

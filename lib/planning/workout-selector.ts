@@ -25,6 +25,8 @@ import {
 import { planWeekStructure, type SlotProposal, type ZoneCode, type MethodologyCode } from "@/lib/ai/week-planner"
 import type { MicrocycleZoneTargetRow } from "@/lib/methodologies/queries"
 import { fetchFamilyContext, type FamilyContext } from "@/lib/planning/family-progress"
+import { weeklyEcoLoad, type WeeklyEcoResult } from "@/lib/planning/eco-load"
+import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 // ---------------------------------------------------------------------------
 // Tipos de entrada/salida
@@ -60,6 +62,12 @@ export interface SelectedSlot {
 export interface WorkoutSelectorOutput {
   slots: SelectedSlot[]
   warnings: string[]
+  /**
+   * Carga ECO (Cejuela) de la semana: moneda de carga multidisciplina que pondera
+   * la disciplina (carrera 1.0 / natación 0.75 / ciclismo 0.5) — el reparto de
+   * carga real NO es el reparto de horas. total + por disciplina + por zona.
+   */
+  eco: WeeklyEcoResult
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +168,22 @@ export async function selectWorkoutsForMicrocycle(
     slots.push(result)
   }
 
-  return { slots, warnings }
+  // ── 8. Carga ECO de la semana (moneda de carga multidisciplina) ───────────
+  //     Reparte la duración real de cada slot por sus zonas (corrige natación,
+  //     modelada por metros) y la pondera por zona × factor de disciplina.
+  const structByWorkoutId = new Map(catalog.map((w) => [w.id, w.structure]))
+  const eco = weeklyEcoLoad(
+    slots
+      .filter((s) => s.workoutId !== null)
+      .map((s) => ({
+        structure: structByWorkoutId.get(s.workoutId as number) as WorkoutStructure | null,
+        disciplineCode: s.disciplineCode,
+        fallbackZone: s.zoneCode,
+        plannedDurationSeconds: s.plannedDurationSeconds,
+      })),
+  )
+
+  return { slots, warnings, eco }
 }
 
 // ---------------------------------------------------------------------------

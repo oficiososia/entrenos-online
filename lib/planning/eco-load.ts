@@ -15,6 +15,7 @@
 
 import {
   zoneDistributionFromStructure,
+  zoneSecondsScaled,
   ecoLoad,
   ECO_DISCIPLINE_FACTOR,
   ECO_ZONE_VALUE,
@@ -33,6 +34,47 @@ export interface EcoSession {
   disciplineCode: string | null | undefined
   /** Zona de fallback para pasos sin zona explícita (opcional). */
   fallbackZone?: string | null
+  /**
+   * Duración REAL planificada de la sesión (segundos). Si se proporciona, el
+   * tiempo-en-zona se reparte sobre esta duración (corrige el sesgo de la
+   * natación, modelada por metros sin `duration_s`). Si se omite, se usa la
+   * duración intrínseca de la estructura.
+   */
+  plannedDurationSeconds?: number | null
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers internos                                                            */
+/* -------------------------------------------------------------------------- */
+
+/** Segundos por zona de una sesión, escalados a su duración real si se da. */
+function sessionZoneSeconds(session: EcoSession): Record<string, number> {
+  const dist = zoneDistributionFromStructure(session.structure, session.fallbackZone)
+  if (session.plannedDurationSeconds != null && session.plannedDurationSeconds > 0) {
+    return zoneSecondsScaled(dist, session.plannedDurationSeconds)
+  }
+  return dist.bySeconds
+}
+
+/** Segundos totales de una sesión (duración real si se da, si no la intrínseca). */
+function sessionTotalSeconds(session: EcoSession): number {
+  if (session.plannedDurationSeconds != null && session.plannedDurationSeconds > 0) {
+    return session.plannedDurationSeconds
+  }
+  return zoneDistributionFromStructure(session.structure, session.fallbackZone).totalSeconds
+}
+
+/** ECO a partir de un reparto de segundos por zona + factor de disciplina. */
+function ecoFromZoneSeconds(
+  zoneSeconds: Record<string, number>,
+  disciplineCode: string | null | undefined,
+): number {
+  const factor = ECO_DISCIPLINE_FACTOR[disciplineCode ?? ""] ?? 1.0
+  let eco = 0
+  for (const [zone, seconds] of Object.entries(zoneSeconds)) {
+    eco += (seconds / 60) * (ECO_ZONE_VALUE[zone] ?? 0) * factor
+  }
+  return Math.round(eco)
 }
 
 /** Resultado agregado de la carga ECO de una semana. */
@@ -95,16 +137,16 @@ export function weeklyEcoLoad(sessions: EcoSession[]): WeeklyEcoResult {
 
   for (const session of sessions) {
     const discipline = session.disciplineCode ?? "unknown"
-    const dist = zoneDistributionFromStructure(session.structure, session.fallbackZone)
+    const zoneSeconds = sessionZoneSeconds(session)
 
     // ECO total de esta sesión
-    const sessionEco = ecoLoad(dist, session.disciplineCode)
+    const sessionEco = ecoFromZoneSeconds(zoneSeconds, session.disciplineCode)
     byDiscipline[discipline] = (byDiscipline[discipline] ?? 0) + sessionEco
     totalEco += sessionEco
 
     // Desglose por zona: aplicamos factor de disciplina a cada zona
     const factor = ECO_DISCIPLINE_FACTOR[discipline] ?? 1.0
-    for (const [zone, seconds] of Object.entries(dist.bySeconds)) {
+    for (const [zone, seconds] of Object.entries(zoneSeconds)) {
       const zoneEcoValue = (seconds / 60) * (ECO_ZONE_VALUE[zone] ?? 0) * factor
       byZone[zone] = (byZone[zone] ?? 0) + zoneEcoValue
     }
@@ -158,14 +200,13 @@ export function compareEcoVsHours(sessions: EcoSession[]): EcoVsHoursResult {
 
   for (const session of sessions) {
     const discipline = session.disciplineCode ?? "unknown"
-    const dist = zoneDistributionFromStructure(session.structure, session.fallbackZone)
 
-    // Horas: totalSeconds de esta sesión
+    // Horas: duración real de la sesión (o la intrínseca de la estructura)
     secondsByDiscipline[discipline] =
-      (secondsByDiscipline[discipline] ?? 0) + dist.totalSeconds
+      (secondsByDiscipline[discipline] ?? 0) + sessionTotalSeconds(session)
 
     // ECO de esta sesión
-    const sessionEco = ecoLoad(dist, session.disciplineCode)
+    const sessionEco = ecoFromZoneSeconds(sessionZoneSeconds(session), session.disciplineCode)
     ecoByDiscipline[discipline] = (ecoByDiscipline[discipline] ?? 0) + sessionEco
   }
 

@@ -314,3 +314,31 @@ describe("compareEcoVsHours (c)", () => {
     expect(result.ecoShare).toEqual({})
   })
 })
+
+describe("ECO consciente de la duración real (corrige natación)", () => {
+  const swim: WorkoutStructure = {
+    version: 1,
+    steps: [{ type: "interval", target: { zone: "Z2" }, distance_m: 2000 }],
+  }
+
+  it("natación (por metros) sin duración real aporta ECO 0", () => {
+    expect(weeklyEcoLoad([{ structure: swim, disciplineCode: "natacion" }]).totalEco).toBe(0)
+  })
+
+  it("con plannedDurationSeconds, la natación cuenta ECO", () => {
+    // 45 min × valor_Z2(2) × factor_natacion(0.75) = 67.5 → 68
+    const r = weeklyEcoLoad([
+      { structure: swim, disciplineCode: "natacion", plannedDurationSeconds: 2700 },
+    ])
+    expect(r.totalEco).toBe(68)
+    expect(r.byZone.Z2).toBe(68)
+  })
+
+  it("compareEcoVsHours usa la duración real para las horas de natación", () => {
+    const r = compareEcoVsHours([
+      { structure: swim, disciplineCode: "natacion", plannedDurationSeconds: 2700 },
+    ])
+    expect(r.secondsByDiscipline.natacion).toBe(2700)
+    expect(r.ecoByDiscipline.natacion).toBe(68)
+  })
+})
