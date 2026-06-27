@@ -2,23 +2,51 @@
 
 import * as React from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { PanelRightClose, Sparkles } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Loader2,
+  MessagesSquare,
+  PanelRightClose,
+  Plus,
+  Sparkles,
+} from "lucide-react";
 
 import { ChatThread, type ChatThreadApi } from "@/components/chat/chat-thread";
 import { LibraryChatEmptyState } from "@/components/library/library-chat-empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
 import type { LibraryChatContext } from "@/lib/ai/library-context";
 import {
   getCatalogSuggestions,
   type CatalogSuggestion,
 } from "@/app/(app)/library/copilot-suggestions-actions";
+import { cn } from "@/lib/utils";
 
 interface LibraryCopilotPanelProps {
   conversationId: string;
   initialMessages: ChatStoredMessage[];
+  threads: LibraryThreadSummary[];
+  activeId: string;
+  switching: boolean;
+  onSelectThread: (id: string) => void;
+  onNewThread: () => void;
+  onThreadsChanged: () => void;
   onCollapse: () => void;
+}
+
+function threadLabel(t: LibraryThreadSummary | undefined): string {
+  return t?.title?.trim() || "Nueva conversación";
 }
 
 const VIEW_LABEL: Record<LibraryChatContext["view"], string> = {
@@ -71,6 +99,12 @@ const IMPROVE_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = 
 export function LibraryCopilotPanel({
   conversationId,
   initialMessages,
+  threads,
+  activeId,
+  switching,
+  onSelectThread,
+  onNewThread,
+  onThreadsChanged,
   onCollapse,
 }: LibraryCopilotPanelProps) {
   const searchParams = useSearchParams();
@@ -141,13 +175,67 @@ export function LibraryCopilotPanel({
     [viewLabel, discLabel, context.query],
   );
 
+  const activeThread = threads.find((t) => t.id === activeId);
+
   return (
     <div className="flex h-full flex-col border-l bg-card/30">
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
           <Sparkles className="size-4 shrink-0 text-primary" />
-          <span className="shrink-0">Copiloto</span>
-          <Badge variant="secondary" className="truncate font-normal">
+
+          {/* Selector compacto de hilos: hilo activo + dropdown de recientes. */}
+          <DropdownMenu onOpenChange={(open) => open && onThreadsChanged()}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 min-w-0 gap-1 px-1.5 font-semibold"
+                  disabled={switching}
+                  aria-label="Cambiar de conversación"
+                >
+                  <span className="max-w-[10rem] truncate">
+                    {threadLabel(activeThread)}
+                  </span>
+                  {switching ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+                  ) : (
+                    <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+                  )}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuItem onClick={onNewThread}>
+                <Plus className="size-4" aria-hidden />
+                Nueva conversación
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Recientes</DropdownMenuLabel>
+              {threads.length === 0 ? (
+                <DropdownMenuItem disabled>Aún no hay hilos.</DropdownMenuItem>
+              ) : (
+                threads.map((t) => (
+                  <DropdownMenuItem
+                    key={t.id}
+                    onClick={() => onSelectThread(t.id)}
+                    className={cn(t.id === activeId && "bg-muted")}
+                  >
+                    <MessagesSquare className="size-4 shrink-0 opacity-60" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{threadLabel(t)}</span>
+                    {t.id === activeId && (
+                      <Check className="size-4 shrink-0 text-primary" aria-hidden />
+                    )}
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Badge
+            variant="secondary"
+            className="hidden truncate font-normal sm:inline-flex"
+          >
             {discLabel} · {viewLabel}
           </Badge>
         </div>
@@ -227,7 +315,10 @@ export function LibraryCopilotPanel({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
+        {/* key=conversationId: al cambiar de hilo remontamos el thread para que
+            ChatThread re-hidrate sus mensajes (inicializa estado desde props). */}
         <ChatThread
+          key={conversationId}
           conversationId={conversationId}
           initialMessages={initialMessages}
           getExtraBody={getExtraBody}

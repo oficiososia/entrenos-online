@@ -48,7 +48,7 @@ export async function getOrCreatePlanningConversation(
   } else {
     const { data: created, error } = await supabase
       .from("ai_conversations")
-      .insert({ user_id: user.id, title })
+      .insert({ user_id: user.id, title, surface: "planning" })
       .select("id")
       .single();
     if (error || !created) {

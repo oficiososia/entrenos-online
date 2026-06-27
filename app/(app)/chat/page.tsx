@@ -33,6 +33,7 @@ export default async function ChatIndexPage() {
   const { data: conversations } = await supabase
     .from("ai_conversations")
     .select("id, title, updated_at, created_at")
+    .eq("surface", "chat")
     .order("updated_at", { ascending: false });
 
   const rows = conversations ?? [];

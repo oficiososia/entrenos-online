@@ -37,7 +37,7 @@ export async function createConversation(): Promise<ActionResult> {
 
   const { data, error } = await supabase
     .from("ai_conversations")
-    .insert({ user_id: user.id })
+    .insert({ user_id: user.id, surface: "chat" })
     .select("id")
     .single();
 

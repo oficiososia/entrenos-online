@@ -31,6 +31,7 @@ export default async function ChatConversationPage({ params }: PageProps) {
     supabase
       .from("ai_conversations")
       .select("id, title, updated_at")
+      .eq("surface", "chat")
       .order("updated_at", { ascending: false }),
     supabase
       .from("ai_messages")

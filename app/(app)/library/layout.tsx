@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { getOrCreateLibraryConversation } from "@/lib/ai/library-conversation";
+import { getLibraryWorkspaceData } from "@/lib/ai/library-conversation";
 import { LibraryWorkspace } from "@/components/library/library-workspace";
 import { LibraryTopbar } from "@/components/library/library-topbar";
 
@@ -9,8 +9,8 @@ export default async function LibraryLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { conversationId, initialMessages } =
-    await getOrCreateLibraryConversation();
+  const { conversationId, initialMessages, threads } =
+    await getLibraryWorkspaceData();
 
   return (
     <div className="h-[calc(100svh-var(--header-height))] flex flex-col">
@@ -23,6 +23,7 @@ export default async function LibraryLayout({
         <LibraryWorkspace
           conversationId={conversationId}
           initialMessages={initialMessages}
+          threads={threads}
         >
           {children}
         </LibraryWorkspace>

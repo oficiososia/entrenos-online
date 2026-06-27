@@ -13,12 +13,20 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { LibraryCopilotPanel } from "@/components/library/library-copilot-panel";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
+import {
+  createLibraryThreadAction,
+  loadLibraryThreadAction,
+  listLibraryThreadsAction,
+} from "@/app/(app)/library/copilot-thread-actions";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface LibraryWorkspaceProps {
   children: React.ReactNode;
   conversationId: string;
   initialMessages: ChatStoredMessage[];
+  threads: LibraryThreadSummary[];
 }
 
 function useIsDesktop(): boolean {
@@ -52,6 +60,7 @@ export function LibraryWorkspace({
   children,
   conversationId,
   initialMessages,
+  threads: initialThreads,
 }: LibraryWorkspaceProps) {
   const isDesktop = useIsDesktop();
   const searchParams = useSearchParams();
@@ -59,6 +68,61 @@ export function LibraryWorkspace({
   const copilotRef = React.useRef<ImperativePanelHandle>(null);
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  /* ------------------------- Estado de hilos --------------------------- */
+  // El hilo activo y sus mensajes viven en cliente: al cambiar de hilo cargamos
+  // sus mensajes vía action y remontamos el ChatThread (key=conversationId).
+  const [threads, setThreads] =
+    React.useState<LibraryThreadSummary[]>(initialThreads);
+  const [activeId, setActiveId] = React.useState(conversationId);
+  const [activeMessages, setActiveMessages] =
+    React.useState<ChatStoredMessage[]>(initialMessages);
+  const [switching, setSwitching] = React.useState(false);
+
+  const refreshThreads = React.useCallback(async () => {
+    const result = await listLibraryThreadsAction();
+    if (result.ok) setThreads(result.threads);
+  }, []);
+
+  const handleSelectThread = React.useCallback(
+    (id: string) => {
+      if (id === activeId || switching) return;
+      setSwitching(true);
+      React.startTransition(() => {
+        loadLibraryThreadAction(id)
+          .then((result) => {
+            if (result.ok) {
+              setActiveId(result.conversation.conversationId);
+              setActiveMessages(result.conversation.initialMessages);
+            } else {
+              toast.error(result.error);
+            }
+          })
+          .catch(() => toast.error("No hemos podido cargar el hilo."))
+          .finally(() => setSwitching(false));
+      });
+    },
+    [activeId, switching],
+  );
+
+  const handleNewThread = React.useCallback(() => {
+    if (switching) return;
+    setSwitching(true);
+    React.startTransition(() => {
+      createLibraryThreadAction()
+        .then((result) => {
+          if (result.ok) {
+            setThreads(result.threads);
+            setActiveId(result.conversationId);
+            setActiveMessages([]);
+          } else {
+            toast.error(result.error);
+          }
+        })
+        .catch(() => toast.error("No hemos podido crear la conversación."))
+        .finally(() => setSwitching(false));
+    });
+  }, [switching]);
 
   // Al abrir el copiloto desde una pieza (?improve=<workoutId>) garantizamos que
   // sea visible, UNA sola vez por valor de `improve`:
@@ -112,8 +176,14 @@ export function LibraryWorkspace({
             <SheetTitle className="sr-only">Copiloto de biblioteca</SheetTitle>
             <React.Suspense fallback={<CopilotFallback />}>
               <LibraryCopilotPanel
-                conversationId={conversationId}
-                initialMessages={initialMessages}
+                conversationId={activeId}
+                initialMessages={activeMessages}
+                threads={threads}
+                activeId={activeId}
+                switching={switching}
+                onSelectThread={handleSelectThread}
+                onNewThread={handleNewThread}
+                onThreadsChanged={refreshThreads}
                 onCollapse={() => setMobileOpen(false)}
               />
             </React.Suspense>
@@ -160,8 +230,14 @@ export function LibraryWorkspace({
         >
           <React.Suspense fallback={<CopilotFallback />}>
             <LibraryCopilotPanel
-              conversationId={conversationId}
-              initialMessages={initialMessages}
+              conversationId={activeId}
+              initialMessages={activeMessages}
+              threads={threads}
+              activeId={activeId}
+              switching={switching}
+              onSelectThread={handleSelectThread}
+              onNewThread={handleNewThread}
+              onThreadsChanged={refreshThreads}
               onCollapse={toggleCopilot}
             />
           </React.Suspense>

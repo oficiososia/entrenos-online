@@ -3,61 +3,56 @@ import "server-only";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import type { Json } from "@/lib/database.types";
 
 /**
- * Título canónico de la conversación del copiloto de biblioteca. Reutilizamos
- * una sola conversación por usuario para que el copiloto mantenga contexto
- * mientras el coach trabaja en el catálogo, sin ensuciar el historial con una
- * conversación nueva por visita.
+ * Superficie de las conversaciones del copiloto de biblioteca. El scope de los
+ * hilos se distingue por la columna `ai_conversations.surface` (migración
+ * 20260627120000), NO por un título fijo. Así el coach puede tener varios hilos
+ * de biblioteca y cada uno se auto-titula desde su primer mensaje (igual que el
+ * chat general).
  */
-export const LIBRARY_COPILOT_TITLE = "Copiloto de biblioteca";
+export const LIBRARY_SURFACE = "library";
+
+/**
+ * Etiqueta de un hilo de biblioteca sin título todavía (se muestra hasta que
+ * /api/chat lo auto-titula con el primer mensaje del coach). Los hilos se crean
+ * con `title = null` —igual que el chat general— para que el auto-titulado del
+ * route dispare; esta constante es solo para la UI.
+ */
+export const LIBRARY_DEFAULT_TITLE = "Nueva conversación";
+
+/** Resumen de un hilo para el selector (sin cargar sus mensajes). */
+export interface LibraryThreadSummary {
+  id: string;
+  title: string | null;
+  updated_at: string;
+}
 
 export interface LibraryConversation {
   conversationId: string;
   initialMessages: ChatStoredMessage[];
 }
 
-/**
- * Devuelve la conversación del copiloto de biblioteca del usuario actual,
- * creándola si no existe. RLS limita las filas al propio usuario.
- */
-export async function getOrCreateLibraryConversation(): Promise<LibraryConversation> {
-  const user = await requireUser();
-  const supabase = await createClient();
+/** Estado inicial del workspace: lista de hilos + hilo activo con sus mensajes. */
+export interface LibraryWorkspaceData extends LibraryConversation {
+  threads: LibraryThreadSummary[];
+}
 
-  const { data: existing } = await supabase
-    .from("ai_conversations")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("title", LIBRARY_COPILOT_TITLE)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  let conversationId: string;
-  if (existing) {
-    conversationId = existing.id;
-  } else {
-    const { data: created, error } = await supabase
-      .from("ai_conversations")
-      .insert({ user_id: user.id, title: LIBRARY_COPILOT_TITLE })
-      .select("id")
-      .single();
-    if (error || !created) {
-      throw new Error(
-        `No se pudo crear la conversación del copiloto: ${error?.message ?? "desconocido"}`,
-      );
-    }
-    conversationId = created.id;
-  }
-
-  const { data: messages } = await supabase
-    .from("ai_messages")
-    .select("id, role, content, tool_calls, created_at, agent_id, agent_name, citations")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
-
-  const initialMessages: ChatStoredMessage[] = (messages ?? []).map((m) => ({
+/** Mapea filas de `ai_messages` al shape que consume el cliente del chat. */
+function mapStoredMessages(
+  rows: ReadonlyArray<{
+    id: string;
+    role: string;
+    content: string;
+    tool_calls: Json | null;
+    created_at: string;
+    agent_id: string | null;
+    agent_name: string | null;
+    citations: Json | null;
+  }> | null,
+): ChatStoredMessage[] {
+  return (rows ?? []).map((m) => ({
     id: m.id,
     role: m.role as "user" | "assistant" | "tool",
     content: m.content,
@@ -67,6 +62,116 @@ export async function getOrCreateLibraryConversation(): Promise<LibraryConversat
     agent_name: m.agent_name,
     citations: m.citations,
   }));
+}
 
-  return { conversationId, initialMessages };
+const MESSAGE_COLUMNS =
+  "id, role, content, tool_calls, created_at, agent_id, agent_name, citations";
+
+/**
+ * Lista los hilos de biblioteca del usuario actual (más reciente primero). RLS
+ * limita las filas al propio usuario; además filtramos por superficie para no
+ * mezclar con los hilos de chat general ni de planificación.
+ */
+export async function listLibraryThreads(): Promise<LibraryThreadSummary[]> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from("ai_conversations")
+    .select("id, title, updated_at")
+    .eq("user_id", user.id)
+    .eq("surface", LIBRARY_SURFACE)
+    .order("updated_at", { ascending: false });
+
+  return data ?? [];
+}
+
+/** Crea un nuevo hilo de biblioteca vacío y devuelve su id. */
+export async function createLibraryThread(): Promise<string> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("ai_conversations")
+    .insert({
+      user_id: user.id,
+      surface: LIBRARY_SURFACE,
+      title: null,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      `No se pudo crear el hilo de biblioteca: ${error?.message ?? "desconocido"}`,
+    );
+  }
+  return data.id;
+}
+
+/**
+ * Carga los mensajes de un hilo de biblioteca concreto del usuario. Valida que
+ * el hilo pertenezca al usuario y a la superficie de biblioteca; si no, devuelve
+ * null para que el llamante decida (p.ej. caer al hilo activo por defecto).
+ */
+export async function loadLibraryThread(
+  conversationId: string,
+): Promise<LibraryConversation | null> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data: conv } = await supabase
+    .from("ai_conversations")
+    .select("id")
+    .eq("id", conversationId)
+    .eq("user_id", user.id)
+    .eq("surface", LIBRARY_SURFACE)
+    .maybeSingle();
+
+  if (!conv) return null;
+
+  const { data: messages } = await supabase
+    .from("ai_messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("conversation_id", conv.id)
+    .order("created_at", { ascending: true });
+
+  return {
+    conversationId: conv.id,
+    initialMessages: mapStoredMessages(messages),
+  };
+}
+
+/**
+ * Estado inicial del workspace de biblioteca: la lista de hilos del usuario y el
+ * hilo activo por defecto (el más reciente, o uno nuevo si no hay ninguno) con
+ * sus mensajes ya cargados. Sustituye al antiguo getOrCreateLibraryConversation
+ * (una sola conversación canónica por título fijo).
+ */
+export async function getLibraryWorkspaceData(): Promise<LibraryWorkspaceData> {
+  const threads = await listLibraryThreads();
+
+  if (threads.length === 0) {
+    const conversationId = await createLibraryThread();
+    return {
+      conversationId,
+      initialMessages: [],
+      threads: [
+        {
+          id: conversationId,
+          title: null,
+          updated_at: new Date().toISOString(),
+        },
+      ],
+    };
+  }
+
+  const active = threads[0];
+  const loaded = await loadLibraryThread(active.id);
+
+  return {
+    conversationId: active.id,
+    initialMessages: loaded?.initialMessages ?? [],
+    threads,
+  };
 }
