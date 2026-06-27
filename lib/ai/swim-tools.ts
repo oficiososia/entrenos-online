@@ -318,9 +318,17 @@ export const generateSwimBlockTool = tool({
       discipline: "natacion",
       granularity: "block",
       role: proposal.role,
+      // Coordenada de catálogo (viene del input): permite GUARDAR la pieza como
+      // celda reutilizable (discipline_code=natacion, zone, objective, level).
+      zone_code: input.zone_code,
+      objective_code: input.objective_code,
+      level_n: input.level_n,
       pool_length_m: proposal.structure.pool_length_m ?? 25,
       proposed_structure: proposal.structure,
       proposed_text,
+      // `description` = notación legible de la pieza (lo que se guarda como
+      // workouts.description al persistir la variación de catálogo).
+      description: proposed_text,
       segments: proposal.segments,
       rationale: proposal.rationale,
       total_volume_m: proposal.total_volume_m,
@@ -365,9 +373,30 @@ export const varySwimBlockTool = tool({
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    // Coordenada de catálogo (opcional): si el coach quiere PODER GUARDAR la
+    // variante como pieza reutilizable, pásala. La variación no la deriva sola
+    // (un base_text inline no trae zona/objetivo).
+    zone_code: z
+      .string()
+      .regex(/^Z[1-8]$/)
+      .optional()
+      .describe("Zona de la celda de catálogo (para poder guardar la variante como pieza)."),
+    objective_code: objectiveEnum
+      .optional()
+      .describe("Objetivo de la celda de catálogo (para poder guardar la variante como pieza)."),
   }),
   execute: async (input) => {
-    const { role, focus, workout_id, base_text, level_n, pool_length_m, equipment_available } = input;
+    const {
+      role,
+      focus,
+      workout_id,
+      base_text,
+      level_n,
+      pool_length_m,
+      equipment_available,
+      zone_code,
+      objective_code,
+    } = input;
 
     // Resuelve la estructura base: del catálogo (workout_id) o inline (base_text).
     let baseStructure: WorkoutStructure;
@@ -417,9 +446,15 @@ export const varySwimBlockTool = tool({
       role: proposal.role,
       focus,
       base_workout_id: workout_id ?? null,
+      // Coordenada de catálogo: solo presente si el coach la pasó (la variación
+      // por base_text inline no la conoce). Sin ella la UI NO podrá guardar.
+      zone_code: zone_code ?? null,
+      objective_code: objective_code ?? null,
+      level_n: level_n ?? null,
       pool_length_m: proposal.structure.pool_length_m ?? 25,
       proposed_structure: proposal.structure,
       proposed_text,
+      description: proposed_text,
       segments: proposal.segments,
       rationale: proposal.rationale,
       total_volume_m: proposal.total_volume_m,

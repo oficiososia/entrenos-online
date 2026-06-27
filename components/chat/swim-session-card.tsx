@@ -12,9 +12,15 @@ import {
   ChevronDown,
   AlertTriangle,
   Ruler,
+  Check,
+  Loader2,
+  Save,
 } from "lucide-react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { saveSwimBlockToCatalog } from "@/app/(app)/library/swim-catalog-actions";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por generate_swim_session / vary_swim_session)        */
@@ -29,6 +35,20 @@ export interface SwimSegmentData {
   note?: string | null;
 }
 
+/**
+ * Datos de una PIEZA (bloque) guardable en el catálogo: coordenada
+ * (natación · zona · objetivo · nivel) + estructura ensamblada + notación.
+ * Solo presente cuando la propuesta es de BLOQUE y trae coordenada completa.
+ * En propuestas de SESIÓN completa es null → no se ofrece "Guardar como pieza".
+ */
+export interface SwimBlockSaveData {
+  zone_code: string;
+  objective_code: string;
+  level_n: number;
+  description: string;
+  structure: unknown;
+}
+
 export interface SwimSessionCardData {
   kind: "generate" | "vary";
   pool_length_m?: number | null;
@@ -40,6 +60,8 @@ export interface SwimSessionCardData {
   preserved_main?: { zone: string | null; volume_m: number } | null;
   /** Solo variación: foco trabajado. */
   focus?: string | null;
+  /** Pieza de catálogo guardable (solo bloques con coordenada). */
+  block?: SwimBlockSaveData | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -108,6 +130,75 @@ function Chip({ children }: { children: React.ReactNode }) {
     <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
       {children}
     </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Guardar pieza en el catálogo                                                */
+/* -------------------------------------------------------------------------- */
+
+type SaveState = "idle" | "saving" | "saved" | "error";
+
+/**
+ * Botón "Guardar como pieza": persiste la pieza (bloque) generada como
+ * variación reutilizable del catálogo, preservando la estructura ensamblada
+ * (stroke/mode/equipment). Solo se renderiza para propuestas de BLOQUE con
+ * coordenada completa.
+ */
+function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
+  const [state, setState] = React.useState<SaveState>("idle");
+
+  const handleSave = async () => {
+    setState("saving");
+    try {
+      const res = await saveSwimBlockToCatalog({
+        zone_code: block.zone_code,
+        objective_code: block.objective_code,
+        level_n: block.level_n,
+        description: block.description,
+        structure: block.structure,
+      });
+      if (res.ok) {
+        setState("saved");
+        toast.success("Pieza guardada en el catálogo.");
+      } else {
+        setState("error");
+        toast.error(res.error);
+      }
+    } catch {
+      setState("error");
+      toast.error("No se ha podido guardar la pieza. Inténtalo de nuevo.");
+    }
+  };
+
+  if (state === "saved") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
+        <Check aria-hidden className="size-3.5" />
+        Guardado en el catálogo
+      </span>
+    );
+  }
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      onClick={handleSave}
+      disabled={state === "saving"}
+    >
+      {state === "saving" ? (
+        <Loader2 aria-hidden className="animate-spin" />
+      ) : (
+        <Save aria-hidden />
+      )}
+      {state === "saving"
+        ? "Guardando…"
+        : state === "error"
+          ? "Reintentar guardar"
+          : "Guardar como pieza"}
+    </Button>
   );
 }
 
@@ -224,9 +315,19 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
         </div>
       ) : null}
 
-      <p className="text-[10px] text-muted-foreground">
-        Propuesta — revísala y edítala antes de guardar.
-      </p>
+      {/* Guardar como pieza (solo bloques con coordenada de catálogo) */}
+      {data.block ? (
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+          <p className="text-[10px] text-muted-foreground">
+            Propuesta — revísala antes de guardarla en el catálogo.
+          </p>
+          <SaveBlockButton block={data.block} />
+        </div>
+      ) : (
+        <p className="text-[10px] text-muted-foreground">
+          Propuesta — revísala y edítala antes de guardar.
+        </p>
+      )}
     </div>
   );
 }

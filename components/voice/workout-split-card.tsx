@@ -91,6 +91,16 @@ function lapsToText(
  * TODO(catalogo-persist): el paso de guardar bloque/sesión del catálogo es el
  * que consume este payload (laps → workouts.structure / structure_status;
  * notes → descripción/notas del coach). Esta tarjeta solo revisa y confirma.
+ *
+ * TODO(voz-coordenada-catalogo): para guardar un split de VOZ como pieza
+ * reutilizable del catálogo vía `saveSwimBlockToCatalog`
+ * (app/(app)/library/swim-catalog-actions.ts) FALTA la coordenada de celda
+ * (discipline_code · zone_code · objective_code · level_n). El dictado NO la
+ * trae: `onConfirm` solo devuelve { laps, notes }. Antes de cablear el guardado
+ * hay que añadir un SELECTOR de coordenada (zona/objetivo/nivel) en este flujo y
+ * pasarlo a la action. NO conectar a medias: sin coordenada la action no puede
+ * resolver la celda. (El copiloto de natación sí trae la coordenada en el output
+ * de generate_swim_block / vary_swim_block; la voz, no.)
  */
 export function WorkoutSplitCard({
   laps,

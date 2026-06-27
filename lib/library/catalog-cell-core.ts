@@ -164,6 +164,41 @@ async function writeBaseVariation(
   return error ? readableSupabaseError(error.message) : null;
 }
 
+/**
+ * Inserta una VARIACIÓN NUEVA (variation_index = max+1) para un block,
+ * escribiendo la `structure` DADA tal cual (sin re-parsear). No pisa ninguna
+ * variación existente (en particular, no toca el canónico variation_index=1).
+ * Devuelve el variation_index insertado o un mensaje de error.
+ */
+async function insertNextVariation(
+  supabase: Db,
+  blockId: number,
+  description: string,
+  status: string,
+  structure: WorkoutStructure | null,
+): Promise<{ ok: true; variation_index: number } | { ok: false; error: string }> {
+  // Siguiente variation_index libre (max+1; 1 si el block aún no tiene ninguna).
+  const { data: existing, error: maxErr } = await supabase
+    .from("workouts")
+    .select("variation_index")
+    .eq("block_id", blockId)
+    .order("variation_index", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (maxErr) return { ok: false, error: readableSupabaseError(maxErr.message) };
+
+  const nextIndex = (existing?.variation_index ?? 0) + 1;
+  const { error } = await supabase.from("workouts").insert({
+    block_id: blockId,
+    variation_index: nextIndex,
+    description,
+    structure_status: status,
+    structure: structure as never,
+  });
+  if (error) return { ok: false, error: readableSupabaseError(error.message) };
+  return { ok: true, variation_index: nextIndex };
+}
+
 /* -------------------------------------------------------------------------- */
 /* upsert celda (1)                                                            */
 /* -------------------------------------------------------------------------- */
@@ -205,6 +240,71 @@ export async function upsertCellCore(
   if (wErr) return { ok: false, error: wErr };
 
   return { ok: true, data: { block_id: blockRow.id } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* upsert celda con ESTRUCTURA dada (guardar pieza generada por el copiloto)   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Guarda una PIEZA reutilizable (bloque o variación) cuya estructura ya viene
+ * ensamblada por el copiloto (con stroke/mode/equipment), SIN re-parsear el
+ * texto (que perdería esos metadatos).
+ *
+ * A diferencia de `upsertCellCore`:
+ * - Reusa `resolveCellIds` + el upsert de `workout_blocks` (onConflict de la
+ *   coordenada), pero ESCRIBE la `structure` dada en el block.
+ * - En vez de pisar `variation_index=1` (el canónico), INSERTA una VARIACIÓN
+ *   NUEVA (`variation_index = max+1`) con la description + structure dadas.
+ * - Deriva `target_*` del `summarizeWorkload` de la estructura dada.
+ *
+ * Así el coach acumula variaciones de catálogo a partir de lo que genera el
+ * copiloto, sin sobrescribir el peldaño base de la celda.
+ */
+export async function upsertCellWithStructureCore(
+  supabase: Db,
+  userId: string,
+  coord: CellCoord,
+  description: string,
+  structure: WorkoutStructure,
+  status: string,
+  name?: string,
+): Promise<CoreResult<{ block_id: number; variation_index: number }>> {
+  const resolved = await resolveCellIds(supabase, coord);
+  if (!resolved.ok) return resolved;
+  const { ids } = resolved;
+
+  const desc = description.trim();
+  const { targetVolumeMeters, targetDurationSeconds } = deriveTargets(
+    summarizeWorkload(structure),
+  );
+  const blockName =
+    name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
+
+  const { data: blockRow, error: blockErr } = await supabase
+    .from("workout_blocks")
+    .upsert(
+      {
+        ...ids,
+        name: blockName,
+        target_duration_seconds: targetDurationSeconds,
+        target_volume_meters: targetVolumeMeters,
+        structure: structure as never,
+        owner_user_id: userId,
+      },
+      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
+    )
+    .select("id")
+    .single();
+  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+
+  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure);
+  if (!inserted.ok) return inserted;
+
+  return {
+    ok: true,
+    data: { block_id: blockRow.id, variation_index: inserted.variation_index },
+  };
 }
 
 /* -------------------------------------------------------------------------- */

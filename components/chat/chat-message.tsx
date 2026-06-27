@@ -28,6 +28,7 @@ import {
   SwimSessionCard,
   type SwimSessionCardData,
   type SwimSegmentData,
+  type SwimBlockSaveData,
 } from "@/components/chat/swim-session-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
 
@@ -390,7 +391,31 @@ function parseSwimSession(
         ? { zone: typeof pm.zone === "string" ? pm.zone : null, volume_m: pm.volume_m }
         : null,
     focus: typeof output.focus === "string" ? output.focus : null,
+    block: parseSwimBlockSave(output),
   };
+}
+
+/**
+ * Extrae la pieza guardable de un output de `generate_swim_block` /
+ * `vary_swim_block`: requiere coordenada COMPLETA (zone/objective/level) +
+ * estructura + description. Devuelve null para sesiones completas o cuando
+ * falta la coordenada (p.ej. una variación inline sin zona/objetivo), de modo
+ * que la card no muestre el botón "Guardar como pieza".
+ */
+function parseSwimBlockSave(output: Record<string, unknown>): SwimBlockSaveData | null {
+  if (output.granularity !== "block") return null;
+  const { zone_code, objective_code, level_n, description } = output;
+  const structure = output.proposed_structure;
+  if (
+    typeof zone_code !== "string" ||
+    typeof objective_code !== "string" ||
+    typeof level_n !== "number" ||
+    typeof description !== "string" ||
+    !isObject(structure)
+  ) {
+    return null;
+  }
+  return { zone_code, objective_code, level_n, description, structure };
 }
 
 function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
@@ -529,7 +554,9 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       );
     }
     case "generate_swim_session":
-    case "vary_swim_session": {
+    case "vary_swim_session":
+    case "generate_swim_block":
+    case "vary_swim_block": {
       const out = part.output as { error?: string } | undefined;
       if (out && typeof out === "object" && typeof out.error === "string") {
         return (
@@ -538,10 +565,9 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
           </p>
         );
       }
-      const data = parseSwimSession(
-        part.output,
-        part.toolName === "vary_swim_session" ? "vary" : "generate",
-      );
+      const isVary =
+        part.toolName === "vary_swim_session" || part.toolName === "vary_swim_block";
+      const data = parseSwimSession(part.output, isVary ? "vary" : "generate");
       if (data) return <SwimSessionCard data={data} />;
       return (
         <GenericToolPart
