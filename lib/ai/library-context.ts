@@ -11,6 +11,13 @@ export interface LibraryChatContext {
   query?: string;
   /** Id del bloque si el coach está en el detalle de un bloque. */
   blockDetailId?: string;
+  /**
+   * Id del entreno (workouts.id) que el coach ha abierto para MEJORAR/variar con
+   * el copiloto (botón "Mejorar con IA" desde una pieza). Cuando está presente,
+   * el copiloto enfoca el turno en ESE entreno y se lo pasa a las tools de
+   * variación (vary_swim_block / vary_swim_session) sin que el coach lo teclee.
+   */
+  improveWorkoutId?: number;
 }
 
 const VIEW_LABEL: Record<LibraryChatContext["view"], string> = {
@@ -60,6 +67,15 @@ export function buildLibraryContextSection(context: unknown): string {
   }
   if (context.blockDetailId) {
     lines.push(`- Está abierto el detalle del bloque #${context.blockDetailId}.`);
+  }
+  if (
+    typeof context.improveWorkoutId === "number" &&
+    Number.isFinite(context.improveWorkoutId)
+  ) {
+    lines.push(
+      `- El coach ha abierto el entreno #${context.improveWorkoutId} para MEJORARLO/variarlo con el copiloto.`,
+      `  Cuando pida una variación ("hazlo con pull+palas", "con aletas", "enfócalo a técnica de X"), pásale ESE workout_id (${context.improveWorkoutId}) a vary_swim_block (o vary_swim_session si quiere corregir una debilidad sobre la sesión entera). NO le pidas el id ni busques otro: el entreno objetivo es ese.`,
+    );
   }
   lines.push(
     "Cuando el coach use frases como \"esto\", \"lo que veo\", \"esta disciplina\" o \"aquí\", interpreta que se refiere a este contexto. Prioriza esta disciplina en search_workouts salvo que pida otra.",

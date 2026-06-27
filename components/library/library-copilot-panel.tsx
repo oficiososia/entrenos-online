@@ -49,6 +49,25 @@ function asDiscipline(value: string | null): LibraryChatContext["discipline"] {
     : "natacion";
 }
 
+/**
+ * Parsea el query param `?improve=<workoutId>` (id de entreno a mejorar). Solo
+ * acepta enteros positivos; cualquier otra cosa → undefined (defensivo: la
+ * entrada viene de la URL).
+ */
+function parseImproveId(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const n = Number.parseInt(value, 10);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+/** Atajos de variación que se ofrecen al abrir el copiloto desde una pieza. */
+const IMPROVE_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
+  { label: "Con pull + palas", prompt: "Haz una variación de este entreno con pull-buoy y palas." },
+  { label: "Con aletas", prompt: "Haz una variación de este entreno con aletas." },
+  { label: "Enfócalo a técnica", prompt: "Varía este entreno enfocándolo a técnica." },
+  { label: "Con snorkel", prompt: "Haz una variación de este entreno con snorkel, enfocada a la posición." },
+];
+
 export function LibraryCopilotPanel({
   conversationId,
   initialMessages,
@@ -60,14 +79,16 @@ export function LibraryCopilotPanel({
   const [suggestions, setSuggestions] = React.useState<CatalogSuggestion[]>([]);
 
   const blockMatch = pathname?.match(/\/library\/blocks\/([^/]+)/);
+  const improveWorkoutId = parseImproveId(searchParams.get("improve"));
   const context: LibraryChatContext = React.useMemo(
     () => ({
       view: asView(searchParams.get("type")),
       discipline: asDiscipline(searchParams.get("disc")),
       query: searchParams.get("q")?.trim() || undefined,
       blockDetailId: blockMatch?.[1],
+      improveWorkoutId,
     }),
-    [searchParams, blockMatch],
+    [searchParams, blockMatch, improveWorkoutId],
   );
 
   React.useEffect(() => {
@@ -94,6 +115,8 @@ export function LibraryCopilotPanel({
   const handleApiReady = React.useCallback((api: ChatThreadApi) => {
     apiRef.current = api;
   }, []);
+
+  const improving = improveWorkoutId != null;
 
   const viewLabel = VIEW_LABEL[context.view];
   const discLabel = DISCIPLINE_LABEL[context.discipline];
@@ -139,6 +162,32 @@ export function LibraryCopilotPanel({
           <PanelRightClose className="size-4" />
         </Button>
       </div>
+
+      {improving && (
+        <div className="flex shrink-0 flex-col gap-1.5 border-b bg-primary/5 px-3 py-2.5">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+            <Sparkles className="size-3.5" aria-hidden />
+            Mejorar esta pieza
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Estás trabajando el entreno #{improveWorkoutId}. Pide una variación y
+            la propondré citada (sin guardarla).
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {IMPROVE_QUICK_PROMPTS.map((p) => (
+              <Button
+                key={p.label}
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => apiRef.current?.send(p.prompt)}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex shrink-0 flex-col gap-0 border-b">
         <div className="flex flex-wrap gap-1.5 px-3 py-2">

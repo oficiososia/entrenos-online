@@ -9,6 +9,7 @@ import {
   NotebookPen,
   Pencil,
   Save,
+  Sparkles,
   Waves,
   X,
 } from "lucide-react";
@@ -352,18 +353,30 @@ export function WorkoutSplitCard({
 
       {/* Confirmación de guardado */}
       {catalogMode && saveState === "saved" ? (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-discipline-natacion/30 bg-discipline-natacion/10 px-3 py-2">
+        <div className="flex flex-col gap-2 rounded-md border border-discipline-natacion/30 bg-discipline-natacion/10 px-3 py-2">
           <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-discipline-natacion">
             <Check aria-hidden className="size-3.5" />
             Pieza guardada en el catálogo
           </span>
           {savedBlockId != null && pieceHref ? (
-            <a
-              href={pieceHref(savedBlockId)}
-              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-            >
-              Ver pieza <ExternalLink aria-hidden className="size-3" />
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Mejorar con IA: abre la pieza en el copiloto para variarla
+                  (con pull+palas, aletas, técnica…). El botón "Mejorar con IA"
+                  de la página de la pieza enfoca el copiloto en ese entreno. */}
+              <a
+                href={pieceHref(savedBlockId)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-discipline-natacion underline-offset-2 transition-colors hover:underline"
+              >
+                <Sparkles aria-hidden className="size-3" />
+                Mejorar con IA
+              </a>
+              <a
+                href={pieceHref(savedBlockId)}
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+              >
+                Ver pieza <ExternalLink aria-hidden className="size-3" />
+              </a>
+            </div>
           ) : null}
         </div>
       ) : null}

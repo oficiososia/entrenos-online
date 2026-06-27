@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Loader2, PanelRightOpen, Sparkles } from "lucide-react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
 
@@ -53,9 +54,28 @@ export function LibraryWorkspace({
   initialMessages,
 }: LibraryWorkspaceProps) {
   const isDesktop = useIsDesktop();
+  const searchParams = useSearchParams();
+  const improveParam = searchParams.get("improve");
   const copilotRef = React.useRef<ImperativePanelHandle>(null);
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  // Al abrir el copiloto desde una pieza (?improve=<workoutId>) garantizamos que
+  // sea visible, UNA sola vez por valor de `improve`:
+  //  · Móvil: abrimos la hoja deslizante ajustando estado DURANTE el render
+  //    (patrón recomendado de React frente a un efecto con setState).
+  //  · Desktop: expandimos el panel vía su API imperativa (sistema externo), lo
+  //    que sí cabe en un efecto.
+  const [seenImprove, setSeenImprove] = React.useState<string | null>(null);
+  if (improveParam && seenImprove !== improveParam) {
+    setSeenImprove(improveParam);
+    if (!isDesktop) setMobileOpen(true);
+  }
+  React.useEffect(() => {
+    if (improveParam && isDesktop) {
+      copilotRef.current?.expand();
+    }
+  }, [improveParam, isDesktop]);
 
   const toggleCopilot = React.useCallback(() => {
     const panel = copilotRef.current;

@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, Ruler } from "lucide-react";
+import { ArrowLeft, Clock, Ruler, Sparkles } from "lucide-react";
 import { connection } from "next/server";
 
 import { requireUser } from "@/lib/auth";
@@ -261,9 +261,27 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
       {/* Header */}
       <header className="mb-6 flex flex-col gap-3 border-b pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          {displayName}
-        </h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            {displayName}
+          </h1>
+          {/* "Mejorar con IA": solo natación y solo si hay un peldaño base que
+              variar. Abre el copiloto de biblioteca enfocado en ESE entreno
+              (?improve=<workouts.id>). */}
+          {disc?.code === "natacion" && firstWorkout ? (
+            <Button
+              size="sm"
+              render={
+                <Link
+                  href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
+                />
+              }
+            >
+              <Sparkles className="size-4" aria-hidden="true" />
+              Mejorar con IA
+            </Button>
+          ) : null}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {disc?.code && isDisciplineCode(disc.code) ? (
             <DisciplineBadge code={disc.code} size="md" />

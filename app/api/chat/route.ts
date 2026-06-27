@@ -258,8 +258,11 @@ export async function POST(req: Request) {
     agentMeta = AGENT_META[agentId];
 
     if (agentId === "natacion") {
-      // Subagente Natación (estilo OpenSwim).
-      systemPrompt = buildSwimAgentPrompt();
+      // Subagente Natación (estilo OpenSwim). Le pasamos también el contexto de
+      // biblioteca para que sepa qué entreno está mejorando el coach
+      // (improveWorkoutId) y se lo pase a vary_swim_block sin pedirlo.
+      systemPrompt =
+        buildSwimAgentPrompt() + buildLibraryContextSection(libraryContext);
       activeTools = selectTools("natacion");
     } else {
       // Agente Biblioteca (general): diseñar contenido reutilizable.
