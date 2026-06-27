@@ -25,6 +25,7 @@ import {
   getDocumentsAction,
   type DocumentWithChunkCount,
 } from "./knowledge-actions";
+import { ImportBookDialog } from "./import-book-dialog";
 
 interface KnowledgeClientProps {
   initialDocuments: DocumentWithChunkCount[];
@@ -245,10 +246,16 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
           </div>
         </div>
 
-        <Button onClick={handleAddClick} size="sm" className="gap-1.5 shrink-0">
-          <Plus className="h-4 w-4" />
-          Añadir Documento
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <ImportBookDialog
+            methodologies={methodologyOptions}
+            onIngested={() => startTransition(() => { refreshDocs(); })}
+          />
+          <Button onClick={handleAddClick} size="sm" className="gap-1.5 shrink-0">
+            <Plus className="h-4 w-4" />
+            Añadir Documento
+          </Button>
+        </div>
       </div>
 
       {/* Documents Grid */}
