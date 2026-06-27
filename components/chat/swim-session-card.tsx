@@ -33,6 +33,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
 import {
   saveSwimBlockToCatalog,
   applySwimVariation,
@@ -85,6 +86,14 @@ export interface SwimSessionCardData {
   segments: SwimSegmentData[];
   rationale?: string | null;
   warnings?: string[] | null;
+  /**
+   * Estructura ensamblada del entreno propuesto (jsonb crudo de
+   * `proposed_structure`), para "Copiar para TrainingPeaks". Null si la tool no
+   * la devolvió → el botón "Copiar bloques" queda deshabilitado.
+   */
+  structure?: unknown;
+  /** Notación legible del entreno (`proposed_text`), para copiar la descripción. */
+  proposedText?: string | null;
   /** Solo variación: serie principal preservada. */
   preserved_main?: { zone: string | null; volume_m: number } | null;
   /** Solo variación: foco trabajado. */
@@ -456,6 +465,17 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
           ))}
         </div>
       ) : null}
+
+      {/* Copiar para TrainingPeaks: estructura (laps) + descripción (notación
+          legible o rationale). TP modela mal la natación, así que el coach pega
+          texto. Discreto, junto al resto de acciones. */}
+      <div className="border-t border-border/60 pt-2">
+        <CopyToTrainingPeaks
+          structure={data.structure}
+          description={data.proposedText ?? data.rationale ?? null}
+          disciplineCode="natacion"
+        />
+      </div>
 
       {/* Acciones de aplicación */}
       {data.applyTarget ? (

@@ -394,6 +394,13 @@ function parseSwimSession(
     focus: typeof output.focus === "string" ? output.focus : null,
     block: parseSwimBlockSave(output),
     applyTarget: kind === "vary" ? parseSwimApplyTarget(output) : null,
+    // Estructura ensamblada + notación legible que las 4 tools de natación
+    // devuelven, para "Copiar para TrainingPeaks".
+    structure: isObject(output.proposed_structure)
+      ? output.proposed_structure
+      : null,
+    proposedText:
+      typeof output.proposed_text === "string" ? output.proposed_text : null,
   };
 }
 
