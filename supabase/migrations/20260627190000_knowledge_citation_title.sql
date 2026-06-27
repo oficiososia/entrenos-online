@@ -10,7 +10,12 @@
 -- defaults, mismo order-by, mismos filtros y mismas demás columnas que la
 -- versión anterior (ver 20260625100000_knowledge_sport_scope.sql).
 
-create or replace function match_knowledge_chunks(
+-- DROP + CREATE: añadir document_title cambia el RETURNS TABLE, y
+-- `create or replace` no puede cambiar el tipo de retorno de una función
+-- existente ("cannot change return type"). Por eso la dropeamos primero.
+drop function if exists public.match_knowledge_chunks(vector, double precision, integer, text, text, text);
+
+create function match_knowledge_chunks(
   query_embedding    vector(1536),
   match_threshold    float   default 0.35,
   match_count        int     default 6,
