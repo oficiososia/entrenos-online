@@ -523,6 +523,7 @@ REGLAS:
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
 - Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás.
+- PRIMING: antes de un main en Z4+ incluye una pre-serie de activación ASCENDENTE (p.ej. 4×25 progresivos Z3→Z4, o 100 build) para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más acabar el calentamiento suave.
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
 - rationale en español, 1-2 frases.`;
@@ -685,6 +686,42 @@ export interface SwimVariationProposal {
   citations: Citation[];
 }
 
+/* ========================================================================== */
+/* Guardas de volumen en la VARIACIÓN (P0/P1 del entrenador-juez)               */
+/* ========================================================================== */
+
+/**
+ * Volumen total objetivo (m) de una sesión de variación: el main base + un
+ * presupuesto correctivo ACOTADO. Evita que el LLM construya una sesión enorme
+ * (3-5 km) alrededor de un main corto de catálogo (300-500 m). (P0 del juez.)
+ */
+export function correctiveSessionTarget(baseVol: number, levelN?: number): number {
+  const allowance = levelN
+    ? Math.round(defaultVolumeForLevel(levelN) * 0.5)
+    : Math.round(baseVol * 1.5);
+  return baseVol + Math.max(800, Math.min(2000, allowance));
+}
+
+/**
+ * El trabajo correctivo (todo lo que rodea al main) está INFLADO si supera ~3×
+ * el volumen del main. Umbral compartido por el motor (aviso) y la batería
+ * (hard-check correctivo_no_inflado).
+ */
+export function isCorrectiveInflated(totalVol: number, mainVol: number): boolean {
+  if (mainVol <= 0) return false;
+  return totalVol - mainVol > mainVol * 3;
+}
+
+/**
+ * Una variación de BLOQUE debe preservar el volumen del bloque base: se desvía
+ * si difiere más de un 40%. (P1 del juez: la variación de bloque no tenía red
+ * determinista de identidad/volumen como sí tiene la de sesión.)
+ */
+export function isBlockVolumeOffTarget(blockVol: number, baseVol: number): boolean {
+  if (baseVol <= 0) return false;
+  return Math.abs(blockVol - baseVol) / baseVol > 0.4;
+}
+
 const SWIM_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan un entreno base cuya SERIE PRINCIPAL (main) es INTOCABLE: no la cambies, no la repitas, no la incluyas en tu salida. Tu tarea es diseñar el TRABAJO CORRECTIVO que rodea esa serie principal para corregir una DEBILIDAD concreta del nadador, manteniendo la sesión coherente.
 
 QUÉ GENERAS (segmentos alrededor del main, NO el main):
@@ -703,7 +740,7 @@ FORMATO (clave, OBLIGATORIO):
 - Material coherente con el modo: patada→tabla, brazada→pull_buoy. No combines palas+snorkel en el mismo set. Nada de material de carga en el calentamiento.
 - Para "arrastra las piernas" prioriza patada REAL (tabla, vertical o unilateral), no solo aletas.
 - send-off "c/" SIEMPRE mayor que el tiempo de nado (un 50 nunca sale c/0'20); descansos cortos van con "r=", no con "c/".
-- Volumen correctivo razonable (no dupliques el main). La vuelta a la calma ESCALA con la intensidad de la serie principal (te indico la longitud exacta abajo): más larga si el main es de alta intensidad (Z4+).
+- VOLUMEN ACOTADO: el trabajo correctivo (todo lo que rodea al main) NO debe superar ~2,5× el volumen del main. NO construyas una sesión enorme alrededor de un main corto; el total de la sesión debe acercarse al objetivo que se te indica abajo. La vuelta a la calma ESCALA con la intensidad de la serie principal (longitud exacta abajo): más larga si el main es de alta intensidad (Z4+).
 - rationale en español (1-2 frases) explicando cómo ataca la debilidad.`;
 
 export function buildSwimVariationPrompt(
@@ -711,6 +748,7 @@ export function buildSwimVariationPrompt(
   baseMainText: string,
   baseZone: string | null,
   baseVol: number,
+  targetTotal: number,
   poolLen: number,
   examples: SwimExample[],
   ragResults: Array<{ heading: string | null; content: string }>,
@@ -745,7 +783,7 @@ ${p.focus}
   }
 
   prompt += `\n\n## Tarea
-Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull correctivos, cooldown) para atacar la debilidad, con stroke/mode/equipment estructurados y notación numérica limpia. NO incluyas la serie principal. Vuelta a la calma: ${cooldownRequirementForZone(baseZone)}.`;
+Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull correctivos, cooldown) para atacar la debilidad, con stroke/mode/equipment estructurados y notación numérica limpia. NO incluyas la serie principal. Volumen total objetivo de la sesión: ~${targetTotal} m (el correctivo debe ser ≤ ~2,5× el main de ${baseVol} m). Vuelta a la calma: ${cooldownRequirementForZone(baseZone)}.`;
 
   return prompt;
 }
@@ -1176,6 +1214,11 @@ export async function generateSwimBlockVariation(
 
     const { structure, warnings } = assembleSwimBlock(object, params.role);
     const total = summarizeWorkload(structure).total_distance_m;
+    if (isBlockVolumeOffTarget(total, baseVol)) {
+      warnings.push(
+        `La variación del bloque se desvió del volumen base (${total} m vs ~${baseVol} m): preserva el tamaño de la pieza.`,
+      );
+    }
 
     const segments: SwimSegmentMeta[] = object.segments
       .filter((s) => (params.role === "main" ? true : s.role !== "main"))
@@ -1212,6 +1255,7 @@ export async function generateSwimVariation(
   const poolLen = params.pool_length_m ?? params.baseStructure.pool_length_m ?? 25;
   const baseZone = dominantZone(params.baseStructure);
   const baseVol = baseZone ? zoneVolume(params.baseStructure, baseZone) : totalDistance(params.baseStructure);
+  const targetTotal = correctiveSessionTarget(baseVol, params.level_n);
   const baseMainText =
     params.baseDescription?.trim() ||
     `${baseZone ?? ""} ${baseVol} m (estructura base)`.trim();
@@ -1233,12 +1277,18 @@ export async function generateSwimVariation(
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_VARIATION_SYSTEM,
-      prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, poolLen, examples, ragChunks),
+      prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, targetTotal, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
     object.pool_length_m = poolLen;
 
     const { structure, warnings, preserved_main } = assembleSwimVariation(object, params.baseStructure);
+    const total = totalDistance(structure);
+    if (isCorrectiveInflated(total, preserved_main.volume_m)) {
+      warnings.push(
+        `El trabajo correctivo infló el volumen (${total} m sobre un main de ${preserved_main.volume_m} m): recórtalo a ≤ ~2,5× el main.`,
+      );
+    }
 
     const segments: SwimSegmentMeta[] = object.segments
       .filter((s) => s.role !== "main")
@@ -1256,7 +1306,7 @@ export async function generateSwimVariation(
       segments,
       preserved_main,
       rationale: object.rationale,
-      total_volume_m: totalDistance(structure),
+      total_volume_m: total,
       warnings,
       examples_used: examples.length,
       citations,

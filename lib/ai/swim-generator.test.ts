@@ -33,6 +33,9 @@ import {
   isHighIntensityZone,
   cooldownRequirementForZone,
   objectiveMainGuidance,
+  correctiveSessionTarget,
+  isCorrectiveInflated,
+  isBlockVolumeOffTarget,
   buildSwimPrompt,
   buildSwimVariationPrompt,
   buildSwimBlockPrompt,
@@ -233,6 +236,27 @@ describe("assembleSwimVariation", () => {
 /* Nits P2 del entrenador-juez: cooldown escalado, progresión, variedad         */
 /* -------------------------------------------------------------------------- */
 
+describe("guardas de volumen en la variación (P0/P1 juez)", () => {
+  it("correctiveSessionTarget acota el presupuesto correctivo sobre el main", () => {
+    const t = correctiveSessionTarget(400)
+    expect(t).toBeGreaterThanOrEqual(400 + 800)
+    expect(t).toBeLessThanOrEqual(400 + 2000)
+    expect(correctiveSessionTarget(400, 8)).toBeLessThanOrEqual(400 + 2000)
+  })
+
+  it("isCorrectiveInflated detecta el inflado >3x el main", () => {
+    expect(isCorrectiveInflated(4610, 400)).toBe(true) // caso real del juez
+    expect(isCorrectiveInflated(1400, 400)).toBe(false) // main + 1000 correctivo
+    expect(isCorrectiveInflated(1000, 0)).toBe(false) // sin main → no aplica
+  })
+
+  it("isBlockVolumeOffTarget marca desvío >40% del bloque base", () => {
+    expect(isBlockVolumeOffTarget(800, 400)).toBe(true) // 2x
+    expect(isBlockVolumeOffTarget(480, 400)).toBe(false) // +20%
+    expect(isBlockVolumeOffTarget(400, 0)).toBe(false)
+  })
+})
+
 describe("isHighIntensityZone", () => {
   it("marca Z4+ como alta intensidad y Z1-Z3 como no", () => {
     expect(isHighIntensityZone("Z4")).toBe(true)
@@ -306,14 +330,20 @@ describe("buildSwimVariationPrompt (cooldown escalado al pico)", () => {
   const params = { baseStructure: { version: 1 as const, steps: [] }, focus: "patada" }
 
   it("pide cooldown largo si el main base es Z4+", () => {
-    const prompt = buildSwimVariationPrompt(params, "8x100Z4", "Z4", 800, 25, [], [])
+    const prompt = buildSwimVariationPrompt(params, "8x100Z4", "Z4", 800, 2000, 25, [], [])
     expect(prompt).toContain("300-400")
   })
 
   it("pide cooldown corto si el main base es suave", () => {
-    const prompt = buildSwimVariationPrompt(params, "8x100Z2", "Z2", 800, 25, [], [])
+    const prompt = buildSwimVariationPrompt(params, "8x100Z2", "Z2", 800, 2000, 25, [], [])
     expect(prompt).toContain("150-200")
     expect(prompt).not.toContain("300-400")
+  })
+
+  it("inyecta el volumen total objetivo (tope anti-inflado)", () => {
+    const prompt = buildSwimVariationPrompt(params, "8x100Z4", "Z4", 800, 2400, 25, [], [])
+    expect(prompt).toContain("2400")
+    expect(prompt).toContain("2,5")
   })
 })
 

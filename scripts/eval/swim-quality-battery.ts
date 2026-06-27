@@ -36,6 +36,7 @@ import {
   dominantZone,
   defaultVolumeForLevel,
   isHighIntensityZone,
+  isCorrectiveInflated,
   type SwimSegmentMeta,
   type SwimSessionProposal,
   type SwimVariationProposal,
@@ -115,7 +116,15 @@ function equipmentCoherent(structure: WorkoutStructure): boolean {
       else if (s.type === "interval") {
         const eq = s.equipment ?? [];
         if (s.mode === "patada" && eq.length > 0 && !eq.includes("tabla")) ok = false;
-        if (s.mode === "brazada" && eq.length > 0 && !eq.includes("pull_buoy")) ok = false;
+        // Brazada con palas de tracción SIN flotador es legítima → solo es
+        // incoherente si lleva material pero ni pull_buoy ni palas.
+        if (
+          s.mode === "brazada" &&
+          eq.length > 0 &&
+          !eq.includes("pull_buoy") &&
+          !eq.includes("palas")
+        )
+          ok = false;
         if (eq.includes("palas") && eq.includes("snorkel")) ok = false;
       }
     }
@@ -196,6 +205,7 @@ function hardChecksVary(p: SwimVariationProposal, focus: string): HardChecks {
     main_preservado: mainOk,
     ataca_el_foco: addressesFocus(focus, p.structure),
     cooldown_escalado: trailingCooldownVolume(p.structure) >= cdMin,
+    correctivo_no_inflado: !isCorrectiveInflated(total, p.preserved_main.volume_m),
     variedad: m.strokes.size >= 1 && m.modes.size >= 1,
     material_coherente: equipmentCoherent(p.structure),
     sin_warnings: p.warnings.length === 0,
