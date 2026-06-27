@@ -43,6 +43,14 @@ interface LibraryCopilotPanelProps {
   onNewThread: () => void;
   onThreadsChanged: () => void;
   onCollapse: () => void;
+  /**
+   * Presentación del contenedor:
+   *  · "panel" (por defecto): borde izquierdo + botón de ocultar en la cabecera
+   *    (uso histórico en split / Sheet).
+   *  · "popup": sin borde ni botón de ocultar — el contenedor flotante ya aporta
+   *    su propia cabecera arrastrable con cerrar/minimizar.
+   */
+  variant?: "panel" | "popup";
 }
 
 function threadLabel(t: LibraryThreadSummary | undefined): string {
@@ -106,6 +114,7 @@ export function LibraryCopilotPanel({
   onNewThread,
   onThreadsChanged,
   onCollapse,
+  variant = "panel",
 }: LibraryCopilotPanelProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -177,8 +186,15 @@ export function LibraryCopilotPanel({
 
   const activeThread = threads.find((t) => t.id === activeId);
 
+  const isPopup = variant === "popup";
+
   return (
-    <div className="flex h-full flex-col border-l bg-card/30">
+    <div
+      className={cn(
+        "flex h-full flex-col bg-card/30",
+        !isPopup && "border-l",
+      )}
+    >
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
           <Sparkles className="size-4 shrink-0 text-primary" />
@@ -239,16 +255,18 @@ export function LibraryCopilotPanel({
             {discLabel} · {viewLabel}
           </Badge>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          onClick={onCollapse}
-          aria-label="Ocultar copiloto"
-          title="Ocultar copiloto"
-        >
-          <PanelRightClose className="size-4" />
-        </Button>
+        {!isPopup && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={onCollapse}
+            aria-label="Ocultar copiloto"
+            title="Ocultar copiloto"
+          >
+            <PanelRightClose className="size-4" />
+          </Button>
+        )}
       </div>
 
       {improving && (

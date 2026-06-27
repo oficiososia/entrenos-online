@@ -2,16 +2,11 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, PanelRightOpen, Sparkles } from "lucide-react";
-import type { ImperativePanelHandle } from "react-resizable-panels";
+import { Loader2, Sparkles } from "lucide-react";
 
-import {
-  ResizablePanelGroup,
-  ResizablePanel,
-  ResizableHandle,
-} from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { LibraryCopilotPanel } from "@/components/library/library-copilot-panel";
+import { FloatingCopilot } from "@/components/library/floating-copilot";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
 import {
@@ -20,7 +15,6 @@ import {
   listLibraryThreadsAction,
 } from "@/app/(app)/library/copilot-thread-actions";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 
 interface LibraryWorkspaceProps {
   children: React.ReactNode;
@@ -44,17 +38,21 @@ function useIsDesktop(): boolean {
 
 function CopilotFallback() {
   return (
-    <div className="flex h-full items-center justify-center border-l bg-card/30 text-muted-foreground">
+    <div className="flex h-full items-center justify-center bg-card/30 text-muted-foreground">
       <Loader2 className="size-4 animate-spin" aria-hidden />
     </div>
   );
 }
 
 /**
- * Vista dividida de la biblioteca: el catálogo a la izquierda y el copiloto
- * (chat + voz) a la derecha. En desktop es un split redimensionable/colapsable
- * (tamaño persistido vía `autoSaveId`); en móvil el copiloto se abre como panel
- * deslizante desde un botón flotante.
+ * Biblioteca: el catálogo (children) ocupa todo el ancho y el copiloto (chat +
+ * voz) es un ASISTENTE flotante, no contenido principal. En desktop vive en una
+ * ventana flotante arrastrable (estilo widget de ayuda) que se abre desde un FAB
+ * y recuerda su posición; en móvil sigue siendo un panel deslizante (Sheet).
+ *
+ * Este componente sigue siendo el dueño del estado de hilo activo y de los
+ * handlers (seleccionar/crear hilo); el contenedor flotante solo cambia la
+ * PRESENTACIÓN del panel, no su lógica.
  */
 export function LibraryWorkspace({
   children,
@@ -65,8 +63,6 @@ export function LibraryWorkspace({
   const isDesktop = useIsDesktop();
   const searchParams = useSearchParams();
   const improveParam = searchParams.get("improve");
-  const copilotRef = React.useRef<ImperativePanelHandle>(null);
-  const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   /* ------------------------- Estado de hilos --------------------------- */
@@ -128,28 +124,13 @@ export function LibraryWorkspace({
   // sea visible, UNA sola vez por valor de `improve`:
   //  · Móvil: abrimos la hoja deslizante ajustando estado DURANTE el render
   //    (patrón recomendado de React frente a un efecto con setState).
-  //  · Desktop: expandimos el panel vía su API imperativa (sistema externo), lo
-  //    que sí cabe en un efecto.
+  //  · Desktop: pasamos `improve` como `openSignal` al popup flotante, que se
+  //    abre (y des-minimiza) una vez por cada valor nuevo.
   const [seenImprove, setSeenImprove] = React.useState<string | null>(null);
   if (improveParam && seenImprove !== improveParam) {
     setSeenImprove(improveParam);
     if (!isDesktop) setMobileOpen(true);
   }
-  React.useEffect(() => {
-    if (improveParam && isDesktop) {
-      copilotRef.current?.expand();
-    }
-  }, [improveParam, isDesktop]);
-
-  const toggleCopilot = React.useCallback(() => {
-    const panel = copilotRef.current;
-    if (!panel) return;
-    if (panel.isCollapsed()) {
-      panel.expand();
-    } else {
-      panel.collapse();
-    }
-  }, []);
 
   /* ------------------------------- Móvil -------------------------------- */
   if (!isDesktop) {
@@ -194,68 +175,29 @@ export function LibraryWorkspace({
   }
 
   /* ------------------------------ Desktop ------------------------------- */
+  // El catálogo ocupa el ancho completo; el copiloto es un widget flotante.
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <ResizablePanelGroup
-        direction="horizontal"
-        autoSaveId="library-split-v2"
-        className="h-full"
-      >
-        <ResizablePanel
-          id="library-content"
-          order={1}
-          defaultSize={62}
-          minSize={48}
-          className="min-w-0"
-        >
-          <div className="h-full flex flex-col min-h-0 overflow-hidden">{children}</div>
-        </ResizablePanel>
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        {children}
+      </div>
 
-        <ResizableHandle
-          withHandle
-          className={cn(collapsed && "pointer-events-none opacity-0")}
-        />
-
-        <ResizablePanel
-          id="library-copilot"
-          order={2}
-          ref={copilotRef}
-          defaultSize={30}
-          minSize={22}
-          collapsible
-          collapsedSize={0}
-          onCollapse={() => setCollapsed(true)}
-          onExpand={() => setCollapsed(false)}
-          className="min-w-0"
-        >
-          <React.Suspense fallback={<CopilotFallback />}>
-            <LibraryCopilotPanel
-              conversationId={activeId}
-              initialMessages={activeMessages}
-              threads={threads}
-              activeId={activeId}
-              switching={switching}
-              onSelectThread={handleSelectThread}
-              onNewThread={handleNewThread}
-              onThreadsChanged={refreshThreads}
-              onCollapse={toggleCopilot}
-            />
-          </React.Suspense>
-        </ResizablePanel>
-      </ResizablePanelGroup>
-
-      {/* Rail flotante para reabrir el copiloto cuando está colapsado */}
-      {collapsed && (
-        <button
-          type="button"
-          onClick={toggleCopilot}
-          className="absolute right-0 top-3 z-10 flex items-center gap-2 rounded-l-md border border-r-0 bg-card px-2.5 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent"
-          aria-label="Abrir copiloto"
-        >
-          <PanelRightOpen className="size-4 text-primary" />
-          <span className="hidden sm:inline">Copiloto</span>
-        </button>
-      )}
+      <FloatingCopilot openSignal={improveParam}>
+        <React.Suspense fallback={<CopilotFallback />}>
+          <LibraryCopilotPanel
+            conversationId={activeId}
+            initialMessages={activeMessages}
+            threads={threads}
+            activeId={activeId}
+            switching={switching}
+            onSelectThread={handleSelectThread}
+            onNewThread={handleNewThread}
+            onThreadsChanged={refreshThreads}
+            onCollapse={() => {}}
+            variant="popup"
+          />
+        </React.Suspense>
+      </FloatingCopilot>
     </div>
   );
 }
