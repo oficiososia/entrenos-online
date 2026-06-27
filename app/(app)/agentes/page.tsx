@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Wrench, CalendarRange, BookOpen, Lock } from "lucide-react";
+import { Wrench, CalendarRange, BookOpen, Lock, Waves } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +8,7 @@ import {
   LIBRARY_ONLY_TOOLS,
   MODIFICATION_TOOLS,
   SHARED_TOOLS,
+  NATACION_TOOLS,
 } from "@/lib/ai/agent-tools";
 import {
   Card,
@@ -17,6 +18,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/layout/page-header";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -72,6 +74,19 @@ const AGENTS = [
     description:
       "Explica, progresa, varía o modifica la estructura de entrenos existentes. No planifica atletas ni diseña contenido de biblioteca.",
     tools: [
+      ...Array.from(MODIFICATION_TOOLS),
+      ...Array.from(SHARED_TOOLS),
+    ],
+    knowledgeScope: "transversal" as const,
+  },
+  {
+    id: "natacion",
+    name: "Agente Natación",
+    icon: Waves,
+    description:
+      "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material.",
+    tools: [
+      ...Array.from(NATACION_TOOLS),
       ...Array.from(MODIFICATION_TOOLS),
       ...Array.from(SHARED_TOOLS),
     ],
@@ -152,20 +167,23 @@ export default async function AgentesPage() {
   const allToolCount =
     PLANNING_ONLY_TOOLS.size +
     LIBRARY_ONLY_TOOLS.size +
+    NATACION_TOOLS.size +
     MODIFICATION_TOOLS.size +
     SHARED_TOOLS.size;
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
       {/* Header */}
-      <div className="mb-6 border-b pb-4 shrink-0">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-          Agentes de IA
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {AGENTS.length} agentes especializados &middot; {allToolCount} herramientas en total &middot; base de conocimiento compartida de {docs.length} documentos y {totalChunks} fragmentos
-        </p>
-      </div>
+      <PageHeader
+        title="Agentes de IA"
+        description={
+          <>
+            {AGENTS.length} agentes especializados &middot;{" "}
+            {allToolCount} herramientas en total &middot; base de conocimiento
+            compartida de {docs.length} documentos y {totalChunks} fragmentos
+          </>
+        }
+      />
 
       {/* Agent cards */}
       <section className="mb-8">

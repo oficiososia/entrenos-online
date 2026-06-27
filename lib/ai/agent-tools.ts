@@ -24,6 +24,17 @@ export const LIBRARY_ONLY_TOOLS = new Set([
   "propose_family",
 ]);
 
+/**
+ * Subagente especializado en NATACIÓN (estilo OpenSwim): genera sesiones
+ * completas y variadas. El orquestador (copiloto de Biblioteca) enruta a este
+ * agente los turnos de creación de entrenos de natación. Tools: natación +
+ * modificación + compartidas.
+ */
+export const NATACION_TOOLS = new Set([
+  "generate_swim_session",
+  "vary_swim_session",
+]);
+
 export const MODIFICATION_TOOLS = new Set([
   "explain_workout",
   "progress_workout",

@@ -95,7 +95,12 @@ function hydrateInitialMessages(stored: ChatStoredMessage[]): UiMessage[] {
         });
       }
     }
-    out.push({ id: m.id, role: "assistant", parts });
+    out.push({
+      id: m.id,
+      role: "assistant",
+      parts,
+      agent: m.agent_name ? { id: m.agent_id ?? "", name: m.agent_name } : null,
+    });
   }
   return out;
 }
@@ -136,6 +141,8 @@ type UIChunk = {
   output?: unknown;
   errorText?: string;
   messageId?: string;
+  /** Payload de las data parts custom (p.ej. type "data-agent"). */
+  data?: unknown;
 };
 
 async function* readSseChunks(
@@ -178,8 +185,22 @@ async function* readSseChunks(
 /* Reducer to apply chunks to the streaming assistant message                  */
 /* -------------------------------------------------------------------------- */
 
+function isAgentData(value: unknown): value is { id: string; name: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { name?: unknown }).name === "string"
+  );
+}
+
 function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
   const parts = [...message.parts];
+  let agent = message.agent ?? null;
+
+  // Firma de agente emitida por el orquestador (data part custom "data-agent").
+  if (chunk.type === "data-agent" && isAgentData(chunk.data)) {
+    agent = { id: String((chunk.data as { id?: unknown }).id ?? ""), name: chunk.data.name };
+  }
 
   const upsertTextPart = (id: string, mutate: (p: MessagePart) => MessagePart) => {
     const idx = parts.findIndex((p) => p.type === "text" && p.id === id);
@@ -303,7 +324,7 @@ function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
       break;
   }
 
-  return { ...message, parts };
+  return { ...message, parts, agent };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -69,6 +69,65 @@ export const targetSchema = z
 export type Target = z.infer<typeof targetSchema>
 
 /* -------------------------------------------------------------------------- */
+/* Natación: estilo, modo y material (ejes de variedad)                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Estilo de nado de un paso (solo natación). Es el principal eje de variedad
+ * de los entrenos de natación. Opcional: los entrenos antiguos / de otras
+ * disciplinas no lo llevan.
+ * - `crol`      — crol / estilo libre (front crawl).
+ * - `espalda`   — espalda.
+ * - `braza`     — braza.
+ * - `mariposa`  — mariposa.
+ * - `estilos`   — estilos / individual medley (mezcla los 4).
+ */
+export const SWIM_STROKES = [
+  "crol",
+  "espalda",
+  "braza",
+  "mariposa",
+  "estilos",
+] as const
+
+export type SwimStroke = (typeof SWIM_STROKES)[number]
+
+export const swimStrokeSchema = z.enum(SWIM_STROKES)
+
+/**
+ * Modo de ejecución de un paso de natación. Permite distinguir nado completo
+ * de trabajo segmentado (patada/brazada) o técnico, que es otra fuente de
+ * variedad clásica en natación.
+ * - `nado`      — nado completo (por defecto si se omite).
+ * - `patada`    — solo piernas (kick), típicamente con tabla.
+ * - `brazada`   — solo brazos (pull), típicamente con pull-buoy.
+ * - `tecnica`   — ejercicio técnico / drill (detallar en `note`).
+ */
+export const SWIM_MODES = ["nado", "patada", "brazada", "tecnica"] as const
+
+export type SwimMode = (typeof SWIM_MODES)[number]
+
+export const swimModeSchema = z.enum(SWIM_MODES)
+
+/**
+ * Material de natación de un paso. Es una lista porque suelen combinarse
+ * (p.ej. `palas` + `pull_buoy`). Opcional.
+ */
+export const SWIM_EQUIPMENT = [
+  "palas",
+  "pull_buoy",
+  "aletas",
+  "tabla",
+  "banda",
+  "snorkel",
+  "paracaidas",
+] as const
+
+export type SwimEquipment = (typeof SWIM_EQUIPMENT)[number]
+
+export const swimEquipmentSchema = z.enum(SWIM_EQUIPMENT)
+
+/* -------------------------------------------------------------------------- */
 /* Step (nodo del árbol)                                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -105,6 +164,12 @@ export interface Step {
   target?: Target
   /** natación "c/" (salida cada) en segundos. */
   send_off_s?: number
+  /** natación: estilo de nado (crol/espalda/braza/mariposa/estilos). */
+  stroke?: SwimStroke
+  /** natación: modo de ejecución (nado/patada/brazada/tecnica). */
+  mode?: SwimMode
+  /** natación: material usado (puede combinarse, p.ej. palas + pull_buoy). */
+  equipment?: SwimEquipment[]
   /** `ramp`: zona/intensidad inicial. */
   ramp_from?: Target
   /** `ramp`: zona/intensidad final. */
@@ -123,6 +188,9 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
       duration_s: z.number().positive().optional(),
       target: targetSchema.optional(),
       send_off_s: z.number().positive().optional(),
+      stroke: swimStrokeSchema.optional(),
+      mode: swimModeSchema.optional(),
+      equipment: z.array(swimEquipmentSchema).min(1).optional(),
       ramp_from: targetSchema.optional(),
       ramp_to: targetSchema.optional(),
       note: z.string().optional(),
@@ -194,12 +262,18 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
 export interface WorkoutStructure {
   version: 1
   steps: Step[]
+  /**
+   * Natación: longitud de la piscina en metros (25 o 50). Metadato de sesión,
+   * no de paso: condiciona cómo se redactan las distancias. Opcional.
+   */
+  pool_length_m?: number
 }
 
 export const workoutStructureSchema: z.ZodType<WorkoutStructure> = z
   .object({
     version: z.literal(1),
     steps: z.array(stepSchema),
+    pool_length_m: z.number().positive().optional(),
   })
   .strict()
 

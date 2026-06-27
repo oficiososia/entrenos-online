@@ -36,6 +36,7 @@ import { stringifyStructure } from "@/lib/workouts/stringify";
 import { explainStructure } from "@/lib/workouts/explain";
 import { libraryWriteTools } from "@/lib/ai/library-write-tools";
 import { knowledgeTools } from "@/lib/ai/knowledge-tools";
+import { swimTools } from "@/lib/ai/swim-tools";
 import {
   addReps,
   shiftZone,
@@ -2084,6 +2085,7 @@ export const chatTools = {
   modify_workout: modifyWorkout,
   ...libraryWriteTools,
   ...knowledgeTools,
+  ...swimTools,
 } as const;
 
 export type ChatTools = typeof chatTools;

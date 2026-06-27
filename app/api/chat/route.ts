@@ -3,6 +3,8 @@ import {
   convertToModelMessages,
   streamText,
   stepCountIs,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
   type UIMessage,
 } from "ai";
 import { openai } from "@ai-sdk/openai";
@@ -12,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
 import { buildLibraryAgentPrompt } from "@/lib/ai/library-agent-prompt";
 import { buildPlanningAgentPrompt } from "@/lib/ai/planning-agent-prompt";
+import { buildSwimAgentPrompt } from "@/lib/ai/swim-agent-prompt";
 import { buildLibraryContextSection } from "@/lib/ai/library-context";
 import {
   type PlanningChatContext,
@@ -30,7 +33,9 @@ import {
   LIBRARY_ONLY_TOOLS,
   MODIFICATION_TOOLS,
   SHARED_TOOLS,
+  NATACION_TOOLS,
 } from "@/lib/ai/agent-tools";
+import { routeLibraryAgent, AGENT_META, type AgentMeta } from "@/lib/ai/agent-router";
 
 interface ChatRequestBody {
   conversationId: string;
@@ -49,11 +54,17 @@ interface ChatRequestBody {
 
 type ChatToolsRecord = typeof chatTools;
 
-function selectTools(agent: "library" | "planning"): Partial<ChatToolsRecord> {
-  const allowed =
-    agent === "library"
-      ? new Set([...LIBRARY_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS])
-      : new Set([...PLANNING_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
+function selectTools(
+  agent: "library" | "planning" | "natacion",
+): Partial<ChatToolsRecord> {
+  let allowed: Set<string>;
+  if (agent === "library") {
+    allowed = new Set([...LIBRARY_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
+  } else if (agent === "natacion") {
+    allowed = new Set([...NATACION_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
+  } else {
+    allowed = new Set([...PLANNING_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
+  }
 
   return Object.fromEntries(
     Object.entries(chatTools).filter(([key]) => allowed.has(key)),
@@ -183,12 +194,32 @@ export async function POST(req: Request) {
   // ------------------------------------------------------------------
   let systemPrompt: string;
   let activeTools: Partial<typeof chatTools>;
+  // Firma del agente que responde este turno (se emite al cliente y se persiste).
+  let agentMeta: AgentMeta = AGENT_META.planificacion;
 
   if (libraryContext != null) {
-    // Library agent: coach is designing reusable content.
-    systemPrompt =
-      buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
-    activeTools = selectTools("library");
+    // Copiloto de Biblioteca = ORQUESTADOR: enruta el turno al especialista.
+    const lastUserText = [...messages]
+      .reverse()
+      .map((m) => extractUserText(m))
+      .find((t) => t.length > 0) ?? "";
+    const discipline =
+      typeof (libraryContext as { discipline?: unknown }).discipline === "string"
+        ? ((libraryContext as { discipline: string }).discipline)
+        : null;
+    const agentId = await routeLibraryAgent({ userText: lastUserText, discipline });
+    agentMeta = AGENT_META[agentId];
+
+    if (agentId === "natacion") {
+      // Subagente Natación (estilo OpenSwim).
+      systemPrompt = buildSwimAgentPrompt();
+      activeTools = selectTools("natacion");
+    } else {
+      // Agente Biblioteca (general): diseñar contenido reutilizable.
+      systemPrompt =
+        buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
+      activeTools = selectTools("library");
+    }
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
     // Fetch methodology server-side so the METODOLOGÍA ACTIVA section is
@@ -290,8 +321,18 @@ export async function POST(req: Request) {
     },
   });
 
-  return result.toUIMessageStreamResponse({
+  const uiStream = createUIMessageStream({
     originalMessages: messages,
+    execute: ({ writer }) => {
+      // Firma del agente que responde este turno (transient: señal en vivo para
+      // que el cliente pinte el nombre; la persistencia va aparte en onFinish).
+      writer.write({
+        type: "data-agent",
+        data: { id: agentMeta.id, name: agentMeta.name },
+        transient: true,
+      });
+      writer.merge(result.toUIMessageStream());
+    },
     onFinish: async ({ responseMessage }) => {
       try {
         const parts = responseMessage.parts ?? [];
@@ -329,6 +370,8 @@ export async function POST(req: Request) {
           role: "assistant",
           content: text,
           tool_calls: toolParts.length > 0 ? (toolParts as unknown as object) : null,
+          agent_id: agentMeta.id,
+          agent_name: agentMeta.name,
         });
 
         if (insertErr) {
@@ -376,4 +419,6 @@ export async function POST(req: Request) {
       return "Ha ocurrido un error con el modelo. Inténtalo de nuevo.";
     },
   });
+
+  return createUIMessageStreamResponse({ stream: uiStream });
 }

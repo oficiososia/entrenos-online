@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getDocumentMarkdownAction } from "../../knowledge-actions";
+import { getDocumentMarkdownAction, getMethodologyOptions } from "../../knowledge-actions";
 import { KnowledgeEditorClient } from "../../editor-client";
 
 interface EditPageProps {
@@ -20,7 +20,7 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
   const supabase = await createClient();
   const { data: doc, error } = await supabase
     .from("knowledge_documents")
-    .select("id, title, category, description, source")
+    .select("id, title, category, description, source, methodology_code, sport_code")
     .eq("id", id)
     .single();
 
@@ -28,11 +28,15 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
     notFound();
   }
 
-  const markdown = await getDocumentMarkdownAction(id);
+  const [markdown, methodologies] = await Promise.all([
+    getDocumentMarkdownAction(id),
+    getMethodologyOptions(),
+  ]);
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
       <KnowledgeEditorClient
+        methodologies={methodologies}
         initialData={{
           id: doc.id,
           title: doc.title,
@@ -40,6 +44,8 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
           description: doc.description || "",
           source: doc.source || "",
           markdown,
+          methodology_code: doc.methodology_code,
+          sport_code: doc.sport_code,
         }}
       />
     </div>

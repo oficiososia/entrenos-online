@@ -140,6 +140,8 @@ export type Database = {
       }
       ai_messages: {
         Row: {
+          agent_id: string | null
+          agent_name: string | null
           content: string
           conversation_id: string
           created_at: string
@@ -149,6 +151,8 @@ export type Database = {
           tool_name: string | null
         }
         Insert: {
+          agent_id?: string | null
+          agent_name?: string | null
           content: string
           conversation_id: string
           created_at?: string
@@ -158,6 +162,8 @@ export type Database = {
           tool_name?: string | null
         }
         Update: {
+          agent_id?: string | null
+          agent_name?: string | null
           content?: string
           conversation_id?: string
           created_at?: string

@@ -29,6 +29,8 @@ export type AiTask =
   | "workout_variation"
   /** Generar la escalera de peldaños de una celda (más exigente → modelo grande). */
   | "workout_ladder"
+  /** Generar una sesión COMPLETA y variada de natación (estilo OpenSwim). */
+  | "swim_session"
   /** Explicar un workout al atleta en lenguaje claro. */
   | "workout_explain";
 
@@ -49,6 +51,7 @@ export const MODEL_FOR_TASK = {
   week_generation: openai("gpt-5-mini"),
   workout_modify: openai("gpt-5-mini"),
   workout_variation: openai("gpt-5-mini"),
+  swim_session: openai("gpt-5-mini"),
   workout_explain: openai("gpt-5-mini"),
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
@@ -72,6 +75,7 @@ export const MODEL_KEY_FOR_TASK: Record<AiTask, string> = {
   week_generation: "openai/gpt-5-mini",
   workout_modify: "openai/gpt-5-mini",
   workout_variation: "openai/gpt-5-mini",
+  swim_session: "openai/gpt-5-mini",
   workout_explain: "openai/gpt-5-mini",
   workout_parse: "openai/gpt-5-nano",
 };

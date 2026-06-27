@@ -1,0 +1,785 @@
+/**
+ * Núcleo PURO de generación IA de sesiones de NATACIÓN (sin "use server", sin
+ * auth). Estilo OpenSwim: el coach define objetivo + parámetros → la IA genera
+ * una sesión completa y VARIADA (calentamiento + técnica + serie principal +
+ * vuelta a la calma).
+ *
+ * Decisiones de diseño (ver chat de diseño):
+ * - El LLM emite cada SEGMENTO como notación de texto (que `parser.ts` ya
+ *   domina: anidados, c/, r=, R=) + metadatos ESTRUCTURADOS (stroke/mode/
+ *   equipment) que la notación no captura. Aquí parseamos cada segmento y le
+ *   inyectamos esos campos sobre los pasos hoja. Así reutilizamos el parser
+ *   probado contra 2374 entrenos y a la vez poblamos los nuevos ejes de
+ *   variedad del modelo de datos (structure.ts).
+ * - Variedad = ejemplos reales y diversos del catálogo + anti-repetición
+ *   (firmas de mains recientes a evitar), igual que hacen las escaleras.
+ *
+ * Lo usan tanto la tool del chat (lib/ai/tools.ts) como el harness de eval.
+ * Recibe un cliente Supabase ya construido (server con cookies o service-role).
+ */
+
+import { generateObject } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { modelFor } from "@/lib/ai/model-config";
+import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
+import type { Database } from "@/lib/database.types";
+import { searchKnowledge } from "@/lib/knowledge/search";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { summarizeWorkload } from "@/lib/workouts/progression";
+import {
+  isValidStructure,
+  SWIM_STROKES,
+  SWIM_MODES,
+  SWIM_EQUIPMENT,
+  type Step,
+  type SwimStroke,
+  type SwimMode,
+  type SwimEquipment,
+  type WorkoutStructure,
+} from "@/lib/workouts/structure";
+
+type Db = SupabaseClient<Database>;
+
+const objectiveName = (code: string) =>
+  SCAFFOLD_OBJECTIVES.find((o) => o.code === code)?.name ?? code;
+
+/* ========================================================================== */
+/* Parámetros y resultado                                                      */
+/* ========================================================================== */
+
+export interface SwimGenParams {
+  /** Objetivo/foco de la sesión (código del catálogo). */
+  objective_code: string;
+  /** Zona principal de la serie main ("Z2".."Z7"). NO se cambia. */
+  zone_code: string;
+  /** Nivel del atleta N1..N10 (calibra volumen y send-off). */
+  level_n: number;
+  /** Longitud de piscina en metros (25 o 50). Default 25. */
+  pool_length_m?: number;
+  /** Volumen total objetivo en metros. Si se omite, se deriva del nivel. */
+  total_volume_m?: number;
+  /** Material disponible (restringe lo que la IA puede usar). */
+  equipment_available?: SwimEquipment[];
+  /** Énfasis de estilo (si el coach quiere centrar la sesión en uno). */
+  stroke_focus?: SwimStroke;
+  /** Incluir calentamiento. Default true. */
+  include_warmup?: boolean;
+  /** Incluir vuelta a la calma. Default true. */
+  include_cooldown?: boolean;
+  /** Anti-repetición: firmas de mains recientes a evitar (variedad). */
+  avoid_signatures?: string[];
+  /** Instrucciones libres del coach. */
+  notes?: string;
+}
+
+export interface SwimSegmentMeta {
+  role: SwimSegmentRole;
+  text: string;
+  stroke?: SwimStroke;
+  mode?: string;
+  equipment?: SwimEquipment[];
+  note?: string;
+}
+
+export interface SwimSessionProposal {
+  /** Estructura ensamblada lista para guardar en workouts.structure. */
+  structure: WorkoutStructure;
+  /** Segmentos tal cual los propuso la IA (para mostrar/editar). */
+  segments: SwimSegmentMeta[];
+  rationale: string;
+  /** Volumen total efectivo (m) de la estructura ensamblada. */
+  total_volume_m: number;
+  /** Volumen (m) en la zona principal. */
+  main_zone_volume_m: number;
+  /** Firma del main (para alimentar anti-repetición en la siguiente llamada). */
+  main_signature: string;
+  /** Avisos no bloqueantes (volumen fuera de rango, segmento sin parsear...). */
+  warnings: string[];
+  examples_used: number;
+}
+
+/* ========================================================================== */
+/* Schema de salida del LLM (plano: segmentos, NO recursivo)                   */
+/* ========================================================================== */
+
+const SWIM_SEGMENT_ROLES = [
+  "warmup", // calentamiento
+  "drill", // técnica
+  "preset", // pre-serie / activación
+  "main", // serie principal
+  "pull", // brazos
+  "kick", // piernas
+  "cooldown", // vuelta a la calma
+] as const;
+
+export type SwimSegmentRole = (typeof SWIM_SEGMENT_ROLES)[number];
+
+// OpenAI structured outputs (modo estricto) exige que TODOS los campos estén en
+// `required`: por eso usamos `.nullable()` (presente, puede ser null) en vez de
+// `.optional()`. Normalizamos null→undefined al leer.
+const SwimSegmentSchema = z.object({
+  role: z.enum(SWIM_SEGMENT_ROLES),
+  /** Notación NUMÉRICA del coach, sin palabras de estilo/material. */
+  text: z.string().min(1).max(300),
+  stroke: z.enum(SWIM_STROKES).nullable(),
+  mode: z.enum(SWIM_MODES).nullable(),
+  equipment: z.array(z.enum(SWIM_EQUIPMENT)).nullable(),
+  /** Detalle técnico libre (nombre del drill, matiz). */
+  note: z.string().max(200).nullable(),
+});
+
+const SwimSessionOutputSchema = z.object({
+  pool_length_m: z.number().int().positive(),
+  segments: z.array(SwimSegmentSchema).min(1),
+  rationale: z.string().min(1),
+});
+
+/**
+ * Entrada laxa de los ensambladores: lo que necesitan de la salida del LLM. La
+ * salida estricta de `generateObject` (campos nullable) es asignable a esto, y
+ * los tests pueden pasar segmentos parciales.
+ */
+interface SwimAssembleInput {
+  pool_length_m: number;
+  segments: Array<{
+    role: SwimSegmentRole;
+    text: string;
+    stroke?: SwimStroke | null;
+    mode?: SwimMode | null;
+    equipment?: SwimEquipment[] | null;
+    note?: string | null;
+  }>;
+}
+
+/* ========================================================================== */
+/* Volumen derivado del nivel (cuando el coach no fija total_volume_m)          */
+/* ========================================================================== */
+
+/** Volumen total típico de sesión de natación por nivel (m). N1≈1500 → N10≈4500. */
+export function defaultVolumeForLevel(levelN: number): number {
+  const n = Math.max(1, Math.min(10, Math.round(levelN)));
+  return 1200 + (n - 1) * 350; // N1 1200 … N10 4350
+}
+
+/* ========================================================================== */
+/* Guía por zona / objetivo (nits de calidad del entrenador-juez P2)            */
+/* ========================================================================== */
+
+/**
+ * Zona de ALTA intensidad (Z4+). Tras una serie principal así, la vuelta a la
+ * calma debe ser más larga para limpiar lactato. Acepta "Z4", "z4", "Z4-Z5"…
+ */
+export function isHighIntensityZone(zone: string | null | undefined): boolean {
+  if (!zone) return false;
+  const m = /(\d+)/.exec(zone.trim());
+  return m ? Number(m[1]) >= 4 : false;
+}
+
+/**
+ * Requisito de vuelta a la calma ESCALADO a la intensidad de la serie principal.
+ * En `vary` el main es intocable y puede ser Z4+: el cooldown debe escalar al
+ * pico, no quedarse en un fijo de 150-200 m. (Nit P2 del entrenador-juez.)
+ */
+export function cooldownRequirementForZone(zone: string | null | undefined): string {
+  return isHighIntensityZone(zone)
+    ? "≥300-400 m muy suave (Z1), porque la serie principal es de alta intensidad (Z4+) y hay que limpiar lactato"
+    : "≥150-200 m suave (Z1)";
+}
+
+/**
+ * Guía específica de la SERIE PRINCIPAL según el objetivo del catálogo. Cubre
+ * dos nits P2: el objetivo de progresión debe progresar de verdad, y el de
+ * mantenimiento no debe salir monótono. Devuelve null si el objetivo no aporta
+ * matiz especial (la guía genérica del sistema basta).
+ */
+export function objectiveMainGuidance(objectiveCode: string): string | null {
+  switch (objectiveCode) {
+    case "desarrollo_progresion":
+      return "PROGRESIÓN REAL: la serie principal debe CONSTRUIR hacia el máximo volumen/intensidad de la zona, no repetir el mismo bloque idéntico. Usa series que crecen (p.ej. 200→300→400), ritmo negativo (cada repe algo más rápida) o ascendente dentro de la serie. Que se note la progresión.";
+    case "mantenimiento":
+      return "VARIEDAD (mantenimiento): NO hagas la sesión monótona toda a crol. Alterna estilos (estilos/espalda/braza además de crol), combina patada y brazada, y varía el material para sostener el estímulo sin fatiga acumulada. Mantén el volumen pero cambia la forma respecto a mains recientes.";
+    default:
+      return null;
+  }
+}
+
+/* ========================================================================== */
+/* Ensamblador PURO (testeable sin LLM ni DB)                                   */
+/* ========================================================================== */
+
+/**
+ * Normaliza la notación que emite el LLM antes de parsear: el modelo a veces
+ * escapa la comilla de segundos (`r=20\"`) o usa comillas tipográficas unicode.
+ * El parser espera `'`/`"` ASCII limpios. (P0 detectado por el entrenador-juez.)
+ */
+function normalizeNotation(text: string): string {
+  return text
+    .replace(/\\(["'])/g, "$1") // r=20\" → r=20"
+    .replace(/[‘’′]/g, "'") // ‘ ’ ′ → '
+    .replace(/[“”″]/g, '"') // “ ” ″ → "
+    .trim();
+}
+
+/** Camina el árbol e inyecta stroke/mode/equipment en los `interval` hoja. */
+function injectSwimMeta(
+  steps: Step[],
+  meta: { stroke?: SwimStroke; mode?: string; equipment?: SwimEquipment[] },
+): void {
+  for (const step of steps) {
+    if (step.type === "repeat" && step.children) {
+      injectSwimMeta(step.children, meta);
+    } else if (step.type === "interval") {
+      if (meta.stroke && step.stroke === undefined) step.stroke = meta.stroke;
+      if (meta.mode && step.mode === undefined) {
+        step.mode = meta.mode as Step["mode"];
+      }
+      if (meta.equipment && meta.equipment.length > 0 && step.equipment === undefined) {
+        step.equipment = meta.equipment;
+      }
+    }
+  }
+}
+
+/** Suma de distancia (m) cuyos `interval` están en `zoneCode`. */
+function zoneVolume(structure: WorkoutStructure, zoneCode: string): number {
+  let total = 0;
+  const visit = (steps: Step[], mult: number) => {
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children, mult * (step.reps ?? 1));
+      } else if (step.type === "interval" && step.distance_m) {
+        if (step.target?.zone === zoneCode) total += step.distance_m * mult;
+      }
+    }
+  };
+  visit(structure.steps, 1);
+  return total;
+}
+
+/** Firma normalizada del/los segmentos main (anti-repetición). */
+export function mainSignature(segments: SwimSegmentMeta[]): string {
+  return segments
+    .filter((s) => s.role === "main")
+    .map((s) =>
+      [s.text.replace(/\s+/g, "").toLowerCase(), s.stroke ?? "", s.mode ?? ""]
+        .filter(Boolean)
+        .join("|"),
+    )
+    .join("+");
+}
+
+export interface AssembledSwim {
+  structure: WorkoutStructure;
+  warnings: string[];
+}
+
+/**
+ * Convierte la salida del LLM en una `WorkoutStructure` válida: parsea la
+ * notación de cada segmento, le inyecta los metadatos de natación y concatena
+ * los pasos. Devuelve avisos por segmentos que no parsean (no bloquea).
+ */
+export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
+  const steps: Step[] = [];
+  const warnings: string[] = [];
+
+  for (const seg of out.segments) {
+    const r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
+    // Exigimos parseo COMPLETO: la notación de cada segmento debe ser numérica
+    // limpia. "partial"/"unparsed" colapsa a un paso basura (distance_m:1 +
+    // note), que no queremos en la estructura final.
+    if (
+      r.status !== "parsed" ||
+      !r.structure ||
+      !isValidStructure(r.structure) ||
+      r.structure.steps.length === 0
+    ) {
+      warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
+      continue;
+    }
+    const segSteps = r.structure.steps;
+    injectSwimMeta(segSteps, {
+      stroke: seg.stroke ?? undefined,
+      mode: seg.mode ?? undefined,
+      equipment: seg.equipment ?? undefined,
+    });
+    // Adjunta el detalle técnico libre al primer paso del segmento.
+    if (seg.note) {
+      const first = segSteps[0];
+      first.note = first.note ? `${first.note} · ${seg.note}` : seg.note;
+    }
+    steps.push(...segSteps);
+  }
+
+  const structure: WorkoutStructure = {
+    version: 1,
+    steps,
+    pool_length_m: out.pool_length_m,
+  };
+  return { structure, warnings };
+}
+
+/* ========================================================================== */
+/* Variación por foco: preserva el MAIN, reescribe el trabajo alrededor         */
+/* ========================================================================== */
+
+/** Zona dominante (la que acumula más distancia) de una estructura. */
+export function dominantZone(structure: WorkoutStructure): string | null {
+  const byZone = new Map<string, number>();
+  const visit = (steps: Step[], mult: number) => {
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children, mult * (step.reps ?? 1));
+      } else if (step.type === "interval" && step.distance_m && step.target?.zone) {
+        byZone.set(step.target.zone, (byZone.get(step.target.zone) ?? 0) + step.distance_m * mult);
+      }
+    }
+  };
+  visit(structure.steps, 1);
+  let best: string | null = null;
+  let bestVol = 0;
+  for (const [z, v] of byZone) {
+    if (v > bestVol) {
+      bestVol = v;
+      best = z;
+    }
+  }
+  return best;
+}
+
+/** Distancia total (m) de una estructura (incluye descansos con distancia). */
+function totalDistance(structure: WorkoutStructure): number {
+  return summarizeWorkload(structure).total_distance_m;
+}
+
+export interface AssembledSwimVariation {
+  structure: WorkoutStructure;
+  warnings: string[];
+  preserved_main: { zone: string | null; volume_m: number };
+}
+
+/**
+ * Ensambla una variación: los segmentos generados son el trabajo CORRECTIVO
+ * alrededor; el MAIN del entreno base se inserta verbatim (sin re-parsear) para
+ * preservar su zona y volumen exactos. Orden: pre (warmup/drill/preset) → MAIN
+ * base → correctivo (pull/kick) → cooldown.
+ */
+export function assembleSwimVariation(
+  out: SwimAssembleInput,
+  baseMain: WorkoutStructure,
+): AssembledSwimVariation {
+  const warnings: string[] = [];
+  const PRE: SwimSegmentRole[] = ["warmup", "drill", "preset"];
+  const POST_BEFORE_COOLDOWN: SwimSegmentRole[] = ["pull", "kick"];
+
+  const preSteps: Step[] = [];
+  const correctiveSteps: Step[] = [];
+  const cooldownSteps: Step[] = [];
+
+  for (const seg of out.segments) {
+    if (seg.role === "main") {
+      // El main lo aporta el entreno base; ignoramos cualquier main generado.
+      continue;
+    }
+    const r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
+    if (r.status !== "parsed" || !r.structure || !isValidStructure(r.structure) || r.structure.steps.length === 0) {
+      warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
+      continue;
+    }
+    const segSteps = r.structure.steps;
+    injectSwimMeta(segSteps, {
+      stroke: seg.stroke ?? undefined,
+      mode: seg.mode ?? undefined,
+      equipment: seg.equipment ?? undefined,
+    });
+    if (seg.note) {
+      const first = segSteps[0];
+      first.note = first.note ? `${first.note} · ${seg.note}` : seg.note;
+    }
+    if (PRE.includes(seg.role)) preSteps.push(...segSteps);
+    else if (seg.role === "cooldown") cooldownSteps.push(...segSteps);
+    else if (POST_BEFORE_COOLDOWN.includes(seg.role)) correctiveSteps.push(...segSteps);
+    else preSteps.push(...segSteps);
+  }
+
+  const baseZone = dominantZone(baseMain);
+  // Si la base no tiene zonas parseables (texto libre), medimos por distancia
+  // total para no reportar volumen 0 (el main se inserta verbatim igualmente).
+  const baseVol = baseZone ? zoneVolume(baseMain, baseZone) : totalDistance(baseMain);
+
+  const structure: WorkoutStructure = {
+    version: 1,
+    steps: [...preSteps, ...baseMain.steps, ...correctiveSteps, ...cooldownSteps],
+    pool_length_m: out.pool_length_m,
+  };
+
+  // Verificación de identidad: el main del base debe seguir intacto.
+  if (baseZone && zoneVolume(structure, baseZone) < baseVol) {
+    warnings.push(`El volumen del main (${baseZone}) no se preservó como se esperaba.`);
+  }
+
+  return { structure, warnings, preserved_main: { zone: baseZone, volume_m: baseVol } };
+}
+
+/* ========================================================================== */
+/* Ejemplos reales del catálogo (variedad) + RAG                               */
+/* ========================================================================== */
+
+interface SwimExample {
+  zone: string;
+  obj: string;
+  text: string;
+}
+
+/**
+ * Trae sets reales y DIVERSOS de natación del catálogo como ejemplos
+ * in-context: variados por (zona, objetivo) para que el LLM imite el estilo del
+ * coach en vez de inventar plantillas genéricas.
+ */
+async function fetchSwimExamples(
+  supabase: Db,
+  targetZone: string,
+  targetObj: string,
+  limit = 8,
+): Promise<SwimExample[]> {
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select(
+      "zones!inner(code), objectives!inner(code), disciplines!inner(code), workouts(description, variation_index)",
+    )
+    .eq("disciplines.code", "natacion");
+  if (error || !data) return [];
+
+  const byColumn = new Map<string, SwimExample>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const r of data as any[]) {
+    const zone = (Array.isArray(r.zones) ? r.zones[0] : r.zones)?.code as string;
+    const obj = (Array.isArray(r.objectives) ? r.objectives[0] : r.objectives)?.code as string;
+    const workouts = (Array.isArray(r.workouts) ? r.workouts : []) as Array<{
+      variation_index: number;
+      description: string | null;
+    }>;
+    // Variación de nivel medio para el ejemplo (no el extremo).
+    const sorted = [...workouts].sort(
+      (a, b) => (a.variation_index ?? 0) - (b.variation_index ?? 0),
+    );
+    const pick = sorted[Math.floor(sorted.length / 2)] ?? sorted[0];
+    const text = pick?.description?.trim();
+    if (!zone || !obj || !text || text.length < 3) continue;
+    const key = `${zone}__${obj}`;
+    if (!byColumn.has(key)) byColumn.set(key, { zone, obj, text });
+  }
+
+  const all = Array.from(byColumn.values());
+  // Prioriza la misma zona/objetivo, luego diversidad de zonas.
+  all.sort((a, b) => {
+    const aScore = (a.zone === targetZone ? 2 : 0) + (a.obj === targetObj ? 1 : 0);
+    const bScore = (b.zone === targetZone ? 2 : 0) + (b.obj === targetObj ? 1 : 0);
+    return bScore - aScore;
+  });
+  return all.slice(0, limit);
+}
+
+/* ========================================================================== */
+/* Prompt                                                                      */
+/* ========================================================================== */
+
+const SWIM_SYSTEM = `Eres un entrenador de natación experto. Generas una SESIÓN COMPLETA de natación, variada y realista, a partir de un objetivo y parámetros (estilo OpenSwim). La sesión tiene estructura clásica: calentamiento → técnica/pre-serie → serie principal → vuelta a la calma.
+
+FORMATO DE CADA SEGMENTO (clave):
+- "text": SOLO notación numérica del coach, SIN palabras de estilo ni material.
+  · "8x100Z3 c/1'45" = 8 repes de 100m en Z3, salida cada 1'45".
+  · "r=15\"" recupero intra-rep · "R=200Z1" recupero de serie · anidados "3x(4x50Z6 c/50\")R=100Z1".
+  · "'"=minutos, "\\""=segundos. La distancia desnuda son METROS.
+- El ESTILO, el MODO y el MATERIAL van en campos estructurados aparte:
+  · stroke: crol | espalda | braza | mariposa | estilos.
+  · mode: nado | patada | brazada | tecnica.
+  · equipment: lista de palas, pull_buoy, aletas, tabla, banda, snorkel, paracaidas.
+- "note": detalle técnico libre (nombre del drill, matiz). Opcional.
+
+REGLAS:
+- La ZONA principal de la serie "main" debe ser la pedida; NO la cambies. Calentamiento/vuelta a la calma van en Z1-Z2.
+- VARIEDAD: no repitas siempre crol; alterna estilos, patada/brazada y material según el objetivo. EVITA reproducir las firmas de mains recientes que se te indiquen.
+- Respeta el MATERIAL DISPONIBLE: no uses material que no esté en la lista si se da una.
+- patada → suele ir con tabla; brazada → suele ir con pull_buoy. Sé coherente. No combines palas+snorkel en el mismo set; nada de material de carga en el calentamiento.
+- Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
+- send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
+- Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás.
+- El volumen total de la sesión debe acercarse al objetivo dado (±10%).
+- Imita el estilo de notación de los ejemplos reales del coach.
+- rationale en español, 1-2 frases.`;
+
+export function buildSwimPrompt(
+  p: SwimGenParams,
+  volumeTarget: number,
+  poolLen: number,
+  examples: SwimExample[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
+  const examplesSection =
+    examples.length === 0
+      ? "(sin ejemplos)"
+      : examples.map((e, i) => `${i + 1}. [${e.zone} ${e.obj}] ${e.text}`).join("\n");
+
+  let prompt = `## Sesión objetivo
+- Objetivo: ${objectiveName(p.objective_code)} · Zona principal: ${p.zone_code} (fija)
+- Nivel del atleta: N${p.level_n}
+- Piscina: ${poolLen} m
+- Volumen total objetivo: ~${volumeTarget} m
+- Calentamiento: ${p.include_warmup === false ? "NO" : "sí"} · Vuelta a la calma: ${p.include_cooldown === false ? "NO" : "sí"}`;
+
+  if (p.stroke_focus) prompt += `\n- Énfasis de estilo: ${p.stroke_focus}`;
+  if (p.equipment_available && p.equipment_available.length > 0) {
+    prompt += `\n- Material DISPONIBLE (usa solo de aquí): ${p.equipment_available.join(", ")}`;
+  } else {
+    prompt += `\n- Material: cualquiera disponible.`;
+  }
+  if (p.notes) prompt += `\n- Notas del coach: ${p.notes}`;
+
+  if (p.avoid_signatures && p.avoid_signatures.length > 0) {
+    prompt += `\n\n## Mains recientes a EVITAR (busca variedad)\n${p.avoid_signatures
+      .map((s) => `- ${s}`)
+      .join("\n")}`;
+  }
+
+  const objGuidance = objectiveMainGuidance(p.objective_code);
+  if (objGuidance) {
+    prompt += `\n\n## Enfoque de la serie principal\n${objGuidance}`;
+  }
+
+  prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
+
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults
+      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
+      .join("\n\n");
+    prompt += `\n\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n\n## Tarea
+Genera la sesión completa como segmentos (warmup → drill/preset → main → cooldown según se pida), con stroke/mode/equipment estructurados y notación numérica limpia en "text". Volumen total ≈ ${volumeTarget} m. La vuelta a la calma debe ser ${cooldownRequirementForZone(p.zone_code)}.`;
+
+  return prompt;
+}
+
+/* ========================================================================== */
+/* Generación                                                                  */
+/* ========================================================================== */
+
+export async function generateSwimSession(
+  supabase: Db,
+  params: SwimGenParams,
+  opts: { timeoutMs?: number; modelId?: string } = {},
+): Promise<SwimSessionProposal> {
+  const poolLen = params.pool_length_m ?? 25;
+  const volumeTarget = params.total_volume_m ?? defaultVolumeForLevel(params.level_n);
+
+  const [examples, ragResults] = await Promise.all([
+    fetchSwimExamples(supabase, params.zone_code, params.objective_code),
+    searchKnowledge(
+      `natación ${objectiveName(params.objective_code)} ${params.zone_code}`,
+      { matchCount: 3 },
+    ),
+  ]);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
+  try {
+    const { object } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      schema: SwimSessionOutputSchema,
+      system: SWIM_SYSTEM,
+      prompt: buildSwimPrompt(params, volumeTarget, poolLen, examples, ragResults),
+      abortSignal: controller.signal,
+    });
+
+    // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
+    object.pool_length_m = poolLen;
+
+    const { structure, warnings } = assembleSwimStructure(object);
+    const summary = summarizeWorkload(structure);
+    const total = summary.total_distance_m;
+    const mainZone = zoneVolume(structure, params.zone_code);
+
+    // Avisos no bloqueantes de calidad.
+    if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.2) {
+      warnings.push(
+        `Volumen total ${total} m se aleja >20% del objetivo (${volumeTarget} m).`,
+      );
+    }
+    if (mainZone === 0) {
+      warnings.push(`No hay volumen en la zona principal ${params.zone_code}.`);
+    }
+
+    const segments: SwimSegmentMeta[] = object.segments.map((s) => ({
+      role: s.role,
+      text: s.text.trim(),
+      stroke: s.stroke ?? undefined,
+      mode: s.mode ?? undefined,
+      equipment: s.equipment ?? undefined,
+      note: s.note ?? undefined,
+    }));
+
+    return {
+      structure,
+      segments,
+      rationale: object.rationale,
+      total_volume_m: total,
+      main_zone_volume_m: mainZone,
+      main_signature: mainSignature(segments),
+      warnings,
+      examples_used: examples.length,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ========================================================================== */
+/* Variación de un entreno por FOCO (corregir debilidad)                        */
+/* ========================================================================== */
+
+export interface SwimVariationParams {
+  /** Estructura del entreno base (en el catálogo = bloque principal a preservar). */
+  baseStructure: WorkoutStructure;
+  baseDescription?: string;
+  /** Debilidad/foco a trabajar ("arrastra las piernas", "mala posición", ...). */
+  focus: string;
+  level_n?: number;
+  pool_length_m?: number;
+  equipment_available?: SwimEquipment[];
+}
+
+export interface SwimVariationProposal {
+  structure: WorkoutStructure;
+  /** Segmentos correctivos generados alrededor del main. */
+  segments: SwimSegmentMeta[];
+  preserved_main: { zone: string | null; volume_m: number };
+  rationale: string;
+  total_volume_m: number;
+  warnings: string[];
+  examples_used: number;
+}
+
+const SWIM_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan un entreno base cuya SERIE PRINCIPAL (main) es INTOCABLE: no la cambies, no la repitas, no la incluyas en tu salida. Tu tarea es diseñar el TRABAJO CORRECTIVO que rodea esa serie principal para corregir una DEBILIDAD concreta del nadador, manteniendo la sesión coherente.
+
+QUÉ GENERAS (segmentos alrededor del main, NO el main):
+- warmup (calentamiento Z1-Z2), drill (técnica), preset (activación), pull (brazos), kick (piernas), cooldown (vuelta a la calma).
+- NO generes ningún segmento con role "main": ese lo aporta el entreno base.
+
+CÓMO CORREGIR LA DEBILIDAD (ejemplos):
+- "arrastra las piernas / mala patada" → más kick con tabla, drills de batido, quizá aletas.
+- "mala posición del cuerpo / caderas bajas" → pull con pull_buoy, snorkel, drills de planeo/rolido.
+- "respiración" → drills de respiración bilateral, snorkel para aislar.
+- "agarre/brazada ineficiente" → palas suaves, drills de agarre/codo alto.
+
+FORMATO (clave, OBLIGATORIO):
+- "text": EXCLUSIVAMENTE notación numérica del coach. PROHIBIDO escribir palabras dentro de "text" (nada de "drill", "nado", "tabla", estilos…). Ejemplos válidos: "8x50Z2 r=20", "4x(25+25)Z2 r=20", "6x50Z2 c/1'10". Ejemplo PROHIBIDO: "4x(50 drill + 50 nado)".
+- El tipo de trabajo va en los campos ESTRUCTURADOS, no en text: mode="tecnica" para drills, "patada"/"brazada" para kick/pull, "nado" normal; stroke=estilo; equipment=material. El nombre/explicación del drill va en "note" (p.ej. note="puntos muertos + nado").
+- Material coherente con el modo: patada→tabla, brazada→pull_buoy. No combines palas+snorkel en el mismo set. Nada de material de carga en el calentamiento.
+- Para "arrastra las piernas" prioriza patada REAL (tabla, vertical o unilateral), no solo aletas.
+- send-off "c/" SIEMPRE mayor que el tiempo de nado (un 50 nunca sale c/0'20); descansos cortos van con "r=", no con "c/".
+- Volumen correctivo razonable (no dupliques el main). La vuelta a la calma ESCALA con la intensidad de la serie principal (te indico la longitud exacta abajo): más larga si el main es de alta intensidad (Z4+).
+- rationale en español (1-2 frases) explicando cómo ataca la debilidad.`;
+
+export function buildSwimVariationPrompt(
+  p: SwimVariationParams,
+  baseMainText: string,
+  baseZone: string | null,
+  baseVol: number,
+  poolLen: number,
+  examples: SwimExample[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
+  const examplesSection =
+    examples.length === 0
+      ? "(sin ejemplos)"
+      : examples.map((e, i) => `${i + 1}. [${e.zone} ${e.obj}] ${e.text}`).join("\n");
+
+  let prompt = `## Entreno base — SERIE PRINCIPAL INTOCABLE
+- Notación: ${baseMainText}
+- Zona principal: ${baseZone ?? "(?)"} · Volumen del main: ${baseVol} m
+- NO la modifiques ni la incluyas en tu salida.
+
+## Debilidad a corregir
+${p.focus}
+
+## Contexto
+- Piscina: ${poolLen} m${p.level_n ? ` · Nivel: N${p.level_n}` : ""}`;
+
+  if (p.equipment_available && p.equipment_available.length > 0) {
+    prompt += `\n- Material DISPONIBLE (usa solo de aquí): ${p.equipment_available.join(", ")}`;
+  }
+
+  prompt += `\n\n## Sets reales del coach (imita su notación)\n${examplesSection}`;
+
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults
+      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
+      .join("\n\n");
+    prompt += `\n\n=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n\n## Tarea
+Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull correctivos, cooldown) para atacar la debilidad, con stroke/mode/equipment estructurados y notación numérica limpia. NO incluyas la serie principal. Vuelta a la calma: ${cooldownRequirementForZone(baseZone)}.`;
+
+  return prompt;
+}
+
+export async function generateSwimVariation(
+  supabase: Db,
+  params: SwimVariationParams,
+  opts: { timeoutMs?: number; modelId?: string } = {},
+): Promise<SwimVariationProposal> {
+  const poolLen = params.pool_length_m ?? params.baseStructure.pool_length_m ?? 25;
+  const baseZone = dominantZone(params.baseStructure);
+  const baseVol = baseZone ? zoneVolume(params.baseStructure, baseZone) : totalDistance(params.baseStructure);
+  const baseMainText =
+    params.baseDescription?.trim() ||
+    `${baseZone ?? ""} ${baseVol} m (estructura base)`.trim();
+
+  const [examples, ragResults] = await Promise.all([
+    fetchSwimExamples(supabase, baseZone ?? "Z2", ""),
+    searchKnowledge(`natación técnica corregir ${params.focus}`, { matchCount: 3 }),
+  ]);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
+  try {
+    const { object } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      schema: SwimSessionOutputSchema,
+      system: SWIM_VARIATION_SYSTEM,
+      prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, poolLen, examples, ragResults),
+      abortSignal: controller.signal,
+    });
+    object.pool_length_m = poolLen;
+
+    const { structure, warnings, preserved_main } = assembleSwimVariation(object, params.baseStructure);
+
+    const segments: SwimSegmentMeta[] = object.segments
+      .filter((s) => s.role !== "main")
+      .map((s) => ({
+        role: s.role,
+        text: s.text.trim(),
+        stroke: s.stroke ?? undefined,
+        mode: s.mode ?? undefined,
+        equipment: s.equipment ?? undefined,
+        note: s.note ?? undefined,
+      }));
+
+    return {
+      structure,
+      segments,
+      preserved_main,
+      rationale: object.rationale,
+      total_volume_m: totalDistance(structure),
+      warnings,
+      examples_used: examples.length,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

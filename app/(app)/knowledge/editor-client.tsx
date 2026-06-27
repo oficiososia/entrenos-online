@@ -15,6 +15,8 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { saveDocumentAction } from "./knowledge-actions";
 
 interface EditorClientProps {
+  /** Metodologías activas para el selector de alcance (code + nombre). */
+  methodologies?: { code: string; name: string }[];
   initialData?: {
     id: string;
     title: string;
@@ -22,10 +24,21 @@ interface EditorClientProps {
     description: string;
     source: string;
     markdown: string;
+    methodology_code?: string | null;
+    sport_code?: string | null;
   };
 }
 
-export function KnowledgeEditorClient({ initialData }: EditorClientProps) {
+/** Deportes para el selector de alcance (vocabulario del RAG). */
+const SPORT_OPTIONS: { code: string; label: string }[] = [
+  { code: "triathlon", label: "Triatlón" },
+  { code: "running", label: "Carrera" },
+  { code: "cycling", label: "Ciclismo" },
+  { code: "swimming", label: "Natación" },
+  { code: "duathlon", label: "Duatlón" },
+];
+
+export function KnowledgeEditorClient({ methodologies = [], initialData }: EditorClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -34,6 +47,8 @@ export function KnowledgeEditorClient({ initialData }: EditorClientProps) {
   const [description, setDescription] = useState(initialData?.description ?? "");
   const [source, setSource] = useState(initialData?.source ?? "");
   const [markdown, setMarkdown] = useState(initialData?.markdown ?? "");
+  const [methodologyCode, setMethodologyCode] = useState(initialData?.methodology_code ?? "");
+  const [sportCode, setSportCode] = useState(initialData?.sport_code ?? "");
 
   const previewHtml = useMemo(() => {
     try {
@@ -64,6 +79,8 @@ export function KnowledgeEditorClient({ initialData }: EditorClientProps) {
           description,
           source,
           markdown,
+          methodology_code: methodologyCode || null,
+          sport_code: sportCode || null,
         });
 
         if (res.ok) {
@@ -75,9 +92,13 @@ export function KnowledgeEditorClient({ initialData }: EditorClientProps) {
           router.push("/knowledge");
           router.refresh();
         }
-      } catch (error: any) {
+      } catch (error) {
         console.error(error);
-        toast.error(error.message || "Ocurrió un error al guardar el documento.");
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Ocurrió un error al guardar el documento.",
+        );
       }
     });
   };
@@ -162,6 +183,52 @@ export function KnowledgeEditorClient({ initialData }: EditorClientProps) {
                   <option value="zonas">Zonas de Entrenamiento</option>
                   <option value="periodizacion">Periodización</option>
                   <option value="general">General</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Alcance: metodología + deporte → evita que el RAG mezcle doctrina */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="doc-methodology" className="text-xs font-semibold text-foreground">
+                  Metodología
+                </Label>
+                <select
+                  id="doc-methodology"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  value={methodologyCode}
+                  onChange={(e) => setMethodologyCode(e.target.value)}
+                  disabled={isPending}
+                >
+                  <option value="">Todas las metodologías (transversal)</option>
+                  {methodologies.map((m) => (
+                    <option key={m.code} value={m.code}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-muted-foreground leading-normal">
+                  Si solo aplica a una metodología, elígela; si vale para todas, deja «transversal».
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="doc-sport" className="text-xs font-semibold text-foreground">
+                  Deporte
+                </Label>
+                <select
+                  id="doc-sport"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  value={sportCode}
+                  onChange={(e) => setSportCode(e.target.value)}
+                  disabled={isPending}
+                >
+                  <option value="">Todos los deportes (transversal)</option>
+                  {SPORT_OPTIONS.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

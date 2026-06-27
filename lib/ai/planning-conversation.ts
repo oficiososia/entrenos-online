@@ -61,7 +61,7 @@ export async function getOrCreatePlanningConversation(
 
   const { data: messages } = await supabase
     .from("ai_messages")
-    .select("id, role, content, tool_calls, created_at")
+    .select("id, role, content, tool_calls, created_at, agent_id, agent_name")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true });
 
@@ -71,6 +71,8 @@ export async function getOrCreatePlanningConversation(
     content: m.content,
     tool_calls: m.tool_calls,
     created_at: m.created_at,
+    agent_id: m.agent_id,
+    agent_name: m.agent_name,
   }));
 
   return { conversationId, initialMessages };

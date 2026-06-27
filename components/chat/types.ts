@@ -6,6 +6,9 @@ export interface ChatStoredMessage {
   content: string;
   tool_calls: Json | null;
   created_at: string;
+  /** Agente que generó el mensaje (orquestador → subagentes con nombre). */
+  agent_id?: string | null;
+  agent_name?: string | null;
 }
 
 /**

@@ -1,0 +1,232 @@
+"use client";
+
+import * as React from "react";
+import {
+  Waves,
+  Flame,
+  Snowflake,
+  Target,
+  Wrench,
+  Footprints,
+  Hand,
+  ChevronDown,
+  AlertTriangle,
+  Ruler,
+} from "lucide-react";
+
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+
+/* -------------------------------------------------------------------------- */
+/* Types (shape devuelto por generate_swim_session / vary_swim_session)        */
+/* -------------------------------------------------------------------------- */
+
+export interface SwimSegmentData {
+  role: string;
+  text: string;
+  stroke?: string | null;
+  mode?: string | null;
+  equipment?: string[] | null;
+  note?: string | null;
+}
+
+export interface SwimSessionCardData {
+  kind: "generate" | "vary";
+  pool_length_m?: number | null;
+  total_volume_m?: number | null;
+  segments: SwimSegmentData[];
+  rationale?: string | null;
+  warnings?: string[] | null;
+  /** Solo variación: serie principal preservada. */
+  preserved_main?: { zone: string | null; volume_m: number } | null;
+  /** Solo variación: foco trabajado. */
+  focus?: string | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function asZoneCode(code: string | null | undefined): ZoneCode | null {
+  if (!code) return null;
+  return /^Z[1-8]$/.test(code) ? (code as ZoneCode) : null;
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  warmup: "Calentamiento",
+  drill: "Técnica",
+  preset: "Pre-serie",
+  main: "Serie principal",
+  pull: "Brazada",
+  kick: "Patada",
+  cooldown: "Vuelta a la calma",
+};
+
+function roleIcon(role: string): React.ReactNode {
+  switch (role) {
+    case "warmup":
+      return <Flame aria-hidden className="size-3.5 text-muted-foreground" />;
+    case "drill":
+      return <Wrench aria-hidden className="size-3.5 text-muted-foreground" />;
+    case "kick":
+      return <Footprints aria-hidden className="size-3.5 text-muted-foreground" />;
+    case "pull":
+      return <Hand aria-hidden className="size-3.5 text-muted-foreground" />;
+    case "cooldown":
+      return <Snowflake aria-hidden className="size-3.5 text-muted-foreground" />;
+    default:
+      return <Target aria-hidden className="size-3.5 text-muted-foreground" />;
+  }
+}
+
+const STROKE_LABEL: Record<string, string> = {
+  crol: "crol",
+  espalda: "espalda",
+  braza: "braza",
+  mariposa: "mariposa",
+  estilos: "estilos",
+};
+
+const MODE_LABEL: Record<string, string> = {
+  nado: "nado",
+  patada: "patada",
+  brazada: "brazada",
+  tecnica: "técnica",
+};
+
+const EQUIP_LABEL: Record<string, string> = {
+  palas: "palas",
+  pull_buoy: "pull-buoy",
+  aletas: "aletas",
+  tabla: "tabla",
+  banda: "banda",
+  snorkel: "snorkel",
+  paracaidas: "paracaídas",
+};
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+      {children}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Component                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
+  const isVary = data.kind === "vary";
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <Waves aria-hidden className="size-3.5" />
+          {isVary ? "Variación de natación" : "Sesión de natación"}
+        </span>
+        <div className="flex items-center gap-2">
+          {data.pool_length_m ? (
+            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              {data.pool_length_m} m
+            </span>
+          ) : null}
+          {data.total_volume_m ? (
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-foreground">
+              <Ruler aria-hidden className="size-3 text-muted-foreground" />
+              {data.total_volume_m} m
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Foco (solo variación) */}
+      {isVary && data.focus ? (
+        <p className="rounded bg-accent/10 px-2 py-1 text-[11px] text-accent">
+          Foco: <span className="font-medium">{data.focus}</span>
+        </p>
+      ) : null}
+
+      {/* Serie principal preservada (solo variación) */}
+      {isVary && data.preserved_main ? (
+        <div className="flex items-center gap-2 rounded border border-border bg-muted px-2 py-1.5">
+          <Target aria-hidden className="size-3.5 text-foreground" />
+          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            Serie principal preservada
+          </span>
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-foreground">
+            {asZoneCode(data.preserved_main.zone) ? (
+              <ZoneBadge code={asZoneCode(data.preserved_main.zone)!} size="sm" />
+            ) : null}
+            {data.preserved_main.volume_m} m
+          </span>
+        </div>
+      ) : null}
+
+      {/* Segmentos */}
+      <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2">
+        {data.segments.map((seg, idx) => (
+          <div
+            key={idx}
+            className="flex items-start gap-2 rounded border border-border/60 bg-muted/40 px-2 py-1.5"
+          >
+            <div className="mt-0.5 shrink-0">{roleIcon(seg.role)}</div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {ROLE_LABEL[seg.role] ?? seg.role}
+              </span>
+              <p className="whitespace-pre-wrap break-words font-mono text-[12px] leading-snug text-foreground">
+                {seg.text}
+              </p>
+              {(seg.stroke || seg.mode || (seg.equipment && seg.equipment.length > 0) || seg.note) ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {seg.stroke ? <Chip>{STROKE_LABEL[seg.stroke] ?? seg.stroke}</Chip> : null}
+                  {seg.mode && seg.mode !== "nado" ? (
+                    <Chip>{MODE_LABEL[seg.mode] ?? seg.mode}</Chip>
+                  ) : null}
+                  {(seg.equipment ?? []).map((e) => (
+                    <Chip key={e}>{EQUIP_LABEL[e] ?? e}</Chip>
+                  ))}
+                  {seg.note ? (
+                    <span className="text-[10px] italic text-muted-foreground">{seg.note}</span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Rationale */}
+      {data.rationale ? (
+        <details className="group/why rounded border border-border/60 bg-muted/40 text-xs">
+          <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
+            <ChevronDown
+              aria-hidden
+              className="size-3 transition-transform group-open/why:rotate-180"
+            />
+            Por qué
+          </summary>
+          <p className="px-2.5 pb-2 pt-0 italic text-muted-foreground">{data.rationale}</p>
+        </details>
+      ) : null}
+
+      {/* Warnings */}
+      {data.warnings && data.warnings.length > 0 ? (
+        <div className="flex flex-col gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5">
+          {data.warnings.map((w, i) => (
+            <p key={i} className="inline-flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
+              <AlertTriangle aria-hidden className="mt-0.5 size-3 shrink-0" />
+              {w}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <p className="text-[10px] text-muted-foreground">
+        Propuesta — revísala y edítala antes de guardar.
+      </p>
+    </div>
+  );
+}

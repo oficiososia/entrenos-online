@@ -17,6 +17,20 @@ export interface DocumentWithChunkCount {
   chunkCount: number;
 }
 
+/** Opciones de metodología para el selector del editor (code + nombre legible). */
+export async function getMethodologyOptions(): Promise<{ code: string; name: string }[]> {
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  );
+  const { data } = await supabase
+    .from("training_methodologies")
+    .select("code, name")
+    .eq("is_active", true)
+    .order("display_order", { ascending: true });
+  return data ?? [];
+}
+
 export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
   const user = await requireUser();
   const profile = await getCurrentProfile();
@@ -69,6 +83,10 @@ interface SaveDocumentInput {
   description?: string;
   source?: string;
   markdown: string;
+  /** Metodología a la que aplica el doc. null/"" = transversal (todas). */
+  methodology_code?: string | null;
+  /** Deporte al que aplica. null/"" = transversal (todos). */
+  sport_code?: string | null;
 }
 
 export async function saveDocumentAction(input: SaveDocumentInput) {
@@ -78,7 +96,7 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
   }
 
-  const { id, title, category, description, source, markdown } = input;
+  const { id, title, category, description, source, markdown, methodology_code, sport_code } = input;
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -96,6 +114,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
         category,
         description: description || null,
         source: source || null,
+        methodology_code: methodology_code || null,
+        sport_code: sport_code || null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
@@ -124,6 +144,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
         category,
         description: description || null,
         source: source || null,
+        methodology_code: methodology_code || null,
+        sport_code: sport_code || null,
       })
       .select("id")
       .single();

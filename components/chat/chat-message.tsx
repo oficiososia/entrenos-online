@@ -24,6 +24,11 @@ import {
   type ProposalBatchCardData,
 } from "@/components/chat/proposal-batch-card";
 import { FamilyProposalCard } from "@/components/library/family-proposal-card";
+import {
+  SwimSessionCard,
+  type SwimSessionCardData,
+  type SwimSegmentData,
+} from "@/components/chat/swim-session-card";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
   "natacion",
@@ -63,6 +68,8 @@ export interface UiMessage {
   id: string;
   role: "user" | "assistant";
   parts: MessagePart[];
+  /** Agente que firma la respuesta (orquestador → subagentes con nombre). */
+  agent?: { id: string; name: string } | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -346,6 +353,43 @@ function parseProposeAssignmentNew(
   return output as unknown as ProposeAssignmentNewOutput;
 }
 
+function parseSwimSession(
+  output: unknown,
+  kind: "generate" | "vary",
+): SwimSessionCardData | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (!Array.isArray(output.segments)) return null;
+  const segments: SwimSegmentData[] = (output.segments as unknown[])
+    .filter(isObject)
+    .map((s) => ({
+      role: typeof s.role === "string" ? s.role : "main",
+      text: typeof s.text === "string" ? s.text : "",
+      stroke: typeof s.stroke === "string" ? s.stroke : null,
+      mode: typeof s.mode === "string" ? s.mode : null,
+      equipment: Array.isArray(s.equipment)
+        ? (s.equipment.filter((e) => typeof e === "string") as string[])
+        : null,
+      note: typeof s.note === "string" ? s.note : null,
+    }));
+  const pm = output.preserved_main;
+  return {
+    kind,
+    pool_length_m: typeof output.pool_length_m === "number" ? output.pool_length_m : null,
+    total_volume_m: typeof output.total_volume_m === "number" ? output.total_volume_m : null,
+    segments,
+    rationale: typeof output.rationale === "string" ? output.rationale : null,
+    warnings: Array.isArray(output.warnings)
+      ? (output.warnings.filter((w) => typeof w === "string") as string[])
+      : null,
+    preserved_main:
+      isObject(pm) && typeof pm.volume_m === "number"
+        ? { zone: typeof pm.zone === "string" ? pm.zone : null, volume_m: pm.volume_m }
+        : null,
+    focus: typeof output.focus === "string" ? output.focus : null,
+  };
+}
+
 function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
   if (!isObject(output)) return null;
   if (typeof output.batch_id !== "string") return null;
@@ -481,6 +525,29 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
         />
       );
     }
+    case "generate_swim_session":
+    case "vary_swim_session": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const data = parseSwimSession(
+        part.output,
+        part.toolName === "vary_swim_session" ? "vary" : "generate",
+      );
+      if (data) return <SwimSessionCard data={data} />;
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
     case "propose_family":
       // La IA propone una familia de entrenos (N10 canónico + propagación a N1..N9)
       return <FamilyProposalCard output={part.output} />;
@@ -540,6 +607,11 @@ export function ChatMessage({ message }: { message: UiMessage }) {
           isUser ? "items-end" : "items-start",
         )}
       >
+        {!isUser && message.agent?.name ? (
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            {message.agent.name}
+          </span>
+        ) : null}
         {message.parts.map((part, i) => {
           if (part.type === "text") {
             if (!part.text) return null;
