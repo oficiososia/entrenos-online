@@ -23,8 +23,13 @@ import { Clock, Ruler } from "lucide-react";
 
 import { StructureStatusBadge } from "@/components/library/structure-status-badge";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import { Badge } from "@/components/ui/badge";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import {
+  resolveLineages,
+  type ResolvedLineage,
+} from "@/lib/library/version-lineage";
 import {
   isValidStructure,
   type WorkoutStructure,
@@ -47,6 +52,10 @@ export interface LadderRung {
   description: string | null;
   structure: unknown;
   structure_status: StructureStatus | null;
+  /** Workout base del que deriva esta variación (IA/voz). NULL = raíz/catálogo. */
+  parent_workout_id?: number | null;
+  /** Origen: 'coach' | 'llm_variation' | 'voice'. NULL = base/histórico. */
+  source?: string | null;
 }
 
 interface BlockLadderViewProps {
@@ -374,10 +383,12 @@ function LadderRungRow({
   rung,
   isPeak,
   disciplineCode,
+  lineage,
 }: {
   rung: LadderRung;
   isPeak: boolean;
   disciplineCode?: string;
+  lineage?: ResolvedLineage;
 }) {
   const structure = rung.structure as unknown;
   const continuity = deriveContinuity(structure);
@@ -391,10 +402,14 @@ function LadderRungRow({
   const totalDur = summary ? fmtTotalDuration(summary.total_duration_s) : null;
   const totalVol = summary ? fmtVolume(summary.total_distance_m) : null;
 
+  const lineageBadge = lineage?.badge ?? null;
+  const parentVariationIndex = lineage?.parentVariationIndex ?? null;
+
   return (
     <li
+      id={`peldano-${rung.variation_index}`}
       className={cn(
-        "group relative flex gap-3 rounded-lg border bg-card p-3 transition-shadow",
+        "group relative flex scroll-mt-20 gap-3 rounded-lg border bg-card p-3 transition-shadow",
         isPeak &&
           "border-amber-300/60 bg-amber-50/30 dark:border-amber-700/40 dark:bg-amber-900/10",
       )}
@@ -430,6 +445,28 @@ function LadderRungRow({
           <ContinuityMeter continuity={continuity} />
 
           <StructureStatusBadge status={rung.structure_status} />
+
+          {/* Origen de la variación (Coach / IA / Voz). Base/catálogo: sin badge. */}
+          {lineageBadge && (
+            <Badge
+              variant={lineageBadge.variant}
+              className="h-4 px-1.5 py-0 text-[10px]"
+              title={lineageBadge.title}
+            >
+              {lineageBadge.label}
+            </Badge>
+          )}
+
+          {/* "Derivado de #N" → ancla a la variación padre. */}
+          {parentVariationIndex != null && (
+            <a
+              href={`#peldano-${parentVariationIndex}`}
+              className="font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              title={`Deriva del peldaño ${parentVariationIndex}`}
+            >
+              derivado de #{parentVariationIndex}
+            </a>
+          )}
 
           {isPeak && (
             <span className="ml-auto inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
@@ -470,6 +507,16 @@ export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps)
   );
   const peakIndex = sorted[sorted.length - 1].variation_index;
 
+  // Linaje por peldaño: badge de origen + variation_index del padre.
+  const lineages = resolveLineages(
+    rungs.map((r) => ({
+      id: r.id,
+      variation_index: r.variation_index,
+      parent_workout_id: r.parent_workout_id ?? null,
+      source: r.source ?? null,
+    })),
+  );
+
   return (
     <div className="space-y-3">
       {/* Legend */}
@@ -507,6 +554,7 @@ export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps)
             rung={rung}
             isPeak={rung.variation_index === peakIndex}
             disciplineCode={disciplineCode}
+            lineage={lineages.get(rung.id)}
           />
         ))}
       </ol>

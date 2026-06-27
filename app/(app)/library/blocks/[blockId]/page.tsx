@@ -10,6 +10,16 @@
  *
  * Auth: requireUser. Ownership is enforced by RLS on `workout_blocks` (and any
  * write done via the server actions in `./actions.ts`).
+ *
+ * EDICIÓN DE LAPS (notación a mano): esta vista de detalle es de SOLO LECTURA por
+ * diseño (`BlockDetailStructureView` / `BlockLadderView` solo pintan). La edición
+ * a mano de la notación de un peldaño vive en la HOJA DEL CATÁLOGO
+ * (`components/library/catalog-sheet.tsx` → `SingleCellEditor`, que usa
+ * `NotationInput` + `upsertCatalogCell` con re-parseo server-side). El editor de
+ * celda enlaza aquí vía "Detalle"; desde aquí se vuelve a la hoja para editar.
+ * No se duplica el editor en el detalle. (Para piezas DICTADAS por voz, la
+ * notación se edita en `WorkoutSplitCard` con re-parseo cliente vía
+ * `lib/workouts/reparse-laps.ts` antes de guardar.)
  */
 
 import * as React from "react";
@@ -35,6 +45,7 @@ import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks"
 import type { DisciplineCode as CopyDisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
+import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
@@ -162,7 +173,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     // Fetch ALL workouts for the block ordered by variation_index — this is the ladder.
     supabase
       .from("workouts")
-      .select("id, variation_index, description, structure, structure_status")
+      .select(
+        "id, variation_index, description, structure, structure_status, parent_workout_id, source",
+      )
       .eq("block_id", blockId)
       .order("variation_index", { ascending: true }),
     supabase
@@ -190,6 +203,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     description: w.description as string | null,
     structure: w.structure,
     structure_status: w.structure_status as StructureStatus | null,
+    parent_workout_id: (w.parent_workout_id as number | null) ?? null,
+    source: (w.source as string | null) ?? null,
   }));
 
   // First workout for the legacy "Estructura" section (fallback when no ladder).
@@ -337,6 +352,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           disciplineCode={disc?.code}
         />
       </section>
+
+      {/* ── VERSIONES (linaje: origen + derivado-de) ─────────────────── */}
+      <BlockVersionsPanel
+        rungs={ladderRungs.map((r) => ({
+          id: r.id,
+          variation_index: r.variation_index,
+          parent_workout_id: r.parent_workout_id ?? null,
+          source: r.source ?? null,
+        }))}
+      />
 
       {/* ── ESTRUCTURA (peldaño 1, fallback para bloques sin workouts) ── */}
       {ladderRungs.length === 0 && (
