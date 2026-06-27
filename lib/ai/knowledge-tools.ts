@@ -66,11 +66,17 @@ const searchKnowledgeTool = tool({
         };
       }
 
+      // Cada fragmento lleva su IDENTIFICADOR legible (título del documento ·
+      // heading) para que el copiloto pueda NOMBRAR la fuente al citarla
+      // textualmente en su respuesta (cita inline en la prosa), además del
+      // bloque estructurado "Fuentes".
       const formatted = results
-        .map(
-          (r, i) =>
-            `[${i + 1}] ${r.heading ?? r.category} (similitud: ${(r.similarity * 100).toFixed(0)}%)\n${r.content}`
-        )
+        .map((r, i) => {
+          const label = [r.documentTitle?.trim(), r.heading?.trim()]
+            .filter(Boolean)
+            .join(" · ");
+          return `[${i + 1}] [${label || r.category}] (similitud: ${(r.similarity * 100).toFixed(0)}%)\n${r.content}`;
+        })
         .join("\n\n---\n\n");
 
       // Citas verificables a partir de los mismos chunks (las mismas que el

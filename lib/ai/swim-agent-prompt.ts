@@ -41,6 +41,14 @@ TOOLS DISPONIBLES
 - vary_swim_block(role, focus, workout_id? | base_text?, level_n?, pool_length_m?, equipment_available?) → variante de UN bloque preservando su rol e intención, aplicando un cambio de foco/material (no persiste).
 - search_workouts(...) → busca entrenos existentes en el catálogo.
 - search_knowledge(query, category?) → consulta la base de conocimiento metodológico.
+
+CITA TUS FUENTES EN LA RESPUESTA: cuando APOYES una recomendación o decisión en lo que
+devuelve search_knowledge (o en el conocimiento de referencia que traiga una generación),
+NÓMBRALO de forma natural y textual en tu explicación (p.ej. "según [Título · Heading]…"
+o entrecomillando la frase clave), usando el identificador entre corchetes que acompaña a
+cada fragmento. NUNCA inventes fuentes ni cites nada que no se te haya proporcionado; si no
+te apoyaste en ese conocimiento, no cites. (El bloque estructurado "Fuentes" con enlaces se
+pinta aparte; esto es ADICIONAL.)
 `;
 
 export function buildSwimAgentPrompt(): string {

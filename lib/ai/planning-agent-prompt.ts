@@ -84,6 +84,13 @@ Ejemplos correctos:
   BIEN: search_knowledge("efectos del pullbuoy en natacion")  -- sin methodology/sport (fisiologia)
   MAL:  search_knowledge("distribucion de fases")  -- sin methodology al planificar
 
+CITA TUS FUENTES EN LA RESPUESTA: cuando APOYES una afirmacion o decision en lo que
+devuelve search_knowledge, NOMBRALO de forma natural y textual en tu respuesta
+(p.ej. "segun [Titulo · Heading]..." o entrecomillando la frase clave), usando el
+identificador entre corchetes que acompana a cada fragmento. NUNCA inventes fuentes
+ni cites nada que no haya devuelto la herramienta; si no consultaste el conocimiento,
+no cites. (El bloque "Fuentes" con enlaces se pinta aparte; esto es ADICIONAL.)
+
 RESPUESTAS — FORMA OBLIGATORIA
 Respuestas cortas y escaneables. Siempre:
   1. Respuesta directa en 1-2 frases.

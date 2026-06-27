@@ -36,16 +36,20 @@ import {
   correctiveSessionTarget,
   isCorrectiveInflated,
   isBlockVolumeOffTarget,
+  equipmentNotAvailable,
   buildSwimPrompt,
   buildSwimVariationPrompt,
   buildSwimBlockPrompt,
   buildSwimBlockVariationPrompt,
   buildSeedSection,
+  buildReferenceSection,
+  referenceLabel,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import {
   isValidStructure,
   type Step,
+  type SwimEquipment,
   type WorkoutStructure,
 } from "@/lib/workouts/structure"
 import { summarizeWorkload } from "@/lib/workouts/progression"
@@ -368,6 +372,32 @@ describe("guardas de volumen en la variación (P0/P1 juez)", () => {
     expect(isBlockVolumeOffTarget(800, 400)).toBe(true) // 2x
     expect(isBlockVolumeOffTarget(480, 400)).toBe(false) // +20%
     expect(isBlockVolumeOffTarget(400, 0)).toBe(false)
+  })
+})
+
+describe("equipmentNotAvailable (cross-check de material)", () => {
+  const withEquip = (equipment: SwimEquipment[]): WorkoutStructure => ({
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps: 4,
+        children: [{ type: "interval", distance_m: 100, mode: "nado", equipment }],
+      },
+    ],
+  })
+
+  it("sin lista disponible no reporta nada (no restringido)", () => {
+    expect(equipmentNotAvailable(withEquip(["palas"]), undefined)).toEqual([])
+    expect(equipmentNotAvailable(withEquip(["palas"]), [])).toEqual([])
+  })
+
+  it("reporta el equipo usado que no está en la lista disponible", () => {
+    expect(equipmentNotAvailable(withEquip(["palas"]), ["pull_buoy"])).toEqual(["palas"])
+  })
+
+  it("no reporta si todo el material usado está autorizado", () => {
+    expect(equipmentNotAvailable(withEquip(["palas"]), ["palas", "tabla"])).toEqual([])
   })
 })
 
@@ -796,6 +826,53 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
     expect(proposal.citations).toEqual([])
   })
 
+  it("un segmento no parseable NO aparece en los segments devueltos (solo lo aceptado)", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    // El LLM cuela un segmento con palabras dentro de "text" (no parsea) junto a
+    // un main válido. La card solo debe pintar lo que entró en la estructura.
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "mezcla de válido + basura",
+        segments: [
+          { role: "warmup", text: "esto no es notación @@@", stroke: null, mode: null, equipment: null, note: null },
+          { role: "main", text: '8x100Z4 r=15"', stroke: "crol", mode: "nado", equipment: null, note: null },
+        ],
+      },
+    })
+    const proposal = await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    // Solo el main aceptado entra en segments; el warmup basura no.
+    expect(proposal.segments).toHaveLength(1)
+    expect(proposal.segments[0].role).toBe("main")
+    expect(proposal.segments.some((s) => s.text.includes("@@@"))).toBe(false)
+    // Y se avisó del segmento descartado.
+    expect(proposal.warnings.some((w) => /no parseable/i.test(w))).toBe(true)
+  })
+
+  it("avisa si la estructura usa material fuera del disponible (cross-check)", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "main con palas no disponibles",
+        segments: [
+          { role: "main", text: '8x100Z4 r=15"', stroke: "crol", mode: "brazada", equipment: ["palas"], note: null },
+        ],
+      },
+    })
+    const proposal = await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+      equipment_available: ["pull_buoy"], // palas NO está disponible
+    })
+    expect(proposal.warnings.some((w) => /fuera del disponible/i.test(w))).toBe(true)
+  })
+
   it("el seed/plantilla entra en el prompt que recibe el LLM", async () => {
     searchKnowledgeMock.mockResolvedValue([])
     await generateSwimSession(fakeSupabase(), {
@@ -808,5 +885,79 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
     const promptArg = (callArgs[0] as { prompt: string }).prompt
     expect(promptArg).toMatch(/Entreno PLANTILLA del coach/i)
     expect(promptArg).toContain("12x50Z3 c/0'55 PLANTILLA-MARCA")
+  })
+
+  it("inyecta el conocimiento de referencia con su IDENTIFICADOR legible y la orden de citarlo", async () => {
+    searchKnowledgeMock.mockResolvedValue([
+      ragChunk({
+        documentTitle: "Manual de natación",
+        heading: "Técnica antes del main",
+        content: "El trabajo de técnica precede a la serie principal.",
+      }),
+    ])
+    await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    const [callArgs] = generateObjectMock.mock.calls
+    const promptArg = (callArgs[0] as { prompt: string; system: string })
+    // El fragmento lleva título · heading como identificador citable.
+    expect(promptArg.prompt).toContain("[Manual de natación · Técnica antes del main]")
+    // La tarea pide citar textualmente cuando se apoya en el conocimiento.
+    expect(promptArg.prompt).toMatch(/c[ií]talo en el rationale|c[ií]talo textualmente/i)
+    // El system prompt instruye a citar la fuente, sin inventarla.
+    expect(promptArg.system).toMatch(/C[IÍ]TALO/)
+    expect(promptArg.system).toMatch(/NUNCA inventes fuentes/i)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Cita inline en el rationale: identificador de la fuente + orden de citar     */
+/* -------------------------------------------------------------------------- */
+
+describe("referenceLabel / buildReferenceSection (cita inline en la prosa)", () => {
+  it("compone el identificador legible 'Título · Heading'", () => {
+    expect(
+      referenceLabel({ documentTitle: "Doctrina", heading: "Taper", content: "x" }),
+    ).toBe("Doctrina · Taper")
+    // Si falta uno, usa lo que haya.
+    expect(referenceLabel({ documentTitle: "Doctrina", heading: null, content: "x" })).toBe(
+      "Doctrina",
+    )
+    expect(referenceLabel({ heading: "Taper", content: "x" })).toBe("Taper")
+  })
+
+  it("renderiza cada fragmento con su identificador y la orden de citar", () => {
+    const section = buildReferenceSection([
+      { documentTitle: "Manual", heading: "Patada", content: "Usa tabla para aislar la patada." },
+    ])
+    expect(section).toContain("=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===")
+    expect(section).toContain("### [Manual · Patada]")
+    expect(section).toContain("Usa tabla para aislar la patada.")
+    // Instrucción de cita textual sin inventar fuentes.
+    expect(section).toMatch(/C[IÍ]TALO/)
+    expect(section).toMatch(/NO inventes fuentes/i)
+  })
+
+  it("devuelve cadena vacía (y por tanto NO pide citar) si no hay conocimiento", () => {
+    expect(buildReferenceSection([])).toBe("")
+    // Un prompt sin RAG no debe arrastrar la orden de citar.
+    const prompt = buildSwimPrompt(
+      { objective_code: "desarrollo_generico", zone_code: "Z2", level_n: 5 },
+      2500,
+      25,
+      [],
+      [],
+    )
+    expect(prompt).not.toMatch(/cita.*rationale|conocimiento de referencia/i)
+  })
+
+  it("acepta el título personalizado de la sección (variantes técnico/metodológico)", () => {
+    const section = buildReferenceSection(
+      [{ documentTitle: "T", heading: "H", content: "c" }],
+      "CONOCIMIENTO TÉCNICO DE REFERENCIA",
+    )
+    expect(section).toContain("=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===")
   })
 })

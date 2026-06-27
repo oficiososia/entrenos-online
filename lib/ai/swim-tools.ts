@@ -86,6 +86,12 @@ export const generateSwimSessionTool = tool({
       .optional()
       .describe("Firmas de mains recientes a evitar (variedad)."),
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe(
+        "Código de la metodología activa del atleta (p.ej. 'polarized_80_20'): ancla el RAG a su doctrina. Si se omite, el RAG usa solo conocimiento agnóstico a la metodología. TODO: inferirlo del contexto/plan activo cuando exista, no solo del harness.",
+      ),
     based_on_workout_id: z
       .number()
       .int()
@@ -119,6 +125,7 @@ export const generateSwimSessionTool = tool({
       include_cooldown: input.include_cooldown,
       avoid_signatures: input.avoid_signatures,
       notes: input.notes,
+      methodologyCode: input.methodology_code,
       seed,
     };
 
@@ -229,8 +236,21 @@ export const varySwimSessionTool = tool({
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe(
+        "Código de la metodología activa del atleta (ancla el RAG). Opcional. TODO: inferirlo del contexto/plan activo cuando exista.",
+      ),
   }),
-  execute: async ({ workout_id, focus, level_n, pool_length_m, equipment_available }) => {
+  execute: async ({
+    workout_id,
+    focus,
+    level_n,
+    pool_length_m,
+    equipment_available,
+    methodology_code,
+  }) => {
     const loaded = await loadSwimWorkout(workout_id);
     if (!loaded.ok) return { error: loaded.error };
 
@@ -244,6 +264,7 @@ export const varySwimSessionTool = tool({
         level_n,
         pool_length_m,
         equipment_available,
+        methodologyCode: methodology_code,
       });
     } catch (err) {
       return {
@@ -320,6 +341,12 @@ export const generateSwimBlockTool = tool({
       .optional()
       .describe("Firmas de bloques recientes a evitar (variedad)."),
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe(
+        "Código de la metodología activa del atleta (ancla el RAG). Opcional. TODO: inferirlo del contexto/plan activo cuando exista.",
+      ),
     based_on_workout_id: z
       .number()
       .int()
@@ -352,6 +379,7 @@ export const generateSwimBlockTool = tool({
       stroke_focus: input.stroke_focus,
       avoid_signatures: input.avoid_signatures,
       notes: input.notes,
+      methodologyCode: input.methodology_code,
       seed,
     };
 
@@ -442,6 +470,12 @@ export const varySwimBlockTool = tool({
     objective_code: objectiveEnum
       .optional()
       .describe("Objetivo de la celda de catálogo (para poder guardar la variante como pieza)."),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe(
+        "Código de la metodología activa del atleta (ancla el RAG). Opcional. TODO: inferirlo del contexto/plan activo cuando exista.",
+      ),
   }),
   execute: async (input) => {
     const {
@@ -454,6 +488,7 @@ export const varySwimBlockTool = tool({
       equipment_available,
       zone_code,
       objective_code,
+      methodology_code,
     } = input;
 
     // Resuelve la estructura base: del catálogo (workout_id) o inline (base_text).
@@ -490,6 +525,7 @@ export const varySwimBlockTool = tool({
         level_n,
         pool_length_m,
         equipment_available,
+        methodologyCode: methodology_code,
       });
     } catch (err) {
       return {

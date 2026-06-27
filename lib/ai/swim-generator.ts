@@ -343,16 +343,37 @@ export function mainSignature(segments: SwimSegmentMeta[]): string {
 export interface AssembledSwim {
   structure: WorkoutStructure;
   warnings: string[];
+  /**
+   * Segmentos que el ensamblador ACEPTÓ (notación parseada y volcada en la
+   * estructura). NO incluye los que generaron warning (no parseables) ni los
+   * descartados por rol. Es la fuente de verdad de lo que se pinta en la card:
+   * así el coach nunca ve trabajo que no está en la estructura real.
+   */
+  accepted: SwimSegmentMeta[];
+}
+
+/** Normaliza un segmento crudo del LLM (null→undefined) a `SwimSegmentMeta`. */
+function toSegmentMeta(seg: SwimAssembleInput["segments"][number]): SwimSegmentMeta {
+  return {
+    role: seg.role,
+    text: seg.text.trim(),
+    stroke: seg.stroke ?? undefined,
+    mode: seg.mode ?? undefined,
+    equipment: seg.equipment ?? undefined,
+    note: seg.note ?? undefined,
+  };
 }
 
 /**
  * Convierte la salida del LLM en una `WorkoutStructure` válida: parsea la
  * notación de cada segmento, le inyecta los metadatos de natación y concatena
- * los pasos. Devuelve avisos por segmentos que no parsean (no bloquea).
+ * los pasos. Devuelve avisos por segmentos que no parsean (no bloquea) y la
+ * lista de segmentos ACEPTADOS (los que entraron en la estructura).
  */
 export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
   const steps: Step[] = [];
   const warnings: string[] = [];
+  const accepted: SwimSegmentMeta[] = [];
 
   for (const seg of out.segments) {
     const r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
@@ -380,6 +401,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
       first.note = first.note ? `${first.note} · ${seg.note}` : seg.note;
     }
     steps.push(...segSteps);
+    accepted.push(toSegmentMeta(seg));
   }
 
   const structure: WorkoutStructure = {
@@ -387,7 +409,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
     steps,
     pool_length_m: out.pool_length_m,
   };
-  return { structure, warnings };
+  return { structure, warnings, accepted };
 }
 
 /* ========================================================================== */
@@ -427,6 +449,11 @@ export interface AssembledSwimVariation {
   structure: WorkoutStructure;
   warnings: string[];
   preserved_main: { zone: string | null; volume_m: number };
+  /**
+   * Segmentos correctivos ACEPTADOS (parseados y volcados alrededor del main).
+   * NO incluye los mains generados (los ignora el base) ni los no parseables.
+   */
+  accepted: SwimSegmentMeta[];
 }
 
 /**
@@ -440,6 +467,7 @@ export function assembleSwimVariation(
   baseMain: WorkoutStructure,
 ): AssembledSwimVariation {
   const warnings: string[] = [];
+  const accepted: SwimSegmentMeta[] = [];
   const PRE: SwimSegmentRole[] = ["warmup", "drill", "preset"];
   const POST_BEFORE_COOLDOWN: SwimSegmentRole[] = ["pull", "kick"];
 
@@ -471,6 +499,7 @@ export function assembleSwimVariation(
     else if (seg.role === "cooldown") cooldownSteps.push(...segSteps);
     else if (POST_BEFORE_COOLDOWN.includes(seg.role)) correctiveSteps.push(...segSteps);
     else preSteps.push(...segSteps);
+    accepted.push(toSegmentMeta(seg));
   }
 
   const baseZone = dominantZone(baseMain);
@@ -489,7 +518,12 @@ export function assembleSwimVariation(
     warnings.push(`El volumen del main (${baseZone}) no se preservó como se esperaba.`);
   }
 
-  return { structure, warnings, preserved_main: { zone: baseZone, volume_m: baseVol } };
+  return {
+    structure,
+    warnings,
+    preserved_main: { zone: baseZone, volume_m: baseVol },
+    accepted,
+  };
 }
 
 /* ========================================================================== */
@@ -555,6 +589,50 @@ async function fetchSwimExamples(
 /* Prompt                                                                      */
 /* ========================================================================== */
 
+/**
+ * Un fragmento de conocimiento de referencia (RAG) tal como lo necesitan los
+ * prompts: el contenido más su IDENTIFICADOR legible (título del documento y/o
+ * heading) para que el LLM pueda nombrar la fuente al citarla en su rationale.
+ * `KnowledgeChunk` es asignable a esto (lleva documentTitle/heading/content).
+ */
+export interface RagReference {
+  documentTitle?: string | null;
+  heading: string | null;
+  content: string;
+}
+
+/** Identificador legible de una fuente: "Título · Heading" (lo que pueda). */
+export function referenceLabel(r: RagReference): string {
+  return [r.documentTitle?.trim(), r.heading?.trim()].filter(Boolean).join(" · ");
+}
+
+/**
+ * Renderiza la sección de CONOCIMIENTO DE REFERENCIA del prompt. Cada fragmento
+ * lleva su identificador legible como heading (`### [Título · Heading]`) para que
+ * el LLM pueda citarlo TEXTUALMENTE en su rationale. Devuelve "" si no hay nada.
+ */
+export function buildReferenceSection(
+  ragResults: RagReference[],
+  title = "CONOCIMIENTO METODOLÓGICO DE REFERENCIA",
+): string {
+  if (!ragResults || ragResults.length === 0) return "";
+  const context = ragResults
+    .map((r) => {
+      const label = referenceLabel(r);
+      return (label ? `### [${label}]\n` : "") + r.content;
+    })
+    .join("\n\n");
+  return `\n\n=== ${title} ===\n${context}\n${CITE_REFERENCE_INSTRUCTION}`;
+}
+
+/**
+ * Instrucción común de CITA INLINE: cuando el LLM apoya una recomendación en el
+ * conocimiento de referencia, debe nombrar la fuente en el rationale de forma
+ * natural y textual, SIN inventar fuentes. Es ADICIONAL al bloque estructurado
+ * "Fuentes" (Citation[]) que pinta la UI: aquí pedimos que la prosa lo mencione.
+ */
+const CITE_REFERENCE_INSTRUCTION = `\nSi APOYAS una decisión en este conocimiento de referencia, CÍTALO en el rationale de forma natural y textual: nombra la fuente entre corchetes tal como aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave que usaste. NO inventes fuentes ni cites nada que no esté en esta sección; si no te apoyaste en este conocimiento, no añadas citas.`;
+
 const SWIM_SYSTEM = `Eres un entrenador de natación experto. Generas una SESIÓN COMPLETA de natación, variada y realista, a partir de un objetivo y parámetros (estilo OpenSwim). La sesión tiene estructura clásica: calentamiento → técnica/pre-serie → serie principal → vuelta a la calma.
 
 FORMATO DE CADA SEGMENTO (clave):
@@ -585,14 +663,14 @@ REGLAS:
 - PRIMING: antes de un main en Z4+ incluye una pre-serie de activación ASCENDENTE (p.ej. 4×25 progresivos Z3→Z4, o 100 build) para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más acabar el calentamiento suave.
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
-- rationale en español, 1-2 frases.`;
+- rationale en español, 1-2 frases. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
 
 export function buildSwimPrompt(
   p: SwimGenParams,
   volumeTarget: number,
   poolLen: number,
   examples: SwimExample[],
-  ragResults: Array<{ heading: string | null; content: string }>,
+  ragResults: RagReference[],
 ): string {
   const examplesSection =
     examples.length === 0
@@ -630,15 +708,14 @@ export function buildSwimPrompt(
 
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 
-  if (ragResults && ragResults.length > 0) {
-    const context = ragResults
-      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
-      .join("\n\n");
-    prompt += `\n\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
-  }
+  prompt += buildReferenceSection(ragResults);
 
   prompt += `\n\n## Tarea
-Genera la sesión completa como segmentos (warmup → drill/preset → main → cooldown según se pida), con stroke/mode/equipment estructurados y notación numérica limpia en "text". Volumen total ≈ ${volumeTarget} m. La vuelta a la calma debe ser ${cooldownRequirementForZone(p.zone_code)}.`;
+Genera la sesión completa como segmentos (warmup → drill/preset → main → cooldown según se pida), con stroke/mode/equipment estructurados y notación numérica limpia en "text". Volumen total ≈ ${volumeTarget} m. La vuelta a la calma debe ser ${cooldownRequirementForZone(p.zone_code)}.${
+    ragResults && ragResults.length > 0
+      ? ` Si te apoyas en el conocimiento de referencia, cítalo textualmente en el rationale (nombra la fuente entre corchetes tal cual su encabezado).`
+      : ""
+  }`;
 
   return prompt;
 }
@@ -678,7 +755,7 @@ export async function generateSwimSession(
     // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
     object.pool_length_m = poolLen;
 
-    const { structure, warnings } = assembleSwimStructure(object);
+    const { structure, warnings, accepted } = assembleSwimStructure(object);
     const summary = summarizeWorkload(structure);
     const total = summary.total_distance_m;
     const mainZone = zoneVolume(structure, params.zone_code);
@@ -692,15 +769,15 @@ export async function generateSwimSession(
     if (mainZone === 0) {
       warnings.push(`No hay volumen en la zona principal ${params.zone_code}.`);
     }
+    // Cross-check de material: la estructura ensamblada no debe usar equipo
+    // fuera del disponible que restringió el coach (hoy solo se confía en el prompt).
+    const equipWarn = equipmentCrossCheckWarning(structure, params.equipment_available);
+    if (equipWarn) warnings.push(equipWarn);
 
-    const segments: SwimSegmentMeta[] = object.segments.map((s) => ({
-      role: s.role,
-      text: s.text.trim(),
-      stroke: s.stroke ?? undefined,
-      mode: s.mode ?? undefined,
-      equipment: s.equipment ?? undefined,
-      note: s.note ?? undefined,
-    }));
+    // Los `segments` que devolvemos son los que el ENSAMBLADOR aceptó (notación
+    // parseada y volcada en la estructura), NO la salida cruda del LLM: así la
+    // card nunca pinta trabajo que se descartó por no parsear.
+    const segments = accepted;
 
     return {
       structure,
@@ -784,6 +861,48 @@ export function isBlockVolumeOffTarget(blockVol: number, baseVol: number): boole
   return Math.abs(blockVol - baseVol) / baseVol > 0.4;
 }
 
+/**
+ * Cross-check de MATERIAL: cuando el coach restringe el material disponible, la
+ * estructura ENSAMBLADA no debe usar equipo fuera de esa lista. Hoy solo se
+ * confía en el prompt; este chequeo determinista barre la estructura final y
+ * devuelve el equipo usado que NO estaba autorizado (lista vacía = todo OK).
+ * Devuelve [] si no se restringió material (available vacío/ausente).
+ */
+export function equipmentNotAvailable(
+  structure: WorkoutStructure,
+  available: SwimEquipment[] | undefined,
+): SwimEquipment[] {
+  if (!available || available.length === 0) return [];
+  const allowed = new Set(available);
+  const offenders = new Set<SwimEquipment>();
+  const visit = (steps: Step[]) => {
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children);
+      } else if (step.type === "interval") {
+        for (const e of step.equipment ?? []) {
+          if (!allowed.has(e)) offenders.add(e);
+        }
+      }
+    }
+  };
+  visit(structure.steps);
+  return Array.from(offenders);
+}
+
+/**
+ * Construye (si procede) el aviso de material fuera de la lista disponible.
+ * Devuelve null cuando todo el material usado está autorizado.
+ */
+function equipmentCrossCheckWarning(
+  structure: WorkoutStructure,
+  available: SwimEquipment[] | undefined,
+): string | null {
+  const offenders = equipmentNotAvailable(structure, available);
+  if (offenders.length === 0) return null;
+  return `Material usado fuera del disponible: ${offenders.join(", ")} (no estaba en el material que indicó el coach).`;
+}
+
 const SWIM_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan un entreno base cuya SERIE PRINCIPAL (main) es INTOCABLE: no la cambies, no la repitas, no la incluyas en tu salida. Tu tarea es diseñar el TRABAJO CORRECTIVO que rodea esa serie principal para corregir una DEBILIDAD concreta del nadador, manteniendo la sesión coherente.
 
 QUÉ GENERAS (segmentos alrededor del main, NO el main):
@@ -804,7 +923,7 @@ FORMATO (clave, OBLIGATORIO):
 - Para "arrastra las piernas" prioriza patada REAL (tabla, vertical o unilateral), no solo aletas.
 - send-off "c/" SIEMPRE mayor que el tiempo de nado (un 50 nunca sale c/0'20); descansos cortos van con "r=", no con "c/".
 - VOLUMEN ACOTADO: el trabajo correctivo (todo lo que rodea al main) NO debe superar ~2,5× el volumen del main. NO construyas una sesión enorme alrededor de un main corto; el total de la sesión debe acercarse al objetivo que se te indica abajo. La vuelta a la calma ESCALA con la intensidad de la serie principal (longitud exacta abajo): más larga si el main es de alta intensidad (Z4+).
-- rationale en español (1-2 frases) explicando cómo ataca la debilidad.`;
+- rationale en español (1-2 frases) explicando cómo ataca la debilidad. Si te apoyas en el CONOCIMIENTO TÉCNICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
 
 export function buildSwimVariationPrompt(
   p: SwimVariationParams,
@@ -814,7 +933,7 @@ export function buildSwimVariationPrompt(
   targetTotal: number,
   poolLen: number,
   examples: SwimExample[],
-  ragResults: Array<{ heading: string | null; content: string }>,
+  ragResults: RagReference[],
 ): string {
   const examplesSection =
     examples.length === 0
@@ -838,15 +957,14 @@ ${p.focus}
 
   prompt += `\n\n## Sets reales del coach (imita su notación)\n${examplesSection}`;
 
-  if (ragResults && ragResults.length > 0) {
-    const context = ragResults
-      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
-      .join("\n\n");
-    prompt += `\n\n=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===\n${context}\n`;
-  }
+  prompt += buildReferenceSection(ragResults, "CONOCIMIENTO TÉCNICO DE REFERENCIA");
 
   prompt += `\n\n## Tarea
-Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull correctivos, cooldown) para atacar la debilidad, con stroke/mode/equipment estructurados y notación numérica limpia. NO incluyas la serie principal. Volumen total objetivo de la sesión: ~${targetTotal} m (el correctivo debe ser ≤ ~2,5× el main de ${baseVol} m). Vuelta a la calma: ${cooldownRequirementForZone(baseZone)}.`;
+Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull correctivos, cooldown) para atacar la debilidad, con stroke/mode/equipment estructurados y notación numérica limpia. NO incluyas la serie principal. Volumen total objetivo de la sesión: ~${targetTotal} m (el correctivo debe ser ≤ ~2,5× el main de ${baseVol} m). Vuelta a la calma: ${cooldownRequirementForZone(baseZone)}.${
+    ragResults && ragResults.length > 0
+      ? ` Si te apoyas en el conocimiento de referencia, cítalo textualmente en el rationale (nombra la fuente entre corchetes tal cual su encabezado).`
+      : ""
+  }`;
 
   return prompt;
 }
@@ -980,7 +1098,7 @@ export function assembleSwimBlock(
       ? out.segments
       : out.segments.filter((s) => s.role !== "main");
   const dropped = out.segments.length - segments.length;
-  const { structure, warnings } = assembleSwimStructure({
+  const { structure, warnings, accepted } = assembleSwimStructure({
     pool_length_m: out.pool_length_m,
     segments,
   });
@@ -989,7 +1107,7 @@ export function assembleSwimBlock(
       `Se ignoró ${dropped} segmento(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
     );
   }
-  return { structure, warnings };
+  return { structure, warnings, accepted };
 }
 
 const SWIM_BLOCK_SYSTEM = `Eres un entrenador de natación experto. Generas UN SOLO BLOQUE reutilizable de natación (una "pieza"), NO una sesión completa. Una pieza es: calentamiento, técnica/drill, pre-serie, serie principal, pull (brazada), kick (patada) o vuelta a la calma. El coach la guardará como bloque reutilizable y la compondrá con otras.
@@ -1023,14 +1141,14 @@ REGLAS DE CALIDAD:
 - Ajusta send-off y volumen al NIVEL del atleta. Acércate al volumen objetivo del bloque (±15%).
 - VARIEDAD: evita reproducir las firmas de bloques recientes que se te indiquen.
 - Imita el estilo de notación de los ejemplos reales del coach.
-- rationale en español, 1 frase.`;
+- rationale en español, 1 frase. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección.`;
 
 export function buildSwimBlockPrompt(
   p: SwimBlockParams,
   volumeTarget: number,
   poolLen: number,
   examples: SwimExample[],
-  ragResults: Array<{ heading: string | null; content: string }>,
+  ragResults: RagReference[],
 ): string {
   const examplesSection =
     examples.length === 0
@@ -1069,12 +1187,7 @@ export function buildSwimBlockPrompt(
 
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 
-  if (ragResults && ragResults.length > 0) {
-    const context = ragResults
-      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
-      .join("\n\n");
-    prompt += `\n\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
-  }
+  prompt += buildReferenceSection(ragResults);
 
   prompt += `\n\n## Tarea
 Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos, autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". ${
@@ -1083,7 +1196,11 @@ Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos
       : easy
         ? "Zona suave Z1-Z2."
         : `Trabaja en ${p.zone_code}.`
-  } NO generes una sesión completa.`;
+  } NO generes una sesión completa.${
+    ragResults && ragResults.length > 0
+      ? ` Si te apoyas en el conocimiento de referencia, cítalo textualmente en el rationale (nombra la fuente entre corchetes tal cual su encabezado).`
+      : ""
+  }`;
 
   return prompt;
 }
@@ -1120,7 +1237,7 @@ export async function generateSwimBlock(
     });
     object.pool_length_m = poolLen;
 
-    const { structure, warnings } = assembleSwimBlock(object, params.role);
+    const { structure, warnings, accepted } = assembleSwimBlock(object, params.role);
     const total = summarizeWorkload(structure).total_distance_m;
 
     if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.3) {
@@ -1128,17 +1245,11 @@ export async function generateSwimBlock(
         `Volumen del bloque ${total} m se aleja >30% del objetivo (${volumeTarget} m).`,
       );
     }
+    const equipWarn = equipmentCrossCheckWarning(structure, params.equipment_available);
+    if (equipWarn) warnings.push(equipWarn);
 
-    const segments: SwimSegmentMeta[] = object.segments
-      .filter((s) => (params.role === "main" ? true : s.role !== "main"))
-      .map((s) => ({
-        role: s.role,
-        text: s.text.trim(),
-        stroke: s.stroke ?? undefined,
-        mode: s.mode ?? undefined,
-        equipment: s.equipment ?? undefined,
-        note: s.note ?? undefined,
-      }));
+    // Segmentos = los que el ensamblador aceptó (no la salida cruda del LLM).
+    const segments = accepted;
 
     return {
       role: params.role,
@@ -1195,7 +1306,7 @@ REGLAS:
 - Mantén el carácter del bloque: un calentamiento sigue suave (Z1-Z2), un main mantiene su zona, un kick sigue siendo patada. Cambia lo que pide el coach (material, estilo, matiz técnico), no el rol.
 - "text": EXCLUSIVAMENTE notación numérica (PROHIBIDO escribir palabras dentro de "text": rompe el parser y se descarta). Formas válidas: "8x50Z2 r=20\"", "4x(25+25)Z2 r=15\"", "6x50Z2 c/1'10". Trabajo por tramos dentro de una repe SIEMPRE como Nx(A+B), con zona/salida del grupo tras el paréntesis ("Nx(A+B)Zn c/T"); "c/" minúscula, "r=" intra / "R=" serie, zona pegada a la distancia. El estilo/modo/material va en campos estructurados (stroke/mode/equipment); el nombre del drill va en "note".
 - MATERIAL COHERENTE (máx. 2 equipos por serie): kick→tabla, pull→pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, ≥3 equipos; si pones equipment pon el mode acorde. Brazada+palas (sin pull_buoy) es legítimo. Respeta el material disponible si se da. send-off "c/" siempre mayor que el tiempo de nado; descansos cortos con "r=".
-- rationale en español, 1 frase, explicando el cambio aplicado.`;
+- rationale en español, 1 frase, explicando el cambio aplicado. Si te apoyas en el CONOCIMIENTO TÉCNICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección.`;
 
 export function buildSwimBlockVariationPrompt(
   p: SwimBlockVariationParams,
@@ -1204,7 +1315,7 @@ export function buildSwimBlockVariationPrompt(
   baseVol: number,
   poolLen: number,
   examples: SwimExample[],
-  ragResults: Array<{ heading: string | null; content: string }>,
+  ragResults: RagReference[],
 ): string {
   const examplesSection =
     examples.length === 0
@@ -1228,15 +1339,14 @@ ${p.focus}
 
   prompt += `\n\n## Sets reales del coach (imita su notación)\n${examplesSection}`;
 
-  if (ragResults && ragResults.length > 0) {
-    const context = ragResults
-      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
-      .join("\n\n");
-    prompt += `\n\n=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===\n${context}\n`;
-  }
+  prompt += buildReferenceSection(ragResults, "CONOCIMIENTO TÉCNICO DE REFERENCIA");
 
   prompt += `\n\n## Tarea
-Genera UNA variante del bloque "${p.role}" (${blockRoleLabel(p.role)}) aplicando el cambio pedido, preservando rol e intención (volumen y zona parecidos: ~${baseVol} m${baseZone ? `, ${baseZone}` : ""}). 1-2 segmentos, notación numérica limpia, stroke/mode/equipment estructurados. NO generes una sesión.`;
+Genera UNA variante del bloque "${p.role}" (${blockRoleLabel(p.role)}) aplicando el cambio pedido, preservando rol e intención (volumen y zona parecidos: ~${baseVol} m${baseZone ? `, ${baseZone}` : ""}). 1-2 segmentos, notación numérica limpia, stroke/mode/equipment estructurados. NO generes una sesión.${
+    ragResults && ragResults.length > 0
+      ? ` Si te apoyas en el conocimiento de referencia, cítalo textualmente en el rationale (nombra la fuente entre corchetes tal cual su encabezado).`
+      : ""
+  }`;
 
   return prompt;
 }
@@ -1285,24 +1395,18 @@ export async function generateSwimBlockVariation(
     });
     object.pool_length_m = poolLen;
 
-    const { structure, warnings } = assembleSwimBlock(object, params.role);
+    const { structure, warnings, accepted } = assembleSwimBlock(object, params.role);
     const total = summarizeWorkload(structure).total_distance_m;
     if (isBlockVolumeOffTarget(total, baseVol)) {
       warnings.push(
         `La variación del bloque se desvió del volumen base (${total} m vs ~${baseVol} m): preserva el tamaño de la pieza.`,
       );
     }
+    const equipWarn = equipmentCrossCheckWarning(structure, params.equipment_available);
+    if (equipWarn) warnings.push(equipWarn);
 
-    const segments: SwimSegmentMeta[] = object.segments
-      .filter((s) => (params.role === "main" ? true : s.role !== "main"))
-      .map((s) => ({
-        role: s.role,
-        text: s.text.trim(),
-        stroke: s.stroke ?? undefined,
-        mode: s.mode ?? undefined,
-        equipment: s.equipment ?? undefined,
-        note: s.note ?? undefined,
-      }));
+    // Segmentos = los que el ensamblador aceptó (no la salida cruda del LLM).
+    const segments = accepted;
 
     return {
       role: params.role,
@@ -1355,24 +1459,22 @@ export async function generateSwimVariation(
     });
     object.pool_length_m = poolLen;
 
-    const { structure, warnings, preserved_main } = assembleSwimVariation(object, params.baseStructure);
+    const { structure, warnings, preserved_main, accepted } = assembleSwimVariation(
+      object,
+      params.baseStructure,
+    );
     const total = totalDistance(structure);
     if (isCorrectiveInflated(total, preserved_main.volume_m)) {
       warnings.push(
         `El trabajo correctivo infló el volumen (${total} m sobre un main de ${preserved_main.volume_m} m): recórtalo a ≤ ~2,5× el main.`,
       );
     }
+    const equipWarn = equipmentCrossCheckWarning(structure, params.equipment_available);
+    if (equipWarn) warnings.push(equipWarn);
 
-    const segments: SwimSegmentMeta[] = object.segments
-      .filter((s) => s.role !== "main")
-      .map((s) => ({
-        role: s.role,
-        text: s.text.trim(),
-        stroke: s.stroke ?? undefined,
-        mode: s.mode ?? undefined,
-        equipment: s.equipment ?? undefined,
-        note: s.note ?? undefined,
-      }));
+    // Segmentos correctivos = los que el ensamblador aceptó (no la salida cruda
+    // del LLM); el main del base no es un segmento generado.
+    const segments = accepted;
 
     return {
       structure,
