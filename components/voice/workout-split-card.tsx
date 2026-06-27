@@ -24,10 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { NotationInput } from "@/components/library/notation-input";
 import { cn } from "@/lib/utils";
-import { stringifyStructure } from "@/lib/workouts/stringify";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import { lapsToNotation, reparseLaps } from "@/lib/workouts/reparse-laps";
 import {
   SCAFFOLD_ZONE_CODES,
   SCAFFOLD_OBJECTIVES,
@@ -122,23 +123,12 @@ const STATUS_META: Record<
   unparsed: { label: "Sin estructura", variant: "destructive" },
 };
 
-/**
- * Renderiza el esqueleto `laps` como notación legible del coach. Si no parsea
- * (laps null o stringify falla), devuelve null para que la card muestre el aviso
- * de "sin estructura".
- */
-function lapsToText(
-  laps: WorkoutStructure | null,
-  disciplineCode: DisciplineCode,
-): string | null {
-  if (!laps || laps.steps.length === 0) return null;
-  try {
-    const text = stringifyStructure(laps, disciplineCode).trim();
-    return text.length > 0 ? text : null;
-  } catch {
-    return null;
-  }
-}
+/** Etiqueta legible de la disciplina para la cabecera de la coordenada. */
+const DISCIPLINE_LABEL: Record<DisciplineCode, string> = {
+  natacion: "Natación",
+  ciclismo: "Ciclismo",
+  carrera: "Carrera",
+};
 
 /* -------------------------------------------------------------------------- */
 /* Componente                                                                  */
@@ -146,24 +136,21 @@ function lapsToText(
 
 /**
  * Tarjeta de confirmación del split DUAL-MODEL de un entreno dictado: muestra el
- * esqueleto `laps` (notación legible) y la capa `notes` (textarea editable), con
- * Aceptar / Editar dictado / Cancelar.
+ * esqueleto `laps` como NOTACIÓN EDITABLE (re-parseable a mano) y la capa `notes`
+ * (textarea editable), con Aceptar / Editar dictado / Cancelar.
  *
- * Al Aceptar llama a `onConfirm({ laps, notes })`. NO persiste nada.
+ * LAPS EDITABLES: el coach NO está atado a lo que produjo el split. La notación
+ * se renderiza en un `NotationInput` (mismo input live-parse del catálogo) y, al
+ * editar, se re-parsea con `parseWorkoutDescription(disciplineCode)` vía
+ * `reparseLaps`. El estado (parsed/partial/unparsed) y el `laps` que se GUARDA
+ * salen de ese re-parseo, no del split original. Si el coach deja la notación
+ * intacta se preservan los laps originales con sus metadatos de natación
+ * (stroke/mode/equipment); si la cambia, se re-parsea desde cero (y el parser
+ * NO captura esos metadatos — limitación documentada del modelo dual).
  *
- * TODO(catalogo-persist): el paso de guardar bloque/sesión del catálogo es el
- * que consume este payload (laps → workouts.structure / structure_status;
- * notes → descripción/notas del coach). Esta tarjeta solo revisa y confirma.
- *
- * TODO(voz-coordenada-catalogo): para guardar un split de VOZ como pieza
- * reutilizable del catálogo vía `saveSwimBlockToCatalog`
- * (app/(app)/library/swim-catalog-actions.ts) FALTA la coordenada de celda
- * (discipline_code · zone_code · objective_code · level_n). El dictado NO la
- * trae: `onConfirm` solo devuelve { laps, notes }. Antes de cablear el guardado
- * hay que añadir un SELECTOR de coordenada (zona/objetivo/nivel) en este flujo y
- * pasarlo a la action. NO conectar a medias: sin coordenada la action no puede
- * resolver la celda. (El copiloto de natación sí trae la coordenada en el output
- * de generate_swim_block / vary_swim_block; la voz, no.)
+ * Al Aceptar llama a `onConfirm({ laps, notes })`. NO persiste nada. En modo
+ * catálogo (`onSaveToCatalog`) valida coordenada + laps y delega la
+ * persistencia. Si la notación queda `unparsed`, "Guardar pieza" se deshabilita.
  */
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -180,14 +167,24 @@ export function WorkoutSplitCard({
   pieceHref,
 }: WorkoutSplitCardProps) {
   const [notesDraft, setNotesDraft] = React.useState(notes);
+  // Borrador EDITABLE de la notación de los laps. Se siembra del split inicial.
+  const [lapsDraft, setLapsDraft] = React.useState(() =>
+    lapsToNotation(laps, disciplineCode),
+  );
 
   // Re-sincroniza si llega un split nuevo (p.ej. tras re-dictar) ajustando
   // estado DURANTE el render: patrón recomendado de React frente a un efecto con
-  // setState (que dispara renders en cascada).
+  // setState (que dispara renders en cascada). Comparamos contra la identidad de
+  // los laps de entrada para re-sembrar el borrador de notación cuando cambian.
   const [syncedNotes, setSyncedNotes] = React.useState(notes);
   if (syncedNotes !== notes) {
     setSyncedNotes(notes);
     setNotesDraft(notes);
+  }
+  const [syncedLaps, setSyncedLaps] = React.useState(laps);
+  if (syncedLaps !== laps) {
+    setSyncedLaps(laps);
+    setLapsDraft(lapsToNotation(laps, disciplineCode));
   }
 
   // Estado del selector de coordenada (modo "guardar pieza").
@@ -199,11 +196,21 @@ export function WorkoutSplitCard({
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [savedBlockId, setSavedBlockId] = React.useState<number | null>(null);
 
-  const lapsText = lapsToText(laps, disciplineCode);
-  const status = STATUS_META[lapsStatus];
+  // Re-parsea la notación editada a mano: ESTE es el `laps` (y el estado) que se
+  // guarda, no el del split original. Preserva los metadatos de natación cuando
+  // el coach no toca la notación (ver `reparseLaps`).
+  const reparsed = React.useMemo(
+    () => reparseLaps(lapsDraft, disciplineCode, laps),
+    [lapsDraft, disciplineCode, laps],
+  );
+  const effectiveLaps = reparsed.laps;
+  const effectiveStatus: WorkoutSplitLapsStatus = lapsDraft.trim()
+    ? reparsed.status
+    : lapsStatus;
+  const status = STATUS_META[effectiveStatus];
 
   // Guardable solo si hay esqueleto utilizable (parsed/partial) y coordenada.
-  const hasLaps = laps !== null && lapsStatus !== "unparsed";
+  const hasLaps = effectiveLaps !== null && effectiveStatus !== "unparsed";
   const coordError = validateScaffoldCoord({
     zone_code: zoneCode,
     objective_code: objectiveCode,
@@ -211,17 +218,20 @@ export function WorkoutSplitCard({
   });
 
   const handleConfirm = () => {
-    onConfirm?.({ laps, notes: notesDraft.trim() });
+    onConfirm?.({ laps: effectiveLaps, notes: notesDraft.trim() });
   };
 
   const handleSave = async () => {
-    if (!onSaveToCatalog || !hasLaps || coordError || !laps) return;
+    if (!onSaveToCatalog || !hasLaps || coordError || !effectiveLaps) return;
     setSaveState("saving");
     setSaveError(null);
     try {
       const res = await onSaveToCatalog({
-        laps,
-        lapsStatus: lapsStatus as Exclude<WorkoutSplitLapsStatus, "unparsed">,
+        laps: effectiveLaps,
+        lapsStatus: effectiveStatus as Exclude<
+          WorkoutSplitLapsStatus,
+          "unparsed"
+        >,
         notes: notesDraft.trim(),
         coord: {
           zone_code: zoneCode!,
@@ -244,7 +254,7 @@ export function WorkoutSplitCard({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* LAPS — esqueleto estructurado (solo lectura, legible) */}
+      {/* LAPS — esqueleto estructurado EDITABLE (notación re-parseable a mano) */}
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -253,16 +263,22 @@ export function WorkoutSplitCard({
           </span>
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
-        {lapsText ? (
-          <p className="rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-[13px] leading-relaxed break-words text-foreground">
-            {lapsText}
-          </p>
-        ) : (
+        {/* Notación editable: el coach puede corregir un split que se equivocó
+            sin re-dictar. Al editar se re-parsea y se actualiza el `laps` que se
+            guarda; el preview vive dentro de NotationInput. */}
+        <NotationInput
+          value={lapsDraft}
+          onChange={setLapsDraft}
+          disciplineCode={disciplineCode}
+          rows={3}
+          placeholder="Ej: 8x100 Z3 c/1'45 + 4x50 Z1"
+        />
+        {!lapsDraft.trim() ? (
           <p className="rounded-md border border-dashed border-border bg-muted/20 px-3 py-2 text-[13px] italic text-muted-foreground">
-            No se ha reconocido una estructura numérica. Puedes confirmar solo
-            con las notas y estructurarlo a mano después.
+            Sin estructura numérica. Puedes confirmar solo con las notas y
+            escribirla aquí a mano (p.ej. 8x100 Z3 c/1&apos;45).
           </p>
-        )}
+        ) : null}
       </section>
 
       {/* NOTES — capa rica de prosa (editable) */}
@@ -287,7 +303,7 @@ export function WorkoutSplitCard({
         <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             <Waves aria-hidden className="size-3.5 text-discipline-natacion" />
-            Coordenada del catálogo · Natación
+            Coordenada del catálogo · {DISCIPLINE_LABEL[disciplineCode]}
           </span>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {/* Zona */}

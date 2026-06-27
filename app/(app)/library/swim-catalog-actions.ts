@@ -18,11 +18,16 @@ import {
 } from "@/lib/library/catalog-cell-core";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { isValidStructure } from "@/lib/workouts/structure";
+import type { DisciplineCode } from "@/lib/workouts/parser";
+import { deriveDictatedDescription } from "@/lib/library/dictated-description";
 import {
   splitDictatedWorkout,
   type DictatedWorkoutSplit,
 } from "@/lib/ai/voice-workout-split";
 import { modelFor } from "@/lib/ai/model-config";
+
+/** Disciplinas válidas para el dictado (el split ya es agnóstico). */
+const DICTATION_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -198,6 +203,8 @@ const saveDictatedSchema = z.object({
     .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n), {
       message: "Nivel fuera de rango",
     }),
+  /** Disciplina elegida por el coach (default natación). El split es agnóstico. */
+  discipline_code: z.enum(DICTATION_DISCIPLINES).default("natacion"),
   /** Notas del coach (capa de prosa del split). Se guarda como description. */
   description: z.string().trim().max(4000),
   /** Esqueleto `laps` del split (JSON). Se guarda tal cual, sin re-parsear. */
@@ -236,19 +243,25 @@ export async function saveDictatedWorkoutToCatalog(
   }
 
   const coord: CellCoord = {
-    discipline_code: "natacion",
+    discipline_code: parsed.data.discipline_code,
     zone_code: parsed.data.zone_code,
     objective_code: parsed.data.objective_code,
     level_n: parsed.data.level_n,
   };
 
-  // La description (lo que se ve como notación del bloque) cae a la propia
-  // estructura si el coach no dictó prosa: usamos las notas si hay, si no un
-  // marcador para que la celda no quede sin texto legible.
-  const description =
-    parsed.data.description.trim().length > 0
-      ? parsed.data.description.trim()
-      : "Entreno dictado por voz";
+  // La description (lo que se ve como notación del bloque en la celda del
+  // catálogo) se deriva en cascada para que la celda SIEMPRE muestre el entreno
+  // real, no un marcador de fallback:
+  //   1. notas del coach (prosa del split), si las hay;
+  //   2. si no, la NOTACIÓN legible derivada del esqueleto `laps`
+  //      (stringifyStructure), para que un dictado de pura notación no pierda
+  //      el entreno tras la celda;
+  //   3. último recurso: marcador, solo si no hay ni prosa ni laps serializables.
+  const description = deriveDictatedDescription(
+    parsed.data.description,
+    parsed.data.structure as WorkoutStructure,
+    parsed.data.discipline_code,
+  );
 
   const supabase = await createClient();
   const out = await upsertCellWithStructureCore(
@@ -281,16 +294,20 @@ export interface DictationSplitResult {
 
 const splitInputSchema = z.object({
   transcript: z.string().trim().min(1, "No hay nada que estructurar.").max(4000),
+  /** Disciplina elegida por el coach (default natación). El split es agnóstico. */
+  discipline_code: z.enum(DICTATION_DISCIPLINES).default("natacion"),
 });
 
 /**
  * Estructura una transcripción dictada en (laps, notas) en el servidor. El
  * camino determinista no necesita modelo; cuando no produce un esqueleto
- * utilizable, cae al LLM (`modelFor("workout_parse")`). Disciplina fija =
- * natación. Se ejecuta como action para que el LLM viva en servidor.
+ * utilizable, cae al LLM (`modelFor("workout_parse")`). La disciplina la elige
+ * el coach (default natación) y se propaga al split, que ya es agnóstico. Se
+ * ejecuta como action para que el LLM viva en servidor.
  */
 export async function structureDictatedWorkout(input: {
   transcript: string;
+  discipline_code?: DisciplineCode;
 }): Promise<ActionResult<DictationSplitResult>> {
   await requireUser();
 
@@ -301,7 +318,7 @@ export async function structureDictatedWorkout(input: {
 
   try {
     const split = await splitDictatedWorkout(parsed.data.transcript, {
-      disciplineCode: "natacion",
+      disciplineCode: parsed.data.discipline_code,
       llm: { model: modelFor("workout_parse") },
     });
     return {

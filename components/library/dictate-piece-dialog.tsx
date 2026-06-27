@@ -31,6 +31,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   useVoiceRecorder,
   type RecorderState,
 } from "@/components/voice/use-voice-recorder";
@@ -44,10 +51,21 @@ import {
   type DictationSplitResult,
 } from "@/app/(app)/library/swim-catalog-actions";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import type { DisciplineCode } from "@/lib/workouts/parser";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
+
+/** Disciplinas que el coach puede dictar (el split y el catálogo son agnósticos). */
+const DICTATION_DISCIPLINE_OPTIONS: ReadonlyArray<{
+  code: DisciplineCode;
+  label: string;
+}> = [
+  { code: "natacion", label: "Natación" },
+  { code: "ciclismo", label: "Ciclismo" },
+  { code: "carrera", label: "Carrera" },
+];
 
 function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -75,6 +93,9 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
   const [draft, setDraft] = React.useState("");
   const [structuring, setStructuring] = React.useState(false);
   const [split, setSplit] = React.useState<DictationSplitResult | null>(null);
+  // Disciplina elegida por el coach (default natación). Viaja al split y al
+  // guardado para que el dictado NO quede clavado a natación.
+  const [discipline, setDiscipline] = React.useState<DisciplineCode>("natacion");
 
   const recorder = useVoiceRecorder({
     onError: (msg) => toast.error(msg),
@@ -94,6 +115,7 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
     setStructuring(false);
     setSplit(null);
     setLastTranscript(null);
+    setDiscipline("natacion");
   }
 
   function handleOpenChange(next: boolean) {
@@ -109,7 +131,10 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
     }
     setStructuring(true);
     try {
-      const res = await structureDictatedWorkout({ transcript: text });
+      const res = await structureDictatedWorkout({
+        transcript: text,
+        discipline_code: discipline,
+      });
       if (!res.ok || !res.data) {
         toast.error(res.ok ? "No hemos podido estructurar el dictado." : res.error);
         return;
@@ -147,7 +172,7 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
           <DialogDescription>
             {phase === "split"
               ? "Revisa la estructura, ponle la coordenada y guárdala en el catálogo."
-              : "Dicta un entreno de natación. Lo partimos en estructura + notas para guardarlo como pieza reutilizable."}
+              : "Dicta un entreno y elige su disciplina. Lo partimos en estructura + notas para guardarlo como pieza reutilizable."}
           </DialogDescription>
         </DialogHeader>
 
@@ -174,6 +199,35 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
         {/* Revisión del texto + estructurar */}
         {phase === "review" ? (
           <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="dictate-discipline"
+                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Disciplina
+              </label>
+              <Select
+                value={discipline}
+                onValueChange={(v: string | null) =>
+                  setDiscipline((v as DisciplineCode) || "natacion")
+                }
+              >
+                <SelectTrigger
+                  id="dictate-discipline"
+                  className="h-9 w-full text-sm sm:w-48"
+                  aria-label="Disciplina"
+                >
+                  <SelectValue placeholder="Disciplina" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DICTATION_DISCIPLINE_OPTIONS.map((d) => (
+                    <SelectItem key={d.code} value={d.code}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -218,7 +272,7 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
             laps={split.laps as WorkoutStructure | null}
             lapsStatus={split.lapsStatus as WorkoutSplitLapsStatus}
             notes={split.notes}
-            disciplineCode="natacion"
+            disciplineCode={discipline}
             warnings={split.warnings}
             onCancel={() => handleOpenChange(false)}
             onEditTranscript={handleEditTranscript}
@@ -228,6 +282,7 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
                 zone_code: coord.zone_code,
                 objective_code: coord.objective_code,
                 level_n: coord.level_n,
+                discipline_code: discipline,
                 description: notes,
                 structure: laps,
                 structure_status: lapsStatus,

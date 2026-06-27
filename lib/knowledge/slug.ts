@@ -10,7 +10,7 @@
 export function headingToAnchor(heading: string): string {
   return heading
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // quita acentos/diacríticos
+    .replace(/[\u0300-\u036f]/g, "") // quita acentos/diacríticos (combining marks)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-") // todo lo demás → guion
     .replace(/^-+|-+$/g, "") // recorta guiones de los extremos
