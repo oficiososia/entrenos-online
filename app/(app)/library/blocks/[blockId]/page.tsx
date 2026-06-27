@@ -31,6 +31,8 @@ import { formatDuration, formatVolume } from "@/lib/format";
 import { extractDisplayName } from "@/lib/library/display-name";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
+import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import type { DisciplineCode as CopyDisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
@@ -347,6 +349,15 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             description={firstWorkout?.description ?? b.notes}
             structure_status={firstWorkout?.structure_status as StructureStatus | null | undefined}
           />
+          {disc?.code && isDisciplineCode(disc.code) ? (
+            <div className="mt-3">
+              <CopyToTrainingPeaks
+                structure={b.structure}
+                description={firstWorkout?.description ?? b.notes}
+                disciplineCode={disc.code as CopyDisciplineCode}
+              />
+            </div>
+          ) : null}
         </section>
       )}
 

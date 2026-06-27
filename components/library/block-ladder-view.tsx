@@ -22,6 +22,8 @@ import * as React from "react";
 import { Clock, Ruler } from "lucide-react";
 
 import { StructureStatusBadge } from "@/components/library/structure-status-badge";
+import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import {
   isValidStructure,
@@ -356,15 +358,30 @@ function RungIndex({ n }: { n: number }) {
 /* Single rung                                                                 */
 /* -------------------------------------------------------------------------- */
 
+const COPYABLE_DISCIPLINES = new Set<DisciplineCode>([
+  "natacion",
+  "ciclismo",
+  "carrera",
+]);
+
+function asCopyableDiscipline(v: string | undefined): DisciplineCode | null {
+  return v && COPYABLE_DISCIPLINES.has(v as DisciplineCode)
+    ? (v as DisciplineCode)
+    : null;
+}
+
 function LadderRungRow({
   rung,
   isPeak,
+  disciplineCode,
 }: {
   rung: LadderRung;
   isPeak: boolean;
+  disciplineCode?: string;
 }) {
   const structure = rung.structure as unknown;
   const continuity = deriveContinuity(structure);
+  const copyDiscipline = asCopyableDiscipline(disciplineCode);
 
   let summary: WorkloadSummary | null = null;
   if (isValidStructure(structure)) {
@@ -420,6 +437,16 @@ function LadderRungRow({
             </span>
           )}
         </div>
+
+        {/* Copiar para TrainingPeaks: estructura (laps) + descripción (prosa). */}
+        {copyDiscipline ? (
+          <CopyToTrainingPeaks
+            structure={structure}
+            description={rung.description}
+            disciplineCode={copyDiscipline}
+            className="pt-0.5"
+          />
+        ) : null}
       </div>
     </li>
   );
@@ -429,7 +456,7 @@ function LadderRungRow({
 /* Public component                                                            */
 /* -------------------------------------------------------------------------- */
 
-export function BlockLadderView({ rungs }: BlockLadderViewProps) {
+export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps) {
   if (rungs.length === 0) {
     return (
       <p className="text-sm italic text-muted-foreground">
@@ -479,6 +506,7 @@ export function BlockLadderView({ rungs }: BlockLadderViewProps) {
             key={rung.id}
             rung={rung}
             isPeak={rung.variation_index === peakIndex}
+            disciplineCode={disciplineCode}
           />
         ))}
       </ol>
