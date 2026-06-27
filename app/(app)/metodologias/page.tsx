@@ -1,0 +1,22 @@
+import { cookies } from "next/headers";
+import { getMethodologyRulesAction } from "./methodology-rules-actions";
+import { MethodologyRulesClient } from "./methodology-rules-client";
+import { PageHeader } from "@/components/layout/page-header";
+
+export default async function MetodologiasPage() {
+  // Call cookies() to mark this route as dynamic during prerendering
+  await cookies();
+
+  const methodologies = await getMethodologyRulesAction();
+
+  return (
+    <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
+      <PageHeader
+        title="Metodologías (reglas fijas)"
+        description="Reglas deterministas que el planificador aplica automáticamente. Complementan la base de conocimiento RAG con lógica estructurada e invariante por metodología y fase."
+      />
+
+      <MethodologyRulesClient methodologies={methodologies} />
+    </div>
+  );
+}

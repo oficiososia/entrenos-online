@@ -754,3 +754,131 @@ describe("validateEventLabeling — warnings", () => {
     }
   });
 });
+
+describe("computeEventWindow — taper que DIVERGE por metodología", () => {
+  // (a) Sin methodology_taper → idéntico a hoy (valores planos por prioridad).
+  it("A sin methodology_taper → volume_reduction=0.5 (comportamiento previo)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    expect(w.volume_reduction).toBe(0.5);
+  });
+
+  it("B sin methodology_taper → volume_reduction=0.3 (comportamiento previo)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: null,
+    });
+    expect(w.volume_reduction).toBe(0.3);
+  });
+
+  it("methodology_taper presente pero volume_reduction=null → fallback plano", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: null, strategy: "volume_down_intensity_hold" },
+    });
+    expect(w.volume_reduction).toBe(0.5);
+  });
+
+  // (b) Con deload_volume_reduction_pct distinto por metodología → divergencia.
+  it("A con metodología 'descarga' 40% (0.40) → volume_reduction=0.40 (≠ 0.5 plano)", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.4 },
+    });
+    expect(w.volume_reduction).toBe(0.4);
+  });
+
+  it("B con metodología 'descarga' 40% (0.40) → volume_reduction=0.40 (≠ 0.3 plano)", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.4 },
+    });
+    expect(w.volume_reduction).toBe(0.4);
+  });
+
+  it("dos metodologías con pct distinto → volume_reduction distinto (divergencia real)", () => {
+    const friel = computeEventWindow({
+      priority: "A",
+      distance: "70.3",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.4 }, // deload 40%
+    });
+    const otra = computeEventWindow({
+      priority: "A",
+      distance: "70.3",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.6 }, // deload 60%
+    });
+    expect(friel.volume_reduction).toBe(0.4);
+    expect(otra.volume_reduction).toBe(0.6);
+    expect(friel.volume_reduction).not.toBe(otra.volume_reduction);
+  });
+
+  it("el taper de la metodología NO cambia taper_days, recovery_days ni target_tsb", () => {
+    const base = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: 55,
+    });
+    const conTaper = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: 55,
+      methodology_taper: { volume_reduction: 0.4 },
+    });
+    expect(conTaper.taper_days).toBe(base.taper_days);
+    expect(conTaper.recovery_days).toBe(base.recovery_days);
+    expect(conTaper.target_tsb).toEqual(base.target_tsb);
+  });
+
+  // (c) Clamp defensivo a [0.2, 0.8].
+  it("clamp inferior: volume_reduction=0.05 → 0.2", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.05 },
+    });
+    expect(w.volume_reduction).toBe(0.2);
+  });
+
+  it("clamp superior: volume_reduction=0.95 → 0.8", () => {
+    const w = computeEventWindow({
+      priority: "B",
+      distance: "olympic",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.95 },
+    });
+    expect(w.volume_reduction).toBe(0.8);
+  });
+
+  it("valor no finito (NaN) → fallback plano", () => {
+    const w = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: Number.NaN },
+    });
+    expect(w.volume_reduction).toBe(0.5);
+  });
+
+  it("prioridad C ignora methodology_taper (sin taper) → volume_reduction=0", () => {
+    const w = computeEventWindow({
+      priority: "C",
+      distance: "ironman",
+      athlete_age: null,
+      methodology_taper: { volume_reduction: 0.4 },
+    });
+    expect(w.volume_reduction).toBe(0);
+  });
+});

@@ -48,7 +48,44 @@ export type ComputeEventWindowInput = {
   distance: EventDistance;
   /** Edad del atleta. `null` = no aplicar ajuste edad (asume <50). */
   athlete_age: number | null;
+  /**
+   * Parámetros de taper de la metodología activa (sembrados en
+   * methodology_phase_guidance, fase de taper/afilamiento → "descarga").
+   *
+   * Cuando se aporta `volume_reduction` (fracción 0-1, derivada de
+   * deload_volume_reduction_pct / 100), DIVERGE el taper por metodología:
+   * sustituye al valor plano 0.5 (A) / 0.3 (B). Si no se aporta, el
+   * comportamiento es EXACTAMENTE el de antes (valores planos por prioridad).
+   *
+   * No aplica a prioridad C (sin taper).
+   *
+   * `strategy` es informativa (p.ej. "volume_down_intensity_hold"); se propaga
+   * a las etiquetas del mesociclo de taper para que el coach la vea, pero no
+   * altera el cálculo numérico.
+   */
+  methodology_taper?: {
+    volume_reduction?: number | null;
+    strategy?: string | null;
+  } | null;
 };
+
+/** Límites defensivos para la reducción de volumen de taper derivada de la metodología. */
+const METHODOLOGY_TAPER_MIN = 0.2;
+const METHODOLOGY_TAPER_MAX = 0.8;
+
+/**
+ * Resuelve la `volume_reduction` para una prioridad A/B:
+ * usa el valor de la metodología (clampeado a [0.2, 0.8]) si viene y es válido;
+ * si no, devuelve el valor plano de fallback (0.5 A / 0.3 B).
+ */
+function resolveVolumeReduction(
+  fallback: number,
+  methodology_taper: ComputeEventWindowInput["methodology_taper"],
+): number {
+  const v = methodology_taper?.volume_reduction;
+  if (v == null || !Number.isFinite(v)) return fallback;
+  return Math.min(METHODOLOGY_TAPER_MAX, Math.max(METHODOLOGY_TAPER_MIN, v));
+}
 
 /** Taper base (días) para prioridad A según distancia. */
 const A_TAPER_DAYS: Record<EventDistance, number> = {
@@ -145,7 +182,7 @@ const C_RECOVERY_DAYS: Record<EventDistance, number> = {
 export function computeEventWindow(
   input: ComputeEventWindowInput,
 ): EventWindow {
-  const { priority, distance, athlete_age } = input;
+  const { priority, distance, athlete_age, methodology_taper } = input;
 
   if (priority === "C") {
     const baseRecovery = C_RECOVERY_DAYS[distance];
@@ -172,7 +209,7 @@ export function computeEventWindow(
         : baseRecovery;
     return {
       taper_days: taperDays,
-      volume_reduction: 0.3,
+      volume_reduction: resolveVolumeReduction(0.3, methodology_taper),
       recovery_days: recoveryDays,
       target_tsb: { min: 5, max: 15 },
     };
@@ -189,7 +226,7 @@ export function computeEventWindow(
 
   return {
     taper_days: taperDays,
-    volume_reduction: 0.5,
+    volume_reduction: resolveVolumeReduction(0.5, methodology_taper),
     recovery_days: recoveryDays,
     target_tsb: { min: 15, max: 25 },
   };

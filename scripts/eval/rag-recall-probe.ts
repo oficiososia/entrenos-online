@@ -61,6 +61,10 @@ async function main() {
         match_threshold: threshold,
         match_count: MATCH_COUNT,
         filter_category: null,
+        // Pasa los 3 filtros (como hace lib/knowledge/search.ts) para resolver
+        // la firma canónica de match_knowledge_chunks sin ambigüedad.
+        filter_methodology: null,
+        filter_sport: null,
       })
 
       if (error) {

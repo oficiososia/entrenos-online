@@ -44,6 +44,7 @@ import {
   proposeMesocycleStructure,
 } from "@/lib/methodologies/propose-structure";
 import type { MethodologyCode } from "@/lib/methodologies/queries";
+import { getPhaseDirective } from "@/lib/periodization/phase-directive";
 
 // Inline list of valid methodology codes to avoid importing the server-only
 // queries module (which carries "server-only" and React cache).
@@ -343,6 +344,24 @@ interface MesocyclePlan {
    * Absent weeks use the default from computePeakWeeks.
    */
   taper_week_overrides?: Record<number, number>;
+  /**
+   * Estrategia de taper de la metodología activa (informativa), p.ej.
+   * "volume_down_intensity_hold". Solo se rellena en el mesociclo de taper
+   * cuando la metodología la aporta. No afecta al cálculo numérico.
+   */
+  taper_strategy?: string | null;
+}
+
+/**
+ * Parámetros de taper de la metodología activa, leídos de la fase de
+ * afilamiento (phase_code "descarga") de methodology_phase_guidance.
+ *   - volume_reduction: fracción 0-1 = deload_volume_reduction_pct / 100.
+ *   - strategy: taper_strategy (informativa).
+ * Función pura: el orquestador resuelve estos valores desde la DB y los inyecta.
+ */
+interface MethodologyTaperParams {
+  volume_reduction?: number | null;
+  strategy?: string | null;
 }
 
 interface GoalEventForDistrib {
@@ -697,6 +716,7 @@ function buildMaintenancePlan(
   phaseMap: Map<string, number>,
   goal_events: GoalEventForDistrib[],
   athlete_age: number | null,
+  methodology_taper?: MethodologyTaperParams | null,
 ): MesocyclePlan[] {
   const firstEventA = goal_events.find((ev) => ev.priority === "A");
 
@@ -706,6 +726,7 @@ function buildMaintenancePlan(
       priority: firstEventA.priority,
       distance: firstEventA.distance,
       athlete_age,
+      methodology_taper,
     });
     // Keep the taper short (max 2 weeks) — this is a maintenance context
     const taperWeeks = Math.min(2, Math.max(1, Math.ceil(win.taper_days / 7)));
@@ -740,6 +761,7 @@ function buildMaintenancePlan(
         order_index: 1,
         duration_weeks: taperWeeks,
         taper_week_overrides: taperOverrides,
+        taper_strategy: methodology_taper?.strategy ?? null,
       },
     ]);
   }
@@ -769,6 +791,7 @@ export function distributeMesocycles(
   weekly_hours_target?: number | null,
   ctl_actual?: number | null,
   ctl_objetivo?: number | null,
+  methodology_taper?: MethodologyTaperParams | null,
 ): MesocyclePlan[] {
   const effectiveMethodology: MethodologyCode = methodology_code ?? "polarized_80_20";
   const availablePhases = phaseMapToAvailablePhases(phaseMap);
@@ -787,6 +810,7 @@ export function distributeMesocycles(
       phaseMap,
       goal_events,
       athlete_age,
+      methodology_taper,
     );
     return applyBEventMiniDischarge(maintenancePlans, goal_events);
   }
@@ -802,6 +826,7 @@ export function distributeMesocycles(
       priority: firstEventA.priority,
       distance: firstEventA.distance,
       athlete_age,
+      methodology_taper,
     });
     return Math.ceil(win.taper_days / 7);
   })();
@@ -908,6 +933,7 @@ export function distributeMesocycles(
         order_index: plans.length,
         duration_weeks: taperWeeks,
         taper_week_overrides: taperOverrides,
+        taper_strategy: methodology_taper?.strategy ?? null,
       });
     } else {
       // Apply taper_week_overrides to the last mesocycle (race / peak block)
@@ -931,6 +957,7 @@ export function distributeMesocycles(
           phase_label: isRace ? "taper" : lastPlan.phase_label,
           phase_id: isRace ? phaseIdFromLabel("peak", phaseMap) : lastPlan.phase_id,
           taper_week_overrides: taperOverrides,
+          taper_strategy: methodology_taper?.strategy ?? lastPlan.taper_strategy ?? null,
         };
       }
     }
@@ -1210,6 +1237,32 @@ export async function runMacroPipeline(
   const athleteAge = computeAge(athlete.birthdate);
   const methodologyCode = normalizeMethodologyCode(methodology.code);
 
+  // ── Taper de la metodología (DIVERGE por metodología) ────────────────────
+  // La ventana de taper del evento ya no usa el 0.5/0.3 plano: lee los
+  // parámetros sembrados en methodology_phase_guidance para la fase de
+  // afilamiento (phase_code "descarga" → ver lib/methodologies/phase-mapping.ts,
+  // donde "descarga" es el taper pre-competición). Convierte
+  // deload_volume_reduction_pct (0-100) a fracción (0-1); el clamp [0.2, 0.8]
+  // vive dentro de computeEventWindow. Solo Mode A/C tiene fila en DB; en
+  // Mode B (descripción libre, methodology.id === "custom") no hay taper sembrado.
+  let methodologyTaper: MethodologyTaperParams | null = null;
+  if (input.methodology_id) {
+    const directive = await getPhaseDirective(
+      supabase as Parameters<typeof getPhaseDirective>[0],
+      methodology.id,
+      "descarga",
+    );
+    if (directive) {
+      methodologyTaper = {
+        volume_reduction:
+          directive.deloadVolumeReductionPct != null
+            ? directive.deloadVolumeReductionPct / 100
+            : null,
+        strategy: directive.taperStrategy ?? null,
+      };
+    }
+  }
+
   const mesoplans = distributeMesocycles(
     totalWeeks,
     input.start_date,
@@ -1225,6 +1278,7 @@ export async function runMacroPipeline(
     athlete.weekly_hours_target,
     input.ctl_actual,
     input.ctl_objetivo,
+    methodologyTaper,
   );
 
   // ── Step 5: computePeakWeeks per mesocycle ───────────────────────────────
@@ -1388,6 +1442,7 @@ export async function runMacroPipeline(
       duration_weeks: m.duration_weeks,
       loading_pattern: m.loading_pattern,
       order_index: m.order_index,
+      ...(m.taper_strategy ? { taper_strategy: m.taper_strategy } : {}),
     })),
     goal_events: input.goal_events,
     methodology: methodology.name,

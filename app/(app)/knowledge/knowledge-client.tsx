@@ -28,13 +28,32 @@ import {
 
 interface KnowledgeClientProps {
   initialDocuments: DocumentWithChunkCount[];
+  /** Metodologías activas (code + nombre) para etiquetar y filtrar por alcance. */
+  methodologyOptions?: { code: string; name: string }[];
 }
 
-export function KnowledgeClient({ initialDocuments }: KnowledgeClientProps) {
+/** Deportes para el filtro de alcance (mismo vocabulario que el editor). */
+const SPORT_LABELS: Record<string, string> = {
+  triathlon: "Triatlón",
+  running: "Carrera",
+  cycling: "Ciclismo",
+  swimming: "Natación",
+  duathlon: "Duatlón",
+};
+
+export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: KnowledgeClientProps) {
   const router = useRouter();
   const [documents, setDocuments] = useState<DocumentWithChunkCount[]>(initialDocuments);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  // "all" = todas; "transversal" = sin scope (NULL); o un code concreto.
+  const [methodologyFilter, setMethodologyFilter] = useState<string>("all");
+  const [sportFilter, setSportFilter] = useState<string>("all");
+
+  const methodologyLabel = (code: string | null): string | null =>
+    code ? methodologyOptions.find((m) => m.code === code)?.name ?? code : null;
+  const sportLabel = (code: string | null): string | null =>
+    code ? SPORT_LABELS[code] ?? code : null;
 
   // Delete State
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -89,8 +108,26 @@ export function KnowledgeClient({ initialDocuments }: KnowledgeClientProps) {
 
     const matchesCategory = categoryFilter === "all" || doc.category === categoryFilter;
 
-    return matchesSearch && matchesCategory;
+    const matchesMethodology =
+      methodologyFilter === "all" ||
+      (methodologyFilter === "transversal"
+        ? doc.methodology_code === null
+        : doc.methodology_code === methodologyFilter);
+
+    const matchesSport =
+      sportFilter === "all" ||
+      (sportFilter === "transversal"
+        ? doc.sport_code === null
+        : doc.sport_code === sportFilter);
+
+    return matchesSearch && matchesCategory && matchesMethodology && matchesSport;
   });
+
+  const hasActiveFilters =
+    searchQuery !== "" ||
+    categoryFilter !== "all" ||
+    methodologyFilter !== "all" ||
+    sportFilter !== "all";
 
   const getCategoryBadge = (category: string) => {
     switch (category) {
@@ -174,6 +211,38 @@ export function KnowledgeClient({ initialDocuments }: KnowledgeClientProps) {
               General
             </Button>
           </div>
+
+          {/* Scope filters: methodology + sport */}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar por metodología"
+              value={methodologyFilter}
+              onChange={(e) => setMethodologyFilter(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+            >
+              <option value="all">Toda metodología</option>
+              <option value="transversal">Transversal (sin metodología)</option>
+              {methodologyOptions.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filtrar por deporte"
+              value={sportFilter}
+              onChange={(e) => setSportFilter(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+            >
+              <option value="all">Todo deporte</option>
+              <option value="transversal">Transversal (sin deporte)</option>
+              {Object.entries(SPORT_LABELS).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <Button onClick={handleAddClick} size="sm" className="gap-1.5 shrink-0">
@@ -193,11 +262,11 @@ export function KnowledgeClient({ initialDocuments }: KnowledgeClientProps) {
             <BookOpen className="h-10 w-10 text-muted-foreground/60 mb-3" />
             <h3 className="text-base font-semibold text-foreground">No se encontraron documentos</h3>
             <p className="text-sm text-muted-foreground mt-1 max-w-xs">
-              {searchQuery || categoryFilter !== "all"
+              {hasActiveFilters
                 ? "Prueba cambiando los filtros o la búsqueda."
                 : "Comienza subiendo documentos metodológicos para nutrir el contexto RAG de la IA."}
             </p>
-            {!searchQuery && categoryFilter === "all" && (
+            {!hasActiveFilters && (
               <Button onClick={handleAddClick} size="sm" variant="outline" className="mt-4 gap-1.5">
                 <Plus className="h-3.5 w-3.5" />
                 Subir primer documento
@@ -214,7 +283,24 @@ export function KnowledgeClient({ initialDocuments }: KnowledgeClientProps) {
                       <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2">
                         {doc.title}
                       </CardTitle>
-                      <div>{getCategoryBadge(doc.category)}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {getCategoryBadge(doc.category)}
+                        {methodologyLabel(doc.methodology_code) && (
+                          <Badge variant="outline" className="bg-purple-500/10 text-purple-500 border-purple-500/20">
+                            {methodologyLabel(doc.methodology_code)}
+                          </Badge>
+                        )}
+                        {sportLabel(doc.sport_code) && (
+                          <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20">
+                            {sportLabel(doc.sport_code)}
+                          </Badge>
+                        )}
+                        {doc.methodology_code === null && doc.sport_code === null && (
+                          <Badge variant="outline" className="bg-slate-500/10 text-slate-400 border-slate-500/20">
+                            Transversal
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
                       <Button

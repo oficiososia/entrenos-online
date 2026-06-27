@@ -178,20 +178,22 @@ describe("allowedZones — filtra zonas prohibidas por metodología", () => {
     )
   })
 
-  it("todos los fallbacks prohibidos: usa fallback fisiológico sin restricción (no devuelve vacío)", () => {
-    // Z1 tiene fallback fisiológico a Z2. Si Z2 está prohibida, usa Z2 igualmente.
+  it("todos los fallbacks prohibidos y zona principal no permitida: devuelve vacío (no inyecta fuera de target)", () => {
+    // CONTRATO CORREGIDO: antes, cuando ningún fallback fisiológico estaba en
+    // allowedZones, el matcher abría el abanico fisiológico COMPLETO e inyectaba
+    // zonas fuera del soporte de la distribución (causa raíz del leak Z6->Z7).
+    // Ahora, si la intersección con allowedZones es vacía y la propia zona del slot
+    // tampoco está permitida, se devuelve vacío y el caller decide (warning).
+    // Escenario: slot Z1 (fallbacks [Z1, Z2]) con allowedZones = [Z4]; ni Z1 ni Z2
+    // están permitidas, así que NO debe colarse un workout Z2.
     const slot = makeSlot({ primary_zone: "Z1", session_type: "recovery" })
     const catalog = [
-      makeWorkout({ id: 1, zone_code: "Z2", discipline_code: "carrera" }), // fallback fisiológico de Z1
+      makeWorkout({ id: 1, zone_code: "Z2", discipline_code: "carrera" }),
     ]
-    // allowedZones solo tiene Z4 (ninguna zona del grupo baja está permitida)
     const allowedZones = new Set(["Z4"])
 
     const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowedZones)
-    // Cuando ningún fallback fisiológico está en allowedZones, usa el fallback sin restricción
-    // Z2 es fallback fisiológico de Z1, por lo que debe aparecer
-    expect(matches.length).toBeGreaterThan(0)
-    expect(matches[0].workout.id).toBe(1)
+    expect(matches).toHaveLength(0)
   })
 
   it("con familyContext en los workouts: family_id se incluye en CatalogWorkout correctamente", () => {

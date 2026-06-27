@@ -22,16 +22,19 @@ function baseInput(
     target_tss: 400,
     tss_min: 300,
     tss_max: 500,
-    // Friel 8-zone targets: zona_baja ~80%, zona_alta ~15%, zona_media ~5%
+    // Soporte completo por defecto: todas las zonas con pct > 0. Así el remap a
+    // zone_targets es un no-op en los tests estructurales genéricos (que validan
+    // los patrones por metodología tal cual). Los tests del remap usan targets
+    // restrictivos explícitos (ver describe "remap de zonas a zone_targets").
     zone_targets: [
-      { zone_code: "Z1", target_pct: 20 },
-      { zone_code: "Z2", target_pct: 60 },
-      { zone_code: "Z3", target_pct: 0 },
-      { zone_code: "Z4", target_pct: 5 },
-      { zone_code: "Z5", target_pct: 0 },
-      { zone_code: "Z6", target_pct: 15 },
-      { zone_code: "Z7", target_pct: 0 },
-      { zone_code: "Z8", target_pct: 0 },
+      { zone_code: "Z1", target_pct: 15 },
+      { zone_code: "Z2", target_pct: 45 },
+      { zone_code: "Z3", target_pct: 10 },
+      { zone_code: "Z4", target_pct: 10 },
+      { zone_code: "Z5", target_pct: 5 },
+      { zone_code: "Z6", target_pct: 10 },
+      { zone_code: "Z7", target_pct: 3 },
+      { zone_code: "Z8", target_pct: 2 },
     ],
     available_days: [],
     athlete_weekly_hours: 10,
@@ -695,5 +698,137 @@ describe("planWeekStructure — determinism", () => {
     const polarHasMF = polarOut.slots.some((s) => s.session_type === "muscular_force");
     expect(frielHasMF).toBe(true);
     expect(polarHasMF).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. Remap de zonas al soporte de zone_targets
+// ---------------------------------------------------------------------------
+//
+// El selector determinista usaba patrones estáticos por metodología/fase que
+// podían contener zonas fuera de la distribución sembrada (zone_targets). Caso
+// peor medido: pyramidal/peak emite vo2max/Z6 aunque el target pyramidal excluya
+// Z6/Z7, y eso arrastraba Z7 vía el matcher. El remap acerca cada zona fuera de
+// soporte a la zona objetivo más cercana presente, sin degradar metodologías
+// cuyo soporte ya incluye sus zonas.
+
+/** Targets típicos de pyramidal/peak: pico en Z3-Z5, SIN Z6/Z7/Z8. */
+const PYRAMIDAL_PEAK_TARGETS: WeekPlanInput["zone_targets"] = [
+  { zone_code: "Z1", target_pct: 38 },
+  { zone_code: "Z2", target_pct: 26 },
+  { zone_code: "Z3", target_pct: 14 },
+  { zone_code: "Z4", target_pct: 12 },
+  { zone_code: "Z5", target_pct: 10 },
+  { zone_code: "Z6", target_pct: 0 },
+  { zone_code: "Z7", target_pct: 0 },
+  { zone_code: "Z8", target_pct: 0 },
+];
+
+/** Desviación media |plan_pct - target_pct| usando el reparto de TSS como proxy de TID. */
+function meanTidDeviation(
+  output: ReturnType<typeof planWeekStructure>,
+  targets: WeekPlanInput["zone_targets"],
+): number {
+  const totalTss = output.slots.reduce((a, s) => a + s.estimated_tss, 0);
+  if (totalTss === 0) return 0;
+  const byZone = new Map<string, number>();
+  for (const s of output.slots) {
+    if (!s.primary_zone) continue;
+    byZone.set(s.primary_zone, (byZone.get(s.primary_zone) ?? 0) + s.estimated_tss);
+  }
+  let dev = 0;
+  for (const t of targets) {
+    const planPct = ((byZone.get(t.zone_code) ?? 0) / totalTss) * 100;
+    dev += Math.abs(planPct - t.target_pct);
+  }
+  return dev / targets.length;
+}
+
+describe("planWeekStructure — remap de zonas a zone_targets", () => {
+  it("pyramidal/peak con target sin Z6/Z7: el plan NO contiene slots Z6/Z7/Z8", () => {
+    const output = planWeekStructure(
+      baseInput("pyramidal", "peak", { zone_targets: PYRAMIDAL_PEAK_TARGETS }),
+    );
+    const forbidden = output.slots.filter(
+      (s) => s.primary_zone === "Z6" || s.primary_zone === "Z7" || s.primary_zone === "Z8",
+    );
+    expect(forbidden).toHaveLength(0);
+  });
+
+  it("toda zona principal de salida está dentro del soporte de zone_targets", () => {
+    const support = new Set(
+      PYRAMIDAL_PEAK_TARGETS.filter((t) => t.target_pct > 0).map((t) => t.zone_code),
+    );
+    const output = planWeekStructure(
+      baseInput("pyramidal", "peak", { zone_targets: PYRAMIDAL_PEAK_TARGETS }),
+    );
+    for (const s of output.slots) {
+      if (s.primary_zone) {
+        expect(support.has(s.primary_zone)).toBe(true);
+      }
+    }
+  });
+
+  it("la desviación media de TID baja al respetar el soporte (vs targets restrictivos)", () => {
+    const input = baseInput("pyramidal", "peak", { zone_targets: PYRAMIDAL_PEAK_TARGETS });
+    const remapped = planWeekStructure(input);
+
+    // Plan de referencia SIN remap: soporte completo (todas las zonas > 0) deja el
+    // patrón estático intacto (con Z6), pero medimos su desviación CONTRA los
+    // targets restrictivos. El remap debe acercarse más a esos targets.
+    const fullSupport: WeekPlanInput["zone_targets"] = [
+      { zone_code: "Z1", target_pct: 12 }, { zone_code: "Z2", target_pct: 30 },
+      { zone_code: "Z3", target_pct: 12 }, { zone_code: "Z4", target_pct: 12 },
+      { zone_code: "Z5", target_pct: 10 }, { zone_code: "Z6", target_pct: 12 },
+      { zone_code: "Z7", target_pct: 6 }, { zone_code: "Z8", target_pct: 6 },
+    ];
+    const noRemap = planWeekStructure(
+      baseInput("pyramidal", "peak", { zone_targets: fullSupport }),
+    );
+
+    const devRemapped = meanTidDeviation(remapped, PYRAMIDAL_PEAK_TARGETS);
+    const devNoRemap = meanTidDeviation(noRemap, PYRAMIDAL_PEAK_TARGETS);
+    expect(devRemapped).toBeLessThan(devNoRemap);
+  });
+
+  it("polarized con soporte que incluye Z6: NO se remapea (sin degradar la metodología)", () => {
+    // Targets polarizados realistas: zona_baja alta + zona_alta Z6. Z6 está en
+    // soporte, así que los slots vo2max/Z6 deben conservarse intactos.
+    const polarTargets: WeekPlanInput["zone_targets"] = [
+      { zone_code: "Z1", target_pct: 20 }, { zone_code: "Z2", target_pct: 60 },
+      { zone_code: "Z3", target_pct: 0 }, { zone_code: "Z4", target_pct: 0 },
+      { zone_code: "Z5", target_pct: 0 }, { zone_code: "Z6", target_pct: 20 },
+      { zone_code: "Z7", target_pct: 0 }, { zone_code: "Z8", target_pct: 0 },
+    ];
+    const output = planWeekStructure(
+      baseInput("polarized_80_20", "base", { zone_targets: polarTargets }),
+    );
+    const hasVo2 = output.slots.some((s) => s.session_type === "vo2max" && s.primary_zone === "Z6");
+    expect(hasVo2).toBe(true);
+  });
+
+  it("zone_targets vacío: no remapea, respeta el patrón estático (Z6 presente en pyramidal/peak)", () => {
+    const output = planWeekStructure(
+      baseInput("pyramidal", "peak", { zone_targets: [] }),
+    );
+    const hasZ6 = output.slots.some((s) => s.primary_zone === "Z6");
+    expect(hasZ6).toBe(true);
+  });
+
+  it("el remap empareja a la zona más baja en empate de distancia (Z6 sin soporte -> Z5 si Z5 está, no Z7)", () => {
+    // Soporte: Z1,Z2,Z5 (y Z7 fuera). Z6 dista 1 de Z5 y 1 de Z7; en empate gana la
+    // más baja → Z5. Nunca debe subir a Z7.
+    const targets: WeekPlanInput["zone_targets"] = [
+      { zone_code: "Z1", target_pct: 40 }, { zone_code: "Z2", target_pct: 40 },
+      { zone_code: "Z3", target_pct: 0 }, { zone_code: "Z4", target_pct: 0 },
+      { zone_code: "Z5", target_pct: 20 }, { zone_code: "Z6", target_pct: 0 },
+      { zone_code: "Z7", target_pct: 0 }, { zone_code: "Z8", target_pct: 0 },
+    ];
+    const output = planWeekStructure(
+      baseInput("pyramidal", "peak", { zone_targets: targets }),
+    );
+    // No debe haber Z6 ni Z7; el antiguo vo2max/Z6 debe haber bajado a Z5.
+    expect(output.slots.some((s) => s.primary_zone === "Z6")).toBe(false);
+    expect(output.slots.some((s) => s.primary_zone === "Z7")).toBe(false);
   });
 });

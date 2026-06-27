@@ -419,3 +419,89 @@ describe("Anti-repetición — workout reciente pierde frente a alternativa equi
     expect(matches[0].score).toBeGreaterThanOrEqual(50);
   });
 });
+
+// ---------------------------------------------------------------------------
+// allowedZones — el fallback NO debe inyectar zonas fuera de target
+// ---------------------------------------------------------------------------
+//
+// Bug crítico: cuando la zona del slot y sus vecinos fisiológicos NO estaban en
+// allowedZones, el matcher abría el abanico fisiológico COMPLETO, metiendo zonas
+// fuera del soporte de la distribución (p.ej. Z6 -> Z7 con target Z1-Z5). Fix:
+// el fallback se restringe a allowedZones; si no hay intersección, se usa solo la
+// zona principal del slot si está permitida, o se devuelve vacío.
+
+describe("allowedZones — fallback restringido al soporte", () => {
+  it("Z6 sin Z6/Z7 en allowedZones: NO devuelve workouts Z7 (no inyecta fuera de target)", () => {
+    // Target Z1-Z5 (sin Z6/Z7). Un slot Z6 cuyos fallbacks fisiológicos son
+    // [Z6, Z7] no debe colar un workout Z7.
+    const allowed = new Set(["Z1", "Z2", "Z3", "Z4", "Z5"]);
+    const slot = makeSlot({ session_type: "vo2max", primary_zone: "Z6" });
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z7" }), // fuera de target — NO debe aparecer
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowed);
+    expect(matches).toHaveLength(0);
+  });
+
+  it("Z6 con Z5 permitido (vecino fisiológico no, pero el remap del planner ya degradó): el matcher de un slot Z5 usa Z5/Z4", () => {
+    // Tras el remap del planner, el slot llega como Z5. allowedZones incluye Z5.
+    // Los candidatos deben quedar dentro de allowedZones (Z5, Z4), nunca Z6/Z7.
+    const allowed = new Set(["Z1", "Z2", "Z3", "Z4", "Z5"]);
+    const slot = makeSlot({ session_type: "threshold", primary_zone: "Z5" });
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z5" }),
+      makeWorkout({ id: 2, zone_code: "Z4" }),
+      makeWorkout({ id: 3, zone_code: "Z7" }), // fuera de target
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowed);
+    const ids = matches.map((m) => m.workout.id).sort();
+    expect(ids).toEqual([1, 2]);
+  });
+
+  it("intersección vacía pero zona principal permitida: usa solo esa zona", () => {
+    // allowedZones = [Z4]. Slot Z4: fallbacks [Z4, Z5, Z3]; solo Z4 está permitido.
+    const allowed = new Set(["Z4"]);
+    const slot = makeSlot({ primary_zone: "Z4" });
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z4" }),
+      makeWorkout({ id: 2, zone_code: "Z5" }), // permitido fisiológicamente pero no en target
+      makeWorkout({ id: 3, zone_code: "Z3" }),
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowed);
+    const ids = matches.map((m) => m.workout.id);
+    expect(ids).toEqual([1]);
+  });
+
+  it("zona principal NO permitida y sin intersección: devuelve vacío (caller decide)", () => {
+    // allowedZones = [Z1, Z2]. Slot Z6: ni Z6 ni Z7 ni la principal están permitidas.
+    const allowed = new Set(["Z1", "Z2"]);
+    const slot = makeSlot({ session_type: "vo2max", primary_zone: "Z6" });
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z6" }),
+      makeWorkout({ id: 2, zone_code: "Z7" }),
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowed);
+    expect(matches).toHaveLength(0);
+  });
+
+  it("allowedZones vacío: comportamiento sin restricción (fallback fisiológico completo)", () => {
+    // Sin allowedZones, Z6 puede caer a Z7 como antes (no rompemos el caso sin targets).
+    const slot = makeSlot({ session_type: "vo2max", primary_zone: "Z6" });
+    const catalog = [makeWorkout({ id: 1, zone_code: "Z7" })];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].workout.id).toBe(1);
+  });
+
+  it("allowedZones con intersección directa: usa solo las zonas permitidas del grupo", () => {
+    const allowed = new Set(["Z6"]); // Z6 permitido, Z7 no
+    const slot = makeSlot({ session_type: "vo2max", primary_zone: "Z6" });
+    const catalog = [
+      makeWorkout({ id: 1, zone_code: "Z6" }),
+      makeWorkout({ id: 2, zone_code: "Z7" }), // fuera de allowedZones
+    ];
+    const matches = findCatalogMatches(slot, catalog, new Set(), 5, allowed);
+    const ids = matches.map((m) => m.workout.id);
+    expect(ids).toEqual([1]);
+  });
+});

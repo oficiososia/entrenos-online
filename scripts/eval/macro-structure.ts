@@ -189,6 +189,55 @@ for (const s of SCENARIOS) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Divergencia por metodología — MISMO escenario, distinta metodología.
+// Antes este eval solo probaba polarized_80_20; aquí verificamos que la
+// estructura macro REALMENTE cambia según la metodología (ratios de fase).
+// ---------------------------------------------------------------------------
+
+const DIVERGENCE_METHODS = [
+  "polarized_80_20",
+  "threshold_sweet_spot",
+  "pyramidal",
+  "friel",
+  "block_issurin",
+  "linear_matveyev",
+] as const;
+
+console.log("\n# Divergencia por metodología (mismo atleta/fechas/evento-A · 24s)\n");
+{
+  const weeks = 24;
+  const distance: EventDistance = "ironman";
+  const eventDate = addDays(START, weeks * 7 - 3);
+  const events: GoalEventForDistrib[] = [
+    { event_date: eventDate, priority: "A", distance },
+  ];
+  const seqByMethod = new Map<string, string>();
+  for (const m of DIVERGENCE_METHODS) {
+    const plans = distributeMesocycles(
+      weeks,
+      START,
+      true,
+      phaseMap,
+      events,
+      35,
+      m,
+      10,
+    );
+    const seq = plans.map((p) => `${p.phase_label}(${p.duration_weeks})`).join(" · ");
+    seqByMethod.set(m, seq);
+    console.log(`  ${m.padEnd(22)} ${seq}`);
+  }
+  // Aserción: deben existir al menos 4 estructuras macro DISTINTAS entre las 6
+  // metodologías. Si todas colapsan a la misma secuencia, la divergencia está rota.
+  const distinct = new Set(seqByMethod.values());
+  const passed = distinct.size >= 4;
+  if (!passed) hasFailures = true;
+  console.log(
+    `  → ${distinct.size}/6 estructuras distintas | ${passed ? "✓ divergencia OK (≥4)" : "❌ ERROR: las metodologías no divergen"}\n`,
+  );
+}
+
 if (hasFailures) {
   console.error("❌ Algunas aserciones fallaron — ver errores arriba.");
   process.exit(1);

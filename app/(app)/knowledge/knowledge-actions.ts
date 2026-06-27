@@ -15,6 +15,10 @@ export interface DocumentWithChunkCount {
   created_at: string;
   updated_at: string;
   chunkCount: number;
+  /** Metodología a la que aplica el doc. null = transversal (todas). */
+  methodology_code: string | null;
+  /** Deporte al que aplica el doc. null = transversal (todos). */
+  sport_code: string | null;
 }
 
 /** Opciones de metodología para el selector del editor (code + nombre legible). */
@@ -51,6 +55,8 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
       category,
       description,
       source,
+      methodology_code,
+      sport_code,
       created_at,
       updated_at,
       knowledge_chunks (
@@ -73,6 +79,8 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
     created_at: doc.created_at,
     updated_at: doc.updated_at,
     chunkCount: doc.knowledge_chunks?.length ?? 0,
+    methodology_code: doc.methodology_code ?? null,
+    sport_code: doc.sport_code ?? null,
   }));
 }
 

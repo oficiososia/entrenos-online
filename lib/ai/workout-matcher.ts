@@ -99,15 +99,31 @@ export function findCatalogMatches(
   if (slot.session_type === "rest" || !slot.primary_zone) return [];
 
   const physiologicalZones = resolveCandidateZones(slot.primary_zone);
-  // Si allowedZones está configurado, limitar el fallback a zonas permitidas
-  // Si tras filtrar no queda ninguna, usar el fallback fisiológico sin restricción
-  const candidateZones = new Set(
-    allowedZones.size > 0
-      ? (physiologicalZones.filter(z => allowedZones.has(z)).length > 0
-          ? physiologicalZones.filter(z => allowedZones.has(z))
-          : physiologicalZones)  // fallback sin restricción si allowedZones no tiene ninguna zona del grupo
-      : physiologicalZones
-  );
+  // Si allowedZones está configurado (zonas con target_pct>0 de la metodología),
+  // el fallback fisiológico NO debe abrir a todas las zonas: eso inyecta zonas
+  // fuera de target (p.ej. Z6 -> Z7 cuando el target es Z1-Z5). Restringimos el
+  // conjunto de candidatas a la intersección con allowedZones.
+  //
+  // Si la intersección queda vacía (la zona del slot y todos sus vecinos están
+  // fuera de target), NO abrimos el abanico fisiológico completo. En su lugar:
+  //  - si la zona principal del slot está permitida, se usa solo esa;
+  //  - si no, se devuelve vacío y el caller decide (warning/omisión).
+  // Así nunca se cuela una zona ajena al soporte de la distribución sembrada.
+  let zonesArr: string[];
+  if (allowedZones.size > 0) {
+    const intersect = physiologicalZones.filter((z) => allowedZones.has(z));
+    if (intersect.length > 0) {
+      zonesArr = intersect;
+    } else if (allowedZones.has(slot.primary_zone)) {
+      zonesArr = [slot.primary_zone];
+    } else {
+      zonesArr = [];
+    }
+  } else {
+    zonesArr = physiologicalZones;
+  }
+  const candidateZones = new Set(zonesArr);
+  if (candidateZones.size === 0) return [];
   const targetDiscipline = slot.discipline;
 
   // Expected main block duration: session midpoint × 0.65

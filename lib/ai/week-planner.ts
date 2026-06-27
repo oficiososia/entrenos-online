@@ -884,6 +884,139 @@ function resolveTSSTarget(input: WeekPlanInput): number {
 }
 
 // ---------------------------------------------------------------------------
+// Helper: remap zonas del patrón al SOPORTE de zone_targets
+// ---------------------------------------------------------------------------
+
+/** Orden numérico de las zonas Friel, para medir cercanía Z1..Z8. */
+const ZONE_ORDER: Record<ZoneCode, number> = {
+  Z1: 1, Z2: 2, Z3: 3, Z4: 4, Z5: 5, Z6: 6, Z7: 7, Z8: 8,
+};
+
+/**
+ * Construye el conjunto de zonas con target_pct > 0 (el "soporte" de la
+ * distribución sembrada). Si no hay targets o todos son 0, devuelve un Set vacío
+ * (sin restricción): la distribución no aporta señal y se respeta el patrón.
+ */
+function zoneTargetSupport(
+  zoneTargets: WeekPlanInput["zone_targets"],
+): Set<ZoneCode> {
+  const support = new Set<ZoneCode>();
+  if (!zoneTargets || zoneTargets.length === 0) return support;
+  for (const zt of zoneTargets) {
+    if (zt.target_pct > 0) support.add(zt.zone_code);
+  }
+  return support;
+}
+
+/**
+ * Dada una zona y un soporte de zonas permitidas, devuelve la zona del soporte
+ * numéricamente más cercana. Empates: prefiere la zona MÁS BAJA (más conservadora
+ * fisiológicamente, evita inyectar intensidad no pedida). Si el soporte está
+ * vacío, devuelve la zona original.
+ */
+function nearestZoneInSupport(zone: ZoneCode, support: Set<ZoneCode>): ZoneCode {
+  if (support.has(zone)) return zone;
+  if (support.size === 0) return zone;
+  const target = ZONE_ORDER[zone];
+  let best: ZoneCode = zone;
+  let bestDist = Infinity;
+  for (const z of support) {
+    const dist = Math.abs(ZONE_ORDER[z] - target);
+    // Empate → preferir la zona más baja (menor ZONE_ORDER)
+    if (dist < bestDist || (dist === bestDist && ZONE_ORDER[z] < ZONE_ORDER[best])) {
+      best = z;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * Reescribe la zona principal (y, de forma coherente, el tipo de sesión) de los
+ * slots cuyo primary_zone NO esté en el soporte de zone_targets. La metodología
+ * siembra zone_targets en DB; el patrón estático puede usar zonas fuera de ese
+ * soporte (p.ej. vo2max/Z6 cuando la distribución pyramidal excluye Z6/Z7).
+ * Sin este remap, esas zonas se cuelan en el plan y, vía el matcher, arrastran
+ * zonas aún más extremas (Z7). Aquí las acercamos a la zona objetivo más cercana
+ * presente en el soporte, renormalizando el plan hacia los targets sembrados.
+ *
+ * Conservador por diseño:
+ *  - Slots de descanso (rest, primary_zone null) no se tocan.
+ *  - Si el soporte está vacío (sin targets), no se hace nada: se respeta el patrón.
+ *  - Si la zona ya está en soporte, no se toca (polarized/threshold/friel con sus
+ *    targets habituales conservan sus patrones intactos).
+ */
+function remapSlotsToZoneTargets<T extends { session_type: SlotType; primary_zone: ZoneCode | null }>(
+  slots: T[],
+  support: Set<ZoneCode>,
+  notes: string[],
+): T[] {
+  if (support.size === 0) return slots;
+
+  const remapped = new Set<string>();
+  const out = slots.map((slot) => {
+    if (slot.session_type === "rest" || slot.primary_zone == null) return slot;
+    if (support.has(slot.primary_zone)) return slot;
+
+    const newZone = nearestZoneInSupport(slot.primary_zone, support);
+    if (newZone === slot.primary_zone) return slot;
+
+    remapped.add(`${slot.primary_zone}->${newZone}`);
+
+    // Ajustar el tipo de sesión para que sea coherente con la nueva zona, de modo
+    // que el rationale y el matcher (que filtra por allowedZones) sigan alineados.
+    const newType = sessionTypeForZone(newZone, slot.session_type);
+    return { ...slot, primary_zone: newZone, session_type: newType };
+  });
+
+  if (remapped.size > 0) {
+    notes.push(
+      `Zonas del patrón ajustadas al soporte de la distribución sembrada (${[...remapped].join(", ")}) para respetar los zone_targets de la metodología.`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Tipo de sesión coherente con una zona destino tras el remap. Solo reclasifica
+ * los slots de calidad/intensidad (los aeróbicos endurance/long/recovery se
+ * dejan tal cual aunque cambie ligeramente la zona dentro de la baja).
+ */
+function sessionTypeForZone(zone: ZoneCode, current: SlotType): SlotType {
+  // No reescribir tipos aeróbicos/estructurales: su semántica no depende de la
+  // zona exacta dentro de la banda baja.
+  if (
+    current === "recovery" ||
+    current === "endurance" ||
+    current === "long" ||
+    current === "muscular_force" ||
+    current === "technique" ||
+    current === "brick"
+  ) {
+    return current;
+  }
+  // Slots de intensidad: alinear el tipo con la banda de la zona destino.
+  switch (zone) {
+    case "Z1":
+      return "recovery";
+    case "Z2":
+      return "endurance";
+    case "Z3":
+      return "tempo";
+    case "Z4":
+    case "Z5":
+      return "threshold";
+    case "Z6":
+      return "vo2max";
+    case "Z7":
+    case "Z8":
+      return "speed";
+    default:
+      return current;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Helper: scale slot durations to the athlete's weekly hours target
 // ---------------------------------------------------------------------------
 
@@ -1197,12 +1330,21 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   // Sort by day_of_week
   assignedSlots.sort((a, b) => a.day_of_week - b.day_of_week);
 
+  // 6.5 Remap de zonas al SOPORTE de zone_targets.
+  //     El patrón por metodología/fase es estático y puede usar zonas fuera de la
+  //     distribución sembrada en DB (p.ej. pyramidal/peak usa Z6 aunque la
+  //     distribución excluya Z6/Z7). Acercamos cada zona fuera de soporte a la zona
+  //     objetivo más cercana presente, para que el TID resultante respete los
+  //     zone_targets y el matcher no arrastre zonas extremas (Z7).
+  const support = zoneTargetSupport(input.zone_targets);
+  const remappedSlots = remapSlotsToZoneTargets(assignedSlots, support, notes);
+
   // 7. Resolve target TSS
   const targetTSS = resolveTSSTarget(input);
 
   // 8. Distribute TSS
   const tssMap = distributeTSS(
-    assignedSlots.map((s) => ({
+    remappedSlots.map((s) => ({
       session_type: s.session_type,
       tss_fraction: s.tss_fraction,
       day_of_week: s.day_of_week,
@@ -1212,7 +1354,7 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
 
   // 9. Assign disciplines
   const disciplineMap = assignDisciplines(
-    assignedSlots.map((s) => ({
+    remappedSlots.map((s) => ({
       session_type: s.session_type,
       day_of_week: s.day_of_week,
     })),
@@ -1221,10 +1363,10 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
 
   // 9.5 Scale durations to the athlete's weekly hours target (the pattern is
   //      static; without this the weekly volume never matches the athlete).
-  const scaledDurations = scaleSlotDurations(assignedSlots, input.athlete_weekly_hours);
+  const scaledDurations = scaleSlotDurations(remappedSlots, input.athlete_weekly_hours);
 
   // 10. Build output slots
-  let slots: SlotProposal[] = assignedSlots.map((slot) => ({
+  let slots: SlotProposal[] = remappedSlots.map((slot) => ({
     day_of_week: slot.day_of_week,
     session_type: slot.session_type,
     primary_zone: slot.primary_zone,
