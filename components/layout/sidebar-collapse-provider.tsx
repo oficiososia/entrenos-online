@@ -32,8 +32,14 @@ export function SidebarCollapseProvider({
 }: {
   children: React.ReactNode;
 }) {
-  // Lazy initializer: runs once on the client, safely skipped on SSR.
-  const [collapsed, setCollapsed] = React.useState<boolean>(readStoredCollapsed);
+  // El primer render del cliente DEBE coincidir con el SSR (collapsed=false), o
+  // hay mismatch de hidratación (aria-hidden server "false" vs cliente "true").
+  // Leemos la preferencia de localStorage DESPUÉS de montar, en un effect.
+  const [collapsed, setCollapsed] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    setCollapsed(readStoredCollapsed());
+  }, []);
 
   const toggle = React.useCallback(() => {
     setCollapsed((prev) => {
