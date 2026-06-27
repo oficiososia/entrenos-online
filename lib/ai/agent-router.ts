@@ -37,6 +37,30 @@ const SWIM_RE =
   /\b(nataci[oó]n|nad(?:ar|o|amos)|piscina|crol|espalda|braza|mariposa|estilos|pull[- ]?buoy|palas|aletas|tabla|snorkel|patada|brazada|viraje|respiraci[oó]n|deslizamiento|rolido|calle\s*\d|c\/\d)/i;
 
 /**
+ * Señales de que el coach pide UNA PIEZA suelta (bloque), no una sesión:
+ * calentamiento, técnica/drill, serie principal, pull, kick, vuelta a la calma.
+ * Estos términos también son de natación, así que enrutan al agente natación
+ * aunque no se mencione "natación" explícitamente.
+ */
+const SWIM_BLOCK_RE =
+  /\b(calentamiento|vuelta a la calma|enfriamiento|cooldown|pre[- ]?serie|serie principal|serie de t[eé]cnica|t[eé]cnica|drill|bloque|pieza|kick|pull)\b/i;
+
+/** El coach pide explícitamente una SESIÓN/entreno completo (no una pieza). */
+const SWIM_SESSION_RE = /\b(sesi[oó]n|entreno|entrenamiento)\s+(completa?|entera?|de nataci[oó]n)?/i;
+
+/**
+ * ¿El turno pide una PIEZA suelta (bloque) en vez de una sesión completa? Lo usa
+ * el agente natación para elegir entre generate_swim_block y
+ * generate_swim_session. Si menciona "sesión/entreno completo" → NO es bloque.
+ */
+export function wantsSwimBlock(userText: string): boolean {
+  const text = (userText ?? "").trim();
+  if (text.length === 0) return false;
+  if (SWIM_SESSION_RE.test(text)) return false;
+  return SWIM_BLOCK_RE.test(text);
+}
+
+/**
  * Enruta un turno del copiloto de Biblioteca a un agente. Devuelve el id del
  * agente que debe responder.
  */
@@ -50,9 +74,13 @@ export async function routeLibraryAgent(opts: {
   const wantsCreate = CREATE_INTENT_RE.test(text);
   const mentionsSwim = SWIM_RE.test(text);
   const mentionsOtherSport = /\b(ciclismo|bici|rodillo|carrera|correr|running|run|trote)\b/i.test(text);
+  // Pedir una PIEZA suelta de natación (calentamiento, drill, kick...) también
+  // es natación, aunque no se diga "natación". No cuenta si es de otra disciplina.
+  const mentionsSwimPiece = SWIM_BLOCK_RE.test(text) && !mentionsOtherSport;
 
   // Heurísticas de alta confianza → sin llamada al LLM.
   if (mentionsSwim && wantsCreate) return "natacion";
+  if (mentionsSwimPiece && wantsCreate) return "natacion";
   if (opts.discipline === "natacion" && wantsCreate && !mentionsOtherSport) {
     return "natacion";
   }

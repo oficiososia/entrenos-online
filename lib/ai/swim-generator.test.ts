@@ -3,14 +3,20 @@ import { describe, it, expect } from "vitest"
 import {
   assembleSwimStructure,
   assembleSwimVariation,
+  assembleSwimBlock,
   dominantZone,
   mainSignature,
+  blockSignature,
   defaultVolumeForLevel,
+  defaultBlockVolume,
+  blockRoleLabel,
   isHighIntensityZone,
   cooldownRequirementForZone,
   objectiveMainGuidance,
   buildSwimPrompt,
   buildSwimVariationPrompt,
+  buildSwimBlockPrompt,
+  buildSwimBlockVariationPrompt,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import {
@@ -288,6 +294,159 @@ describe("buildSwimVariationPrompt (cooldown escalado al pico)", () => {
     const prompt = buildSwimVariationPrompt(params, "8x100Z2", "Z2", 800, 25, [], [])
     expect(prompt).toContain("150-200")
     expect(prompt).not.toContain("300-400")
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Granularidad de BLOQUE: una sola pieza reutilizable                          */
+/* -------------------------------------------------------------------------- */
+
+describe("defaultBlockVolume", () => {
+  it("escala con el nivel y el main es el bloque más voluminoso", () => {
+    expect(defaultBlockVolume("main", 1)).toBeLessThan(defaultBlockVolume("main", 10))
+    expect(defaultBlockVolume("warmup", 1)).toBeLessThan(defaultBlockVolume("warmup", 10))
+    // Un main siempre pesa más que un calentamiento del mismo nivel.
+    expect(defaultBlockVolume("main", 5)).toBeGreaterThan(defaultBlockVolume("warmup", 5))
+    expect(defaultBlockVolume("main", 5)).toBeGreaterThan(defaultBlockVolume("cooldown", 5))
+  })
+})
+
+describe("blockRoleLabel", () => {
+  it("da una etiqueta legible para cada rol", () => {
+    expect(blockRoleLabel("warmup")).toMatch(/calentamiento/i)
+    expect(blockRoleLabel("kick")).toMatch(/patada/i)
+    expect(blockRoleLabel("main")).toMatch(/principal/i)
+  })
+})
+
+describe("assembleSwimBlock", () => {
+  it("ensambla un calentamiento de 1-2 segmentos válido (Z1)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "calentamiento progresivo",
+      segments: [
+        { role: "warmup" as const, text: "400Z1", stroke: "crol" as const },
+        {
+          role: "drill" as const,
+          text: "4x50Z2 r=20\"",
+          mode: "tecnica" as const,
+          note: "puntos muertos",
+        },
+      ],
+    }
+    const { structure, warnings } = assembleSwimBlock(out, "warmup")
+    expect(warnings).toHaveLength(0)
+    expect(isValidStructure(structure)).toBe(true)
+    // 400 + 4*50 = 600
+    expect(summarizeWorkload(structure).total_distance_m).toBe(600)
+  })
+
+  it("ensambla un main suelto válido e inyecta material/estilo", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "serie principal Z4",
+      segments: [
+        {
+          role: "main" as const,
+          text: `8x100Z4 r=15"`,
+          stroke: "crol" as const,
+          mode: "nado" as const,
+          equipment: ["palas" as const],
+        },
+      ],
+    }
+    const { structure, warnings } = assembleSwimBlock(out, "main")
+    expect(warnings).toHaveLength(0)
+    expect(isValidStructure(structure)).toBe(true)
+    expect(summarizeWorkload(structure).total_distance_m).toBe(800)
+    const all = intervals(structure.steps)
+    expect(all.every((s) => s.stroke === "crol")).toBe(true)
+    expect(all.every((s) => s.equipment?.includes("palas"))).toBe(true)
+  })
+
+  it("ensambla un cooldown suelto válido (Z1)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "vuelta a la calma",
+      segments: [{ role: "cooldown" as const, text: "200Z1", stroke: "espalda" as const }],
+    }
+    const { structure, warnings } = assembleSwimBlock(out, "cooldown")
+    expect(warnings).toHaveLength(0)
+    expect(isValidStructure(structure)).toBe(true)
+    expect(summarizeWorkload(structure).total_distance_m).toBe(200)
+  })
+
+  it("descarta segmentos 'main' colados en un bloque que NO es main (no se desborda a sesión)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "warmup que se intentó desbordar",
+      segments: [
+        { role: "warmup" as const, text: "300Z1" },
+        { role: "main" as const, text: "10x100Z6" }, // debe descartarse en un bloque warmup
+      ],
+    }
+    const { structure, warnings } = assembleSwimBlock(out, "warmup")
+    expect(warnings.length).toBeGreaterThan(0)
+    // Solo el warmup entra: 300 (el 10x100 main NO).
+    expect(summarizeWorkload(structure).total_distance_m).toBe(300)
+  })
+})
+
+describe("blockSignature", () => {
+  it("usa TODOS los segmentos del bloque (no filtra por main)", () => {
+    const segs: SwimSegmentMeta[] = [
+      { role: "kick", text: "8x50 Z2 r=20\"", mode: "patada" },
+    ]
+    const sig = blockSignature(segs)
+    expect(sig).toContain("8x50z2")
+  })
+
+  it("dos bloques distintos producen firmas distintas", () => {
+    const a = blockSignature([{ role: "warmup", text: "400Z1", stroke: "crol" }])
+    const b = blockSignature([{ role: "warmup", text: "600Z1", stroke: "espalda" }])
+    expect(a).not.toBe(b)
+  })
+})
+
+describe("buildSwimBlockPrompt", () => {
+  const base = {
+    role: "drill" as const,
+    zone_code: "Z2",
+    objective_code: "desarrollo_habilidad",
+    level_n: 5,
+  }
+
+  it("pide SOLO un bloque del rol y prohíbe generar una sesión", () => {
+    const prompt = buildSwimBlockPrompt(base, 300, 25, [], [])
+    expect(prompt).toMatch(/UNA pieza reutilizable/i)
+    expect(prompt).toMatch(/role="drill"/)
+    expect(prompt).toMatch(/NO generes una sesi[oó]n/i)
+  })
+
+  it("fuerza zona suave para warmup/cooldown", () => {
+    const wu = buildSwimBlockPrompt({ ...base, role: "warmup", zone_code: "Z4" }, 400, 25, [], [])
+    expect(wu).toMatch(/Z1-Z2/)
+  })
+
+  it("mantiene la zona pedida para el main", () => {
+    const main = buildSwimBlockPrompt({ ...base, role: "main", zone_code: "Z5" }, 1400, 25, [], [])
+    expect(main).toContain("Z5")
+  })
+})
+
+describe("buildSwimBlockVariationPrompt (preserva rol e intención)", () => {
+  const params = {
+    baseStructure: { version: 1 as const, steps: [] },
+    role: "warmup" as const,
+    focus: "con aletas",
+  }
+
+  it("declara el rol a preservar y el cambio pedido", () => {
+    const prompt = buildSwimBlockVariationPrompt(params, "400Z1", "Z1", 400, 25, [], [])
+    expect(prompt).toMatch(/role="warmup"/)
+    expect(prompt).toContain("con aletas")
+    expect(prompt).toMatch(/preservando rol e intenci[oó]n/i)
+    expect(prompt).toMatch(/NO generes una sesi[oó]n/i)
   })
 })
 

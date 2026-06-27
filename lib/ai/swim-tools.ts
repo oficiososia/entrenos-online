@@ -15,7 +15,10 @@ import {
 import {
   generateSwimSession,
   generateSwimVariation,
+  generateSwimBlock,
+  generateSwimBlockVariation,
   type SwimGenParams,
+  type SwimBlockParams,
 } from "@/lib/ai/swim-generator";
 
 const objectiveEnum = z.enum([
@@ -24,6 +27,17 @@ const objectiveEnum = z.enum([
   "desarrollo_habilidad",
   "desarrollo_progresion",
   "desarrollo_generico",
+]);
+
+/** Roles de bloque (piezas reutilizables). */
+const blockRoleEnum = z.enum([
+  "warmup",
+  "drill",
+  "preset",
+  "main",
+  "pull",
+  "kick",
+  "cooldown",
 ]);
 
 /* -------------------------------------------------------------------------- */
@@ -225,7 +239,197 @@ export const varySwimSessionTool = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* Tool: generate_swim_block                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Generador de UN BLOQUE suelto de natación (una "pieza" reutilizable:
+ * calentamiento, técnica/drill, serie principal, pull, kick, vuelta a la calma).
+ * NO es una sesión: el coach lo guarda como bloque y lo compone con otros. NO
+ * persiste: devuelve una propuesta editable con el mismo shape que la sesión
+ * (segments[], pool_length_m, total_volume_m, rationale, warnings).
+ */
+export const generateSwimBlockTool = tool({
+  description:
+    "Genera UN SOLO BLOQUE reutilizable de natación (una pieza), no una sesión entera. Roles: warmup (calentamiento), drill (técnica), preset (pre-serie), main (serie principal), pull (brazada), kick (patada), cooldown (vuelta a la calma). Úsala cuando el coach pide una pieza concreta ('genérame un calentamiento', 'una serie de técnica de respiración', 'un cooldown', 'una serie principal de Z4'). Devuelve 1-2 segmentos coherentes con stroke/mode/equipment estructurados. Para 'sesión completa' usa generate_swim_session. NO persiste: es una propuesta.",
+  inputSchema: z.object({
+    role: blockRoleEnum.describe("Rol/pieza a generar (warmup, drill, preset, main, pull, kick, cooldown)."),
+    zone_code: z
+      .string()
+      .regex(/^Z[1-8]$/)
+      .describe("Zona del bloque. Para warmup/cooldown se fuerza a suave (Z1-Z2)."),
+    objective_code: objectiveEnum.describe("Objetivo/foco del catálogo."),
+    level_n: z.number().int().min(1).max(10).describe("Nivel del atleta N1..N10."),
+    pool_length_m: z
+      .union([z.literal(25), z.literal(50)])
+      .optional()
+      .describe("Longitud de piscina (25 o 50). Default 25."),
+    total_volume_m: z
+      .number()
+      .int()
+      .min(100)
+      .max(4000)
+      .optional()
+      .describe("Volumen objetivo del bloque (m). Si se omite, se deriva de rol+nivel."),
+    equipment_available: z
+      .array(z.enum(SWIM_EQUIPMENT))
+      .optional()
+      .describe("Material disponible. Si se da, la IA NO usará material fuera de la lista."),
+    stroke_focus: z.enum(SWIM_STROKES).optional().describe("Énfasis de estilo."),
+    avoid_signatures: z
+      .array(z.string())
+      .optional()
+      .describe("Firmas de bloques recientes a evitar (variedad)."),
+    notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
+  }),
+  execute: async (input) => {
+    const supabase = await createClient();
+    const params: SwimBlockParams = {
+      role: input.role,
+      zone_code: input.zone_code,
+      objective_code: input.objective_code,
+      level_n: input.level_n,
+      pool_length_m: input.pool_length_m,
+      total_volume_m: input.total_volume_m,
+      equipment_available: input.equipment_available,
+      stroke_focus: input.stroke_focus,
+      avoid_signatures: input.avoid_signatures,
+      notes: input.notes,
+    };
+
+    let proposal;
+    try {
+      proposal = await generateSwimBlock(supabase, params);
+    } catch (err) {
+      return {
+        error: `No hemos podido generar el bloque de natación: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    const proposed_text = stringifyStructure(proposal.structure, "natacion");
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: "block",
+      role: proposal.role,
+      pool_length_m: proposal.structure.pool_length_m ?? 25,
+      proposed_structure: proposal.structure,
+      proposed_text,
+      segments: proposal.segments,
+      rationale: proposal.rationale,
+      total_volume_m: proposal.total_volume_m,
+      signature: proposal.signature,
+      examples_used: proposal.examples_used,
+      warnings: proposal.warnings,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: vary_swim_block                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Variación de UN BLOQUE suelto: cambia foco/material preservando rol e
+ * intención ("este calentamiento con aletas", "este cooldown enfocado a
+ * respiración"). Acepta el bloque base por workout_id (catálogo) o por notación
+ * inline (role + base_text). NO persiste: propuesta editable.
+ */
+export const varySwimBlockTool = tool({
+  description:
+    "Crea una VARIANTE de UN BLOQUE de natación (pieza suelta) preservando su rol e intención y aplicando un cambio de foco o material ('este calentamiento con aletas', 'este cooldown enfocado a respiración', 'esta serie de técnica con snorkel'). Pasa el bloque base por workout_id (si está en el catálogo) o inline con role + base_text (notación). Para corregir una debilidad sobre una sesión entera usa vary_swim_session. NO persiste: es una propuesta.",
+  inputSchema: z.object({
+    role: blockRoleEnum.describe("Rol del bloque base (se preserva: un warmup sigue siendo warmup)."),
+    focus: z
+      .string()
+      .min(3)
+      .describe("Cambio pedido (foco/material): 'con aletas', 'enfocado a respiración', 'con palas'."),
+    workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("ID del bloque base en el catálogo (si existe). Alternativa a base_text."),
+    base_text: z
+      .string()
+      .min(2)
+      .optional()
+      .describe("Notación del bloque base inline (si no hay workout_id), p.ej. '6x50Z2 r=20\"'."),
+    level_n: z.number().int().min(1).max(10).optional(),
+    pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+  }),
+  execute: async (input) => {
+    const { role, focus, workout_id, base_text, level_n, pool_length_m, equipment_available } = input;
+
+    // Resuelve la estructura base: del catálogo (workout_id) o inline (base_text).
+    let baseStructure: WorkoutStructure;
+    let baseDescription: string | undefined;
+    if (workout_id != null) {
+      const loaded = await loadSwimWorkout(workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      baseStructure = loaded.structure;
+      baseDescription = loaded.description;
+    } else if (base_text) {
+      const parsed = parseWorkoutDescription(base_text, "natacion");
+      if (!parsed.structure || !isValidStructure(parsed.structure)) {
+        return { error: "No hemos podido parsear el bloque base (revisa la notación)." };
+      }
+      baseStructure = parsed.structure;
+      baseDescription = base_text;
+    } else {
+      return { error: "Indica el bloque base: workout_id (catálogo) o base_text (notación inline)." };
+    }
+
+    const supabase = await createClient();
+    let proposal;
+    try {
+      proposal = await generateSwimBlockVariation(supabase, {
+        baseStructure,
+        baseDescription,
+        role,
+        focus,
+        level_n,
+        pool_length_m,
+        equipment_available,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido generar la variante del bloque: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    const proposed_text = stringifyStructure(proposal.structure, "natacion");
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: "block",
+      role: proposal.role,
+      focus,
+      base_workout_id: workout_id ?? null,
+      pool_length_m: proposal.structure.pool_length_m ?? 25,
+      proposed_structure: proposal.structure,
+      proposed_text,
+      segments: proposal.segments,
+      rationale: proposal.rationale,
+      total_volume_m: proposal.total_volume_m,
+      signature: proposal.signature,
+      examples_used: proposal.examples_used,
+      warnings: proposal.warnings,
+    };
+  },
+});
+
 export const swimTools = {
   generate_swim_session: generateSwimSessionTool,
   vary_swim_session: varySwimSessionTool,
+  generate_swim_block: generateSwimBlockTool,
+  vary_swim_block: varySwimBlockTool,
 } as const;

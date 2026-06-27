@@ -4,6 +4,7 @@ import { embedText } from './embedder'
 export interface KnowledgeChunk {
   id: string
   documentId: string
+  documentTitle: string
   content: string
   heading: string | null
   category: string
@@ -77,6 +78,7 @@ export async function searchKnowledge(
   return (data ?? []).map((row: Record<string, unknown>) => ({
     id: row.id as string,
     documentId: row.document_id as string,
+    documentTitle: row.document_title as string,
     content: row.content as string,
     heading: row.heading as string | null,
     category: row.category as string,

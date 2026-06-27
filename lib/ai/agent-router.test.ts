@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { routeLibraryAgent, AGENT_META } from "@/lib/ai/agent-router"
+import { routeLibraryAgent, wantsSwimBlock, AGENT_META } from "@/lib/ai/agent-router"
 
 /**
  * Solo probamos las ramas DETERMINISTAS (sin LLM). El único caso que llama a
@@ -40,8 +40,39 @@ describe("routeLibraryAgent — heurísticas deterministas", () => {
     expect(await routeLibraryAgent({ userText: "" })).toBe("biblioteca")
   })
 
+  it("pedir una PIEZA suelta de natación (calentamiento, técnica...) → natacion", async () => {
+    expect(await routeLibraryAgent({ userText: "genérame un calentamiento" })).toBe("natacion")
+    expect(await routeLibraryAgent({ userText: "crea una serie de técnica de respiración" })).toBe("natacion")
+    expect(await routeLibraryAgent({ userText: "hazme un cooldown" })).toBe("natacion")
+  })
+
+  it("una pieza de OTRA disciplina no se enruta a natacion", async () => {
+    expect(await routeLibraryAgent({ userText: "genera un calentamiento de ciclismo" })).toBe("biblioteca")
+  })
+
   it("el registro tiene nombres legibles", () => {
     expect(AGENT_META.natacion.name).toBe("Agente Natación")
     expect(AGENT_META.biblioteca.name).toBe("Agente Biblioteca")
+  })
+})
+
+describe("wantsSwimBlock — bloque (pieza) vs sesión completa", () => {
+  it("detecta piezas sueltas como bloque", () => {
+    expect(wantsSwimBlock("genérame un calentamiento")).toBe(true)
+    expect(wantsSwimBlock("una serie de técnica con snorkel")).toBe(true)
+    expect(wantsSwimBlock("un bloque de patada")).toBe(true)
+    expect(wantsSwimBlock("un cooldown enfocado a respiración")).toBe(true)
+  })
+
+  it("una sesión/entreno completo NO es bloque", () => {
+    expect(wantsSwimBlock("genérame una sesión completa de natación")).toBe(false)
+    expect(wantsSwimBlock("crea un entreno de natación")).toBe(false)
+    // Aunque mencione 'serie principal', si pide la sesión entera no es bloque.
+    expect(wantsSwimBlock("una sesión con una serie principal de Z4")).toBe(false)
+  })
+
+  it("texto vacío o sin pieza → false", () => {
+    expect(wantsSwimBlock("")).toBe(false)
+    expect(wantsSwimBlock("8x100 Z4")).toBe(false)
   })
 })

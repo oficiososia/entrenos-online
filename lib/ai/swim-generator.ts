@@ -728,6 +728,448 @@ Genera SOLO el trabajo correctivo alrededor del main (warmup, drills, kick/pull 
   return prompt;
 }
 
+/* ========================================================================== */
+/* Granularidad de BLOQUE: una sola pieza reutilizable (no una sesión)          */
+/* ========================================================================== */
+
+/**
+ * Volumen típico (m) de UN bloque suelto según su rol, calibrado por nivel. Un
+ * bloque NO es una sesión: es una pieza (calentamiento, drill, serie principal,
+ * pull, kick, vuelta a la calma). El main escala con el nivel; el resto es más
+ * acotado. Sirve de objetivo blando cuando el coach no fija total_volume_m.
+ */
+export function defaultBlockVolume(role: SwimSegmentRole, levelN: number): number {
+  const n = Math.max(1, Math.min(10, Math.round(levelN)));
+  switch (role) {
+    case "main":
+      return 600 + (n - 1) * 200; // N1 600 … N10 2400
+    case "warmup":
+      return 300 + (n - 1) * 50; // N1 300 … N10 750
+    case "cooldown":
+      return 150 + (n - 1) * 30; // N1 150 … N10 420
+    case "pull":
+    case "kick":
+      return 300 + (n - 1) * 80; // N1 300 … N10 1020
+    case "drill":
+    case "preset":
+    default:
+      return 200 + (n - 1) * 50; // N1 200 … N10 650
+  }
+}
+
+/** Etiqueta legible del rol del bloque (para prompts en español). */
+export function blockRoleLabel(role: SwimSegmentRole): string {
+  switch (role) {
+    case "warmup":
+      return "calentamiento";
+    case "drill":
+      return "técnica / drill";
+    case "preset":
+      return "pre-serie / activación";
+    case "main":
+      return "serie principal";
+    case "pull":
+      return "brazada (pull)";
+    case "kick":
+      return "patada (kick)";
+    case "cooldown":
+      return "vuelta a la calma";
+  }
+}
+
+/** ¿El rol implica intensidad real (Z3+)? Calentamiento/cooldown van suaves. */
+function blockIsEasyRole(role: SwimSegmentRole): boolean {
+  return role === "warmup" || role === "cooldown";
+}
+
+export interface SwimBlockParams {
+  /** Rol/pieza a generar (warmup, drill, main, pull, kick, cooldown, preset). */
+  role: SwimSegmentRole;
+  /** Zona del bloque ("Z1".."Z8"). Para warmup/cooldown se fuerza suave. */
+  zone_code: string;
+  /** Objetivo/foco del catálogo (calibra el carácter del bloque). */
+  objective_code: string;
+  /** Nivel del atleta N1..N10 (calibra volumen y send-off). */
+  level_n: number;
+  /** Longitud de piscina (25 o 50). Default 25. */
+  pool_length_m?: number;
+  /** Volumen objetivo del bloque (m). Si se omite, se deriva de rol+nivel. */
+  total_volume_m?: number;
+  /** Material disponible (restringe lo que la IA puede usar). */
+  equipment_available?: SwimEquipment[];
+  /** Énfasis de estilo. */
+  stroke_focus?: SwimStroke;
+  /** Anti-repetición: firmas de bloques recientes a evitar (variedad). */
+  avoid_signatures?: string[];
+  /** Instrucciones libres del coach. */
+  notes?: string;
+}
+
+export interface SwimBlockProposal {
+  /** Rol de la pieza generada. */
+  role: SwimSegmentRole;
+  /** Estructura ensamblada (1-2 segmentos como mucho). */
+  structure: WorkoutStructure;
+  /** Segmentos tal cual (normalmente 1, 2 si el rol lo implica). */
+  segments: SwimSegmentMeta[];
+  rationale: string;
+  total_volume_m: number;
+  /** Firma del bloque (alimenta anti-repetición de la siguiente llamada). */
+  signature: string;
+  warnings: string[];
+  examples_used: number;
+}
+
+/**
+ * Firma normalizada de un bloque suelto (anti-repetición). A diferencia de
+ * `mainSignature`, usa TODOS los segmentos del bloque (no filtra por rol main).
+ */
+export function blockSignature(segments: SwimSegmentMeta[]): string {
+  return segments
+    .map((s) =>
+      [s.text.replace(/\s+/g, "").toLowerCase(), s.stroke ?? "", s.mode ?? ""]
+        .filter(Boolean)
+        .join("|"),
+    )
+    .join("+");
+}
+
+/**
+ * Ensambla un BLOQUE suelto a partir de la salida del LLM. Reusa la misma
+ * lógica que `assembleSwimStructure` (parseo + inyección de metadatos) pero
+ * valida que la pieza no se desborde a una sesión: para roles que NO son main
+ * NO debe aparecer un segmento "main". Devuelve avisos no bloqueantes.
+ */
+export function assembleSwimBlock(
+  out: SwimAssembleInput,
+  role: SwimSegmentRole,
+): AssembledSwim {
+  // Para piezas que no son la serie principal, descartamos cualquier "main"
+  // que el LLM intente colar (eso convertiría el bloque en media sesión).
+  const segments =
+    role === "main"
+      ? out.segments
+      : out.segments.filter((s) => s.role !== "main");
+  const dropped = out.segments.length - segments.length;
+  const { structure, warnings } = assembleSwimStructure({
+    pool_length_m: out.pool_length_m,
+    segments,
+  });
+  if (dropped > 0) {
+    warnings.push(
+      `Se ignoró ${dropped} segmento(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
+    );
+  }
+  return { structure, warnings };
+}
+
+const SWIM_BLOCK_SYSTEM = `Eres un entrenador de natación experto. Generas UN SOLO BLOQUE reutilizable de natación (una "pieza"), NO una sesión completa. Una pieza es: calentamiento, técnica/drill, pre-serie, serie principal, pull (brazada), kick (patada) o vuelta a la calma. El coach la guardará como bloque reutilizable y la compondrá con otras.
+
+REGLA CLAVE DE ALCANCE:
+- Genera SOLO el bloque del rol pedido, autocontenido y reutilizable. NADA de añadir calentamiento + main + cooldown: eso es una sesión, no un bloque.
+- Puedes emitir 1-2 segmentos SOLO si el propio rol lo implica de forma natural (p.ej. un calentamiento = nado suave + un drill corto). Nunca un main acompañado de cooldown salvo que el rol sea "main".
+- Si el rol NO es "main", NO emitas ningún segmento con role "main".
+
+FORMATO DE CADA SEGMENTO (igual que el catálogo del coach):
+- "text": SOLO notación numérica, SIN palabras de estilo ni material.
+  · "8x100Z3 c/1'45" = 8 repes de 100m en Z3, salida cada 1'45".
+  · "r=15\"" recupero intra-rep · "R=200Z1" recupero de serie · anidados "3x(4x50Z6 c/50\")R=100Z1".
+  · "'"=minutos, "\\""=segundos. La distancia desnuda son METROS.
+- El ESTILO, el MODO y el MATERIAL van en campos estructurados aparte:
+  · stroke: crol | espalda | braza | mariposa | estilos.
+  · mode: nado | patada | brazada | tecnica.
+  · equipment: lista de palas, pull_buoy, aletas, tabla, banda, snorkel, paracaidas.
+- "note": detalle técnico libre (nombre del drill, matiz). Opcional.
+
+REGLAS DE CALIDAD:
+- Calentamiento y vuelta a la calma SIEMPRE suaves (Z1-Z2), sin material de carga (nada de palas/paracaídas).
+- kick → suele ir con tabla; pull → suele ir con pull_buoy. Sé coherente. No combines palas+snorkel en el mismo set.
+- Respeta el MATERIAL DISPONIBLE: no uses material fuera de la lista si se da una.
+- send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Descansos cortos van con "r=" (descanso), no con "c/" (salida).
+- Ajusta send-off y volumen al NIVEL del atleta. Acércate al volumen objetivo del bloque (±15%).
+- VARIEDAD: evita reproducir las firmas de bloques recientes que se te indiquen.
+- Imita el estilo de notación de los ejemplos reales del coach.
+- rationale en español, 1 frase.`;
+
+export function buildSwimBlockPrompt(
+  p: SwimBlockParams,
+  volumeTarget: number,
+  poolLen: number,
+  examples: SwimExample[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
+  const examplesSection =
+    examples.length === 0
+      ? "(sin ejemplos)"
+      : examples.map((e, i) => `${i + 1}. [${e.zone} ${e.obj}] ${e.text}`).join("\n");
+
+  const easy = blockIsEasyRole(p.role);
+  const zoneLine = easy
+    ? `Z1-Z2 (es ${blockRoleLabel(p.role)}: siempre suave)`
+    : `${p.zone_code} (fija)`;
+
+  let prompt = `## Bloque objetivo (UNA pieza reutilizable, NO una sesión)
+- Rol/pieza: ${blockRoleLabel(p.role)} (role="${p.role}")
+- Zona: ${zoneLine}
+- Objetivo/foco: ${objectiveName(p.objective_code)}
+- Nivel del atleta: N${p.level_n}
+- Piscina: ${poolLen} m
+- Volumen objetivo del bloque: ~${volumeTarget} m`;
+
+  if (p.stroke_focus) prompt += `\n- Énfasis de estilo: ${p.stroke_focus}`;
+  if (p.equipment_available && p.equipment_available.length > 0) {
+    prompt += `\n- Material DISPONIBLE (usa solo de aquí): ${p.equipment_available.join(", ")}`;
+  } else {
+    prompt += `\n- Material: cualquiera disponible.`;
+  }
+  if (p.notes) prompt += `\n- Notas del coach: ${p.notes}`;
+
+  if (p.avoid_signatures && p.avoid_signatures.length > 0) {
+    prompt += `\n\n## Bloques recientes a EVITAR (busca variedad)\n${p.avoid_signatures
+      .map((s) => `- ${s}`)
+      .join("\n")}`;
+  }
+
+  prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
+
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults
+      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
+      .join("\n\n");
+    prompt += `\n\n=== CONOCIMIENTO METODOLÓGICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n\n## Tarea
+Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos, autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". ${
+    p.role === "main"
+      ? `Zona principal ${p.zone_code} (fija).`
+      : easy
+        ? "Zona suave Z1-Z2."
+        : `Trabaja en ${p.zone_code}.`
+  } NO generes una sesión completa.`;
+
+  return prompt;
+}
+
+export async function generateSwimBlock(
+  supabase: Db,
+  params: SwimBlockParams,
+  opts: { timeoutMs?: number; modelId?: string } = {},
+): Promise<SwimBlockProposal> {
+  const poolLen = params.pool_length_m ?? 25;
+  const volumeTarget =
+    params.total_volume_m ?? defaultBlockVolume(params.role, params.level_n);
+  // Para warmup/cooldown la zona efectiva de búsqueda de ejemplos es suave.
+  const exampleZone = blockIsEasyRole(params.role) ? "Z1" : params.zone_code;
+
+  const [examples, ragResults] = await Promise.all([
+    fetchSwimExamples(supabase, exampleZone, params.objective_code),
+    searchKnowledge(
+      `natación ${blockRoleLabel(params.role)} ${objectiveName(params.objective_code)} ${params.zone_code}`,
+      { matchCount: 3 },
+    ),
+  ]);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
+  try {
+    const { object } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      schema: SwimSessionOutputSchema,
+      system: SWIM_BLOCK_SYSTEM,
+      prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragResults),
+      abortSignal: controller.signal,
+    });
+    object.pool_length_m = poolLen;
+
+    const { structure, warnings } = assembleSwimBlock(object, params.role);
+    const total = summarizeWorkload(structure).total_distance_m;
+
+    if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.3) {
+      warnings.push(
+        `Volumen del bloque ${total} m se aleja >30% del objetivo (${volumeTarget} m).`,
+      );
+    }
+
+    const segments: SwimSegmentMeta[] = object.segments
+      .filter((s) => (params.role === "main" ? true : s.role !== "main"))
+      .map((s) => ({
+        role: s.role,
+        text: s.text.trim(),
+        stroke: s.stroke ?? undefined,
+        mode: s.mode ?? undefined,
+        equipment: s.equipment ?? undefined,
+        note: s.note ?? undefined,
+      }));
+
+    return {
+      role: params.role,
+      structure,
+      segments,
+      rationale: object.rationale,
+      total_volume_m: total,
+      signature: blockSignature(segments),
+      warnings,
+      examples_used: examples.length,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ========================================================================== */
+/* Variación de UN bloque suelto (cambio de foco/material, mismo rol/intención)  */
+/* ========================================================================== */
+
+export interface SwimBlockVariationParams {
+  /** Estructura del bloque base (pieza a variar). */
+  baseStructure: WorkoutStructure;
+  baseDescription?: string;
+  /** Rol del bloque (se preserva: un warmup sigue siendo warmup). */
+  role: SwimSegmentRole;
+  /** Cambio pedido: foco/material ("con aletas", "enfocado a respiración"). */
+  focus: string;
+  level_n?: number;
+  pool_length_m?: number;
+  equipment_available?: SwimEquipment[];
+}
+
+export interface SwimBlockVariationProposal {
+  role: SwimSegmentRole;
+  structure: WorkoutStructure;
+  segments: SwimSegmentMeta[];
+  rationale: string;
+  total_volume_m: number;
+  signature: string;
+  warnings: string[];
+  examples_used: number;
+}
+
+const SWIM_BLOCK_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan UN BLOQUE base (una pieza: calentamiento, drill, serie principal, pull, kick o vuelta a la calma) y un CAMBIO pedido por el coach (foco técnico o material, p.ej. "este calentamiento con aletas", "este cooldown enfocado a respiración"). Tu tarea es producir UNA VARIANTE del MISMO bloque, preservando su ROL y su INTENCIÓN (mismo tipo de pieza, volumen y zona parecidos), aplicando el cambio.
+
+REGLAS:
+- El resultado sigue siendo UN bloque del mismo rol, NO una sesión. Genera SOLO ese bloque (1-2 segmentos). Si el rol NO es "main", no emitas segmentos "main".
+- Mantén el carácter del bloque: un calentamiento sigue suave (Z1-Z2), un main mantiene su zona, un kick sigue siendo patada. Cambia lo que pide el coach (material, estilo, matiz técnico), no el rol.
+- "text": EXCLUSIVAMENTE notación numérica (PROHIBIDO escribir palabras dentro de "text"). El estilo/modo/material va en campos estructurados (stroke/mode/equipment); el nombre del drill va en "note".
+- Material coherente: kick→tabla, pull→pull_buoy. Respeta el material disponible si se da. send-off "c/" siempre mayor que el tiempo de nado; descansos cortos con "r=".
+- rationale en español, 1 frase, explicando el cambio aplicado.`;
+
+export function buildSwimBlockVariationPrompt(
+  p: SwimBlockVariationParams,
+  baseText: string,
+  baseZone: string | null,
+  baseVol: number,
+  poolLen: number,
+  examples: SwimExample[],
+  ragResults: Array<{ heading: string | null; content: string }>,
+): string {
+  const examplesSection =
+    examples.length === 0
+      ? "(sin ejemplos)"
+      : examples.map((e, i) => `${i + 1}. [${e.zone} ${e.obj}] ${e.text}`).join("\n");
+
+  let prompt = `## Bloque base — MISMO rol e intención
+- Rol/pieza: ${blockRoleLabel(p.role)} (role="${p.role}")
+- Notación base: ${baseText}
+- Zona dominante: ${baseZone ?? "(?)"} · Volumen base: ${baseVol} m
+
+## Cambio pedido por el coach
+${p.focus}
+
+## Contexto
+- Piscina: ${poolLen} m${p.level_n ? ` · Nivel: N${p.level_n}` : ""}`;
+
+  if (p.equipment_available && p.equipment_available.length > 0) {
+    prompt += `\n- Material DISPONIBLE (usa solo de aquí): ${p.equipment_available.join(", ")}`;
+  }
+
+  prompt += `\n\n## Sets reales del coach (imita su notación)\n${examplesSection}`;
+
+  if (ragResults && ragResults.length > 0) {
+    const context = ragResults
+      .map((r) => (r.heading ? `### ${r.heading}\n` : "") + r.content)
+      .join("\n\n");
+    prompt += `\n\n=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===\n${context}\n`;
+  }
+
+  prompt += `\n\n## Tarea
+Genera UNA variante del bloque "${p.role}" (${blockRoleLabel(p.role)}) aplicando el cambio pedido, preservando rol e intención (volumen y zona parecidos: ~${baseVol} m${baseZone ? `, ${baseZone}` : ""}). 1-2 segmentos, notación numérica limpia, stroke/mode/equipment estructurados. NO generes una sesión.`;
+
+  return prompt;
+}
+
+export async function generateSwimBlockVariation(
+  supabase: Db,
+  params: SwimBlockVariationParams,
+  opts: { timeoutMs?: number; modelId?: string } = {},
+): Promise<SwimBlockVariationProposal> {
+  const poolLen = params.pool_length_m ?? params.baseStructure.pool_length_m ?? 25;
+  const baseZone = dominantZone(params.baseStructure);
+  const baseVol = baseZone
+    ? zoneVolume(params.baseStructure, baseZone)
+    : totalDistance(params.baseStructure);
+  const baseText =
+    params.baseDescription?.trim() ||
+    `${baseZone ?? ""} ${baseVol} m (bloque base)`.trim();
+
+  const exampleZone = blockIsEasyRole(params.role) ? "Z1" : baseZone ?? "Z2";
+  const [examples, ragResults] = await Promise.all([
+    fetchSwimExamples(supabase, exampleZone, ""),
+    searchKnowledge(
+      `natación ${blockRoleLabel(params.role)} ${params.focus}`,
+      { matchCount: 3 },
+    ),
+  ]);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
+  try {
+    const { object } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      schema: SwimSessionOutputSchema,
+      system: SWIM_BLOCK_VARIATION_SYSTEM,
+      prompt: buildSwimBlockVariationPrompt(
+        params,
+        baseText,
+        baseZone,
+        baseVol,
+        poolLen,
+        examples,
+        ragResults,
+      ),
+      abortSignal: controller.signal,
+    });
+    object.pool_length_m = poolLen;
+
+    const { structure, warnings } = assembleSwimBlock(object, params.role);
+    const total = summarizeWorkload(structure).total_distance_m;
+
+    const segments: SwimSegmentMeta[] = object.segments
+      .filter((s) => (params.role === "main" ? true : s.role !== "main"))
+      .map((s) => ({
+        role: s.role,
+        text: s.text.trim(),
+        stroke: s.stroke ?? undefined,
+        mode: s.mode ?? undefined,
+        equipment: s.equipment ?? undefined,
+        note: s.note ?? undefined,
+      }));
+
+    return {
+      role: params.role,
+      structure,
+      segments,
+      rationale: object.rationale,
+      total_volume_m: total,
+      signature: blockSignature(segments),
+      warnings,
+      examples_used: examples.length,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function generateSwimVariation(
   supabase: Db,
   params: SwimVariationParams,

@@ -33,6 +33,8 @@ export const LIBRARY_ONLY_TOOLS = new Set([
 export const NATACION_TOOLS = new Set([
   "generate_swim_session",
   "vary_swim_session",
+  "generate_swim_block",
+  "vary_swim_block",
 ]);
 
 export const MODIFICATION_TOOLS = new Set([
