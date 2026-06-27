@@ -49,6 +49,52 @@ const SWIM_BLOCK_RE =
 const SWIM_SESSION_RE = /\b(sesi[oó]n|entreno|entrenamiento)\s+(completa?|entera?|de nataci[oó]n)?/i;
 
 /**
+ * Intención de PARTIR DE un entreno referenciado para generar uno NUEVO e
+ * independiente (semilla/plantilla): "haz uno parecido a / basado en / como
+ * este / usa este de plantilla / haz otro como este". NO modifica el original.
+ */
+const SEEDED_FROM_RE =
+  /(basad[oa]\s+en|bas[aá]ndote\s+en|a partir de|partiendo de|parecid[oa]\s+a|similar\s+a|como\s+(?:este|ese|el de|la de)|al estilo de|inspir[aá]|de plantilla|como plantilla|usa(?:ndo)?\s+(?:este|ese)\s+(?:como|de)\s+(?:base|plantilla|ejemplo)|otr[oa]\s+(?:como|parecid[oa]|similar|en la l[ií]nea|en plan)|en la l[ií]nea de|en plan)/i;
+
+/**
+ * Intención de MODIFICAR/variar el entreno referenciado preservándolo (vary):
+ * "modifica/mejora/varía/corrige/ajusta/adapta este". Tiene PRIORIDAD sobre la
+ * de plantilla cuando ambas aparecen, salvo que se pida explícitamente "uno
+ * nuevo / otro distinto".
+ */
+const MODIFY_INTENT_RE =
+  /(modific|mejora|mejór|var[ií]a|variaci|corrig|corr[ií]ge|ajusta|aj[uú]sta|adapta|ad[aá]pta|cambia|c[aá]mbia|reescrib|retoca|toca\b)/i;
+
+/** Señal explícita de "quiero uno NUEVO/distinto" (gana a modificar). */
+const WANTS_NEW_RE =
+  /(uno\s+nuevo|una\s+nueva|otro\s+distinto|otra\s+distinta|nuev[oa]\s+(?:entreno|sesi[oó]n|bloque|serie)|independiente|desde\s+cero|aparte)/i;
+
+/**
+ * Sobre un entreno REFERENCIADO, ¿el coach quiere PARTIR DE él (semilla) para
+ * generar uno NUEVO, en vez de MODIFICAR el original? Testeable sin LLM. Lo usa
+ * el agente natación para elegir entre `based_on_workout_id` (generación
+ * sembrada) y `vary_*` (variación que preserva y ata al original).
+ *
+ * Reglas:
+ * - "modifica/mejora/varía este" → false (vary), salvo que también pida "uno
+ *   nuevo/distinto" explícitamente.
+ * - "basado en / parecido a / como este / de plantilla / haz otro como" → true.
+ */
+export function wantsSeededFromWorkout(userText: string): boolean {
+  const text = (userText ?? "").trim();
+  if (text.length === 0) return false;
+  const seeded = SEEDED_FROM_RE.test(text);
+  const modify = MODIFY_INTENT_RE.test(text);
+  const wantsNew = WANTS_NEW_RE.test(text);
+
+  // Petición explícita de uno nuevo/distinto → siembra aunque diga "modifica".
+  if (wantsNew && (seeded || modify)) return true;
+  // "modifica/mejora/varía este" manda → es vary, no siembra.
+  if (modify) return false;
+  return seeded;
+}
+
+/**
  * ¿El turno pide una PIEZA suelta (bloque) en vez de una sesión completa? Lo usa
  * el agente natación para elegir entre generate_swim_block y
  * generate_swim_session. Si menciona "sesión/entreno completo" → NO es bloque.
@@ -71,7 +117,8 @@ export async function routeLibraryAgent(opts: {
   const text = (opts.userText ?? "").trim();
   if (text.length === 0) return "biblioteca";
 
-  const wantsCreate = CREATE_INTENT_RE.test(text);
+  // "haz uno basado en / parecido a este" también es intención de crear (sembrada).
+  const wantsCreate = CREATE_INTENT_RE.test(text) || SEEDED_FROM_RE.test(text);
   const mentionsSwim = SWIM_RE.test(text);
   const mentionsOtherSport = /\b(ciclismo|bici|rodillo|carrera|correr|running|run|trote)\b/i.test(text);
   // Pedir una PIEZA suelta de natación (calentamiento, drill, kick...) también

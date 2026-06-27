@@ -52,7 +52,7 @@ const blockRoleEnum = z.enum([
  */
 export const generateSwimSessionTool = tool({
   description:
-    "Genera una SESIÓN COMPLETA y VARIADA de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel produce calentamiento, técnica, serie principal y vuelta a la calma, variando estilo (crol/espalda/braza/mariposa/estilos), modo (nado/patada/brazada/técnica) y material (palas, pull-buoy, aletas, tabla...). Úsala cuando el coach quiera CREAR un entreno de natación nuevo y diferente, no buscar uno existente. Para evitar repetir, pásale en avoid_signatures las firmas (main_signature) de sesiones anteriores. NO persiste: es una propuesta editable.",
+    "Genera una SESIÓN COMPLETA y VARIADA de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel produce calentamiento, técnica, serie principal y vuelta a la calma, variando estilo (crol/espalda/braza/mariposa/estilos), modo (nado/patada/brazada/técnica) y material (palas, pull-buoy, aletas, tabla...). Úsala cuando el coach quiera CREAR un entreno de natación nuevo y diferente, no buscar uno existente. Puede PARTIR DE un entreno como plantilla: pásale based_on_workout_id y generará uno NUEVO e independiente inspirado en él ('haz uno parecido a/basado en/como este'), sin tocar el original. Para evitar repetir, pásale en avoid_signatures las firmas (main_signature) de sesiones anteriores. NO persiste: es una propuesta editable.",
   inputSchema: z.object({
     objective_code: objectiveEnum.describe("Objetivo/foco de la sesión."),
     zone_code: z
@@ -86,9 +86,27 @@ export const generateSwimSessionTool = tool({
       .optional()
       .describe("Firmas de mains recientes a evitar (variedad)."),
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
+    based_on_workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "ID de un entreno de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un entreno existente preservándolo usa vary_swim_session.",
+      ),
   }),
   execute: async (input) => {
     const supabase = await createClient();
+
+    // Entreno PLANTILLA opcional: lo cargamos y lo pasamos como semilla. La
+    // salida es una propuesta NUEVA e independiente (no ata al original).
+    let seed: SwimGenParams["seed"];
+    if (input.based_on_workout_id != null) {
+      const loaded = await loadSwimWorkout(input.based_on_workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      seed = { description: loaded.description, structure: loaded.structure };
+    }
+
     const params: SwimGenParams = {
       objective_code: input.objective_code,
       zone_code: input.zone_code,
@@ -101,6 +119,7 @@ export const generateSwimSessionTool = tool({
       include_cooldown: input.include_cooldown,
       avoid_signatures: input.avoid_signatures,
       notes: input.notes,
+      seed,
     };
 
     let proposal;
@@ -119,6 +138,9 @@ export const generateSwimSessionTool = tool({
     return {
       persisted: false,
       discipline: "natacion",
+      // Si se sembró desde un entreno, lo señalamos: la salida es NUEVA e
+      // independiente (no ata al original), solo deriva de él.
+      based_on_workout_id: input.based_on_workout_id ?? null,
       pool_length_m: proposal.structure.pool_length_m ?? 25,
       proposed_structure: proposal.structure,
       proposed_text,
@@ -268,7 +290,7 @@ export const varySwimSessionTool = tool({
  */
 export const generateSwimBlockTool = tool({
   description:
-    "Genera UN SOLO BLOQUE reutilizable de natación (una pieza), no una sesión entera. Roles: warmup (calentamiento), drill (técnica), preset (pre-serie), main (serie principal), pull (brazada), kick (patada), cooldown (vuelta a la calma). Úsala cuando el coach pide una pieza concreta ('genérame un calentamiento', 'una serie de técnica de respiración', 'un cooldown', 'una serie principal de Z4'). Devuelve 1-2 segmentos coherentes con stroke/mode/equipment estructurados. Para 'sesión completa' usa generate_swim_session. NO persiste: es una propuesta.",
+    "Genera UN SOLO BLOQUE reutilizable de natación (una pieza), no una sesión entera. Roles: warmup (calentamiento), drill (técnica), preset (pre-serie), main (serie principal), pull (brazada), kick (patada), cooldown (vuelta a la calma). Úsala cuando el coach pide una pieza concreta ('genérame un calentamiento', 'una serie de técnica de respiración', 'un cooldown', 'una serie principal de Z4'). Puede PARTIR DE un entreno/bloque como plantilla: pásale based_on_workout_id y generará uno NUEVO e independiente inspirado en él ('haz uno parecido a/basado en este'), sin tocar el original. Devuelve 1-2 segmentos coherentes con stroke/mode/equipment estructurados. Para 'sesión completa' usa generate_swim_session. NO persiste: es una propuesta.",
   inputSchema: z.object({
     role: blockRoleEnum.describe("Rol/pieza a generar (warmup, drill, preset, main, pull, kick, cooldown)."),
     zone_code: z
@@ -298,9 +320,27 @@ export const generateSwimBlockTool = tool({
       .optional()
       .describe("Firmas de bloques recientes a evitar (variedad)."),
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
+    based_on_workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "ID de un entreno/bloque de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un bloque existente preservándolo usa vary_swim_block.",
+      ),
   }),
   execute: async (input) => {
     const supabase = await createClient();
+
+    // Entreno PLANTILLA opcional: lo cargamos y lo pasamos como semilla. La
+    // salida es una propuesta NUEVA e independiente (no ata al original).
+    let seed: SwimBlockParams["seed"];
+    if (input.based_on_workout_id != null) {
+      const loaded = await loadSwimWorkout(input.based_on_workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      seed = { description: loaded.description, structure: loaded.structure };
+    }
+
     const params: SwimBlockParams = {
       role: input.role,
       zone_code: input.zone_code,
@@ -312,6 +352,7 @@ export const generateSwimBlockTool = tool({
       stroke_focus: input.stroke_focus,
       avoid_signatures: input.avoid_signatures,
       notes: input.notes,
+      seed,
     };
 
     let proposal;
@@ -332,6 +373,9 @@ export const generateSwimBlockTool = tool({
       discipline: "natacion",
       granularity: "block",
       role: proposal.role,
+      // Si se sembró desde un entreno, lo señalamos: la salida es NUEVA e
+      // independiente (no ata al original), solo deriva de él.
+      based_on_workout_id: input.based_on_workout_id ?? null,
       // Coordenada de catálogo (viene del input): permite GUARDAR la pieza como
       // celda reutilizable (discipline_code=natacion, zone, objective, level).
       zone_code: input.zone_code,

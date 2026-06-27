@@ -61,6 +61,34 @@ const objectiveName = (code: string) =>
 /* Parámetros y resultado                                                      */
 /* ========================================================================== */
 
+/**
+ * Entreno SEMILLA/PLANTILLA: el coach quiere PARTIR DE un entreno existente para
+ * generar uno NUEVO e independiente (no modificarlo). Se inyecta como ejemplo
+ * PRIORITARIO en el prompt; el LLM genera una pieza nueva inspirada en él,
+ * respetando los parámetros pedidos (zona/nivel/objetivo PUEDEN cambiar). NO ata
+ * la salida al original (a diferencia de las variaciones `vary`).
+ */
+export interface SwimSeed {
+  /** Notación/descripción del entreno semilla (lo que el LLM imita como base). */
+  description: string;
+  /** Estructura del entreno semilla (opcional; sirve para derivar la notación). */
+  structure?: WorkoutStructure;
+}
+
+/**
+ * Construye la sección de prompt del entreno SEMILLA (plantilla prioritaria).
+ * Devuelve cadena vacía si no hay semilla. Se inserta ANTES de los ejemplos del
+ * catálogo para que el LLM lo trate como la referencia principal a imitar, sin
+ * copiarlo literal: debe generar uno NUEVO respetando los parámetros pedidos.
+ */
+export function buildSeedSection(seed: SwimSeed | undefined): string {
+  const text = seed?.description?.trim();
+  if (!text) return "";
+  return `\n\n## Entreno PLANTILLA del coach (úsalo como BASE prioritaria)
+Parte de este entreno como plantilla/semilla, NO lo copies literal: genera uno NUEVO inspirado en su estructura y estilo, RESPETANDO los parámetros pedidos arriba (zona/nivel/objetivo/volumen pueden cambiar respecto a la plantilla). Mantén el espíritu del coach.
+- Plantilla: ${text}`;
+}
+
 export interface SwimGenParams {
   /** Objetivo/foco de la sesión (código del catálogo). */
   objective_code: string;
@@ -87,6 +115,8 @@ export interface SwimGenParams {
   /** Código de la metodología activa del atleta (ancla el RAG; sin valor =
    * solo conocimiento agnóstico a la metodología). */
   methodologyCode?: string;
+  /** Entreno semilla/plantilla: genera uno NUEVO inspirado en él (no lo ata). */
+  seed?: SwimSeed;
 }
 
 export interface SwimSegmentMeta {
@@ -566,6 +596,9 @@ export function buildSwimPrompt(
     prompt += `\n\n## Enfoque de la serie principal\n${objGuidance}`;
   }
 
+  // Entreno semilla/plantilla PRIORITARIO (antes de los ejemplos del catálogo).
+  prompt += buildSeedSection(p.seed);
+
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 
   if (ragResults && ragResults.length > 0) {
@@ -865,6 +898,8 @@ export interface SwimBlockParams {
   notes?: string;
   /** Código de la metodología activa del atleta (ancla el RAG). */
   methodologyCode?: string;
+  /** Entreno semilla/plantilla: genera uno NUEVO inspirado en él (no lo ata). */
+  seed?: SwimSeed;
 }
 
 export interface SwimBlockProposal {
@@ -993,6 +1028,9 @@ export function buildSwimBlockPrompt(
       .map((s) => `- ${s}`)
       .join("\n")}`;
   }
+
+  // Entreno semilla/plantilla PRIORITARIO (antes de los ejemplos del catálogo).
+  prompt += buildSeedSection(p.seed);
 
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 

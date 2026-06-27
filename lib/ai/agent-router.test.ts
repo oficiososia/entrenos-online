@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest"
 
-import { routeLibraryAgent, wantsSwimBlock, AGENT_META } from "@/lib/ai/agent-router"
+import {
+  routeLibraryAgent,
+  wantsSwimBlock,
+  wantsSeededFromWorkout,
+  AGENT_META,
+} from "@/lib/ai/agent-router"
 
 /**
  * Solo probamos las ramas DETERMINISTAS (sin LLM). El único caso que llama a
@@ -74,5 +79,50 @@ describe("wantsSwimBlock — bloque (pieza) vs sesión completa", () => {
   it("texto vacío o sin pieza → false", () => {
     expect(wantsSwimBlock("")).toBe(false)
     expect(wantsSwimBlock("8x100 Z4")).toBe(false)
+  })
+})
+
+describe("wantsSeededFromWorkout — PARTIR DE (plantilla) vs MODIFICAR (vary)", () => {
+  it("partir de / basado en / como este → true (generación sembrada)", () => {
+    expect(wantsSeededFromWorkout("haz uno parecido a este pero en Z4")).toBe(true)
+    expect(wantsSeededFromWorkout("genera uno basado en este entreno")).toBe(true)
+    expect(wantsSeededFromWorkout("crea otro como este para nivel 8")).toBe(true)
+    expect(wantsSeededFromWorkout("usa este de plantilla para una serie nueva")).toBe(true)
+    expect(wantsSeededFromWorkout("hazme uno en la línea de este")).toBe(true)
+    expect(wantsSeededFromWorkout("uno similar a este pero más corto")).toBe(true)
+  })
+
+  it("modifica/mejora/varía este → false (es vary, preserva el original)", () => {
+    expect(wantsSeededFromWorkout("modifica este entreno con palas")).toBe(false)
+    expect(wantsSeededFromWorkout("mejora este cooldown")).toBe(false)
+    expect(wantsSeededFromWorkout("varía este enfocado a respiración")).toBe(false)
+    expect(wantsSeededFromWorkout("ajústalo para nivel 3")).toBe(false)
+    expect(wantsSeededFromWorkout("adapta este a 50m")).toBe(false)
+  })
+
+  it("pedir explícitamente uno NUEVO gana a 'modifica' → siembra", () => {
+    expect(
+      wantsSeededFromWorkout("modifica este pero quiero uno nuevo independiente"),
+    ).toBe(true)
+    expect(wantsSeededFromWorkout("a partir de este hazme otro distinto")).toBe(true)
+  })
+
+  it("texto vacío o neutro → false", () => {
+    expect(wantsSeededFromWorkout("")).toBe(false)
+    expect(wantsSeededFromWorkout("genérame una serie de Z4")).toBe(false)
+  })
+})
+
+describe("routeLibraryAgent — PARTIR DE un entreno de natación enruta a natacion", () => {
+  it("'haz uno parecido a este de crol' → natacion", async () => {
+    expect(
+      await routeLibraryAgent({ userText: "haz uno parecido a este de crol", discipline: "natacion" }),
+    ).toBe("natacion")
+  })
+
+  it("'basado en este, otra serie de natación en Z5' → natacion", async () => {
+    expect(
+      await routeLibraryAgent({ userText: "basado en este, otra serie de natación en Z5" }),
+    ).toBe("natacion")
   })
 })

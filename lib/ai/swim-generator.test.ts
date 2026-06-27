@@ -40,6 +40,7 @@ import {
   buildSwimVariationPrompt,
   buildSwimBlockPrompt,
   buildSwimBlockVariationPrompt,
+  buildSeedSection,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import {
@@ -324,6 +325,42 @@ describe("buildSwimPrompt (cableado de los nits)", () => {
     const prompt = buildSwimPrompt(base, 2500, 25, [], [])
     expect(prompt).not.toMatch(/Enfoque de la serie principal/)
   })
+
+  it("sin seed NO inyecta sección de plantilla", () => {
+    const prompt = buildSwimPrompt(base, 2500, 25, [], [])
+    expect(prompt).not.toMatch(/Entreno PLANTILLA/i)
+  })
+
+  it("con seed inyecta la plantilla como base prioritaria (genera uno NUEVO)", () => {
+    const prompt = buildSwimPrompt(
+      { ...base, seed: { description: "8x100Z3 c/1'40 + 4x50Z4" } },
+      2500,
+      25,
+      [],
+      [],
+    )
+    expect(prompt).toMatch(/Entreno PLANTILLA del coach/i)
+    expect(prompt).toContain("8x100Z3 c/1'40 + 4x50Z4")
+    expect(prompt).toMatch(/NO lo copies literal/i)
+    // La sección de plantilla va ANTES de los ejemplos del catálogo (prioridad).
+    expect(prompt.indexOf("Entreno PLANTILLA")).toBeLessThan(
+      prompt.indexOf("Sets reales del coach"),
+    )
+  })
+})
+
+describe("buildSeedSection", () => {
+  it("devuelve cadena vacía si no hay seed o está vacío", () => {
+    expect(buildSeedSection(undefined)).toBe("")
+    expect(buildSeedSection({ description: "   " })).toBe("")
+  })
+
+  it("instruye a generar uno NUEVO inspirado, sin copiar literal", () => {
+    const s = buildSeedSection({ description: "10x100Z2" })
+    expect(s).toContain("10x100Z2")
+    expect(s).toMatch(/NUEVO/i)
+    expect(s).toMatch(/RESPETANDO los par[aá]metros/i)
+  })
 })
 
 describe("buildSwimVariationPrompt (cooldown escalado al pico)", () => {
@@ -482,6 +519,18 @@ describe("buildSwimBlockPrompt", () => {
     const main = buildSwimBlockPrompt({ ...base, role: "main", zone_code: "Z5" }, 1400, 25, [], [])
     expect(main).toContain("Z5")
   })
+
+  it("con seed inyecta la plantilla prioritaria también en el bloque", () => {
+    const prompt = buildSwimBlockPrompt(
+      { ...base, role: "main", zone_code: "Z4", seed: { description: "6x100Z4 r=15\"" } },
+      1400,
+      25,
+      [],
+      [],
+    )
+    expect(prompt).toMatch(/Entreno PLANTILLA del coach/i)
+    expect(prompt).toContain("6x100Z4")
+  })
 })
 
 describe("buildSwimBlockVariationPrompt (preserva rol e intención)", () => {
@@ -632,5 +681,19 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
       level_n: 5,
     })
     expect(proposal.citations).toEqual([])
+  })
+
+  it("el seed/plantilla entra en el prompt que recibe el LLM", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+      seed: { description: "12x50Z3 c/0'55 PLANTILLA-MARCA" },
+    })
+    const [callArgs] = generateObjectMock.mock.calls
+    const promptArg = (callArgs[0] as { prompt: string }).prompt
+    expect(promptArg).toMatch(/Entreno PLANTILLA del coach/i)
+    expect(promptArg).toContain("12x50Z3 c/0'55 PLANTILLA-MARCA")
   })
 })

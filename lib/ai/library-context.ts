@@ -18,6 +18,14 @@ export interface LibraryChatContext {
    * variación (vary_swim_block / vary_swim_session) sin que el coach lo teclee.
    */
   improveWorkoutId?: number;
+  /**
+   * Id del entreno (workouts.id) que el coach quiere usar como PLANTILLA/semilla
+   * para generar uno NUEVO e independiente (botón "Trabajar en base a"). Análogo
+   * a `improveWorkoutId` pero para GENERACIÓN sembrada, no variación: el copiloto
+   * se lo pasa como `based_on_workout_id` a generate_swim_session /
+   * generate_swim_block y el original NO se toca.
+   */
+  basedOnWorkoutId?: number;
 }
 
 const VIEW_LABEL: Record<LibraryChatContext["view"], string> = {
@@ -75,6 +83,15 @@ export function buildLibraryContextSection(context: unknown): string {
     lines.push(
       `- El coach ha abierto el entreno #${context.improveWorkoutId} para MEJORARLO/variarlo con el copiloto.`,
       `  Cuando pida una variación ("hazlo con pull+palas", "con aletas", "enfócalo a técnica de X"), pásale ESE workout_id (${context.improveWorkoutId}) a vary_swim_block (o vary_swim_session si quiere corregir una debilidad sobre la sesión entera). NO le pidas el id ni busques otro: el entreno objetivo es ese.`,
+    );
+  }
+  if (
+    typeof context.basedOnWorkoutId === "number" &&
+    Number.isFinite(context.basedOnWorkoutId)
+  ) {
+    lines.push(
+      `- El coach quiere TRABAJAR EN BASE A el entreno #${context.basedOnWorkoutId}: úsalo como PLANTILLA/semilla para generar uno NUEVO e independiente, SIN tocar el original.`,
+      `  Pásale ESE id (${context.basedOnWorkoutId}) como based_on_workout_id a generate_swim_session (sesión completa) o generate_swim_block (pieza suelta), aplicando los cambios que pida (zona/nivel/objetivo/volumen). NO uses vary_* aquí: la salida es una pieza nueva, no una variación atada al original.`,
     );
   }
   lines.push(
