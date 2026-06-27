@@ -142,6 +142,7 @@ export type Database = {
         Row: {
           agent_id: string | null
           agent_name: string | null
+          citations: Json | null
           content: string
           conversation_id: string
           created_at: string
@@ -153,6 +154,7 @@ export type Database = {
         Insert: {
           agent_id?: string | null
           agent_name?: string | null
+          citations?: Json | null
           content: string
           conversation_id: string
           created_at?: string
@@ -164,6 +166,7 @@ export type Database = {
         Update: {
           agent_id?: string | null
           agent_name?: string | null
+          citations?: Json | null
           content?: string
           conversation_id?: string
           created_at?: string

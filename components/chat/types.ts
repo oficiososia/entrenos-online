@@ -9,6 +9,8 @@ export interface ChatStoredMessage {
   /** Agente que generó el mensaje (orquestador → subagentes con nombre). */
   agent_id?: string | null;
   agent_name?: string | null;
+  /** Citas RAG persistidas que respaldan la respuesta (columna ai_messages.citations). */
+  citations?: Json | null;
 }
 
 /**

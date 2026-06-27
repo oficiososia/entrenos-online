@@ -36,6 +36,7 @@ import {
   NATACION_TOOLS,
 } from "@/lib/ai/agent-tools";
 import { routeLibraryAgent, AGENT_META, type AgentMeta } from "@/lib/ai/agent-router";
+import type { Citation } from "@/lib/knowledge/citation";
 
 interface ChatRequestBody {
   conversationId: string;
@@ -82,6 +83,52 @@ function extractUserText(message: UIMessage): string {
     .filter(Boolean)
     .join("\n")
     .trim();
+}
+
+/* -------------------------------------------------------------------------- */
+/* RAG citations                                                               */
+/* -------------------------------------------------------------------------- */
+
+function isCitation(value: unknown): value is Citation {
+  if (typeof value !== "object" || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.documentId === "string" &&
+    typeof c.documentTitle === "string" &&
+    (c.heading === null || typeof c.heading === "string") &&
+    typeof c.quote === "string" &&
+    typeof c.anchor === "string" &&
+    typeof c.similarity === "number"
+  );
+}
+
+/**
+ * Recolecta las citas RAG que vengan en los `output` de las tools. Deduplica
+ * por documentId+anchor (destino del enlace), se queda con la de mayor
+ * similitud y preserva el orden de primera aparición. Mismo criterio que
+ * buildCitations() en lib/knowledge/citation, pero sobre outputs ya serializados.
+ */
+function collectCitations(outputs: Array<unknown>): Citation[] {
+  const byKey = new Map<string, Citation>();
+  const order: string[] = [];
+
+  for (const output of outputs) {
+    const raw = (output as { citations?: unknown } | null)?.citations;
+    if (!Array.isArray(raw)) continue;
+    for (const item of raw) {
+      if (!isCitation(item)) continue;
+      const key = `${item.documentId}#${item.anchor}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, item);
+        order.push(key);
+      } else if (item.similarity > existing.similarity) {
+        byKey.set(key, item);
+      }
+    }
+  }
+
+  return order.map((key) => byKey.get(key)!);
 }
 
 export async function POST(req: Request) {
@@ -323,7 +370,7 @@ export async function POST(req: Request) {
 
   const uiStream = createUIMessageStream({
     originalMessages: messages,
-    execute: ({ writer }) => {
+    execute: async ({ writer }) => {
       // Firma del agente que responde este turno (transient: señal en vivo para
       // que el cliente pinte el nombre; la persistencia va aparte en onFinish).
       writer.write({
@@ -332,6 +379,28 @@ export async function POST(req: Request) {
         transient: true,
       });
       writer.merge(result.toUIMessageStream());
+
+      // Citas RAG: cuando alguna tool devuelve `citations`, las recolectamos y
+      // las emitimos como data part transitoria (señal en vivo para pintar
+      // "Fuentes"; la persistencia va aparte en onFinish, igual que data-agent).
+      try {
+        const toolResults = await result.toolResults;
+        const citations = collectCitations(
+          toolResults.map((tr) => (tr as { output?: unknown }).output),
+        );
+        if (citations.length > 0) {
+          writer.write({
+            type: "data-citations",
+            data: citations,
+            transient: true,
+          });
+        }
+      } catch (err) {
+        console.warn(
+          "[/api/chat] citation collect error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
     },
     onFinish: async ({ responseMessage }) => {
       try {
@@ -365,6 +434,11 @@ export async function POST(req: Request) {
           });
         }
 
+        // Citas RAG presentes en los outputs de las tools de este turno.
+        const citations = collectCitations(
+          toolParts.map((tp) => (tp as { output?: unknown }).output),
+        );
+
         const { error: insertErr } = await supabase.from("ai_messages").insert({
           conversation_id: conversationId,
           role: "assistant",
@@ -372,6 +446,7 @@ export async function POST(req: Request) {
           tool_calls: toolParts.length > 0 ? (toolParts as unknown as object) : null,
           agent_id: agentMeta.id,
           agent_name: agentMeta.name,
+          citations: citations.length > 0 ? (citations as unknown as object) : null,
         });
 
         if (insertErr) {

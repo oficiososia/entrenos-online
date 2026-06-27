@@ -98,6 +98,27 @@ function toCatalogDiscipline(
   return disc as (typeof VALID_DISCIPLINES)[number];
 }
 
+/**
+ * Traduce la disciplina del catálogo (español) al código de deporte del RAG
+ * (inglés, ver knowledge_documents.sport_code). Ancla la búsqueda al deporte
+ * del slot para que NUNCA se mezcle doctrina de otro deporte. undefined =
+ * búsqueda transversal (sin disciplina conocida).
+ */
+function sportCodeForCatalogDiscipline(
+  disc: (typeof VALID_DISCIPLINES)[number],
+): string | undefined {
+  switch (disc) {
+    case "natacion":
+      return "swimming";
+    case "ciclismo":
+      return "cycling";
+    case "carrera":
+      return "running";
+    default:
+      return undefined;
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* POST /api/ai/generate-week-v2                                               */
 /* -------------------------------------------------------------------------- */
@@ -423,7 +444,11 @@ export async function POST(req: Request) {
       try {
         const ragResults = await searchKnowledge(
           `entrenamiento ${slot.discipline} en ${slot.primary_zone} metodologia ${methodologyCtx.methodology_name}`,
-          { matchCount: 3 }
+          {
+            matchCount: 3,
+            sport: sportCodeForCatalogDiscipline(catalogDisc),
+            methodology: methodologyCtx.methodology_code,
+          }
         );
         let prompt = `Genera un workout para este slot:
 - Disciplina: ${catalogDisc}

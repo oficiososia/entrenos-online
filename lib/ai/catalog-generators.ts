@@ -17,6 +17,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { isValidStructure } from "@/lib/workouts/structure";
@@ -26,6 +27,27 @@ type Db = SupabaseClient<Database>;
 
 const objectiveName = (code: string) =>
   SCAFFOLD_OBJECTIVES.find((o) => o.code === code)?.name ?? code;
+
+/**
+ * Traduce el código de disciplina del catálogo (español) al código de deporte
+ * de la base de conocimiento (inglés, ver knowledge_documents.sport_code). El
+ * RAG aísla la doctrina por deporte: anclar la búsqueda al deporte de la
+ * disciplina trae los chunks transversales (sport_code IS NULL) MÁS los
+ * específicos de ese deporte, y NUNCA mezcla doctrina de otros deportes.
+ * Devuelve undefined si la disciplina no mapea (búsqueda transversal).
+ */
+function sportCodeForDiscipline(disciplineCode: string): string | undefined {
+  switch (disciplineCode) {
+    case "natacion":
+      return "swimming";
+    case "ciclismo":
+      return "cycling";
+    case "carrera":
+      return "running";
+    default:
+      return undefined;
+  }
+}
 
 /* ========================================================================== */
 /* Columna (escalado por nivel N1..N10)                                        */
@@ -37,12 +59,16 @@ export interface ColumnParams {
   objective_code: string;
   /** Notación del entreno MÁXIMO (N10). */
   max_text: string;
+  /** Código de la metodología activa (ancla el RAG; sin valor = agnóstico). */
+  methodologyCode?: string;
 }
 
 export interface ColumnProposal {
   levels: Array<{ level_n: number; text: string }>;
   rationale: string;
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 const LevelProposalSchema = z.object({
@@ -179,8 +205,13 @@ export async function generateColumnProposal(
 
   const ragResults = await searchKnowledge(
     "escalado de niveles " + params.discipline_code + " " + params.zone_code,
-    { matchCount: 3 }
+    {
+      matchCount: 3,
+      sport: sportCodeForDiscipline(params.discipline_code),
+      methodology: params.methodologyCode,
+    }
   );
+  const citations = buildCitations(ragResults);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 30_000);
@@ -200,7 +231,7 @@ export async function generateColumnProposal(
       levels.push({ level_n: l.level_n, text: l.text.trim() });
     }
     levels.sort((a, b) => a.level_n - b.level_n);
-    return { levels, rationale: object.rationale, examples_used: examples.length };
+    return { levels, rationale: object.rationale, examples_used: examples.length, citations };
   } finally {
     clearTimeout(timer);
   }
@@ -218,12 +249,16 @@ export interface LadderParams {
   /** Entreno de referencia (volumen objetivo en zona). */
   target_text: string;
   count?: number;
+  /** Código de la metodología activa (ancla el RAG; sin valor = agnóstico). */
+  methodologyCode?: string;
 }
 
 export interface LadderProposal {
   peldanos: Array<{ peldano: number; text: string }>;
   rationale: string;
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 const LadderStepSchema = z.object({
@@ -402,8 +437,13 @@ export async function generateLadderProposal(
 
   const ragResults = await searchKnowledge(
     "escalera de peldaños progresion " + params.discipline_code + " " + params.zone_code,
-    { matchCount: 3 }
+    {
+      matchCount: 3,
+      sport: sportCodeForDiscipline(params.discipline_code),
+      methodology: params.methodologyCode,
+    }
   );
+  const citations = buildCitations(ragResults);
 
   const discipline = params.discipline_code as DisciplineCode;
   const targetLoad = getWorkoutLoad(params.target_text, discipline);
@@ -515,7 +555,7 @@ export async function generateLadderProposal(
       peldanos.push({ peldano: p.peldano, text: p.text.trim() });
     }
     peldanos.sort((a, b) => a.peldano - b.peldano);
-    return { peldanos, rationale: object.rationale, examples_used: examples.length };
+    return { peldanos, rationale: object.rationale, examples_used: examples.length, citations };
   } finally {
     clearTimeout(timer);
   }

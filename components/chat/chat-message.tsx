@@ -29,6 +29,7 @@ import {
   type SwimSessionCardData,
   type SwimSegmentData,
 } from "@/components/chat/swim-session-card";
+import { type Citation, citationHref } from "@/lib/knowledge/citation";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
   "natacion",
@@ -70,6 +71,8 @@ export interface UiMessage {
   parts: MessagePart[];
   /** Agente que firma la respuesta (orquestador → subagentes con nombre). */
   agent?: { id: string; name: string } | null;
+  /** Citas RAG que respaldan la respuesta (se pintan como "Fuentes"). */
+  citations?: Citation[] | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -584,6 +587,44 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Citas RAG ("Fuentes")                                                       */
+/* -------------------------------------------------------------------------- */
+
+function CitationsList({ citations }: { citations: Citation[] }) {
+  return (
+    <div className="mt-1 flex w-full flex-col gap-1.5">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Fuentes
+      </span>
+      <ul className="flex flex-col gap-1.5">
+        {citations.map((c, i) => (
+          <li key={`${c.documentId}#${c.anchor}-${i}`}>
+            <a
+              href={citationHref(c)}
+              title={c.quote}
+              className="block rounded-md border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:bg-muted"
+            >
+              <span className="font-medium text-foreground">
+                {c.documentTitle}
+                {c.heading ? (
+                  <span className="font-normal text-muted-foreground">
+                    {" · "}
+                    {c.heading}
+                  </span>
+                ) : null}
+              </span>
+              <span className="mt-0.5 block border-l-2 border-border pl-2 italic leading-snug text-muted-foreground">
+                {c.quote}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* ChatMessage                                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -634,6 +675,9 @@ export function ChatMessage({ message }: { message: UiMessage }) {
           }
           return null;
         })}
+        {!isUser && message.citations?.length ? (
+          <CitationsList citations={message.citations} />
+        ) : null}
       </div>
       {isUser ? (
         <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">

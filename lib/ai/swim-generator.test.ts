@@ -1,5 +1,25 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 
+// Mocks para el test de extremo a extremo SIN LLM ni DB: aislamos la generación
+// de su modelo y de la búsqueda RAG para verificar que las citas (Fuentes)
+// fluyen desde los chunks hasta la propuesta.
+const generateObjectMock = vi.fn()
+const searchKnowledgeMock = vi.fn()
+
+vi.mock("ai", () => ({
+  generateObject: (...args: unknown[]) => generateObjectMock(...args),
+}))
+vi.mock("@ai-sdk/openai", () => ({ openai: () => ({}) }))
+vi.mock("@/lib/ai/model-config", () => ({ modelFor: () => ({}) }))
+vi.mock("@/lib/knowledge/search", () => ({
+  searchKnowledge: (...args: unknown[]) => searchKnowledgeMock(...args),
+}))
+
+import {
+  generateSwimSession,
+  type SwimGenParams,
+} from "@/lib/ai/swim-generator"
+import type { KnowledgeChunk } from "@/lib/knowledge/search"
 import {
   assembleSwimStructure,
   assembleSwimVariation,
@@ -479,5 +499,108 @@ describe("mainSignature", () => {
     const a = mainSignature([{ role: "main", text: "8x100Z4", stroke: "crol" }])
     const b = mainSignature([{ role: "main", text: "4x200Z4", stroke: "espalda" }])
     expect(a).not.toBe(b)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Ola 2: filtro de deporte en el RAG + emisión de citas (Fuentes)             */
+/* -------------------------------------------------------------------------- */
+
+/** Supabase falso: `from().select().eq()` resuelve sin ejemplos (no es el foco). */
+function fakeSupabase() {
+  const chain = {
+    select: () => chain,
+    eq: () => Promise.resolve({ data: [], error: null }),
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { from: () => chain } as any
+}
+
+function ragChunk(overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk {
+  return {
+    id: "c1",
+    documentId: "doc-natacion-1",
+    documentTitle: "Doctrina de natación",
+    content: "El trabajo de técnica precede a la serie principal.",
+    heading: "Técnica antes del main",
+    category: "general",
+    methodologyCode: null,
+    sportCode: "swimming",
+    similarity: 0.61,
+    ...overrides,
+  }
+}
+
+describe("generateSwimSession — filtro de deporte + citas", () => {
+  beforeEach(() => {
+    generateObjectMock.mockReset()
+    searchKnowledgeMock.mockReset()
+    // Salida mínima del LLM: un main válido y parseable.
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "sesión de prueba",
+        segments: [
+          { role: "main", text: '8x100Z4 r=15"', stroke: "crol", mode: "nado", equipment: null, note: null },
+        ],
+      },
+    })
+  })
+
+  it("ancla la búsqueda RAG al deporte de natación (sport='swimming')", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    const params: SwimGenParams = {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    }
+    await generateSwimSession(fakeSupabase(), params)
+
+    expect(searchKnowledgeMock).toHaveBeenCalledTimes(1)
+    const [, options] = searchKnowledgeMock.mock.calls[0]
+    expect(options).toMatchObject({ sport: "swimming" })
+    // Sin metodología activa → no se ancla a ninguna (queda undefined).
+    expect(options.methodology).toBeUndefined()
+  })
+
+  it("propaga la metodología activa al RAG cuando se conoce", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+      methodologyCode: "polarized_80_20",
+    })
+    const [, options] = searchKnowledgeMock.mock.calls[0]
+    expect(options).toMatchObject({ sport: "swimming", methodology: "polarized_80_20" })
+  })
+
+  it("la propuesta lleva citas construidas desde los chunks del RAG", async () => {
+    searchKnowledgeMock.mockResolvedValue([
+      ragChunk({ id: "a", documentId: "doc-1", heading: "Base", similarity: 0.5 }),
+      ragChunk({ id: "b", documentId: "doc-2", heading: "Pico", similarity: 0.7 }),
+    ])
+    const proposal = await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    expect(proposal.citations).toHaveLength(2)
+    expect(proposal.citations[0]).toMatchObject({
+      documentId: "doc-1",
+      documentTitle: "Doctrina de natación",
+      heading: "Base",
+    })
+    expect(proposal.citations[0].quote).toContain("técnica")
+  })
+
+  it("sin chunks del RAG, las citas son una lista vacía (no rompe)", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    const proposal = await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    expect(proposal.citations).toEqual([])
   })
 })

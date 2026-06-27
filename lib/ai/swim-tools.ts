@@ -129,6 +129,7 @@ export const generateSwimSessionTool = tool({
       main_signature: proposal.main_signature,
       examples_used: proposal.examples_used,
       warnings: proposal.warnings,
+      citations: proposal.citations,
     };
   },
 });
@@ -235,6 +236,7 @@ export const varySwimSessionTool = tool({
       total_volume_m: proposal.total_volume_m,
       examples_used: proposal.examples_used,
       warnings: proposal.warnings,
+      citations: proposal.citations,
     };
   },
 });
@@ -325,6 +327,7 @@ export const generateSwimBlockTool = tool({
       signature: proposal.signature,
       examples_used: proposal.examples_used,
       warnings: proposal.warnings,
+      citations: proposal.citations,
     };
   },
 });
@@ -423,6 +426,7 @@ export const varySwimBlockTool = tool({
       signature: proposal.signature,
       examples_used: proposal.examples_used,
       warnings: proposal.warnings,
+      citations: proposal.citations,
     };
   },
 });

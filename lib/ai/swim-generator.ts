@@ -27,6 +27,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import {
@@ -42,6 +43,16 @@ import {
 } from "@/lib/workouts/structure";
 
 type Db = SupabaseClient<Database>;
+
+/**
+ * Código de deporte de la base de conocimiento para NATACIÓN. El RAG indexa la
+ * doctrina por deporte en inglés (running|cycling|swimming|triathlon|duathlon,
+ * ver knowledge_documents.sport_code). Anclamos TODAS las búsquedas de los
+ * generadores de natación a este código: así afloran los chunks transversales
+ * (sport_code IS NULL) MÁS la doctrina específica de natación, y NUNCA se cuela
+ * doctrina de otro deporte (contaminación doctrinal).
+ */
+const SWIM_SPORT_CODE = "swimming";
 
 const objectiveName = (code: string) =>
   SCAFFOLD_OBJECTIVES.find((o) => o.code === code)?.name ?? code;
@@ -73,6 +84,9 @@ export interface SwimGenParams {
   avoid_signatures?: string[];
   /** Instrucciones libres del coach. */
   notes?: string;
+  /** Código de la metodología activa del atleta (ancla el RAG; sin valor =
+   * solo conocimiento agnóstico a la metodología). */
+  methodologyCode?: string;
 }
 
 export interface SwimSegmentMeta {
@@ -99,6 +113,8 @@ export interface SwimSessionProposal {
   /** Avisos no bloqueantes (volumen fuera de rango, segmento sin parsear...). */
   warnings: string[];
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 /* ========================================================================== */
@@ -576,13 +592,14 @@ export async function generateSwimSession(
   const poolLen = params.pool_length_m ?? 25;
   const volumeTarget = params.total_volume_m ?? defaultVolumeForLevel(params.level_n);
 
-  const [examples, ragResults] = await Promise.all([
+  const [examples, ragChunks] = await Promise.all([
     fetchSwimExamples(supabase, params.zone_code, params.objective_code),
     searchKnowledge(
       `natación ${objectiveName(params.objective_code)} ${params.zone_code}`,
-      { matchCount: 3 },
+      { matchCount: 3, sport: SWIM_SPORT_CODE, methodology: params.methodologyCode },
     ),
   ]);
+  const citations = buildCitations(ragChunks);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
@@ -591,7 +608,7 @@ export async function generateSwimSession(
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_SYSTEM,
-      prompt: buildSwimPrompt(params, volumeTarget, poolLen, examples, ragResults),
+      prompt: buildSwimPrompt(params, volumeTarget, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
 
@@ -631,6 +648,7 @@ export async function generateSwimSession(
       main_signature: mainSignature(segments),
       warnings,
       examples_used: examples.length,
+      citations,
     };
   } finally {
     clearTimeout(timer);
@@ -650,6 +668,8 @@ export interface SwimVariationParams {
   level_n?: number;
   pool_length_m?: number;
   equipment_available?: SwimEquipment[];
+  /** Código de la metodología activa del atleta (ancla el RAG). */
+  methodologyCode?: string;
 }
 
 export interface SwimVariationProposal {
@@ -661,6 +681,8 @@ export interface SwimVariationProposal {
   total_volume_m: number;
   warnings: string[];
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 const SWIM_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan un entreno base cuya SERIE PRINCIPAL (main) es INTOCABLE: no la cambies, no la repitas, no la incluyas en tu salida. Tu tarea es diseñar el TRABAJO CORRECTIVO que rodea esa serie principal para corregir una DEBILIDAD concreta del nadador, manteniendo la sesión coherente.
@@ -803,6 +825,8 @@ export interface SwimBlockParams {
   avoid_signatures?: string[];
   /** Instrucciones libres del coach. */
   notes?: string;
+  /** Código de la metodología activa del atleta (ancla el RAG). */
+  methodologyCode?: string;
 }
 
 export interface SwimBlockProposal {
@@ -818,6 +842,8 @@ export interface SwimBlockProposal {
   signature: string;
   warnings: string[];
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 /**
@@ -962,13 +988,14 @@ export async function generateSwimBlock(
   // Para warmup/cooldown la zona efectiva de búsqueda de ejemplos es suave.
   const exampleZone = blockIsEasyRole(params.role) ? "Z1" : params.zone_code;
 
-  const [examples, ragResults] = await Promise.all([
+  const [examples, ragChunks] = await Promise.all([
     fetchSwimExamples(supabase, exampleZone, params.objective_code),
     searchKnowledge(
       `natación ${blockRoleLabel(params.role)} ${objectiveName(params.objective_code)} ${params.zone_code}`,
-      { matchCount: 3 },
+      { matchCount: 3, sport: SWIM_SPORT_CODE, methodology: params.methodologyCode },
     ),
   ]);
+  const citations = buildCitations(ragChunks);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
@@ -977,7 +1004,7 @@ export async function generateSwimBlock(
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_SYSTEM,
-      prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragResults),
+      prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
     object.pool_length_m = poolLen;
@@ -1011,6 +1038,7 @@ export async function generateSwimBlock(
       signature: blockSignature(segments),
       warnings,
       examples_used: examples.length,
+      citations,
     };
   } finally {
     clearTimeout(timer);
@@ -1032,6 +1060,8 @@ export interface SwimBlockVariationParams {
   level_n?: number;
   pool_length_m?: number;
   equipment_available?: SwimEquipment[];
+  /** Código de la metodología activa del atleta (ancla el RAG). */
+  methodologyCode?: string;
 }
 
 export interface SwimBlockVariationProposal {
@@ -1043,6 +1073,8 @@ export interface SwimBlockVariationProposal {
   signature: string;
   warnings: string[];
   examples_used: number;
+  /** Citas verificables del RAG que respaldan la generación (Fuentes). */
+  citations: Citation[];
 }
 
 const SWIM_BLOCK_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te dan UN BLOQUE base (una pieza: calentamiento, drill, serie principal, pull, kick o vuelta a la calma) y un CAMBIO pedido por el coach (foco técnico o material, p.ej. "este calentamiento con aletas", "este cooldown enfocado a respiración"). Tu tarea es producir UNA VARIANTE del MISMO bloque, preservando su ROL y su INTENCIÓN (mismo tipo de pieza, volumen y zona parecidos), aplicando el cambio.
@@ -1113,13 +1145,14 @@ export async function generateSwimBlockVariation(
     `${baseZone ?? ""} ${baseVol} m (bloque base)`.trim();
 
   const exampleZone = blockIsEasyRole(params.role) ? "Z1" : baseZone ?? "Z2";
-  const [examples, ragResults] = await Promise.all([
+  const [examples, ragChunks] = await Promise.all([
     fetchSwimExamples(supabase, exampleZone, ""),
     searchKnowledge(
       `natación ${blockRoleLabel(params.role)} ${params.focus}`,
-      { matchCount: 3 },
+      { matchCount: 3, sport: SWIM_SPORT_CODE, methodology: params.methodologyCode },
     ),
   ]);
+  const citations = buildCitations(ragChunks);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
@@ -1135,7 +1168,7 @@ export async function generateSwimBlockVariation(
         baseVol,
         poolLen,
         examples,
-        ragResults,
+        ragChunks,
       ),
       abortSignal: controller.signal,
     });
@@ -1164,6 +1197,7 @@ export async function generateSwimBlockVariation(
       signature: blockSignature(segments),
       warnings,
       examples_used: examples.length,
+      citations,
     };
   } finally {
     clearTimeout(timer);
@@ -1182,10 +1216,15 @@ export async function generateSwimVariation(
     params.baseDescription?.trim() ||
     `${baseZone ?? ""} ${baseVol} m (estructura base)`.trim();
 
-  const [examples, ragResults] = await Promise.all([
+  const [examples, ragChunks] = await Promise.all([
     fetchSwimExamples(supabase, baseZone ?? "Z2", ""),
-    searchKnowledge(`natación técnica corregir ${params.focus}`, { matchCount: 3 }),
+    searchKnowledge(`natación técnica corregir ${params.focus}`, {
+      matchCount: 3,
+      sport: SWIM_SPORT_CODE,
+      methodology: params.methodologyCode,
+    }),
   ]);
+  const citations = buildCitations(ragChunks);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
@@ -1194,7 +1233,7 @@ export async function generateSwimVariation(
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_VARIATION_SYSTEM,
-      prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, poolLen, examples, ragResults),
+      prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
     object.pool_length_m = poolLen;
@@ -1220,6 +1259,7 @@ export async function generateSwimVariation(
       total_volume_m: totalDistance(structure),
       warnings,
       examples_used: examples.length,
+      citations,
     };
   } finally {
     clearTimeout(timer);

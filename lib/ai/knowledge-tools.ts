@@ -4,6 +4,7 @@ import { tool } from "ai";
 import { z } from "zod";
 
 import { searchKnowledge, DEFAULT_MATCH_THRESHOLD, DEFAULT_MATCH_COUNT } from "@/lib/knowledge/search";
+import { buildCitations } from "@/lib/knowledge/citation";
 
 const searchKnowledgeTool = tool({
   description:
@@ -58,7 +59,11 @@ const searchKnowledgeTool = tool({
       });
 
       if (results.length === 0) {
-        return "No encontré información relevante en la base de conocimiento metodológico para esta consulta.";
+        return {
+          summary:
+            "No encontré información relevante en la base de conocimiento metodológico para esta consulta.",
+          citations: [],
+        };
       }
 
       const formatted = results
@@ -68,10 +73,16 @@ const searchKnowledgeTool = tool({
         )
         .join("\n\n---\n\n");
 
-      return formatted;
+      // Citas verificables a partir de los mismos chunks (las mismas que el
+      // chat pinta como "Fuentes"). searchKnowledge ya trae documentTitle.
+      return { summary: formatted, citations: buildCitations(results) };
     } catch (error) {
       console.error("[search_knowledge] Error:", error);
-      return "Error al buscar en la base de conocimiento. Continúa con tu mejor criterio metodológico.";
+      return {
+        summary:
+          "Error al buscar en la base de conocimiento. Continúa con tu mejor criterio metodológico.",
+        citations: [],
+      };
     }
   },
 });

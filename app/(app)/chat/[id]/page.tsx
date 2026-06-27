@@ -34,7 +34,7 @@ export default async function ChatConversationPage({ params }: PageProps) {
       .order("updated_at", { ascending: false }),
     supabase
       .from("ai_messages")
-      .select("id, role, content, tool_calls, created_at, agent_id, agent_name")
+      .select("id, role, content, tool_calls, created_at, agent_id, agent_name, citations")
       .eq("conversation_id", id)
       .order("created_at", { ascending: true }),
   ]);
@@ -47,6 +47,7 @@ export default async function ChatConversationPage({ params }: PageProps) {
     created_at: m.created_at,
     agent_id: m.agent_id,
     agent_name: m.agent_name,
+    citations: m.citations,
   }));
 
   return (

@@ -12,6 +12,7 @@ import {
   type UiMessage,
 } from "@/components/chat/chat-message";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import type { Citation } from "@/lib/knowledge/citation";
 
 export interface ChatThreadApi {
   /** Envía un mensaje al chat como si lo hubiera escrito el coach. */
@@ -49,6 +50,26 @@ interface UIRequestMessage {
 /* -------------------------------------------------------------------------- */
 /* Hydration                                                                   */
 /* -------------------------------------------------------------------------- */
+
+/** Valida un valor suelto como Citation (los datos vienen de jsonb sin tipar). */
+function isCitation(value: unknown): value is Citation {
+  if (typeof value !== "object" || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.documentId === "string" &&
+    typeof c.documentTitle === "string" &&
+    (c.heading === null || typeof c.heading === "string") &&
+    typeof c.quote === "string" &&
+    typeof c.anchor === "string" &&
+    typeof c.similarity === "number"
+  );
+}
+
+/** Coerce el blob jsonb persistido (o el payload del stream) a Citation[]. */
+function coerceCitations(value: unknown): Citation[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isCitation);
+}
 
 function hydrateInitialMessages(stored: ChatStoredMessage[]): UiMessage[] {
   const out: UiMessage[] = [];
@@ -95,11 +116,13 @@ function hydrateInitialMessages(stored: ChatStoredMessage[]): UiMessage[] {
         });
       }
     }
+    const citations = coerceCitations(m.citations);
     out.push({
       id: m.id,
       role: "assistant",
       parts,
       agent: m.agent_name ? { id: m.agent_id ?? "", name: m.agent_name } : null,
+      citations: citations.length > 0 ? citations : null,
     });
   }
   return out;
@@ -196,10 +219,17 @@ function isAgentData(value: unknown): value is { id: string; name: string } {
 function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
   const parts = [...message.parts];
   let agent = message.agent ?? null;
+  let citations = message.citations ?? null;
 
   // Firma de agente emitida por el orquestador (data part custom "data-agent").
   if (chunk.type === "data-agent" && isAgentData(chunk.data)) {
     agent = { id: String((chunk.data as { id?: unknown }).id ?? ""), name: chunk.data.name };
+  }
+
+  // Citas RAG emitidas tras ejecutar las tools (data part custom "data-citations").
+  if (chunk.type === "data-citations") {
+    const next = coerceCitations(chunk.data);
+    if (next.length > 0) citations = next;
   }
 
   const upsertTextPart = (id: string, mutate: (p: MessagePart) => MessagePart) => {
@@ -324,7 +354,7 @@ function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
       break;
   }
 
-  return { ...message, parts, agent };
+  return { ...message, parts, agent, citations };
 }
 
 /* -------------------------------------------------------------------------- */
