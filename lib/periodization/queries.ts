@@ -32,6 +32,8 @@ export interface WorkoutSummary {
   id: number;
   description: string;
   variation_index: number;
+  /** Esqueleto de laps (jsonb crudo) para "Copiar para TrainingPeaks". */
+  structure: unknown | null;
   block: {
     id: number;
     target_duration_seconds: number | null;
@@ -289,6 +291,7 @@ interface RawWorkoutFull {
   id: number;
   description: string;
   variation_index: number;
+  structure: unknown | null;
   workout_blocks: {
     id: number;
     target_duration_seconds: number | null;
@@ -449,7 +452,7 @@ export async function fetchPeriodizationById(
           .from("workouts")
           .select(
             `
-            id, description, variation_index,
+            id, description, variation_index, structure,
             workout_blocks (
               id, target_duration_seconds, target_volume_meters, progression_rules,
               default_warmup_session_id, default_cooldown_session_id,
@@ -473,7 +476,7 @@ export async function fetchPeriodizationById(
               id, position, segment_kind, custom_description,
               duration_seconds, volume_meters, notes,
               workouts (
-                id, description, variation_index,
+                id, description, variation_index, structure,
                 workout_blocks (
                   id, target_duration_seconds, target_volume_meters, progression_rules,
                   default_warmup_session_id, default_cooldown_session_id,
@@ -620,6 +623,7 @@ type RawWorkoutFromJoin = {
   id: number;
   description: string;
   variation_index: number;
+  structure?: unknown | null;
   workout_blocks: {
     id: number;
     target_duration_seconds: number | null;
@@ -641,6 +645,7 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
     id: w.id,
     description: w.description,
     variation_index: w.variation_index,
+    structure: w.structure ?? null,
     block: w.workout_blocks
       ? {
           id: w.workout_blocks.id,

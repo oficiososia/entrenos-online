@@ -21,6 +21,7 @@ import {
   CopyTextButton,
   CsvExportButton,
 } from "@/components/export/export-buttons";
+import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -403,11 +404,24 @@ function ExportSection({
     return sessionToPlainText({ session: exportSession });
   }, [exportSession]);
 
+  // Entreno directo (no-sesión): ofrecemos copiar bloques/descripción del
+  // modelo dual al portapapeles. La disciplina sale del bloque del workout.
+  const workout = assignment.workout;
+  const workoutDisc = workout?.block?.disc_code;
+  const showCopyDual = !!workout && isDisciplineCode(workoutDisc);
+
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         Exportar a TrainingPeaks
       </h3>
+      {showCopyDual ? (
+        <CopyToTrainingPeaks
+          structure={workout.structure}
+          description={workout.description}
+          disciplineCode={workoutDisc as DisciplineCode}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <CopyTextButton text={plainText} />
         <CsvExportButton
@@ -729,6 +743,13 @@ function SegmentDetail({ segment }: { segment: SessionSegmentSummary }) {
         <p className="text-[11px] text-muted-foreground">{segment.notes}</p>
       ) : null}
       {block ? <WorkoutTargets workout={w!} /> : null}
+      {w && isDisciplineCode(block?.disc_code) ? (
+        <CopyToTrainingPeaks
+          structure={w.structure}
+          description={w.description}
+          disciplineCode={block!.disc_code as DisciplineCode}
+        />
+      ) : null}
     </div>
   );
 }
