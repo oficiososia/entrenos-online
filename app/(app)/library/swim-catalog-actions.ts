@@ -12,8 +12,11 @@ import {
 } from "@/lib/library/catalog-scaffold";
 import {
   upsertCellWithStructureCore,
+  applySwimVariationCore,
   type CellCoord,
+  type ApplyVariationMode,
 } from "@/lib/library/catalog-cell-core";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { isValidStructure } from "@/lib/workouts/structure";
 import {
   splitDictatedWorkout,
@@ -107,6 +110,69 @@ export async function saveSwimBlockToCatalog(
   if (!out.ok) return out;
 
   // Invalida la caché del catálogo del coach.
+  updateTag(`library:blocks:${user.id}`);
+  revalidatePath("/library", "page");
+
+  return { ok: true, data: out.data };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Aplicar variación referenciada (REFERENCIA→MODIFICACIÓN)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Entrada de `applySwimVariation`: el entreno REFERENCIADO de origen
+ * (`targetWorkoutId`), el modo elegido por el coach (variación nueva vs
+ * reemplazar el original) y la estructura+notación de la propuesta del copiloto.
+ */
+const applySwimVariationSchema = z.object({
+  /** ID del entreno de origen (el que el coach está mejorando vía ?improve=). */
+  targetWorkoutId: z.number().int().positive(),
+  /** "variation" = nueva pieza ligada al original; "replace" = pisa el original. */
+  mode: z.enum(["variation", "replace"]),
+  /** Estructura ensamblada por el copiloto (se guarda tal cual, sin re-parsear). */
+  structure: z.unknown(),
+  /** Notación legible de la variación (se guarda como workouts.description). */
+  description: z.string().trim().min(1, "La variación no tiene contenido").max(4000),
+});
+
+export type ApplySwimVariationInput = z.input<typeof applySwimVariationSchema>;
+
+/**
+ * Aplica una variación de un entreno REFERENCIADO que propuso el copiloto. El
+ * coach elige el modo al aplicar (decisión de producto, no destructivo por
+ * defecto en la UI):
+ * - mode="variation": inserta una pieza NUEVA en el mismo block, ligada al
+ *   original (parent_workout_id + source='llm_variation'). No toca el original.
+ * - mode="replace": pisa el propio entreno de origen (structure + description +
+ *   structure_status='manual'). No toca variation_index ni block.
+ */
+export async function applySwimVariation(
+  input: ApplySwimVariationInput,
+): Promise<ActionResult<{ workout_id: number; block_id: number; mode: ApplyVariationMode }>> {
+  const user = await requireUser();
+
+  const parsed = applySwimVariationSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+
+  // La estructura debe venir ya ensamblada y válida (la produce el copiloto).
+  if (!isValidStructure(parsed.data.structure)) {
+    return { ok: false, error: "La variación no tiene una estructura válida que guardar." };
+  }
+
+  const supabase = await createClient();
+  const out = await applySwimVariationCore(
+    supabase,
+    parsed.data.targetWorkoutId,
+    parsed.data.mode,
+    parsed.data.description,
+    parsed.data.structure as WorkoutStructure,
+  );
+  if (!out.ok) return out;
+
+  // Invalida la caché del catálogo del coach (y la página del bloque editado).
   updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
 

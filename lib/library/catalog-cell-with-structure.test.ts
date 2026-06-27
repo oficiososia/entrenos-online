@@ -129,7 +129,16 @@ function buildFake(opts: FakeOpts) {
         },
         insert(data: Record<string, unknown>) {
           inserted.push(data);
-          return Promise.resolve({ error: null });
+          // insertNextVariation encadena .select("id").single() para devolver el id.
+          return {
+            select() {
+              return {
+                single() {
+                  return Promise.resolve({ data: { id: 9001 }, error: null });
+                },
+              };
+            },
+          };
         },
       };
     }

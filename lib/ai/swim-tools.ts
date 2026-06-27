@@ -145,14 +145,14 @@ export const generateSwimSessionTool = tool({
 async function loadSwimWorkout(
   workoutId: number,
 ): Promise<
-  | { ok: true; structure: WorkoutStructure; description: string }
+  | { ok: true; structure: WorkoutStructure; description: string; structure_status: string }
   | { ok: false; error: string }
 > {
   const supabase = await createClient();
   const { data } = await supabase
     .from("workouts")
     .select(
-      "id, description, structure, workout_blocks ( disciplines ( code ) )",
+      "id, description, structure, structure_status, workout_blocks ( disciplines ( code ) )",
     )
     .eq("id", workoutId)
     .maybeSingle();
@@ -167,12 +167,22 @@ async function loadSwimWorkout(
   }
 
   if (isValidStructure(data.structure)) {
-    return { ok: true, structure: data.structure, description: data.description };
+    return {
+      ok: true,
+      structure: data.structure,
+      description: data.description,
+      structure_status: data.structure_status,
+    };
   }
   // Fallback: parsear la descripción.
   const parsed = parseWorkoutDescription(data.description, "natacion");
   if (parsed.structure && isValidStructure(parsed.structure)) {
-    return { ok: true, structure: parsed.structure, description: data.description };
+    return {
+      ok: true,
+      structure: parsed.structure,
+      description: data.description,
+      structure_status: data.structure_status,
+    };
   }
   return {
     ok: false,
@@ -227,6 +237,10 @@ export const varySwimSessionTool = tool({
       persisted: false,
       discipline: "natacion",
       base_workout_id: workout_id,
+      // Entreno REFERENCIADO (REFERENCIA→MODIFICACIÓN): la sesión variada siempre
+      // parte de un workout_id, así que la card puede ofrecer aplicar la variación.
+      target_workout_id: workout_id,
+      target_structure_status: loaded.structure_status,
       focus,
       preserved_main: proposal.preserved_main,
       proposed_structure: proposal.structure,
@@ -401,11 +415,15 @@ export const varySwimBlockTool = tool({
     // Resuelve la estructura base: del catálogo (workout_id) o inline (base_text).
     let baseStructure: WorkoutStructure;
     let baseDescription: string | undefined;
+    // Estado de estructura del entreno REFERENCIADO (solo si viene por workout_id):
+    // la card lo usa para saber el objetivo de REFERENCIA→MODIFICACIÓN.
+    let targetStructureStatus: string | null = null;
     if (workout_id != null) {
       const loaded = await loadSwimWorkout(workout_id);
       if (!loaded.ok) return { error: loaded.error };
       baseStructure = loaded.structure;
       baseDescription = loaded.description;
+      targetStructureStatus = loaded.structure_status;
     } else if (base_text) {
       const parsed = parseWorkoutDescription(base_text, "natacion");
       if (!parsed.structure || !isValidStructure(parsed.structure)) {
@@ -446,6 +464,11 @@ export const varySwimBlockTool = tool({
       role: proposal.role,
       focus,
       base_workout_id: workout_id ?? null,
+      // Entreno REFERENCIADO (REFERENCIA→MODIFICACIÓN): si el bloque base vino de
+      // un workout_id, lo echamos para que la card ofrezca "Guardar como
+      // variación" / "Reemplazar" sobre ese entreno de origen.
+      target_workout_id: workout_id ?? null,
+      target_structure_status: targetStructureStatus,
       // Coordenada de catálogo: solo presente si el coach la pasó (la variación
       // por base_text inline no la conoce). Sin ella la UI NO podrá guardar.
       zone_code: zone_code ?? null,

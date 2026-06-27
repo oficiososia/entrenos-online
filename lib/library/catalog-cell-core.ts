@@ -165,10 +165,23 @@ async function writeBaseVariation(
 }
 
 /**
+ * Linaje opcional de una variación insertada: enlaza la nueva fila con el
+ * entreno de origen (`parent_workout_id`) y registra su procedencia (`source`:
+ * 'coach' | 'llm_variation' | 'voice'). Se usa al APLICAR una variación
+ * referenciada generada por el copiloto (REFERENCIA→MODIFICACIÓN).
+ */
+export interface VariationLineage {
+  parent_workout_id?: number | null;
+  source?: string | null;
+}
+
+/**
  * Inserta una VARIACIÓN NUEVA (variation_index = max+1) para un block,
  * escribiendo la `structure` DADA tal cual (sin re-parsear). No pisa ninguna
  * variación existente (en particular, no toca el canónico variation_index=1).
- * Devuelve el variation_index insertado o un mensaje de error.
+ * Devuelve el variation_index (y el id de la fila) insertado o un mensaje de
+ * error. Acepta un `lineage` opcional (parent_workout_id/source) para ligar la
+ * variación a su entreno de origen sin romper las llamadas que no lo pasan.
  */
 async function insertNextVariation(
   supabase: Db,
@@ -176,7 +189,10 @@ async function insertNextVariation(
   description: string,
   status: string,
   structure: WorkoutStructure | null,
-): Promise<{ ok: true; variation_index: number } | { ok: false; error: string }> {
+  lineage?: VariationLineage,
+): Promise<
+  { ok: true; variation_index: number; workout_id: number } | { ok: false; error: string }
+> {
   // Siguiente variation_index libre (max+1; 1 si el block aún no tiene ninguna).
   const { data: existing, error: maxErr } = await supabase
     .from("workouts")
@@ -188,15 +204,24 @@ async function insertNextVariation(
   if (maxErr) return { ok: false, error: readableSupabaseError(maxErr.message) };
 
   const nextIndex = (existing?.variation_index ?? 0) + 1;
-  const { error } = await supabase.from("workouts").insert({
-    block_id: blockId,
-    variation_index: nextIndex,
-    description,
-    structure_status: status,
-    structure: structure as never,
-  });
-  if (error) return { ok: false, error: readableSupabaseError(error.message) };
-  return { ok: true, variation_index: nextIndex };
+  const { data: inserted, error } = await supabase
+    .from("workouts")
+    .insert({
+      block_id: blockId,
+      variation_index: nextIndex,
+      description,
+      structure_status: status,
+      structure: structure as never,
+      // Solo se incluyen si el llamante pasa linaje (REFERENCIA→MODIFICACIÓN).
+      ...(lineage?.parent_workout_id != null
+        ? { parent_workout_id: lineage.parent_workout_id }
+        : {}),
+      ...(lineage?.source != null ? { source: lineage.source } : {}),
+    })
+    .select("id")
+    .single();
+  if (error || !inserted) return { ok: false, error: readableSupabaseError(error?.message) };
+  return { ok: true, variation_index: nextIndex, workout_id: inserted.id };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -304,6 +329,73 @@ export async function upsertCellWithStructureCore(
   return {
     ok: true,
     data: { block_id: blockRow.id, variation_index: inserted.variation_index },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* aplicar variación referenciada (REFERENCIA→MODIFICACIÓN)                    */
+/* -------------------------------------------------------------------------- */
+
+/** Modos de aplicación de una variación propuesta sobre un entreno de origen. */
+export type ApplyVariationMode = "variation" | "replace";
+
+/**
+ * APLICA una variación generada por el copiloto sobre el entreno REFERENCIADO
+ * (`targetWorkoutId`), preservando la estructura DADA tal cual (sin re-parsear).
+ *
+ * - mode="variation": resuelve el `block_id` del entreno de origen e INSERTA una
+ *   variación NUEVA (variation_index = max+1) en ese mismo block, ligada al
+ *   original (`parent_workout_id = targetWorkoutId`, `source = 'llm_variation'`).
+ *   NO pisa el original.
+ * - mode="replace": UPDATE del propio `targetWorkoutId` (structure + description
+ *   + structure_status='manual'). NO toca variation_index ni block_id.
+ *
+ * Devuelve el `workout_id` resultante (la variación nueva, o el mismo target).
+ */
+export async function applySwimVariationCore(
+  supabase: Db,
+  targetWorkoutId: number,
+  mode: ApplyVariationMode,
+  description: string,
+  structure: WorkoutStructure,
+): Promise<CoreResult<{ workout_id: number; block_id: number; mode: ApplyVariationMode }>> {
+  const desc = description.trim();
+
+  // Localiza el entreno de origen (y su block para el modo variación).
+  const { data: target, error: targetErr } = await supabase
+    .from("workouts")
+    .select("id, block_id")
+    .eq("id", targetWorkoutId)
+    .maybeSingle();
+  if (targetErr) return { ok: false, error: readableSupabaseError(targetErr.message) };
+  if (!target) return { ok: false, error: "El entreno de origen no existe." };
+
+  if (mode === "replace") {
+    const { error } = await supabase
+      .from("workouts")
+      .update({
+        description: desc,
+        structure: structure as never,
+        structure_status: "manual",
+      })
+      .eq("id", target.id);
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    return { ok: true, data: { workout_id: target.id, block_id: target.block_id, mode } };
+  }
+
+  // mode === "variation": inserta una variación nueva ligada al original.
+  const inserted = await insertNextVariation(
+    supabase,
+    target.block_id,
+    desc,
+    "manual",
+    structure,
+    { parent_workout_id: target.id, source: "llm_variation" },
+  );
+  if (!inserted.ok) return inserted;
+  return {
+    ok: true,
+    data: { workout_id: inserted.workout_id, block_id: target.block_id, mode },
   };
 }
 

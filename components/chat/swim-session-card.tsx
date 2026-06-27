@@ -15,12 +15,28 @@ import {
   Check,
   Loader2,
   Save,
+  GitBranch,
+  Replace,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
-import { saveSwimBlockToCatalog } from "@/app/(app)/library/swim-catalog-actions";
+import {
+  saveSwimBlockToCatalog,
+  applySwimVariation,
+} from "@/app/(app)/library/swim-catalog-actions";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por generate_swim_session / vary_swim_session)        */
@@ -49,6 +65,19 @@ export interface SwimBlockSaveData {
   structure: unknown;
 }
 
+/**
+ * Datos para APLICAR una variación de un entreno REFERENCIADO
+ * (REFERENCIA→MODIFICACIÓN). Solo presente cuando la propuesta de `vary` partió
+ * de un workout_id concreto (el coach está "mejorando" ese entreno). Permite
+ * ofrecer "Guardar como variación" / "Reemplazar".
+ */
+export interface SwimApplyTargetData {
+  targetWorkoutId: number;
+  structureStatus: string | null;
+  description: string;
+  structure: unknown;
+}
+
 export interface SwimSessionCardData {
   kind: "generate" | "vary";
   pool_length_m?: number | null;
@@ -62,6 +91,8 @@ export interface SwimSessionCardData {
   focus?: string | null;
   /** Pieza de catálogo guardable (solo bloques con coordenada). */
   block?: SwimBlockSaveData | null;
+  /** Aplicar sobre un entreno referenciado (solo variaciones con workout_id). */
+  applyTarget?: SwimApplyTargetData | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -203,6 +234,117 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Aplicar variación referenciada (REFERENCIA→MODIFICACIÓN)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Dos acciones para aplicar una variación de un entreno REFERENCIADO:
+ * - "Guardar como variación" (primario): inserta una pieza NUEVA ligada al
+ *   original. No destructivo.
+ * - "Reemplazar" (secundario, CONFIRMADO con AlertDialog): pisa el original.
+ *
+ * Estados de cada acción: idle → saving → saved (✓ con link a la pieza) / error.
+ */
+function ApplyVariationButtons({ target }: { target: SwimApplyTargetData }) {
+  const [state, setState] = React.useState<SaveState>("idle");
+  const [savedBlockId, setSavedBlockId] = React.useState<number | null>(null);
+  const [savedMode, setSavedMode] = React.useState<"variation" | "replace" | null>(null);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+
+  const apply = async (mode: "variation" | "replace") => {
+    setState("saving");
+    try {
+      const res = await applySwimVariation({
+        targetWorkoutId: target.targetWorkoutId,
+        mode,
+        structure: target.structure,
+        description: target.description,
+      });
+      if (res.ok && res.data) {
+        setState("saved");
+        setSavedBlockId(res.data.block_id);
+        setSavedMode(mode);
+        toast.success(
+          mode === "replace"
+            ? "Entreno reemplazado."
+            : "Variación guardada y ligada al original.",
+        );
+      } else {
+        setState("error");
+        toast.error(res.ok ? "No se ha podido aplicar." : res.error);
+      }
+    } catch {
+      setState("error");
+      toast.error("No se ha podido aplicar la variación. Inténtalo de nuevo.");
+    }
+  };
+
+  if (state === "saved" && savedBlockId != null) {
+    return (
+      <a
+        href={`/library/blocks/${savedBlockId}`}
+        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+      >
+        <Check aria-hidden className="size-3.5" />
+        {savedMode === "replace" ? "Original reemplazado" : "Variación guardada"} — ver pieza
+      </a>
+    );
+  }
+
+  const busy = state === "saving";
+
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        onClick={() => apply("variation")}
+        disabled={busy}
+      >
+        {busy ? (
+          <Loader2 aria-hidden className="animate-spin" />
+        ) : (
+          <GitBranch aria-hidden />
+        )}
+        {state === "error" ? "Reintentar" : "Guardar como variación"}
+      </Button>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogTrigger
+          disabled={busy}
+          render={
+            <Button type="button" size="sm" variant="outline">
+              <Replace aria-hidden />
+              Reemplazar
+            </Button>
+          }
+        />
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Reemplazar el entreno original?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esto pisará el entreno #{target.targetWorkoutId} con esta variación.
+              La estructura anterior se perderá. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmOpen(false);
+                void apply("replace");
+              }}
+            >
+              Reemplazar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Component                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -315,8 +457,18 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
         </div>
       ) : null}
 
-      {/* Guardar como pieza (solo bloques con coordenada de catálogo) */}
-      {data.block ? (
+      {/* Acciones de aplicación */}
+      {data.applyTarget ? (
+        // Variación de un entreno REFERENCIADO: aplicar como variación nueva
+        // (no destructivo) o reemplazar el original (confirmado).
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+          <p className="text-[10px] text-muted-foreground">
+            Variación del entreno #{data.applyTarget.targetWorkoutId} — elige cómo aplicarla.
+          </p>
+          <ApplyVariationButtons target={data.applyTarget} />
+        </div>
+      ) : data.block ? (
+        // Pieza de generación libre con coordenada: guardar como pieza nueva.
         <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
           <p className="text-[10px] text-muted-foreground">
             Propuesta — revísala antes de guardarla en el catálogo.

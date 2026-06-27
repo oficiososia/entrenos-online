@@ -29,6 +29,7 @@ import {
   type SwimSessionCardData,
   type SwimSegmentData,
   type SwimBlockSaveData,
+  type SwimApplyTargetData,
 } from "@/components/chat/swim-session-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
 
@@ -392,6 +393,39 @@ function parseSwimSession(
         : null,
     focus: typeof output.focus === "string" ? output.focus : null,
     block: parseSwimBlockSave(output),
+    applyTarget: kind === "vary" ? parseSwimApplyTarget(output) : null,
+  };
+}
+
+/**
+ * Extrae el objetivo de aplicación (REFERENCIA→MODIFICACIÓN) de un output de
+ * `vary_swim_session` / `vary_swim_block`: requiere un `target_workout_id`
+ * (el entreno referenciado vía ?improve=) + estructura + description. Devuelve
+ * null en variaciones inline sin entreno de origen, de modo que la card NO
+ * muestre "Guardar como variación" / "Reemplazar".
+ */
+function parseSwimApplyTarget(
+  output: Record<string, unknown>,
+): SwimApplyTargetData | null {
+  const targetWorkoutId = output.target_workout_id;
+  const structure = output.proposed_structure;
+  const description = output.description ?? output.proposed_text;
+  if (
+    typeof targetWorkoutId !== "number" ||
+    targetWorkoutId <= 0 ||
+    typeof description !== "string" ||
+    !isObject(structure)
+  ) {
+    return null;
+  }
+  return {
+    targetWorkoutId,
+    structureStatus:
+      typeof output.target_structure_status === "string"
+        ? output.target_structure_status
+        : null,
+    description,
+    structure,
   };
 }
 

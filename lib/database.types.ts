@@ -2426,7 +2426,9 @@ export type Database = {
           created_at: string
           description: string
           id: number
+          parent_workout_id: number | null
           peldano_locked: boolean
+          source: string | null
           structure: Json | null
           structure_status: string
           variation_index: number
@@ -2436,7 +2438,9 @@ export type Database = {
           created_at?: string
           description: string
           id?: never
+          parent_workout_id?: number | null
           peldano_locked?: boolean
+          source?: string | null
           structure?: Json | null
           structure_status?: string
           variation_index: number
@@ -2446,7 +2450,9 @@ export type Database = {
           created_at?: string
           description?: string
           id?: never
+          parent_workout_id?: number | null
           peldano_locked?: boolean
+          source?: string | null
           structure?: Json | null
           structure_status?: string
           variation_index?: number
