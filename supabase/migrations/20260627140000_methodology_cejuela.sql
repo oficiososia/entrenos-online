@@ -87,28 +87,29 @@ on conflict (code) do update set
 
 -- ── 2. Plantillas de zona (TID por tiempo) por fase ───────────────────────────
 -- Derivación: macro publicada → reparto intra-macro razonado (suma 100 por fase).
+-- IMPORTANTE: methodology_zone_templates SOLO admite las fases MAPEADAS
+-- base/build/peak/race (el planner consulta con toMethodologyPhaseCode() —
+-- lib/methodologies/phase-mapping.ts). El mapeo canónico es:
+--   especifico → build · pico → peak · descarga/transicion/mantenimiento → base.
+-- Por eso aquí las distribuciones de intensidad van bajo base/build/peak; race
+-- reusa la de peak (afilada). Las distribuciones por FASE REAL en español viven
+-- en methodology_phase_guidance (sección 3), que sí usa las 6 fases.
 insert into public.methodology_zone_templates (methodology_id, phase_code, zone_code, target_pct)
 select (select id from public.training_methodologies where code = 'cejuela'),
        v.phase_code, v.zone_code, v.target_pct
 from (values
-  -- BASE — piramidal 88/10/2 (Z2 base domina; Z3-Z4 sustancial; alta mínima)
+  -- base ← cejuela BASE (piramidal 88/10/2)
   ('base','Z1',18),('base','Z2',70),('base','Z3',7),('base','Z4',3),
   ('base','Z5',1),('base','Z6',1),('base','Z7',0),('base','Z8',0),
-  -- ESPECIFICO — polarizado ~83/6/11 (Tokio/Half-pol): sube Z5-Z6, baja zona gris
-  ('especifico','Z1',15),('especifico','Z2',68),('especifico','Z3',3),('especifico','Z4',3),
-  ('especifico','Z5',4),('especifico','Z6',4),('especifico','Z7',2),('especifico','Z8',1),
-  -- PICO — polarizado afilado ~80/4/16
-  ('pico','Z1',14),('pico','Z2',66),('pico','Z3',2),('pico','Z4',2),
-  ('pico','Z5',5),('pico','Z6',6),('pico','Z7',3),('pico','Z8',2),
-  -- DESCARGA — muy fácil ~92/6/2 (convención coherente)
-  ('descarga','Z1',25),('descarga','Z2',67),('descarga','Z3',4),('descarga','Z4',2),
-  ('descarga','Z5',1),('descarga','Z6',1),('descarga','Z7',0),('descarga','Z8',0),
-  -- TRANSICION — regenerativo ~95/5/0 (convención)
-  ('transicion','Z1',35),('transicion','Z2',60),('transicion','Z3',3),('transicion','Z4',2),
-  ('transicion','Z5',0),('transicion','Z6',0),('transicion','Z7',0),('transicion','Z8',0),
-  -- MANTENIMIENTO — ~85/9/6 (convención)
-  ('mantenimiento','Z1',18),('mantenimiento','Z2',67),('mantenimiento','Z3',5),('mantenimiento','Z4',4),
-  ('mantenimiento','Z5',2),('mantenimiento','Z6',2),('mantenimiento','Z7',1),('mantenimiento','Z8',1)
+  -- build ← cejuela ESPECIFICO (polarizado ~83/6/11)
+  ('build','Z1',15),('build','Z2',68),('build','Z3',3),('build','Z4',3),
+  ('build','Z5',4),('build','Z6',4),('build','Z7',2),('build','Z8',1),
+  -- peak ← cejuela PICO (polarizado afilado ~80/4/16)
+  ('peak','Z1',14),('peak','Z2',66),('peak','Z3',2),('peak','Z4',2),
+  ('peak','Z5',5),('peak','Z6',6),('peak','Z7',3),('peak','Z8',2),
+  -- race ← reusa PICO (afilado de competición)
+  ('race','Z1',14),('race','Z2',66),('race','Z3',2),('race','Z4',2),
+  ('race','Z5',5),('race','Z6',6),('race','Z7',3),('race','Z8',2)
 ) as v(phase_code, zone_code, target_pct)
 on conflict (methodology_id, phase_code, zone_code) do update set
   target_pct = excluded.target_pct;
