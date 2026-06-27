@@ -1,15 +1,38 @@
 "use client";
 
 import * as React from "react";
-import { Check, ListTree, NotebookPen, Pencil, X } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  ListTree,
+  Loader2,
+  NotebookPen,
+  Pencil,
+  Save,
+  Waves,
+  X,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { stringifyStructure } from "@/lib/workouts/stringify";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import {
+  SCAFFOLD_ZONE_CODES,
+  SCAFFOLD_OBJECTIVES,
+  SCAFFOLD_LEVELS,
+  validateScaffoldCoord,
+} from "@/lib/library/catalog-scaffold";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -21,6 +44,33 @@ export interface WorkoutSplitConfirmPayload {
   laps: WorkoutStructure | null;
   notes: string;
 }
+
+/** Coordenada mínima que el selector compacto produce al guardar pieza. */
+export interface WorkoutSplitCoord {
+  zone_code: string;
+  objective_code: string;
+  level_n: number;
+}
+
+/** Resultado del guardado de pieza (lo resuelve el caller / server action). */
+export interface WorkoutSplitSaveResult {
+  ok: boolean;
+  /** id del bloque guardado, para enlazar a la pieza. */
+  blockId?: number;
+  /** Mensaje de error legible si !ok. */
+  error?: string;
+}
+
+/**
+ * Guarda la pieza en el catálogo. Lo implementa el caller (server action). La
+ * tarjeta solo valida coordenada + laps y delega la persistencia.
+ */
+export type SaveToCatalogFn = (args: {
+  laps: WorkoutStructure;
+  lapsStatus: Exclude<WorkoutSplitLapsStatus, "unparsed">;
+  notes: string;
+  coord: WorkoutSplitCoord;
+}) => Promise<WorkoutSplitSaveResult>;
 
 interface WorkoutSplitCardProps {
   /** Esqueleto estructurado (null si el split no produjo notación). */
@@ -34,9 +84,11 @@ interface WorkoutSplitCardProps {
   warnings?: string[];
   /**
    * Aceptar: el coach confirma el split (posiblemente con notas editadas). El
-   * caller persiste — este componente NO toca la base de datos.
+   * caller persiste — este componente NO toca la base de datos. Opcional: si se
+   * pasa `onSaveToCatalog`, el modo "guardar pieza" tiene prioridad y este
+   * callback no se usa.
    */
-  onConfirm: (payload: WorkoutSplitConfirmPayload) => void;
+  onConfirm?: (payload: WorkoutSplitConfirmPayload) => void;
   /** Cancelar: descartar el split y volver. */
   onCancel: () => void;
   /**
@@ -44,6 +96,16 @@ interface WorkoutSplitCardProps {
    * Opcional: si no se pasa, no se muestra el botón.
    */
   onEditTranscript?: () => void;
+  /**
+   * Modo "guardar pieza de catálogo": si se pasa, la tarjeta muestra un selector
+   * compacto de coordenada (zona · objetivo · nivel; natación fija) y el botón
+   * Aceptar pasa a "Guardar pieza". Valida que haya `laps` y coordenada antes de
+   * llamar a esta función (que es la que persiste). Sin esto, la tarjeta queda
+   * en modo confirmación (onConfirm).
+   */
+  onSaveToCatalog?: SaveToCatalogFn;
+  /** Construye el enlace a la pieza guardada (p.ej. /library/blocks/:id). */
+  pieceHref?: (blockId: number) => string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -102,6 +164,8 @@ function lapsToText(
  * resolver la celda. (El copiloto de natación sí trae la coordenada en el output
  * de generate_swim_block / vary_swim_block; la voz, no.)
  */
+type SaveState = "idle" | "saving" | "saved" | "error";
+
 export function WorkoutSplitCard({
   laps,
   lapsStatus,
@@ -111,6 +175,8 @@ export function WorkoutSplitCard({
   onConfirm,
   onCancel,
   onEditTranscript,
+  onSaveToCatalog,
+  pieceHref,
 }: WorkoutSplitCardProps) {
   const [notesDraft, setNotesDraft] = React.useState(notes);
 
@@ -123,11 +189,56 @@ export function WorkoutSplitCard({
     setNotesDraft(notes);
   }
 
+  // Estado del selector de coordenada (modo "guardar pieza").
+  const catalogMode = !!onSaveToCatalog;
+  const [zoneCode, setZoneCode] = React.useState<string | null>(null);
+  const [objectiveCode, setObjectiveCode] = React.useState<string | null>(null);
+  const [levelN, setLevelN] = React.useState<number | null>(null);
+  const [saveState, setSaveState] = React.useState<SaveState>("idle");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [savedBlockId, setSavedBlockId] = React.useState<number | null>(null);
+
   const lapsText = lapsToText(laps, disciplineCode);
   const status = STATUS_META[lapsStatus];
 
+  // Guardable solo si hay esqueleto utilizable (parsed/partial) y coordenada.
+  const hasLaps = laps !== null && lapsStatus !== "unparsed";
+  const coordError = validateScaffoldCoord({
+    zone_code: zoneCode,
+    objective_code: objectiveCode,
+    level_n: levelN,
+  });
+
   const handleConfirm = () => {
-    onConfirm({ laps, notes: notesDraft.trim() });
+    onConfirm?.({ laps, notes: notesDraft.trim() });
+  };
+
+  const handleSave = async () => {
+    if (!onSaveToCatalog || !hasLaps || coordError || !laps) return;
+    setSaveState("saving");
+    setSaveError(null);
+    try {
+      const res = await onSaveToCatalog({
+        laps,
+        lapsStatus: lapsStatus as Exclude<WorkoutSplitLapsStatus, "unparsed">,
+        notes: notesDraft.trim(),
+        coord: {
+          zone_code: zoneCode!,
+          objective_code: objectiveCode!,
+          level_n: levelN!,
+        },
+      });
+      if (res.ok) {
+        setSaveState("saved");
+        setSavedBlockId(res.blockId ?? null);
+      } else {
+        setSaveState("error");
+        setSaveError(res.error ?? "No se ha podido guardar la pieza.");
+      }
+    } catch {
+      setSaveState("error");
+      setSaveError("No se ha podido guardar la pieza. Inténtalo de nuevo.");
+    }
   };
 
   return (
@@ -166,8 +277,106 @@ export function WorkoutSplitCard({
           placeholder="Técnica, cues, material, sensaciones…"
           aria-label="Notas del coach"
           className="text-sm"
+          disabled={saveState === "saved"}
         />
       </section>
+
+      {/* Selector de coordenada — solo en modo "guardar pieza" */}
+      {catalogMode && saveState !== "saved" ? (
+        <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <Waves aria-hidden className="size-3.5 text-discipline-natacion" />
+            Coordenada del catálogo · Natación
+          </span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {/* Zona */}
+            <Select
+              value={zoneCode ?? ""}
+              onValueChange={(v: string | null) => setZoneCode(v || null)}
+            >
+              <SelectTrigger className="h-8 w-full text-xs" aria-label="Zona">
+                <SelectValue placeholder="Zona" />
+              </SelectTrigger>
+              <SelectContent>
+                {SCAFFOLD_ZONE_CODES.map((z) => (
+                  <SelectItem key={z} value={z}>
+                    {z}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Objetivo */}
+            <Select
+              value={objectiveCode ?? ""}
+              onValueChange={(v: string | null) => setObjectiveCode(v || null)}
+            >
+              <SelectTrigger className="h-8 w-full text-xs" aria-label="Objetivo">
+                <SelectValue placeholder="Objetivo" />
+              </SelectTrigger>
+              <SelectContent>
+                {SCAFFOLD_OBJECTIVES.map((o) => (
+                  <SelectItem key={o.code} value={o.code}>
+                    {o.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Nivel */}
+            <Select
+              value={levelN != null ? String(levelN) : ""}
+              onValueChange={(v: string | null) =>
+                setLevelN(v ? Number.parseInt(v, 10) : null)
+              }
+            >
+              <SelectTrigger className="h-8 w-full text-xs" aria-label="Nivel">
+                <SelectValue placeholder="Nivel" />
+              </SelectTrigger>
+              <SelectContent>
+                {SCAFFOLD_LEVELS.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    N{n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {!hasLaps ? (
+            <p className="text-[11px] text-destructive">
+              Revisa la estructura: sin esqueleto no se puede guardar como pieza.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* Confirmación de guardado */}
+      {catalogMode && saveState === "saved" ? (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-discipline-natacion/30 bg-discipline-natacion/10 px-3 py-2">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-discipline-natacion">
+            <Check aria-hidden className="size-3.5" />
+            Pieza guardada en el catálogo
+          </span>
+          {savedBlockId != null && pieceHref ? (
+            <a
+              href={pieceHref(savedBlockId)}
+              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+            >
+              Ver pieza <ExternalLink aria-hidden className="size-3" />
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Error de guardado */}
+      {catalogMode && saveState === "error" && saveError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive"
+        >
+          {saveError}
+        </p>
+      ) : null}
 
       {/* Avisos no bloqueantes */}
       {warnings && warnings.length > 0 ? (
@@ -187,9 +396,9 @@ export function WorkoutSplitCard({
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           <X aria-hidden />
-          Cancelar
+          {catalogMode && saveState === "saved" ? "Cerrar" : "Cancelar"}
         </Button>
-        {onEditTranscript ? (
+        {onEditTranscript && saveState !== "saved" ? (
           <Button
             type="button"
             variant="outline"
@@ -200,16 +409,41 @@ export function WorkoutSplitCard({
             Editar dictado
           </Button>
         ) : null}
-        <Button
-          type="button"
-          size="sm"
-          onClick={handleConfirm}
-          className={cn("min-w-24")}
-          autoFocus
-        >
-          <Check aria-hidden />
-          Aceptar
-        </Button>
+        {catalogMode ? (
+          saveState !== "saved" ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSave}
+              disabled={!hasLaps || !!coordError || saveState === "saving"}
+              className="min-w-28"
+              title={
+                !hasLaps
+                  ? "Revisa la estructura"
+                  : coordError ?? undefined
+              }
+              autoFocus
+            >
+              {saveState === "saving" ? (
+                <Loader2 aria-hidden className="animate-spin" />
+              ) : (
+                <Save aria-hidden />
+              )}
+              {saveState === "saving" ? "Guardando…" : "Guardar pieza"}
+            </Button>
+          ) : null
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleConfirm}
+            className={cn("min-w-24")}
+            autoFocus
+          >
+            <Check aria-hidden />
+            Aceptar
+          </Button>
+        )}
       </div>
     </div>
   );

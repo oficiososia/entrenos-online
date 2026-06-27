@@ -11,9 +11,11 @@ import {
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
+import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Mic } from "lucide-react";
 import type { SidebarDisc } from "@/lib/library/types";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -44,15 +46,27 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
       {/* Header — título */}
-      <div className="mb-4 border-b pb-4 shrink-0">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-          {isSheet ? "Hoja del catálogo" : "Biblioteca"}
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          {isSheet
-            ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
-            : "Explora y gestiona tus recursos de entrenamiento."}
-        </p>
+      <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+            {isSheet ? "Hoja del catálogo" : "Biblioteca"}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {isSheet
+              ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
+              : "Explora y gestiona tus recursos de entrenamiento."}
+          </p>
+        </div>
+        {isSheet && nav.disc === "natacion" ? (
+          <DictatePieceDialog
+            trigger={
+              <Button type="button" variant="outline" size="sm" className="shrink-0">
+                <Mic aria-hidden />
+                Dictar pieza
+              </Button>
+            }
+          />
+        ) : null}
       </div>
 
       {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}

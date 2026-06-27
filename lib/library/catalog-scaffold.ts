@@ -140,3 +140,41 @@ export function cellKey(
 }
 
 export const OBJECTIVES_PER_ZONE = SCAFFOLD_OBJECTIVES.length;
+
+/* -------------------------------------------------------------------------- */
+/* Coordinate validation (pure)                                                */
+/* -------------------------------------------------------------------------- */
+
+/** Coordenada mínima de una pieza de catálogo (sin disciplina, que es fija). */
+export interface ScaffoldCoord {
+  zone_code: string | null;
+  objective_code: string | null;
+  level_n: number | null;
+}
+
+/**
+ * Valida que una coordenada parcial (la que arma un selector) sea completa y
+ * apunte a ejes existentes del scaffold. PURA — la usan tanto el selector de la
+ * tarjeta de dictado como sus tests. Devuelve la primera coordenada que falta o
+ * es inválida (en español), o null si todo encaja.
+ */
+export function validateScaffoldCoord(coord: ScaffoldCoord): string | null {
+  if (!coord.zone_code) return "Selecciona una zona.";
+  if (!SCAFFOLD_ZONE_CODES.includes(coord.zone_code as ZoneCode)) {
+    return `Zona ${coord.zone_code} no válida.`;
+  }
+  if (!coord.objective_code) return "Selecciona un objetivo.";
+  if (!SCAFFOLD_OBJECTIVES.some((o) => o.code === coord.objective_code)) {
+    return "Objetivo no válido.";
+  }
+  if (coord.level_n == null) return "Selecciona un nivel.";
+  if (!SCAFFOLD_LEVELS.includes(coord.level_n)) {
+    return "Nivel fuera de rango.";
+  }
+  return null;
+}
+
+/** ¿La coordenada parcial está completa y es válida? Conveniencia booleana. */
+export function isScaffoldCoordComplete(coord: ScaffoldCoord): boolean {
+  return validateScaffoldCoord(coord) === null;
+}
