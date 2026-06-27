@@ -211,6 +211,30 @@ function extractModifiers(text: string): Modifiers {
   }
 }
 
+/**
+ * Aplica una salida (`send_off_s`) y/o una zona del GRUPO a sus intervals hoja
+ * (recursivo). La salida y la zona del grupo solo rellenan lo que la hoja no
+ * tenga ya (un `c/` o zona propios del interval tienen prioridad). Los `rest`
+ * intra se dejan intactos. Soporta la notación `Nx(A+B)Zn c/T` de natación.
+ */
+function applyToGroupLeaves(
+  steps: Step[],
+  group: { sendOff?: number; zone?: string },
+): void {
+  for (const step of steps) {
+    if (step.type === "repeat" && step.children) {
+      applyToGroupLeaves(step.children, group)
+    } else if (step.type === "interval") {
+      if (group.sendOff !== undefined && step.send_off_s === undefined) {
+        step.send_off_s = group.sendOff
+      }
+      if (group.zone && !step.target) {
+        step.target = { zone: group.zone }
+      }
+    }
+  }
+}
+
 /** Envuelve `inner` en una cadena de `repeat` (de dentro hacia fuera). */
 function wrapReps(chain: number[], inner: Step[]): Step[] {
   let steps = inner
@@ -463,9 +487,27 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       return [{ type: "interval", distance_m: 1, note: segment }]
     }
     const inner = text.slice(1, close)
-    const tail = text.slice(close + 1).trim() // recup detrás del grupo (R=…)
+    let tail = text.slice(close + 1).trim() // cola detrás del grupo (R=…, c/…, zona)
 
     const childSteps = parseSequence(inner, ctx)
+
+    // Notación de natación: una salida `c/…` y/o una zona pegadas a la cola del
+    // grupo aplican a TODAS las repes del grupo, no son una recuperación de
+    // serie. Ej.: `4x(25+25)Z1 c/1'10` = 4×(25+25), todo en Z1, salida c/1'10".
+    // (El LLM emite esta forma de forma natural; sin esto caía a `partial`.)
+    const { sendOff: groupSendOff, remainder: afterGroupSendoff } = extractSendOff(tail)
+    tail = afterGroupSendoff.trim()
+    let groupZone: string | undefined
+    // Zona DESNUDA en la cola (solo `Z1`, sin distancia/tiempo): es la zona del
+    // grupo. Una zona pegada a una medida (`200Z1`) sigue siendo recuperación.
+    const bareZoneM = tail.match(/^p?\s*z\s*[1-8]$/i)
+    if (bareZoneM) {
+      groupZone = parseZoneSuffix(tail).zone
+      tail = ""
+    }
+    if (groupSendOff !== undefined || groupZone) {
+      applyToGroupLeaves(childSteps, { sendOff: groupSendOff, zone: groupZone })
+    }
 
     // recuperación tras el grupo (entre series): R=200Z1, R':3'
     const tailSteps: Step[] = []

@@ -257,15 +257,38 @@ export function objectiveMainGuidance(objectiveCode: string): string | null {
 /* ========================================================================== */
 
 /**
- * Normaliza la notación que emite el LLM antes de parsear: el modelo a veces
- * escapa la comilla de segundos (`r=20\"`) o usa comillas tipográficas unicode.
- * El parser espera `'`/`"` ASCII limpios. (P0 detectado por el entrenador-juez.)
+ * Normaliza la notación que emite el LLM antes de parsear: arregla fragilidades
+ * de formato que harían RECHAZAR un segmento sin cambiar su significado. El
+ * cuello de botella de calidad #1 (A/B entrenador-juez) era esta fragilidad, no
+ * el modelo: gpt-5 emitía variantes válidas para un humano que el parser
+ * determinista no tragaba (p.ej. `C/` en mayúscula, espacios sobrantes).
+ *
+ * Qué normaliza (SIN alterar el significado):
+ * - Comilla de segundos escapada (`r=20\"`) → `r=20"`.
+ * - Comillas tipográficas unicode (`’ ′ ” ″`) → rectas (`' "`).
+ * - Send-off `C/` mayúscula → `c/` (canónico; el parser ya acepta ambas, pero
+ *   dejamos una sola forma para firmas/anti-repetición estables).
+ * - Espacios sobrantes alrededor de la zona `Z\d`, de `c/`, de `r=`/`R=`, del
+ *   separador de reps `x`, y dentro de los paréntesis `( … )` de `Nx(A+B)`.
+ *
+ * Lo que NO toca (cambiaría el significado): la MAYÚSCULA de `R=` (recuperación
+ * de SERIE) frente a `r=` (recuperación INTRA) — son cláusulas distintas para
+ * el parser; aquí solo se ajusta el espaciado, nunca el caso de la r/R.
  */
 function normalizeNotation(text: string): string {
   return text
     .replace(/\\(["'])/g, "$1") // r=20\" → r=20"
     .replace(/[‘’′]/g, "'") // ‘ ’ ′ → '
-    .replace(/[“”″]/g, '"') // “ ” ″ → "
+    .replace(/[“”″]/g, '"') // " " ″ → "
+    .replace(/[Cc]\s*\/\s*/g, "c/") // C / 1'10 / C/ … → c/ (send-off canónico)
+    .replace(/([rR])\s*=\s*/g, "$1=") // r = 20" / R = 100 → r=/R= (sin tocar el caso)
+    .replace(/\s*([+;])\s*/g, "$1") // 25 + 25 → 25+25 ; sub-series ;
+    .replace(/(\d)\s*[xX×]\s*(?=[\d(])/g, "$1x") // 4 x ( / 8 X 50 → 4x( / 8x50
+    .replace(/\s*\(\s*/g, "(") // 4x ( 25 → 4x(25
+    .replace(/\s*\)\s*/g, ")") // 25 ) Z1 → 25)Z1
+    .replace(/(\d)\s+(p?z\s*[1-8])\b/gi, "$1$2") // 100 Z3 / 50 PZ6 → 100Z3 (zona pegada)
+    .replace(/(z\s*[1-8])\s+(?=c\/)/gi, "$1 ") // colapsa espacios múltiples antes de c/
+    .replace(/\s{2,}/g, " ") // espacios duplicados restantes
     .trim();
 }
 
@@ -545,11 +568,17 @@ FORMATO DE CADA SEGMENTO (clave):
   · equipment: lista de palas, pull_buoy, aletas, tabla, banda, snorkel, paracaidas.
 - "note": detalle técnico libre (nombre del drill, matiz). Opcional.
 
+NOTACIÓN ACEPTADA (emítela SIEMPRE así; el parser determinista la exige):
+- ACEPTADO: "8x100Z3 c/1'45" · "10x50Z4 r=20\"" · "4x(25+25)Z1 c/1'10" · "3x(4x50Z6 c/50\")R=100Z1" · "400Z1".
+- Trabajo POR TRAMOS dentro de una repe → SIEMPRE como Nx(A+B): "4x(25+25)Z2 r=15\"" (no "4x50 con cambio"). La zona y la salida del grupo van pegadas tras el paréntesis: "Nx(A+B)Zn c/T".
+- Salida con "c/" MINÚSCULA y descansos con "r=" minúscula (intra) o "R=" mayúscula (serie). Zona "Z1".."Z8" pegada a la distancia (100Z3), nunca suelta.
+- PROHIBIDO en "text" (rompe el parser, descarta el segmento): palabras ("derecha", "drill", "nado", "palas"), unidades raras, símbolos sueltos. Cualquier matiz va en stroke/mode/equipment/note, NUNCA en "text".
+
 REGLAS:
 - La ZONA principal de la serie "main" debe ser la pedida; NO la cambies. Calentamiento/vuelta a la calma van en Z1-Z2.
 - VARIEDAD: no repitas siempre crol; alterna estilos, patada/brazada y material según el objetivo. EVITA reproducir las firmas de mains recientes que se te indiquen.
 - Respeta el MATERIAL DISPONIBLE: no uses material que no esté en la lista si se da una.
-- patada → suele ir con tabla; brazada → suele ir con pull_buoy. Sé coherente. No combines palas+snorkel en el mismo set; nada de material de carga en el calentamiento.
+- MATERIAL COHERENTE (máx. 2 equipos por serie, y con sentido): patada → tabla; brazada → pull_buoy. PROHIBIDO combinar palas+snorkel, palas+tabla, pull_buoy+tabla en el mismo set, y NUNCA ≥3 equipos en una serie. Si pones equipment, pon también el mode acorde (no dejes equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo. Nada de material de carga en el calentamiento.
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
 - Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás.
@@ -768,9 +797,10 @@ CÓMO CORREGIR LA DEBILIDAD (ejemplos):
 - "agarre/brazada ineficiente" → palas suaves, drills de agarre/codo alto.
 
 FORMATO (clave, OBLIGATORIO):
-- "text": EXCLUSIVAMENTE notación numérica del coach. PROHIBIDO escribir palabras dentro de "text" (nada de "drill", "nado", "tabla", estilos…). Ejemplos válidos: "8x50Z2 r=20", "4x(25+25)Z2 r=20", "6x50Z2 c/1'10". Ejemplo PROHIBIDO: "4x(50 drill + 50 nado)".
+- "text": EXCLUSIVAMENTE notación numérica del coach. PROHIBIDO escribir palabras dentro de "text" (nada de "drill", "nado", "tabla", "derecha", estilos…): rompe el parser y se descarta el segmento. Ejemplos VÁLIDOS: "8x50Z2 r=20\"", "4x(25+25)Z2 r=20\"", "6x50Z2 c/1'10". Ejemplo PROHIBIDO: "4x(50 drill + 50 nado)".
+- NOTACIÓN: trabajo por tramos dentro de una repe SIEMPRE como Nx(A+B) ("4x(25+25)Z2 r=15\""), con zona/salida del grupo pegadas tras el paréntesis ("Nx(A+B)Zn c/T"). Salida con "c/" minúscula; descanso intra "r=" minúscula, de serie "R=" mayúscula. Zona "Z1".."Z8" pegada a la distancia.
 - El tipo de trabajo va en los campos ESTRUCTURADOS, no en text: mode="tecnica" para drills, "patada"/"brazada" para kick/pull, "nado" normal; stroke=estilo; equipment=material. El nombre/explicación del drill va en "note" (p.ej. note="puntos muertos + nado").
-- Material coherente con el modo: patada→tabla, brazada→pull_buoy. No combines palas+snorkel en el mismo set. Nada de material de carga en el calentamiento.
+- MATERIAL COHERENTE (máx. 2 equipos por serie): patada→tabla, brazada→pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, y ≥3 equipos en una serie. Si pones equipment, pon también el mode acorde. Brazada+palas (sin pull_buoy) es legítimo. Nada de material de carga en el calentamiento.
 - Para "arrastra las piernas" prioriza patada REAL (tabla, vertical o unilateral), no solo aletas.
 - send-off "c/" SIEMPRE mayor que el tiempo de nado (un 50 nunca sale c/0'20); descansos cortos van con "r=", no con "c/".
 - VOLUMEN ACOTADO: el trabajo correctivo (todo lo que rodea al main) NO debe superar ~2,5× el volumen del main. NO construyas una sesión enorme alrededor de un main corto; el total de la sesión debe acercarse al objetivo que se te indica abajo. La vuelta a la calma ESCALA con la intensidad de la serie principal (longitud exacta abajo): más larga si el main es de alta intensidad (Z4+).
@@ -980,9 +1010,14 @@ FORMATO DE CADA SEGMENTO (igual que el catálogo del coach):
   · equipment: lista de palas, pull_buoy, aletas, tabla, banda, snorkel, paracaidas.
 - "note": detalle técnico libre (nombre del drill, matiz). Opcional.
 
+NOTACIÓN ACEPTADA (emítela SIEMPRE así; el parser la exige):
+- ACEPTADO: "8x100Z3 c/1'45" · "10x50Z4 r=20\"" · "4x(25+25)Z1 c/1'10" · "400Z1".
+- Trabajo por tramos dentro de una repe → SIEMPRE Nx(A+B): "4x(25+25)Z2 r=15\""; zona/salida del grupo pegadas tras el paréntesis ("Nx(A+B)Zn c/T"). Salida "c/" minúscula; "r=" intra, "R=" serie. Zona pegada a la distancia (100Z3).
+- PROHIBIDO en "text": palabras ("derecha", "drill", "palas"…) o símbolos sueltos: rompen el parser y descartan el bloque. Todo matiz va en stroke/mode/equipment/note.
+
 REGLAS DE CALIDAD:
 - Calentamiento y vuelta a la calma SIEMPRE suaves (Z1-Z2), sin material de carga (nada de palas/paracaídas).
-- kick → suele ir con tabla; pull → suele ir con pull_buoy. Sé coherente. No combines palas+snorkel en el mismo set.
+- MATERIAL COHERENTE (máx. 2 equipos por serie): kick → tabla; pull → pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, y ≥3 equipos. Si pones equipment, pon el mode acorde (no equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo.
 - Respeta el MATERIAL DISPONIBLE: no uses material fuera de la lista si se da una.
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Descansos cortos van con "r=" (descanso), no con "c/" (salida).
 - Ajusta send-off y volumen al NIVEL del atleta. Acércate al volumen objetivo del bloque (±15%).
@@ -1158,8 +1193,8 @@ const SWIM_BLOCK_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te
 REGLAS:
 - El resultado sigue siendo UN bloque del mismo rol, NO una sesión. Genera SOLO ese bloque (1-2 segmentos). Si el rol NO es "main", no emitas segmentos "main".
 - Mantén el carácter del bloque: un calentamiento sigue suave (Z1-Z2), un main mantiene su zona, un kick sigue siendo patada. Cambia lo que pide el coach (material, estilo, matiz técnico), no el rol.
-- "text": EXCLUSIVAMENTE notación numérica (PROHIBIDO escribir palabras dentro de "text"). El estilo/modo/material va en campos estructurados (stroke/mode/equipment); el nombre del drill va en "note".
-- Material coherente: kick→tabla, pull→pull_buoy. Respeta el material disponible si se da. send-off "c/" siempre mayor que el tiempo de nado; descansos cortos con "r=".
+- "text": EXCLUSIVAMENTE notación numérica (PROHIBIDO escribir palabras dentro de "text": rompe el parser y se descarta). Formas válidas: "8x50Z2 r=20\"", "4x(25+25)Z2 r=15\"", "6x50Z2 c/1'10". Trabajo por tramos dentro de una repe SIEMPRE como Nx(A+B), con zona/salida del grupo tras el paréntesis ("Nx(A+B)Zn c/T"); "c/" minúscula, "r=" intra / "R=" serie, zona pegada a la distancia. El estilo/modo/material va en campos estructurados (stroke/mode/equipment); el nombre del drill va en "note".
+- MATERIAL COHERENTE (máx. 2 equipos por serie): kick→tabla, pull→pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, ≥3 equipos; si pones equipment pon el mode acorde. Brazada+palas (sin pull_buoy) es legítimo. Respeta el material disponible si se da. send-off "c/" siempre mayor que el tiempo de nado; descansos cortos con "r=".
 - rationale en español, 1 frase, explicando el cambio aplicado.`;
 
 export function buildSwimBlockVariationPrompt(

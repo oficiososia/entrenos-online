@@ -167,6 +167,119 @@ describe("assembleSwimStructure", () => {
   })
 })
 
+/* -------------------------------------------------------------------------- */
+/* Endurecimiento de notación (P0): formas que el LLM emite y antes se descartaban */
+/* -------------------------------------------------------------------------- */
+
+describe("normalizeNotation (hardening de la notación)", () => {
+  // Helper: ¿un texto de segmento ensambla SIN warnings (parseo limpio)?
+  const parsesClean = (text: string): boolean =>
+    assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "main" as const, text }],
+    }).warnings.length === 0
+
+  it("acepta C/ en MAYÚSCULA como salida (caso que falló en el A/B con gpt-5)", () => {
+    // "4x(25+25)Z1 C/1'10" se descartaba antes (drill perdido). Ahora parsea.
+    expect(parsesClean("4x(25+25)Z1 C/1'10")).toBe(true)
+    expect(parsesClean("8x100Z3 C/1'45")).toBe(true)
+  })
+
+  it("parsea limpio el trabajo por tramos Nx(A+B) con zona/salida del grupo", () => {
+    expect(parsesClean("4x(25+25)Z1 c/1'10")).toBe(true)
+    expect(parsesClean("4x(50Z2+50Z3) c/1'20")).toBe(true)
+    // Distancia total = 4*(25+25) = 200.
+    const { structure } = assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "main" as const, text: "4x(25+25)Z1 c/1'10" }],
+    })
+    expect(summarizeWorkload(structure).total_distance_m).toBe(200)
+  })
+
+  it("tolera espacios sobrantes alrededor de x, (), zona, c/ y r=", () => {
+    expect(parsesClean("8 x 100 Z3 c/1'45")).toBe(true)
+    expect(parsesClean("4x (25 + 25) Z1 C/ 1'10")).toBe(true)
+    expect(parsesClean("8x50Z4 r = 20\"")).toBe(true)
+  })
+
+  it("NO rompe las formas canónicas que ya pasaban (anidados, R= de serie)", () => {
+    expect(parsesClean("8x100Z3 c/1'45")).toBe(true)
+    expect(parsesClean("3x(4x50Z6 c/50\")R=100Z1")).toBe(true)
+    expect(parsesClean("2x(3x200Z6 r=100Z1)200Z1")).toBe(true)
+    expect(parsesClean("400Z1")).toBe(true)
+  })
+
+  it("sigue rechazando texto con PALABRAS dentro de text (deben ir en note/structured)", () => {
+    expect(parsesClean("4x(25 derecha+25 izquierda)Z1 c/1'10")).toBe(false)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Veto de material (P1): kits imposibles que el A/B detectó (gpt-5)            */
+/* -------------------------------------------------------------------------- */
+
+describe("equipmentCoherent (veto de material endurecido)", () => {
+  // Réplica PURA de la lógica de scripts/eval/swim-quality-battery.ts para
+  // testearla sin LLM ni DB. Debe mantenerse en sync con la batería.
+  function equipmentCoherent(structure: WorkoutStructure): boolean {
+    let ok = true
+    const visit = (steps: Step[]) => {
+      for (const s of steps) {
+        if (s.type === "repeat" && s.children) visit(s.children)
+        else if (s.type === "interval") {
+          const eq = s.equipment ?? []
+          if (s.mode === "patada" && eq.length > 0 && !eq.includes("tabla")) ok = false
+          if (
+            s.mode === "brazada" &&
+            eq.length > 0 &&
+            !eq.includes("pull_buoy") &&
+            !eq.includes("palas")
+          )
+            ok = false
+          if (eq.includes("palas") && eq.includes("snorkel")) ok = false
+          if (eq.includes("palas") && eq.includes("tabla")) ok = false
+          if (eq.includes("pull_buoy") && eq.includes("tabla")) ok = false
+          if (eq.length >= 3) ok = false
+          if (eq.length > 0 && !s.mode) ok = false
+        }
+      }
+    }
+    visit(structure.steps)
+    return ok
+  }
+
+  const single = (mode: Step["mode"], equipment?: Step["equipment"]): WorkoutStructure => ({
+    version: 1,
+    steps: [{ type: "interval", distance_m: 100, mode, equipment }],
+  })
+
+  it("acepta brazada+palas (sin pull_buoy) — caso legítimo que arreglamos", () => {
+    expect(equipmentCoherent(single("brazada", ["palas"]))).toBe(true)
+  })
+
+  it("acepta patada+tabla y modo nado limpio", () => {
+    expect(equipmentCoherent(single("patada", ["tabla"]))).toBe(true)
+    expect(equipmentCoherent(single("nado"))).toBe(true)
+  })
+
+  it("veta palas+snorkel en el mismo set", () => {
+    expect(equipmentCoherent(single("nado", ["palas", "snorkel"]))).toBe(false)
+  })
+
+  it("veta palas+tabla y pull_buoy+tabla (combinaciones imposibles)", () => {
+    expect(equipmentCoherent(single("patada", ["palas", "tabla"]))).toBe(false)
+    expect(equipmentCoherent(single("brazada", ["pull_buoy", "tabla"]))).toBe(false)
+  })
+
+  it("veta ≥3 equipos en una serie (kit imposible del A/B: palas+pull_buoy+tabla)", () => {
+    expect(equipmentCoherent(single("nado", ["palas", "pull_buoy", "tabla"]))).toBe(false)
+  })
+
+  it("veta material presente con mode ausente/null (kit sin sentido)", () => {
+    expect(equipmentCoherent(single(undefined, ["palas"]))).toBe(false)
+  })
+})
+
 describe("assembleSwimVariation", () => {
   // Entreno base = bloque principal: 8x100 Z4 (=800m en Z4).
   const baseMain: WorkoutStructure = {

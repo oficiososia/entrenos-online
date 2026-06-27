@@ -107,7 +107,19 @@ function collectFromStructure(structure: WorkoutStructure): StructMeta {
   return { strokes, modes, equip };
 }
 
-/** ¿Material coherente con el modo? Sobre la estructura ensamblada. */
+/**
+ * ¿Material coherente con el modo? Sobre la estructura ensamblada. Veta los
+ * "kits imposibles" que el A/B del entrenador-juez detectó (gpt-5 coló
+ * palas+pull_buoy+tabla con mode:null). Reglas:
+ *  - patada con material → debe llevar tabla.
+ *  - brazada con material → debe llevar pull_buoy o palas (brazada+palas sin
+ *    flotador es legítima; lo arreglamos antes).
+ *  - combinaciones imposibles en el MISMO set: palas+snorkel, palas+tabla,
+ *    pull_buoy+tabla.
+ *  - NUNCA ≥3 equipos en una misma serie (no existe el kit "todo a la vez").
+ *  - equipo presente con `mode` ausente/null → kit sin sentido (no sabes qué
+ *    haces con ese material).
+ */
 function equipmentCoherent(structure: WorkoutStructure): boolean {
   let ok = true;
   const visit = (steps: Step[]) => {
@@ -125,7 +137,14 @@ function equipmentCoherent(structure: WorkoutStructure): boolean {
           !eq.includes("palas")
         )
           ok = false;
+        // Combinaciones imposibles en el mismo set.
         if (eq.includes("palas") && eq.includes("snorkel")) ok = false;
+        if (eq.includes("palas") && eq.includes("tabla")) ok = false;
+        if (eq.includes("pull_buoy") && eq.includes("tabla")) ok = false;
+        // Nunca ≥3 equipos a la vez (kit imposible).
+        if (eq.length >= 3) ok = false;
+        // Material presente sin modo declarado → kit sin sentido.
+        if (eq.length > 0 && !s.mode) ok = false;
       }
     }
   };
