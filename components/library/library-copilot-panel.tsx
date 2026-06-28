@@ -20,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -227,8 +228,9 @@ export function LibraryCopilotPanel({
                 Nueva conversación
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>Recientes</DropdownMenuLabel>
-              {threads.length === 0 ? (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Recientes</DropdownMenuLabel>
+                {threads.length === 0 ? (
                 <DropdownMenuItem disabled>Aún no hay hilos.</DropdownMenuItem>
               ) : (
                 threads.map((t) => (
@@ -245,6 +247,7 @@ export function LibraryCopilotPanel({
                   </DropdownMenuItem>
                 ))
               )}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
 
