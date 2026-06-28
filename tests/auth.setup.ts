@@ -56,20 +56,26 @@ async function hasValidStorageState(): Promise<boolean> {
 setup("authenticate", async ({ page }) => {
   const creds = getCredentialsFromEnv();
 
+  // Si ya existe un storageState válido (cookies sb-*), lo REUTILIZAMOS sin
+  // volver a loguear, aunque haya credenciales en el entorno. El login por UI es
+  // frágil (la contraseña en .env.test puede estar caducada/rotada, y un fallo
+  // dejaría el form en "Entrando…" sin redirigir, tumbando TODA la suite). La
+  // sesión pre-grabada es la que de facto usa el proyecto `chromium`, así que es
+  // la fuente de verdad. Solo si no hay storageState válido intentamos el login.
+  if (await hasValidStorageState()) {
+    console.log(
+      "[auth.setup] Reutilizando storageState existente (tests/.auth/coach.json). " +
+        "No se re-loguea (la sesión pre-grabada es válida).",
+    );
+    setup.skip(
+      true,
+      "storageState válido (cookies sb-*): se reutiliza la sesión pre-grabada. " +
+        "Los tests @auth-required proceden.",
+    );
+    return;
+  }
+
   if (!creds) {
-    // Sin credenciales: intentar reutilizar storageState existente.
-    if (await hasValidStorageState()) {
-      console.log(
-        "[auth.setup] Reutilizando storageState existente (tests/.auth/coach.json). " +
-          "No se sobrescribe la sesión pre-grabada.",
-      );
-      setup.skip(
-        true,
-        "Sin E2E_USER_EMAIL/E2E_USER_PASSWORD pero existe storageState válido: " +
-          "reutilizando sesión pre-grabada. Los tests @auth-required procederán.",
-      );
-      return;
-    }
     // No hay credenciales ni storageState válido: dejar state vacío.
     await writeEmptyState();
     setup.skip(
@@ -90,8 +96,12 @@ setup("authenticate", async ({ page }) => {
 
   // 3) Enviar y esperar el redirect fuera de /login.
   await page.getByRole("button", { name: /entrar|iniciar|login/i }).click();
+  // waitUntil:"commit" — el destino (/dashboard, /chat…) puede mantener
+  // conexiones en vivo que dejan el evento `load` pendiente; basta con que la
+  // navegación fuera de /login se confirme.
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
     timeout: 20_000,
+    waitUntil: "commit",
   });
 
   // 4) Sanity check: hay una cookie de sesión Supabase.

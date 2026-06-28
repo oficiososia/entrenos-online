@@ -11,18 +11,51 @@ import { TEST_IDS } from "../helpers/db";
 const hasAuth =
   !!process.env["E2E_USER_EMAIL"] && !!process.env["E2E_USER_PASSWORD"];
 
-/** Expected methodology names seeded in training_methodologies. */
-const EXPECTED_METHODOLOGY_NAMES = [
-  "80/20 Polarizada",
-  "Umbral / Sweet Spot",
-  "Pirámide",
-  "Friel",
-  "Bloques (Issurin)",
-  "Lineal (Matveyev)",
+/**
+ * Patrones de las 6 metodologías sembradas en `training_methodologies`. Usamos
+ * fragmentos estables (regex) en vez de nombres exactos: el seed renombró
+ * algunas (p. ej. "Pirámide"→"Piramidal", "Friel"→"Joe Friel (Training Bible)",
+ * "Bloques (Issurin)"→"Por bloques (Issurin)", "Lineal"→"Lineal clásica
+ * (Matveyev)"), así que anclamos por la parte distintiva.
+ */
+const EXPECTED_METHODOLOGY_PATTERNS: RegExp[] = [
+  /80.?20 polari/i,
+  /umbral|sweet spot/i,
+  /piramid/i,
+  /friel/i,
+  /issurin/i,
+  /matveyev/i,
 ];
+
+/**
+ * Abre el diálogo "Nueva periodización" de forma resiliente a la hidratación.
+ *
+ * El dev server renderiza el botón antes de que el JS de cliente hidrate; un
+ * click "demasiado pronto" es un no-op (el diálogo no abre). Reintentamos el
+ * click hasta que el `role="dialog"` aparezca.
+ */
+async function openNewPeriodizationDialog(
+  page: import("@playwright/test").Page,
+) {
+  const trigger = page
+    .getByRole("button", { name: /nueva periodizaci[oó]n/i })
+    .first();
+  await expect(trigger).toBeVisible({ timeout: 45_000 });
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await trigger.click();
+    await expect(dialog).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000, intervals: [500, 1000, 2000] });
+  return dialog;
+}
 
 test.describe("Methodology @auth-required @flow", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado (E2E_USER_EMAIL/PASSWORD)");
+
+  // El dev server compila /periodization bajo demanda (primer hit >30s). Margen
+  // amplio por encima del default y navegación con "commit" (no esperamos
+  // `load`, que puede tardar por los fetches diferidos del listado).
+  test.setTimeout(120_000);
 
   // -------------------------------------------------------------------------
   // Test 1: Methodology selector in the new-periodization dialog
@@ -30,18 +63,10 @@ test.describe("Methodology @auth-required @flow", () => {
   test("dialog nueva periodización muestra selector de metodología con 6 opciones", async ({
     page,
   }) => {
-    await page.goto("/periodization", { waitUntil: "domcontentloaded" });
+    await page.goto("/periodization", { waitUntil: "commit" });
 
-    // Open the "Nueva periodización" dialog
-    const trigger = page
-      .getByRole("button", { name: /nueva periodizaci[oó]n/i })
-      .first();
-    await expect(trigger).toBeVisible({ timeout: 10_000 });
-    await trigger.click();
-
-    // Dialog should open
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible({ timeout: 5_000 });
+    // Open the "Nueva periodización" dialog (resiliente a la hidratación).
+    const dialog = await openNewPeriodizationDialog(page);
 
     // Methodology select trigger should be present
     const methodologySelect = dialog.locator("#np-methodology");
@@ -60,10 +85,10 @@ test.describe("Methodology @auth-required @flow", () => {
       page.getByRole("option", { name: /polarizada|umbral|pirámide|friel|issurin|matveyev/i }).first(),
     ).toBeVisible({ timeout: 5_000 });
 
-    // Verify all 6 methodology names appear
-    for (const name of EXPECTED_METHODOLOGY_NAMES) {
+    // Verify all 6 methodologies appear (anclando por fragmento distintivo).
+    for (const pattern of EXPECTED_METHODOLOGY_PATTERNS) {
       await expect(
-        page.getByRole("option", { name: new RegExp(name.replace(/[()]/g, "\\$&"), "i") }),
+        page.getByRole("option", { name: pattern }).first(),
       ).toBeVisible({ timeout: 3_000 });
     }
   });
@@ -74,16 +99,9 @@ test.describe("Methodology @auth-required @flow", () => {
   test("seleccionar '80/20 Polarizada' muestra su descripción corta", async ({
     page,
   }) => {
-    await page.goto("/periodization", { waitUntil: "domcontentloaded" });
+    await page.goto("/periodization", { waitUntil: "commit" });
 
-    const trigger = page
-      .getByRole("button", { name: /nueva periodizaci[oó]n/i })
-      .first();
-    await expect(trigger).toBeVisible({ timeout: 10_000 });
-    await trigger.click();
-
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible({ timeout: 5_000 });
+    const dialog = await openNewPeriodizationDialog(page);
 
     // Open methodology dropdown and pick the first option (80/20)
     const methodologySelect = dialog.locator("#np-methodology");
@@ -112,11 +130,17 @@ test.describe("Methodology @auth-required @flow", () => {
   }) => {
     // Navigate directly to the seeded test periodization
     await page.goto(`/periodization/${TEST_IDS.periodizationId}`, {
-      waitUntil: "domcontentloaded",
+      waitUntil: "commit",
     });
 
-    // Wait for the page to load (it might not have a methodology seeded).
-    // If the compliance panel is not present we just skip gracefully.
+    // El detalle es una ruta pesada que el dev server compila bajo demanda.
+    // Esperamos a una señal de que la página ha renderizado (la "Foto del plan"
+    // o cualquier heading) antes de buscar el panel, con margen amplio.
+    await page
+      .getByText(/foto del plan|plan ia|mesociclo|semana/i)
+      .first()
+      .waitFor({ state: "visible", timeout: 45_000 })
+      .catch(() => {});
     await page.waitForTimeout(2_000);
 
     const compliancePanel = page.getByText(/cumplimiento metodol[oó]gico/i).first();

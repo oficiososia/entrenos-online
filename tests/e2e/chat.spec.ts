@@ -14,6 +14,12 @@ const runAi = process.env["RUN_AI_TESTS"] === "true";
 test.describe("Chat IA @auth-required", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado");
 
+  // El índice /chat puede listar muchas conversaciones y tardar bastante en
+  // compilar/hidratarse en frío; el server action de "Nueva conversación"
+  // revalida esa página antes de redirigir. Damos margen amplio por encima del
+  // default (60s) — openNewChat reintenta la navegación hasta 3 veces.
+  test.setTimeout(180_000);
+
   test("la conversación nueva muestra empty state con starter prompts", async ({
     page,
   }) => {

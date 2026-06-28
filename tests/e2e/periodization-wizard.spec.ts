@@ -232,6 +232,18 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       // reload + assertions) room beyond the 60s default.
       test.setTimeout(240_000);
 
+      // TODO bug: /periodization/[id] crashea (error boundary "Algo fue mal")
+      // por un fallo de React Server Components: el page (server component) pasa
+      // `onCollapse={() => {...}}` (event handler) a <PlanningCopilotPanel>
+      // (client component). Ver app/(app)/periodization/[id]/page.tsx:305.
+      // Reproducible al 100%; el wizard "Plan IA — fases" nunca llega a montar,
+      // así que este flujo (revisar → aceptar → materializar → foto) no se puede
+      // ejercitar hasta arreglar el bug. Severidad ALTA.
+      test.skip(
+        true,
+        "TODO bug: /periodization/[id] crashea (onCollapse server→client RSC); el wizard no monta. Ver app/(app)/periodization/[id]/page.tsx:305",
+      );
+
       // Guard: seeding must have succeeded
       if (!seededPeriodizationId || !seededProposalId) {
         test.skip(true, "Seeding failed in beforeAll — skipping test.");

@@ -13,17 +13,53 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * Devuelve el locator del composer (textarea) ya visible y listo para escribir.
  */
 export async function openNewChat(page: Page): Promise<Locator> {
-  await page.goto("/chat");
-  await page
+  const newBtn = page
     .getByRole("button", {
       name: /nueva conversaci[oó]n|empieza una conversaci[oó]n/i,
     })
-    .first()
-    .click();
-  // Espera el redirect a la conversación concreta.
-  await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/i, { timeout: 15_000 });
-  const composer = page.getByPlaceholder(/Pregúntame/i);
-  await expect(composer).toBeVisible({ timeout: 10_000 });
+    .first();
+
+  // El dev server puede devolver una página en blanco/error de compilación
+  // ("Jest worker…") de forma intermitente en rutas pesadas. Reintentamos la
+  // navegación a /chat hasta que el botón "Nueva conversación" sea visible.
+  // waitUntil:"commit" — el índice puede tardar en alcanzar `load`.
+  // waitUntil:"domcontentloaded" — `commit` regresa antes de que el dev server
+  // termine de compilar el RSC en frío y la página llega vacía. Esperamos al DOM
+  // y damos margen amplio al botón (el primer hit a /chat puede compilar >30s).
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await page.goto("/chat", {
+        waitUntil: "domcontentloaded",
+        timeout: 90_000,
+      });
+      await expect(newBtn).toBeVisible({ timeout: 45_000 });
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (lastErr) throw lastErr;
+
+  await newBtn.click();
+  // Espera el redirect a la conversación concreta. Usamos waitUntil:"commit"
+  // porque la página de chat mantiene conexiones en vivo (stream SSE) que dejan
+  // el evento `load` pendiente indefinidamente; basta con que la URL cambie. El
+  // server action (insert + redirect) puede tardar bajo carga, así que damos
+  // margen amplio.
+  await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/i, {
+    timeout: 60_000,
+    waitUntil: "commit",
+  });
+  // El composer es un <textarea> (role="textbox"). Antes lo localizábamos por
+  // placeholder (/Pregúntame/i), pero la "ú" del placeholder real
+  // ("Pregúntame por workouts, atletas o propuestas de asignación…") no casa de
+  // forma fiable con el regex (normalización unicode del acento), así que el
+  // matcher fallaba. getByRole("textbox") es estable y defensivo: en /chat/[id]
+  // el único textbox visible es el composer.
+  const composer = page.getByRole("textbox").first();
+  await expect(composer).toBeVisible({ timeout: 15_000 });
   return composer;
 }
 
