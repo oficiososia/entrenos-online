@@ -363,3 +363,12 @@ NO requieren cambios (ya multideporte): lib/workouts/parser.ts, lib/workouts/str
 lib/workouts/progression.ts, lib/library/catalog-scaffold.ts, lib/ai/catalog-generators.ts,
 el esquema de workout_blocks/disciplines.
 
+
+
+## Decisiones del coach (RESUELTAS — 2026-06-28)
+
+Las decisiones de doctrina abiertas quedan fijadas así para la implementación:
+
+- **Ciclismo / potencia: AMBOS.** La pieza de CATÁLOGO se define en **%FTP** (relativo, reutilizable entre atletas). La traducción a **vatios absolutos** se hace al **ASIGNAR** la pieza a un atleta concreto (usando su FTP). → el motor genera/guarda en %FTP; la capa de asignación calcula W.
+- **Carrera / intensidad: RITMO (pace) como ancla principal** de las zonas (min/km sobre umbral), coherente con Daniels/Pfitzinger. FC opcional como respaldo más adelante, no en la v1.
+- **Defaults aceptados** (propuestos por el spec): ciclismo PRIMERO, luego carrera; zonas Z1-Z8 y los 5 objetivos compartidos entre las 3 disciplinas; cadencia (bici) en `note`/`modifier` para empezar (cero migración); unidad de volumen bici=minutos, carrera=min·km; roles de bloque por disciplina (bici warmup/activation/main/cooldown, carrera warmup/strides/drill/main/cooldown).
