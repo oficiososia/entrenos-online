@@ -5,7 +5,8 @@
  * No I/O — fully testable.
  */
 
-import type { MethodologyCode } from "@/lib/methodologies/queries";
+import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
+import { parseDate, splitIntoMesocycles } from "@/lib/periodization/utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,13 +43,21 @@ interface MethodologyRatios {
   race: number;
 }
 
-const RATIOS: Record<MethodologyCode, MethodologyRatios> = {
+// Indexado por string (no por MethodologyCode) a propósito: el catálogo de la
+// DB tiene metodologías que aún no tienen proporciones propias modeladas. Se
+// mapean a la modelada más cercana para no romper la generación; refinar con
+// proporciones reales es trabajo de metodologías.
+const RATIOS: Record<string, MethodologyRatios> = {
   polarized_80_20: { base: 0.50, build: 0.33, peak: 0.09, race: 0.08 },
   threshold_sweet_spot: { base: 0.30, build: 0.45, peak: 0.17, race: 0.08 },
   pyramidal: { base: 0.42, build: 0.35, peak: 0.15, race: 0.08 },
   friel: { base: 0.60, build: 0.25, peak: 0.08, race: 0.07 },
   block_issurin: { base: 0.35, build: 0.30, peak: 0.25, race: 0.10 },
   linear_matveyev: { base: 0.55, build: 0.30, peak: 0.08, race: 0.07 },
+  // Aún sin proporciones propias (mapeo provisional a la más cercana):
+  cejuela: { base: 0.42, build: 0.35, peak: 0.15, race: 0.08 }, // ~piramidal (ECO piramidal->polarizada)
+  daniels_vdot: { base: 0.30, build: 0.45, peak: 0.17, race: 0.08 }, // ~umbral/calidad
+  pfitzinger: { base: 0.55, build: 0.30, peak: 0.08, race: 0.07 }, // ~alto volumen + LT
 };
 
 // ---------------------------------------------------------------------------
@@ -309,7 +318,7 @@ export function proposeMesocycleStructure(
   if (methodology_code === "block_issurin") {
     rawBlocks = buildIssurínBlocks(totalW);
   } else {
-    const ratios = RATIOS[methodology_code];
+    const ratios = RATIOS[methodology_code] ?? RATIOS.pyramidal;
 
     if (totalW < 4) {
       // Ultra-short: base + race only
@@ -447,4 +456,94 @@ export function proposeMesocycleStructure(
   }
 
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// buildMesocycleStructure: shared draft builder (UI-agnostic)
+// ---------------------------------------------------------------------------
+
+/** Mesocycle draft as consumed by both periodization entry surfaces. */
+export interface MesocycleDraft {
+  /** Real training_phases.code value (e.g. 'base', 'especifico', 'pico'). */
+  phase_code: string;
+  start_date: string; // YYYY-MM-DD
+  end_date: string; // YYYY-MM-DD
+  notes: string;
+}
+
+export interface BuildMesocycleStructureInput {
+  start_date: string; // YYYY-MM-DD
+  end_date: string; // YYYY-MM-DD
+  event_date: string | null;
+  /** Selected methodology id (or null/empty when none chosen). */
+  methodology_id: string | null;
+  methodologies: Pick<MethodologyListItem, "id" | "code">[];
+  trainingPhases: { id: number | string; code: string; name: string }[];
+}
+
+/**
+ * Builds the mesocycle draft list shared by the classic dialog
+ * (NewPeriodizationDialog) and the conversational surface
+ * (ConversationalPeriodizationSurface).
+ *
+ * Decision logic (identical to the previous inline implementations):
+ *   - If a methodology is selected AND real training phases are available,
+ *     use the deterministic `proposeMesocycleStructure`.
+ *   - If that returns [] (or there is no methodology), fall back to the
+ *     legacy 4-week blocks via `splitIntoMesocycles`.
+ *
+ * Pure function, no I/O. Always returns at least one mesocycle when the
+ * date range is valid.
+ */
+export function buildMesocycleStructure(
+  input: BuildMesocycleStructureInput,
+): MesocycleDraft[] {
+  const {
+    start_date,
+    end_date,
+    event_date,
+    methodology_id,
+    methodologies,
+    trainingPhases,
+  } = input;
+
+  const selectedMethodology = methodology_id
+    ? methodologies.find((m) => m.id === methodology_id)
+    : undefined;
+
+  if (selectedMethodology && trainingPhases.length > 0) {
+    const proposed = proposeMesocycleStructure({
+      start_date,
+      end_date,
+      methodology_code: selectedMethodology.code as MethodologyCode,
+      event_date: event_date || null,
+      available_phases: trainingPhases,
+    });
+    if (proposed.length > 0) {
+      return proposed.map((p) => ({
+        phase_code: p.phase_code,
+        start_date: p.start_date,
+        end_date: p.end_date,
+        notes: p.notes,
+      }));
+    }
+    console.error(
+      "[buildMesocycleStructure] proposeMesocycleStructure returned [] — falling back to legacy",
+      {
+        start_date,
+        end_date,
+        methodology_code: selectedMethodology.code,
+        trainingPhases,
+      },
+    );
+  }
+
+  // Legacy fallback: 4-week blocks.
+  const draft = splitIntoMesocycles(parseDate(start_date), parseDate(end_date), 4);
+  return draft.map((d) => ({
+    phase_code: d.phase_code,
+    start_date: d.start,
+    end_date: d.end,
+    notes: "",
+  }));
 }

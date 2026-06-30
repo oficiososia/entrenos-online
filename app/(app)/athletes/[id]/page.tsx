@@ -46,7 +46,6 @@ import {
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
-import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import {
@@ -57,9 +56,8 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
-import { fetchPeriodizationsByAthlete, fetchTrainingPhases } from "@/lib/periodization/queries";
+import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
-import { fetchMethodologies } from "@/lib/methodologies/queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import {
   formatCyclingPower,
@@ -100,8 +98,6 @@ export default async function AthleteProfilePage({
     athleteZones,
     physiology,
     goalEvents,
-    methodologies,
-    trainingPhases,
     fieldOriginsResult,
   ] = await Promise.all([
     fetchAthleteById(id),
@@ -131,8 +127,6 @@ export default async function AthleteProfilePage({
       const supabase = await createClient();
       return fetchGoalEventsByAthlete(supabase, id);
     })(),
-    fetchMethodologies(),
-    fetchTrainingPhases(),
     fetchAthleteWithFieldOrigins({ athleteId: id }),
   ]);
 
@@ -537,21 +531,18 @@ export default async function AthleteProfilePage({
                 </span>{" "}
                 periodizaciones para este atleta
               </p>
-              <NewPeriodizationDialog
-                athletes={[
-                  {
-                    id: athlete.id,
-                    first_name: athlete.first_name,
-                    last_name: athlete.last_name,
-                  },
-                ]}
-                methodologies={methodologies}
-                trainingPhases={trainingPhases}
-                defaultAthleteId={athlete.id}
-                triggerLabel="Nueva periodización"
-                triggerSize="sm"
-                triggerVariant="outline"
-              />
+              <Button
+                variant="outline"
+                size="sm"
+                render={
+                  <Link
+                    href={`/periodization/nueva?athlete=${encodeURIComponent(athlete.id)}`}
+                  />
+                }
+              >
+                <CalendarRange aria-hidden="true" />
+                Nueva periodización
+              </Button>
             </div>
             {periodizations.length === 0 ? (
               <Card>

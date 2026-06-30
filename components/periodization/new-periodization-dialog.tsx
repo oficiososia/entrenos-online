@@ -34,18 +34,14 @@ import {
 import {
   formatLongDate,
   PHASE_CODES,
-  parseDate,
-  splitIntoMesocycles,
-  type PhaseCode,
 } from "@/lib/periodization/utils";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
+import { getDistanceOptions } from "@/lib/periodization/distance-options";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
-import {
-  proposeMesocycleStructure,
-} from "@/lib/methodologies/propose-structure";
+import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
 // AI-REFINE: Refine card + output type
 import { MesocycleRefineCard } from "@/components/periodization/mesocycle-refine-card";
 import type { RefineMesocyclesOutput } from "@/app/api/ai/refine-mesocycles/route";
@@ -72,6 +68,8 @@ interface NewPeriodizationDialogProps {
   /** Optional small trigger (used inside the athlete profile tab). */
   triggerVariant?: "default" | "outline";
   triggerSize?: "sm" | "default";
+  /** When true, the dialog opens automatically on mount (e.g. ?form=1). */
+  autoOpen?: boolean;
 }
 
 interface MesoDraft {
@@ -83,9 +81,9 @@ interface MesoDraft {
 }
 
 const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
-  { value: "A", label: "A — Principal" },
-  { value: "B", label: "B — Secundario" },
-  { value: "C", label: "C — Auxiliar" },
+  { value: "A", label: "A - Principal" },
+  { value: "B", label: "B - Secundario" },
+  { value: "C", label: "C - Auxiliar" },
 ];
 
 const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
@@ -96,28 +94,6 @@ const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
   { value: "duathlon", label: "Duatlón" },
   { value: "other", label: "Otro" },
 ];
-
-interface DistanceOption { value: GoalDistance; label: string; sports: GoalSport[] }
-
-const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
-  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
-  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
-  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
-  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
-  { value: "5k",            label: "5K",                    sports: ["run"] },
-  { value: "10k",           label: "10K",                   sports: ["run"] },
-  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
-  { value: "marathon",      label: "Maratón",               sports: ["run"] },
-  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
-  { value: "custom",        label: "Personalizada",         sports: [] },
-];
-
-function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
-  if (!sport) return ALL_DISTANCE_OPTIONS;
-  return ALL_DISTANCE_OPTIONS.filter(
-    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
-  );
-}
 
 const PHASE_LABELS: Record<string, string> = {
   base: "Base",
@@ -144,9 +120,10 @@ export function NewPeriodizationDialog({
   defaultAthleteId,
   triggerVariant = "default",
   triggerSize = "default",
+  autoOpen = false,
 }: NewPeriodizationDialogProps) {
   const router = useRouter();
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(autoOpen);
   const [step, setStep] = React.useState<"basics" | "mesos" | "preview">(
     "basics",
   );
@@ -230,48 +207,20 @@ export function NewPeriodizationDialog({
   function applyProposal() {
     if (!startDate || !endDate || startDate > endDate) return;
 
-    const selectedMethodology = methodologies.find((m) => m.id === methodologyId);
-
-    if (selectedMethodology && trainingPhases.length > 0) {
-      const proposed = proposeMesocycleStructure({
-        start_date: startDate,
-        end_date: endDate,
-        methodology_code: selectedMethodology.code as MethodologyCode,
-        event_date: eventDate || null,
-        available_phases: trainingPhases,
-      });
-      if (proposed.length > 0) {
-        setMesos(
-          proposed.map((p) => ({
-            phase_code: p.phase_code,
-            start_date: p.start_date,
-            end_date: p.end_date,
-            notes: p.notes,
-          })),
-        );
-        setMesosSource(proposalKey());
-        return;
-      }
-      console.error("[NewPeriodizationDialog] proposeMesocycleStructure returned [] — falling back to legacy", {
-        start_date: startDate,
-        end_date: endDate,
-        methodology_code: selectedMethodology.code,
-        trainingPhases,
-      });
-    }
-
-    // Legacy fallback: 4-week blocks
-    const draft = splitIntoMesocycles(
-      parseDate(startDate),
-      parseDate(endDate),
-      4,
-    );
+    const draft = buildMesocycleStructure({
+      start_date: startDate,
+      end_date: endDate,
+      event_date: eventDate || null,
+      methodology_id: methodologyId || null,
+      methodologies,
+      trainingPhases,
+    });
     setMesos(
       draft.map((d) => ({
         phase_code: d.phase_code,
-        start_date: d.start,
-        end_date: d.end,
-        notes: "",
+        start_date: d.start_date,
+        end_date: d.end_date,
+        notes: d.notes,
       })),
     );
     setMesosSource(proposalKey());
@@ -519,25 +468,42 @@ export function NewPeriodizationDialog({
           }}
           className="w-full"
         >
-          <TabsList>
-            <TabsTrigger value="basics">1. Básicos</TabsTrigger>
+          <TabsList className="w-full">
+            <TabsTrigger value="basics" className="flex-1 gap-2">
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+                1
+              </span>
+              Básicos
+            </TabsTrigger>
             <TabsTrigger
               value="mesos"
               disabled={!canAdvanceFromBasics()}
+              className="flex-1 gap-2"
             >
-              2. Mesociclos
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+                2
+              </span>
+              Mesociclos
             </TabsTrigger>
             <TabsTrigger
               value="preview"
               disabled={!canAdvanceFromBasics() || !canAdvanceFromMesos()}
+              className="flex-1 gap-2"
             >
-              3. Revisión
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+                3
+              </span>
+              Revisión
             </TabsTrigger>
           </TabsList>
 
           {/* Step 1 */}
           <TabsContent value="basics" className="pt-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Grupo A: Plan */}
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Plan
+            </h3>
+            <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2 flex flex-col gap-1.5">
                 <Label htmlFor="np-athlete">Atleta</Label>
                 <Select
@@ -648,6 +614,22 @@ export function NewPeriodizationDialog({
                 />
               </div>
               <div className="sm:col-span-2 flex flex-col gap-1.5">
+                <Label htmlFor="np-notes">Notas (opcional)</Label>
+                <Textarea
+                  id="np-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </div>
+            </div>
+
+            {/* Grupo B: Evento objetivo */}
+            <h3 className="mt-5 border-t border-border pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Evento objetivo (opcional)
+            </h3>
+            <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2 flex flex-col gap-1.5">
                 <Label htmlFor="np-event">Nombre del evento (opcional)</Label>
                 <Input
                   id="np-event"
@@ -735,17 +717,8 @@ export function NewPeriodizationDialog({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="sm:col-span-2 flex flex-col gap-1.5">
-                <Label htmlFor="np-notes">Notas (opcional)</Label>
-                <Textarea
-                  id="np-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                />
-              </div>
             </div>
-            <div className="mt-4 flex justify-end">
+            <div className="mt-5 flex justify-end">
               <Button
                 onClick={goToMesos}
                 disabled={!canAdvanceFromBasics()}
@@ -921,7 +894,7 @@ export function NewPeriodizationDialog({
                     aria-hidden="true"
                   />
                   <span className="font-mono tabular-nums">
-                    {formatLongDate(startDate)} — {formatLongDate(endDate)}
+                    {formatLongDate(startDate)} - {formatLongDate(endDate)}
                   </span>
                 </p>
                 {eventName ? (
@@ -940,7 +913,7 @@ export function NewPeriodizationDialog({
                       {phaseLabel(m.phase_code)}
                     </span>
                     <span className="font-mono tabular-nums text-muted-foreground">
-                      {formatLongDate(m.start_date)} —{" "}
+                      {formatLongDate(m.start_date)} -{" "}
                       {formatLongDate(m.end_date)}
                     </span>
                   </li>

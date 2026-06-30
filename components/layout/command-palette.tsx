@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarRange,
   LayoutDashboard,
@@ -54,8 +54,16 @@ const NAV_ITEMS: Array<{
 
 export default function CommandPalette() {
   const router = useRouter();
+  const pathname = usePathname();
   const { setTheme } = useTheme();
   const [open, setOpen] = React.useState(false);
+
+  // Si el coach esta en la ficha de un atleta (/athletes/<id>), propagamos su
+  // athlete_id al alta de periodizacion para no perder el contexto.
+  const newPeriodizationHref = React.useMemo(() => {
+    const match = pathname?.match(/^\/athletes\/([^/]+)/);
+    return match ? `/periodization/nueva?athlete=${match[1]}` : "/periodization/nueva";
+  }, [pathname]);
 
   // ⌘K / Ctrl+K global listener + external open trigger.
   React.useEffect(() => {
@@ -142,7 +150,7 @@ export default function CommandPalette() {
           <CommandItem
             value="Nueva periodización"
             onSelect={() =>
-              runCommand(() => router.push("/periodization?new=1"))
+              runCommand(() => router.push(newPeriodizationHref))
             }
           >
             <CalendarRange aria-hidden="true" />

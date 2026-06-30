@@ -22,8 +22,12 @@ interface PlanningCopilotPanelProps {
   initialMicrocycleId?: string;
   /** Código de la fase del mesociclo activo (p.ej. "base"). */
   currentPhase?: string;
-  /** Llamado cuando el coach hace clic en el botón de colapso. */
-  onCollapse: () => void;
+  /**
+   * Llamado cuando el coach hace clic en el botón de colapso. Lo inyecta
+   * PlanningPageShell vía cloneElement (no se pasa desde el Server Component,
+   * porque una función no puede serializarse server -> client).
+   */
+  onCollapse?: () => void;
 }
 
 export function PlanningCopilotPanel({

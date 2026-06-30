@@ -27,6 +27,8 @@ import {
   type Discipline,
   type Modality,
 } from "./discipline-volume";
+import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
+import { strengthSessionsForPhase } from "./strength-volume";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -115,10 +117,21 @@ async function resolveWeakestDiscipline(
   return null;
 }
 
+/**
+ * Seeds microcycle_plan_volume (sessions + hours) for every week.
+ *
+ * mode:
+ *   - "fill-empty" (default): only fills weeks/disciplines whose seeded columns
+ *     are still null — never clobbers coach edits. Used by the macro accept.
+ *   - "overwrite": regenerates the seeded columns for every week. Used by the
+ *     "Rellenar foto" overwrite mode. planned_distance_m and notes are always
+ *     preserved (the RPC only ever touches sessions + duration).
+ */
 export async function seedPlanVolumeCore(
   supabase: SupabaseLike,
   periodizationId: string,
   coachId: string,
+  mode: "fill-empty" | "overwrite" = "fill-empty",
 ): Promise<SeedPlanVolumeResult> {
   // 1. Periodization → athlete.
   const { data: perio } = await supabase
@@ -146,10 +159,11 @@ export async function seedPlanVolumeCore(
   // (never derived from level; resolveDisciplineHours falls back by tier if null).
   const { data: ath } = await supabase
     .from("athletes")
-    .select("weekly_hours_target")
+    .select("weekly_hours_target, includes_gym")
     .eq("id", athleteId)
     .maybeSingle();
-  const weeklyHours = (ath as { weekly_hours_target: number | null } | null)?.weekly_hours_target ?? null;
+  const weeklyHours = (ath as { weekly_hours_target: number | null; includes_gym: boolean | null } | null)?.weekly_hours_target ?? null;
+  const includesGym = (ath as { weekly_hours_target: number | null; includes_gym: boolean | null } | null)?.includes_gym ?? false;
 
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
@@ -166,6 +180,12 @@ export async function seedPlanVolumeCore(
   );
   const phaseByMeso = new Map(
     mesoRows.map((m) => [m.id, planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id))] as const),
+  );
+  // Raw phase code per meso — used by the gym resolver (motorPhaseFromTrainingPhaseCode)
+  // which understands a different phase vocabulary (MotorPhase) than the resistance
+  // resolver (PlanPhase). Both resolve from the same DB code.
+  const phaseCodeByMeso = new Map(
+    mesoRows.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? null] as const),
   );
 
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -226,6 +246,28 @@ export async function seedPlanVolumeCore(
       });
       seeded.add(mc.id);
     }
+
+    // GYM: si el atleta tiene includes_gym=true, añadir sesiones de fuerza.
+    // planned_duration_s = null en v1 (la fila solo muestra nº de sesiones).
+    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
+    // ortogonal a la PlanPhase que usan las disciplinas de resistencia.
+    if (includesGym) {
+      const gymDiscId = discIdByCode.get("gimnasio");
+      if (gymDiscId != null) {
+        const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
+        const motorPhase = motorPhaseFromTrainingPhaseCode(phaseCode);
+        const gymSessions = strengthSessionsForPhase(motorPhase, mc.microcycle_type);
+        if (gymSessions > 0) {
+          rows.push({
+            microcycle_id: mc.id,
+            discipline_id: gymDiscId,
+            planned_sessions_count: gymSessions,
+            planned_duration_s: null,
+          });
+          seeded.add(mc.id);
+        }
+      }
+    }
   }
 
   if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0 };
@@ -238,6 +280,7 @@ export async function seedPlanVolumeCore(
     p_periodization_id: periodizationId,
     p_coach_id: coachId,
     p_rows: rows,
+    p_overwrite: mode === "overwrite",
   });
   if (error) return { ok: false, error: error.message };
 

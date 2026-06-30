@@ -15,6 +15,7 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "list_recent_assignments",
   "get_mesocycle_targets",
   "cancel_proposals_in_batch",
+  "shape_foto_distribution",
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([

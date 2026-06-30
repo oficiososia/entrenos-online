@@ -1,0 +1,130 @@
+# Metodología: Fuerza para deportes de resistencia
+
+**methodology_code: fuerza_resistencia**
+
+> Metodología TRANSVERSAL (complementa cualquier metodología de zonas de resistencia; no la
+> sustituye). Describe cómo periodizar el entrenamiento de fuerza junto al de resistencia en
+> triatlón, ciclismo, carrera y natación. Las cifras llevan su grado de evidencia y su fuente.
+
+## Identidad y filosofía
+
+La fuerza no es para "ganar músculo": en el deportista de resistencia, el trabajo de **fuerza
+pesada (>=80% 1RM) y explosiva mejora la economía y el rendimiento de resistencia SIN aumentar el
+VO2max ni la masa corporal**. Es uno de los hallazgos más robustos y replicados del campo
+(metaanálisis en carrera y ciclismo, RCT en triatlón). Las adaptaciones son **neuromusculares y de
+rigidez músculo-tendinosa**, no metabólicas: corres/pedaleas más eficiente al mismo coste de
+oxígeno.
+
+Principio rector (Bompa/Friel): al desarrollar una cualidad, **mantén las demás**; la fuerza se
+periodiza en fases que preparan la siguiente, y se **mantiene** hasta la competición (no se
+abandona). Aviso de honestidad: el modelo de 4 fases es un **marco doctrinal de autor (Bompa,
+Friel), no validado como tal en ensayos**; lo validado es el **efecto** (mejora del rendimiento) y
+la **dirección** (de cargas moderadas a pesadas a lo largo de la temporada).
+
+## Fases de la fuerza y su mapeo a las fases del plan
+
+| Fase de fuerza | Fase del plan (meta) | Objetivo | Series x reps | Carga | Sesiones/sem |
+|---|---|---|---|---|---|
+| Adaptación Anatómica (AA) | base (inicio) | Tendones, técnica, base, tolerancia | 2-3 x 12-20 (circuito) | 40-60% 1RM | 2-3 |
+| Fuerza Máxima (MxS) | base tardía / construcción | Reclutamiento neural, fuerza máxima sin hipertrofia | 3-6 x 3-6 | >=80-85% 1RM | 2 |
+| Conversión / Potencia | construcción tardía / pico | Transferir fuerza a potencia (explosivo/pliometría) | 3-5 x 3-8 intención explosiva | 30-80% 1RM o pliometría | 1-2 |
+| Mantenimiento | pico / competición | Retener fuerza con mínima fatiga | 1-3 x 3-6 | carga alta >=80% 1RM, volumen bajo | 1 |
+
+(Los rangos series x reps son el marco doctrinal de Bompa/Friel; coinciden con los protocolos que
+sí se han ensayado.)
+
+## Sesiones de fuerza por semana y fase (lo que el plan reparte)
+
+| Fase del plan | Sesiones de fuerza/semana |
+|---|---|
+| base | 2-3 |
+| construcción (build) | 2 |
+| pico (peak) | 1-2 |
+| competición / taper | 1 (carga alta, volumen mínimo) |
+| transición / off | 1-2 (AA / regeneración) |
+
+**Regla crítica del taper**: al acercarse la carrera **NO se baja la carga; se baja el volumen y la
+frecuencia manteniendo la intensidad alta**. Una sola sesión pesada por semana preserva la fuerza
+durante semanas (Spiering et al. 2021). Bajar la carga hace perder fuerza, que es un error común.
+
+## Entrenamiento concurrente e interferencia
+
+- **Separa la fuerza de las sesiones clave de resistencia** (otro día u otro momento del día): en
+  deportistas entrenados, así **no hay interferencia significativa** sobre la fuerza.
+- Si han de ir en la **misma sesión**, haz la **fuerza antes** que la resistencia (favorece la
+  fuerza de tren inferior; Eddens et al. 2018).
+- En bloques de **mucho volumen aeróbico**, reduce la **frecuencia** de fuerza, no su intensidad
+  (la interferencia de la resistencia sobre la fuerza es el riesgo real).
+
+## Especificidad por deporte
+
+- **Ciclismo**: evidencia fuerte para fuerza pesada (mejora eficiencia de pedaleo y potencia, no
+  VO2max). Prioriza fuerza máxima de tren inferior (sentadilla/prensa).
+- **Carrera**: evidencia fuerte para economía; funcionan **fuerza pesada Y pliometría**, y el
+  método **combinado** es el mejor. Mejoras de economía ~2-8%.
+- **Triatlón**: evidencia moderada y favorable (RCT con progresión moderado->pesado de 26 semanas).
+  La fuerza de tren inferior sirve a bici y carrera, muy rentable por unidad de tiempo.
+- **Natación**: el trabajo combinado (agua + fuerza en seco) es el mejor en **sprint**; en fondo la
+  fuerza en seco aislada tiene evidencia más débil. Para el triatleta-nadador, el seco es de
+  **menor prioridad** que bici/carrera.
+
+## Reglas y principios propios
+
+### Lo que sí hace distinta esta metodología
+1. Busca **eficiencia/economía**, no hipertrofia. Cargas pesadas, pocas reps, descansos largos.
+2. La fuerza se **mantiene** hasta competición (1 sesión pesada/semana), no se abandona.
+3. Progresión **moderado -> pesado** a lo largo de la temporada.
+
+### Qué NO hacer
+- No bajar la carga en mantenimiento (se pierde la fuerza). Baja volumen/frecuencia.
+- No buscar hipertrofia/fallo muscular sistemático (añade masa y fatiga sin beneficio de economía).
+- No meter la fuerza pesada justo antes o pegada a una sesión clave de resistencia.
+- No tratar la fuerza como sustituto de la base aeróbica: es complemento.
+
+### Casos límite
+- **Atleta de larga distancia con base ya alta**: la fuerza es especialmente rentable.
+- **Poco tiempo**: 2 sesiones pesadas/semana ya dan beneficio; en pico, 1 de mantenimiento.
+- **Nadador puro / fondo en agua**: prioridad de fuerza en seco menor.
+
+## Microciclo (semana tipo) por fase
+
+### Base (AA -> Fuerza Máxima), 2-3 sesiones de fuerza
+```
+Mar: Fuerza (circuito AA o fuerza máxima) ANTES de la sesión fácil de resistencia
+Vie: Fuerza máxima (tren inferior pesado)
+(Sab/Dom: largos de resistencia, sin fuerza pegada)
+```
+### Construcción, 2 sesiones
+```
+Mar: Fuerza máxima pesada
+Vie: Fuerza/conversión
+(separadas de las sesiones de calidad de resistencia)
+```
+### Pico, 1-2 sesiones (mantenimiento / potencia)
+```
+Una sesión pesada corta de mantenimiento (carga alta, 1-3 series), lejos de la competición.
+```
+
+## Fuentes y referencias (verificadas)
+
+- Llanos-Lagos et al. (2024). Strength training and running performance (metaanálisis, 38 estudios). *Sports Medicine* 54(7):1801-1833. DOI: 10.1007/s40279-024-02018-z
+- Llanos-Lagos et al. (2025). Strength training in cycling (metaanálisis, 17 estudios). *Eur J Appl Physiol* 126(1):193-222. DOI: 10.1007/s00421-025-05883-2
+- Vikmoen et al. (2016). Strength training in female cyclists (RCT). *Scand J Med Sci Sports* 26(4):384-396. DOI: 10.1111/sms.12468
+- Rønnestad & Mujika (2014). Strength training for endurance (revisión). *Scand J Med Sci Sports* 24(4):603-612. DOI: 10.1111/sms.12104
+- Blagrove, Howatson & Hayes (2018). Strength training for distance runners (revisión, 24 estudios). *Sports Medicine* 48(5):1117-1149. DOI: 10.1007/s40279-017-0835-7
+- Luckin-Baldwin et al. (2021). Strength training in long-distance triathletes (RCT, 26 semanas). *IJSPP* 16(5):663-673. DOI: 10.1123/ijspp.2020-0170
+- Spiering et al. (2021). Maintaining strength with minimal dose. *J Strength Cond Res* 35(5):1449-1458. DOI: 10.1519/JSC.0000000000003937
+- Eddens, van Someren & Howatson (2018). Intra-session exercise order (metaanálisis). *Sports Medicine* 48(1):177-188. DOI: 10.1007/s40279-017-0784-1
+- Wang et al. (2025). Dry-land + in-water strength for swimmers (36 RCT). *Front Physiol* 16:1636595. DOI: 10.3389/fphys.2025.1636595
+- Bompa & Buzzichelli (2019). *Periodization of Strength Training for Sports*, 4th ed. Human Kinetics. (Marco de fases.)
+
+## Notas de implementación
+
+- En el sistema, la fuerza se planifica como **sesiones/semana por fase** (la fila "GYM Nº ses" de
+  la foto), no por zonas. Solo se planifica si el atleta tiene `includes_gym = true`.
+- Es **transversal**: se combina con cualquier metodología de zonas de resistencia.
+- La estructura concreta de cada sesión (series/reps/%1RM, ejercicios) y un catálogo de fuerza son
+  trabajo posterior; esta metodología fija **cuándo y cuánta** fuerza, no el detalle de cada sesión.
+- Honestidad de evidencia: el **efecto** (mejora de economía/rendimiento) es robusto; el **modelo
+  de fases** es marco doctrinal; las **asignaciones exactas de sesiones/semana** son síntesis
+  anclada en las frecuencias medidas en los estudios, no cifras copiadas de un único ensayo.

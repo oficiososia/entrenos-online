@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fillFotoGridCore, type FillFotoResult } from "@/lib/periodization/foto-fill-core";
+import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
 
 /**
  * Server actions used by the inline editors of the periodization "foto" pivot
@@ -319,6 +320,115 @@ export async function deleteMicrocycleTest(input: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* upsertMicrocycleZoneTargets — overwrite zone targets + re-render foto      */
+/* -------------------------------------------------------------------------- */
+
+const upsertZoneTargetsInputSchema = z.object({
+  periodizationId: UUID,
+  updates: z
+    .array(
+      z.object({
+        microcycleId: UUID,
+        targets: z
+          .record(
+            z.string().regex(/^Z[1-9]$/u, "Codigo de zona invalido."),
+            z.number().min(0).max(100),
+          )
+          .refine((t) => Object.keys(t).length > 0, {
+            message: "targets no puede estar vacio.",
+          }),
+      }),
+    )
+    .min(1, "Se requiere al menos un update."),
+  reason: z.string().max(500).optional(),
+});
+
+/**
+ * Reescribe los targets de zona de los microciclos indicados y re-renderiza la
+ * foto completa llamando a fillFotoGridCore en modo "overwrite".
+ *
+ * Uso principal: herramienta del agente `shape_foto_distribution` (Fase 3),
+ * que propone nuevos targets y los persiste tras la aceptacion del coach.
+ *
+ * Comportamiento:
+ *  1. Autentica al coach (requireUser).
+ *  2. Valida el input con zod.
+ *  3. Para cada microciclo: renormaliza a 100 y hace upsert de cada zona en
+ *     microcycle_zone_targets con is_manual_override = true.
+ *  4. Llama a fillFotoGridCore(overwrite) para recomputar distribucion + horas.
+ *  5. revalidatePath para refrescar la pagina.
+ *
+ * La tabla microcycle_zone_targets usa zone_code (text) directamente; NO
+ * requiere resolver zone_id. El PK es (microcycle_id, zone_code).
+ */
+export async function upsertMicrocycleZoneTargets(input: {
+  periodizationId: string;
+  updates: Array<{ microcycleId: string; targets: Record<string, number> }>;
+  reason?: string;
+}): Promise<FotoActionResult> {
+  const { id: coachId } = await requireUser();
+
+  const parsed = upsertZoneTargetsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.message };
+  }
+
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+
+  try {
+    for (const update of parsed.data.updates) {
+      const normalized = renormalizeTo100(update.targets);
+
+      const rows = Object.entries(normalized).map(([zoneCode, targetPct]) => ({
+        microcycle_id: update.microcycleId,
+        zone_code: zoneCode,
+        target_pct: targetPct,
+        is_manual_override: true,
+        updated_at: now,
+      }));
+
+      if (rows.length === 0) continue;
+
+      const { error: upsertErr } = await supabase
+        .from("microcycle_zone_targets")
+        .upsert(rows, { onConflict: "microcycle_id,zone_code" });
+
+      if (upsertErr) {
+        console.error("[upsertMicrocycleZoneTargets] upsert", upsertErr);
+        return {
+          ok: false,
+          error: `Error al guardar targets del microciclo ${update.microcycleId}: ${upsertErr.message}`,
+        };
+      }
+    }
+  } catch (err) {
+    console.error("[upsertMicrocycleZoneTargets] unexpected", err);
+    return {
+      ok: false,
+      error: `Error inesperado al escribir targets de zona: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  // Re-renderizar toda la foto desde los nuevos targets.
+  const fillResult = await fillFotoGridCore(
+    supabase,
+    parsed.data.periodizationId,
+    "overwrite",
+    coachId,
+  );
+  if (!fillResult.ok) {
+    return {
+      ok: false,
+      error: `Targets guardados pero fallo el re-render de la foto: ${fillResult.error}`,
+    };
+  }
+
+  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
 /* fillFotoGrid — deterministic auto-fill of the zone × discipline grid       */
 /* -------------------------------------------------------------------------- */
 
@@ -339,7 +449,7 @@ export async function fillFotoGrid(input: {
   periodizationId: string;
   mode: "fill-empty" | "overwrite";
 }): Promise<FillFotoResult> {
-  await requireUser();
+  const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: idCheck.error.message };
@@ -347,7 +457,9 @@ export async function fillFotoGrid(input: {
   if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
 
   const supabase = await createClient();
-  const result = await fillFotoGridCore(supabase, input.periodizationId, input.mode);
+  // coachId lets the core ALSO seed the HOURS dimension (microcycle_plan_volume)
+  // via the seed_microcycle_plan_volume RPC, which re-checks ownership in SQL.
+  const result = await fillFotoGridCore(supabase, input.periodizationId, input.mode, coachId);
   if (result.ok) {
     revalidatePath(`/periodization/${input.periodizationId}`, "page");
   }

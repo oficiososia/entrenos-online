@@ -3,7 +3,7 @@ import * as React from "react";
 import { requireUser } from "@/lib/auth";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
-import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
+import { NewPeriodizationLauncher } from "@/components/periodization/new-periodization-launcher";
 import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizations";
 import {
   fetchCoachAthletes,
@@ -59,7 +59,7 @@ export default async function PeriodizationIndexPage() {
             periodizaciones · {groups.length} atletas con plan
           </p>
         </div>
-        <NewPeriodizationDialog
+        <NewPeriodizationLauncher
           athletes={athletes}
           methodologies={methodologies}
           trainingPhases={trainingPhases}
@@ -67,7 +67,7 @@ export default async function PeriodizationIndexPage() {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyPeriodizations />
+        <EmptyPeriodizations createHref="/periodization/nueva" />
       ) : (
         <div className="flex flex-col gap-6">
           {groups.map((g) => (

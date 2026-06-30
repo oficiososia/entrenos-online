@@ -167,7 +167,15 @@ export async function createPeriodization(
       .select("id, mesocycle_id");
     if (microErr) {
       console.error("[createPeriodization] microcycles", microErr);
-      // Don't roll back; mesos can be useful.
+      // Rollback: borrar la periodizacion arrastra por FK ON DELETE CASCADE
+      // los mesocycles (mesocycles.periodization_id) y a su vez los
+      // microcycles (microcycles.mesocycle_id). Evita dejar mesos y la
+      // periodizacion huerfanos sin microciclos.
+      await supabase.from("periodizations").delete().eq("id", created.id);
+      return {
+        ok: false,
+        error: "No hemos podido crear los microciclos.",
+      };
     } else {
       insertedMicroIds = (insertedMicros ?? []) as Array<{
         id: string;

@@ -123,6 +123,16 @@ const DOCS: DocConfig[] = [
       'Doctrina de Joe Friel: periodización clásica por fases (Prep, Base, Build, Peak, Race, Transition), énfasis en habilidades y fuerza en base, bloques 3:1, taper de 1-2 semanas y ajuste por edad.',
     source: "Investigación — Joe Friel, The Triathlete's Training Bible",
   },
+  {
+    filePath: 'docs/metodologias/fuerza-resistencia.md',
+    title: 'Metodología: Fuerza para deportes de resistencia',
+    category: 'periodizacion',
+    methodology_code: 'fuerza_resistencia',
+    description:
+      'Doctrina de fuerza para deportistas de resistencia: fases (Adaptación Anatómica, Fuerza Máxima, Conversión/Potencia, Mantenimiento) mapeadas al macrociclo, sesiones de fuerza por semana y fase, entrenamiento concurrente e interferencia, especificidad por deporte, y mantenimiento de la carga hasta competición. Transversal (complementa cualquier metodología de zonas).',
+    source:
+      'Investigación verificada — metaanálisis y RCT (Llanos-Lagos 2024/2025, Vikmoen 2016, Luckin-Baldwin 2021, Blagrove 2018, Spiering 2021, Eddens 2018); marco de fases Bompa/Friel',
+  },
 ]
 
 // ─── Main ─────────────────────────────────────────────────────────────────────

@@ -47,6 +47,7 @@ import { AiPhaseWizard } from "@/components/periodization/ai-phase-wizard";
 import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
 import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
+import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -302,9 +303,6 @@ export default async function PeriodizationDetailPage({
           periodizationId={periodization.id}
           initialMicrocycleId={activeMicrocycle?.id}
           currentPhase={currentMeso?.phase.code}
-          onCollapse={() => {
-            /* manejado por PlanningPageShell via cloneElement */
-          }}
         />
       }
     >
@@ -400,199 +398,239 @@ export default async function PeriodizationDetailPage({
         </div>
       </div>
 
-      {/* 2. Methodology hero (CTA if null, badge if set) */}
-      <PeriodizationEditTrigger
-        id={periodization.id}
-        athleteId={periodization.athlete.id}
-        defaultValues={{
-          name: periodization.name,
-          start_date: periodization.start_date,
-          end_date: periodization.end_date,
-          target_event: null,
-          notes: periodization.notes,
-          event_type: null,
-          event_date: null,
-          methodology_id: periodization.methodology_id,
-        }}
-        linkedGoalEvent={linkedGoalEvent}
-        methodologies={methodologies}
-        activeMethodologyName={activeMethodology?.name ?? null}
-      />
+      {/* Contenido principal en pestañas: Resumen, Foto, Calendario, Cumplimiento */}
+      <PeriodizationDetailTabs
+        resumen={
+          <>
+            {/* Methodology hero (CTA if null, badge if set) */}
+            <PeriodizationEditTrigger
+              id={periodization.id}
+              athleteId={periodization.athlete.id}
+              defaultValues={{
+                name: periodization.name,
+                start_date: periodization.start_date,
+                end_date: periodization.end_date,
+                target_event: null,
+                notes: periodization.notes,
+                event_type: null,
+                event_date: null,
+                methodology_id: periodization.methodology_id,
+              }}
+              linkedGoalEvent={linkedGoalEvent}
+              methodologies={methodologies}
+              activeMethodologyName={activeMethodology?.name ?? null}
+            />
 
-      {/* 3. KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <KpiCard
-          label="Semana"
-          value={`${currentWeekIdx} / ${totalWeeks}`}
-          mono
-        />
-        <KpiCard
-          label="Días restantes"
-          value={daysRemaining.toLocaleString("es-ES")}
-          mono
-        />
-        <KpiCard
-          label="Completado"
-          value={`${completionPct}%`}
-          mono
-        />
-        <KpiCard
-          label="Fase actual"
-          value={currentMeso?.phase.name ?? "—"}
-          accentColor={currentMeso?.phase.color_hex}
-        />
-      </div>
-
-      {/* 4. Foto del plan (Excel-like pivot) */}
-      {foto ? (
-        <section aria-labelledby="foto-heading" className="flex flex-col gap-2">
-          <h2
-            id="foto-heading"
-            className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
-            📊 Foto del plan
-          </h2>
-          <PeriodizationFotoView data={foto} />
-        </section>
-      ) : null}
-
-      {/* 5. Wizard de fases IA (macro → meso → micro) — siempre visible */}
-      <section
-        aria-labelledby="ai-phase-wizard-heading"
-        className="rounded-md border border-border bg-card p-4"
-      >
-        <AiPhaseWizard
-          periodizationId={periodization.id}
-          athleteId={periodization.athlete.id}
-          mesocycleId={currentMeso?.id ?? null}
-          microcycleId={currentMicrocycle?.id ?? null}
-          proposals={aiPlanProposals}
-        />
-      </section>
-
-      {periodization.mesocycles.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
-            <p className="text-sm font-medium text-foreground">
-              Esta periodización no tiene mesociclos todavía.
-            </p>
-            <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-              <p>
-                <span className="font-medium text-foreground">Opción 1:</span>{" "}
-                Usa el wizard <span className="font-medium">Plan IA — fases</span> de arriba para generar el macrociclo automáticamente.
-              </p>
-              <p>
-                <span className="font-medium text-foreground">Opción 2:</span>{" "}
-                Usa el botón <span className="font-medium">Editar</span> (esquina superior derecha) para definir la estructura manualmente.
-              </p>
+            {/* KPIs */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <KpiCard
+                label="Semana"
+                value={`${currentWeekIdx} / ${totalWeeks}`}
+                mono
+              />
+              <KpiCard
+                label="Días restantes"
+                value={daysRemaining.toLocaleString("es-ES")}
+                mono
+              />
+              <KpiCard
+                label="Completado"
+                value={`${completionPct}%`}
+                mono
+              />
+              <KpiCard
+                label="Fase actual"
+                value={currentMeso?.phase.name ?? "—"}
+                accentColor={currentMeso?.phase.color_hex}
+              />
             </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {/* 6. Sugerencias de entrenamiento (subidas sobre el timeline) */}
-          <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
+          </>
+        }
+        foto={
+          foto ? (
+            <section
+              aria-labelledby="foto-heading"
+              className="flex flex-col gap-2"
+            >
+              <h2
+                id="foto-heading"
+                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                📊 Foto del plan
+              </h2>
+              <PeriodizationFotoView data={foto} />
+            </section>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Aún no hay foto. Usa Rellenar foto.
+            </p>
+          )
+        }
+        calendario={
+          <>
+            {/* Wizard de fases IA (macro, meso, micro) — siempre visible */}
+            <section
+              aria-labelledby="ai-phase-wizard-heading"
+              className="rounded-md border border-border bg-card p-4"
+            >
+              <AiPhaseWizard
+                periodizationId={periodization.id}
+                athleteId={periodization.athlete.id}
+                mesocycleId={currentMeso?.id ?? null}
+                microcycleId={currentMicrocycle?.id ?? null}
+                proposals={aiPlanProposals}
+              />
+            </section>
 
-          {/* 6b. Propuestas de IA pendientes (generate-week output) */}
-          <PeriodizationProposalsPanel proposals={pendingProposals} />
+            {periodization.mesocycles.length === 0 ? (
+              <Card>
+                <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    Esta periodización no tiene mesociclos todavía.
+                  </p>
+                  <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+                    <p>
+                      <span className="font-medium text-foreground">
+                        Opción 1:
+                      </span>{" "}
+                      Usa el wizard{" "}
+                      <span className="font-medium">Plan IA — fases</span> de
+                      arriba para generar el macrociclo automáticamente.
+                    </p>
+                    <p>
+                      <span className="font-medium text-foreground">
+                        Opción 2:
+                      </span>{" "}
+                      Usa el botón{" "}
+                      <span className="font-medium">Editar</span> (esquina
+                      superior derecha) para definir la estructura manualmente.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <>
+                {/* Sugerencias de entrenamiento (subidas sobre el timeline) */}
+                <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
-          {/* 7. Timeline con panel workouts colapsable */}
-          <PeriodizationTimeline
-            periodizationId={periodization.id}
-            mesocycles={periodization.mesocycles}
-            periodizationStart={periodization.start_date}
-            periodizationEnd={periodization.end_date}
-            athleteLevels={periodization.athlete.levels}
-            athleteWeeklyHoursTarget={periodization.athlete.weekly_hours_target}
-            userSessions={userSessions}
-            athleteZones={athleteZones}
-            methodologyId={periodization.methodology_id}
-            warmupOptions={warmupOptions}
-            cooldownOptions={cooldownOptions}
-          />
+                {/* Propuestas de IA pendientes (generate-week output) */}
+                <PeriodizationProposalsPanel proposals={pendingProposals} />
 
-          {/* 8. Totales del plan */}
-          <p className="text-[11px] text-muted-foreground">
-            Total{" "}
-            <span className="font-mono tabular-nums text-foreground">
-              {totalDays}
-            </span>{" "}
-            días ·{" "}
-            <span className="font-mono tabular-nums text-foreground">
-              {totalAssignments}
-            </span>{" "}
-            asignaciones planificadas
-          </p>
-        </>
-      )}
+                {/* Timeline con panel workouts colapsable */}
+                <PeriodizationTimeline
+                  periodizationId={periodization.id}
+                  mesocycles={periodization.mesocycles}
+                  periodizationStart={periodization.start_date}
+                  periodizationEnd={periodization.end_date}
+                  athleteLevels={periodization.athlete.levels}
+                  athleteWeeklyHoursTarget={
+                    periodization.athlete.weekly_hours_target
+                  }
+                  userSessions={userSessions}
+                  athleteZones={athleteZones}
+                  methodologyId={periodization.methodology_id}
+                  warmupOptions={warmupOptions}
+                  cooldownOptions={cooldownOptions}
+                />
 
-      {/* Methodology compliance panel */}
-      {periodization.mesocycles.length > 0 && periodization.methodology_id ? (
-        <section aria-labelledby="compliance-heading">
-          <h2
-            id="compliance-heading"
-            className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
-            Cumplimiento de zonas por metodología
-          </h2>
-          <div className="flex flex-col gap-3">
-            {periodization.mesocycles.flatMap((meso) =>
-              meso.microcycles.map((mc, idx) => {
-                const targets = zoneTargetsMap.get(mc.id) ?? [];
-                const compliance = computeMicrocycleCompliance(
-                  mc.id,
-                  targets,
-                  mc.assignments.map((a) => ({
-                    workout: a.workout
-                      ? {
-                          workout_blocks: a.workout.block
-                            ? {
-                                target_duration_seconds:
-                                  a.workout.block.target_duration_seconds,
-                                zones: a.workout.block.zone_code
-                                  ? { code: a.workout.block.zone_code }
-                                  : null,
-                              }
-                            : null,
-                        }
-                      : null,
-                    session: a.session
-                      ? {
-                          session_segments: a.session.segments.map((seg) => ({
-                            workouts: seg.workout
-                              ? {
-                                  workout_blocks: seg.workout.block
+                {/* Totales del plan */}
+                <p className="text-[11px] text-muted-foreground">
+                  Total{" "}
+                  <span className="font-mono tabular-nums text-foreground">
+                    {totalDays}
+                  </span>{" "}
+                  días ·{" "}
+                  <span className="font-mono tabular-nums text-foreground">
+                    {totalAssignments}
+                  </span>{" "}
+                  asignaciones planificadas
+                </p>
+              </>
+            )}
+          </>
+        }
+        cumplimiento={
+          periodization.mesocycles.length > 0 &&
+          periodization.methodology_id ? (
+            <section aria-labelledby="compliance-heading">
+              <h2
+                id="compliance-heading"
+                className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Cumplimiento de zonas por metodología
+              </h2>
+              <div className="flex flex-col gap-3">
+                {periodization.mesocycles.flatMap((meso) =>
+                  meso.microcycles.map((mc, idx) => {
+                    const targets = zoneTargetsMap.get(mc.id) ?? [];
+                    const compliance = computeMicrocycleCompliance(
+                      mc.id,
+                      targets,
+                      mc.assignments.map((a) => ({
+                        workout: a.workout
+                          ? {
+                              workout_blocks: a.workout.block
+                                ? {
+                                    target_duration_seconds:
+                                      a.workout.block.target_duration_seconds,
+                                    zones: a.workout.block.zone_code
+                                      ? { code: a.workout.block.zone_code }
+                                      : null,
+                                  }
+                                : null,
+                            }
+                          : null,
+                        session: a.session
+                          ? {
+                              session_segments: a.session.segments.map(
+                                (seg) => ({
+                                  workouts: seg.workout
                                     ? {
-                                        target_duration_seconds:
-                                          seg.workout.block
-                                            .target_duration_seconds,
-                                        zones: seg.workout.block.zone_code
-                                          ? { code: seg.workout.block.zone_code }
+                                        workout_blocks: seg.workout.block
+                                          ? {
+                                              target_duration_seconds:
+                                                seg.workout.block
+                                                  .target_duration_seconds,
+                                              zones: seg.workout.block.zone_code
+                                                ? {
+                                                    code: seg.workout.block
+                                                      .zone_code,
+                                                  }
+                                                : null,
+                                            }
                                           : null,
                                       }
                                     : null,
-                                }
-                              : null,
-                          })),
-                        }
-                      : null,
-                  })),
-                );
-                const label = `${meso.phase.name} — Sem. ${formatShortDate(mc.week_start)} (${idx + 1}/${meso.microcycles.length})`;
-                return (
-                  <MethodologyCompliancePanel
-                    key={mc.id}
-                    microcycleId={mc.id}
-                    microcycleLabel={label}
-                    compliance={compliance}
-                    sessionTypeCounts={sessionTypeCountsByMicrocycle.get(mc.id)}
-                  />
-                );
-              }),
-            )}
-          </div>
-        </section>
-      ) : null}
+                                }),
+                              ),
+                            }
+                          : null,
+                      })),
+                    );
+                    const label = `${meso.phase.name} — Sem. ${formatShortDate(mc.week_start)} (${idx + 1}/${meso.microcycles.length})`;
+                    return (
+                      <MethodologyCompliancePanel
+                        key={mc.id}
+                        microcycleId={mc.id}
+                        microcycleLabel={label}
+                        compliance={compliance}
+                        sessionTypeCounts={sessionTypeCountsByMicrocycle.get(
+                          mc.id,
+                        )}
+                      />
+                    );
+                  }),
+                )}
+              </div>
+            </section>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Disponible cuando la periodización tiene metodología y
+              mesociclos.
+            </p>
+          )
+        }
+      />
 
       <PeriodizationVoiceFab
         periodizationId={periodization.id}

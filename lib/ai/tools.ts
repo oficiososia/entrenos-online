@@ -48,7 +48,16 @@ import {
 } from "@/lib/workouts/progression";
 import type { Database } from "@/lib/database.types";
 import { selectWorkoutsForMicrocycle, type WorkoutSelectorInput } from "@/lib/planning/workout-selector"
+import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map"
 import { addDaysISO } from "@/lib/ai/generate-week-utils"
+import {
+  invertIntensityArc,
+  rebalanceZoneTargets,
+  renormalizeTo100,
+  type MetaPhase,
+  type PhaseTargets,
+  type ZoneTargets,
+} from "@/lib/periodization/foto-copilot-helpers"
 
 const PLAN_RATE_MAX = 5;
 const PLAN_RATE_WINDOW_MS = 60_000;
@@ -249,7 +258,8 @@ const getAthleteProfile = tool({
       .from("athletes")
       .select(
         `id, first_name, last_name, email, birthdate, notes, constraints_notes,
-         available_days, weekly_hours_target, is_active,
+         available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
+         modality, includes_gym, is_active,
          athlete_discipline_levels (
            discipline_id, level_id,
            disciplines ( code, name ),
@@ -287,6 +297,10 @@ const getAthleteProfile = tool({
         constraints_notes: data.constraints_notes,
         available_days: data.available_days,
         weekly_hours_target: data.weekly_hours_target,
+        min_weekly_hours: data.min_weekly_hours,
+        max_weekly_hours: data.max_weekly_hours,
+        modality: data.modality,
+        includes_gym: data.includes_gym,
         is_active: data.is_active,
         levels,
       },
@@ -1166,6 +1180,7 @@ const proposeMicrocyclePlan = tool({
              methodology_id,
              athletes (
                id, first_name, last_name, available_days, weekly_hours_target,
+               min_weekly_hours, max_weekly_hours, modality, includes_gym,
                constraints_notes,
                athlete_discipline_levels (
                  disciplines ( code ),
@@ -1195,6 +1210,10 @@ const proposeMicrocyclePlan = tool({
           last_name: string;
           available_days: number[];
           weekly_hours_target: number | null;
+          min_weekly_hours: number | null;
+          max_weekly_hours: number | null;
+          modality: string | null;
+          includes_gym: boolean | null;
           constraints_notes: string | null;
           athlete_discipline_levels: Array<{
             disciplines: { code: string } | null;
@@ -1268,10 +1287,11 @@ const proposeMicrocyclePlan = tool({
       ? Math.round(levelsByDiscipline.reduce((sum, l) => sum + l.level, 0) / levelsByDiscipline.length)
       : 5
 
-    const validPhase = ["base","build","peak","race","taper","recovery"] as const
-    const normalizedPhase = (validPhase as readonly string[]).includes(phaseCode ?? "")
-      ? (phaseCode as WorkoutSelectorInput["phase"])
-      : "base"
+    // phaseCode viene de training_phases.code (espanol: base/especifico/pico/
+    // descarga/transicion). Mapeamos a la meta-fase del motor; un whitelist
+    // ingenuo colapsaba todo salvo "base" al fallback "base".
+    const normalizedPhase: WorkoutSelectorInput["phase"] =
+      motorPhaseFromTrainingPhaseCode(phaseCode)
 
     const selectorOutput = await selectWorkoutsForMicrocycle(
       {
@@ -1285,6 +1305,10 @@ const proposeMicrocyclePlan = tool({
         zoneTargets: dbZoneTargets,
         recentWorkoutIds,
         athleteLevelN,
+        weeklyHoursMin: athlete.min_weekly_hours,
+        weeklyHoursMax: athlete.max_weekly_hours,
+        athleteModality: athlete.modality,
+        includesGym: athlete.includes_gym,
       },
       supabase,
     )
@@ -1500,6 +1524,11 @@ const proposeMicrocyclePlan = tool({
           Math.round((v / 3600) * 10) / 10,
         ]),
       ),
+      // gym_sessions_hint: numero orientativo de sesiones de fuerza a proponer
+      // cuando el atleta tiene includes_gym=true. La generacion real es v2.
+      ...(selectorOutput.gymSessionsHint !== undefined
+        ? { gym_sessions_hint: selectorOutput.gymSessionsHint }
+        : {}),
       warnings,
     };
   },
@@ -2063,6 +2092,376 @@ const getActiveMethodology = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: shape_foto_distribution                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Mapea el codigo real de fase (training_phases.code, en espanol) a la
+ * meta-fase del modelo de zonas de la foto (base|build|peak|race).
+ *
+ * El motor general (phase-map.ts) usa 6 meta-fases (incluye taper/recovery),
+ * pero la foto y los helpers deterministas solo razonan sobre 4 fases. Aqui
+ * colapsamos:
+ *   base, transicion        -> base   (fase aerobica / fuera de temporada)
+ *   especifico              -> build
+ *   pico                    -> peak
+ *   descarga (taper)        -> race   (el taper vive junto a la competicion)
+ *
+ * Reusamos motorPhaseFromTrainingPhaseCode para no duplicar el diccionario y
+ * solo reasignamos taper/recovery a las 4 meta-fases de la foto.
+ */
+function fotoPhaseFromTrainingPhaseCode(
+  phaseCode: string | null | undefined,
+): MetaPhase {
+  const motor = motorPhaseFromTrainingPhaseCode(phaseCode);
+  switch (motor) {
+    case "build":
+      return "build";
+    case "peak":
+      return "peak";
+    case "race":
+      return "race";
+    case "taper":
+      return "race";
+    case "recovery":
+      return "base";
+    case "base":
+    default:
+      return "base";
+  }
+}
+
+const fotoOperationEnum = z.enum([
+  "invert",
+  "polarize",
+  "pyramidalize",
+  "emphasize_threshold",
+  "more_base_volume",
+  "reduce_peak_intensity",
+  "custom",
+]);
+
+const PHASE_LABEL_ES: Record<MetaPhase, string> = {
+  base: "base",
+  build: "construccion",
+  peak: "pico",
+  race: "competicion",
+};
+
+/**
+ * Resumen legible antes->despues de una distribucion por zona, ordenado por
+ * codigo de zona (Z1..Z9). Ej: "Z1 18->24, Z2 52->58, Z4 20->12".
+ */
+function summarizeZoneDelta(before: ZoneTargets, after: ZoneTargets): string {
+  const zones = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+  const parts: string[] = [];
+  for (const z of zones) {
+    const b = Math.round(before[z] ?? 0);
+    const a = Math.round(after[z] ?? 0);
+    if (b === 0 && a === 0) continue;
+    parts.push(b === a ? `${z} ${a}` : `${z} ${b}->${a}`);
+  }
+  return parts.join(", ");
+}
+
+const shapeFotoDistribution = tool({
+  description:
+    "Da forma a la DISTRIBUCION DE ZONAS de la foto (periodizacion) a partir de la intencion del coach en lenguaje natural. NO persiste: PROPONE una nueva distribucion por microciclo que el coach acepta/descarta desde la UI. Opera SIEMPRE en el modelo de 8 zonas del app (Z1-Z2 facil, Z3-Z4 tempo/umbral, Z5+ VO2max y arriba), NUNCA en el modelo de 3 zonas de la investigacion. La matematica es determinista (helpers); tu solo interpretas la intencion y rellenas los parametros. periodizationId viene del CONTEXTO DE PLANIFICACION del prompt.",
+  inputSchema: z.object({
+    periodizationId: z
+      .string()
+      .uuid()
+      .describe(
+        "UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION del prompt; no lo inventes.",
+      ),
+    level: z
+      .enum(["macro", "meso"])
+      .describe(
+        "macro = toda la progresion (todas las fases). meso = una sola fase/bloque.",
+      ),
+    phase: z
+      .enum(["base", "build", "peak", "race"])
+      .optional()
+      .describe("Meta-fase a la que aplicar cuando level='meso'. Requerido si meso."),
+    operation: fotoOperationEnum.describe(
+      "invert (macro): periodizacion inversa, invierte el arco de intensidad. polarize: mucho Z1-Z2 + algo de Z5+, poco Z3-Z4. pyramidalize: Z1>Z2>Z3>Z4. emphasize_threshold: sube Z3-Z4 (umbral/sweet spot). more_base_volume: sube Z1-Z2. reduce_peak_intensity: baja Z5+. custom: usa emphasizeZones/deemphasizeZones.",
+    ),
+    emphasizeZones: z
+      .array(zoneRegex)
+      .optional()
+      .describe("Zonas a enfatizar (solo operation='custom'). Codigos Z1..Z8."),
+    deemphasizeZones: z
+      .array(zoneRegex)
+      .optional()
+      .describe("Zonas a quitar enfasis (solo operation='custom'). Codigos Z1..Z8."),
+    strength: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe("Intensidad del ajuste 0..1 (default 0.3). Mas alto = cambio mas agresivo."),
+    rationale: z
+      .string()
+      .describe("Por que aplicas este cambio, para mostrar al coach en la propuesta."),
+  }),
+  execute: async ({
+    periodizationId,
+    level,
+    phase,
+    operation,
+    emphasizeZones,
+    deemphasizeZones,
+    strength,
+    rationale,
+  }) => {
+    if (level === "meso" && !phase) {
+      return {
+        error:
+          "Para nivel 'meso' necesito la fase (base|build|peak|race). Pregunta al coach o indica el bloque.",
+      };
+    }
+    if (operation === "custom" && !emphasizeZones?.length && !deemphasizeZones?.length) {
+      return {
+        error:
+          "operation='custom' requiere al menos emphasizeZones o deemphasizeZones.",
+      };
+    }
+
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Leer microciclos de la periodizacion + su fase real ----------
+    const { data: periodData, error: pErr } = await supabase
+      .from("periodizations")
+      .select(
+        `id,
+         mesocycles (
+           id, order_index, start_date,
+           training_phases ( code ),
+           microcycles ( id, week_start )
+         )`,
+      )
+      .eq("id", periodizationId)
+      .maybeSingle();
+
+    if (pErr || !periodData) {
+      return { error: "Periodizacion no encontrada." };
+    }
+
+    type MesoRow = {
+      id: string;
+      order_index: number | null;
+      start_date: string | null;
+      training_phases: { code: string | null } | null;
+      microcycles: Array<{ id: string; week_start: string | null }>;
+    };
+    const mesos = ((periodData as unknown as { mesocycles: MesoRow[] }).mesocycles ?? [])
+      .slice()
+      .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+    // microcycleId -> meta-fase de la foto.
+    const phaseByMicro = new Map<string, MetaPhase>();
+    const microIds: string[] = [];
+    for (const m of mesos) {
+      const metaPhase = fotoPhaseFromTrainingPhaseCode(m.training_phases?.code ?? null);
+      for (const mc of m.microcycles ?? []) {
+        phaseByMicro.set(mc.id, metaPhase);
+        microIds.push(mc.id);
+      }
+    }
+
+    if (microIds.length === 0) {
+      return { error: "La periodizacion no tiene microciclos todavia." };
+    }
+
+    // --- 2) Leer los targets de zona actuales por microciclo -------------
+    const targetsByMicro = await fetchMicrocycleZoneTargets(microIds);
+    if (targetsByMicro.size === 0) {
+      return {
+        error:
+          "Los microciclos no tienen targets de zona sembrados. Rellena la foto (Rellenar foto) antes de reformar la distribucion.",
+      };
+    }
+
+    function rowsToZoneTargets(rows: MicrocycleZoneTargetRow[]): ZoneTargets {
+      const t: ZoneTargets = {};
+      for (const r of rows) t[r.zone_code] = r.target_pct;
+      return t;
+    }
+
+    // --- 3) Aplicar la operacion (determinista, via helpers) -------------
+    // Para 'invert' (macro) operamos sobre el perfil POR FASE; para el resto,
+    // reponderamos cada microciclo afectado individualmente.
+    const proposed: Array<{ microcycleId: string; targets: ZoneTargets }> = [];
+    // before/after por fase para el resumen legible (perfil representativo: el
+    // primer microciclo de cada fase tocada).
+    const beforeByPhase: Partial<Record<MetaPhase, ZoneTargets>> = {};
+    const afterByPhase: Partial<Record<MetaPhase, ZoneTargets>> = {};
+    const caveats: string[] = [];
+
+    // Microciclos en alcance segun el nivel.
+    const inScope = microIds.filter((id) => {
+      if (level === "macro") return true;
+      return phaseByMicro.get(id) === phase;
+    });
+    if (inScope.length === 0) {
+      return {
+        error:
+          level === "meso"
+            ? `No hay microciclos en la fase '${phase}'.`
+            : "No hay microciclos en alcance.",
+      };
+    }
+
+    const applyRebalance = (current: ZoneTargets): ZoneTargets => {
+      switch (operation) {
+        case "polarize":
+          return rebalanceZoneTargets(current, {
+            emphasize: ["Z1", "Z2", "Z5", "Z6", "Z7", "Z8"],
+            deemphasize: ["Z3", "Z4"],
+            strength,
+          });
+        case "pyramidalize":
+          // Escalonar Z1>Z2>Z3>Z4: enfatiza las bajas pero mantiene Z3-Z4
+          // presentes (no las quitamos, solo subimos la base).
+          return rebalanceZoneTargets(current, {
+            emphasize: ["Z1", "Z2"],
+            deemphasize: ["Z5", "Z6", "Z7", "Z8"],
+            strength,
+          });
+        case "emphasize_threshold":
+          return rebalanceZoneTargets(current, {
+            emphasize: ["Z3", "Z4"],
+            strength,
+          });
+        case "more_base_volume":
+          return rebalanceZoneTargets(current, {
+            emphasize: ["Z1", "Z2"],
+            strength,
+          });
+        case "reduce_peak_intensity":
+          return rebalanceZoneTargets(current, {
+            deemphasize: ["Z5", "Z6", "Z7", "Z8"],
+            strength,
+          });
+        case "custom":
+          return rebalanceZoneTargets(current, {
+            emphasize: emphasizeZones ?? [],
+            deemphasize: deemphasizeZones ?? [],
+            strength,
+          });
+        default:
+          return renormalizeTo100(current);
+      }
+    };
+
+    if (operation === "invert") {
+      if (level !== "macro") {
+        return {
+          error:
+            "operation='invert' (periodizacion inversa) es de nivel macro: invierte el arco entre fases.",
+        };
+      }
+      // Construir un perfil representativo por fase (primer microciclo con
+      // targets de cada fase) y invertir el arco de intensidad entre fases.
+      const PHASE_ORDER: MetaPhase[] = ["base", "build", "peak", "race"];
+      const repMicroByPhase = new Map<MetaPhase, string>();
+      const byPhase: PhaseTargets = {};
+      for (const id of microIds) {
+        const ph = phaseByMicro.get(id);
+        if (!ph) continue;
+        const rows = targetsByMicro.get(id);
+        if (!rows?.length) continue;
+        if (!byPhase[ph]) {
+          byPhase[ph] = rowsToZoneTargets(rows);
+          repMicroByPhase.set(ph, id);
+        }
+      }
+      const presentPhases = PHASE_ORDER.filter((p) => byPhase[p] != null);
+      if (presentPhases.length <= 1) {
+        return {
+          error:
+            "La periodizacion inversa necesita al menos 2 fases con targets distintos para invertir el arco.",
+        };
+      }
+      const inverted = invertIntensityArc(byPhase);
+      // Cada fase recibe el perfil reasignado; lo aplicamos a TODOS sus micros.
+      for (const ph of presentPhases) {
+        beforeByPhase[ph] = byPhase[ph]!;
+        afterByPhase[ph] = inverted[ph]!;
+      }
+      for (const id of microIds) {
+        const ph = phaseByMicro.get(id);
+        if (!ph || !inverted[ph]) continue;
+        proposed.push({ microcycleId: id, targets: renormalizeTo100(inverted[ph]!) });
+      }
+      caveats.push(
+        "Periodizacion inversa = igual de efectiva que la tradicional (revision sistematica Gonzalez-Rave 2022), no superior; es una opcion con su propio perfil de adaptacion.",
+      );
+    } else {
+      // Reponderacion por microciclo.
+      for (const id of inScope) {
+        const rows = targetsByMicro.get(id);
+        if (!rows?.length) continue;
+        const before = rowsToZoneTargets(rows);
+        const after = applyRebalance(before);
+        proposed.push({ microcycleId: id, targets: after });
+
+        const ph = phaseByMicro.get(id);
+        if (ph && !beforeByPhase[ph]) {
+          beforeByPhase[ph] = before;
+          afterByPhase[ph] = after;
+        }
+      }
+    }
+
+    if (proposed.length === 0) {
+      return {
+        error:
+          "Ningun microciclo en alcance tenia targets de zona; no hay nada que reformar.",
+      };
+    }
+
+    // --- 4) Resumen legible antes->despues por fase ----------------------
+    const PHASE_ORDER: MetaPhase[] = ["base", "build", "peak", "race"];
+    const summaryLines: string[] = [];
+    for (const ph of PHASE_ORDER) {
+      const b = beforeByPhase[ph];
+      const a = afterByPhase[ph];
+      if (!b || !a) continue;
+      summaryLines.push(`${PHASE_LABEL_ES[ph]}: ${summarizeZoneDelta(b, a)}`);
+    }
+
+    // Cautelas doctrinales segun la operacion.
+    if (operation === "emphasize_threshold") {
+      caveats.push(
+        "Sweet spot/umbral (Z3-Z4) es heuristica de entrenador con evidencia baja; vigila no dejar la fase demasiado anclada en Z3-Z4 sin intencion.",
+      );
+    }
+    caveats.push(
+      "Los % parten de la metodologia del atleta y se renormalizan a 100; revisa que respeten sus restricciones (tope de HIT/semana, etc.) antes de aceptar.",
+    );
+
+    return {
+      periodization_id: periodizationId,
+      level,
+      phase: level === "meso" ? phase : null,
+      operation,
+      proposed: proposed.map((p) => ({
+        microcycleId: p.microcycleId,
+        targets: p.targets,
+      })),
+      microcycles_affected: proposed.length,
+      summary: summaryLines.length
+        ? summaryLines.join(" | ")
+        : "Sin cambios apreciables por fase.",
+      rationale,
+      caveats,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -2079,6 +2478,7 @@ export const chatTools = {
   list_recent_assignments: listRecentAssignments,
   get_mesocycle_targets: getMesocycleTargets,
   cancel_proposals_in_batch: cancelProposalsInBatch,
+  shape_foto_distribution: shapeFotoDistribution,
   explain_workout: explainWorkout,
   progress_workout: progressWorkout,
   generate_variation: generateVariation,

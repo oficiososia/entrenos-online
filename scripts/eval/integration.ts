@@ -711,7 +711,7 @@ async function runFotoFillScenario(
   }
 
   try {
-    const res = await fillFotoGridCore(supabase, periodizationId, "overwrite");
+    const res = await fillFotoGridCore(supabase, periodizationId, "overwrite", COACH_ID);
 
     // Read back the distribution and map ids → codes for assertions.
     const { data: zonesRows } = await sb.from("zones").select("id, code");
@@ -741,22 +741,91 @@ async function runFotoFillScenario(
     );
     const negatives = distRows.filter((r) => !(r.planned_sessions_count > 0));
 
+    // HOURS dimension: "Rellenar foto" must ALSO seed microcycle_plan_volume so
+    // HORAS PLANEADAS appear. Read it back and assert it lands with positive
+    // durations that VARY by phase (base < build per PHASE_VOLUME_FACTOR).
+    const { data: pv } = await sb
+      .from("microcycle_plan_volume")
+      .select("microcycle_id, discipline_id, planned_duration_s, planned_sessions_count")
+      .in("microcycle_id", micIds);
+    const pvRows = (pv ?? []) as Array<{
+      microcycle_id: string;
+      discipline_id: number;
+      planned_duration_s: number | null;
+      planned_sessions_count: number | null;
+    }>;
+    // Map microcycle → phase code (via mesocycle).
+    const { data: micPhaseRows } = await sb
+      .from("microcycles")
+      .select("id, mesocycles!inner ( phase_id )")
+      .in("mesocycle_id", mesoIds);
+    const phaseByMicro = new Map<string, string>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of (micPhaseRows ?? []) as any[]) {
+      const phaseId = r.mesocycles?.phase_id as number | undefined;
+      if (phaseId != null) phaseByMicro.set(r.id, PHASE_CODE_BY_ID[phaseId] ?? "base");
+    }
+    const hoursByMicro = new Map<string, number>();
+    for (const r of pvRows) {
+      hoursByMicro.set(
+        r.microcycle_id,
+        (hoursByMicro.get(r.microcycle_id) ?? 0) + (r.planned_duration_s ?? 0),
+      );
+    }
+    const baseHours: number[] = [];
+    const buildHours: number[] = [];
+    for (const [mc, secs] of hoursByMicro.entries()) {
+      const ph = phaseByMicro.get(mc);
+      if (ph === "base") baseHours.push(secs / 3600);
+      else if (ph === "especifico" || ph === "build") buildHours.push(secs / 3600);
+    }
+    const avg = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+    const noDuration = pvRows.filter(
+      (r) => !(typeof r.planned_duration_s === "number" && r.planned_duration_s > 0),
+    );
+
+    // PLANNED TSS dimension: "Rellenar foto" must ALSO seed microcycles.target_tss
+    // (the "TSS PLANEADO" row) from the methodology's per-phase TSS range. Read it
+    // back and assert positive integer values land on the materialized weeks.
+    const { data: tssMicros } = await sb
+      .from("microcycles")
+      .select("id, target_tss")
+      .in("id", micIds);
+    const tssRowsDb = (tssMicros ?? []) as Array<{ id: string; target_tss: number | null }>;
+    const withTss = tssRowsDb.filter((r) => typeof r.target_tss === "number" && r.target_tss > 0);
+
     const f: string[] = [];
     if (!res.ok) f.push(`fill failed: ${res.error}`);
     else {
       if (res.filledMicrocycles === 0) f.push("filled 0 microcycles");
       if (res.cells === 0) f.push("0 cells reported");
       if (res.cells !== distRows.length) f.push(`DB rows ${distRows.length} != reported ${res.cells}`);
+      if (res.planVolumeRows === 0) f.push("0 plan_volume rows reported by foto-fill");
+      if (res.tssRows === 0) f.push("0 target_tss rows reported by foto-fill");
+    }
+    // TSS assertions: the methodology has a per-phase range, so every week gets one.
+    if (withTss.length === 0) f.push("TSS PLANEADO: 0 microcycles got target_tss");
+    if (withTss.length !== tssRowsDb.length) {
+      f.push(`TSS PLANEADO: ${tssRowsDb.length - withTss.length} microcycles missing target_tss`);
     }
     if (distRows.length === 0) f.push("DB: 0 distribution rows");
     if (z6z8 === 0) f.push("REGRESSION: no Z6-Z8 in distribution");
     if (badDisc.length > 0) f.push("invalid discipline in distribution");
     if (negatives.length > 0) f.push("non-positive session counts");
+    // HOURS assertions: the engine must be connected.
+    if (pvRows.length === 0) f.push("HORAS: foto-fill seeded 0 plan_volume rows");
+    if (noDuration.length > 0) f.push(`HORAS: ${noDuration.length} rows missing planned_duration_s`);
+    if (baseHours.length > 0 && buildHours.length > 0 && !(avg(baseHours) < avg(buildHours))) {
+      f.push(`HORAS: base (${avg(baseHours).toFixed(1)}h) not < build (${avg(buildHours).toFixed(1)}h) — phase variation broken`);
+    }
 
     legs.push({
       name: "foto_fill",
       passed: f.length === 0,
-      detail: f.length > 0 ? f.join("; ") : `cells=${res.ok ? res.cells : 0} rows=${distRows.length} (Z6-8=${z6z8})`,
+      detail:
+        f.length > 0
+          ? f.join("; ")
+          : `cells=${res.ok ? res.cells : 0} rows=${distRows.length} (Z6-8=${z6z8}) pvRows=${pvRows.length} tss=${withTss.length}/${tssRowsDb.length} baseH=${avg(baseHours).toFixed(1)} buildH=${avg(buildHours).toFixed(1)}`,
     });
   } catch (err) {
     legs.push({ name: "foto_fill", passed: false, detail: msg(err) });

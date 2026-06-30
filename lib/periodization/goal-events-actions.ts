@@ -186,6 +186,32 @@ export async function upsertPeriodizationGoalEvent(
   if (input.sport != null && !SPORTS.has(input.sport)) return { ok: false, error: "Deporte inválido." };
   if (input.distance != null && !DISTANCES.has(input.distance)) return { ok: false, error: "Distancia inválida." };
 
+  // Guarda server-side: la fecha del evento debe caer dentro de la ventana de
+  // la periodizacion [start_date, end_date]. El dialogo clasico ya lo valida en
+  // UI, pero ni el alta conversacional ni createPeriodization lo hacian server-side.
+  const { data: periodization, error: perErr } = await supabase
+    .from("periodizations")
+    .select("start_date, end_date")
+    .eq("id", periodizationId)
+    .maybeSingle();
+
+  if (perErr) {
+    console.error("[upsertPeriodizationGoalEvent] periodization", perErr);
+    return { ok: false, error: perErr.message };
+  }
+  if (!periodization) {
+    return { ok: false, error: "No hemos encontrado la periodización." };
+  }
+  if (
+    input.event_date < periodization.start_date ||
+    input.event_date > periodization.end_date
+  ) {
+    return {
+      ok: false,
+      error: `La fecha del evento debe estar entre ${periodization.start_date} y ${periodization.end_date}.`,
+    };
+  }
+
   // Check if an event already exists for this periodization_id
   const { data: existing } = await supabase
     .from("athlete_goal_events")

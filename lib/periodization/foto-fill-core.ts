@@ -14,14 +14,24 @@ import {
   getEnduranceDisciplines,
   type FotoFillWeekInput,
 } from "./foto-fill";
+import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike } from "./seed-plan-volume-core";
+import { seedTargetTssCore } from "./seed-target-tss-core";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
 export type FillFotoResult =
-  | { ok: true; filledMicrocycles: number; cells: number }
+  | {
+      ok: true;
+      filledMicrocycles: number;
+      cells: number;
+      /** Rows written to microcycle_plan_volume (hours/sessions). 0 if no coachId. */
+      planVolumeRows: number;
+      /** Microcycles whose target_tss (PLANNED TSS) was written. 0 when no methodology/range. */
+      tssRows: number;
+    }
   | { ok: false; error: string };
 
-export interface SupabaseLike {
+export interface SupabaseLike extends SeedSupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
 }
@@ -36,6 +46,13 @@ export async function fillFotoGridCore(
   supabase: SupabaseLike,
   periodizationId: string,
   mode: FillFotoMode,
+  /**
+   * Coach id (owner). Required to ALSO seed the HOURS dimension
+   * (microcycle_plan_volume) via the seed_microcycle_plan_volume RPC, which
+   * re-checks ownership. When omitted the zone grid is still filled but no plan
+   * volume is written (e.g. callers that cannot supply the owner).
+   */
+  coachId?: string,
 ): Promise<FillFotoResult> {
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
@@ -112,6 +129,42 @@ export async function fillFotoGridCore(
     zoneIdByCodeDisc.set(`${z.code}|${z.discipline_id}`, z.id);
   }
 
+  // 3b. HOURS dimension: seed microcycle_plan_volume (planned_duration_s +
+  //     planned_sessions_count) using the SAME deterministic engine the macro
+  //     accept uses (seedPlanVolumeCore → seed_microcycle_plan_volume RPC). This
+  //     is what makes HORAS PLANEADAS appear in the foto; the zone grid alone
+  //     never wrote it. Runs BEFORE step 4 so the freshly seeded session counts
+  //     feed the zone distribution (single source of truth). Respects the mode
+  //     (fill-empty vs overwrite). Skipped when no coachId is supplied; non-fatal
+  //     (a seed failure must not block the zone grid the coach asked for).
+  let planVolumeRows = 0;
+  if (coachId) {
+    try {
+      const seed = await seedPlanVolumeCore(supabase, periodizationId, coachId, mode);
+      if (seed.ok) planVolumeRows = seed.rows;
+      else console.error("[fillFotoGridCore] seedPlanVolume", seed.error);
+    } catch (err) {
+      console.error("[fillFotoGridCore] seedPlanVolume threw", err);
+    }
+  }
+
+  // 3c. PLANNED TSS dimension: compute + persist microcycles.target_tss from the
+  //     methodology's per-phase TSS range (methodology_phase_guidance), modulated
+  //     by the microcycle type. This is what fills the "TSS PLANEADO" row of the
+  //     foto (fetch-foto-core reads microcycles.target_tss directly). Respects the
+  //     mode (fill-empty only writes NULLs → never clobbers the macro commit's TSS;
+  //     overwrite recomputes all). Non-fatal: a failure here must not block the
+  //     hours/zones the coach asked for. Skipped silently when the periodization
+  //     has no methodology or no TSS range for the phase.
+  let tssRows = 0;
+  try {
+    const tss = await seedTargetTssCore(supabase, periodizationId, mode);
+    if (tss.ok) tssRows = tss.rows;
+    else console.error("[fillFotoGridCore] seedTargetTss", tss.error);
+  } catch (err) {
+    console.error("[fillFotoGridCore] seedTargetTss threw", err);
+  }
+
   // 4. Coach-entered planned sessions per discipline (override the baseline).
   const { data: pvRows } = await supabase
     .from("microcycle_plan_volume")
@@ -137,7 +190,7 @@ export async function fillFotoGridCore(
     const haveDist = new Set((existing ?? []).map((r: { microcycle_id: string }) => r.microcycle_id));
     microIdsToFill = microIds.filter((id) => !haveDist.has(id));
     if (microIdsToFill.length === 0) {
-      return { ok: true, filledMicrocycles: 0, cells: 0 };
+      return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
     }
   }
   const fillSet = new Set(microIdsToFill);
@@ -196,5 +249,11 @@ export async function fillFotoGridCore(
     }
   }
 
-  return { ok: true, filledMicrocycles: microIdsToFill.length, cells: rows.length };
+  return {
+    ok: true,
+    filledMicrocycles: microIdsToFill.length,
+    cells: rows.length,
+    planVolumeRows,
+    tssRows,
+  };
 }

@@ -1,0 +1,1376 @@
+"use client";
+
+/**
+ * Superficie partida del alta conversacional de periodización (v1 · Básicos).
+ *
+ * Izquierda  = CONVERSACIÓN: mensajes (copiloto/entrenador) + input de texto + micro.
+ * Derecha    = LIENZO VIVO: los campos del paso Básicos como inputs CONTROLADOS
+ *              ligados a un `ConversationalDraft`.
+ *
+ * Se renderiza INLINE a pantalla completa en la ruta /periodization/nueva
+ * (server component que aporta athletes/methodologies). Ya no es un modal.
+ *
+ * El contrato puro vive en lib/periodization/conversational-draft.ts (NO se toca);
+ * las server actions en app/(app)/periodization/conversational-actions.ts.
+ *
+ * Ver docs/specs/alta-conversacional-periodizacion/spec.md (§3 UX, §6, §7).
+ */
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Loader2,
+  Mic,
+  Plus,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Square,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+
+import {
+  emptyDraft,
+  mergeDraftPatch,
+  requiredComplete,
+  type ConversationalDraft,
+  type DraftField,
+} from "@/lib/periodization/conversational-draft";
+import {
+  extractDraftPatch,
+  getAthleteProfileLite,
+  setAthleteWeeklyHoursTarget,
+} from "@/app/(app)/periodization/conversational-actions";
+import type { AthleteProfileLite } from "@/lib/periodization/conversational-draft";
+import { createPeriodization } from "@/app/(app)/periodization/actions";
+import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
+import { getDistanceOptions } from "@/lib/periodization/distance-options";
+import { useVoiceRecorder } from "@/components/voice/use-voice-recorder";
+import {
+  PHASE_CODES,
+} from "@/lib/periodization/utils";
+import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
+import { MesocycleRefineCard } from "@/components/periodization/mesocycle-refine-card";
+import type { RefineMesocyclesOutput } from "@/app/api/ai/refine-mesocycles/route";
+import type { MethodologyListItem } from "@/lib/methodologies/queries";
+import type {
+  GoalDistance,
+  GoalPriority,
+  GoalSport,
+} from "@/lib/periodization/goal-events-queries";
+
+/* -------------------------------------------------------------------------- */
+/* Tipos y constantes                                                          */
+/* -------------------------------------------------------------------------- */
+
+interface AthleteLite {
+  id: string;
+  first_name: string;
+  last_name: string;
+}
+
+interface TrainingPhaseLite {
+  id: number | string;
+  code: string;
+  name: string;
+}
+
+export interface ConversationalPeriodizationProps {
+  athletes: AthleteLite[];
+  methodologies?: MethodologyListItem[];
+  /**
+   * Fases de entrenamiento reales (training_phases). Necesarias para proponer
+   * la misma estructura de mesociclos que el diálogo clásico cuando hay
+   * metodología seleccionada. Si no llegan, se usa el fallback de bloques.
+   */
+  trainingPhases?: TrainingPhaseLite[];
+  /** Si viene, el atleta se bloquea a este id. */
+  defaultAthleteId?: string;
+}
+
+interface ChatMessage {
+  role: "assistant" | "user";
+  text: string;
+}
+
+const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
+  { value: "A", label: "A - Principal" },
+  { value: "B", label: "B - Secundario" },
+  { value: "C", label: "C - Auxiliar" },
+];
+
+const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
+  { value: "triathlon", label: "Triatlón" },
+  { value: "run", label: "Carrera a pie" },
+  { value: "bike", label: "Ciclismo" },
+  { value: "swim", label: "Natación" },
+  { value: "duathlon", label: "Duatlón" },
+  { value: "other", label: "Otro" },
+];
+
+const NONE = "__none__";
+
+/**
+ * Etiquetas legibles por phase_code, equivalentes a las del diálogo clásico
+ * (new-periodization-dialog.tsx). Mantener en sincronía con ese mapeo.
+ */
+const PHASE_LABELS: Record<string, string> = {
+  base: "Base",
+  especifico: "Específico",
+  pico: "Pico",
+  descarga: "Descarga",
+  transicion: "Transición",
+  preparatorio_general: "Preparatorio General",
+  preparatorio_especial: "Preparatorio Especial",
+  pre_competicion: "Pre-Competición",
+  competicion: "Competición",
+};
+
+function todayIso(): string {
+  // yyyy-mm-dd en hora local (consistente con inputs type="date").
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+interface MesoToCreate {
+  phase_code: string;
+  start_date: string;
+  end_date: string;
+  notes: string | null;
+  weekly_hours_target: number | null;
+}
+
+/**
+ * Fila editable de la estructura del plan en el lienzo. Misma forma que el
+ * `MesoDraft` del diálogo clásico (new-periodization-dialog.tsx) para poder
+ * reutilizar idéntica lógica de edición y refinamiento.
+ */
+interface MesoDraft {
+  /** Código real de training_phases.code (p. ej. 'base', 'especifico'...). */
+  phase_code: string;
+  start_date: string;
+  end_date: string;
+  notes: string;
+}
+
+/**
+ * Construye la estructura de mesociclos para crear la periodización, replicando
+ * EXACTAMENTE la lógica de decisión de `applyProposal` en el diálogo clásico
+ * (components/periodization/new-periodization-dialog.tsx):
+ *
+ *   - Si hay metodología seleccionada Y fases reales disponibles, usa el
+ *     algoritmo determinista `proposeMesocycleStructure`.
+ *   - Si eso devuelve [] (o no hay metodología), cae al fallback de bloques de
+ *     4 semanas con `splitIntoMesocycles`.
+ *
+ * Siempre devuelve al menos un mesociclo (createPeriodization lo exige).
+ */
+function buildMesocycles(args: {
+  start_date: string;
+  end_date: string;
+  event_date: string | null;
+  methodology_id: string | null;
+  methodologies: MethodologyListItem[];
+  trainingPhases: TrainingPhaseLite[];
+}): MesoDraft[] {
+  return buildMesocycleStructure({
+    start_date: args.start_date,
+    end_date: args.end_date,
+    event_date: args.event_date,
+    methodology_id: args.methodology_id,
+    methodologies: args.methodologies,
+    trainingPhases: args.trainingPhases,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Componente principal                                                        */
+/* -------------------------------------------------------------------------- */
+
+export function ConversationalPeriodizationSurface({
+  athletes,
+  methodologies = [],
+  trainingPhases = [],
+  defaultAthleteId,
+}: ConversationalPeriodizationProps) {
+  const router = useRouter();
+
+  const athletesSorted = React.useMemo(
+    () =>
+      [...athletes].sort((a, b) =>
+        `${a.first_name} ${a.last_name}`.localeCompare(
+          `${b.first_name} ${b.last_name}`,
+        ),
+      ),
+    [athletes],
+  );
+
+  const [draft, setDraft] = React.useState<ConversationalDraft>(() =>
+    emptyDraft(defaultAthleteId ?? ""),
+  );
+  const [messages, setMessages] = React.useState<ChatMessage[]>([]);
+  const [touched, setTouched] = React.useState<DraftField[]>([]);
+  const [athleteProfile, setAthleteProfile] =
+    React.useState<AthleteProfileLite | null>(null);
+  const [thinking, setThinking] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [textInput, setTextInput] = React.useState("");
+  const [highlighted, setHighlighted] = React.useState<Set<DraftField>>(
+    () => new Set(),
+  );
+
+  /**
+   * Estructura del plan EDITABLE (mesociclos). Misma forma que el diálogo
+   * clásico. Se autogenera con `buildMesocycles` mientras el coach no la haya
+   * tocado (mesosDirty=false); en cuanto edita/añade/quita/refina, se congela.
+   */
+  const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
+  const [mesosDirty, setMesosDirty] = React.useState(false);
+
+  // Refinar con IA.
+  const [refining, setRefining] = React.useState(false);
+  const [refineResult, setRefineResult] =
+    React.useState<RefineMesocyclesOutput | null>(null);
+
+  // Refs para evitar closures obsoletas dentro de callbacks asíncronos.
+  // Se sincronizan en un efecto (no en render) para cumplir react-hooks/refs.
+  const draftRef = React.useRef(draft);
+  const touchedRef = React.useRef(touched);
+  const profileRef = React.useRef(athleteProfile);
+  React.useEffect(() => {
+    draftRef.current = draft;
+    touchedRef.current = touched;
+    profileRef.current = athleteProfile;
+  }, [draft, touched, athleteProfile]);
+
+  const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
+  const openedOnceRef = React.useRef(false);
+
+  /* ---- helpers de estado ---- */
+
+  const markTouched = React.useCallback((field: DraftField) => {
+    setTouched((prev) => (prev.includes(field) ? prev : [...prev, field]));
+  }, []);
+
+  const updateField = React.useCallback(
+    <K extends DraftField>(field: K, value: ConversationalDraft[K]) => {
+      setDraft((prev) => ({ ...prev, [field]: value }));
+      markTouched(field);
+    },
+    [markTouched],
+  );
+
+  const flashHighlight = React.useCallback((fields: DraftField[]) => {
+    if (fields.length === 0) return;
+    setHighlighted(new Set(fields));
+    window.setTimeout(() => setHighlighted(new Set()), 1400);
+  }, []);
+
+  /* ---- turno del entrenador (texto o voz) ---- */
+
+  const runTurn = React.useCallback(
+    async (transcript: string) => {
+      const text = transcript.trim();
+      if (!text || thinking) return;
+
+      setMessages((prev) => [...prev, { role: "user", text }]);
+      setThinking(true);
+      try {
+        const result = await extractDraftPatch({
+          transcript: text,
+          draft: draftRef.current,
+          athleteProfile: profileRef.current,
+          methodologies,
+          today: todayIso(),
+        });
+
+        const before = draftRef.current;
+        const next = mergeDraftPatch(before, result.patch, {
+          athletes: athletesSorted,
+          methodologies,
+          touched: touchedRef.current,
+        });
+
+        // Detectar qué cambió para resaltar brevemente.
+        const changed = (Object.keys(next) as DraftField[]).filter(
+          (k) => next[k] !== before[k],
+        );
+
+        setDraft(next);
+        flashHighlight(changed);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", text: result.reply },
+        ]);
+      } catch (err) {
+        console.error("[ConversationalPeriodization] runTurn", err);
+        toast.error("No hemos podido procesar tu mensaje. Reinténtalo.");
+      } finally {
+        setThinking(false);
+      }
+    },
+    [athletesSorted, flashHighlight, methodologies, thinking],
+  );
+
+  /* ---- voz ---- */
+
+  const recorder = useVoiceRecorder({
+    onTranscript: (text) => {
+      void runTurn(text);
+    },
+    onError: (msg) => {
+      toast.error(msg);
+    },
+  });
+  const { state: recState, start: startRec, stop: stopRec, reset: resetRec } =
+    recorder;
+  const isRecording = recState === "recording";
+  const isRequesting = recState === "requesting-permission";
+  const isVoiceBusy =
+    recState === "stopping" || recState === "transcribing";
+
+  function handleMicClick() {
+    if (isRecording) {
+      stopRec();
+    } else if (recState === "idle" || recState === "ready" || recState === "error") {
+      if (recState === "ready" || recState === "error") resetRec();
+      void startRec();
+    }
+  }
+
+  const micLabel = isRecording
+    ? "Detener grabación"
+    : isVoiceBusy
+      ? "Transcribiendo"
+      : isRequesting
+        ? "Pidiendo permiso de micrófono"
+        : "Grabar mensaje de voz";
+
+  /* ---- apertura: perfil + saludo ---- */
+
+  // Carga el perfil del atleta cada vez que cambia athlete_id.
+  React.useEffect(() => {
+    const athleteId = draft.athlete_id;
+    if (!athleteId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- limpiar perfil al quitar atleta
+      setAthleteProfile(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const profile = await getAthleteProfileLite(athleteId);
+      if (!cancelled) setAthleteProfile(profile);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.athlete_id]);
+
+  // Saludo de apertura una sola vez al montar, cuando ya tenemos (o no) perfil.
+  React.useEffect(() => {
+    if (openedOnceRef.current) return;
+    // Si hay atleta, espera a tener el perfil resuelto para personalizar el saludo.
+    if (draftRef.current.athlete_id && athleteProfile === null) return;
+
+    openedOnceRef.current = true;
+    setThinking(true);
+    void (async () => {
+      try {
+        const result = await extractDraftPatch({
+          transcript: "",
+          draft: draftRef.current,
+          athleteProfile: profileRef.current,
+          methodologies,
+          today: todayIso(),
+        });
+        setMessages([{ role: "assistant", text: result.reply }]);
+      } catch (err) {
+        console.error("[ConversationalPeriodization] opening", err);
+        setMessages([
+          {
+            role: "assistant",
+            text: "Hola. ¿Hacia qué prueba y fecha planificamos?",
+          },
+        ]);
+      } finally {
+        setThinking(false);
+      }
+    })();
+  }, [athleteProfile, methodologies]);
+
+  // Auto-scroll de la conversación.
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, thinking]);
+
+  /* ---- envío de texto ---- */
+
+  function handleSendText(e: React.FormEvent) {
+    e.preventDefault();
+    const text = textInput.trim();
+    if (!text || thinking) return;
+    setTextInput("");
+    void runTurn(text);
+  }
+
+  /* ---- crear periodización ---- */
+
+  /**
+   * Genera la estructura de mesociclos para el rango/metodología actuales,
+   * envolviendo `buildMesocycles` en try/catch defensivo: un fallo del motor de
+   * estructura no debe tumbar la página (devolvemos lista vacía y el coach puede
+   * ajustar a mano o crear igual). Pura: no toca estado.
+   */
+  const computeMesos = React.useCallback((): MesoDraft[] => {
+    if (
+      !draft.start_date ||
+      !draft.end_date ||
+      draft.start_date > draft.end_date
+    ) {
+      return [];
+    }
+    try {
+      return buildMesocycles({
+        start_date: draft.start_date,
+        end_date: draft.end_date,
+        event_date: draft.event_date || null,
+        methodology_id: draft.methodology_id || null,
+        methodologies,
+        trainingPhases,
+      });
+    } catch (err) {
+      console.error("[ConversationalPeriodization] buildMesocycles", err);
+      return [];
+    }
+  }, [
+    draft.start_date,
+    draft.end_date,
+    draft.event_date,
+    draft.methodology_id,
+    methodologies,
+    trainingPhases,
+  ]);
+
+  // Auto-regeneración: mientras el coach NO haya tocado la estructura a mano
+  // (mesosDirty=false), la mantenemos en sincronía con fechas/metodología/evento
+  // del borrador. En cuanto edita/añade/quita/refina (mesosDirty=true), se deja
+  // de regenerar para no pisar su trabajo. Añadir un botón "Reiniciar a sugerida"
+  // (regenerateMesos) vuelve a mesosDirty=false.
+  // OJO: `mesos` NO está en deps para evitar un bucle de regeneración; solo
+  // dependemos de `computeMesos` (que ya encapsula los inputs del draft) y del
+  // flag. Comparamos por JSON para no resetear estado si el resultado no cambia
+  // (evita renders en cascada cuando los inputs no afectan a la estructura).
+  React.useEffect(() => {
+    if (mesosDirty) return;
+    const next = computeMesos();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- estado derivado de los inputs del draft; se evita la cascada con la igualdad por JSON y el guard mesosDirty
+    setMesos((prev) =>
+      JSON.stringify(prev) === JSON.stringify(next) ? prev : next,
+    );
+  }, [computeMesos, mesosDirty]);
+
+  /** Reinicia la estructura a la sugerida por el motor y la "des-congela". */
+  function regenerateMesos() {
+    setMesos(computeMesos());
+    setMesosDirty(false);
+    setRefineResult(null);
+  }
+
+  /* ---- edición manual de mesociclos (porta el diálogo clásico) ---- */
+
+  function updateMeso(idx: number, patch: Partial<MesoDraft>) {
+    setMesos((curr) => curr.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
+    setMesosDirty(true);
+  }
+
+  function addMeso() {
+    setMesosDirty(true);
+    if (mesos.length === 0) {
+      if (!draft.start_date || !draft.end_date) return;
+      setMesos([
+        {
+          phase_code: "base",
+          start_date: draft.start_date,
+          end_date: draft.end_date,
+          notes: "",
+        },
+      ]);
+      return;
+    }
+    const last = mesos[mesos.length - 1];
+    setMesos((curr) => [
+      ...curr,
+      {
+        phase_code: "base",
+        start_date: last.end_date,
+        end_date: last.end_date,
+        notes: "",
+      },
+    ]);
+  }
+
+  function removeMeso(idx: number) {
+    setMesos((curr) => curr.filter((_, i) => i !== idx));
+    setMesosDirty(true);
+  }
+
+  /* ---- refinar con IA (porta el diálogo clásico) ---- */
+
+  // Código de metodología resuelto del id seleccionado.
+  const selectedMethodologyCode = React.useMemo(
+    () =>
+      draft.methodology_id
+        ? (methodologies.find((m) => m.id === draft.methodology_id)?.code ??
+          null)
+        : null,
+    [draft.methodology_id, methodologies],
+  );
+
+  // Construye initial_proposal a partir de los mesos actuales (shape del POST).
+  function buildInitialProposal() {
+    const META_PHASE_MAP: Record<string, "base" | "build" | "peak" | "race"> = {
+      base: "base",
+      transicion: "base",
+      descarga: "base",
+      especifico: "build",
+      pico: "peak",
+    };
+    return mesos.map((m) => {
+      const startMs = new Date(m.start_date + "T12:00:00Z").getTime();
+      const endMs = new Date(m.end_date + "T12:00:00Z").getTime();
+      const weeks = Math.max(
+        1,
+        Math.round((endMs - startMs) / (7 * 24 * 60 * 60 * 1000)),
+      );
+      return {
+        phase_code: m.phase_code,
+        meta_phase: (META_PHASE_MAP[m.phase_code] ?? "base") as
+          | "base"
+          | "build"
+          | "peak"
+          | "race",
+        start_date: m.start_date,
+        end_date: m.end_date,
+        weeks,
+        notes: m.notes,
+      };
+    });
+  }
+
+  async function handleRefineAi() {
+    if (!selectedMethodologyCode || mesos.length === 0 || refining) return;
+    setRefining(true);
+    setRefineResult(null);
+    try {
+      const res = await fetch("/api/ai/refine-mesocycles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          athlete_id: draft.athlete_id,
+          methodology_code: selectedMethodologyCode,
+          start_date: draft.start_date,
+          end_date: draft.end_date,
+          event_date: draft.event_date || null,
+          event_type: draft.distance || null,
+          target_event: draft.event_name || null,
+          coach_note:
+            [draft.notes.trim(), draft.preferences_text.trim()]
+              .filter(Boolean)
+              .join("\n\n") || null,
+          initial_proposal: buildInitialProposal(),
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Error ${res.status}`);
+      }
+      const data = (await res.json()) as RefineMesocyclesOutput;
+      setRefineResult(data);
+    } catch (err) {
+      toast.error(
+        `Error al refinar: ${err instanceof Error ? err.message : "Error desconocido"}`,
+      );
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  function applyRefined(refined: RefineMesocyclesOutput["refined"]) {
+    setMesos(
+      refined.map((r) => ({
+        phase_code: r.phase_code,
+        start_date: r.start_date,
+        end_date: r.end_date,
+        notes: r.notes,
+      })),
+    );
+    setMesosDirty(true);
+    setRefineResult(null);
+    toast.success("Mesociclos refinados aplicados.");
+  }
+
+  /** Validez de la estructura para crear (al menos un meso bien formado). */
+  const mesosValid =
+    mesos.length > 0 &&
+    mesos.every(
+      (m) =>
+        m.phase_code &&
+        m.start_date &&
+        m.end_date &&
+        m.start_date <= m.end_date,
+    );
+
+  const canCreate = requiredComplete(draft) && mesosValid && !submitting;
+
+  async function handleCreate() {
+    if (submitting) return;
+    if (!requiredComplete(draft)) {
+      toast.error("Faltan campos requeridos: atleta, nombre, inicio y fin.");
+      return;
+    }
+    if (draft.event_date && (draft.event_date < draft.start_date || draft.event_date > draft.end_date)) {
+      toast.error(
+        "La fecha del evento debe estar dentro del rango de la periodización.",
+      );
+      return;
+    }
+    if (!mesosValid) {
+      toast.error(
+        "Revisa la estructura del plan: cada mesociclo necesita fase, inicio y fin válidos.",
+      );
+      return;
+    }
+
+    // notes finales = preferencias + notas (sin duplicar separadores).
+    const combinedNotes = [draft.preferences_text.trim(), draft.notes.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+
+    // Reutiliza EXACTAMENTE la estructura editable visible en el lienzo (`mesos`),
+    // de modo que lo que se ve == lo que se crea. createPeriodization exige al
+    // menos un mesociclo (mesosValid ya lo garantiza). Mapeamos a la forma de
+    // persistencia (weekly_hours_target:null como hasta ahora; notas vacías a null).
+    const mesocycles: MesoToCreate[] = mesos.map((m) => ({
+      phase_code: m.phase_code,
+      start_date: m.start_date,
+      end_date: m.end_date,
+      notes: m.notes.trim() ? m.notes.trim() : null,
+      weekly_hours_target: null,
+    }));
+
+    setSubmitting(true);
+    try {
+      const res = await createPeriodization({
+        athlete_id: draft.athlete_id,
+        name: draft.periodization_name.trim(),
+        start_date: draft.start_date,
+        end_date: draft.end_date,
+        notes: combinedNotes ? combinedNotes : null,
+        methodology_id: draft.methodology_id || null,
+        mesocycles,
+      });
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+
+      if (draft.event_date && res.data?.id) {
+        await upsertPeriodizationGoalEvent(res.data.id, draft.athlete_id, {
+          name: draft.event_name.trim() || draft.periodization_name.trim(),
+          event_date: draft.event_date,
+          priority: draft.priority,
+          sport: draft.sport || null,
+          distance: draft.distance || null,
+          notes: null,
+        });
+      }
+
+      // Aterrizar las horas/semana objetivo capturadas en el perfil del atleta.
+      // Best-effort: no bloquea la creación si falla (spec §8).
+      if (draft.weekly_hours.trim()) {
+        try {
+          await setAthleteWeeklyHoursTarget(
+            draft.athlete_id,
+            draft.weekly_hours,
+          );
+        } catch (err) {
+          console.error(
+            "[ConversationalPeriodization] setAthleteWeeklyHoursTarget",
+            err,
+          );
+        }
+      }
+
+      toast.success("Periodización creada.");
+      // Continuidad: navegamos a la superficie de trabajo (foto + copiloto).
+      if (res.data?.id) {
+        router.push(`/periodization/${res.data.id}`);
+      } else {
+        router.refresh();
+      }
+    } catch (err) {
+      console.error("[ConversationalPeriodization] create", err);
+      toast.error("Error inesperado al crear.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  /* ---- helpers de render del lienzo ---- */
+
+  const distanceOptions = getDistanceOptions(draft.sport);
+
+  function ringFor(field: DraftField): string {
+    return highlighted.has(field)
+      ? "ring-2 ring-primary/60 rounded-md transition-shadow"
+      : "transition-shadow";
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /* Render                                                                      */
+  /* -------------------------------------------------------------------------- */
+
+  return (
+    <div className="mx-auto flex min-h-[calc(100svh-var(--header-height))] w-full max-w-screen-2xl flex-col px-4 py-5 sm:px-6">
+      {/* ── CABECERA ──────────────────────────────────────────────────── */}
+      <header className="flex flex-wrap items-end justify-between gap-2 pb-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+            Nueva periodización
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Habla o escribe en lenguaje natural. El copiloto rellena el
+            borrador; puedes corregir cualquier campo a mano.
+          </p>
+        </div>
+        <Link
+          href="/periodization?form=1"
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          Prefiero el formulario
+        </Link>
+      </header>
+
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border border-border lg:grid-cols-2">
+        {/* ── IZQUIERDA: CONVERSACIÓN ─────────────────────────────────── */}
+        <div className="flex min-h-[22rem] flex-col border-b border-border lg:min-h-0 lg:border-b-0 lg:border-r">
+            <div
+              className="flex-1 space-y-3 overflow-y-auto px-5 py-4"
+              aria-live="polite"
+              aria-label="Conversación con el copiloto"
+            >
+              {messages.map((m, i) => (
+                <ChatBubble key={i} role={m.role} text={m.text} />
+              ))}
+              {thinking ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  El copiloto está pensando...
+                </div>
+              ) : null}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendText}
+              className="flex items-end gap-2 border-t border-border px-4 py-3"
+            >
+              <Button
+                type="button"
+                variant={isRecording ? "default" : "outline"}
+                size="icon"
+                onClick={handleMicClick}
+                disabled={isVoiceBusy || isRequesting}
+                aria-label={micLabel}
+                aria-pressed={isRecording}
+                className={cn(
+                  "shrink-0",
+                  isRecording && "animate-pulse",
+                )}
+                title={micLabel}
+              >
+                {isVoiceBusy || isRequesting ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : isRecording ? (
+                  <Square className="size-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+              <Textarea
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendText(e);
+                  }
+                }}
+                rows={1}
+                placeholder={
+                  isRecording
+                    ? "Grabando... pulsa para parar"
+                    : "Escribe un mensaje o usa el micro"
+                }
+                aria-label="Mensaje para el copiloto"
+                disabled={isRecording || isVoiceBusy}
+                className="max-h-28 min-h-9 resize-none"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                disabled={!textInput.trim() || thinking || isRecording}
+                aria-label="Enviar mensaje"
+                className="shrink-0"
+              >
+                <Send className="size-4" aria-hidden="true" />
+              </Button>
+            </form>
+          </div>
+
+          {/* ── DERECHA: LIENZO VIVO ────────────────────────────────────── */}
+          <div className="flex flex-col overflow-hidden">
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+              {/* Grupo: Plan */}
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Plan
+                </h3>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2 flex flex-col gap-1.5">
+                    <Label htmlFor="cp-athlete">Atleta</Label>
+                    <div className={ringFor("athlete_id")}>
+                      <Select
+                        value={draft.athlete_id}
+                        onValueChange={(v) => updateField("athlete_id", v ?? "")}
+                        disabled={!!defaultAthleteId}
+                      >
+                        <SelectTrigger id="cp-athlete" className="w-full">
+                          <SelectValue placeholder="Selecciona un atleta">
+                            {draft.athlete_id
+                              ? (() => {
+                                  const a = athletesSorted.find(
+                                    (x) => x.id === draft.athlete_id,
+                                  );
+                                  return a
+                                    ? `${a.first_name} ${a.last_name}`
+                                    : null;
+                                })()
+                              : null}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {athletesSorted.map((a) => (
+                            <SelectItem key={a.id} value={a.id}>
+                              {a.first_name} {a.last_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2 flex flex-col gap-1.5">
+                    <Label htmlFor="cp-name">Nombre</Label>
+                    <Input
+                      id="cp-name"
+                      value={draft.periodization_name}
+                      onChange={(e) =>
+                        updateField("periodization_name", e.target.value)
+                      }
+                      placeholder="P. ej. Ironman Vitoria 2027"
+                      maxLength={120}
+                      className={ringFor("periodization_name")}
+                    />
+                  </div>
+
+                  {methodologies.length > 0 ? (
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <Label htmlFor="cp-methodology">
+                        Metodología (sugerida)
+                      </Label>
+                      <div className={ringFor("methodology_id")}>
+                        <Select
+                          value={draft.methodology_id || NONE}
+                          onValueChange={(v) =>
+                            updateField(
+                              "methodology_id",
+                              v === NONE ? "" : (v ?? ""),
+                            )
+                          }
+                        >
+                          <SelectTrigger id="cp-methodology" className="w-full">
+                            <SelectValue placeholder="Sin metodología">
+                              {draft.methodology_id
+                                ? (methodologies.find(
+                                    (m) => m.id === draft.methodology_id,
+                                  )?.name ?? draft.methodology_id)
+                                : "Sin metodología"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Sin metodología</SelectItem>
+                            {methodologies.map((m) => (
+                              <SelectItem key={m.id} value={m.id}>
+                                {m.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {draft.methodology_id ? (
+                        <p className="text-xs text-muted-foreground">
+                          {methodologies.find(
+                            (m) => m.id === draft.methodology_id,
+                          )?.description_short ?? ""}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-start">Inicio</Label>
+                    <Input
+                      id="cp-start"
+                      type="date"
+                      value={draft.start_date}
+                      onChange={(e) => updateField("start_date", e.target.value)}
+                      className={ringFor("start_date")}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-end">Fin</Label>
+                    <Input
+                      id="cp-end"
+                      type="date"
+                      value={draft.end_date}
+                      onChange={(e) => updateField("end_date", e.target.value)}
+                      className={ringFor("end_date")}
+                    />
+                    {draft.start_date &&
+                    draft.end_date &&
+                    draft.start_date > draft.end_date ? (
+                      <span className="text-xs text-destructive">
+                        El fin debe ser posterior al inicio.
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-hours">
+                      Horas/semana (semana pico)
+                    </Label>
+                    <Input
+                      id="cp-hours"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={40}
+                      step={0.5}
+                      value={draft.weekly_hours}
+                      onChange={(e) =>
+                        updateField("weekly_hours", e.target.value)
+                      }
+                      placeholder="P. ej. 8"
+                      aria-describedby="cp-hours-help"
+                      className={ringFor("weekly_hours")}
+                    />
+                    <p
+                      id="cp-hours-help"
+                      className="text-xs text-muted-foreground"
+                    >
+                      El motor reparte menos en base y descarga
+                      automáticamente.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grupo: Evento objetivo */}
+              <div className="border-t border-border pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Evento objetivo (opcional)
+                </h3>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2 flex flex-col gap-1.5">
+                    <Label htmlFor="cp-event">Nombre del evento</Label>
+                    <Input
+                      id="cp-event"
+                      value={draft.event_name}
+                      onChange={(e) => updateField("event_name", e.target.value)}
+                      placeholder="P. ej. Ironman Vitoria"
+                      className={ringFor("event_name")}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-event-date">Fecha del evento</Label>
+                    <Input
+                      id="cp-event-date"
+                      type="date"
+                      value={draft.event_date}
+                      onChange={(e) => updateField("event_date", e.target.value)}
+                      min={draft.start_date || undefined}
+                      max={draft.end_date || undefined}
+                      className={ringFor("event_date")}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-priority">Prioridad</Label>
+                    <div className={ringFor("priority")}>
+                      <Select
+                        value={draft.priority}
+                        onValueChange={(v) =>
+                          updateField("priority", (v as GoalPriority) ?? "A")
+                        }
+                      >
+                        <SelectTrigger id="cp-priority" className="w-full">
+                          <SelectValue placeholder="Prioridad" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PRIORITY_OPTIONS.map((p) => (
+                            <SelectItem key={p.value} value={p.value}>
+                              {p.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-sport">Deporte</Label>
+                    <div className={ringFor("sport")}>
+                      <Select
+                        value={draft.sport || NONE}
+                        onValueChange={(v) => {
+                          const raw = v as string | null;
+                          const val =
+                            !raw || raw === NONE ? "" : (raw as GoalSport);
+                          updateField("sport", val);
+                          // Si la distancia ya no encaja, límpiala.
+                          if (val) {
+                            const opts = getDistanceOptions(val);
+                            if (
+                              draft.distance &&
+                              !opts.find((o) => o.value === draft.distance)
+                            ) {
+                              updateField("distance", "");
+                            }
+                          }
+                        }}
+                      >
+                        <SelectTrigger id="cp-sport" className="w-full">
+                          <SelectValue placeholder="Sin especificar" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Sin especificar</SelectItem>
+                          {SPORT_OPTIONS.map((s) => (
+                            <SelectItem key={s.value} value={s.value}>
+                              {s.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-distance">Distancia</Label>
+                    <div className={ringFor("distance")}>
+                      <Select
+                        value={draft.distance || NONE}
+                        onValueChange={(v) => {
+                          const raw = v as string | null;
+                          updateField(
+                            "distance",
+                            !raw || raw === NONE ? "" : (raw as GoalDistance),
+                          );
+                        }}
+                      >
+                        <SelectTrigger id="cp-distance" className="w-full">
+                          <SelectValue placeholder="Sin especificar" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Sin especificar</SelectItem>
+                          {distanceOptions.map((d) => (
+                            <SelectItem key={d.value} value={d.value}>
+                              {d.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grupo: Preferencias / notas */}
+              <div className="border-t border-border pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Preferencias y notas
+                </h3>
+                <div className="mt-2.5 flex flex-col gap-1.5">
+                  <Label htmlFor="cp-prefs">Preferencias y restricciones</Label>
+                  <Textarea
+                    id="cp-prefs"
+                    value={draft.preferences_text}
+                    onChange={(e) =>
+                      updateField("preferences_text", e.target.value)
+                    }
+                    rows={2}
+                    placeholder="P. ej. poco tiempo entre semana, priorizar rodillo"
+                    className={ringFor("preferences_text")}
+                  />
+                  <Label htmlFor="cp-notes" className="mt-1">
+                    Notas (opcional)
+                  </Label>
+                  <Textarea
+                    id="cp-notes"
+                    value={draft.notes}
+                    onChange={(e) => updateField("notes", e.target.value)}
+                    rows={2}
+                    className={ringFor("notes")}
+                  />
+                </div>
+              </div>
+
+              {/* Grupo: Estructura del plan (editable + refinable con IA) */}
+              <div className="border-t border-border pt-4 mt-5">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Estructura del plan
+                  </h3>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={handleRefineAi}
+                      disabled={
+                        refining || !selectedMethodologyCode || mesos.length === 0
+                      }
+                      aria-label="Refinar la estructura con IA"
+                      title={
+                        !selectedMethodologyCode
+                          ? "Selecciona una metodología primero"
+                          : mesos.length === 0
+                            ? "Genera los mesociclos primero"
+                            : "Refinar con IA según el perfil del atleta"
+                      }
+                    >
+                      {refining ? (
+                        <Loader2
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Sparkles className="size-3.5" aria-hidden="true" />
+                      )}
+                      {refining ? "Refinando..." : "Refinar con IA"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                      onClick={regenerateMesos}
+                      disabled={
+                        !draft.start_date ||
+                        !draft.end_date ||
+                        draft.start_date > draft.end_date
+                      }
+                      aria-label="Reiniciar a la estructura sugerida"
+                      title="Reiniciar a la estructura sugerida"
+                    >
+                      <RotateCcw className="size-3 mr-1" aria-hidden="true" />
+                      Reiniciar a sugerida
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Tarjeta de refinamiento IA (encima de la lista). */}
+                {refineResult ? (
+                  <div className="mt-2.5">
+                    <MesocycleRefineCard
+                      result={refineResult}
+                      onApply={applyRefined}
+                      onDiscard={() => setRefineResult(null)}
+                    />
+                  </div>
+                ) : null}
+
+                {mesos.length > 0 ? (
+                  <>
+                    <div className="mt-2.5 flex flex-col gap-2">
+                      {mesos.map((m, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-1 gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <Label
+                              htmlFor={`cp-meso-phase-${idx}`}
+                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                            >
+                              Fase
+                            </Label>
+                            <Select
+                              value={m.phase_code}
+                              onValueChange={(v) => {
+                                if (v) updateMeso(idx, { phase_code: v });
+                              }}
+                            >
+                              <SelectTrigger
+                                id={`cp-meso-phase-${idx}`}
+                                className="w-full"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {PHASE_CODES.map((p) => (
+                                  <SelectItem key={p} value={p}>
+                                    {PHASE_LABELS[p] ?? p}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <Label
+                              htmlFor={`cp-meso-start-${idx}`}
+                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                            >
+                              Inicio
+                            </Label>
+                            <Input
+                              id={`cp-meso-start-${idx}`}
+                              type="date"
+                              value={m.start_date}
+                              onChange={(e) =>
+                                updateMeso(idx, { start_date: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <Label
+                              htmlFor={`cp-meso-end-${idx}`}
+                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                            >
+                              Fin
+                            </Label>
+                            <Input
+                              id={`cp-meso-end-${idx}`}
+                              type="date"
+                              value={m.end_date}
+                              onChange={(e) =>
+                                updateMeso(idx, { end_date: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="flex items-end">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeMeso(idx)}
+                              aria-label={`Eliminar mesociclo ${idx + 1}`}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={addMeso}
+                      className="mt-2"
+                    >
+                      <Plus aria-hidden="true" />
+                      Añadir mesociclo
+                    </Button>
+                    {(() => {
+                      const selected = draft.methodology_id
+                        ? methodologies.find(
+                            (m) => m.id === draft.methodology_id,
+                          )
+                        : undefined;
+                      return (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {mesosDirty
+                            ? "Estructura ajustada a mano. Usa Reiniciar a sugerida para volver a la propuesta del motor."
+                            : selected
+                              ? `Estructura propuesta según ${selected.name}. Ajustala a mano o refinala con IA.`
+                              : "Sin metodología: bloques de 4 semanas. Selecciona una metodología para una estructura por fases."}
+                        </p>
+                      );
+                    })()}
+                  </>
+                ) : (
+                  <p className="mt-2.5 text-xs text-muted-foreground">
+                    Indica inicio y fin para ver la estructura, o añade un
+                    mesociclo a mano.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Footer del lienzo: crear */}
+            <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+              <Button onClick={handleCreate} disabled={!canCreate}>
+                {submitting ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : null}
+                Crear periodización
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Burbuja de chat                                                             */
+/* -------------------------------------------------------------------------- */
+
+function ChatBubble({ role, text }: ChatMessage) {
+  const isAssistant = role === "assistant";
+  return (
+    <div
+      className={cn(
+        "flex",
+        isAssistant ? "justify-start" : "justify-end",
+      )}
+    >
+      <div
+        className={cn(
+          "max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm",
+          isAssistant
+            ? "bg-muted text-foreground"
+            : "bg-primary text-primary-foreground",
+        )}
+      >
+        {text}
+      </div>
+    </div>
+  );
+}

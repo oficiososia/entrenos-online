@@ -31,6 +31,7 @@ import {
   type SelectedSlot,
 } from "@/lib/planning/workout-selector";
 import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
+import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import {
   zoneDistributionFromStructure,
   mergeZoneDistributions,
@@ -402,18 +403,9 @@ async function buildMicro(
 
 // ─── Mapeo de phaseCode a WorkoutSelectorInput.phase ─────────────────────────
 
-function toSelectorPhase(
-  phaseCode: string,
-): "base" | "build" | "peak" | "race" | "taper" | "recovery" {
-  const map: Record<string, "base" | "build" | "peak" | "race" | "taper" | "recovery"> = {
-    base: "base",
-    especifico: "build",
-    pico: "peak",
-    descarga: "recovery",
-    transicion: "recovery",
-  };
-  return map[phaseCode] ?? "base";
-}
+// Mapeo DB-code (espanol) -> meta-fase del motor. Reusa la funcion canonica
+// para no divergir del path real (lib/ai/tools.ts).
+const toSelectorPhase = motorPhaseFromTrainingPhaseCode;
 
 // ─── CRITERIO C1 — Completitud ────────────────────────────────────────────────
 

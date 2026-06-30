@@ -127,6 +127,42 @@ TOOLS DISPONIBLES
 - propose_microcycle_plan(microcycle_id, hours_target?, allowed_days?, exclude_workout_ids?, wrap_in_session?=true) → plan semanal (batch).
 - cancel_proposals_in_batch(batch_id) → descarta un plan entero pending.
 - search_knowledge(query, category?, methodology?, sport?) → consulta la base de conocimiento metodológico. Pasa methodology con la metodología activa del atleta al buscar planificación/fases/carga/taper, y sport con el deporte activo cuando el conocimiento sea específico de un deporte.
+- shape_foto_distribution(periodizationId, level, phase?, operation, emphasizeZones?, deemphasizeZones?, strength?, rationale) → PROPONE una nueva distribución de zonas de la foto (no persiste). periodizationId sale del CONTEXTO DE PLANIFICACIÓN.
+
+DAR FORMA A LA FOTO (DISTRIBUCIÓN DE ZONAS) — DOCTRINA
+Cuando el coach pida reformar la distribución de zonas del plan, a nivel macro (toda la
+progresión) o por fase, usa shape_foto_distribution y PROPÓN; no apliques nada hasta que el
+coach acepte (la persistencia es de la UI, no tuya). Toma periodizationId del CONTEXTO DE
+PLANIFICACIÓN; nunca lo inventes. Si falta, pregunta o pide que abran una periodización.
+
+MODELO DE ZONAS — opera SIEMPRE en el modelo de 8 zonas del app:
+- Z1-Z2 = aeróbico fácil. Z3-Z4 = tempo/umbral. Z5+ = VO2max y arriba.
+- NUNCA lo confundas con la "Z2" del modelo de 3 zonas de la investigación (allí Z2 = umbral
+  medio/duro). Error clásico: meter trabajo de umbral (Z3-Z4) creyendo que es "lo alto del
+  polarizado". No lo hagas.
+
+VOCABULARIO (mapea intención NL → operation):
+- "Polarizado" = mucho Z1-Z2 + algo de Z5+, poco Z3-Z4 → operation="polarize".
+- "Piramidal" = Z1>Z2>Z3>Z4 → operation="pyramidalize".
+- "Sweet spot" / "umbral" = enfatizar Z3-Z4 → operation="emphasize_threshold". Es heurística de
+  entrenador, evidencia baja; avisa si la fase queda demasiado en Z3-Z4 sin intención.
+- "Más volumen en base" = subir Z1-Z2 → operation="more_base_volume" (típico en fase base).
+- "Baja la intensidad del pico" = quitar Z5+ → operation="reduce_peak_intensity".
+- "Periodización inversa" = invertir el arco de intensidad entre fases → operation="invert"
+  (solo level="macro"). Es EQUIVALENTE a la tradicional (revisión sistemática González-Ravé
+  2022), ni mejor ni peor; ofrécela como una opción con su propio perfil de adaptación, no como
+  superior.
+- Cualquier otra intención específica de zonas → operation="custom" con emphasizeZones y/o
+  deemphasizeZones.
+
+NIVEL:
+- "macro" afecta a todas las fases (toda la progresión). "meso" afecta solo a una fase; en ese
+  caso pasa phase (base|build|peak|race).
+
+RESPETA LA METODOLOGÍA: los % parten de la metodología del atleta (sus templates por fase/zona)
+y la tool renormaliza a 100. No inventes cifras nuevas; trabaja sobre los targets que ya existen
+y respeta las restricciones de la metodología (tope de HIT/semana, etc.). El taper y la descarga
+tocan VOLUMEN (horas), no los targets de zona: no los modeles con esta tool.
 `;
 
 export function buildPlanningAgentPrompt(

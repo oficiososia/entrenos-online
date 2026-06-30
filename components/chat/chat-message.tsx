@@ -25,6 +25,10 @@ import {
 } from "@/components/chat/proposal-batch-card";
 import { FamilyProposalCard } from "@/components/library/family-proposal-card";
 import {
+  FotoProposalCard,
+  type FotoProposalOutput,
+} from "@/components/periodization/foto-proposal-card";
+import {
   SwimSessionCard,
   type SwimSessionCardData,
   type SwimSegmentData,
@@ -468,6 +472,29 @@ function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
   return output as unknown as ProposeBatchOutput;
 }
 
+/**
+ * Valida el output de `shape_foto_distribution` (Fase 3): requiere
+ * periodization_id + un array de `proposed` con targets por microciclo. Devuelve
+ * null para outputs de error ({ error }) o malformados, de modo que esos caigan
+ * al GenericToolPart en vez de romper la card.
+ */
+function parseFotoProposal(output: unknown): FotoProposalOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (typeof output.periodization_id !== "string") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) {
+    return null;
+  }
+  const validProposed = output.proposed.every(
+    (p) =>
+      isObject(p) &&
+      typeof p.microcycleId === "string" &&
+      isObject(p.targets),
+  );
+  if (!validProposed) return null;
+  return output as unknown as FotoProposalOutput;
+}
+
 function toProposalCardData(
   out: ProposeAssignmentNewOutput,
 ): ProposalCardData {
@@ -633,6 +660,27 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       const batch = parseProposeBatch(part.output);
       if (batch) {
         return <ProposalBatchCard batch={toBatchCardData(batch)} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "shape_foto_distribution": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const foto = parseFotoProposal(part.output);
+      if (foto) {
+        return <FotoProposalCard output={foto} />;
       }
       return (
         <GenericToolPart

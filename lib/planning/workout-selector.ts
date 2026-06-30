@@ -27,6 +27,7 @@ import type { MicrocycleZoneTargetRow } from "@/lib/methodologies/queries"
 import { fetchFamilyContext, type FamilyContext } from "@/lib/planning/family-progress"
 import { weeklyEcoLoad, type WeeklyEcoResult } from "@/lib/planning/eco-load"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
+import { getEnduranceDisciplines } from "@/lib/periodization/foto-fill"
 
 // ---------------------------------------------------------------------------
 // Tipos de entrada/salida
@@ -45,6 +46,32 @@ export interface WorkoutSelectorInput {
   athleteLevelN: number      // nivel global del atleta (1-10) — fallback cuando no hay nivel por disciplina
   /** true si es semana de descarga (reduce el peldaño). Default: false */
   isDeloadWeek?: boolean
+  /**
+   * Horas semanales minimas del atleta (athletes.min_weekly_hours).
+   * Cuando viene, las horas efectivas de planificacion no bajan de este valor.
+   * Si es null/undefined, sin efecto.
+   */
+  weeklyHoursMin?: number | null
+  /**
+   * Horas semanales maximas del atleta (athletes.max_weekly_hours).
+   * Cuando viene, las horas efectivas de planificacion no superan este valor.
+   * Si es null/undefined, sin efecto.
+   */
+  weeklyHoursMax?: number | null
+  /**
+   * Modalidad del atleta (athletes.modality): triathlon | running_only |
+   * cycling_only | swimming_only.
+   * Cuando viene, restringe las disciplinas candidatas a las de esa modalidad
+   * (interseccion: no anade disciplinas nuevas, solo filtra).
+   * Si es null/undefined, comportamiento identico al actual.
+   */
+  athleteModality?: string | null
+  /**
+   * Si el atleta hace gimnasio (athletes.includes_gym).
+   * Por ahora se anota en warnings/output; no genera sesiones de fuerza concretas.
+   * Si es null/undefined, sin efecto.
+   */
+  includesGym?: boolean | null
 }
 
 export interface SelectedSlot {
@@ -64,10 +91,16 @@ export interface WorkoutSelectorOutput {
   warnings: string[]
   /**
    * Carga ECO (Cejuela) de la semana: moneda de carga multidisciplina que pondera
-   * la disciplina (carrera 1.0 / natación 0.75 / ciclismo 0.5) — el reparto de
+   * la disciplina (carrera 1.0 / natacion 0.75 / ciclismo 0.5) — el reparto de
    * carga real NO es el reparto de horas. total + por disciplina + por zona.
    */
   eco: WeeklyEcoResult
+  /**
+   * Si el atleta tiene includes_gym=true, indica cuantas sesiones de fuerza
+   * adicionales propone el plan (v2, pendiente de catalogo de fuerza).
+   * undefined cuando includes_gym es false/undefined.
+   */
+  gymSessionsHint?: number
 }
 
 // ---------------------------------------------------------------------------
@@ -98,6 +131,27 @@ export async function selectWorkoutsForMicrocycle(
   supabase: SupabaseClient,
 ): Promise<WorkoutSelectorOutput> {
   const warnings: string[] = []
+
+  // ── 0a. Clampear horas al rango [min, max] del atleta ────────────────────
+  // Si el atleta tiene un rango min/max configurado, las horas efectivas no
+  // salen de ese rango. El reparto por fase no cambia — solo el total de entrada.
+  const effectiveHours = clampWeeklyHours(
+    input.weeklyHours,
+    input.weeklyHoursMin ?? null,
+    input.weeklyHoursMax ?? null,
+    warnings,
+  )
+
+  // ── 0b. Conjunto de disciplinas permitidas por modalidad ─────────────────
+  // Si el atleta tiene modalidad configurada, se calculan las disciplinas que
+  // corresponden. Se usara despues para filtrar el catalogo (interseccion).
+  const modalityDisciplines = resolveModalityDisciplines(input.athleteModality ?? null)
+
+  // ── 0c. Anotar gym si aplica ──────────────────────────────────────────────
+  // includes_gym=true: se anota en warnings; sesiones de fuerza concretas son v2.
+  if (input.includesGym === true) {
+    warnings.push("includes_gym:true:gym_sessions_not_yet_generated_v2_pending")
+  }
 
   // ── 1. Construir allowedZones ──────────────────────────────────────────────
   const allowedZones = buildAllowedZones(input.zoneTargets)
@@ -131,13 +185,25 @@ export async function selectWorkoutsForMicrocycle(
       target_pct: zt.target_pct,
     })),
     available_days: input.availableDays,
-    athlete_weekly_hours: input.weeklyHours,
+    athlete_weekly_hours: effectiveHours,
   })
 
   const activeSlots = weekPlan.slots.filter((s) => s.session_type !== "rest")
 
   // ── 4. Cargar catálogo con familias ───────────────────────────────────────
-  const catalog = await buildCatalogWithFamilies(supabase)
+  const rawCatalog = await buildCatalogWithFamilies(supabase)
+
+  // Filtrar por disciplinas de la modalidad (interseccion: no anade disciplinas
+  // nuevas, solo excluye las que no corresponden a la modalidad del atleta).
+  const catalog = modalityDisciplines !== null
+    ? rawCatalog.filter((w) => modalityDisciplines.has(w.discipline_code))
+    : rawCatalog
+
+  if (modalityDisciplines !== null && catalog.length < rawCatalog.length) {
+    warnings.push(
+      `modality_filter:${input.athleteModality}:catalog_${rawCatalog.length}_to_${catalog.length}`,
+    )
+  }
 
   // ── 5. Extraer familyIds del catálogo para batch-fetch del contexto ───────
   const familyIds = [...new Set(catalog.map((w) => w.family_id).filter(Boolean) as string[])]
@@ -183,7 +249,64 @@ export async function selectWorkoutsForMicrocycle(
       })),
   )
 
-  return { slots, warnings, eco }
+  const gymSessionsHint = input.includesGym === true
+    ? computeGymSessionsHint(input.availableDays.length)
+    : undefined
+
+  return { slots, warnings, eco, gymSessionsHint }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers nuevos: clamp de horas, filtro de modalidad, hint de gym
+// ---------------------------------------------------------------------------
+
+/**
+ * Aota las horas semanales al rango [min, max] configurado en el atleta.
+ * Si min o max son null/undefined no se aplica ese extremo.
+ * Si no se aplica ninguno, retorna las horas originales sin cambio.
+ */
+function clampWeeklyHours(
+  hours: number,
+  min: number | null,
+  max: number | null,
+  warnings: string[],
+): number {
+  let clamped = hours
+  if (min !== null && clamped < min) {
+    warnings.push(`hours_clamped_to_min:${hours.toFixed(1)}_to_${min}`)
+    clamped = min
+  }
+  if (max !== null && clamped > max) {
+    warnings.push(`hours_clamped_to_max:${hours.toFixed(1)}_to_${max}`)
+    clamped = max
+  }
+  return clamped
+}
+
+/**
+ * Convierte la modalidad del atleta al sport code que entiende
+ * getEnduranceDisciplines, y retorna el Set de disciplinas permitidas.
+ * Retorna null cuando no hay modalidad (sin restriccion).
+ */
+function resolveModalityDisciplines(modality: string | null): Set<string> | null {
+  if (!modality) return null
+  const sportCodeByModality: Record<string, string> = {
+    triathlon:     "triathlon",
+    running_only:  "run",
+    cycling_only:  "bike",
+    swimming_only: "swim",
+  }
+  const sportCode = sportCodeByModality[modality]
+  if (!sportCode) return null
+  return new Set(getEnduranceDisciplines(sportCode))
+}
+
+/**
+ * Heuristica provisional: propone 1 sesion de gym por cada 3 dias disponibles
+ * (minimo 1). Es un hint informativo hasta que exista el catalogo de fuerza (v2).
+ */
+function computeGymSessionsHint(availableDays: number): number {
+  return Math.max(1, Math.floor(availableDays / 3))
 }
 
 // ---------------------------------------------------------------------------
