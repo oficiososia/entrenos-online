@@ -29,6 +29,14 @@ import {
   type FotoProposalOutput,
 } from "@/components/periodization/foto-proposal-card";
 import {
+  AdjustPlanVolumeCard,
+  type AdjustPlanVolumeOutput,
+} from "@/components/periodization/adjust-plan-volume-card";
+import {
+  AdjustMicrocycleLoadCard,
+  type AdjustMicrocycleLoadOutput,
+} from "@/components/periodization/adjust-microcycle-load-card";
+import {
   SwimSessionCard,
   type SwimSessionCardData,
   type SwimSegmentData,
@@ -495,6 +503,34 @@ function parseFotoProposal(output: unknown): FotoProposalOutput | null {
   return output as unknown as FotoProposalOutput;
 }
 
+/**
+ * Valida el output de `adjust_plan_volume`: requiere kind="adjust_plan_volume"
+ * + periodization_id + proposed no vacio.
+ */
+function parseAdjustPlanVolume(output: unknown): AdjustPlanVolumeOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (output.kind !== "adjust_plan_volume") return null;
+  if (typeof output.periodization_id !== "string") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) return null;
+  return output as unknown as AdjustPlanVolumeOutput;
+}
+
+/**
+ * Valida el output de `adjust_microcycle_load`: requiere kind="adjust_microcycle_load"
+ * + periodization_id + proposed no vacio.
+ */
+function parseAdjustMicrocycleLoad(
+  output: unknown,
+): AdjustMicrocycleLoadOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (output.kind !== "adjust_microcycle_load") return null;
+  if (typeof output.periodization_id !== "string") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) return null;
+  return output as unknown as AdjustMicrocycleLoadOutput;
+}
+
 function toProposalCardData(
   out: ProposeAssignmentNewOutput,
 ): ProposalCardData {
@@ -681,6 +717,48 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       const foto = parseFotoProposal(part.output);
       if (foto) {
         return <FotoProposalCard output={foto} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "adjust_plan_volume": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const adjustVol = parseAdjustPlanVolume(part.output);
+      if (adjustVol) {
+        return <AdjustPlanVolumeCard output={adjustVol} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "adjust_microcycle_load": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const adjustLoad = parseAdjustMicrocycleLoad(part.output);
+      if (adjustLoad) {
+        return <AdjustMicrocycleLoadCard output={adjustLoad} />;
       }
       return (
         <GenericToolPart

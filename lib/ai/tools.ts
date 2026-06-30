@@ -58,6 +58,8 @@ import {
   type PhaseTargets,
   type ZoneTargets,
 } from "@/lib/periodization/foto-copilot-helpers"
+import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
+import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 
 const PLAN_RATE_MAX = 5;
 const PLAN_RATE_WINDOW_MS = 60_000;
@@ -2462,6 +2464,591 @@ const shapeFotoDistribution = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: adjust_plan_volume                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Etiquetas legibles por codigo de disciplina.
+ */
+const DISC_LABEL_ES: Record<string, string> = {
+  natacion: "natacion",
+  ciclismo: "ciclismo",
+  carrera: "carrera",
+};
+
+function discLabel(code: string): string {
+  return DISC_LABEL_ES[code] ?? code;
+}
+
+/**
+ * Formatea segundos como "Xh Ym" legible.
+ */
+function fmtSeconds(s: number): string {
+  const h = Math.floor(s / 3600);
+  const m = Math.round((s % 3600) / 60);
+  if (h === 0) return `${m}min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}min`;
+}
+
+const adjustPlanVolume = tool({
+  description:
+    "PROPONE un ajuste de VOLUMEN en la foto: cambia sesiones planificadas (planned_sessions_count) y/o duracion (planned_duration_s) por disciplina en uno o varios microciclos. NO persiste — el coach acepta desde la UI. Incluye en la propuesta el impacto: delta horas, delta sesiones, delta ECO (estimado), y aviso si la semana sale del rango de horas del atleta. periodizationId viene del CONTEXTO DE PLANIFICACION del prompt.",
+  inputSchema: z.object({
+    periodizationId: z
+      .string()
+      .uuid()
+      .describe(
+        "UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION; no lo inventes.",
+      ),
+    microcycleIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .describe(
+        "UUIDs de los microciclos a editar. Puedes pasar 1 (semana puntual) o varios (rango/fase entera).",
+      ),
+    changes: z
+      .array(
+        z.object({
+          disciplineCode: z
+            .enum(["natacion", "ciclismo", "carrera"])
+            .describe("Codigo de disciplina a ajustar."),
+          planned_sessions_count: z
+            .number()
+            .int()
+            .nonnegative()
+            .nullable()
+            .optional()
+            .describe(
+              "Nuevo numero de sesiones planificadas. Null = no cambiar. 0 = quitar.",
+            ),
+          planned_duration_s: z
+            .number()
+            .int()
+            .nonnegative()
+            .nullable()
+            .optional()
+            .describe(
+              "Nueva duracion total planificada en segundos. Null = no cambiar.",
+            ),
+        }),
+      )
+      .min(1)
+      .describe("Lista de ajustes por disciplina. Al menos uno."),
+    rationale: z
+      .string()
+      .describe("Por que propones este ajuste de volumen, para mostrarlo al coach."),
+  }),
+  execute: async ({
+    periodizationId,
+    microcycleIds,
+    changes,
+    rationale,
+  }) => {
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Validar que los microciclos pertenecen a la periodizacion ----
+    const { data: microData, error: microErr } = await supabase
+      .from("microcycles")
+      .select(
+        `id, week_start, microcycle_type,
+         mesocycles!inner (
+           id, weekly_hours_target,
+           periodizations!inner ( id, athlete_id )
+         )`,
+      )
+      .in("id", microcycleIds);
+
+    if (microErr || !microData || microData.length === 0) {
+      return { error: "No se encontraron los microciclos indicados." };
+    }
+
+    type MicroRow = {
+      id: string;
+      week_start: string;
+      microcycle_type: string | null;
+      mesocycles: {
+        id: string;
+        weekly_hours_target: number | null;
+        periodizations: { id: string; athlete_id: string };
+      };
+    };
+    const rows = microData as unknown as MicroRow[];
+
+    // Verificar que todos pertenecen a la periodizacion correcta
+    for (const r of rows) {
+      if (r.mesocycles.periodizations.id !== periodizationId) {
+        return {
+          error: `El microciclo ${r.id} no pertenece a la periodizacion ${periodizationId}.`,
+        };
+      }
+    }
+
+    const athleteId = rows[0].mesocycles.periodizations.athlete_id;
+
+    // --- 2) Leer perfil del atleta (horas min/max para el aviso de rango) --
+    const { data: athleteData } = await supabase
+      .from("athletes")
+      .select("weekly_hours_target, min_weekly_hours, max_weekly_hours")
+      .eq("id", athleteId)
+      .maybeSingle();
+
+    const weeklyTarget = athleteData?.weekly_hours_target ?? null;
+    const weeklyMin = athleteData?.min_weekly_hours ?? null;
+    const weeklyMax = athleteData?.max_weekly_hours ?? null;
+
+    // --- 3) Leer volumen actual de los microciclos -----------------------
+    const { data: currentVolumeData } = await supabase
+      .from("microcycle_plan_volume")
+      .select(
+        "microcycle_id, discipline_id, planned_duration_s, planned_sessions_count",
+      )
+      .in("microcycle_id", microcycleIds);
+
+    // Necesitamos discipline_id -> code
+    const { data: disciplinesData } = await supabase
+      .from("disciplines")
+      .select("id, code");
+    const discCodeById = new Map<number, string>(
+      (disciplinesData ?? []).map((d) => [d.id, d.code]),
+    );
+    const discIdByCode = new Map<string, number>(
+      (disciplinesData ?? []).map((d) => [d.code, d.id]),
+    );
+
+    type PlanVolumeRow = {
+      microcycle_id: string;
+      discipline_id: number;
+      planned_duration_s: number | null;
+      planned_sessions_count: number | null;
+    };
+    const currentVolumeMap = new Map<string, Map<string, PlanVolumeRow>>();
+    for (const r of (currentVolumeData ?? []) as PlanVolumeRow[]) {
+      const discCode = discCodeById.get(r.discipline_id) ?? String(r.discipline_id);
+      let inner = currentVolumeMap.get(r.microcycle_id);
+      if (!inner) {
+        inner = new Map();
+        currentVolumeMap.set(r.microcycle_id, inner);
+      }
+      inner.set(discCode, r);
+    }
+
+    // --- 4) Leer zone targets actuales para estimar ECO antes/despues ----
+    const { data: zoneTargetsData } = await supabase
+      .from("microcycle_zone_targets")
+      .select("microcycle_id, zone_code, target_pct")
+      .in("microcycle_id", microcycleIds);
+
+    type ZoneTargetRow2 = {
+      microcycle_id: string;
+      zone_code: string;
+      target_pct: number;
+    };
+    const zoneTargetsByMicro = new Map<string, Record<string, number>>();
+    for (const r of (zoneTargetsData ?? []) as ZoneTargetRow2[]) {
+      const rec = zoneTargetsByMicro.get(r.microcycle_id) ?? {};
+      rec[r.zone_code] = Number(r.target_pct);
+      zoneTargetsByMicro.set(r.microcycle_id, rec);
+    }
+
+    // --- 5) Construir la propuesta y calcular el impacto -----------------
+    type ProposedMicro = {
+      microcycleId: string;
+      week_start: string;
+      changes: Array<{
+        disciplineCode: string;
+        before_sessions: number | null;
+        after_sessions: number | null;
+        before_duration_s: number | null;
+        after_duration_s: number | null;
+        eco_before: number | null;
+        eco_after: number | null;
+        delta_eco: number | null;
+      }>;
+      total_before_s: number;
+      total_after_s: number;
+      out_of_range: boolean;
+      range_note: string | null;
+    };
+
+    const proposed: ProposedMicro[] = [];
+    let deltaEcoTotal = 0;
+    let deltaHoursTotal = 0;
+    let deltaSessionsTotal = 0;
+    const outOfRangeMicros: string[] = [];
+
+    for (const row of rows) {
+      const microId = row.id;
+      const volumeMap = currentVolumeMap.get(microId) ?? new Map();
+      const zonePct = zoneTargetsByMicro.get(microId) ?? {};
+
+      // Horas actuales por disciplina (para ECO y rango)
+      const currentHoursByDisc: Record<string, number> = {};
+      for (const [code, v] of volumeMap.entries()) {
+        if (v.planned_duration_s != null && v.planned_duration_s > 0) {
+          currentHoursByDisc[code] = v.planned_duration_s;
+        }
+      }
+
+      const afterHoursByDisc: Record<string, number> = { ...currentHoursByDisc };
+      const microChanges: ProposedMicro["changes"] = [];
+
+      for (const change of changes) {
+        const disc = change.disciplineCode;
+        const current = volumeMap.get(disc);
+        const beforeSessions = current?.planned_sessions_count ?? null;
+        const beforeDuration = current?.planned_duration_s ?? null;
+
+        const afterSessions =
+          change.planned_sessions_count !== undefined
+            ? change.planned_sessions_count
+            : beforeSessions;
+        const afterDuration =
+          change.planned_duration_s !== undefined
+            ? change.planned_duration_s
+            : beforeDuration;
+
+        // ECO antes y despues (si hay zone targets)
+        let ecoBefore: number | null = null;
+        let ecoAfter: number | null = null;
+        let deltaEco: number | null = null;
+
+        if (Object.keys(zonePct).length > 0) {
+          if (beforeDuration != null && beforeDuration > 0) {
+            ecoBefore = plannedEcoFromZonePct(
+              { [disc]: beforeDuration },
+              zonePct,
+            ).totalEco;
+          }
+          if (afterDuration != null && afterDuration > 0) {
+            ecoAfter = plannedEcoFromZonePct(
+              { [disc]: afterDuration },
+              zonePct,
+            ).totalEco;
+          }
+          if (ecoBefore !== null && ecoAfter !== null) {
+            deltaEco = ecoAfter - ecoBefore;
+            deltaEcoTotal += deltaEco;
+          }
+        }
+
+        // Sesiones
+        const dSessions =
+          afterSessions != null && beforeSessions != null
+            ? afterSessions - beforeSessions
+            : null;
+        if (dSessions !== null) deltaSessionsTotal += dSessions;
+
+        // Duracion
+        if (afterDuration != null) {
+          afterHoursByDisc[disc] = afterDuration;
+        } else {
+          delete afterHoursByDisc[disc];
+        }
+
+        microChanges.push({
+          disciplineCode: disc,
+          before_sessions: beforeSessions,
+          after_sessions: afterSessions,
+          before_duration_s: beforeDuration,
+          after_duration_s: afterDuration,
+          eco_before: ecoBefore,
+          eco_after: ecoAfter,
+          delta_eco: deltaEco,
+        });
+      }
+
+      const totalBeforeS = Object.values(currentHoursByDisc).reduce(
+        (a, b) => a + b,
+        0,
+      );
+      const totalAfterS = Object.values(afterHoursByDisc).reduce(
+        (a, b) => a + b,
+        0,
+      );
+      deltaHoursTotal += totalAfterS - totalBeforeS;
+
+      // Comprobar si sale del rango
+      const afterHoursH = totalAfterS / 3600;
+      const minH = weeklyMin ?? 0;
+      const maxH = weeklyMax ?? (weeklyTarget ? weeklyTarget * 1.3 : Infinity);
+      const outOfRange =
+        (weeklyMin != null && afterHoursH < minH) ||
+        (weeklyMax != null && afterHoursH > maxH);
+
+      let rangeNote: string | null = null;
+      if (outOfRange) {
+        if (weeklyMin != null && afterHoursH < minH) {
+          rangeNote = `La semana quedaria en ${fmtSeconds(totalAfterS)}, por debajo del minimo del atleta (${fmtSeconds(weeklyMin * 3600)}).`;
+        } else if (weeklyMax != null && afterHoursH > maxH) {
+          rangeNote = `La semana quedaria en ${fmtSeconds(totalAfterS)}, por encima del maximo del atleta (${fmtSeconds(weeklyMax * 3600)}).`;
+        }
+        outOfRangeMicros.push(row.week_start);
+      }
+
+      proposed.push({
+        microcycleId: microId,
+        week_start: row.week_start,
+        changes: microChanges,
+        total_before_s: totalBeforeS,
+        total_after_s: totalAfterS,
+        out_of_range: outOfRange,
+        range_note: rangeNote,
+      });
+    }
+
+    // Verificar que los discipline_id existen (validacion temprana para la UI)
+    for (const change of changes) {
+      if (!discIdByCode.has(change.disciplineCode)) {
+        return {
+          error: `Disciplina '${change.disciplineCode}' no encontrada en la base de datos.`,
+        };
+      }
+    }
+
+    // --- 6) Resumen de impacto legible ----------------------------------
+    const summaryLines: string[] = [];
+    const signStr = (n: number) => (n >= 0 ? `+${n}` : String(n));
+    for (const change of changes) {
+      const parts: string[] = [];
+      if (
+        change.planned_sessions_count !== undefined &&
+        change.planned_sessions_count !== null
+      ) {
+        parts.push(`sesiones: ${change.planned_sessions_count}`);
+      }
+      if (
+        change.planned_duration_s !== undefined &&
+        change.planned_duration_s !== null
+      ) {
+        parts.push(`duracion: ${fmtSeconds(change.planned_duration_s)}`);
+      }
+      if (parts.length > 0) {
+        summaryLines.push(`${discLabel(change.disciplineCode)}: ${parts.join(", ")}`);
+      }
+    }
+    const summaryImpact = [
+      `Delta horas: ${signStr(Math.round(deltaHoursTotal / 360) / 10)}h`,
+      `Delta sesiones: ${signStr(deltaSessionsTotal)}`,
+      deltaEcoTotal !== 0 ? `Delta ECO: ${signStr(Math.round(deltaEcoTotal))}` : null,
+      outOfRangeMicros.length > 0
+        ? `AVISO: ${outOfRangeMicros.length} semana(s) fuera del rango de horas del atleta.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
+    return {
+      periodization_id: periodizationId,
+      kind: "adjust_plan_volume" as const,
+      proposed,
+      changes_requested: changes,
+      microcycles_affected: proposed.length,
+      summary: summaryLines.join("; "),
+      impact: summaryImpact,
+      rationale,
+      out_of_range_weeks: outOfRangeMicros,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: adjust_microcycle_load                                                */
+/* -------------------------------------------------------------------------- */
+
+const MICROCYCLE_TYPE_LABELS: Record<string, string> = {
+  AJUSTE: "Ajuste (x0.8)",
+  CARGA: "Carga normal (x1.0)",
+  REC: "Recuperacion (x0.5)",
+  IMPACTO: "Impacto/sobrecarga (x1.1)",
+  RECU: "Recuperacion profunda (x0.4)",
+};
+
+const adjustMicrocycleLoad = tool({
+  description:
+    "PROPONE cambiar el tipo de microciclo (AJUSTE|CARGA|REC|IMPACTO|RECU) de una o varias semanas. El tipo modula el volumen/TSS de esa semana segun el factor asociado. NO persiste — el coach acepta desde la UI. Incluye en la propuesta como cambian las horas estimadas y el TSS objetivo. periodizationId viene del CONTEXTO DE PLANIFICACION del prompt.",
+  inputSchema: z.object({
+    periodizationId: z
+      .string()
+      .uuid()
+      .describe(
+        "UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION; no lo inventes.",
+      ),
+    microcycleIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .describe("UUIDs de los microciclos a cambiar."),
+    newType: z
+      .enum(["AJUSTE", "CARGA", "REC", "IMPACTO", "RECU"])
+      .describe(
+        "Nuevo tipo de microciclo. AJUSTE=0.8x, CARGA=1.0x, REC=0.5x, IMPACTO=1.1x, RECU=0.4x.",
+      ),
+    rationale: z
+      .string()
+      .describe("Por que propones este cambio de tipo, para mostrarlo al coach."),
+  }),
+  execute: async ({
+    periodizationId,
+    microcycleIds,
+    newType,
+    rationale,
+  }) => {
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Cargar microciclos con su TSS actual -------------------------
+    const { data: microData, error: microErr } = await supabase
+      .from("microcycles")
+      .select(
+        `id, week_start, microcycle_type, target_tss,
+         mesocycles!inner (
+           id, weekly_hours_target,
+           periodizations!inner ( id )
+         )`,
+      )
+      .in("id", microcycleIds);
+
+    if (microErr || !microData || microData.length === 0) {
+      return { error: "No se encontraron los microciclos indicados." };
+    }
+
+    type MicroRow2 = {
+      id: string;
+      week_start: string;
+      microcycle_type: string | null;
+      target_tss: number | null;
+      mesocycles: {
+        id: string;
+        weekly_hours_target: number | null;
+        periodizations: { id: string };
+      };
+    };
+    const rows = microData as unknown as MicroRow2[];
+
+    for (const r of rows) {
+      if (r.mesocycles.periodizations.id !== periodizationId) {
+        return {
+          error: `El microciclo ${r.id} no pertenece a la periodizacion ${periodizationId}.`,
+        };
+      }
+    }
+
+    // --- 2) Cargar volumen actual para estimar horas antes/despues -------
+    const { data: volumeData } = await supabase
+      .from("microcycle_plan_volume")
+      .select("microcycle_id, planned_duration_s")
+      .in("microcycle_id", microcycleIds);
+
+    type VolRow = { microcycle_id: string; planned_duration_s: number | null };
+    const hoursBeforeByMicro = new Map<string, number>();
+    for (const v of (volumeData ?? []) as VolRow[]) {
+      if (v.planned_duration_s != null) {
+        hoursBeforeByMicro.set(
+          v.microcycle_id,
+          (hoursBeforeByMicro.get(v.microcycle_id) ?? 0) + v.planned_duration_s,
+        );
+      }
+    }
+
+    const newFactor = MICROCYCLE_TYPE_FACTORS[newType] ?? 1.0;
+
+    type ProposedMicro2 = {
+      microcycleId: string;
+      week_start: string;
+      before_type: string | null;
+      after_type: string;
+      before_factor: number;
+      after_factor: number;
+      before_tss: number | null;
+      after_tss_estimated: number | null;
+      before_hours_s: number | null;
+      after_hours_s_estimated: number | null;
+    };
+
+    const proposed: ProposedMicro2[] = [];
+
+    for (const row of rows) {
+      const beforeType = row.microcycle_type;
+      const beforeFactor =
+        beforeType != null
+          ? (MICROCYCLE_TYPE_FACTORS[beforeType] ?? 1.0)
+          : 1.0;
+      const beforeTss = row.target_tss;
+      const beforeHoursS = hoursBeforeByMicro.get(row.id) ?? null;
+
+      // Estimar TSS despues: reescalar el TSS actual por el ratio de factores
+      let afterTssEstimated: number | null = null;
+      if (beforeTss != null && beforeFactor > 0) {
+        afterTssEstimated = Math.round((beforeTss / beforeFactor) * newFactor);
+      }
+
+      // Estimar horas despues: mismo principio — reescalar
+      let afterHoursSEstimated: number | null = null;
+      if (beforeHoursS != null && beforeFactor > 0) {
+        afterHoursSEstimated = Math.round((beforeHoursS / beforeFactor) * newFactor);
+      }
+
+      proposed.push({
+        microcycleId: row.id,
+        week_start: row.week_start,
+        before_type: beforeType,
+        after_type: newType,
+        before_factor: beforeFactor,
+        after_factor: newFactor,
+        before_tss: beforeTss,
+        after_tss_estimated: afterTssEstimated,
+        before_hours_s: beforeHoursS,
+        after_hours_s_estimated: afterHoursSEstimated,
+      });
+    }
+
+    // Resumen legible
+    const exampleMicro = proposed[0];
+    const summaryParts: string[] = [];
+    if (exampleMicro.before_type) {
+      summaryParts.push(
+        `${MICROCYCLE_TYPE_LABELS[exampleMicro.before_type] ?? exampleMicro.before_type} -> ${MICROCYCLE_TYPE_LABELS[newType]}`,
+      );
+    } else {
+      summaryParts.push(`Sin tipo -> ${MICROCYCLE_TYPE_LABELS[newType]}`);
+    }
+    if (
+      exampleMicro.before_tss != null &&
+      exampleMicro.after_tss_estimated != null
+    ) {
+      summaryParts.push(
+        `TSS ejemplo: ${exampleMicro.before_tss} -> ${exampleMicro.after_tss_estimated}`,
+      );
+    }
+    if (
+      exampleMicro.before_hours_s != null &&
+      exampleMicro.after_hours_s_estimated != null
+    ) {
+      summaryParts.push(
+        `Horas ejemplo: ${fmtSeconds(exampleMicro.before_hours_s)} -> ${fmtSeconds(exampleMicro.after_hours_s_estimated)}`,
+      );
+    }
+
+    return {
+      periodization_id: periodizationId,
+      kind: "adjust_microcycle_load" as const,
+      new_type: newType,
+      new_type_label: MICROCYCLE_TYPE_LABELS[newType],
+      new_factor: newFactor,
+      proposed,
+      microcycles_affected: proposed.length,
+      summary: summaryParts.join(" | "),
+      rationale,
+      caveats: [
+        "El cambio de tipo modula el TSS y las horas OBJETIVO, no los workouts ya asignados.",
+        "Las horas estimadas se recalculan proporcionalmente al factor; el motor real recalcula al regenerar el plan.",
+      ],
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -2479,6 +3066,8 @@ export const chatTools = {
   get_mesocycle_targets: getMesocycleTargets,
   cancel_proposals_in_batch: cancelProposalsInBatch,
   shape_foto_distribution: shapeFotoDistribution,
+  adjust_plan_volume: adjustPlanVolume,
+  adjust_microcycle_load: adjustMicrocycleLoad,
   explain_workout: explainWorkout,
   progress_workout: progressWorkout,
   generate_variation: generateVariation,

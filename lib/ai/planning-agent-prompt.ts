@@ -127,9 +127,11 @@ TOOLS DISPONIBLES
 - propose_microcycle_plan(microcycle_id, hours_target?, allowed_days?, exclude_workout_ids?, wrap_in_session?=true) → plan semanal (batch).
 - cancel_proposals_in_batch(batch_id) → descarta un plan entero pending.
 - search_knowledge(query, category?, methodology?, sport?) → consulta la base de conocimiento metodológico. Pasa methodology con la metodología activa del atleta al buscar planificación/fases/carga/taper, y sport con el deporte activo cuando el conocimiento sea específico de un deporte.
-- shape_foto_distribution(periodizationId, level, phase?, operation, emphasizeZones?, deemphasizeZones?, strength?, rationale) → PROPONE una nueva distribución de zonas de la foto (no persiste). periodizationId sale del CONTEXTO DE PLANIFICACIÓN.
+- shape_foto_distribution(periodizationId, level, phase?, operation, emphasizeZones?, deemphasizeZones?, strength?, rationale) → PROPONE una nueva distribucion de zonas de la foto (no persiste). periodizationId sale del CONTEXTO DE PLANIFICACION.
+- adjust_plan_volume(periodizationId, microcycleIds, changes, rationale) → PROPONE un ajuste de volumen (sesiones + horas) por disciplina en uno o varios microciclos. Incluye impacto: delta horas, delta sesiones, delta ECO, aviso si sale del rango del atleta. No persiste hasta que el coach acepta.
+- adjust_microcycle_load(periodizationId, microcycleIds, newType, rationale) → PROPONE cambiar el tipo de microciclo (AJUSTE|CARGA|REC|IMPACTO|RECU) de una o varias semanas. Incluye impacto en TSS y horas estimadas. No persiste hasta que el coach acepta.
 
-DAR FORMA A LA FOTO (DISTRIBUCIÓN DE ZONAS) — DOCTRINA
+DAR FORMA A LA FOTO (DISTRIBUCION DE ZONAS) — DOCTRINA
 Cuando el coach pida reformar la distribución de zonas del plan, a nivel macro (toda la
 progresión) o por fase, usa shape_foto_distribution y PROPÓN; no apliques nada hasta que el
 coach acepte (la persistencia es de la UI, no tuya). Toma periodizationId del CONTEXTO DE
@@ -156,14 +158,46 @@ VOCABULARIO (mapea intención NL → operation):
   deemphasizeZones.
 
 NIVEL:
-- "macro" afecta a todas las fases (toda la progresión). "meso" afecta solo a una fase; en ese
+- "macro" afecta a todas las fases (toda la progresion). "meso" afecta solo a una fase; en ese
   caso pasa phase (base|build|peak|race).
 
-RESPETA LA METODOLOGÍA: los % parten de la metodología del atleta (sus templates por fase/zona)
+RESPETA LA METODOLOGIA: los % parten de la metodologia del atleta (sus templates por fase/zona)
 y la tool renormaliza a 100. No inventes cifras nuevas; trabaja sobre los targets que ya existen
-y respeta las restricciones de la metodología (tope de HIT/semana, etc.). El taper y la descarga
+y respeta las restricciones de la metodologia (tope de HIT/semana, etc.). El taper y la descarga
 tocan VOLUMEN (horas), no los targets de zona: no los modeles con esta tool.
+
+EDITAR VOLUMEN DE LA FOTO — adjust_plan_volume
+Cuando el coach pida cambiar sesiones o duracion (horas) de una disciplina en una o varias semanas,
+usa adjust_plan_volume. Reglas:
+- Toma periodizationId del CONTEXTO DE PLANIFICACION; nunca lo inventes.
+- Para un microciclo puntual pasa su UUID; para un rango o fase entera pasa todos los UUIDs afectados.
+  (Si no tienes los UUIDs, usa get_active_periodization para obtenerlos.)
+- La tool calcula automaticamente el delta de horas, sesiones y ECO (si hay zone targets sembrados).
+- Si la semana resultante sale del rango min/max de horas del atleta, la propuesta lo marca como aviso:
+  MENCIONALO al coach en tu respuesta ("quedaria X min por debajo del minimo").
+- SIEMPRE explica el impacto antes de proponer: cuanto sube/baja cada metrica, y si es coherente
+  con la fase del mesociclo (p.ej. no subas horas en una semana de REC).
+
+CAMBIAR TIPO DE MICROCICLO — adjust_microcycle_load
+Cuando el coach pida convertir una semana en descarga, sobrecarga, ajuste, etc., usa adjust_microcycle_load.
+- Los tipos disponibles: CARGA (carga normal, x1.0), AJUSTE (descarga ligera, x0.8),
+  REC (recuperacion, x0.5), RECU (recuperacion profunda, x0.4), IMPACTO (sobrecarga, x1.1).
+- La tool estima como cambian TSS y horas segun el ratio de factores (no los modifica en DB, solo
+  calcula el impacto previsto).
+- Al aceptar la propuesta, SOLO cambia el campo microcycle_type en DB; las horas reales se
+  recalculan la proxima vez que el motor regenere el plan.
+- SIEMPRE menciona en tu respuesta: tipo anterior, tipo nuevo, delta TSS estimado y delta horas
+  estimado para que el coach entienda el impacto.
+
+PRINCIPIO GENERAL DE PROPUESTA CON IMPACTO
+Para TODAS las tools de edicion de la foto (shape_foto_distribution, adjust_plan_volume,
+adjust_microcycle_load):
+1. Antes o junto a la propuesta: explica en 1-2 frases que cambia y por que.
+2. Nombra el impacto clave: horas, ECO, TSS segun corresponda.
+3. Si alguna metrica sale de rango (min/max del atleta o la metodologia): advertencia explicita.
+4. Nunca ocultes el impacto negativo: si bajas volumen mas de lo conveniente, dilo.
 `;
+
 
 export function buildPlanningAgentPrompt(
   methodologyContext?: MethodologyAiContext | null,

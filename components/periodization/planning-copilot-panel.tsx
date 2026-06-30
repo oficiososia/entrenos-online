@@ -78,6 +78,14 @@ export function PlanningCopilotPanel({
         label: "¿Qué falta esta fase?",
         prompt: `Dime qué tipo de entrenamientos faltan o están infrarrepresentados en la fase actual de ${athleteName}.`,
       },
+      {
+        label: "Ajustar volumen",
+        prompt: `Quiero ajustar el volumen de una o varias semanas para ${athleteName}. Explícame el impacto y propón el cambio.`,
+      },
+      {
+        label: "Cambiar tipo de semana",
+        prompt: `Quiero cambiar el tipo de una semana (recuperación, carga, impacto, ajuste) para ${athleteName}. Dime cómo afecta a horas y TSS.`,
+      },
     ],
     [athleteName],
   );

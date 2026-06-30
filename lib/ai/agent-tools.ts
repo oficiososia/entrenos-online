@@ -16,6 +16,8 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "get_mesocycle_targets",
   "cancel_proposals_in_batch",
   "shape_foto_distribution",
+  "adjust_plan_volume",
+  "adjust_microcycle_load",
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([
