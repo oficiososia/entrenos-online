@@ -3,1596 +3,508 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Copiloto Periodizacion - Ironman Vitoria</title>
+<title>Copiloto de periodizacion - foto enriquecida</title>
 <style>
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-:root {
-  --bg:        #0d1117;
-  --surface:   #161b22;
-  --surface2:  #1c2128;
-  --border:    #21262d;
-  --border2:   #30363d;
-  --text:      #e6edf3;
-  --text2:     #8b949e;
-  --text3:     #6e7681;
-  --accent:    #4a9eff;
-  --green:     #3fb950;
-  --amber:     #d29922;
-  --red:       #f85149;
-  --purple:    #a371f7;
-  --phase-base:  #1a3a52;
-  --phase-build: #1a3a2a;
-  --phase-peak:  #3a2a1a;
-  --phase-taper: #2a1a1a;
-  --phase-rest:  transparent;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  font-size: 13px;
-  color: var(--text);
-  background: var(--bg);
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#21262d;--border2:#30363d;
+  --text:#e6edf3;--text2:#8b949e;--text3:#6e7681;
+  --accent:#4a9eff;--green:#3fb950;--amber:#d29922;--red:#f85149;--purple:#a371f7;
+  --base:#15324a;--build:#16361f;--peak:#3a2a12;--taper:#3a1620;--race:#4a1020;--rec:#23282f;
+  font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg);
 }
-
-body {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-  background: var(--bg);
-}
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--bg)}
 
 /* HEADER */
-#header {
-  height: 40px;
-  min-height: 40px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  gap: 12px;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
-#header .breadcrumb { font-size: 12px; color: var(--text2); }
-#header .name { font-size: 13px; font-weight: 600; color: var(--text); }
-#header .divider { color: var(--border2); }
-#header .pill {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--border);
-  color: var(--text2);
-  font-variant-numeric: tabular-nums;
-}
-#header .ctl-display {
-  font-size: 12px;
-  color: var(--text2);
-  font-variant-numeric: tabular-nums;
-}
-#header .ctl-display strong { color: var(--accent); font-weight: 600; }
-#header .spacer { flex: 1; }
-#header .save-indicator {
-  font-size: 11px;
-  color: var(--text3);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-#header .save-dot {
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--text3);
-}
-#header button.hdr-btn {
-  background: none;
-  border: 1px solid var(--border2);
-  border-radius: 4px;
-  color: var(--text2);
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: border-color 0.15s, color 0.15s;
-}
-#header button.hdr-btn:hover { border-color: var(--accent); color: var(--accent); }
+#header{height:42px;min-height:42px;background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 12px;gap:10px;z-index:100;flex-shrink:0}
+#header .name{font-size:13px;font-weight:600}
+#header .sep{color:var(--border2)}
+#header .crumb{font-size:12px;color:var(--text2)}
+#header .pill{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--border);color:var(--text2);font-variant-numeric:tabular-nums}
+#header .ctl{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+#header .ctl strong{color:var(--accent)}
+#header .spacer{flex:1}
+#header .save{font-size:11px;color:var(--text3);display:flex;align-items:center;gap:5px}
+#header .save .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.hbtn{background:none;border:1px solid var(--border2);border-radius:5px;color:var(--text2);padding:3px 9px;
+  font-size:11px;cursor:pointer;font-family:inherit;transition:.15s;display:flex;align-items:center;gap:5px}
+.hbtn:hover{border-color:var(--accent);color:var(--accent)}
+.hbtn.on{border-color:var(--accent);color:var(--accent);background:rgba(74,158,255,.08)}
 
-/* MAIN LAYOUT */
-#main {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
+/* TOGGLE (ECO/TSS, inversa) */
+.tg{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:var(--text3);padding:2px 7px;
+  border:1px solid var(--border);border-radius:4px;cursor:pointer;background:var(--surface2);user-select:none;transition:.15s}
+.tg:hover{border-color:var(--accent)}
+.tg .knob{width:24px;height:13px;border-radius:7px;background:var(--border2);position:relative;transition:.2s}
+.tg .knob::after{content:'';position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:var(--text3);transition:.2s}
+.tg.on .knob{background:var(--accent)}
+.tg.on .knob::after{left:13px;background:#fff}
 
-/* TABLE AREA */
-#table-wrap {
-  flex: 1;
-  overflow-x: auto;
-  overflow-y: auto;
-  padding-bottom: 56px;
-}
+/* MAIN */
+#main{display:flex;flex:1;overflow:hidden}
+#tablewrap{flex:1;overflow:auto;padding-bottom:54px}
 
-table#foto {
-  border-collapse: collapse;
-  width: max-content;
-  min-width: 100%;
-}
+table#foto{border-collapse:separate;border-spacing:0;width:max-content;font-variant-numeric:tabular-nums}
+table#foto th,table#foto td{border-bottom:1px solid var(--border);border-right:1px solid var(--border);white-space:nowrap}
 
-table#foto thead tr.group-row th {
-  background: var(--surface);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text2);
-  padding: 4px 8px 2px;
-  border-bottom: 1px solid var(--border);
-  border-right: 2px solid var(--border2);
-  text-align: center;
-}
-table#foto thead tr.group-row th:last-child { border-right: none; }
+/* sticky label column */
+.lbl{position:sticky;left:0;z-index:6;background:var(--surface);color:var(--text2);font-size:11px;font-weight:600;
+  text-align:left;padding:3px 10px;min-width:158px;max-width:158px;border-right:2px solid var(--border2)}
+.lbl.grp{background:var(--surface2);color:var(--text3);font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.lbl.disc{padding-left:14px;color:var(--text2)}
 
-table#foto thead tr.col-row th {
-  background: var(--surface2);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text3);
-  padding: 3px 6px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-table#foto thead tr.col-row th.sticky-col {
-  position: sticky;
-  left: 0;
-  z-index: 20;
-  background: var(--surface2);
-}
-table#foto thead tr.col-row th.sticky-col:nth-child(1) { left: 0; min-width: 44px; }
-table#foto thead tr.col-row th.sticky-col:nth-child(2) { left: 44px; min-width: 70px; }
-table#foto thead tr.col-row th.sticky-col:nth-child(3) { left: 114px; min-width: 48px; }
+/* week column header (sticky top) */
+thead th.wk{position:sticky;top:0;z-index:5;background:var(--surface2);color:var(--text3);font-size:10px;font-weight:700;
+  padding:4px 6px;text-align:center;min-width:52px}
+thead th.lbl{position:sticky;top:0;left:0;z-index:7}
+thead th.wk.active{color:var(--accent);background:#15202e}
 
-table#foto tbody tr {
-  border-bottom: 1px solid var(--border);
-  transition: background 0.1s;
-}
-table#foto tbody tr:hover { background: rgba(255,255,255,0.02); }
-table#foto tbody tr.active-week {
-  border-left: 3px solid var(--accent);
-}
-table#foto tbody tr.rest-week {
-  border-left: 3px solid #444;
-}
+td.c{padding:3px 6px;text-align:center;font-size:11px;min-width:52px;color:var(--text)}
+td.c.mut{color:var(--text2);font-size:10px}
+tr:hover td.c{background:rgba(255,255,255,.015)}
+td.c.active-col{background:rgba(74,158,255,.06)}
 
-table#foto tbody td {
-  padding: 4px 6px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  vertical-align: middle;
-}
+/* phase badge cells */
+.ph{font-size:9px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 0;border-radius:3px;display:block}
+.ph-BASE{background:var(--base);color:#7ec8e3}
+.ph-BUILD{background:var(--build);color:#7ed3a0}
+.ph-PEAK{background:var(--peak);color:#e3a860}
+.ph-TAPER{background:var(--taper);color:#e87c7c}
+.ph-RACE{background:var(--race);color:#ff8a8a}
 
-td.sticky-col {
-  position: sticky;
-  background: var(--bg);
-  z-index: 5;
-}
-td.sticky-col:nth-child(1) { left: 0; min-width: 44px; text-align: center; }
-td.sticky-col:nth-child(2) { left: 44px; min-width: 70px; }
-td.sticky-col:nth-child(3) { left: 114px; min-width: 48px; text-align: center; }
+.type-CARGA{color:var(--text)}
+.type-IMPACTO{color:var(--amber);font-weight:600}
+.type-REC{color:var(--purple)}
+.type-AJUSTE{color:var(--text2)}
 
-tr.active-week td.sticky-col { background: #0e1620; }
+/* discipline group bg */
+tr.disc-row td.c{background:rgba(255,255,255,.012)}
+tr.disc-row:hover td.c{background:rgba(255,255,255,.03)}
+tr.gym-row td.c{background:rgba(120,113,108,.08)}
 
-.phase-badge {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  text-transform: uppercase;
-}
-.phase-BASE  { background: var(--phase-base);  color: #7ec8e3; }
-.phase-BUILD { background: var(--phase-build); color: #7ed3a0; }
-.phase-PEAK  { background: var(--phase-peak);  color: #e3a860; }
-.phase-TAPER { background: var(--phase-taper); color: #e87c7c; }
-.phase-DESC  { background: transparent; border: 1px solid #555; color: var(--text2); }
-.phase-RACE  { background: #2a0a0a; color: var(--red); }
+/* zone coloring */
+.z1,.z2{color:#4db86a}.z3,.z4{color:#d4b84a}.z5,.z6{color:#e07a3a}.z7,.z8{color:var(--red)}
+td.c.zero{color:var(--text3)}
 
-td.num { text-align: right; }
-td.center { text-align: center; }
+/* load rows */
+tr.load td.c{font-weight:600}
+tr.load-real td.c{color:var(--green)}
+.toggle-row td.c{background:var(--surface)}
 
-.week-num {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text2);
-}
-tr.active-week .week-num { color: var(--accent); }
-
-.microcycle-badge {
-  font-size: 10px;
-  color: var(--text3);
-}
-tr.rest-week .microcycle-badge { color: var(--text3); }
-
-.real-val { color: var(--green); }
-.plan-val { color: var(--text); }
-.empty-val { color: var(--text3); }
-
-.z-cell {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  padding: 4px 5px;
-  min-width: 36px;
-}
-
-.tss-cell { color: var(--text2); font-size: 11px; text-align: right; }
-
-/* Editable cell */
-td.editable { cursor: pointer; }
-td.editable:hover .cell-val {
-  outline: 1px solid var(--border2);
-  border-radius: 2px;
-}
-.cell-val {
-  display: inline-block;
-  padding: 0 2px;
-  min-width: 30px;
-  text-align: right;
-}
-input.inline-edit {
-  background: #0f1923;
-  border: 1px solid var(--accent);
-  border-radius: 2px;
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-  font-variant-numeric: tabular-nums;
-  width: 5ch;
-  padding: 0 2px;
-  outline: none;
-}
-
-/* Zone coloring */
-.z-low  { color: #4db86a; }
-.z-mid  { color: #d4b84a; }
-.z-high { color: #e07a3a; }
-.z-max  { color: var(--red); }
-
-/* Border group separators */
-.grp-sep { border-right: 2px solid var(--border2) !important; }
-
-/* Section header */
-.sec-header {
-  padding: 6px 8px 4px;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text3);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
+/* editable */
+td.editable{cursor:pointer;position:relative}
+td.editable:hover{outline:1px solid var(--border2);outline-offset:-1px;border-radius:2px}
+td.editable.active-col:hover{outline-color:var(--accent)}
+input.edit{background:#0f1923;border:1px solid var(--accent);border-radius:2px;color:var(--text);font-size:11px;
+  font-family:inherit;font-variant-numeric:tabular-nums;width:46px;text-align:center;padding:1px 2px;outline:none}
 
 /* PANEL */
-#panel {
-  width: 0;
-  min-width: 0;
-  overflow: hidden;
-  transition: width 0.2s ease, min-width 0.2s ease;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  flex-shrink: 0;
-}
-#panel.open {
-  width: 340px;
-  min-width: 340px;
-}
-#panel-inner {
-  width: 340px;
-  height: 100%;
-  overflow-y: auto;
-  padding: 12px;
-}
-
-.panel-section {
-  margin-bottom: 16px;
-}
-.panel-title {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text3);
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.panel-edit-btn {
-  font-size: 10px;
-  color: var(--accent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  padding: 0;
-}
-.panel-divider { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
-
-.profile-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 2px 0;
-  font-size: 12px;
-}
-.profile-row .lbl { color: var(--text2); }
-.profile-row .val { font-variant-numeric: tabular-nums; font-weight: 500; }
-.val-accent { color: var(--accent); }
-.val-warn { color: var(--amber); }
-.val-ok { color: var(--green); }
-
-.threshold-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 3px 0;
-  font-size: 11px;
-  border-bottom: 1px solid var(--border);
-}
-.threshold-row:last-child { border-bottom: none; }
-.th-sport { font-weight: 600; color: var(--text2); min-width: 48px; }
-.th-val { font-variant-numeric: tabular-nums; font-weight: 500; }
-.th-date { color: var(--text3); font-size: 10px; }
-.th-fresh { color: var(--green); font-size: 10px; }
-.th-stale { color: var(--amber); font-size: 10px; }
-
-.dial-row {
-  margin-bottom: 10px;
-}
-.dial-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  margin-bottom: 3px;
-  color: var(--text2);
-}
-.dial-label .dial-name { font-weight: 500; }
-.dial-label .dial-val { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
-.dial-label .dial-pattern { color: var(--accent); font-size: 10px; }
-
-input[type=range].dial {
-  width: 100%;
-  height: 4px;
-  -webkit-appearance: none;
-  background: var(--border2);
-  border-radius: 2px;
-  outline: none;
-  cursor: pointer;
-}
-input[type=range].dial::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--bg);
-  cursor: pointer;
-}
-input[type=range].dial::-webkit-slider-track { border-radius: 2px; }
-
-.rationale-box {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-size: 11px;
-  color: var(--text2);
-  line-height: 1.5;
-}
-.rationale-box .cite-link {
-  color: var(--accent);
-  text-decoration: none;
-  cursor: pointer;
-}
+#panel{width:0;min-width:0;overflow:hidden;transition:width .2s,min-width .2s;background:var(--surface);
+  border-left:1px solid var(--border);flex-shrink:0}
+#panel.open{width:330px;min-width:330px}
+#pinner{width:330px;height:100%;overflow-y:auto;padding:12px;padding-bottom:60px}
+.psec{margin-bottom:14px}
+.ptitle{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);
+  margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.pdiv{border:none;border-top:1px solid var(--border);margin:10px 0}
+.prow{display:flex;justify-content:space-between;align-items:baseline;padding:2px 0;font-size:12px}
+.prow .l{color:var(--text2)}.prow .v{font-weight:500;font-variant-numeric:tabular-nums}
+.v-acc{color:var(--accent)}.v-warn{color:var(--amber)}.v-ok{color:var(--green)}
+.thr{display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:11px;border-bottom:1px solid var(--border)}
+.thr:last-child{border:none}
+.thr .sp{font-weight:600;color:var(--text2);min-width:42px}.thr .vl{font-variant-numeric:tabular-nums}
+.thr .dt{font-size:10px}.fresh{color:var(--green)}.stale{color:var(--amber)}
+.dial{margin-bottom:11px}
+.dlab{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;color:var(--text2)}
+.dlab .dn{font-weight:500}.dlab .dv{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:4px;-webkit-appearance:none;appearance:none;background:var(--border2);border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+.inv-box{display:flex;justify-content:space-between;align-items:center;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px}
+.inv-box .lab{font-size:12px}.inv-box .hint{font-size:10px;color:var(--text3);margin-top:1px}
+.impact{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;font-variant-numeric:tabular-nums;margin-top:8px}
+.impact .ir{display:flex;justify-content:space-between;padding:1px 0}.impact .il{color:var(--text2)}
+.rat{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:11px;color:var(--text2);line-height:1.5}
+.rat a{color:var(--accent);cursor:pointer;text-decoration:none}
+.tag{font-size:9px;padding:1px 5px;border-radius:3px;background:var(--border);color:var(--text2);margin-left:4px}
+.tag.h{background:rgba(63,185,80,.15);color:var(--green)}.tag.heur{background:rgba(210,153,34,.15);color:var(--amber)}
 
 /* DOCK */
-#dock {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 56px;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  gap: 8px;
-  z-index: 200;
-}
+#dock{position:fixed;bottom:0;left:0;right:0;height:54px;background:var(--surface);border-top:1px solid var(--border);
+  display:flex;align-items:center;padding:0 12px;gap:8px;z-index:200}
+#mic{width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s;flex-shrink:0}
+#mic:hover{border-color:var(--accent);color:var(--accent)}
+#mic.rec{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 0 4px rgba(248,81,73,.2)}
+#wave{display:none;align-items:center;gap:2px;height:18px}
+#wave.on{display:flex}
+.wb{width:3px;border-radius:2px;background:var(--red);animation:wv .8s ease-in-out infinite}
+.wb:nth-child(2){animation-delay:.1s}.wb:nth-child(3){animation-delay:.2s}.wb:nth-child(4){animation-delay:.3s}.wb:nth-child(5){animation-delay:.4s}
+@keyframes wv{0%,100%{height:4px}50%{height:15px}}
+#dinput{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;
+  font-family:inherit;padding:7px 11px;outline:none;transition:.15s}
+#dinput:focus{border-color:var(--accent)}
+#dinput::placeholder{color:var(--text3)}
+#cmdk{height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);
+  cursor:pointer;font-size:11px;font-family:inherit;display:flex;align-items:center;gap:5px;transition:.15s}
+#cmdk:hover{border-color:var(--accent);color:var(--accent)}
+#cmdk kbd{background:var(--border);border-radius:3px;padding:1px 4px;font-size:10px;font-family:inherit}
 
-#mic-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--border2);
-  background: var(--surface2);
-  color: var(--text2);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-#mic-btn.active {
-  background: var(--red);
-  border-color: var(--red);
-  color: white;
-  box-shadow: 0 0 0 4px rgba(248,81,73,0.2);
-}
-#mic-btn:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
+/* PROPOSAL */
+#prop{position:fixed;bottom:64px;right:16px;width:460px;background:var(--surface);border:1px solid var(--accent);
+  border-radius:8px;padding:14px 16px;z-index:300;box-shadow:0 6px 28px rgba(0,0,0,.55);display:none}
+#prop.on{display:block}
+.ptag{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:5px}
+.ptag::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.phead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
+.ptit{font-weight:600;font-size:13px;margin-top:4px}
+.px{background:none;border:none;color:var(--text3);cursor:pointer;font-size:17px;line-height:1}
+.px:hover{color:var(--text)}
+.pdeltas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px}
+.pd{background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:6px 8px}
+.pd .dl{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+.pd .dv{font-size:13px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.preason{font-size:11px;color:var(--text2);margin-bottom:10px;line-height:1.5;border-left:2px solid var(--border2);padding-left:8px}
+.pacts{display:flex;gap:8px}
+.pbtn{height:30px;padding:0 13px;border-radius:5px;font-size:12px;font-family:inherit;cursor:pointer;transition:.15s;font-weight:500}
+.pbtn.go{background:var(--accent);border:none;color:#fff}.pbtn.go:hover{background:#3a8eff}
+.pbtn.part{background:none;border:1px solid var(--accent);color:var(--accent)}.pbtn.part:hover{background:rgba(74,158,255,.1)}
 
-#dock-input {
-  flex: 1;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text);
-  font-size: 13px;
-  font-family: inherit;
-  padding: 6px 10px;
-  outline: none;
-  transition: border-color 0.15s;
-}
-#dock-input:focus { border-color: var(--accent); }
-#dock-input::placeholder { color: var(--text3); }
-
-#send-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  border: 1px solid var(--border2);
-  background: var(--surface2);
-  color: var(--text2);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  transition: all 0.15s;
-}
-#send-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-#cmd-btn {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border2);
-  background: var(--surface2);
-  color: var(--text2);
-  cursor: pointer;
-  font-size: 11px;
-  font-family: inherit;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  transition: all 0.15s;
-}
-#cmd-btn:hover { border-color: var(--accent); color: var(--accent); }
-#cmd-btn kbd {
-  background: var(--border);
-  border-radius: 3px;
-  padding: 1px 4px;
-  font-size: 10px;
-  font-family: inherit;
-}
-
-/* PROPOSAL CARD */
-#proposal-card {
-  position: fixed;
-  bottom: 68px;
-  right: 16px;
-  width: 480px;
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  padding: 14px 16px;
-  z-index: 300;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.5);
-  display: none;
-}
-#proposal-card.visible { display: block; }
-
-.prop-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.prop-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.prop-tag::before {
-  content: '';
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.prop-title { font-weight: 600; font-size: 13px; }
-.prop-dismiss {
-  background: none;
-  border: none;
-  color: var(--text3);
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  padding: 2px;
-  transition: color 0.1s;
-}
-.prop-dismiss:hover { color: var(--text); }
-
-.prop-deltas {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.prop-delta {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 6px 8px;
-}
-.delta-lbl { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.04em; }
-.delta-val {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
-.delta-pos { color: var(--green); }
-.delta-neg { color: var(--red); }
-
-.prop-reason {
-  font-size: 11px;
-  color: var(--text2);
-  margin-bottom: 10px;
-  line-height: 1.5;
-  border-left: 2px solid var(--border2);
-  padding-left: 8px;
-}
-.prop-cite { color: var(--accent); cursor: pointer; text-decoration: none; }
-
-.prop-actions {
-  display: flex;
-  gap: 8px;
-}
-.prop-btn {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.15s;
-  font-weight: 500;
-}
-.prop-btn-apply {
-  background: var(--accent);
-  border: none;
-  color: white;
-}
-.prop-btn-apply:hover { background: #3a8eff; }
-.prop-btn-partial {
-  background: none;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-}
-.prop-btn-partial:hover { background: rgba(74,158,255,0.1); }
-
-/* CMD PALETTE */
-#cmd-palette {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,0.6);
-  z-index: 500;
-  display: none;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 80px;
-}
-#cmd-palette.visible { display: flex; }
-
-.palette-box {
-  width: 560px;
-  background: var(--surface);
-  border: 1px solid var(--border2);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.7);
-}
-.palette-input-wrap {
-  display: flex;
-  align-items: center;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  gap: 8px;
-}
-.palette-search-icon { color: var(--text3); font-size: 15px; }
-#palette-input {
-  flex: 1;
-  background: none;
-  border: none;
-  outline: none;
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-}
-#palette-input::placeholder { color: var(--text3); }
-
-.palette-items { padding: 6px; }
-.palette-item {
-  display: flex;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  gap: 10px;
-  transition: background 0.1s;
-}
-.palette-item:hover, .palette-item.selected {
-  background: var(--surface2);
-}
-.palette-item-icon {
-  width: 28px; height: 28px;
-  border-radius: 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  color: var(--text2);
-  flex-shrink: 0;
-}
-.palette-item-text { flex: 1; }
-.palette-item-name { font-size: 13px; font-weight: 500; }
-.palette-item-desc { font-size: 11px; color: var(--text2); margin-top: 1px; }
-.palette-item-kbd { font-size: 10px; color: var(--text3); }
-.palette-item-kbd kbd {
-  background: var(--border);
-  border-radius: 3px;
-  padding: 1px 5px;
-  font-family: inherit;
-}
-
-.palette-section-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text3);
-  font-weight: 700;
-  padding: 6px 10px 3px;
-}
-
-/* TOGGLE */
-.toggle-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  color: var(--text3);
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.15s;
-  background: var(--surface2);
-  user-select: none;
-}
-.toggle-wrap:hover { border-color: var(--accent); color: var(--accent); }
-.toggle-dot {
-  width: 24px; height: 12px;
-  border-radius: 6px;
-  background: var(--border2);
-  position: relative;
-  transition: background 0.2s;
-}
-.toggle-dot::after {
-  content: '';
-  position: absolute;
-  top: 2px; left: 2px;
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: var(--text3);
-  transition: left 0.2s, background 0.2s;
-}
-.toggle-wrap.on .toggle-dot { background: var(--accent); }
-.toggle-wrap.on .toggle-dot::after { left: 14px; background: white; }
+/* PALETTE */
+#pal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;display:none;align-items:flex-start;justify-content:center;padding-top:80px}
+#pal.on{display:flex}
+.palbox{width:540px;background:var(--surface);border:1px solid var(--border2);border-radius:10px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.palin{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);gap:8px}
+#palq{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:14px;font-family:inherit}
+.palitems{padding:6px;max-height:340px;overflow-y:auto}
+.pali{display:flex;align-items:center;padding:8px 10px;border-radius:6px;cursor:pointer;gap:10px}
+.pali:hover,.pali.sel{background:var(--surface2)}
+.paliic{width:26px;height:26px;border-radius:6px;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text2);flex-shrink:0}
+.palin-name{font-size:13px;font-weight:500}.palin-desc{font-size:11px;color:var(--text2)}
+.palsec{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);font-weight:700;padding:6px 10px 3px}
+.palk{margin-left:auto;font-size:10px;color:var(--text3)}.palk kbd{background:var(--border);border-radius:3px;padding:1px 5px;font-family:inherit}
 
 /* TOAST */
-#toast {
-  position: fixed;
-  bottom: 72px;
-  left: 50%;
-  transform: translateX(-50%) translateY(10px);
-  background: var(--surface);
-  border: 1px solid var(--green);
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 12px;
-  color: var(--green);
-  opacity: 0;
-  transition: opacity 0.2s, transform 0.2s;
-  z-index: 400;
-  white-space: nowrap;
-  pointer-events: none;
-}
-#toast.visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
+#toast{position:fixed;bottom:66px;left:50%;transform:translateX(-50%) translateY(10px);background:var(--surface);
+  border:1px solid var(--green);border-radius:6px;padding:8px 14px;font-size:12px;color:var(--green);opacity:0;
+  transition:.2s;z-index:400;white-space:nowrap;pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
-/* MIC WAVE */
-#mic-wave {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  height: 20px;
-}
-#mic-wave.visible { display: flex; }
-.wave-bar {
-  width: 3px;
-  border-radius: 2px;
-  background: var(--red);
-  animation: wave 0.8s ease-in-out infinite;
-}
-.wave-bar:nth-child(1) { animation-delay: 0s; }
-.wave-bar:nth-child(2) { animation-delay: 0.1s; }
-.wave-bar:nth-child(3) { animation-delay: 0.2s; }
-.wave-bar:nth-child(4) { animation-delay: 0.3s; }
-.wave-bar:nth-child(5) { animation-delay: 0.4s; }
-@keyframes wave {
-  0%, 100% { height: 4px; }
-  50% { height: 16px; }
-}
-
-/* Active week dot */
-.active-dot {
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--green);
-  display: inline-block;
-  margin-left: 4px;
-  animation: blink 2s ease-in-out infinite;
-}
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-
-/* Impact indicator in panel */
-#impact-preview {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 6px 8px;
-  font-size: 11px;
-  margin-top: 8px;
-  font-variant-numeric: tabular-nums;
-  transition: all 0.3s;
-}
-.impact-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 1px 0;
-}
-.impact-lbl { color: var(--text2); }
-.impact-val { font-weight: 600; }
-
-/* scroll thumb */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--bg); }
-::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text3); }
-
-/* Zones collapse toggle */
-.zones-toggle-btn {
-  font-size: 10px;
-  color: var(--text3);
-  cursor: pointer;
-  background: none;
-  border: none;
-  font-family: inherit;
-  padding: 0 4px;
-}
-.zones-toggle-btn:hover { color: var(--accent); }
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:var(--text3)}
+.dot-live{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-left:4px;animation:bl 2s infinite}
+@keyframes bl{0%,100%{opacity:1}50%{opacity:.3}}
 </style>
 </head>
 <body>
 
-<!-- HEADER -->
 <div id="header">
-  <span class="name">Sara Gomez</span>
-  <span class="divider">/</span>
-  <span class="breadcrumb">Ironman Vitoria 2026</span>
+  <span class="name">Sara Gomez</span><span class="sep">/</span>
+  <span class="crumb">Ironman Vitoria 2026</span>
   <span class="pill">23 sem</span>
-  <span class="ctl-display">CTL <strong>72</strong> <span style="color:var(--text3)">-&gt;</span> <strong style="color:var(--green)">105</strong></span>
-  <span class="pill">Ironman A</span>
+  <span class="ctl">CTL <strong>72</strong> &rarr; <strong style="color:var(--green)">105</strong></span>
+  <span class="pill">Evento A</span>
   <div class="spacer"></div>
-  <div id="toggle-tss" class="toggle-wrap" onclick="toggleTSS()">
-    <div class="toggle-dot"></div>
-    <span id="toggle-label">ECO</span>
-  </div>
-  <button class="hdr-btn" id="panel-toggle-btn" onclick="togglePanel()">I Perfil</button>
-  <button class="hdr-btn" onclick="showProposal()">+ Propuesta</button>
-  <button class="hdr-btn" id="revert-dials" onclick="revertDials()" style="display:none;border-color:var(--amber);color:var(--amber);">Revertir diales</button>
-  <div class="save-indicator">
-    <div class="save-dot"></div>
-    Guardado hace 2s
-  </div>
+  <div id="tgLoad" class="tg" onclick="toggleLoad()"><div class="knob"></div><span id="tgLoadLbl">ECO</span></div>
+  <button class="hbtn" id="btnInv" onclick="toggleInverse()">Periodizacion inversa: <b id="invState">OFF</b></button>
+  <button class="hbtn" id="btnPanel" onclick="togglePanel()">Individualizacion</button>
+  <button class="hbtn" onclick="showProp()">+ Propuesta</button>
+  <div class="save"><span class="dot"></span>Guardado hace 2s</div>
 </div>
 
-<!-- MAIN -->
 <div id="main">
-
-  <!-- TABLE -->
-  <div id="table-wrap">
-    <table id="foto">
-      <thead>
-        <tr class="group-row">
-          <th colspan="3" class="sticky-col" style="left:0;min-width:162px;">Semana</th>
-          <th colspan="5" class="grp-sep">Planificacion</th>
-          <th colspan="8" id="zones-header" class="grp-sep">
-            Zonas
-            <button class="zones-toggle-btn" onclick="toggleZones()" id="zones-btn">[colapsar]</button>
-          </th>
-          <th colspan="5">Carga</th>
-        </tr>
-        <tr class="col-row">
-          <th class="sticky-col" style="left:0;min-width:44px;">#</th>
-          <th class="sticky-col" style="left:44px;min-width:70px;">Fase</th>
-          <th class="sticky-col grp-sep" style="left:114px;min-width:48px;">Tipo</th>
-          <th>H.plan</th>
-          <th>H.real</th>
-          <th>NAT h</th>
-          <th>BIK h</th>
-          <th class="grp-sep">RUN h</th>
-          <th class="z-cell zone-col">Z1%</th>
-          <th class="z-cell zone-col">Z2%</th>
-          <th class="z-cell zone-col">Z3%</th>
-          <th class="z-cell zone-col">Z4%</th>
-          <th class="z-cell zone-col">Z5%</th>
-          <th class="z-cell zone-col">Z6%</th>
-          <th class="z-cell zone-col">Z7%</th>
-          <th class="z-cell grp-sep zone-col">Z8%</th>
-          <th>TSS plan</th>
-          <th id="eco-tss-header">ECO plan</th>
-          <th>TSS real</th>
-          <th id="eco-tss-real-header">ECO real</th>
-          <th>Ratio</th>
-        </tr>
-      </thead>
-      <tbody id="foto-body">
-      </tbody>
-    </table>
+  <div id="tablewrap">
+    <table id="foto"><thead id="thead"></thead><tbody id="tbody"></tbody></table>
   </div>
 
-  <!-- PANEL -->
   <div id="panel">
-    <div id="panel-inner">
-      <!-- ATHLETE PROFILE -->
-      <div class="panel-section">
-        <div class="panel-title">
-          Perfil atleta
-          <button class="panel-edit-btn">editar</button>
-        </div>
-        <div class="profile-row"><span class="lbl">Nivel</span><span class="val val-accent">7.3/10</span></div>
-        <div class="profile-row"><span class="lbl">Experiencia</span><span class="val">8 anos</span></div>
-        <div class="profile-row"><span class="lbl">Limitador</span><span class="val val-warn">Carrera (declarado)</span></div>
-        <div class="profile-row"><span class="lbl">CTL actual</span><span class="val">72</span></div>
-        <div class="profile-row"><span class="lbl">CTL objetivo</span><span class="val val-accent">105 <small style="color:var(--text3)">(+46%)</small></span></div>
-        <div class="profile-row"><span class="lbl">Ramp rate</span><span class="val val-ok">3.1 CTL/sem</span></div>
-        <div class="profile-row"><span class="lbl">Tolerancia ramp</span><span class="val">3.5 CTL/sem</span></div>
+    <div id="pinner">
+      <div class="psec">
+        <div class="ptitle">Perfil del atleta <button class="hbtn" style="padding:1px 6px;font-size:10px" onclick="toast('Editar perfil')">editar</button></div>
+        <div class="prow"><span class="l">Genero</span><span class="v">Mujer <span class="tag">ciclo: dia 12 / folicular</span></span></div>
+        <div class="prow"><span class="l">Experiencia</span><span class="v">8 anos</span></div>
+        <div class="prow"><span class="l">Limitador</span><span class="v v-warn">Carrera (brecha 1.6 niveles)</span></div>
+        <div class="prow"><span class="l">CTL actual / objetivo</span><span class="v">72 &rarr; <span class="v-acc">105</span></span></div>
+        <div class="prow"><span class="l">Ramp rate</span><span class="v v-ok">3.1 CTL/sem <span class="tag heur">cap 8</span></span></div>
+        <div class="prow"><span class="l">Prioridad evento</span><span class="v v-acc">A (taper completo)</span></div>
+        <div class="prow"><span class="l">TSB objetivo dia A</span><span class="v">+20</span></div>
       </div>
-      <hr class="panel-divider">
-      <!-- THRESHOLDS -->
-      <div class="panel-section">
-        <div class="panel-title">Umbrales por disciplina</div>
-        <div class="threshold-row">
-          <span class="th-sport">Swim</span>
-          <span class="th-val">CSS 1:24/100m</span>
-          <span class="th-date">12-may</span>
-          <span class="th-fresh">reciente</span>
-        </div>
-        <div class="threshold-row">
-          <span class="th-sport">Bike</span>
-          <span class="th-val">FTP 248W</span>
-          <span class="th-date">3-jun</span>
-          <span class="th-fresh">reciente</span>
-        </div>
-        <div class="threshold-row">
-          <span class="th-sport">Run</span>
-          <span class="th-val">VT2 4:12/km</span>
-          <span class="th-date">3-jun</span>
-          <span class="th-fresh">reciente</span>
+      <hr class="pdiv">
+      <div class="psec">
+        <div class="ptitle">Umbrales por disciplina</div>
+        <div class="thr"><span class="sp">Nado</span><span class="vl">CSS 1:24/100m</span><span class="dt fresh">12-may &middot; ok</span></div>
+        <div class="thr"><span class="sp">Bici</span><span class="vl">FTP 248W</span><span class="dt fresh">3-jun &middot; ok</span></div>
+        <div class="thr"><span class="sp">Carrera</span><span class="vl">VT2 4:12/km</span><span class="dt stale">8-abr &middot; 53d, revisar</span></div>
+      </div>
+      <hr class="pdiv">
+      <div class="psec">
+        <div class="ptitle">Diales del coach</div>
+        <div class="dial"><div class="dlab"><span class="dn">Volumen &harr; intensidad</span><span class="dv" id="d1v">equilibrado</span></div><input type="range" min="-100" max="100" value="0" id="d1" oninput="onDial()"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Base larga &harr; build largo</span><span class="dv" id="d2v">base +20%</span></div><input type="range" min="-100" max="100" value="20" id="d2" oninput="onDial()"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Frontload &harr; backload</span><span class="dv" id="d3v">neutro</span></div><input type="range" min="-100" max="100" value="0" id="d3" oninput="onDial()"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Enfasis del limitador</span><span class="dv" id="d4v">k=0.10</span></div><input type="range" min="0" max="100" value="50" id="d4" oninput="onDial()"></div>
+        <div class="impact">
+          <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Impacto simulado (build, sem 11-18)</div>
+          <div class="ir"><span class="il">Horas/sem</span><span id="imH" style="font-weight:600">19.5</span></div>
+          <div class="ir"><span class="il">ECO plan</span><span id="imE" style="font-weight:600">575</span></div>
+          <div class="ir"><span class="il">Carrera ses/sem</span><span id="imR" style="font-weight:600">5</span></div>
+          <div class="ir"><span class="il">Z2 / Z4</span><span id="imZ" style="font-weight:600">44% / 16%</span></div>
         </div>
       </div>
-      <hr class="panel-divider">
-      <!-- DIALS -->
-      <div class="panel-section">
-        <div class="panel-title">Diales del coach</div>
-        <div class="dial-row">
-          <div class="dial-label">
-            <span class="dial-name">Enfasis intensidad</span>
-            <span>
-              <span class="dial-val" id="dial-int-val">40%</span>
-              <span class="dial-pattern" id="dial-int-pattern">Piramidal</span>
-            </span>
-          </div>
-          <input type="range" class="dial" min="0" max="100" value="40" id="dial-intensity" oninput="updateDial('intensity',this.value)">
-        </div>
-        <div class="dial-row">
-          <div class="dial-label">
-            <span class="dial-name">Sustento volumen</span>
-            <span>
-              <span class="dial-val" id="dial-vol-val">Medio</span>
-            </span>
-          </div>
-          <input type="range" class="dial" min="0" max="100" value="50" id="dial-volume" oninput="updateDial('volume',this.value)">
-        </div>
-        <div class="dial-row">
-          <div class="dial-label">
-            <span class="dial-name">Sesgo disciplina</span>
-            <span>
-              <span class="dial-val" id="dial-sport-val">Carrera +20%</span>
-            </span>
-          </div>
-          <input type="range" class="dial" min="-50" max="50" value="20" id="dial-sport" oninput="updateDial('sport',this.value)">
-        </div>
-        <div class="dial-row">
-          <div class="dial-label">
-            <span class="dial-name">Ciclo descarga</span>
-            <span>
-              <span class="dial-val" id="dial-cycle-val">4 sem (flexible)</span>
-            </span>
-          </div>
-          <input type="range" class="dial" min="3" max="5" step="1" value="4" id="dial-cycle" oninput="updateDial('cycle',this.value)">
-        </div>
-        <div class="profile-row" style="margin-top:4px;">
-          <span class="lbl">Incluye gym</span>
-          <span class="val val-ok">SI (interferencia: mujer)</span>
+      <hr class="pdiv">
+      <div class="psec">
+        <div class="ptitle">Periodizacion inversa</div>
+        <div class="inv-box">
+          <div><div class="lab">Empezar por intensidad</div><div class="hint">Para temporada corta o base ya alta</div></div>
+          <div class="tg" id="tgInv" onclick="toggleInverse()"><div class="knob"></div><span id="tgInvLbl">OFF</span></div>
         </div>
       </div>
-      <!-- IMPACT PREVIEW -->
-      <div id="impact-preview">
-        <div style="font-size:10px;color:var(--text3);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Impacto simulado (sem 8-12)</div>
-        <div class="impact-row"><span class="impact-lbl">Horas/sem</span><span class="impact-val" id="imp-horas" style="color:var(--text)">11.5</span></div>
-        <div class="impact-row"><span class="impact-lbl">ECO plan</span><span class="impact-val" id="imp-eco" style="color:var(--text)">580</span></div>
-        <div class="impact-row"><span class="impact-lbl">Z2 Bike</span><span class="impact-val" id="imp-z2" style="color:var(--text)">44%</span></div>
-        <div class="impact-row"><span class="impact-lbl">RUN ses/sem</span><span class="impact-val" id="imp-run" style="color:var(--text)">4</span></div>
-      </div>
-      <hr class="panel-divider">
-      <!-- RATIONALE -->
-      <div class="panel-section">
-        <div class="panel-title">Rationale activo</div>
-        <div class="rationale-box">
-          "Filipas 2022: PYR en base -&gt; POL en peak. Limitador RUN sesga +1 sesion/sem RUN en build."
-          <br><br>
-          <a class="cite-link">[cita 3 fuentes]</a>
+      <hr class="pdiv">
+      <div class="psec">
+        <div class="ptitle">Rationale activo</div>
+        <div class="rat" id="rat">
+          Enfasis Z2 carrera +1 ses/sem en build porque el limitador es la carrera (brecha 1.6 niveles)<span class="tag heur">heuristica</span>. Secuencia piramide en base &rarr; polarizar cerca de A<span class="tag h">Filipas 2022</span>. Rampa 3.1 CTL/sem dentro del cap 8.
+          <br><br><a onclick="toast('Abriendo citas')">[ver 3 fuentes]</a>
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- DOCK -->
 <div id="dock">
-  <button id="mic-btn" title="Push-to-talk" onmousedown="micDown()" onmouseup="micUp()" ontouchstart="micDown()" ontouchend="micUp()">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-      <line x1="12" y1="19" x2="12" y2="23"/>
-      <line x1="8" y1="23" x2="16" y2="23"/>
-    </svg>
+  <button id="mic" title="Push to talk (mantener Espacio)" onmousedown="micDown()" onmouseup="micUp()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
   </button>
-  <div id="mic-wave">
-    <div class="wave-bar" style="height:4px"></div>
-    <div class="wave-bar" style="height:8px"></div>
-    <div class="wave-bar" style="height:14px"></div>
-    <div class="wave-bar" style="height:10px"></div>
-    <div class="wave-bar" style="height:6px"></div>
-  </div>
-  <input type="text" id="dock-input" placeholder='Escribe o dicta... ("dale mas carrera en build")'>
-  <button id="send-btn" onclick="sendMessage()" title="Enviar">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="22" y1="2" x2="11" y2="13"/>
-      <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-    </svg>
-  </button>
-  <button id="cmd-btn" onclick="togglePalette()">
+  <div id="wave"><div class="wb" style="height:4px"></div><div class="wb" style="height:8px"></div><div class="wb" style="height:14px"></div><div class="wb" style="height:9px"></div><div class="wb" style="height:6px"></div></div>
+  <input id="dinput" placeholder='Escribe o dicta... ("dale mas carrera en build", "semana 16 al 80%")'>
+  <button id="cmdk" onclick="togglePal()">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="5" height="5" rx="1"/><rect x="2" y="14" width="5" height="5" rx="1"/><rect x="9" y="7" width="5" height="5" rx="1"/><rect x="9" y="14" width="5" height="5" rx="1"/><rect x="16" y="7" width="5" height="5" rx="1"/><rect x="16" y="14" width="5" height="5" rx="1"/></svg>
-    <kbd>Cmd+K</kbd>
+    <kbd>Cmd K</kbd>
   </button>
 </div>
 
-<!-- PROPOSAL CARD -->
-<div id="proposal-card">
-  <div class="prop-header">
-    <div>
-      <div class="prop-tag">Propuesta IA</div>
-      <div class="prop-title" style="margin-top:4px;">Semanas 8-12 (Build 1) -- mas carrera</div>
-    </div>
-    <button class="prop-dismiss" onclick="dismissProposal()" title="Descartar">x</button>
+<div id="prop">
+  <div class="phead">
+    <div><div class="ptag">Propuesta IA</div><div class="ptit">Build (sem 11-18): mas carrera, limitador</div></div>
+    <button class="px" onclick="dismissProp()">&times;</button>
   </div>
-  <div class="prop-deltas">
-    <div class="prop-delta">
-      <div class="delta-lbl">Horas/sem</div>
-      <div class="delta-val delta-pos">10.5 -&gt; 12.0 <small style="font-size:10px;color:var(--green)">(+14%)</small></div>
-    </div>
-    <div class="prop-delta">
-      <div class="delta-lbl">ECO plan</div>
-      <div class="delta-val delta-pos">520 -&gt; 605 <small style="font-size:10px;color:var(--green)">(+85)</small></div>
-    </div>
-    <div class="prop-delta">
-      <div class="delta-lbl">Z2 Bike</div>
-      <div class="delta-val delta-pos">38% -&gt; 44% <small style="font-size:10px;color:var(--green)">(+6pp)</small></div>
-    </div>
+  <div class="pdeltas">
+    <div class="pd"><div class="dl">Carrera ses/sem</div><div class="dv pos">5 &rarr; 6</div></div>
+    <div class="pd"><div class="dl">ECO plan</div><div class="dv pos">575 &rarr; 612 <small style="font-size:10px">(+37)</small></div></div>
+    <div class="pd"><div class="dl">Z2 carrera</div><div class="dv pos">42 &rarr; 46%</div></div>
   </div>
-  <div class="prop-reason">
-    Limitador RUN + fase build: aumentar Z2 carrera y anadir 1 sesion/sem RUN.
-    Ramp resultante 3.2 CTL/sem (dentro de tolerancia 3.5).
-    <a class="prop-cite">[ver citas Filipas 2022]</a>
-  </div>
-  <div class="prop-actions">
-    <button class="prop-btn prop-btn-apply" onclick="applyProposal()">Aplicar sem 8-12</button>
-    <button class="prop-btn prop-btn-partial" onclick="applyPartial()">Solo sem 8</button>
+  <div class="preason">Limitador = carrera (brecha 1.6). En build, +1 sesion Z2 de carrera y +4pp Z2. Rampa resultante 3.3 CTL/sem (dentro de cap 8). <a style="color:var(--accent);cursor:pointer">[Filipas 2022]</a></div>
+  <div class="pacts">
+    <button class="pbtn go" onclick="applyProp()">Aplicar sem 11-18</button>
+    <button class="pbtn part" onclick="dismissProp()">Solo sem 11</button>
   </div>
 </div>
 
-<!-- CMD PALETTE -->
-<div id="cmd-palette" onclick="closePaletteIfOutside(event)">
-  <div class="palette-box">
-    <div class="palette-input-wrap">
-      <svg class="palette-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input type="text" id="palette-input" placeholder="Escribe una accion..." oninput="filterPalette(this.value)" onkeydown="paletteKey(event)">
-      <span style="font-size:10px;color:var(--text3);white-space:nowrap;">Esc para cerrar</span>
+<div id="pal" onclick="palOutside(event)">
+  <div class="palbox">
+    <div class="palin">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="palq" placeholder="Escribe una accion..." oninput="palFilter(this.value)" onkeydown="palKey(event)">
+      <span style="font-size:10px;color:var(--text3)">Esc cierra</span>
     </div>
-    <div class="palette-items" id="palette-items">
-      <div class="palette-section-label">Acciones rapidas</div>
-      <div class="palette-item selected" onclick="paletteAction('rellenar-foto')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Rellenar foto</div>
-          <div class="palette-item-desc">Rellena semanas vacias con volumen estimado</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>R</kbd></div>
-      </div>
-      <div class="palette-item" onclick="paletteAction('calcular-volumen')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Calcular volumen semanal</div>
-          <div class="palette-item-desc">Distribuye horas por fase y disciplina</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>V</kbd></div>
-      </div>
-      <div class="palette-item" onclick="paletteAction('proponer-bloque')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Proponer bloque de entreno</div>
-          <div class="palette-item-desc">Sugiere sesion segun fase actual</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>B</kbd></div>
-      </div>
-      <div class="palette-item" onclick="paletteAction('ajustar-taper')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Ajustar taper</div>
-          <div class="palette-item-desc">Recalcula reduccion para objetivo A</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>T</kbd></div>
-      </div>
-      <div class="palette-item" onclick="paletteAction('explicar-semana')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Explicar semana activa</div>
-          <div class="palette-item-desc">Rationale completo de la sem 8</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>E</kbd></div>
-      </div>
-      <div class="palette-section-label" style="margin-top:6px;">Vistas</div>
-      <div class="palette-item" onclick="paletteAction('comparar')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l5.1 5.1M4 4l5 5"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Comparar atletas</div>
-          <div class="palette-item-desc">Varianza multi-atleta misma fase</div>
-        </div>
-      </div>
-      <div class="palette-item" onclick="paletteAction('abrir-panel')">
-        <div class="palette-item-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        </div>
-        <div class="palette-item-text">
-          <div class="palette-item-name">Abrir panel de perfil</div>
-          <div class="palette-item-desc">Diales e individualizacion</div>
-        </div>
-        <div class="palette-item-kbd"><kbd>I</kbd></div>
-      </div>
+    <div class="palitems" id="palitems">
+      <div class="palsec">Acciones</div>
+      <div class="pali sel" onclick="palDo('Rellenando foto...')"><div class="paliic">&#9638;</div><div><div class="palin-name">Rellenar foto</div><div class="palin-desc">Volumen, zonas y carga estimados</div></div><span class="palk"><kbd>R</kbd></span></div>
+      <div class="pali" onclick="palDo('Calculando volumen...')"><div class="paliic">&#8721;</div><div><div class="palin-name">Calcular volumen semanal</div><div class="palin-desc">Por fase y disciplina</div></div><span class="palk"><kbd>V</kbd></span></div>
+      <div class="pali" onclick="palDo('Ajustando taper para evento A...')"><div class="paliic">&#9215;</div><div><div class="palin-name">Ajustar taper</div><div class="palin-desc">Mantiene intensidad, baja volumen 41-60%</div></div><span class="palk"><kbd>T</kbd></span></div>
+      <div class="pali" onclick="toggleInverse();togglePal()"><div class="paliic">&#8644;</div><div><div class="palin-name">Alternar periodizacion inversa</div><div class="palin-desc">Empezar por intensidad</div></div></div>
+      <div class="palsec">Vistas</div>
+      <div class="pali" onclick="palDo('Cargando comparativa de atletas...')"><div class="paliic">&#8904;</div><div><div class="palin-name">Comparar atletas</div><div class="palin-desc">Varianza de enfasis misma fase</div></div></div>
+      <div class="pali" onclick="if(!panelOpen)togglePanel();togglePal()"><div class="paliic">&#9776;</div><div><div class="palin-name">Abrir individualizacion</div><div class="palin-desc">Perfil, diales, inversa</div></div><span class="palk"><kbd>I</kbd></span></div>
     </div>
   </div>
 </div>
 
-<!-- TOAST -->
 <div id="toast"></div>
 
 <script>
-const WEEKS = [
-  { w:1,  phase:'BASE',  type:'3:0', hp:8.5,  hr:8.2,  nat:1.5,bik:3.5,run:3.5, ses:{n:2,b:3,r:3}, z:[22,42,12,10,8,4,2,0], tss:380, eco:340, tssr:355, ecor:318, ratio:0.93 },
-  { w:2,  phase:'BASE',  type:'3:0', hp:9.0,  hr:9.1,  nat:1.5,bik:3.8,run:3.7, ses:{n:2,b:3,r:3}, z:[22,42,11,11,8,4,2,0], tss:400, eco:360, tssr:410, ecor:368, ratio:1.02 },
-  { w:3,  phase:'BASE',  type:'3:0', hp:9.5,  hr:9.4,  nat:1.6,bik:4.0,run:3.9, ses:{n:2,b:3,r:3}, z:[21,43,11,11,8,4,2,0], tss:425, eco:380, tssr:420, ecor:375, ratio:0.99 },
-  { w:4,  phase:'BASE',  type:'DESC', hp:7.0, hr:7.1,  nat:1.2,bik:3.0,run:2.8, ses:{n:2,b:2,r:2}, z:[25,38,14,10,8,4,1,0], tss:310, eco:275, tssr:315, ecor:280, ratio:1.02 },
-  { w:5,  phase:'BASE',  type:'3:0', hp:10.0, hr:10.2, nat:1.7,bik:4.2,run:4.1, ses:{n:2,b:3,r:3}, z:[20,44,10,12,8,4,2,0], tss:460, eco:415, tssr:468, ecor:420, ratio:1.02 },
-  { w:6,  phase:'BASE',  type:'3:0', hp:10.5, hr:10.3, nat:1.8,bik:4.4,run:4.3, ses:{n:2,b:3,r:3}, z:[20,44,10,12,9,4,1,0], tss:485, eco:435, tssr:478, ecor:428, ratio:0.99 },
-  { w:7,  phase:'BUILD', type:'3:0', hp:11.0, hr:11.1, nat:1.9,bik:4.5,run:4.6, ses:{n:3,b:3,r:3}, z:[18,43,9,15,10,3,2,0], tss:560, eco:510, tssr:568, ecor:518, ratio:1.01 },
-  { w:8,  phase:'BUILD', type:'3:0', hp:11.5, hr:null, nat:2.0,bik:4.5,run:5.0, ses:{n:3,b:3,r:4}, z:[18,44,8,16,10,3,1,0], tss:620, eco:580, tssr:null, ecor:null, ratio:null, active:true },
-  { w:9,  phase:'BUILD', type:'DESC',hp:9.0,  hr:null, nat:1.5,bik:3.5,run:4.0, ses:{n:2,b:2,r:3}, z:[24,38,12,12,9,3,2,0], tss:450, eco:400, tssr:null, ecor:null, ratio:null, rest:true },
-  { w:10, phase:'BUILD', type:'3:0', hp:12.0, hr:null, nat:2.0,bik:4.8,run:5.2, ses:{n:3,b:3,r:4}, z:[17,44,8,17,10,3,1,0], tss:650, eco:605, tssr:null, ecor:null, ratio:null },
-  { w:11, phase:'BUILD', type:'3:0', hp:12.5, hr:null, nat:2.1,bik:5.0,run:5.4, ses:{n:3,b:3,r:4}, z:[17,43,8,17,11,3,1,0], tss:685, eco:638, tssr:null, ecor:null, ratio:null },
-  { w:12, phase:'BUILD', type:'3:0', hp:13.0, hr:null, nat:2.2,bik:5.2,run:5.6, ses:{n:3,b:3,r:4}, z:[17,43,7,18,11,3,1,0], tss:715, eco:668, tssr:null, ecor:null, ratio:null },
-  { w:13, phase:'BUILD', type:'DESC',hp:9.5,  hr:null, nat:1.6,bik:3.8,run:4.1, ses:{n:2,b:2,r:3}, z:[23,39,11,13,9,3,2,0], tss:480, eco:428, tssr:null, ecor:null, ratio:null, rest:true },
-  { w:14, phase:'PEAK',  type:'3:0', hp:13.5, hr:null, nat:2.2,bik:5.5,run:5.8, ses:{n:3,b:4,r:4}, z:[15,40,8,19,13,4,1,0], tss:760, eco:710, tssr:null, ecor:null, ratio:null },
-  { w:15, phase:'PEAK',  type:'3:0', hp:14.0, hr:null, nat:2.3,bik:5.7,run:6.0, ses:{n:3,b:4,r:4}, z:[14,40,8,19,14,4,1,0], tss:790, eco:740, tssr:null, ecor:null, ratio:null },
-  { w:16, phase:'PEAK',  type:'3:0', hp:13.5, hr:null, nat:2.2,bik:5.5,run:5.8, ses:{n:3,b:4,r:4}, z:[15,40,8,19,13,4,1,0], tss:760, eco:710, tssr:null, ecor:null, ratio:null },
-  { w:17, phase:'PEAK',  type:'DESC',hp:10.0, hr:null, nat:1.7,bik:4.0,run:4.3, ses:{n:2,b:3,r:3}, z:[22,38,12,14,9,3,2,0], tss:510, eco:460, tssr:null, ecor:null, ratio:null, rest:true },
-  { w:18, phase:'PEAK',  type:'3:0', hp:14.5, hr:null, nat:2.4,bik:5.9,run:6.2, ses:{n:3,b:4,r:4}, z:[14,39,8,20,14,4,1,0], tss:820, eco:770, tssr:null, ecor:null, ratio:null },
-  { w:19, phase:'PEAK',  type:'3:0', hp:15.0, hr:null, nat:2.5,bik:6.0,run:6.5, ses:{n:3,b:4,r:4}, z:[13,39,7,21,15,4,1,0], tss:850, eco:800, tssr:null, ecor:null, ratio:null },
-  { w:20, phase:'TAPER', type:'3:0', hp:11.0, hr:null, nat:2.0,bik:4.5,run:4.5, ses:{n:3,b:3,r:3}, z:[18,40,10,16,12,3,1,0], tss:580, eco:540, tssr:null, ecor:null, ratio:null },
-  { w:21, phase:'TAPER', type:'3:0', hp:8.5,  hr:null, nat:1.5,bik:3.5,run:3.5, ses:{n:2,b:3,r:3}, z:[20,40,12,14,10,3,1,0], tss:440, eco:400, tssr:null, ecor:null, ratio:null },
-  { w:22, phase:'TAPER', type:'3:0', hp:6.0,  hr:null, nat:1.2,bik:2.5,run:2.3, ses:{n:2,b:2,r:2}, z:[22,38,14,12,10,3,1,0], tss:300, eco:270, tssr:null, ecor:null, ratio:null },
-  { w:23, phase:'RACE',  type:'-',   hp:3.0,  hr:null, nat:0.5,bik:1.2,run:1.3, ses:{n:1,b:1,r:1}, z:[30,35,15,10,7,2,1,0], tss:150, eco:130, tssr:null, ecor:null, ratio:null },
-];
-
-const ORIGINAL_WEEKS = JSON.parse(JSON.stringify(WEEKS));
-
-let showTSS = false;
-let zonesVisible = true;
-let panelOpen = false;
-let proposalVisible = false;
-let paletteOpen = false;
-let selectedPaletteItem = 0;
-
-function zColor(zone, val) {
-  if (val === 0) return 'color:var(--text3)';
-  if (zone <= 2) return 'color:#4db86a';
-  if (zone <= 4) return 'color:#d4b84a';
-  if (zone <= 6) return 'color:#e07a3a';
-  return 'color:var(--red)';
-}
-
-function fmt(v, decimals=1) {
-  if (v === null || v === undefined) return '<span style="color:var(--text3)">--</span>';
-  return Number(v).toFixed(decimals);
-}
-
-function renderTable() {
-  const tbody = document.getElementById('foto-body');
-  tbody.innerHTML = '';
-  WEEKS.forEach(row => {
-    const tr = document.createElement('tr');
-    if (row.active) tr.classList.add('active-week');
-    else if (row.rest) tr.classList.add('rest-week');
-
-    const phaseClass = `phase-${row.phase === 'DESC' ? 'DESC' : row.phase}`;
-    const phaseName = row.phase === 'DESC' ? 'DESCANSO' : row.phase;
-
-    const zoneDisplay = zonesVisible ? `
-      <td class="z-cell zone-col" style="${zColor(1,row.z[0])}">${row.z[0]}%</td>
-      <td class="z-cell zone-col" style="${zColor(2,row.z[1])}">${row.z[1]}%</td>
-      <td class="z-cell zone-col" style="${zColor(3,row.z[2])}">${row.z[2]}%</td>
-      <td class="z-cell zone-col" style="${zColor(4,row.z[3])}">${row.z[3]}%</td>
-      <td class="z-cell zone-col" style="${zColor(5,row.z[4])}">${row.z[4]}%</td>
-      <td class="z-cell zone-col" style="${zColor(6,row.z[5])}">${row.z[5]}%</td>
-      <td class="z-cell zone-col" style="${zColor(7,row.z[6])}">${row.z[6]}%</td>
-      <td class="z-cell grp-sep zone-col" style="${zColor(8,row.z[7])}">${row.z[7]}%</td>
-    ` : '';
-
-    const loadCol1 = showTSS
-      ? `<td class="tss-cell num">${fmt(row.tss,0)}</td><td class="tss-cell num">${row.tssr !== null ? `<span class="real-val">${fmt(row.tssr,0)}</span>` : '<span style="color:var(--text3)">--</span>'}</td>`
-      : `<td class="tss-cell num">${fmt(row.eco,0)}</td><td class="tss-cell num">${row.ecor !== null ? `<span class="real-val">${fmt(row.ecor,0)}</span>` : '<span style="color:var(--text3)">--</span>'}</td>`;
-
-    const ratioVal = row.ratio !== null
-      ? `<span style="color:${row.ratio > 1.05 ? 'var(--amber)' : row.ratio < 0.95 ? 'var(--text3)' : 'var(--green)'}">${row.ratio.toFixed(2)}</span>`
-      : '<span style="color:var(--text3)">--</span>';
-
-    const activeDot = row.active ? '<span class="active-dot"></span>' : '';
-    const weekLabel = `<span class="week-num">${row.w}</span>${activeDot}`;
-
-    tr.innerHTML = `
-      <td class="sticky-col center">${weekLabel}</td>
-      <td class="sticky-col"><span class="phase-badge ${phaseClass}">${phaseName}</span></td>
-      <td class="sticky-col grp-sep center"><span class="microcycle-badge">${row.type}</span></td>
-      <td class="num plan-val">${fmt(row.hp)}</td>
-      <td class="num">${row.hr !== null ? `<span class="real-val">${fmt(row.hr)}</span>` : '<span class="empty-val">--</span>'}</td>
-      <td class="num">${fmt(row.nat)}</td>
-      <td class="num">${fmt(row.bik)}</td>
-      <td class="num grp-sep ${row.active ? 'editable' : ''}" id="${row.active ? 'cell-run-8' : ''}">
-        ${row.active
-          ? `<span class="cell-val" id="val-run-8" onclick="makeEditable(this,'run-8',${row.run})">${fmt(row.run)}</span>`
-          : fmt(row.run)
-        }
-      </td>
-      ${zoneDisplay}
-      <td class="tss-cell num">${showTSS ? fmt(row.tss,0) : fmt(row.eco,0)}</td>
-      <td class="tss-cell num">${showTSS
-        ? (row.tssr !== null ? `<span class="real-val">${fmt(row.tssr,0)}</span>` : '<span style="color:var(--text3)">--</span>')
-        : (row.ecor !== null ? `<span class="real-val">${fmt(row.ecor,0)}</span>` : '<span style="color:var(--text3)">--</span>')
-      }</td>
-      <td class="tss-cell num">${ratioVal}</td>
-    `;
-    tbody.appendChild(tr);
-  });
-
-  const hdr = document.getElementById('eco-tss-header');
-  const hdr2 = document.getElementById('eco-tss-real-header');
-  if (hdr) hdr.textContent = showTSS ? 'TSS plan' : 'ECO plan';
-  if (hdr2) hdr2.textContent = showTSS ? 'TSS real' : 'ECO real';
-}
-
-function toggleTSS() {
-  showTSS = !showTSS;
-  const el = document.getElementById('toggle-tss');
-  const lbl = document.getElementById('toggle-label');
-  el.classList.toggle('on', showTSS);
-  lbl.textContent = showTSS ? 'TSS' : 'ECO';
-  renderTable();
-  toast('Vista cambiada a ' + (showTSS ? 'TSS' : 'ECO'));
-}
-
-function toggleZones() {
-  zonesVisible = !zonesVisible;
-  const btn = document.getElementById('zones-btn');
-  const hdr = document.getElementById('zones-header');
-  btn.textContent = zonesVisible ? '[colapsar]' : '[expandir]';
-  renderTable();
-}
-
-let editingCell = null;
-let editOrigVal = null;
-
-function makeEditable(el, id, origVal) {
-  if (editingCell) return;
-  editingCell = id;
-  editOrigVal = origVal;
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.className = 'inline-edit';
-  input.value = origVal;
-  input.step = '0.5';
-  input.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') confirmEdit(this, id, origVal);
-    if (e.key === 'Escape') cancelEdit(id, origVal);
-  });
-  input.addEventListener('blur', function() {
-    setTimeout(() => { if (editingCell === id) cancelEdit(id, origVal); }, 150);
-  });
-  el.replaceWith(input);
-  input.focus();
-  input.select();
-}
-
-function confirmEdit(input, id, origVal) {
-  const newVal = parseFloat(input.value);
-  if (isNaN(newVal) || newVal < 0) { cancelEdit(id, origVal); return; }
-  const week = WEEKS.find(w => w.active);
-  if (week) {
-    const diff = newVal - origVal;
-    const diffMin = Math.round(diff * 60);
-    const ecoOld = week.eco;
-    week.run = newVal;
-    week.eco = Math.round(ecoOld + diff * 17);
-    week.hp = parseFloat((week.nat + week.bik + newVal).toFixed(1));
-    renderTable();
-    editingCell = null;
-    const sign = diff >= 0 ? '+' : '';
-    toast(`RUN ${sign}${diffMin}min sem 8 | ECO plan: ${ecoOld}->${week.eco}`);
+// ---- Generador de datos (23 semanas, Ironman) ----
+function buildWeeks(){
+  const target=19.5;
+  const PH=i=> i<10?'BASE': i<18?'BUILD': i<21?'PEAK': i===22?'RACE':'TAPER';
+  const FACT={BASE:.85,BUILD:1,PEAK:.9,TAPER:.5,RACE:.16};
+  const TYPE=['CARGA','CARGA','CARGA','REC','CARGA','CARGA','IMPACTO','REC','CARGA','CARGA',
+              'CARGA','CARGA','CARGA','REC','CARGA','CARGA','IMPACTO','REC',
+              'CARGA','CARGA','IMPACTO',
+              'AJUSTE','AJUSTE'];
+  const TFACT={CARGA:1,IMPACTO:1.1,REC:.5,AJUSTE:.7};
+  const MESO=i=> i<10?'M1 Base': i<18?'M2 Especifico': i<21?'M3 Pico':'M4 Descarga';
+  const Z={BASE:[20,52,8,9,6,3,2,0],BUILD:[16,46,9,15,8,4,2,0],PEAK:[14,42,8,18,11,5,2,0],TAPER:[20,48,10,12,7,2,1,0],RACE:[30,40,12,9,6,2,1,0]};
+  const out=[];
+  for(let i=0;i<23;i++){
+    const ph=PH(i), f=FACT[ph], t=TYPE[i], tf=ph==='RACE'?.16:TFACT[t];
+    const h=+(target*f*tf).toFixed(1);
+    const bik=+(h*0.48).toFixed(1), run=+(h*(ph==='BUILD'?0.30:0.27)).toFixed(1), nat=+(h*0.13).toFixed(1);
+    const runS = ph==='BUILD'?5: ph==='PEAK'?5: t==='REC'?3:4;
+    const bikS = t==='REC'?2: ph==='PEAK'?4:3;
+    const natS = t==='REC'?2:3;
+    const gymS = (ph==='TAPER'||ph==='RACE')?1: t==='REC'?1:2;
+    const eco=Math.round(h*30*((ph==='BUILD'||ph==='PEAK')?1.02:1));
+    const tss=Math.round(h*34*((ph==='BUILD'||ph==='PEAK')?1.04:1));
+    const active = i===15;
+    const ecoR = i<15? Math.round(eco*(0.97+(i%3)*0.02)) : null;
+    const tssR = i<15? Math.round(tss*(0.98+(i%3)*0.015)) : null;
+    out.push({w:i+1,ph,meso:MESO(i),type:t,dates:dfmt(i),comp:i===22?{n:'IM Vitoria',p:'A'}:null,
+      nat,bik,run,natS,bikS,runS,gymS,hp:h,eco,tss,ecoR,tssR,z:Z[ph].slice(),active});
   }
+  return out;
+}
+function dfmt(i){const d=new Date(2026,6,6);d.setDate(d.getDate()+i*7);const m=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return d.getDate()+' '+m[d.getMonth()];}
+
+let WEEKS=buildWeeks();
+let loadMetric='ECO', panelOpen=false, inverse=false, propOpen=false, palOpen=false, editing=null;
+const hm=v=>{const m=Math.round(v*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0');};
+
+function rows(){
+  const r=[];
+  r.push({k:'fase',label:'Fase'});
+  r.push({k:'meso',label:'Mesociclo'});
+  r.push({k:'wn',label:'Microciclo N'});
+  r.push({k:'type',label:'Tipo (3:1)'});
+  r.push({k:'dates',label:'Fechas'});
+  r.push({k:'comp',label:'Competicion'});
+  r.push({grpHead:'Plan por disciplina'});
+  r.push({k:'natH',label:'Nado h:mm',disc:1});
+  r.push({k:'natS',label:'Nado N ses',disc:1});
+  r.push({k:'bikH',label:'Bici h:mm',disc:1});
+  r.push({k:'bikS',label:'Bici N ses',disc:1});
+  r.push({k:'runH',label:'Carrera h:mm',disc:1,edit:true});
+  r.push({k:'runS',label:'Carrera N ses',disc:1,edit:true});
+  r.push({k:'gymS',label:'Gym N ses',gym:true});
+  r.push({k:'hp',label:'Horas planeadas'});
+  r.push({k:'toggle'});
+  r.push({k:'loadP',label:'CARGA PLANEADO',load:true});
+  r.push({k:'loadR',label:'CARGA REAL',loadr:true});
+  r.push({grpHead:'Distribucion de zonas (%)'});
+  for(let z=0;z<8;z++) r.push({k:'z'+z,label:'Z'+(z+1),zone:z});
+  return r;
 }
 
-function cancelEdit(id, origVal) {
-  editingCell = null;
-  renderTable();
-}
+function render(){
+  let th='<tr><th class="lbl">Semana</th>';
+  WEEKS.forEach(w=> th+=`<th class="wk${w.active?' active':''}">${w.w}${w.active?'<span class="dot-live"></span>':''}</th>`);
+  th+='</tr>';
+  document.getElementById('thead').innerHTML=th;
 
-function togglePanel() {
-  panelOpen = !panelOpen;
-  const panel = document.getElementById('panel');
-  panel.classList.toggle('open', panelOpen);
-  const btn = document.getElementById('panel-toggle-btn');
-  btn.style.borderColor = panelOpen ? 'var(--accent)' : '';
-  btn.style.color = panelOpen ? 'var(--accent)' : '';
-}
-
-function showProposal() {
-  proposalVisible = true;
-  document.getElementById('proposal-card').classList.add('visible');
-}
-
-function dismissProposal() {
-  proposalVisible = false;
-  document.getElementById('proposal-card').classList.remove('visible');
-  toast('Propuesta descartada');
-}
-
-function applyProposal() {
-  dismissProposal();
-  WEEKS.forEach(w => {
-    if (w.w >= 8 && w.w <= 12 && w.phase === 'BUILD') {
-      w.hp = parseFloat((w.hp * 1.14).toFixed(1));
-      w.bik = parseFloat((w.bik * 1.06).toFixed(1));
-      w.run = parseFloat((w.run * 1.1).toFixed(1));
-      w.eco = Math.round(w.eco * 1.17);
-      w.z[1] = Math.min(w.z[1] + 2, 50);
+  const R=rows();
+  let body='';
+  R.forEach(row=>{
+    if(row.grpHead){ body+=`<tr><td class="lbl grp">${row.grpHead}</td>`+WEEKS.map(()=>'<td class="c" style="background:var(--surface2)"></td>').join('')+'</tr>'; return; }
+    if(row.k==='toggle'){
+      body+=`<tr class="toggle-row"><td class="lbl"><div class="tg ${loadMetric==='TSS'?'on':''}" onclick="toggleLoad()"><div class="knob"></div><span>${loadMetric}</span></div></td>`+WEEKS.map(()=>'<td class="c"></td>').join('')+'</tr>'; return;
     }
+    const cls = row.disc?'disc-row': row.gym?'gym-row': row.load?'load': row.loadr?'load-real':'';
+    const lblcls = row.disc?'lbl disc':'lbl';
+    body+=`<tr class="${cls}"><td class="${lblcls}">${row.label}</td>`;
+    WEEKS.forEach((w,ci)=> body+=cell(row,w,ci));
+    body+='</tr>';
   });
-  renderTable();
-  updateImpactPreview();
-  toast('Propuesta aplicada a sem 8-12');
+  document.getElementById('tbody').innerHTML=body;
 }
 
-function applyPartial() {
-  dismissProposal();
-  const w8 = WEEKS.find(w => w.w === 8);
-  if (w8) {
-    w8.hp = parseFloat((w8.hp * 1.05).toFixed(1));
-    w8.eco = Math.round(w8.eco * 1.08);
-    w8.run = parseFloat((w8.run * 1.05).toFixed(1));
-  }
-  renderTable();
-  toast('Propuesta aplicada solo a sem 8');
+function cell(row,w,ci){
+  const ac=w.active?' active-col':'', k=row.k;
+  if(k==='fase') return `<td class="c${ac}"><span class="ph ph-${w.ph}">${w.ph}</span></td>`;
+  if(k==='meso') return `<td class="c mut${ac}">${w.meso}</td>`;
+  if(k==='wn') return `<td class="c${ac}">${w.w}</td>`;
+  if(k==='type') return `<td class="c${ac}"><span class="type-${w.type}">${w.type}</span></td>`;
+  if(k==='dates') return `<td class="c mut${ac}">${w.dates}</td>`;
+  if(k==='comp') return `<td class="c${ac}">${w.comp?`<span style="color:var(--amber);font-weight:600">${w.comp.n} ${w.comp.p}</span>`:'<span class="zero">&middot;</span>'}</td>`;
+  if(k==='natH') return `<td class="c${ac}">${hm(w.nat)}</td>`;
+  if(k==='bikH') return `<td class="c${ac}">${hm(w.bik)}</td>`;
+  if(k==='runH') return `<td class="c editable${ac}" onclick="startEdit(${ci},'runH',this)">${hm(w.run)}</td>`;
+  if(k==='natS') return `<td class="c${ac}">${w.natS}</td>`;
+  if(k==='bikS') return `<td class="c${ac}">${w.bikS}</td>`;
+  if(k==='runS') return `<td class="c editable${ac}" onclick="startEdit(${ci},'runS',this)">${w.runS}</td>`;
+  if(k==='gymS') return `<td class="c${ac}">${w.gymS}</td>`;
+  if(k==='hp') return `<td class="c${ac}" style="font-weight:600">${hm(w.hp)}</td>`;
+  if(k==='loadP'){const v=loadMetric==='ECO'?w.eco:w.tss;return `<td class="c${ac}">${v}</td>`;}
+  if(k==='loadR'){const v=loadMetric==='ECO'?w.ecoR:w.tssR;return `<td class="c${ac}">${v!=null?v:'<span class="zero">&middot;</span>'}</td>`;}
+  if(row.zone!=null){const v=w.z[row.zone];return `<td class="c z${row.zone+1}${v===0?' zero':''}${ac}">${v}%</td>`;}
+  return `<td class="c${ac}"></td>`;
 }
 
-function togglePalette() {
-  paletteOpen = !paletteOpen;
-  const el = document.getElementById('cmd-palette');
-  el.classList.toggle('visible', paletteOpen);
-  if (paletteOpen) {
-    setTimeout(() => document.getElementById('palette-input').focus(), 50);
-  }
+function startEdit(ci,field,td){
+  if(editing) return;
+  editing={ci,field};
+  const w=WEEKS[ci];
+  const raw = field==='runH'? w.run : w[field];
+  const inp=document.createElement('input');
+  inp.className='edit'; inp.value=raw; inp.type='number'; inp.step=field==='runH'?'0.5':'1';
+  inp.onkeydown=e=>{ if(e.key==='Enter')commitEdit(inp); if(e.key==='Escape'){editing=null;render();} };
+  inp.onblur=()=>{ setTimeout(()=>{ if(editing){editing=null;render();} },120); };
+  td.innerHTML=''; td.appendChild(inp); inp.focus(); inp.select();
+}
+function commitEdit(inp){
+  const {ci,field}=editing, w=WEEKS[ci], nv=parseFloat(inp.value);
+  editing=null;
+  if(isNaN(nv)||nv<0){render();return;}
+  if(field==='runH'){const old=w.run;w.run=nv;w.hp=+(w.nat+w.bik+nv).toFixed(1);w.eco=Math.round(w.eco+(nv-old)*30);
+    toast(`Carrera sem ${w.w}: ${hm(old)} -> ${hm(nv)} | ECO ${w.eco}`);}
+  else {const old=w.runS;w.runS=Math.round(nv);toast(`Carrera N ses sem ${w.w}: ${old} -> ${w.runS}`);}
+  render();
 }
 
-function closePaletteIfOutside(e) {
-  if (e.target === document.getElementById('cmd-palette')) {
-    togglePalette();
-  }
+function toggleLoad(){loadMetric=loadMetric==='ECO'?'TSS':'ECO';
+  const t=document.getElementById('tgLoad');t.classList.toggle('on',loadMetric==='TSS');
+  document.getElementById('tgLoadLbl').textContent=loadMetric;render();toast('Carga en '+loadMetric);}
+function togglePanel(){panelOpen=!panelOpen;document.getElementById('panel').classList.toggle('open',panelOpen);
+  document.getElementById('btnPanel').classList.toggle('on',panelOpen);}
+function toggleInverse(){inverse=!inverse;
+  document.getElementById('invState').textContent=inverse?'ON':'OFF';
+  document.getElementById('btnInv').classList.toggle('on',inverse);
+  const ti=document.getElementById('tgInv');if(ti){ti.classList.toggle('on',inverse);document.getElementById('tgInvLbl').textContent=inverse?'ON':'OFF';}
+  if(inverse){WEEKS.forEach(w=>{if(w.ph==='BASE')w.z=[12,40,9,18,13,5,3,0];if(w.ph==='BUILD')w.z=[18,52,8,11,6,3,2,0];});toast('Periodizacion INVERSA: intensidad primero, base aerobica despues');}
+  else {WEEKS=buildWeeks();toast('Periodizacion estandar');}
+  render();
 }
-
-function filterPalette(query) {
-  const items = document.querySelectorAll('.palette-item');
-  items.forEach(item => {
-    const text = item.textContent.toLowerCase();
-    item.style.display = text.includes(query.toLowerCase()) ? '' : 'none';
-  });
+function onDial(){
+  const d1=+document.getElementById('d1').value,d2=+document.getElementById('d2').value,d4=+document.getElementById('d4').value;
+  document.getElementById('d1v').textContent=d1<-20?'+volumen':d1>20?'+intensidad':'equilibrado';
+  document.getElementById('d2v').textContent=d2>=0?('base +'+d2+'%'):('build +'+(-d2)+'%');
+  document.getElementById('d4v').textContent='k='+(0.10+(d4-50)/500).toFixed(2);
+  const h=(19.5*(1-d1/400)).toFixed(1);
+  const eco=Math.round(575*(1+d1/600+d2/1000));
+  const runS=5+(d4>60?1:0);
+  const z2=44-Math.round(d1/12),z4=16+Math.round(d1/14);
+  document.getElementById('imH').textContent=h;
+  document.getElementById('imE').textContent=eco;
+  document.getElementById('imR').textContent=runS;
+  document.getElementById('imZ').textContent=z2+'% / '+z4+'%';
 }
+function showProp(){propOpen=true;document.getElementById('prop').classList.add('on');}
+function dismissProp(){propOpen=false;document.getElementById('prop').classList.remove('on');toast('Propuesta descartada');}
+function applyProp(){dismissProp();WEEKS.forEach(w=>{if(w.ph==='BUILD'){w.runS+=1;w.run=+(w.run*1.08).toFixed(1);w.eco=Math.round(w.eco*1.06);w.z[1]=Math.min(w.z[1]+4,55);w.hp=+(w.nat+w.bik+w.run).toFixed(1);}});render();toast('Aplicado a build (sem 11-18)');}
+function togglePal(){palOpen=!palOpen;document.getElementById('pal').classList.toggle('on',palOpen);if(palOpen)setTimeout(()=>document.getElementById('palq').focus(),40);}
+function palOutside(e){if(e.target===document.getElementById('pal'))togglePal();}
+function palFilter(q){document.querySelectorAll('.pali').forEach(it=>{it.style.display=it.textContent.toLowerCase().includes(q.toLowerCase())?'':'none';});}
+function palKey(e){if(e.key==='Escape')togglePal();if(e.key==='Enter'){const s=document.querySelector('.pali.sel');if(s)s.click();}}
+function palDo(m){togglePal();toast(m);}
+let toastT;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200);}
+let recording=false;
+function micDown(){recording=true;document.getElementById('mic').classList.add('rec');document.getElementById('wave').classList.add('on');}
+function micUp(){if(!recording)return;recording=false;document.getElementById('mic').classList.remove('rec');document.getElementById('wave').classList.remove('on');
+  setTimeout(()=>{document.getElementById('dinput').value='dale mas carrera en build, sobre todo Z2';document.getElementById('dinput').focus();setTimeout(showProp,700);},250);}
+function send(){const i=document.getElementById('dinput');const v=i.value.trim();if(!v)return;i.value='';toast('Procesando: '+v.slice(0,38));if(/carrera|run|polariz/i.test(v))setTimeout(showProp,900);}
 
-function paletteKey(e) {
-  if (e.key === 'Escape') { togglePalette(); }
-  if (e.key === 'Enter') {
-    const sel = document.querySelector('.palette-item.selected');
-    if (sel) sel.click();
-  }
-}
-
-function paletteAction(action) {
-  togglePalette();
-  if (action === 'rellenar-foto') toast('Rellenando foto automaticamente...');
-  else if (action === 'calcular-volumen') toast('Calculando volumen semanal...');
-  else if (action === 'proponer-bloque') toast('Generando bloque de entreno...');
-  else if (action === 'ajustar-taper') toast('Ajustando taper para Ironman Vitoria...');
-  else if (action === 'explicar-semana') {
-    document.getElementById('dock-input').value = 'Explica la semana 8: por que esta distribucion de zonas y volumen?';
-    document.getElementById('dock-input').focus();
-  }
-  else if (action === 'comparar') toast('Cargando vista comparativa...');
-  else if (action === 'abrir-panel') { if (!panelOpen) togglePanel(); }
-}
-
-let toastTimer = null;
-function toast(msg) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('visible');
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('visible'), 3500);
-}
-
-let micActive = false;
-let micTimer = null;
-function micDown() {
-  micActive = true;
-  document.getElementById('mic-btn').classList.add('active');
-  document.getElementById('mic-wave').classList.add('visible');
-}
-function micUp() {
-  if (!micActive) return;
-  micActive = false;
-  document.getElementById('mic-btn').classList.remove('active');
-  document.getElementById('mic-wave').classList.remove('visible');
-  setTimeout(() => {
-    document.getElementById('dock-input').value = 'dale mas carrera en build, especialmente Z2 semanas 8 a 12';
-    document.getElementById('dock-input').focus();
-    setTimeout(() => showProposal(), 800);
-  }, 300);
-}
-
-function sendMessage() {
-  const inp = document.getElementById('dock-input');
-  const val = inp.value.trim();
-  if (!val) return;
-  inp.value = '';
-  toast('Procesando: "' + val.slice(0,40) + (val.length > 40 ? '...' : '') + '"');
-  if (val.toLowerCase().includes('carrera') || val.toLowerCase().includes('run')) {
-    setTimeout(() => showProposal(), 1200);
-  }
-}
-
-function updateDial(type, val) {
-  val = parseInt(val);
-  if (type === 'intensity') {
-    const patterns = [[0,25,'Polarizado alto'],[26,45,'Piramidal'],[46,70,'Umbral'],[71,100,'Sweetspot']];
-    let pattern = '';
-    for (const [lo,hi,name] of patterns) { if (val >= lo && val <= hi) { pattern = name; break; } }
-    document.getElementById('dial-int-val').textContent = val + '%';
-    document.getElementById('dial-int-pattern').textContent = pattern;
-    updateImpactPreview();
-  } else if (type === 'volume') {
-    const lvl = val < 33 ? 'Bajo' : val < 66 ? 'Medio' : 'Alto';
-    document.getElementById('dial-vol-val').textContent = lvl;
-    updateImpactPreview();
-  } else if (type === 'sport') {
-    const sign = val >= 0 ? '+' : '';
-    const sport = val >= 0 ? 'Carrera' : 'Bici';
-    const absVal = Math.abs(val);
-    document.getElementById('dial-sport-val').textContent = `${sport} ${sign}${val}%`;
-    updateImpactPreview();
-  } else if (type === 'cycle') {
-    const labels = {3:'3 sem (agresivo)',4:'4 sem (flexible)',5:'5 sem (conservador)'};
-    document.getElementById('dial-cycle-val').textContent = labels[val] || val + ' sem';
-    updateImpactPreview();
-  }
-}
-
-function updateImpactPreview() {
-  const intVal = parseInt(document.getElementById('dial-intensity').value);
-  const volVal = parseInt(document.getElementById('dial-volume').value);
-  const sportVal = parseInt(document.getElementById('dial-sport').value);
-
-  const baseHours = 11.5;
-  const volFactor = 0.8 + (volVal / 100) * 0.5;
-  const newHours = (baseHours * volFactor).toFixed(1);
-  const newEco = Math.round(580 * volFactor * (0.85 + intVal/100*0.3));
-  const newZ2 = Math.max(30, Math.min(55, 44 - Math.round((intVal - 40)/3)));
-  const newRun = Math.round(4 + (sportVal > 0 ? sportVal/25 : 0));
-
-  const hoursEl = document.getElementById('imp-horas');
-  const ecoEl = document.getElementById('imp-eco');
-  const z2El = document.getElementById('imp-z2');
-  const runEl = document.getElementById('imp-run');
-
-  const setWithColor = (el, newVal, baseVal, fmt='') => {
-    el.textContent = newVal + fmt;
-    const changed = newVal != baseVal;
-    el.style.color = !changed ? 'var(--text)' : (newVal > baseVal ? 'var(--green)' : 'var(--amber)');
-  };
-
-  setWithColor(hoursEl, newHours, '11.5', 'h');
-  setWithColor(ecoEl, newEco, 580);
-  setWithColor(z2El, newZ2, 44, '%');
-  setWithColor(runEl, newRun, 4);
-  applyDialsToTable();
-}
-
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
-function applyDialsToTable() {
-  const intVal = parseInt(document.getElementById('dial-intensity').value);
-  const volVal = parseInt(document.getElementById('dial-volume').value);
-  const sportVal = parseInt(document.getElementById('dial-sport').value);
-  const volFactor = 0.85 + (volVal / 100) * 0.40;
-  const intShift = (intVal - 40) / 100;
-  const runBias = sportVal > 0 ? sportVal / 100 : 0;
-  const bikeBias = sportVal < 0 ? -sportVal / 100 : 0;
-  WEEKS.forEach((w, i) => {
-    const o = ORIGINAL_WEEKS[i];
-    w.nat = +(o.nat * volFactor).toFixed(1);
-    w.bik = +(o.bik * volFactor * (1 + bikeBias * 0.4 - runBias * 0.15)).toFixed(1);
-    w.run = +(o.run * volFactor * (1 + runBias * 0.4 - bikeBias * 0.15)).toFixed(1);
-    w.hp = +(w.nat + w.bik + w.run).toFixed(1);
-    if (o.hr != null) w.hr = +(o.hr * volFactor).toFixed(1);
-    const z = o.z.slice();
-    const move = Math.round(intShift * 12);
-    z[0] = clamp(z[0] - Math.round(move * 0.4), 2, 60);
-    z[1] = clamp(z[1] - Math.round(move * 0.6), 2, 60);
-    z[3] = clamp(z[3] + Math.round(move * 0.5), 0, 40);
-    z[4] = clamp(z[4] + Math.round(move * 0.5), 0, 40);
-    const sum = z.reduce((a, b) => a + b, 0);
-    z[1] = clamp(z[1] + (100 - sum), 2, 70);
-    w.z = z;
-    w.eco = Math.round(o.eco * volFactor * (1 + intShift * 0.15));
-    w.tss = Math.round(o.tss * volFactor * (1 + intShift * 0.20));
-    if (o.ecor != null) w.ecor = Math.round(o.ecor * volFactor * (1 + intShift * 0.15));
-    if (o.tssr != null) w.tssr = Math.round(o.tssr * volFactor * (1 + intShift * 0.20));
-  });
-  renderTable();
-  const isDefault = (intVal === 40 && volVal === 50 && sportVal === 20);
-  const rb = document.getElementById('revert-dials');
-  if (rb) rb.style.display = isDefault ? 'none' : 'inline-flex';
-}
-
-function revertDials() {
-  WEEKS.forEach((w, i) => Object.assign(w, JSON.parse(JSON.stringify(ORIGINAL_WEEKS[i]))));
-  document.getElementById('dial-intensity').value = 40;
-  document.getElementById('dial-volume').value = 50;
-  document.getElementById('dial-sport').value = 20;
-  document.getElementById('dial-int-val').textContent = '40%';
-  document.getElementById('dial-int-pattern').textContent = 'Piramidal';
-  document.getElementById('dial-vol-val').textContent = 'Medio';
-  document.getElementById('dial-sport-val').textContent = 'Carrera +20%';
-  renderTable();
-  const rb = document.getElementById('revert-dials');
-  if (rb) rb.style.display = 'none';
-  toast('Diales revertidos a la base');
-}
-
-document.addEventListener('keydown', function(e) {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-    e.preventDefault();
-    togglePalette();
-  }
-  if (e.key === 'Escape') {
-    if (paletteOpen) { togglePalette(); return; }
-    if (proposalVisible) { dismissProposal(); return; }
-  }
-  if (e.key === 'i' && !paletteOpen && document.activeElement.tagName !== 'INPUT') {
-    togglePanel();
-  }
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();togglePal();}
+  if(e.key==='Escape'){if(palOpen){togglePal();return;}if(propOpen){dismissProp();return;}}
+  if(e.key==='i'&&!palOpen&&document.activeElement.tagName!=='INPUT')togglePanel();
 });
+document.getElementById('dinput').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 
-document.getElementById('dock-input').addEventListener('keydown', function(e) {
-  if (e.key === 'Enter') sendMessage();
-});
-
-renderTable();
-setTimeout(() => {
-  document.getElementById('foto-body').querySelector('tr.active-week').scrollIntoView({ behavior:'smooth', block:'center' });
-}, 100);
+render();
+setTimeout(()=>{const th=document.querySelectorAll('#thead th.wk')[15];if(th)th.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});},150);
 </script>
 </body>
 </html>
