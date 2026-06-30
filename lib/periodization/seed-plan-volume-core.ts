@@ -29,6 +29,7 @@ import {
 } from "./discipline-volume";
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { strengthSessionsForPhase } from "./strength-volume";
+import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -53,15 +54,6 @@ export function resolveModality(
   // sport is null, undefined, or an unrecognised code → fall back to distance
   return isRunningDistance(distance) ? "running" : "triathlon";
 }
-
-// Same load factors as the foto-fill engine (per-week intensity of the type).
-const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
-  AJUSTE: 0.8,
-  CARGA: 1.0,
-  IMPACTO: 1.1,
-  REC: 0.5,
-  RECU: 0.4,
-};
 
 const DISCIPLINES: Discipline[] = ["natacion", "ciclismo", "carrera"];
 

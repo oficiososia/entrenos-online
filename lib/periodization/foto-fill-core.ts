@@ -16,6 +16,7 @@ import {
 } from "./foto-fill";
 import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
+import { assignMicrocycleTypes } from "@/lib/planning/peak-weeks";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -57,20 +58,27 @@ export async function fillFotoGridCore(
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
     .from("mesocycles")
-    .select("id")
+    .select("id, loading_pattern")
     .eq("periodization_id", periodizationId);
   if (mesoErr) return { ok: false, error: mesoErr.message };
-  const mesoIds = (mesos ?? []).map((m: { id: string }) => m.id);
+  const mesoRows = (mesos ?? []) as Array<{ id: string; loading_pattern: string | null }>;
+  const mesoIds = mesoRows.map((m) => m.id);
   if (mesoIds.length === 0) {
     return { ok: false, error: "La periodización no tiene mesociclos. Genera y acepta el macrociclo primero." };
   }
+  const loadingPatternByMeso = new Map(mesoRows.map((m) => [m.id, m.loading_pattern] as const));
 
   const { data: micros, error: microErr } = await supabase
     .from("microcycles")
-    .select("id, microcycle_type")
+    .select("id, microcycle_type, mesocycle_id, week_start")
     .in("mesocycle_id", mesoIds);
   if (microErr) return { ok: false, error: microErr.message };
-  const microRows = (micros ?? []) as Array<{ id: string; microcycle_type: string | null }>;
+  const microRows = (micros ?? []) as Array<{
+    id: string;
+    microcycle_type: string | null;
+    mesocycle_id: string;
+    week_start: string;
+  }>;
   if (microRows.length === 0) {
     return { ok: false, error: "La periodización no tiene microciclos todavía." };
   }
@@ -127,6 +135,56 @@ export async function fillFotoGridCore(
   const zoneIdByCodeDisc = new Map<string, number>();
   for (const z of (zonesRows ?? []) as Array<{ id: number; code: string; discipline_id: number }>) {
     zoneIdByCodeDisc.set(`${z.code}|${z.discipline_id}`, z.id);
+  }
+
+  // 3a. 3:1 PATTERN: assign microcycle_type per mesocycle using assignMicrocycleTypes.
+  //     MUST run BEFORE the hours (3b) and TSS (3c) seeds: both modulate volume/TSS
+  //     by microcycle_type, so on the FIRST fill (types still NULL) they would use a
+  //     flat factor and NOT reflect the 3:1 deload. Assigning the types first lets
+  //     3b/3c read the freshly written types and modulate from the very first fill.
+  //     fill-empty: only write where microcycle_type IS NULL (preserves macro-pipeline
+  //     assignments and manual edits). overwrite: reassigns all microcycles in the plan.
+  //     Non-fatal: a failure here must not block zones/hours/TSS.
+  try {
+    // Group microcycles by mesocycle, sorted by week_start (chronological order within meso).
+    const microsSortedByMeso = new Map<string, Array<{ id: string; microcycle_type: string | null; week_start: string }>>();
+    for (const mc of microRows) {
+      const arr = microsSortedByMeso.get(mc.mesocycle_id) ?? [];
+      arr.push(mc);
+      microsSortedByMeso.set(mc.mesocycle_id, arr);
+    }
+    for (const [mesoId, arr] of microsSortedByMeso) {
+      arr.sort((a, b) => a.week_start.localeCompare(b.week_start));
+      microsSortedByMeso.set(mesoId, arr);
+    }
+
+    const typeUpdates: Array<{ id: string; microcycle_type: string }> = [];
+    for (const [mesoId, sortedMicros] of microsSortedByMeso) {
+      const pattern = loadingPatternByMeso.get(mesoId) ?? null;
+      const types = assignMicrocycleTypes(sortedMicros.length, pattern);
+      for (let i = 0; i < sortedMicros.length; i++) {
+        const mc = sortedMicros[i]!;
+        const assignedType = types[i];
+        if (!assignedType) continue;
+        if (mode === "fill-empty" && mc.microcycle_type != null) continue;
+        typeUpdates.push({ id: mc.id, microcycle_type: assignedType });
+      }
+    }
+
+    if (typeUpdates.length > 0) {
+      // Batch update: Supabase requires individual updates or RPC; use Promise.allSettled
+      // to avoid blocking the fill on individual row failures.
+      await Promise.allSettled(
+        typeUpdates.map((u) =>
+          supabase
+            .from("microcycles")
+            .update({ microcycle_type: u.microcycle_type })
+            .eq("id", u.id),
+        ),
+      );
+    }
+  } catch (err) {
+    console.error("[fillFotoGridCore] assignMicrocycleTypes threw", err);
   }
 
   // 3b. HOURS dimension: seed microcycle_plan_volume (planned_duration_s +

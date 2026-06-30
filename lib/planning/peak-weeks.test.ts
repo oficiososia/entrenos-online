@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computePeakWeeks,
+  assignMicrocycleTypes,
   type LoadingPattern,
   type WeekSlot,
 } from "@/lib/planning/peak-weeks";
@@ -313,6 +314,100 @@ describe("computePeakWeeks — errores y edge cases", () => {
         expect(slot.intensity_multiplier).toBeGreaterThan(0);
         expect(slot.intensity_multiplier).toBeLessThanOrEqual(1);
       }
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* assignMicrocycleTypes                                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("assignMicrocycleTypes — patron 3+1", () => {
+  it("4 semanas: [CARGA, CARGA, IMPACTO, REC]", () => {
+    expect(assignMicrocycleTypes(4, "3+1")).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("8 semanas: 2 ciclos completos", () => {
+    expect(assignMicrocycleTypes(8, "3+1")).toEqual([
+      "CARGA", "CARGA", "IMPACTO", "REC",
+      "CARGA", "CARGA", "IMPACTO", "REC",
+    ]);
+  });
+
+  it("3 semanas: ciclo incompleto sin REC", () => {
+    expect(assignMicrocycleTypes(3, "3+1")).toEqual(["CARGA", "CARGA", "IMPACTO"]);
+  });
+
+  it("6 semanas: 1 ciclo + 2 sobrantes CARGA", () => {
+    expect(assignMicrocycleTypes(6, "3+1")).toEqual([
+      "CARGA", "CARGA", "IMPACTO", "REC", "CARGA", "CARGA",
+    ]);
+  });
+});
+
+describe("assignMicrocycleTypes — patron 2+1", () => {
+  it("3 semanas: [CARGA, IMPACTO, REC]", () => {
+    expect(assignMicrocycleTypes(3, "2+1")).toEqual(["CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("6 semanas: 2 ciclos", () => {
+    expect(assignMicrocycleTypes(6, "2+1")).toEqual([
+      "CARGA", "IMPACTO", "REC",
+      "CARGA", "IMPACTO", "REC",
+    ]);
+  });
+
+  it("4 semanas: 1 ciclo + 1 sobrante", () => {
+    expect(assignMicrocycleTypes(4, "2+1")).toEqual(["CARGA", "IMPACTO", "REC", "CARGA"]);
+  });
+});
+
+describe("assignMicrocycleTypes — patron 4+1", () => {
+  it("5 semanas: 1 ciclo completo", () => {
+    expect(assignMicrocycleTypes(5, "4+1")).toEqual([
+      "CARGA", "CARGA", "CARGA", "IMPACTO", "REC",
+    ]);
+  });
+});
+
+describe("assignMicrocycleTypes — patron 1+1", () => {
+  it("2 semanas: [IMPACTO, REC]", () => {
+    expect(assignMicrocycleTypes(2, "1+1")).toEqual(["IMPACTO", "REC"]);
+  });
+
+  it("4 semanas: 2 ciclos", () => {
+    expect(assignMicrocycleTypes(4, "1+1")).toEqual(["IMPACTO", "REC", "IMPACTO", "REC"]);
+  });
+});
+
+describe("assignMicrocycleTypes — fallback y edge cases", () => {
+  it("null → default 3+1", () => {
+    expect(assignMicrocycleTypes(4, null)).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("undefined → default 3+1", () => {
+    expect(assignMicrocycleTypes(4, undefined)).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("'custom' → default 3+1 (no lanza error)", () => {
+    expect(assignMicrocycleTypes(4, "custom")).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("patron desconocido → default 3+1", () => {
+    expect(assignMicrocycleTypes(4, "5+2")).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+  });
+
+  it("0 semanas → array vacío", () => {
+    expect(assignMicrocycleTypes(0, "3+1")).toEqual([]);
+  });
+
+  it("1 semana → [CARGA]", () => {
+    expect(assignMicrocycleTypes(1, "3+1")).toEqual(["CARGA"]);
+  });
+
+  it("longitud del resultado coincide con numWeeks", () => {
+    for (const n of [0, 1, 4, 7, 12]) {
+      expect(assignMicrocycleTypes(n, "3+1")).toHaveLength(n);
     }
   });
 });

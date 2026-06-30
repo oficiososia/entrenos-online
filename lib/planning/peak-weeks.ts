@@ -165,3 +165,51 @@ export function computePeakWeeks(
 
   return slots;
 }
+
+/* -------------------------------------------------------------------------- */
+/* assignMicrocycleTypes — secuencia de tipos de microciclo para un mesociclo */
+/* -------------------------------------------------------------------------- */
+
+/** Tipos de microciclo que puede devolver assignMicrocycleTypes. */
+export type MicrocycleType = "CARGA" | "IMPACTO" | "REC" | "RECU" | "AJUSTE";
+
+/**
+ * Devuelve la secuencia de tipos de microciclo para un mesociclo.
+ *
+ * Wrapper puro sobre `computePeakWeeks` que extrae solo el campo `type`
+ * de cada semana. Reutiliza `CYCLE_TEMPLATES` via `computePeakWeeks`; no
+ * duplica logica.
+ *
+ * `loadingPattern` acepta los mismos valores que `LoadingPattern`:
+ *   "4+1" | "3+1" | "2+1" | "1+1"
+ *
+ * Si `loadingPattern` es `null`, `undefined` o `"custom"`, se usa "3+1"
+ * como patron por defecto (intermedio, el mas comun en tri/run amateurs).
+ *
+ * Ejemplos:
+ *   assignMicrocycleTypes(4, "3+1")  → ["CARGA","CARGA","IMPACTO","REC"]
+ *   assignMicrocycleTypes(4, "2+1")  → ["CARGA","IMPACTO","REC","CARGA"]
+ *   assignMicrocycleTypes(0, "3+1")  → []
+ *
+ * @param numWeeks       Numero de semanas del mesociclo (>= 0).
+ * @param loadingPattern Patron de carga. null/undefined/"custom" → default "3+1".
+ * @returns Array de MicrocycleType con un elemento por semana.
+ */
+export function assignMicrocycleTypes(
+  numWeeks: number,
+  loadingPattern: string | null | undefined,
+): MicrocycleType[] {
+  const resolvedPattern: Exclude<LoadingPattern, "custom"> =
+    loadingPattern == null ||
+    loadingPattern === "custom" ||
+    !(VALID_PATTERNS as readonly string[]).includes(loadingPattern)
+      ? "3+1"
+      : (loadingPattern as Exclude<LoadingPattern, "custom">);
+
+  const slots = computePeakWeeks({
+    duration_weeks: numWeeks,
+    loading_pattern: resolvedPattern,
+  });
+
+  return slots.map((s) => s.type as MicrocycleType);
+}

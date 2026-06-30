@@ -13,36 +13,12 @@
  */
 
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
+import { microcycleTypeFactor as _microcycleTypeFactor } from "./microcycle-type-factors";
 
-/**
- * Per-week load factor by microcycle type — the SAME factors the hours/volume
- * engine uses (seed-plan-volume-core.ts). A deload/recovery week carries a
- * fraction of the phase's reference TSS; an impact week a bit more. Unknown or
- * null types fall back to 1.0 (no modulation).
- *
- *   AJUSTE  0.8  · adjust week (slight unload)
- *   CARGA   1.0  · load week (reference)
- *   IMPACTO 1.1  · impact/overload week
- *   REC     0.5  · recovery week
- *   RECU    0.4  · deep recovery week
- */
-export const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
-  AJUSTE: 0.8,
-  CARGA: 1.0,
-  IMPACTO: 1.1,
-  REC: 0.5,
-  RECU: 0.4,
-};
-
-/**
- * Resolves the load factor for a microcycle type. Null/unknown → 1.0 (no
- * modulation), so a plan without typed weeks still gets the phase midpoint.
- */
-export function microcycleTypeFactor(microcycleType: string | null | undefined): number {
-  if (microcycleType == null) return 1;
-  const f = MICROCYCLE_TYPE_FACTORS[microcycleType];
-  return f != null && Number.isFinite(f) && f > 0 ? f : 1;
-}
+export {
+  MICROCYCLE_TYPE_FACTORS,
+  microcycleTypeFactor,
+} from "./microcycle-type-factors";
 
 /**
  * Computes the planned weekly TSS for a microcycle: the midpoint of the
@@ -67,7 +43,7 @@ export function computeTargetTss(
   const hi = max ?? min!;
   if (lo < 0 || hi < 0) return null;
   const midpoint = (lo + hi) / 2;
-  const factor = microcycleTypeFactor(microcycleType);
+  const factor = _microcycleTypeFactor(microcycleType);
   const value = Math.round(midpoint * factor);
   return value > 0 ? value : null;
 }

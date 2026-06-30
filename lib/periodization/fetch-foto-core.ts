@@ -7,6 +7,8 @@
  */
 
 import { addDays, parseDate, formatDate } from "./utils";
+import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 export type PeriodizationFoto = {
   periodization: {
@@ -38,6 +40,12 @@ export type PeriodizationFoto = {
     phase_label: string | null;
     microcycle_type: string | null;
     target_tss: number | null;
+    /** TSS real: suma de workout_assignments.actual_tss del microciclo. null si sin asignaciones. */
+    tss_real: number | null;
+    /** ECO planeado: calculado desde microcycle_zone_targets + plan_volume por disciplina. */
+    eco_planned: number | null;
+    /** ECO real: calculado desde las estructuras de los entrenos asignados al microciclo. */
+    eco_real: number | null;
     notes: string | null;
     competition: { name: string; priority: string; sport: string | null } | null;
     test: string | null;
@@ -170,6 +178,8 @@ export async function fetchPeriodizationFotoWithClient(
     planVolumeResult,
     zoneDistResult,
     testsResult,
+    zoneTargetsResult,
+    assignmentsResult,
   ] = await Promise.all([
     supabase.from("training_phases").select("id, code, name, order_index"),
     supabase
@@ -204,6 +214,27 @@ export async function fetchPeriodizationFotoWithClient(
           .select("microcycle_id, description")
           .in("microcycle_id", allMicrocycleIds)
       : Promise.resolve({ data: [], error: null }),
+    // ECO planeado: % de zona por microciclo (microcycle_zone_targets).
+    allMicrocycleIds.length > 0
+      ? supabase
+          .from("microcycle_zone_targets")
+          .select("microcycle_id, zone_code, target_pct")
+          .in("microcycle_id", allMicrocycleIds)
+      : Promise.resolve({ data: [], error: null }),
+    // TSS real + ECO real: asignaciones de la semana con disciplina y estructura.
+    allMicrocycleIds.length > 0
+      ? supabase
+          .from("workout_assignments")
+          .select(
+            `microcycle_id, actual_tss,
+             workout_sessions ( discipline_id, total_duration_estimate_s,
+               disciplines ( code ) ),
+             workouts ( structure,
+               workout_blocks ( structure, discipline_id,
+                 disciplines ( code ) ) )`,
+          )
+          .in("microcycle_id", allMicrocycleIds)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   // Surface sub-query failures (e.g. the authenticated role's statement_timeout)
@@ -216,6 +247,8 @@ export async function fetchPeriodizationFotoWithClient(
     ["plan_volume", planVolumeResult],
     ["zone_dist", zoneDistResult],
     ["tests", testsResult],
+    ["zone_targets", zoneTargetsResult],
+    ["assignments", assignmentsResult],
   ] as const) {
     const err = (r as { error?: unknown }).error;
     if (err) console.error(`[fetchPeriodizationFoto] ${label}`, err);
@@ -262,6 +295,28 @@ export async function fetchPeriodizationFotoWithClient(
   interface TestRow {
     microcycle_id: string;
     description: string;
+  }
+  interface ZoneTargetRow {
+    microcycle_id: string;
+    zone_code: string;
+    target_pct: number;
+  }
+  interface AssignmentRow {
+    microcycle_id: string;
+    actual_tss: number | null;
+    workout_sessions: {
+      discipline_id: number;
+      total_duration_estimate_s: number | null;
+      disciplines: { code: string } | null;
+    } | null;
+    workouts: {
+      structure: unknown | null;
+      workout_blocks: {
+        structure: unknown | null;
+        discipline_id: number;
+        disciplines: { code: string } | null;
+      } | null;
+    } | null;
   }
 
   const phases = (phasesResult.data ?? []) as PhaseRow[];
@@ -341,6 +396,22 @@ export async function fetchPeriodizationFotoWithClient(
     testsByMicrocycle.set(r.microcycle_id, r.description);
   }
 
+  // Zone targets por microciclo (para eco_planned).
+  const zoneTargetsByMicrocycle = new Map<string, Record<string, number>>();
+  for (const r of (zoneTargetsResult.data ?? []) as ZoneTargetRow[]) {
+    const rec = zoneTargetsByMicrocycle.get(r.microcycle_id) ?? {};
+    rec[r.zone_code] = Number(r.target_pct);
+    zoneTargetsByMicrocycle.set(r.microcycle_id, rec);
+  }
+
+  // Assignments por microciclo (para tss_real y eco_real).
+  const assignmentsByMicrocycle = new Map<string, AssignmentRow[]>();
+  for (const r of (assignmentsResult.data ?? []) as AssignmentRow[]) {
+    const arr = assignmentsByMicrocycle.get(r.microcycle_id) ?? [];
+    arr.push(r);
+    assignmentsByMicrocycle.set(r.microcycle_id, arr);
+  }
+
   const mesoSorted = [...raw.mesocycles].sort((a, b) => {
     const oa = a.order_index ?? 0;
     const ob = b.order_index ?? 0;
@@ -385,6 +456,51 @@ export async function fetchPeriodizationFotoWithClient(
         return { zone_code: z.code, sessions_by_discipline: sessionsByDiscipline };
       });
 
+      // ECO planeado: plannedEcoFromZonePct(horas por disciplina, % por zona).
+      const zonePct = zoneTargetsByMicrocycle.get(mc.id) ?? {};
+      let eco_planned: number | null = null;
+      if (Object.keys(zonePct).length > 0) {
+        // Build hoursByDisciplineSeconds from plan_volume.
+        const hoursByDisc: Record<string, number> = {};
+        for (const [discCode, vol] of Object.entries(planByDisc)) {
+          if (vol.planned_duration_s != null && vol.planned_duration_s > 0) {
+            hoursByDisc[discCode] = vol.planned_duration_s;
+          }
+        }
+        if (Object.keys(hoursByDisc).length > 0) {
+          eco_planned = plannedEcoFromZonePct(hoursByDisc, zonePct).totalEco;
+        }
+      }
+
+      // TSS real y ECO real: desde las asignaciones del microciclo.
+      const assignments = assignmentsByMicrocycle.get(mc.id) ?? [];
+      let tss_real: number | null = null;
+      let eco_real: number | null = null;
+      if (assignments.length > 0) {
+        // TSS real: suma de actual_tss (null -> 0 por asignacion, pero null global si 0 entrenos).
+        let tssSum = 0;
+        for (const a of assignments) {
+          tssSum += a.actual_tss ?? 0;
+        }
+        tss_real = tssSum;
+
+        // ECO real: desde estructuras de entreno.
+        const ecoSessions: EcoSession[] = [];
+        for (const a of assignments) {
+          // Determinar disciplina: sesion (session_id) o bloque individual (workout_id).
+          const discCode =
+            a.workout_sessions?.disciplines?.code ??
+            a.workouts?.workout_blocks?.disciplines?.code ??
+            null;
+          // Estructura: preferir workouts.structure (variacion); fallback workout_blocks.structure.
+          const rawStructure = (a.workouts?.structure ?? a.workouts?.workout_blocks?.structure) as WorkoutStructure | null | undefined;
+          // Duracion real: total_duration_estimate_s de la sesion (para natacion sin duration_s en estructura).
+          const plannedDurationSeconds = a.workout_sessions?.total_duration_estimate_s ?? null;
+          ecoSessions.push({ structure: rawStructure, disciplineCode: discCode, plannedDurationSeconds });
+        }
+        eco_real = weeklyEcoLoad(ecoSessions).totalEco;
+      }
+
       weeks.push({
         microcycle_id: mc.id,
         week_number: weekCounter,
@@ -395,6 +511,9 @@ export async function fetchPeriodizationFotoWithClient(
         phase_label: mapPhaseCodeToLabel(phase?.code ?? null),
         microcycle_type: mc.microcycle_type,
         target_tss: mc.target_tss,
+        tss_real,
+        eco_planned,
+        eco_real,
         notes: mc.notes,
         competition: competitionEvent
           ? {

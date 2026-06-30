@@ -664,6 +664,44 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Load metric toggle (TSS vs ECO)                                           */
+/* -------------------------------------------------------------------------- */
+
+type LoadMetric = "ECO" | "TSS";
+
+function LoadMetricToggle({
+  value,
+  onChange,
+}: {
+  value: LoadMetric;
+  onChange: (v: LoadMetric) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Moneda de carga"
+      className="inline-flex items-center rounded border border-border bg-muted/40 p-0.5 text-[10px] font-medium uppercase tracking-wider"
+    >
+      {(["ECO", "TSS"] as const).map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          onClick={() => onChange(opt)}
+          className={cn(
+            "rounded px-2 py-0.5 transition-colors",
+            value === opt
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {opt}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Main component                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -722,6 +760,7 @@ function FotoTable({
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
 }) {
+  const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
   const weeks = data.weeks;
   const disciplines = data.disciplines;
   // For the foto we use the 3 endurance disciplines for KM/HHMM/sessions rows
@@ -1020,22 +1059,78 @@ function FotoTable({
                 key={w.microcycle_id}
                 className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
               >
-                {plannedHours(idx) || "—"}
+                {plannedHours(idx) || "·"}
               </td>
             ))}
           </tr>
 
-          {/* TSS */}
+          {/* Selector de moneda de carga */}
           <tr>
-            <td className={ROW_LABEL_CLS}>TSS planeado</td>
+            <td
+              className={cn(
+                ROW_LABEL_CLS,
+                "py-1",
+              )}
+            >
+              <LoadMetricToggle value={loadMetric} onChange={setLoadMetric} />
+            </td>
+            {/* fila vacía — solo sirve como separador visual */}
             {weeks.map((w) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
-              >
-                {w.target_tss != null ? w.target_tss : "—"}
-              </td>
+                className={cn(CELL_CLS, "bg-muted/20")}
+              />
             ))}
+          </tr>
+
+          {/* Carga planeada */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>
+              {loadMetric} PLANEADO
+            </td>
+            {weeks.map((w) => {
+              const val =
+                loadMetric === "ECO"
+                  ? w.eco_planned != null
+                    ? Math.round(w.eco_planned)
+                    : null
+                  : w.target_tss != null
+                    ? Math.round(w.target_tss)
+                    : null;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                >
+                  {val != null ? val : <span className="text-muted-foreground/50">·</span>}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Carga real */}
+          <tr>
+            <td className={cn(ROW_LABEL_CLS, "text-muted-foreground/70")}>
+              {loadMetric} REAL
+            </td>
+            {weeks.map((w) => {
+              const val =
+                loadMetric === "ECO"
+                  ? w.eco_real != null
+                    ? Math.round(w.eco_real)
+                    : null
+                  : w.tss_real != null
+                    ? Math.round(w.tss_real)
+                    : null;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums text-muted-foreground")}
+                >
+                  {val != null ? val : <span className="text-muted-foreground/40">·</span>}
+                </td>
+              );
+            })}
           </tr>
 
           {/* Zones — Z8 .. Z1 (desc) */}

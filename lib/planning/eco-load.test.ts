@@ -14,6 +14,7 @@ import {
   weeklyEcoLoad,
   ecoDisciplineShare,
   compareEcoVsHours,
+  plannedEcoFromZonePct,
 } from "@/lib/planning/eco-load"
 
 /* -------------------------------------------------------------------------- */
@@ -340,5 +341,107 @@ describe("ECO consciente de la duración real (corrige natación)", () => {
     ])
     expect(r.secondsByDiscipline.natacion).toBe(2700)
     expect(r.ecoByDiscipline.natacion).toBe(68)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* plannedEcoFromZonePct                                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("plannedEcoFromZonePct", () => {
+  // Reparto de zonas tipico fase base (cejuela):
+  //   Z1 18% Z2 70% Z3 7% Z4 3% Z5 2%
+  const basePct = { Z1: 18, Z2: 70, Z3: 7, Z4: 3, Z5: 2 }
+
+  it("entrada vacía → todo ceros", () => {
+    const r = plannedEcoFromZonePct({}, basePct)
+    expect(r.totalEco).toBe(0)
+    expect(r.byDiscipline).toEqual({})
+    expect(r.byZone).toEqual({})
+  })
+
+  it("zonePct vacío → todo ceros", () => {
+    const r = plannedEcoFromZonePct({ carrera: 3600 }, {})
+    expect(r.totalEco).toBe(0)
+  })
+
+  it("1h carrera pura en Z2 (100%) = 60 min × 2 × 1.0 = 120", () => {
+    const r = plannedEcoFromZonePct({ carrera: 3600 }, { Z2: 100 })
+    expect(r.totalEco).toBe(120)
+    expect(r.byDiscipline.carrera).toBe(120)
+  })
+
+  it("1h ciclismo pura en Z2 (100%) = 60 min × 2 × 0.5 = 60", () => {
+    const r = plannedEcoFromZonePct({ ciclismo: 3600 }, { Z2: 100 })
+    expect(r.totalEco).toBe(60)
+    expect(r.byDiscipline.ciclismo).toBe(60)
+  })
+
+  it("carrera pesa mas que bici a horas iguales (factor disciplina)", () => {
+    const sameHours = 3 * 3600 // 3h en segundos
+    const rRun = plannedEcoFromZonePct({ carrera: sameHours }, basePct)
+    const rBike = plannedEcoFromZonePct({ ciclismo: sameHours }, basePct)
+    expect(rRun.totalEco).toBeGreaterThan(rBike.totalEco)
+    // El ratio analitico es exactamente 2 (factor 1.0 vs 0.5).
+    // Tras redondear por disciplina los enteros pueden diferir en 1.
+    expect(rRun.totalEco / rBike.totalEco).toBeCloseTo(2, 0)
+  })
+
+  it("escenario realista triatlon M base: nat 4h + bici 8h + carr 3h con TID base", () => {
+    // Presupuesto: natacion 4h, ciclismo 8h, carrera 3h
+    // TID base cejuela aprox: Z1 18% Z2 70% Z3 7% Z4 3% Z5 2%
+    const hours = {
+      natacion: 4 * 3600,   // 14400 s
+      ciclismo: 8 * 3600,   // 28800 s
+      carrera: 3 * 3600,    // 10800 s
+    }
+    const r = plannedEcoFromZonePct(hours, basePct)
+
+    // Carrera (3h × factor 1.0) debe pesar mas por hora que bici (8h × 0.5)
+    const ecoPerHourRun = r.byDiscipline.carrera! / 3
+    const ecoPerHourBike = r.byDiscipline.ciclismo! / 8
+    expect(ecoPerHourRun).toBeGreaterThan(ecoPerHourBike)
+
+    // El total debe ser suma de las tres disciplinas
+    expect(r.totalEco).toBe(
+      r.byDiscipline.natacion! + r.byDiscipline.ciclismo! + r.byDiscipline.carrera!
+    )
+
+    // byZone debe tener las mismas zonas del TID
+    expect(Object.keys(r.byZone).sort()).toEqual(["Z1", "Z2", "Z3", "Z4", "Z5"].sort())
+
+    // Z2 debe ser la zona dominante (70% del tiempo)
+    const maxZoneEco = Math.max(...Object.values(r.byZone))
+    expect(r.byZone.Z2).toBe(maxZoneEco)
+
+    // Coherencia: carrera 3h pesa mas que natacion 4h (factor 1.0 vs 0.75)
+    // carrera = 3h × factor1.0; natacion = 4h × factor0.75
+    // Si TID igual: 3×1.0=3 vs 4×0.75=3 → deben ser iguales
+    // (ambos valen 3 unidades de factor-hora)
+    expect(r.byDiscipline.carrera).toBe(r.byDiscipline.natacion)
+  })
+
+  it("resultado es entero (redondeo)", () => {
+    // Z1 18% sobre 3600s = 648s = 10.8 min × 1 (Z1) × 1.0 = 10.8 → redondeado
+    const r = plannedEcoFromZonePct({ carrera: 3600 }, basePct)
+    expect(Number.isInteger(r.totalEco)).toBe(true)
+    for (const v of Object.values(r.byDiscipline)) {
+      expect(Number.isInteger(v)).toBe(true)
+    }
+    for (const v of Object.values(r.byZone)) {
+      expect(Number.isInteger(v)).toBe(true)
+    }
+  })
+
+  it("zona desconocida (no ECO_ZONE_VALUE) no aporta eco ni tira error", () => {
+    const r = plannedEcoFromZonePct({ carrera: 3600 }, { ZDESCONOCIDA: 100 })
+    expect(r.totalEco).toBe(0)
+    expect(r.byDiscipline.carrera).toBe(0)
+  })
+
+  it("disciplina con 0 segundos no aporta (no divide por cero)", () => {
+    const r = plannedEcoFromZonePct({ carrera: 0, ciclismo: 3600 }, { Z2: 100 })
+    expect(r.byDiscipline.carrera).toBeUndefined()
+    expect(r.byDiscipline.ciclismo).toBe(60)
   })
 })

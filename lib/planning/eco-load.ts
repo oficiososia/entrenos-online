@@ -183,6 +183,87 @@ export function ecoDisciplineShare(
   return share
 }
 
+/* -------------------------------------------------------------------------- */
+/* ECO planificado desde % de zona + horas por disciplina                      */
+/* -------------------------------------------------------------------------- */
+
+/** Resultado de plannedEcoFromZonePct. */
+export interface PlannedEcoResult {
+  /** ECO total estimado de la semana (entero). */
+  totalEco: number;
+  /** ECO por codigo de disciplina (entero por disciplina). */
+  byDiscipline: Record<string, number>;
+  /**
+   * ECO por zona, SIN factor de disciplina (zona pura ponderada por horas).
+   * Util para comprender el peso de cada zona independientemente de la
+   * disciplina.  Se redondea al entero mas cercano.
+   */
+  byZone: Record<string, number>;
+}
+
+/**
+ * ECO planificado desde porcentajes de zona y horas por disciplina.
+ *
+ * Permite estimar la carga ECO de un mesociclo/semana cuando solo se conocen
+ * las horas totales por disciplina y el reparto de zonas deseado (TID objetivo),
+ * sin tener una estructura concreta de entreno.
+ *
+ * Coherente con `ecoFromZoneSeconds`: mismas constantes ECO_ZONE_VALUE y
+ * ECO_DISCIPLINE_FACTOR, misma formula de calculo. El reparto de zonas
+ * (zonePct) es DISCIPLINE-AGNOSTICO: se aplica identico a todas las disciplinas.
+ *
+ * Ejemplo tipico: fase base cejuela (Z1 18%, Z2 70%, Z3 7%, Z4 3%, Z5 2%) con
+ * un triatlon M → 8h bici + 3h carrera + 4h natacion.
+ *
+ * Formula por cada disciplina `d` y zona `z`:
+ *   segundos_zona = hoursByDisciplineSeconds[d] * zonePct[z] / 100
+ *   aporte_eco    = (segundos_zona / 60) * ECO_ZONE_VALUE[z] * ECO_DISCIPLINE_FACTOR[d]
+ *
+ * @param hoursByDisciplineSeconds  Segundos totales por codigo de disciplina
+ *                                  (p.ej. { carrera: 10800, ciclismo: 28800 }).
+ * @param zonePct                   % de tiempo por zona, sumando 100 aprox.
+ *                                  (p.ej. { Z1: 18, Z2: 70, Z3: 7, Z4: 3, Z5: 2 }).
+ * @returns { totalEco, byDiscipline, byZone }
+ */
+export function plannedEcoFromZonePct(
+  hoursByDisciplineSeconds: Record<string, number>,
+  zonePct: Record<string, number>,
+): PlannedEcoResult {
+  const byDiscipline: Record<string, number> = {};
+  const byZoneRaw: Record<string, number> = {};
+  let totalEco = 0;
+
+  for (const [discipline, totalSeconds] of Object.entries(hoursByDisciplineSeconds)) {
+    if (!totalSeconds || totalSeconds <= 0) continue;
+    const factor = ECO_DISCIPLINE_FACTOR[discipline] ?? 1.0;
+    let discEco = 0;
+
+    for (const [zone, pct] of Object.entries(zonePct)) {
+      if (!pct || pct <= 0) continue;
+      const zoneValue = ECO_ZONE_VALUE[zone] ?? 0;
+      if (zoneValue === 0) continue;
+
+      const zoneSeconds = totalSeconds * (pct / 100);
+      const contribution = (zoneSeconds / 60) * zoneValue * factor;
+      discEco += contribution;
+
+      // byZone: aporte sin factor de disciplina (zona pura × minutos)
+      const zonePureContrib = (zoneSeconds / 60) * zoneValue;
+      byZoneRaw[zone] = (byZoneRaw[zone] ?? 0) + zonePureContrib;
+    }
+
+    byDiscipline[discipline] = Math.round(discEco);
+    totalEco += discEco;
+  }
+
+  const byZone: Record<string, number> = {};
+  for (const [zone, val] of Object.entries(byZoneRaw)) {
+    byZone[zone] = Math.round(val);
+  }
+
+  return { totalEco: Math.round(totalEco), byDiscipline, byZone };
+}
+
 /**
  * Contraste ECO vs. horas por disciplina.
  *
