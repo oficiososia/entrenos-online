@@ -480,14 +480,25 @@ export type { MesocyclePlan, GoalEventForDistrib };
  * Applied to the last N weeks before a priority-A event when we inject a
  * dedicated taper mesocycle.  The number of weeks is ceil(taper_days / 7).
  *
- * Three-week taper: [0.6, 0.4, 0.3]  (oldest → most-recent)
- * Two-week taper:   [0.5, 0.3]
- * One-week taper:   [0.4]
+ * Three-week taper: [0.65, 0.55, 0.50]  (oldest -> most-recent)
+ * Two-week taper:   [0.65, 0.50]
+ * One-week taper:   [0.50]
+ *
+ * CONSTANTE (Alta): Bosquet 2007 / Wang 2023 establecen que la reduccion de
+ * volumen optima en taper es 41-60% respecto al pico (1.0). El ultimo escalon
+ * debe quedar en 0.40-0.59 para caer dentro de esa franja. Los valores
+ * exactos son DEFAULT-AJUSTABLE (confianza Baja-Media para los % exactos
+ * por fase): se eligen con descenso progresivo (no escalon) y ultimo valor 0.50
+ * (50% de reduccion = centro de la franja optima). La FORMA decreciente es
+ * INVARIANTE (Bosquet 2007; Mujika-Padilla 2003; Wang 2023: progresivo > escalon).
+ *
+ * Historial: los valores previos [0.6, 0.4, 0.3] / [0.5, 0.3] / [0.4] daban
+ * una reduccion del 70% en el ultimo escalon (>60%, fuera de la franja optima).
  */
 const TAPER_INTENSITY: Record<number, number[]> = {
-  3: [0.6, 0.4, 0.3],
-  2: [0.5, 0.3],
-  1: [0.4],
+  3: [0.65, 0.55, 0.50],
+  2: [0.65, 0.50],
+  1: [0.50],
 };
 
 function taperMultipliersForWeeks(nWeeks: number): number[] {
@@ -511,6 +522,132 @@ const LOADING_PATTERN_BY_META: Record<string, LoadingPattern> = {
   maintenance: "3+1",
   transition: "custom",
 };
+
+// ---------------------------------------------------------------------------
+// A2 — Guardarrail global de deload (MAX_CONSECUTIVE_LOAD_WEEKS)
+// ---------------------------------------------------------------------------
+
+/**
+ * Numero maximo de semanas consecutivas de CARGA/IMPACTO (no-REC) permitidas
+ * sin una semana de recuperacion, contando A TRAVES de fronteras de mesociclo.
+ *
+ * DEFAULT-AJUSTABLE (confianza Baja): Bell 2023 avala la existencia del deload;
+ * la cadencia exacta (3:1 vs 2:1) no tiene RCT comparativo en triatlon. El
+ * umbral 5 se fija como limite conservador (no el de FAIL, que es 7): se
+ * redondea cada mesociclo para que termine en semana REC, garantizando que la
+ * racha cruzando fronteras nunca exceda 5 semanas de CARGA seguidas.
+ *
+ * Por que 5: con patrones 4+1 (5-sem/ciclo) y 3+1 (4-sem/ciclo), redondear
+ * a multiplos del ciclo hace que el maximo teorico de la racha al cruzar
+ * fronteras sea tail_of_meso_N + head_of_meso_N+1. Si ambos terminan/empiezan
+ * en REC la racha cruzada es 0+0=0. Si el siguiente meso tiene patron 3+1 la
+ * racha maxima dentro de un ciclo es 3 (CCI). Con base 4+1 finalizado en REC
+ * y build 3+1 empezando con CCI: 0+3 = 3 <= 5. Seguro.
+ */
+export const MAX_CONSECUTIVE_LOAD_WEEKS = 5; // DEFAULT-AJUSTABLE
+
+/** Longitud del ciclo para cada loading pattern (numero de semanas por ciclo). */
+const CYCLE_LENGTH: Record<Exclude<LoadingPattern, "custom">, number> = {
+  "4+1": 5, // [C, C, C, I, R]
+  "3+1": 4, // [C, C, I, R]
+  "2+1": 3, // [C, I, R]
+  "1+1": 2, // [I, R]
+};
+
+/**
+ * Alinea mesociclos BASE y BUILD a multiplos de su ciclo para que ambos
+ * terminen en semana REC. Esto elimina rachas de CARGA que cruzan fronteras
+ * de mesociclo y exceden MAX_CONSECUTIVE_LOAD_WEEKS.
+ *
+ * Defectos sistematicos corregidos:
+ *
+ * 1. BASE mal alineado (4+1): BASE con duracion no multiplo de 5 termina en
+ *    IMPACTO o CARGA. Su "cola" no-REC se suma al inicio de BUILD (hasta 3 sem
+ *    CCI con 3+1), creando rachas de hasta 7 sem (FAIL). Fix: redondear BASE
+ *    al multiplo mas cercano de 5, cediendo/recibiendo semanas de BUILD.
+ *
+ * 2. BUILD mal alineado (3+1): BUILD con duracion no multiplo de 4 termina en
+ *    IMPACTO o CARGA. Cuando peak+taper son de 2 sem cada uno (sin REC interna
+ *    con patron 2+1), la cola de BUILD (hasta 3 sem CCI) se suma a peak (CI) y
+ *    taper (CI), creando rachas de hasta 7 sem (FAIL). Fix: redondear BUILD al
+ *    multiplo mas cercano de 4, cediendo/recibiendo semanas de PEAK.
+ *
+ * Invariante de diseno: PEAK >= 1 semana siempre. Si PEAK no tiene margen para
+ * ceder, BUILD crece de todos modos (el exceso < cl semanas lo absorbe
+ * normalizeMesocyclePlanDates sin romper la estructura).
+ *
+ * Esta funcion MUTA el array `plans` in-place y devuelve el mismo array.
+ */
+/**
+ * Redondea una duracion al multiplo de `cl` mas cercano, con un minimo de `cl`.
+ * Si hay empate (equidistante), prefiere el superior. Puede ceder semanas desde
+ * `donor` o robar desde el mismo si hay slack suficiente.
+ *
+ * Devuelve el nuevo valor alineado. El llamador aplica el delta al donante.
+ */
+function alignToCycle(
+  current: number,
+  cl: number,
+  donorSlack: number,
+): number {
+  if (current % cl === 0) return current; // ya alineado
+
+  const lower = Math.max(cl, Math.floor(current / cl) * cl);
+  const upper = Math.ceil(current / cl) * cl;
+  const dLower = current - lower; // semanas a quitar
+  const dUpper = upper - current; // semanas a anadir (requieren donor)
+
+  // Preferir upper si el donante puede ceder las semanas adicionales.
+  if (dUpper <= dLower && donorSlack >= dUpper) return upper;
+  // Preferir lower si es mas cercano o el donante no tiene margen.
+  if (lower >= cl) return lower;
+  // Fallback: upper aunque el donor no tenga margen (el exceso lo absorbe normalize).
+  return upper;
+}
+
+function applyDeloadCycleAlignment(plans: MesocyclePlan[]): MesocyclePlan[] {
+  // --- Paso 1: Alinear BASE (4+1, cl=5) --- la racha sistematica base->build.
+  const baseMeso = plans.find((m) => m.phase_label === "base");
+  const buildMeso = plans.find((m) => m.phase_label === "build");
+
+  if (baseMeso && baseMeso.loading_pattern !== "custom") {
+    const cl = CYCLE_LENGTH[baseMeso.loading_pattern as Exclude<LoadingPattern, "custom">];
+    if (baseMeso.duration_weeks % cl !== 0) {
+      const buildSlack = buildMeso ? buildMeso.duration_weeks - 1 : 0;
+      const aligned = alignToCycle(baseMeso.duration_weeks, cl, buildSlack);
+      const delta = aligned - baseMeso.duration_weeks;
+      baseMeso.duration_weeks = aligned;
+      if (buildMeso) {
+        const newBuild = buildMeso.duration_weeks - delta;
+        if (newBuild >= 1) buildMeso.duration_weeks = newBuild;
+      }
+    }
+  }
+
+  // --- Paso 2: Alinear BUILD (3+1, cl=4) --- la racha sistematica build->peak.
+  // Si BUILD no termina en REC, su cola (hasta 3 sem CCI) se encadena con peak+taper
+  // (ambos de 2 sem sin REC con patron 2+1), creando rachas de 7 sem (FAIL).
+  // Solucion: redondear BUILD al siguiente multiplo de su ciclo, cediendo semanas
+  // desde PEAK. PEAK minimo = 1 semana.
+  if (buildMeso && buildMeso.loading_pattern !== "custom") {
+    const cl = CYCLE_LENGTH[buildMeso.loading_pattern as Exclude<LoadingPattern, "custom">];
+    if (buildMeso.duration_weeks % cl !== 0) {
+      const peakMeso = plans.find(
+        (m) => m.phase_label === "peak" || m.phase_label === "race",
+      );
+      const peakSlack = peakMeso ? peakMeso.duration_weeks - 1 : 0;
+      const aligned = alignToCycle(buildMeso.duration_weeks, cl, peakSlack);
+      const delta = aligned - buildMeso.duration_weeks;
+      buildMeso.duration_weeks = aligned;
+      if (peakMeso) {
+        const newPeak = peakMeso.duration_weeks - delta;
+        if (newPeak >= 1) peakMeso.duration_weeks = newPeak;
+      }
+    }
+  }
+
+  return plans;
+}
 
 // ---------------------------------------------------------------------------
 // weekly_hours_target multipliers per meta-phase
@@ -898,6 +1035,13 @@ export function distributeMesocycles(
       duration_weeks: Math.max(1, structuralWeeks),
     });
   }
+
+  // A2 — Guardarrail de deload: alinear mesociclos a multiplos de su ciclo
+  // para garantizar que cada mesociclo termine en semana REC. Esto previene
+  // rachas de CARGA que crucen fronteras de mesociclo y excedan
+  // MAX_CONSECUTIVE_LOAD_WEEKS. Se aplica ANTES de inyectar el taper para que
+  // el taper siga siendo el cierre correcto del plan.
+  applyDeloadCycleAlignment(plans);
 
   // Apply taper overrides
   if (hasEventA && taperWeeks >= 1) {
