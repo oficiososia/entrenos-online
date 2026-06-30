@@ -17,6 +17,9 @@ const METHODOLOGY_CODES = [
   "friel",
   "block_issurin",
   "linear_matveyev",
+  "cejuela",
+  "daniels_vdot",
+  "pfitzinger",
 ] as const satisfies [MethodologyCode, ...MethodologyCode[]];
 
 const InputSchema = z.object({

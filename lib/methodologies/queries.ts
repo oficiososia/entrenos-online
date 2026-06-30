@@ -12,7 +12,10 @@ export type MethodologyCode =
   | "pyramidal"
   | "friel"
   | "block_issurin"
-  | "linear_matveyev";
+  | "linear_matveyev"
+  | "cejuela"
+  | "daniels_vdot"
+  | "pfitzinger";
 
 export const METHODOLOGY_CODES: MethodologyCode[] = [
   "polarized_80_20",
@@ -21,6 +24,9 @@ export const METHODOLOGY_CODES: MethodologyCode[] = [
   "friel",
   "block_issurin",
   "linear_matveyev",
+  "cejuela",
+  "daniels_vdot",
+  "pfitzinger",
 ];
 
 export interface MethodologyListItem {
