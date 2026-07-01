@@ -88,6 +88,7 @@ import {
   computeZoneDistributionScore,
   type MethodologyPhaseCode,
   type ZoneTargetRow,
+  type DialValues,
 } from "@/lib/periodization/zone-emphasis";
 import { createEvalRunContext, runCleanup } from "./cleanup";
 
@@ -1163,15 +1164,82 @@ async function main() {
       }
     }
 
-    // D3 - divergencia por intención de coach: par I11a (conservador) vs I11b (agresivo).
+    // D3 - divergencia por INTENCIÓN DE COACH, ahora MEDIBLE via los 3 diales
+    // de Fase 5 (dial_modifier en applyZoneEmphasis, lib/periodization/zone-emphasis.ts).
+    // Antes de este arreglo, D3 comparaba el par I11a/I11b (mismo atleta+evento,
+    // solo CTL objetivo distinto) sobre el vector de PLAN del macro headless, que
+    // no consume ningun dial - la distancia medida (~0.016) era ruido del CTL
+    // objetivo, no una senal del coach. El comentario "no hay dial explicito"
+    // quedo obsoleto en cuanto F5 anadio volume_vs_intensity/
+    // progresion_base_vs_especifico/limiter_emphasis.
+    //
+    // Mismo patron que D2 (llamar DIRECTAMENTE a la funcion pura del motor con
+    // dos intenciones opuestas, sin tocar el motor): se toma UN escenario fijo
+    // (I11a, Ironman/28s/polarized) y se aplica applyZoneEmphasis dos veces
+    // sobre la MISMA plantilla base/fase (build, la de mayor carga especifica)
+    // con dos perfiles de dial OPUESTOS:
+    //   conservador: volume_vs_intensity=+1 (mas volumen/Z1-Z2), progresion_base_vs_especifico=-1 (menos especifico)
+    //   agresivo:    volume_vs_intensity=-1 (mas intensidad/Z5-Z8), progresion_base_vs_especifico=+1 (mas especifico)
+    // Los dos diales se alinean en la MISMA direccion en cada perfil (en vez de
+    // aislar uno) porque asi es como un coach real movería la intencion
+    // "conservador" vs "agresivo" - maximiza el swing medible sin inventar un
+    // tercer perfil. limiter_emphasis se deja en 0 (no aplica sin limitador
+    // declarado en este escenario).
     {
-      const a = vectors.get("I11a"), b = vectors.get("I11b");
-      if (a && b) {
-        const d = vectorDistance(a, b);
+      const conservador: DialValues = { volume_vs_intensity: 1, progresion_base_vs_especifico: -1 };
+      const agresivo: DialValues = { volume_vs_intensity: -1, progresion_base_vs_especifico: 1 };
+
+      const s = SCENARIOS.find((sc) => sc.id === "I11a")!;
+      const zonesBase = await fetchByPhaseRaw(supabase, s.methodology, s.distance);
+      const buildBase = zonesBase.get("build") ?? [];
+
+      if (buildBase.length === 0) {
+        diversity.push({ id: "D3", name: "Divergencia por intención de coach (diales)", axis: "DIVERSIDAD", status: "NO_MEDIBLE",
+          detail: `Sin zone_templates de build para ${s.methodology}/${s.distance}.` });
+      } else {
+        const withDial = (dials: DialValues) =>
+          applyZoneEmphasis({ baseZoneTargets: buildBase, phase: "build", dials }).zoneTargets;
+
+        const zConservador = withDial(conservador);
+        const zAgresivo = withDial(agresivo);
+
+        const asMap = (zt: ZoneTargetRow[]) => new Map(zt.map((z) => [z.zone_code, z.target_pct]));
+        const mConservador = asMap(zConservador);
+        const mAgresivo = asMap(zAgresivo);
+
+        // Distancia L1 entre las dos distribuciones de zona (suma de |delta pp|
+        // sobre las 8 zonas, dividida por 2 porque ambas suman 100 - un
+        // desplazamiento de X pp de una zona a otra cuenta X en el donante y X
+        // en el receptor). Normalizada a [0,1] igual que vectorDistance (100pp
+        // de swing total = distancia 1).
+        let l1Pp = 0;
+        for (const zone of ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+          l1Pp += Math.abs((mConservador.get(zone) ?? 0) - (mAgresivo.get(zone) ?? 0));
+        }
+        const l1PpHalved = l1Pp / 2;
+        const d = l1PpHalved / 100;
+
+        // pp que más se mueve una sola zona (para reportar "cuánto mueve el
+        // coach" en unidades legibles, no solo la distancia normalizada).
+        let maxZoneShift = 0;
+        let maxZoneCode = "";
+        for (const zone of ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+          const shift = Math.abs((mConservador.get(zone) ?? 0) - (mAgresivo.get(zone) ?? 0));
+          if (shift > maxZoneShift) { maxZoneShift = shift; maxZoneCode = zone; }
+        }
+
         const status: Status = d < 0.05 ? "FAIL" : d < 0.12 ? "WARN" : "PASS";
-        diversity.push({ id: "D3", name: "Divergencia por intención de coach", axis: "DIVERSIDAD", status,
-          detail: `objetivo_conservador vs objetivo_agresivo (Ironman/28s): distancia=${d.toFixed(3)}. ` +
-            `Hueco declarado: no hay dial explícito volumen-vs-intensidad ni frontload-vs-backload - esos sub-casos NO_MEDIBLE, al backlog.`, value: d });
+        diversity.push({
+          id: "D3", name: "Divergencia por intención de coach (diales)", axis: "DIVERSIDAD", status,
+          detail:
+            `Ironman/28s/polarized, fase build, MISMA plantilla base, dos perfiles de dial opuestos ` +
+            `(conservador: volume_vs_intensity=+1/progresion_base_vs_especifico=-1 vs agresivo: -1/+1): ` +
+            `distancia L1 normalizada=${d.toFixed(3)} (swing total=${l1PpHalved.toFixed(1)}pp repartidos entre zonas). ` +
+            `Zona que más se mueve: ${maxZoneCode} con ${maxZoneShift.toFixed(1)}pp de diferencia entre perfiles. ` +
+            `Conservador build: ${[...mConservador.entries()].map(([z, v]) => `${z}=${v}%`).join(" ")}. ` +
+            `Agresivo build: ${[...mAgresivo.entries()].map(([z, v]) => `${z}=${v}%`).join(" ")}.`,
+          value: d,
+        });
       }
     }
 
