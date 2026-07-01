@@ -31,6 +31,7 @@ import {
   deleteMicrocycleTest,
   fillFotoGrid,
 } from "@/app/(app)/periodization/[id]/foto-actions";
+import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -308,6 +309,7 @@ interface PlanVolumeCellProps {
     planned_duration_s: number | null;
     planned_sessions_count: number | null;
     notes: string | null;
+    is_manual_override?: boolean;
   };
   field: "km" | "hhmm" | "sessions";
   isPending: boolean;
@@ -332,6 +334,7 @@ function PlanVolumeCell({
           : "";
   const [value, setValue] = React.useState(initial);
   React.useEffect(() => setValue(initial), [initial]);
+  const isOverride = current.is_manual_override === true;
 
   const commit = () => {
     if (value === initial) return;
@@ -369,23 +372,32 @@ function PlanVolumeCell({
   };
 
   return (
-    <input
-      type="text"
-      inputMode={field === "hhmm" ? "text" : "decimal"}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") {
-          setValue(initial);
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-      disabled={isPending}
-      placeholder="—"
-      className="h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-[11px] tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50"
-    />
+    <span className="relative flex items-center">
+      <input
+        type="text"
+        inputMode={field === "hhmm" ? "text" : "decimal"}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setValue(initial);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        disabled={isPending}
+        placeholder="—"
+        title={isOverride ? "Editado a mano: el motor no recalcula esta celda." : undefined}
+        className={cn(
+          "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-[11px] tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
+          isOverride && CELL_OVERRIDE_CLS,
+        )}
+      />
+      {isOverride ? (
+        <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} />
+      ) : null}
+    </span>
   );
 }
 
@@ -398,6 +410,7 @@ function ZoneDistributionCell({
   disciplines,
   isPending,
   startAction,
+  isOverride,
 }: {
   microcycleId: string;
   zoneCode: string;
@@ -405,6 +418,12 @@ function ZoneDistributionCell({
   disciplines: PeriodizationFoto["disciplines"];
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
+  /**
+   * true si el % objetivo de ESTA zona para este microciclo es un override
+   * manual (microcycle_zone_targets.is_manual_override). Las sesiones que se
+   * ven aquí se reparten desde ese %; fillFotoGridCore nunca lo reescribe.
+   */
+  isOverride: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<Record<string, string>>({});
@@ -465,18 +484,32 @@ function ZoneDistributionCell({
           <button
             type="button"
             disabled={isPending}
+            title={
+              isOverride
+                ? "% de zona editado a mano: el motor no recalcula este microciclo."
+                : undefined
+            }
             className={cn(
-              "h-6 w-full rounded border border-transparent px-1 text-center font-mono text-[10px] tabular-nums hover:border-border disabled:opacity-50",
+              "relative h-6 w-full rounded border border-transparent px-1 text-center font-mono text-[10px] tabular-nums hover:border-border disabled:opacity-50",
               hasAny ? "text-foreground" : "text-muted-foreground",
+              isOverride && CELL_OVERRIDE_CLS,
             )}
           >
             {display || "—"}
+            {isOverride ? (
+              <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} />
+            ) : null}
           </button>
         }
       />
       <PopoverContent className="w-56 p-3">
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {zoneCode} · sesiones
+          {isOverride ? (
+            <span className="ml-1.5 normal-case text-amber-600 dark:text-amber-400">
+              · % editado a mano
+            </span>
+          ) : null}
         </p>
         <div className="flex flex-col gap-2">
           {disciplines
@@ -640,6 +673,13 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
         Reparte sesiones por zona según el % del método. «Rellenar» solo toca
         semanas vacías; «Regenerar» recalcula todas.
       </span>
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span
+          aria-hidden
+          className="inline-block size-1.5 rounded-full bg-amber-500 dark:bg-amber-400"
+        />
+        Editado a mano: el motor nunca recalcula estas celdas.
+      </span>
 
       <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
         <AlertDialogContent>
@@ -647,8 +687,10 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
             <AlertDialogTitle>Regenerar toda la rejilla de zonas</AlertDialogTitle>
             <AlertDialogDescription>
               Recalcula la distribución por zona de <strong>todas las semanas</strong>{" "}
-              y reemplaza cualquier edición manual de la rejilla. Los tipos,
-              fechas, competiciones y volúmenes no se tocan. ¿Continuar?
+              que no tengan ediciones manuales marcadas. Las celdas de horas y
+              % de zona editadas a mano (marca ámbar) se preservan intactas.
+              Los tipos, fechas, competiciones y volúmenes no editados a mano
+              se recalculan. ¿Continuar?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -705,8 +747,33 @@ function LoadMetricToggle({
 /* Main component                                                             */
 /* -------------------------------------------------------------------------- */
 
-export function PeriodizationFotoView({ data }: { data: PeriodizationFoto }) {
+export interface PeriodizationFotoViewProps {
+  data: PeriodizationFoto;
+  /**
+   * Llamado con el `microcycle_id` de la semana actualmente más visible en
+   * el scroll horizontal de la tabla (Fase 4, §3.2 diseno.md:
+   * IntersectionObserver en las columnas de microciclo → activeMicrocycleId
+   * del copiloto). Opcional: además de este callback (útil en tests), la
+   * vista SIEMPRE emite `reportActiveMicrocycle` por el bus de eventos,
+   * porque esta página server no puede pasar una función cliente hasta aquí
+   * a través de PeriodizationDetailTabs.
+   */
+  onActiveMicrocycleChange?: (microcycleId: string) => void;
+}
+
+export function PeriodizationFotoView({
+  data,
+  onActiveMicrocycleChange,
+}: PeriodizationFotoViewProps) {
   const [isPending, startTransition] = React.useTransition();
+
+  const handleActiveMicrocycleChange = React.useCallback(
+    (microcycleId: string) => {
+      reportActiveMicrocycle(microcycleId);
+      onActiveMicrocycleChange?.(microcycleId);
+    },
+    [onActiveMicrocycleChange],
+  );
 
   const startAction = React.useCallback(
     (fn: () => Promise<void>) => {
@@ -740,6 +807,7 @@ export function PeriodizationFotoView({ data }: { data: PeriodizationFoto }) {
         data={data}
         isPending={isPending}
         startAction={startAction}
+        onActiveMicrocycleChange={handleActiveMicrocycleChange}
       />
     </section>
   );
@@ -751,14 +819,30 @@ const ROW_LABEL_CLS =
   "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
 const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
 
+/**
+ * Fase 4: contrato de "tres estados de celda" (P0.1/P0.2 de revision-mockup.md).
+ *   1. Motor: sin marca (valor por defecto sembrado por fillFotoGridCore).
+ *   2. Editado a mano: `is_manual_override=true` en microcycle_zone_targets o
+ *      microcycle_plan_volume. El motor NUNCA recalcula estas celdas, ni en
+ *      modo "Regenerar" (overwrite). Marcadas con fondo ambar + punto.
+ *   3. Real registrado: filas "... REAL" de la tabla (ya en gris/mono, sin
+ *      cambios aquí, no forman parte de esta migración).
+ */
+const CELL_OVERRIDE_CLS =
+  "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200";
+const CELL_OVERRIDE_DOT_CLS =
+  "pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 dark:bg-amber-400";
+
 function FotoTable({
   data,
   isPending,
   startAction,
+  onActiveMicrocycleChange,
 }: {
   data: PeriodizationFoto;
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
+  onActiveMicrocycleChange?: (microcycleId: string) => void;
 }) {
   const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
   const weeks = data.weeks;
@@ -770,6 +854,55 @@ function FotoTable({
 
   // Zones top→bottom in DESCENDING order so Excel matches: Z8..Z1
   const zonesDesc = [...data.zones].sort((a, b) => b.order_index - a.order_index);
+
+  /* ---------------- IntersectionObserver → microciclo visible ---------------- */
+  // La tabla es transpuesta (semanas = columnas, no filas) y navega con scroll
+  // HORIZONTAL, así que observamos los <th> de cabecera (uno por semana) con
+  // `root` = el propio contenedor de scroll, no el viewport. El "más visible"
+  // es el que tiene mayor intersectionRatio entre los candidatos visibles.
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const thRefs = React.useRef<Map<string, HTMLTableCellElement>>(new Map());
+  const visibilityRef = React.useRef<Map<string, number>>(new Map());
+
+  const setThRef = React.useCallback(
+    (microcycleId: string) => (el: HTMLTableCellElement | null) => {
+      if (el) thRefs.current.set(microcycleId, el);
+      else thRefs.current.delete(microcycleId);
+    },
+    [],
+  );
+
+  React.useEffect(() => {
+    if (!onActiveMicrocycleChange) return;
+    const root = scrollRef.current;
+    if (!root) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.getAttribute("data-microcycle-id");
+          if (!id) continue;
+          visibilityRef.current.set(id, entry.intersectionRatio);
+        }
+        let bestId: string | null = null;
+        let bestRatio = 0;
+        for (const [id, ratio] of visibilityRef.current) {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestId = id;
+          }
+        }
+        if (bestId && bestRatio > 0) {
+          onActiveMicrocycleChange(bestId);
+        }
+      },
+      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+
+    for (const el of thRefs.current.values()) observer.observe(el);
+    return () => observer.disconnect();
+    // Re-observa si cambia el set de semanas (nueva periodización cargada).
+  }, [onActiveMicrocycleChange, weeks.length]);
 
   // Compute planned hours (sum of duration_s across disciplines).
   function plannedHours(idx: number): string {
@@ -787,7 +920,7 @@ function FotoTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div ref={scrollRef} className="overflow-x-auto rounded-md border border-border">
       <table className="w-max min-w-full border-collapse text-xs">
         <thead className="sticky top-0 z-10 bg-background/95 backdrop-blur">
           <tr>
@@ -795,6 +928,8 @@ function FotoTable({
             {weeks.map((w) => (
               <th
                 key={w.microcycle_id}
+                ref={setThRef(w.microcycle_id)}
+                data-microcycle-id={w.microcycle_id}
                 className={cn(
                   CELL_CLS,
                   "min-w-[68px] text-center font-mono text-[11px] tabular-nums text-foreground",
@@ -1148,6 +1283,7 @@ function FotoTable({
                 const zd = w.zone_distribution.find(
                   (x) => x.zone_code === z.code,
                 );
+                const zt = w.zone_targets.find((x) => x.zone_code === z.code);
                 return (
                   <td key={w.microcycle_id} className={CELL_CLS}>
                     <ZoneDistributionCell
@@ -1157,6 +1293,7 @@ function FotoTable({
                       disciplines={disciplines}
                       isPending={isPending}
                       startAction={startAction}
+                      isOverride={zt?.is_manual_override === true}
                     />
                   </td>
                 );

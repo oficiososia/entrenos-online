@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { PanelRightClose, Sparkles } from "lucide-react";
+import { Command, PanelRightClose, Sparkles } from "lucide-react";
 
 import { ChatThread, type ChatThreadApi } from "@/components/chat/chat-thread";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { PlanningChatContext } from "@/lib/ai/planning-context";
+import { openCommandPalette } from "@/components/layout/command-palette";
+import type { OpenPlanningCopilotDetail } from "@/lib/periodization/planning-copilot-bus";
 
 interface PlanningCopilotPanelProps {
   conversationId: string;
@@ -18,8 +20,15 @@ interface PlanningCopilotPanelProps {
   athleteName: string;
   /** UUID de la periodización. */
   periodizationId: string;
-  /** Microciclo activo al momento de cargar la página. */
+  /** Microciclo activo al momento de cargar la página (fallback antes del primer scroll). */
   initialMicrocycleId?: string;
+  /**
+   * Microciclo VISIBLE ahora mismo en la tabla-foto, actualizado por el
+   * IntersectionObserver de la página (Fase 4, §3.2 diseno.md). Cuando está
+   * presente, sustituye a `initialMicrocycleId`: "ajusta esta semana" apunta
+   * siempre a lo que el coach está mirando, no a la semana del primer render.
+   */
+  activeMicrocycleId?: string;
   /** Código de la fase del mesociclo activo (p.ej. "base"). */
   currentPhase?: string;
   /**
@@ -28,6 +37,13 @@ interface PlanningCopilotPanelProps {
    * porque una función no puede serializarse server -> client).
    */
   onCollapse?: () => void;
+  /**
+   * Última petición de apertura recibida por PlanningPageShell (evento
+   * OPEN_PLANNING_COPILOT_EVENT). El drawer/FAB de voz legado la usa como
+   * alias de este panel (D5, diseno.md): en vez de mantener su propio flujo,
+   * abre este panel y opcionalmente arranca el dictado.
+   */
+  openRequest?: OpenPlanningCopilotDetail | null;
 }
 
 export function PlanningCopilotPanel({
@@ -37,22 +53,28 @@ export function PlanningCopilotPanel({
   athleteName,
   periodizationId,
   initialMicrocycleId,
+  activeMicrocycleId,
   currentPhase,
   onCollapse,
+  openRequest,
 }: PlanningCopilotPanelProps) {
   const apiRef = React.useRef<ChatThreadApi | null>(null);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
 
-  // El contexto es fijo al cargar la página (microcycleId no cambia al scrollear).
-  // En V2 se puede añadir un selector de microciclo en el panel.
+  const effectiveMicrocycleId = activeMicrocycleId ?? initialMicrocycleId;
+
+  // El contexto sigue al microciclo VISIBLE en la tabla (IntersectionObserver
+  // en la página), no al que estaba activo al cargar. Así "ajusta esta
+  // semana" apunta a lo que el coach mira ahora mismo.
   const context: PlanningChatContext = React.useMemo(
     () => ({
       athleteId,
       athleteName,
       periodizationId,
-      microcycleId: initialMicrocycleId,
+      microcycleId: effectiveMicrocycleId,
       currentPhase,
     }),
-    [athleteId, athleteName, periodizationId, initialMicrocycleId, currentPhase],
+    [athleteId, athleteName, periodizationId, effectiveMicrocycleId, currentPhase],
   );
 
   const getExtraBody = React.useCallback(
@@ -63,6 +85,68 @@ export function PlanningCopilotPanel({
   const handleApiReady = React.useCallback((api: ChatThreadApi) => {
     apiRef.current = api;
   }, []);
+
+  /* ------------------------- Push-to-talk (Espacio) ------------------------ */
+  // Mientras el panel tiene el foco (no un input/textarea dentro de él),
+  // mantener pulsada la barra espaciadora arranca el dictado; soltarla lo
+  // detiene. Evita interceptar Espacio cuando el coach escribe en el
+  // composer (haría scroll o metería espacios en el texto).
+  const [voiceStartSignal, setVoiceStartSignal] = React.useState(0);
+  const [voiceStopSignal, setVoiceStopSignal] = React.useState(0);
+  const spaceHeldRef = React.useRef(false);
+
+  React.useEffect(() => {
+    function isTypingTarget(el: EventTarget | null): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === "TEXTAREA" || tag === "INPUT" || el.isContentEditable;
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.code !== "Space" || e.repeat) return;
+      const root = panelRef.current;
+      if (!root) return;
+      const active = document.activeElement;
+      // Solo activa el atajo si el foco está dentro del panel Y no es un
+      // campo de texto (donde Espacio debe escribir un espacio normal).
+      if (!active || !root.contains(active)) return;
+      if (isTypingTarget(active)) return;
+      e.preventDefault();
+      spaceHeldRef.current = true;
+      setVoiceStartSignal((n) => n + 1);
+    }
+
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code !== "Space") return;
+      if (!spaceHeldRef.current) return;
+      spaceHeldRef.current = false;
+      setVoiceStopSignal((n) => n + 1);
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  /* --------------- Alias del drawer/FAB de voz legado (D5) ------------------ */
+  // Cuando PeriodizationVoiceFab (u otro punto de entrada) pide abrir el
+  // copiloto, este panel reacciona: si pide arrancar dictado, dispara el
+  // mismo push-to-talk que Espacio.
+  const lastOpenRequestRef = React.useRef<OpenPlanningCopilotDetail | null>(null);
+  React.useEffect(() => {
+    if (!openRequest || openRequest === lastOpenRequestRef.current) return;
+    lastOpenRequestRef.current = openRequest;
+    if (openRequest.startDictation) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reacciona a un evento externo (bus), no a un cambio de props derivable en render
+      setVoiceStartSignal((n) => n + 1);
+    }
+    if (openRequest.prefillText && openRequest.prefillText.trim().length > 0) {
+      apiRef.current?.send(openRequest.prefillText.trim());
+    }
+  }, [openRequest]);
 
   const quickActions = React.useMemo(
     () => [
@@ -91,7 +175,7 @@ export function PlanningCopilotPanel({
   );
 
   return (
-    <div className="flex h-full flex-col border-l bg-card/30">
+    <div ref={panelRef} className="flex h-full flex-col border-l bg-card/30">
       {/* Cabecera */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
@@ -102,16 +186,28 @@ export function PlanningCopilotPanel({
             {currentPhase ? ` · ${currentPhase}` : ""}
           </Badge>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          onClick={onCollapse}
-          aria-label="Ocultar copiloto"
-          title="Ocultar copiloto"
-        >
-          <PanelRightClose className="size-4" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => openCommandPalette()}
+            aria-label="Abrir paleta de comandos"
+            title="Paleta de comandos (Cmd/Ctrl+K)"
+          >
+            <Command className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={onCollapse}
+            aria-label="Ocultar copiloto"
+            title="Ocultar copiloto"
+          >
+            <PanelRightClose className="size-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Quick actions */}
@@ -129,15 +225,22 @@ export function PlanningCopilotPanel({
         ))}
       </div>
 
-      {/* Chat */}
+      {/* Chat: texto siempre visible + mic push-to-talk (Espacio) integrados
+          en ChatComposer (superficie única, Fase 4 §3.2 diseno.md). */}
       <div className="flex min-h-0 flex-1 flex-col">
         <ChatThread
           conversationId={conversationId}
           initialMessages={initialMessages}
           getExtraBody={getExtraBody}
           onApiReady={handleApiReady}
+          voiceStartSignal={voiceStartSignal}
+          voiceStopSignal={voiceStopSignal}
         />
       </div>
+      <p className="shrink-0 border-t px-3 py-1 text-center text-[10px] text-muted-foreground">
+        Mantén <kbd className="rounded border px-1 font-mono">Espacio</kbd>{" "}
+        para dictar (con el panel enfocado) · Cmd/Ctrl+K para comandos
+      </p>
     </div>
   );
 }

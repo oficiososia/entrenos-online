@@ -1309,6 +1309,7 @@ export type Database = {
         Row: {
           discipline_id: number
           id: number
+          is_manual_override: boolean
           microcycle_id: string
           notes: string | null
           planned_distance_m: number | null
@@ -1319,6 +1320,7 @@ export type Database = {
         Insert: {
           discipline_id: number
           id?: number
+          is_manual_override?: boolean
           microcycle_id: string
           notes?: string | null
           planned_distance_m?: number | null
@@ -1329,6 +1331,7 @@ export type Database = {
         Update: {
           discipline_id?: number
           id?: number
+          is_manual_override?: boolean
           microcycle_id?: string
           notes?: string | null
           planned_distance_m?: number | null

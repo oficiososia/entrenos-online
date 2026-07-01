@@ -1,5 +1,22 @@
 "use client";
 
+/**
+ * Fase 4 (D5, diseno.md): esta superficie standalone quedó DEPRECADA como
+ * ruta principal. PlanningCopilotPanel es ahora la superficie única de
+ * voz+texto+Cmd+K (misma conversación, mismo reducer de `chat-message.tsx`,
+ * mismas cards). Este componente sobrevive únicamente como fallback en
+ * viewports < lg, donde ese panel no se monta (`hidden lg:flex` en
+ * PlanningPageShell). Ver PeriodizationVoiceFab: en >= lg el click delega en
+ * `openPlanningCopilot()` y este drawer nunca se abre.
+ *
+ * NO añadir aquí parsers nuevos de tools (shape_foto_distribution,
+ * adjust_plan_volume, adjust_microcycle_load); ese trabajo va en
+ * chat-message.tsx (renderToolPart), que ya los cubre y es lo que usa el
+ * panel unificado. Este reducer local (`applyStreamEvent` más abajo) solo
+ * entiende propose_assignment/propose_microcycle_plan a propósito: es el
+ * fallback móvil, no la superficie de referencia.
+ */
+
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {

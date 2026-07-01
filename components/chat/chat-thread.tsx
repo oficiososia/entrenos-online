@@ -36,6 +36,9 @@ interface ChatThreadProps {
    * usa el `<ChatEmptyState>` genérico.
    */
   renderEmptyState?: (onPick: (text: string) => void) => React.ReactNode;
+  /** Push-to-talk, ver ChatComposer. Reenviado tal cual. */
+  voiceStartSignal?: number;
+  voiceStopSignal?: number;
 }
 
 interface UIRequestMessage {
@@ -367,6 +370,8 @@ export function ChatThread({
   getExtraBody,
   onApiReady,
   renderEmptyState,
+  voiceStartSignal,
+  voiceStopSignal,
 }: ChatThreadProps) {
   const [messages, setMessages] = React.useState<UiMessage[]>(() =>
     hydrateInitialMessages(initialMessages),
@@ -505,6 +510,8 @@ export function ChatThread({
         onStop={() => abortRef.current?.abort()}
         streaming={streaming}
         prefill={composerPrefill}
+        voiceStartSignal={voiceStartSignal}
+        voiceStopSignal={voiceStopSignal}
       />
     </div>
   );

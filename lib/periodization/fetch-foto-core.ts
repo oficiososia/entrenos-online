@@ -56,11 +56,26 @@ export type PeriodizationFoto = {
         planned_duration_s: number | null;
         planned_sessions_count: number | null;
         notes: string | null;
+        /** true si el coach edito esta celda a mano (ver migracion plan_volume_manual_override). */
+        is_manual_override: boolean;
       }
     >;
     zone_distribution: Array<{
       zone_code: string;
       sessions_by_discipline: Record<string, number>;
+    }>;
+    /**
+     * % objetivo por zona (microcycle_zone_targets) + si esa fila es un
+     * override manual del coach (is_manual_override=true). Fase 4: contrato
+     * de "tres estados de celda": motor / editado a mano / real. El motor
+     * (fillFotoGridCore) nunca reescribe esta tabla; solo `shape_foto_distribution`
+     * (via upsertMicrocycleZoneTargets) marca is_manual_override=true al aceptar
+     * una propuesta editada por el coach.
+     */
+    zone_targets: Array<{
+      zone_code: string;
+      target_pct: number;
+      is_manual_override: boolean;
     }>;
   }>;
   disciplines: Array<{ id: number; code: string; name: string; order_index: number }>;
@@ -196,7 +211,7 @@ export async function fetchPeriodizationFotoWithClient(
       ? supabase
           .from("microcycle_plan_volume")
           .select(
-            "microcycle_id, discipline_id, planned_distance_m, planned_duration_s, planned_sessions_count, notes",
+            "microcycle_id, discipline_id, planned_distance_m, planned_duration_s, planned_sessions_count, notes, is_manual_override",
           )
           .in("microcycle_id", allMicrocycleIds)
       : Promise.resolve({ data: [], error: null }),
@@ -218,7 +233,7 @@ export async function fetchPeriodizationFotoWithClient(
     allMicrocycleIds.length > 0
       ? supabase
           .from("microcycle_zone_targets")
-          .select("microcycle_id, zone_code, target_pct")
+          .select("microcycle_id, zone_code, target_pct, is_manual_override")
           .in("microcycle_id", allMicrocycleIds)
       : Promise.resolve({ data: [], error: null }),
     // TSS real + ECO real: asignaciones de la semana con disciplina y estructura.
@@ -285,6 +300,7 @@ export async function fetchPeriodizationFotoWithClient(
     planned_duration_s: number | null;
     planned_sessions_count: number | null;
     notes: string | null;
+    is_manual_override: boolean | null;
   }
   interface ZoneDistRow {
     microcycle_id: string;
@@ -300,6 +316,7 @@ export async function fetchPeriodizationFotoWithClient(
     microcycle_id: string;
     zone_code: string;
     target_pct: number;
+    is_manual_override: boolean;
   }
   interface AssignmentRow {
     microcycle_id: string;
@@ -353,6 +370,7 @@ export async function fetchPeriodizationFotoWithClient(
         planned_duration_s: number | null;
         planned_sessions_count: number | null;
         notes: string | null;
+        is_manual_override: boolean;
       }
     >
   >();
@@ -367,6 +385,7 @@ export async function fetchPeriodizationFotoWithClient(
       planned_duration_s: r.planned_duration_s,
       planned_sessions_count: r.planned_sessions_count,
       notes: r.notes,
+      is_manual_override: Boolean(r.is_manual_override),
     });
   }
 
@@ -396,12 +415,24 @@ export async function fetchPeriodizationFotoWithClient(
     testsByMicrocycle.set(r.microcycle_id, r.description);
   }
 
-  // Zone targets por microciclo (para eco_planned).
+  // Zone targets por microciclo (para eco_planned + estado de celda P0.1/P0.2).
   const zoneTargetsByMicrocycle = new Map<string, Record<string, number>>();
+  const zoneTargetRowsByMicrocycle = new Map<
+    string,
+    Array<{ zone_code: string; target_pct: number; is_manual_override: boolean }>
+  >();
   for (const r of (zoneTargetsResult.data ?? []) as ZoneTargetRow[]) {
     const rec = zoneTargetsByMicrocycle.get(r.microcycle_id) ?? {};
     rec[r.zone_code] = Number(r.target_pct);
     zoneTargetsByMicrocycle.set(r.microcycle_id, rec);
+
+    const arr = zoneTargetRowsByMicrocycle.get(r.microcycle_id) ?? [];
+    arr.push({
+      zone_code: r.zone_code,
+      target_pct: Number(r.target_pct),
+      is_manual_override: Boolean(r.is_manual_override),
+    });
+    zoneTargetRowsByMicrocycle.set(r.microcycle_id, arr);
   }
 
   // Assignments por microciclo (para tss_real y eco_real).
@@ -525,6 +556,7 @@ export async function fetchPeriodizationFotoWithClient(
         test: testsByMicrocycle.get(mc.id) ?? null,
         plan_volume_by_discipline: planByDisc,
         zone_distribution: zoneDistribution,
+        zone_targets: zoneTargetRowsByMicrocycle.get(mc.id) ?? [],
       });
     }
   }

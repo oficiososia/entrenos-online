@@ -70,6 +70,16 @@ interface VoiceButtonProps {
    * variant — inline=false (entrega directa), fab=true (confirmación).
    */
   confirmBeforeSend?: boolean;
+  /**
+   * Token que, al cambiar (cualquier valor distinto del anterior), dispara
+   * el inicio de grabación programáticamente, sin necesitar un clic. Usado
+   * por el push-to-talk de PlanningCopilotPanel (Fase 4, §3.2 diseno.md):
+   * el coach mantiene pulsada la barra espaciadora y el panel incrementa
+   * este token en vez de simular un clic en el botón.
+   */
+  startSignal?: number;
+  /** Igual que `startSignal` pero para detener la grabación (al soltar la tecla). */
+  stopSignal?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -97,6 +107,8 @@ export function VoiceButton({
   onError,
   disabled,
   confirmBeforeSend,
+  startSignal,
+  stopSignal,
 }: VoiceButtonProps) {
   const requireConfirm = confirmBeforeSend ?? variant === "fab";
 
@@ -218,6 +230,39 @@ export function VoiceButton({
     stopWebSpeech,
     webSpeechActive,
   ]);
+
+  // Push-to-talk programático: cuando `startSignal` cambia, arranca la
+  // grabación como si el coach hubiera pulsado el botón (sin duplicar la
+  // lógica de arranque de handleClick). Ignora el primer render (evita
+  // arrancar solo porque el prop pasó de undefined a 0).
+  const lastStartSignalRef = React.useRef<number | undefined>(startSignal);
+  React.useEffect(() => {
+    if (startSignal === undefined) return;
+    if (lastStartSignalRef.current === startSignal) return;
+    lastStartSignalRef.current = startSignal;
+    if (disabled || webSpeechActive || recorder.state !== "idle") return;
+    const provider = readVoiceProvider();
+    if (provider === "browser") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reacciona al token externo startSignal (push-to-talk), no a un cambio de props derivable en render
+      const ok = startWebSpeech();
+      if (ok) return;
+    }
+    void recorder.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startSignal]);
+
+  const lastStopSignalRef = React.useRef<number | undefined>(stopSignal);
+  React.useEffect(() => {
+    if (stopSignal === undefined) return;
+    if (lastStopSignalRef.current === stopSignal) return;
+    lastStopSignalRef.current = stopSignal;
+    if (webSpeechActive) {
+      stopWebSpeech();
+      return;
+    }
+    if (recorder.state === "recording") recorder.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopSignal]);
 
   // Limpieza al desmontar — no dejes el SpeechRecognition vivo.
   React.useEffect(() => {

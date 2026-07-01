@@ -182,6 +182,12 @@ export async function upsertPlanVolume(input: {
         planned_duration_s: input.payload.planned_duration_s,
         planned_sessions_count: input.payload.planned_sessions_count,
         notes: input.payload.notes,
+        // Edicion inline del coach (celda de la foto o card de propuesta
+        // aceptada) marca la fila como override manual. El motor
+        // (seed_microcycle_plan_volume / fillFotoGridCore) respeta esta marca
+        // y nunca la reescribe, ni en modo overwrite (Fase 4, contrato
+        // SAVED_WEEKS; ver migracion 20260701150000_plan_volume_manual_override.sql).
+        is_manual_override: true,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "microcycle_id,discipline_id" },

@@ -361,6 +361,7 @@ describe("fetchPeriodizationFotoWithClient — full plan", () => {
       planned_duration_s: 7200,
       planned_sessions_count: 3,
       notes: null,
+      is_manual_override: false,
     });
     expect(w.plan_volume_by_discipline["ciclismo"]?.notes).toBe("fondo + intervalos");
     expect(w.plan_volume_by_discipline["carrera"]).toBeUndefined();

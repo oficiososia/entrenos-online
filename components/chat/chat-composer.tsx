@@ -27,6 +27,14 @@ interface ChatComposerProps {
    * starter prompts del empty state.
    */
   prefill?: string;
+  /**
+   * Push-to-talk (Fase 4, §3.2 diseno.md): tokens que, al cambiar, arrancan
+   * o detienen la grabación del VoiceButton inline sin pasar por un clic.
+   * El padre (PlanningCopilotPanel) los incrementa en keydown/keyup de
+   * `Espacio` cuando el panel tiene el foco.
+   */
+  voiceStartSignal?: number;
+  voiceStopSignal?: number;
 }
 
 export function ChatComposer({
@@ -36,6 +44,8 @@ export function ChatComposer({
   onSubmit,
   onStop,
   prefill,
+  voiceStartSignal,
+  voiceStopSignal,
 }: ChatComposerProps) {
   const [value, setValue] = React.useState("");
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -120,6 +130,8 @@ export function ChatComposer({
           conversationId={conversationId}
           onTranscript={handleVoiceTranscript}
           disabled={disabled && !streaming}
+          startSignal={voiceStartSignal}
+          stopSignal={voiceStopSignal}
         />
         <Textarea
           ref={textareaRef}
