@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Copiloto de periodizacion - foto enriquecida</title>
+<title>Copiloto de periodizacion - foto enriquecida y editable</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -15,7 +15,6 @@
 }
 body{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--bg)}
 
-/* HEADER */
 #header{height:42px;min-height:42px;background:var(--surface);border-bottom:1px solid var(--border);
   display:flex;align-items:center;padding:0 12px;gap:10px;z-index:100;flex-shrink:0}
 #header .name{font-size:13px;font-weight:600}
@@ -32,7 +31,6 @@ body{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:
 .hbtn:hover{border-color:var(--accent);color:var(--accent)}
 .hbtn.on{border-color:var(--accent);color:var(--accent);background:rgba(74,158,255,.08)}
 
-/* TOGGLE (ECO/TSS, inversa) */
 .tg{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:var(--text3);padding:2px 7px;
   border:1px solid var(--border);border-radius:4px;cursor:pointer;background:var(--surface2);user-select:none;transition:.15s}
 .tg:hover{border-color:var(--accent)}
@@ -41,20 +39,17 @@ body{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:
 .tg.on .knob{background:var(--accent)}
 .tg.on .knob::after{left:13px;background:#fff}
 
-/* MAIN */
 #main{display:flex;flex:1;overflow:hidden}
-#tablewrap{flex:1;overflow:auto;padding-bottom:54px}
+#tablewrap{flex:1;overflow:auto;padding-bottom:54px;display:flex;flex-direction:column}
 
 table#foto{border-collapse:separate;border-spacing:0;width:max-content;font-variant-numeric:tabular-nums}
 table#foto th,table#foto td{border-bottom:1px solid var(--border);border-right:1px solid var(--border);white-space:nowrap}
 
-/* sticky label column */
 .lbl{position:sticky;left:0;z-index:6;background:var(--surface);color:var(--text2);font-size:11px;font-weight:600;
   text-align:left;padding:3px 10px;min-width:158px;max-width:158px;border-right:2px solid var(--border2)}
 .lbl.grp{background:var(--surface2);color:var(--text3);font-size:10px;text-transform:uppercase;letter-spacing:.05em}
 .lbl.disc{padding-left:14px;color:var(--text2)}
 
-/* week column header (sticky top) */
 thead th.wk{position:sticky;top:0;z-index:5;background:var(--surface2);color:var(--text3);font-size:10px;font-weight:700;
   padding:4px 6px;text-align:center;min-width:52px}
 thead th.lbl{position:sticky;top:0;left:0;z-index:7}
@@ -65,7 +60,6 @@ td.c.mut{color:var(--text2);font-size:10px}
 tr:hover td.c{background:rgba(255,255,255,.015)}
 td.c.active-col{background:rgba(74,158,255,.06)}
 
-/* phase badge cells */
 .ph{font-size:9px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 0;border-radius:3px;display:block}
 .ph-BASE{background:var(--base);color:#7ec8e3}
 .ph-BUILD{background:var(--build);color:#7ed3a0}
@@ -78,28 +72,34 @@ td.c.active-col{background:rgba(74,158,255,.06)}
 .type-REC{color:var(--purple)}
 .type-AJUSTE{color:var(--text2)}
 
-/* discipline group bg */
 tr.disc-row td.c{background:rgba(255,255,255,.012)}
 tr.disc-row:hover td.c{background:rgba(255,255,255,.03)}
 tr.gym-row td.c{background:rgba(120,113,108,.08)}
 
-/* zone coloring */
 .z1,.z2{color:#4db86a}.z3,.z4{color:#d4b84a}.z5,.z6{color:#e07a3a}.z7,.z8{color:var(--red)}
 td.c.zero{color:var(--text3)}
 
-/* load rows */
 tr.load td.c{font-weight:600}
 tr.load-real td.c{color:var(--green)}
 .toggle-row td.c{background:var(--surface)}
 
-/* editable */
 td.editable{cursor:pointer;position:relative}
 td.editable:hover{outline:1px solid var(--border2);outline-offset:-1px;border-radius:2px}
 td.editable.active-col:hover{outline-color:var(--accent)}
 input.edit{background:#0f1923;border:1px solid var(--accent);border-radius:2px;color:var(--text);font-size:11px;
   font-family:inherit;font-variant-numeric:tabular-nums;width:46px;text-align:center;padding:1px 2px;outline:none}
 
-/* PANEL */
+/* estado de celda: editado a mano (punto ambar) */
+td.c.man{position:relative}
+td.c.man::after{content:'';position:absolute;top:2px;right:2px;width:4px;height:4px;border-radius:50%;background:var(--amber)}
+.tsb-pos{color:var(--green)}.tsb-neg{color:var(--text2)}
+.acwr-ok{color:var(--green)}.acwr-hi{color:var(--amber)}.acwr-lo{color:var(--text3)}
+.legend{display:flex;gap:14px;font-size:10px;color:var(--text3);padding:5px 12px;position:sticky;left:0}
+.legend i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:middle}
+
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 #panel{width:0;min-width:0;overflow:hidden;transition:width .2s,min-width .2s;background:var(--surface);
   border-left:1px solid var(--border);flex-shrink:0}
 #panel.open{width:330px;min-width:330px}
@@ -129,7 +129,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .tag{font-size:9px;padding:1px 5px;border-radius:3px;background:var(--border);color:var(--text2);margin-left:4px}
 .tag.h{background:rgba(63,185,80,.15);color:var(--green)}.tag.heur{background:rgba(210,153,34,.15);color:var(--amber)}
 
-/* DOCK */
 #dock{position:fixed;bottom:0;left:0;right:0;height:54px;background:var(--surface);border-top:1px solid var(--border);
   display:flex;align-items:center;padding:0 12px;gap:8px;z-index:200}
 #mic{width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);
@@ -150,7 +149,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 #cmdk:hover{border-color:var(--accent);color:var(--accent)}
 #cmdk kbd{background:var(--border);border-radius:3px;padding:1px 4px;font-size:10px;font-family:inherit}
 
-/* PROPOSAL */
 #prop{position:fixed;bottom:64px;right:16px;width:460px;background:var(--surface);border:1px solid var(--accent);
   border-radius:8px;padding:14px 16px;z-index:300;box-shadow:0 6px 28px rgba(0,0,0,.55);display:none}
 #prop.on{display:block}
@@ -171,7 +169,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .pbtn.go{background:var(--accent);border:none;color:#fff}.pbtn.go:hover{background:#3a8eff}
 .pbtn.part{background:none;border:1px solid var(--accent);color:var(--accent)}.pbtn.part:hover{background:rgba(74,158,255,.1)}
 
-/* PALETTE */
 #pal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;display:none;align-items:flex-start;justify-content:center;padding-top:80px}
 #pal.on{display:flex}
 .palbox{width:540px;background:var(--surface);border:1px solid var(--border2);border-radius:10px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)}
@@ -185,7 +182,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .palsec{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);font-weight:700;padding:6px 10px 3px}
 .palk{margin-left:auto;font-size:10px;color:var(--text3)}.palk kbd{background:var(--border);border-radius:3px;padding:1px 5px;font-family:inherit}
 
-/* TOAST */
 #toast{position:fixed;bottom:66px;left:50%;transform:translateX(-50%) translateY(10px);background:var(--surface);
   border:1px solid var(--green);border-radius:6px;padding:8px 14px;font-size:12px;color:var(--green);opacity:0;
   transition:.2s;z-index:400;white-space:nowrap;pointer-events:none}
@@ -208,8 +204,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   <span class="ctl">CTL <strong>72</strong> &rarr; <strong style="color:var(--green)">105</strong></span>
   <span class="pill">Evento A</span>
   <div class="spacer"></div>
-  <div id="tgLoad" class="tg" onclick="toggleLoad()"><div class="knob"></div><span id="tgLoadLbl">ECO</span></div>
+  <div id="tgLoad" class="tg" role="switch" tabindex="0" onclick="toggleLoad()" onkeydown="if(event.key==='Enter')toggleLoad()"><div class="knob"></div><span id="tgLoadLbl">ECO</span></div>
   <button class="hbtn" id="btnInv" onclick="toggleInverse()">Periodizacion inversa: <b id="invState">OFF</b></button>
+  <button class="hbtn" id="btnRevert" onclick="revertDials()" style="display:none;border-color:var(--amber);color:var(--amber)">Revertir diales</button>
+  <button class="hbtn" id="btnClear" onclick="clearEdits()" style="display:none;border-color:var(--amber);color:var(--amber)">Descartar ediciones</button>
   <button class="hbtn" id="btnPanel" onclick="togglePanel()">Individualizacion</button>
   <button class="hbtn" onclick="showProp()">+ Propuesta</button>
   <div class="save"><span class="dot"></span>Guardado hace 2s</div>
@@ -218,6 +216,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div id="main">
   <div id="tablewrap">
     <table id="foto"><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+    <div class="legend">
+      <span><i style="background:var(--text)"></i>motor</span>
+      <span><i style="background:var(--amber)"></i>editado a mano</span>
+      <span><i style="background:var(--green)"></i>real</span>
+      <span style="color:var(--text3)">Clic en cualquier celda de plan, tipo o zona para editar. Los diales recalculan sin pisar tus ediciones.</span>
+    </div>
   </div>
 
   <div id="panel">
@@ -228,7 +232,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         <div class="prow"><span class="l">Experiencia</span><span class="v">8 anos</span></div>
         <div class="prow"><span class="l">Limitador</span><span class="v v-warn">Carrera (brecha 1.6 niveles)</span></div>
         <div class="prow"><span class="l">CTL actual / objetivo</span><span class="v">72 &rarr; <span class="v-acc">105</span></span></div>
-        <div class="prow"><span class="l">Ramp rate</span><span class="v v-ok">3.1 CTL/sem <span class="tag heur">cap 8</span></span></div>
+        <div class="prow"><span class="l">Ramp rate</span><span class="v v-ok">3.1 CTL/sem <span class="tag heur">cap 5 (triatlon)</span></span></div>
         <div class="prow"><span class="l">Prioridad evento</span><span class="v v-acc">A (taper completo)</span></div>
         <div class="prow"><span class="l">TSB objetivo dia A</span><span class="v">+20</span></div>
       </div>
@@ -242,16 +246,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
       <hr class="pdiv">
       <div class="psec">
         <div class="ptitle">Diales del coach</div>
-        <div class="dial"><div class="dlab"><span class="dn">Volumen &harr; intensidad</span><span class="dv" id="d1v">equilibrado</span></div><input type="range" min="-100" max="100" value="0" id="d1" oninput="onDial()"></div>
-        <div class="dial"><div class="dlab"><span class="dn">Base larga &harr; build largo</span><span class="dv" id="d2v">base +20%</span></div><input type="range" min="-100" max="100" value="20" id="d2" oninput="onDial()"></div>
-        <div class="dial"><div class="dlab"><span class="dn">Frontload &harr; backload</span><span class="dv" id="d3v">neutro</span></div><input type="range" min="-100" max="100" value="0" id="d3" oninput="onDial()"></div>
-        <div class="dial"><div class="dlab"><span class="dn">Enfasis del limitador</span><span class="dv" id="d4v">k=0.10</span></div><input type="range" min="0" max="100" value="50" id="d4" oninput="onDial()"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Volumen &harr; intensidad</span><span class="dv" id="d1v">equilibrado</span></div><input type="range" min="-100" max="100" value="0" id="d1" oninput="onDial()" aria-label="Volumen o intensidad"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Base larga &harr; build largo</span><span class="dv" id="d2v">base +20%</span></div><input type="range" min="-100" max="100" value="20" id="d2" oninput="onDial()" aria-label="Base larga o build largo"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Frontload &harr; backload</span><span class="dv" id="d3v">neutro</span></div><input type="range" min="-100" max="100" value="0" id="d3" oninput="onDial()" aria-label="Frontload o backload"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Enfasis del limitador</span><span class="dv" id="d4v">k=0.10</span></div><input type="range" min="0" max="100" value="50" id="d4" oninput="onDial()" aria-label="Enfasis del limitador"></div>
         <div class="impact">
-          <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Impacto simulado (build, sem 11-18)</div>
+          <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Impacto simulado (build)</div>
           <div class="ir"><span class="il">Horas/sem</span><span id="imH" style="font-weight:600">19.5</span></div>
           <div class="ir"><span class="il">ECO plan</span><span id="imE" style="font-weight:600">575</span></div>
           <div class="ir"><span class="il">Carrera ses/sem</span><span id="imR" style="font-weight:600">5</span></div>
-          <div class="ir"><span class="il">Z2 / Z4</span><span id="imZ" style="font-weight:600">44% / 16%</span></div>
+          <div class="ir"><span class="il">Z2 / Z4</span><span id="imZ" style="font-weight:600">57% / 9%</span></div>
         </div>
       </div>
       <hr class="pdiv">
@@ -259,14 +263,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         <div class="ptitle">Periodizacion inversa</div>
         <div class="inv-box">
           <div><div class="lab">Empezar por intensidad</div><div class="hint">Para temporada corta o base ya alta</div></div>
-          <div class="tg" id="tgInv" onclick="toggleInverse()"><div class="knob"></div><span id="tgInvLbl">OFF</span></div>
+          <div class="tg" id="tgInv" role="switch" tabindex="0" onclick="toggleInverse()" onkeydown="if(event.key==='Enter')toggleInverse()"><div class="knob"></div><span id="tgInvLbl">OFF</span></div>
         </div>
       </div>
       <hr class="pdiv">
       <div class="psec">
         <div class="ptitle">Rationale activo</div>
         <div class="rat" id="rat">
-          Enfasis Z2 carrera +1 ses/sem en build porque el limitador es la carrera (brecha 1.6 niveles)<span class="tag heur">heuristica</span>. Secuencia piramide en base &rarr; polarizar cerca de A<span class="tag h">Filipas 2022</span>. Rampa 3.1 CTL/sem dentro del cap 8.
+          Enfasis Z2 carrera +1 ses/sem en build porque el limitador es la carrera (brecha 1.6 niveles)<span class="tag heur">heuristica</span>. Secuencia piramide en base &rarr; polarizar cerca de A<span class="tag h">Filipas 2022</span>. Rampa 3.1 CTL/sem dentro del cap 5.
           <br><br><a onclick="toast('Abriendo citas')">[ver 3 fuentes]</a>
         </div>
       </div>
@@ -275,13 +279,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 </div>
 
 <div id="dock">
-  <button id="mic" title="Push to talk (mantener Espacio)" onmousedown="micDown()" onmouseup="micUp()">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+  <button id="mic" aria-label="Push to talk (mantener)" title="Push to talk (mantener)" onmousedown="micDown()" onmouseup="micUp()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
   </button>
   <div id="wave"><div class="wb" style="height:4px"></div><div class="wb" style="height:8px"></div><div class="wb" style="height:14px"></div><div class="wb" style="height:9px"></div><div class="wb" style="height:6px"></div></div>
-  <input id="dinput" placeholder='Escribe o dicta... ("dale mas carrera en build", "semana 16 al 80%")'>
-  <button id="cmdk" onclick="togglePal()">
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="5" height="5" rx="1"/><rect x="2" y="14" width="5" height="5" rx="1"/><rect x="9" y="7" width="5" height="5" rx="1"/><rect x="9" y="14" width="5" height="5" rx="1"/><rect x="16" y="7" width="5" height="5" rx="1"/><rect x="16" y="14" width="5" height="5" rx="1"/></svg>
+  <input id="dinput" placeholder='Escribe o dicta... ("dale mas carrera en build", "semana 16 al 80%")' aria-label="Mensaje al copiloto">
+  <button id="cmdk" aria-label="Paleta de comandos" onclick="togglePal()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="5" height="5" rx="1"/><rect x="2" y="14" width="5" height="5" rx="1"/><rect x="9" y="7" width="5" height="5" rx="1"/><rect x="9" y="14" width="5" height="5" rx="1"/><rect x="16" y="7" width="5" height="5" rx="1"/><rect x="16" y="14" width="5" height="5" rx="1"/></svg>
     <kbd>Cmd K</kbd>
   </button>
 </div>
@@ -289,14 +293,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div id="prop">
   <div class="phead">
     <div><div class="ptag">Propuesta IA</div><div class="ptit">Build (sem 11-18): mas carrera, limitador</div></div>
-    <button class="px" onclick="dismissProp()">&times;</button>
+    <button class="px" aria-label="Descartar" onclick="dismissProp()">&times;</button>
   </div>
   <div class="pdeltas">
     <div class="pd"><div class="dl">Carrera ses/sem</div><div class="dv pos">5 &rarr; 6</div></div>
     <div class="pd"><div class="dl">ECO plan</div><div class="dv pos">575 &rarr; 612 <small style="font-size:10px">(+37)</small></div></div>
-    <div class="pd"><div class="dl">Z2 carrera</div><div class="dv pos">42 &rarr; 46%</div></div>
+    <div class="pd"><div class="dl">Z2 aerobico</div><div class="dv pos">57 &rarr; 60%</div></div>
   </div>
-  <div class="preason">Limitador = carrera (brecha 1.6). En build, +1 sesion Z2 de carrera y +4pp Z2. Rampa resultante 3.3 CTL/sem (dentro de cap 8). <a style="color:var(--accent);cursor:pointer">[Filipas 2022]</a></div>
+  <div class="preason">Limitador = carrera (brecha 1.6). En build, +1 sesion Z2 de carrera y +3pp Z2. Rampa resultante 3.3 CTL/sem (dentro de cap 5). <a style="color:var(--accent);cursor:pointer">[Filipas 2022]</a></div>
   <div class="pacts">
     <button class="pbtn go" onclick="applyProp()">Aplicar sem 11-18</button>
     <button class="pbtn part" onclick="dismissProp()">Solo sem 11</button>
@@ -306,8 +310,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div id="pal" onclick="palOutside(event)">
   <div class="palbox">
     <div class="palin">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="palq" placeholder="Escribe una accion..." oninput="palFilter(this.value)" onkeydown="palKey(event)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="palq" placeholder="Escribe una accion..." oninput="palFilter(this.value)" onkeydown="palKey(event)" aria-label="Buscar accion">
       <span style="font-size:10px;color:var(--text3)">Esc cierra</span>
     </div>
     <div class="palitems" id="palitems">
@@ -326,65 +330,85 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div id="toast"></div>
 
 <script>
-// ---- Generador de datos (23 semanas, Ironman) ----
+const gid=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hm=v=>{const m=Math.round(v*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0');};
+const FIELD={natH:'nat',bikH:'bik',runH:'run',bikLong:'bikLong',runLong:'runLong',natS:'natS',bikS:'bikS',runS:'runS',gymS:'gymS'};
+const FNAME={nat:'Nado',bik:'Bici',run:'Carrera',bikLong:'Bici larga',runLong:'Carrera larga',natS:'Nado ses',bikS:'Bici ses',runS:'Carrera ses',gymS:'Gym ses'};
+
+function dfmt(i){const d=new Date(2026,6,6);d.setDate(d.getDate()+i*7);const m=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return d.getDate()+' '+m[d.getMonth()];}
+
+// ---- Generador de datos (23 semanas, Ironman). Zonas IM 75-80% aerobico ----
 function buildWeeks(){
   const target=19.5;
   const PH=i=> i<10?'BASE': i<18?'BUILD': i<21?'PEAK': i===22?'RACE':'TAPER';
   const FACT={BASE:.85,BUILD:1,PEAK:.9,TAPER:.5,RACE:.16};
   const TYPE=['CARGA','CARGA','CARGA','REC','CARGA','CARGA','IMPACTO','REC','CARGA','CARGA',
               'CARGA','CARGA','CARGA','REC','CARGA','CARGA','IMPACTO','REC',
-              'CARGA','CARGA','IMPACTO',
-              'AJUSTE','AJUSTE'];
+              'CARGA','CARGA','IMPACTO','AJUSTE','AJUSTE'];
   const TFACT={CARGA:1,IMPACTO:1.1,REC:.5,AJUSTE:.7};
   const MESO=i=> i<10?'M1 Base': i<18?'M2 Especifico': i<21?'M3 Pico':'M4 Descarga';
-  const Z={BASE:[20,52,8,9,6,3,2,0],BUILD:[16,46,9,15,8,4,2,0],PEAK:[14,42,8,18,11,5,2,0],TAPER:[20,48,10,12,7,2,1,0],RACE:[30,40,12,9,6,2,1,0]};
+  const Z={BASE:[22,56,7,7,4,2,2,0],BUILD:[18,57,7,9,5,2,2,0],PEAK:[16,56,6,11,6,3,2,0],TAPER:[22,54,8,9,4,2,1,0],RACE:[30,45,10,8,4,2,1,0]};
+  const TSB={CARGA:-18,IMPACTO:-28,REC:-6,AJUSTE:8};
+  const ACW={CARGA:1.10,IMPACTO:1.30,REC:.80,AJUSTE:.62};
   const out=[];
   for(let i=0;i<23;i++){
     const ph=PH(i), f=FACT[ph], t=TYPE[i], tf=ph==='RACE'?.16:TFACT[t];
     const h=+(target*f*tf).toFixed(1);
     const bik=+(h*0.48).toFixed(1), run=+(h*(ph==='BUILD'?0.30:0.27)).toFixed(1), nat=+(h*0.13).toFixed(1);
-    const runS = ph==='BUILD'?5: ph==='PEAK'?5: t==='REC'?3:4;
-    const bikS = t==='REC'?2: ph==='PEAK'?4:3;
-    const natS = t==='REC'?2:3;
-    const gymS = (ph==='TAPER'||ph==='RACE')?1: t==='REC'?1:2;
+    const runS=ph==='BUILD'?5:ph==='PEAK'?5:t==='REC'?3:4;
+    const bikS=t==='REC'?2:ph==='PEAK'?4:3;
+    const natS=t==='REC'?2:3;
+    const gymS=(ph==='TAPER'||ph==='RACE')?1:t==='REC'?1:2;
+    const bikLong=+(bik*0.55).toFixed(1), runLong=+(run*0.5).toFixed(1);
     const eco=Math.round(h*30*((ph==='BUILD'||ph==='PEAK')?1.02:1));
     const tss=Math.round(h*34*((ph==='BUILD'||ph==='PEAK')?1.04:1));
-    const active = i===15;
-    const ecoR = i<15? Math.round(eco*(0.97+(i%3)*0.02)) : null;
-    const tssR = i<15? Math.round(tss*(0.98+(i%3)*0.015)) : null;
+    const ecoR=i<15?Math.round(eco*(0.97+(i%3)*0.02)):null;
+    const tssR=i<15?Math.round(tss*(0.98+(i%3)*0.015)):null;
+    const comply=(ecoR!=null&&eco>0)?Math.round(ecoR/eco*100):null;
+    const tsb=(ph==='RACE'?22:TSB[t])+(ph==='PEAK'?-4:ph==='TAPER'?6:0);
+    const acwr=+(ACW[t]+(((i%3)-1)*0.03)).toFixed(2);
     out.push({w:i+1,ph,meso:MESO(i),type:t,dates:dfmt(i),comp:i===22?{n:'IM Vitoria',p:'A'}:null,
-      nat,bik,run,natS,bikS,runS,gymS,hp:h,eco,tss,ecoR,tssR,z:Z[ph].slice(),active});
+      nat,bik,run,natS,bikS,runS,gymS,bikLong,runLong,hp:h,eco,tss,ecoR,tssR,comply,tsb,acwr,z:Z[ph].slice(),active:i===15});
   }
   return out;
 }
-function dfmt(i){const d=new Date(2026,6,6);d.setDate(d.getDate()+i*7);const m=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return d.getDate()+' '+m[d.getMonth()];}
 
 let WEEKS=buildWeeks();
+let BASE=JSON.parse(JSON.stringify(WEEKS));
+const edited=new Set();
 let loadMetric='ECO', panelOpen=false, inverse=false, propOpen=false, palOpen=false, editing=null;
-const hm=v=>{const m=Math.round(v*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0');};
+const ed=(i,k)=>edited.has(i+':'+k);
+const zonesEd=i=>{for(let z=0;z<8;z++)if(edited.has(i+':z'+z))return true;return false;};
 
 function rows(){
   const r=[];
   r.push({k:'fase',label:'Fase'});
   r.push({k:'meso',label:'Mesociclo'});
   r.push({k:'wn',label:'Microciclo N'});
-  r.push({k:'type',label:'Tipo (3:1)'});
+  r.push({k:'type',label:'Tipo (3:1)',edit:'type'});
   r.push({k:'dates',label:'Fechas'});
   r.push({k:'comp',label:'Competicion'});
-  r.push({grpHead:'Plan por disciplina'});
-  r.push({k:'natH',label:'Nado h:mm',disc:1});
-  r.push({k:'natS',label:'Nado N ses',disc:1});
-  r.push({k:'bikH',label:'Bici h:mm',disc:1});
-  r.push({k:'bikS',label:'Bici N ses',disc:1});
-  r.push({k:'runH',label:'Carrera h:mm',disc:1,edit:true});
-  r.push({k:'runS',label:'Carrera N ses',disc:1,edit:true});
-  r.push({k:'gymS',label:'Gym N ses',gym:true});
+  r.push({grpHead:'Plan por disciplina (editable)'});
+  r.push({k:'natH',label:'Nado h:mm',disc:1,edit:'h'});
+  r.push({k:'natS',label:'Nado N ses',disc:1,edit:'n'});
+  r.push({k:'bikH',label:'Bici h:mm',disc:1,edit:'h'});
+  r.push({k:'bikS',label:'Bici N ses',disc:1,edit:'n'});
+  r.push({k:'bikLong',label:'Bici larga h',disc:1,edit:'h'});
+  r.push({k:'runH',label:'Carrera h:mm',disc:1,edit:'h'});
+  r.push({k:'runS',label:'Carrera N ses',disc:1,edit:'n'});
+  r.push({k:'runLong',label:'Carrera larga h',disc:1,edit:'h'});
+  r.push({k:'gymS',label:'Gym N ses',gym:true,edit:'n'});
   r.push({k:'hp',label:'Horas planeadas'});
+  r.push({grpHead:'Carga y forma'});
   r.push({k:'toggle'});
-  r.push({k:'loadP',label:'CARGA PLANEADO',load:true});
-  r.push({k:'loadR',label:'CARGA REAL',loadr:true});
-  r.push({grpHead:'Distribucion de zonas (%)'});
-  for(let z=0;z<8;z++) r.push({k:'z'+z,label:'Z'+(z+1),zone:z});
+  r.push({k:'loadP',label:'PLANEADO',load:true});
+  r.push({k:'loadR',label:'REAL',loadr:true});
+  r.push({k:'comply',label:'Cumplimiento %'});
+  r.push({k:'tsb',label:'TSB (forma)'});
+  r.push({k:'acwr',label:'ACWR'});
+  r.push({grpHead:'Distribucion de zonas % (editable)'});
+  for(let z=0;z<8;z++) r.push({k:'z'+z,label:'Z'+(z+1),zone:z,edit:'z'});
   return r;
 }
 
@@ -392,116 +416,205 @@ function render(){
   let th='<tr><th class="lbl">Semana</th>';
   WEEKS.forEach(w=> th+=`<th class="wk${w.active?' active':''}">${w.w}${w.active?'<span class="dot-live"></span>':''}</th>`);
   th+='</tr>';
-  document.getElementById('thead').innerHTML=th;
+  gid('thead').innerHTML=th;
 
   const R=rows();
   let body='';
   R.forEach(row=>{
     if(row.grpHead){ body+=`<tr><td class="lbl grp">${row.grpHead}</td>`+WEEKS.map(()=>'<td class="c" style="background:var(--surface2)"></td>').join('')+'</tr>'; return; }
     if(row.k==='toggle'){
-      body+=`<tr class="toggle-row"><td class="lbl"><div class="tg ${loadMetric==='TSS'?'on':''}" onclick="toggleLoad()"><div class="knob"></div><span>${loadMetric}</span></div></td>`+WEEKS.map(()=>'<td class="c"></td>').join('')+'</tr>'; return;
+      body+=`<tr class="toggle-row"><td class="lbl"><div class="tg ${loadMetric==='TSS'?'on':''}" role="switch" tabindex="0" onclick="toggleLoad()" onkeydown="if(event.key==='Enter')toggleLoad()"><div class="knob"></div><span>${loadMetric}</span></div></td>`+WEEKS.map(()=>'<td class="c"></td>').join('')+'</tr>'; return;
     }
+    let label=row.label||'';
+    if(row.k==='loadP')label=loadMetric+' PLANEADO';
+    if(row.k==='loadR')label=loadMetric+' REAL';
     const cls = row.disc?'disc-row': row.gym?'gym-row': row.load?'load': row.loadr?'load-real':'';
     const lblcls = row.disc?'lbl disc':'lbl';
-    body+=`<tr class="${cls}"><td class="${lblcls}">${row.label}</td>`;
+    body+=`<tr class="${cls}"><td class="${lblcls}">${label}</td>`;
     WEEKS.forEach((w,ci)=> body+=cell(row,w,ci));
     body+='</tr>';
   });
-  document.getElementById('tbody').innerHTML=body;
+  gid('tbody').innerHTML=body;
 }
 
 function cell(row,w,ci){
-  const ac=w.active?' active-col':'', k=row.k;
+  const ac=w.active?' active-col':''; const k=row.k;
+  const rk = row.zone!=null?'z'+row.zone:k;
+  const man = edited.has(ci+':'+rk)?' man':'';
   if(k==='fase') return `<td class="c${ac}"><span class="ph ph-${w.ph}">${w.ph}</span></td>`;
   if(k==='meso') return `<td class="c mut${ac}">${w.meso}</td>`;
   if(k==='wn') return `<td class="c${ac}">${w.w}</td>`;
-  if(k==='type') return `<td class="c${ac}"><span class="type-${w.type}">${w.type}</span></td>`;
+  if(k==='type') return `<td class="c editable${man}${ac}" tabindex="0" role="button" title="Clic: cambiar tipo" onclick="cycleType(${ci})" onkeydown="if(event.key==='Enter')cycleType(${ci})"><span class="type-${w.type}">${w.type}</span></td>`;
   if(k==='dates') return `<td class="c mut${ac}">${w.dates}</td>`;
   if(k==='comp') return `<td class="c${ac}">${w.comp?`<span style="color:var(--amber);font-weight:600">${w.comp.n} ${w.comp.p}</span>`:'<span class="zero">&middot;</span>'}</td>`;
-  if(k==='natH') return `<td class="c${ac}">${hm(w.nat)}</td>`;
-  if(k==='bikH') return `<td class="c${ac}">${hm(w.bik)}</td>`;
-  if(k==='runH') return `<td class="c editable${ac}" onclick="startEdit(${ci},'runH',this)">${hm(w.run)}</td>`;
-  if(k==='natS') return `<td class="c${ac}">${w.natS}</td>`;
-  if(k==='bikS') return `<td class="c${ac}">${w.bikS}</td>`;
-  if(k==='runS') return `<td class="c editable${ac}" onclick="startEdit(${ci},'runS',this)">${w.runS}</td>`;
-  if(k==='gymS') return `<td class="c${ac}">${w.gymS}</td>`;
   if(k==='hp') return `<td class="c${ac}" style="font-weight:600">${hm(w.hp)}</td>`;
+  if(k==='comply') return `<td class="c mut${ac}">${w.comply!=null?w.comply+'%':'<span class="zero">&middot;</span>'}</td>`;
+  if(k==='tsb') return `<td class="c ${w.tsb>=0?'tsb-pos':'tsb-neg'}${ac}">${w.tsb>0?'+':''}${w.tsb}</td>`;
+  if(k==='acwr'){const c=w.acwr>1.25?'acwr-hi':w.acwr<0.85?'acwr-lo':'acwr-ok';return `<td class="c ${c}${ac}">${w.acwr.toFixed(2)}</td>`;}
   if(k==='loadP'){const v=loadMetric==='ECO'?w.eco:w.tss;return `<td class="c${ac}">${v}</td>`;}
   if(k==='loadR'){const v=loadMetric==='ECO'?w.ecoR:w.tssR;return `<td class="c${ac}">${v!=null?v:'<span class="zero">&middot;</span>'}</td>`;}
-  if(row.zone!=null){const v=w.z[row.zone];return `<td class="c z${row.zone+1}${v===0?' zero':''}${ac}">${v}%</td>`;}
+  if(row.zone!=null){const v=w.z[row.zone];return `<td class="c z${row.zone+1}${v===0?' zero':''} editable${man}${ac}" tabindex="0" role="button" onclick="startEdit(${ci},'${rk}','z',this)" onkeydown="if(event.key==='Enter')startEdit(${ci},'${rk}','z',this)">${v}%</td>`;}
+  if(row.edit==='h'){const f=FIELD[k];return `<td class="c editable${man}${ac}" tabindex="0" role="button" onclick="startEdit(${ci},'${k}','h',this)" onkeydown="if(event.key==='Enter')startEdit(${ci},'${k}','h',this)">${hm(w[f])}</td>`;}
+  if(row.edit==='n'){const f=FIELD[k];return `<td class="c editable${man}${ac}" tabindex="0" role="button" onclick="startEdit(${ci},'${k}','n',this)" onkeydown="if(event.key==='Enter')startEdit(${ci},'${k}','n',this)">${w[f]}</td>`;}
   return `<td class="c${ac}"></td>`;
 }
 
-function startEdit(ci,field,td){
+function startEdit(ci,rk,kind,td){
   if(editing) return;
-  editing={ci,field};
+  editing={ci,rk,kind};
   const w=WEEKS[ci];
-  const raw = field==='runH'? w.run : w[field];
+  const cur = kind==='z'? w.z[+rk.slice(1)] : w[FIELD[rk]];
   const inp=document.createElement('input');
-  inp.className='edit'; inp.value=raw; inp.type='number'; inp.step=field==='runH'?'0.5':'1';
+  inp.className='edit'; inp.type='number'; inp.step= kind==='h'?'0.25':'1'; inp.value=cur;
   inp.onkeydown=e=>{ if(e.key==='Enter')commitEdit(inp); if(e.key==='Escape'){editing=null;render();} };
   inp.onblur=()=>{ setTimeout(()=>{ if(editing){editing=null;render();} },120); };
   td.innerHTML=''; td.appendChild(inp); inp.focus(); inp.select();
 }
+
 function commitEdit(inp){
-  const {ci,field}=editing, w=WEEKS[ci], nv=parseFloat(inp.value);
-  editing=null;
-  if(isNaN(nv)||nv<0){render();return;}
-  if(field==='runH'){const old=w.run;w.run=nv;w.hp=+(w.nat+w.bik+nv).toFixed(1);w.eco=Math.round(w.eco+(nv-old)*30);
-    toast(`Carrera sem ${w.w}: ${hm(old)} -> ${hm(nv)} | ECO ${w.eco}`);}
-  else {const old=w.runS;w.runS=Math.round(nv);toast(`Carrera N ses sem ${w.w}: ${old} -> ${w.runS}`);}
-  render();
+  const {ci,rk,kind}=editing; const w=WEEKS[ci]; let nv=parseFloat(inp.value); editing=null;
+  if(!isFinite(nv)||nv<0){render();return;}
+  if(kind==='z'){
+    const zi=+rk.slice(1); nv=clamp(Math.round(nv),0,100);
+    const others=w.z.reduce((a,c,k)=>k===zi?a:a+c,0); const rem=100-nv;
+    if(others>0){for(let k=0;k<8;k++) if(k!==zi) w.z[k]=Math.max(0,Math.round(w.z[k]*rem/others));}
+    w.z[zi]=nv;
+    const s=w.z.reduce((a,c)=>a+c,0); w.z[1]=clamp(w.z[1]+(100-s),0,100);
+    edited.add(ci+':'+rk); toast('Z'+(zi+1)+' sem '+w.w+' = '+nv+'% (resto renormalizado)');
+  } else if(kind==='n'){
+    const f=FIELD[rk]; w[f]=Math.round(nv); edited.add(ci+':'+rk);
+    toast(FNAME[f]+' sem '+w.w+' = '+Math.round(nv));
+  } else {
+    const f=FIELD[rk]; const old=w[f]; w[f]=+nv.toFixed(2);
+    if(f==='nat'||f==='bik'||f==='run'){
+      w.hp=+(w.nat+w.bik+w.run).toFixed(1);
+      const eh=BASE[ci].eco/BASE[ci].hp||30, th=BASE[ci].tss/BASE[ci].hp||34;
+      w.eco=Math.round(w.hp*eh); w.tss=Math.round(w.hp*th);
+    }
+    edited.add(ci+':'+rk); toast(FNAME[f]+' sem '+w.w+': '+hm(old)+' -> '+hm(w[f]));
+  }
+  render(); showRevert();
 }
 
-function toggleLoad(){loadMetric=loadMetric==='ECO'?'TSS':'ECO';
-  const t=document.getElementById('tgLoad');t.classList.toggle('on',loadMetric==='TSS');
-  document.getElementById('tgLoadLbl').textContent=loadMetric;render();toast('Carga en '+loadMetric);}
-function togglePanel(){panelOpen=!panelOpen;document.getElementById('panel').classList.toggle('open',panelOpen);
-  document.getElementById('btnPanel').classList.toggle('on',panelOpen);}
-function toggleInverse(){inverse=!inverse;
-  document.getElementById('invState').textContent=inverse?'ON':'OFF';
-  document.getElementById('btnInv').classList.toggle('on',inverse);
-  const ti=document.getElementById('tgInv');if(ti){ti.classList.toggle('on',inverse);document.getElementById('tgInvLbl').textContent=inverse?'ON':'OFF';}
-  if(inverse){WEEKS.forEach(w=>{if(w.ph==='BASE')w.z=[12,40,9,18,13,5,3,0];if(w.ph==='BUILD')w.z=[18,52,8,11,6,3,2,0];});toast('Periodizacion INVERSA: intensidad primero, base aerobica despues');}
-  else {WEEKS=buildWeeks();toast('Periodizacion estandar');}
-  render();
+function cycleType(ci){
+  const order=['CARGA','IMPACTO','REC','AJUSTE']; const TF={CARGA:1,IMPACTO:1.1,REC:.5,AJUSTE:.7};
+  const w=WEEKS[ci]; const old=w.type; const nt=order[(order.indexOf(old)+1)%4]; const r=TF[nt]/TF[old];
+  w.type=nt; w.nat=+(w.nat*r).toFixed(1); w.bik=+(w.bik*r).toFixed(1); w.run=+(w.run*r).toFixed(1);
+  w.bikLong=+(w.bikLong*r).toFixed(1); w.runLong=+(w.runLong*r).toFixed(1);
+  w.hp=+(w.nat+w.bik+w.run).toFixed(1);
+  const eh=BASE[ci].eco/BASE[ci].hp||30, th=BASE[ci].tss/BASE[ci].hp||34;
+  w.eco=Math.round(w.hp*eh); w.tss=Math.round(w.hp*th);
+  edited.add(ci+':type'); render(); showRevert(); toast('Tipo sem '+w.w+': '+old+' -> '+nt);
 }
-function onDial(){
-  const d1=+document.getElementById('d1').value,d2=+document.getElementById('d2').value,d4=+document.getElementById('d4').value;
-  document.getElementById('d1v').textContent=d1<-20?'+volumen':d1>20?'+intensidad':'equilibrado';
-  document.getElementById('d2v').textContent=d2>=0?('base +'+d2+'%'):('build +'+(-d2)+'%');
-  document.getElementById('d4v').textContent='k='+(0.10+(d4-50)/500).toFixed(2);
+
+// ---- Diales que recalculan la tabla (sin pisar ediciones a mano) ----
+function applyDials(){
+  const d1=+gid('d1').value, d3=+gid('d3').value, d4=+gid('d4').value;
+  const vf=1-d1/500;                 // negativo = mas volumen
+  const iShift=d1/100;               // positivo = mas intensidad
+  const limBonus=((0.10+(d4-50)/500)-0.10)*2;  // enfasis del limitador (carrera)
+  WEEKS.forEach((w,i)=>{
+    const b=BASE[i]; const pos=(i/22)-0.5; const front=1-(d3/100)*pos*0.16;
+    if(!ed(i,'natH')) w.nat=+(b.nat*vf*front).toFixed(1);
+    if(!ed(i,'bikH')) w.bik=+(b.bik*vf*front).toFixed(1);
+    if(!ed(i,'runH')) w.run=+(b.run*vf*front*(1+limBonus)).toFixed(1);
+    if(!ed(i,'bikLong')) w.bikLong=+(w.bik*0.55).toFixed(1);
+    if(!ed(i,'runLong')) w.runLong=+(w.run*0.5).toFixed(1);
+    w.hp=+(w.nat+w.bik+w.run).toFixed(1);
+    if(!zonesEd(i)){
+      let z=b.z.slice(); const mv=Math.round(iShift*10);
+      z[0]=clamp(z[0]-Math.round(mv*0.4),2,60);
+      z[1]=clamp(z[1]-Math.round(mv*0.6)+Math.round(limBonus*12),2,72); // limitador carrera -> mas Z2 aerobico
+      z[3]=clamp(z[3]+Math.round(mv*0.5),0,35);
+      z[4]=clamp(z[4]+Math.round(mv*0.4),0,28);
+      let hit=z[4]+z[5]+z[6]+z[7];
+      if(hit>22){const f=22/hit;for(let k=4;k<8;k++)z[k]=Math.round(z[k]*f);}
+      z[0]=Math.max(z[0],2); z[1]=Math.max(z[1],2);
+      const s=z.reduce((a,c)=>a+c,0); z[1]=clamp(z[1]+(100-s),2,75);
+      w.z=z;
+    }
+    const eh=b.eco/b.hp||30, th=b.tss/b.hp||34;
+    w.eco=Math.round(w.hp*eh); w.tss=Math.round(w.hp*th);
+  });
+  render(); showRevert();
+}
+
+function updateImpact(){
+  const d1=+gid('d1').value,d2=+gid('d2').value,d4=+gid('d4').value;
   const h=(19.5*(1-d1/400)).toFixed(1);
-  const eco=Math.round(575*(1+d1/600+d2/1000));
-  const runS=5+(d4>60?1:0);
-  const z2=44-Math.round(d1/12),z4=16+Math.round(d1/14);
-  document.getElementById('imH').textContent=h;
-  document.getElementById('imE').textContent=eco;
-  document.getElementById('imR').textContent=runS;
-  document.getElementById('imZ').textContent=z2+'% / '+z4+'%';
+  const eco=Math.round(575*(1 - d1/600 + d2/1000));
+  const runS=5+((d4>60)?1:0);
+  const z2=clamp(57-Math.round(d1/9),40,72), z4=clamp(9+Math.round(d1/12),2,30);
+  gid('imH').textContent=h; gid('imE').textContent=eco; gid('imR').textContent=runS; gid('imZ').textContent=z2+'% / '+z4+'%';
 }
-function showProp(){propOpen=true;document.getElementById('prop').classList.add('on');}
-function dismissProp(){propOpen=false;document.getElementById('prop').classList.remove('on');toast('Propuesta descartada');}
-function applyProp(){dismissProp();WEEKS.forEach(w=>{if(w.ph==='BUILD'){w.runS+=1;w.run=+(w.run*1.08).toFixed(1);w.eco=Math.round(w.eco*1.06);w.z[1]=Math.min(w.z[1]+4,55);w.hp=+(w.nat+w.bik+w.run).toFixed(1);}});render();toast('Aplicado a build (sem 11-18)');}
-function togglePal(){palOpen=!palOpen;document.getElementById('pal').classList.toggle('on',palOpen);if(palOpen)setTimeout(()=>document.getElementById('palq').focus(),40);}
-function palOutside(e){if(e.target===document.getElementById('pal'))togglePal();}
+
+function onDial(){
+  const d1=+gid('d1').value,d2=+gid('d2').value,d3=+gid('d3').value,d4=+gid('d4').value;
+  gid('d1v').textContent=d1<-20?'+volumen':d1>20?'+intensidad':'equilibrado';
+  gid('d2v').textContent=d2>=0?('base +'+d2+'%'):('build +'+(-d2)+'%');
+  gid('d3v').textContent=d3<-20?'backload':d3>20?'frontload':'neutro';
+  gid('d4v').textContent='k='+(0.10+(d4-50)/500).toFixed(2);
+  updateImpact(); applyDials();
+}
+
+function showRevert(){
+  const def=(+gid('d1').value===0 && +gid('d2').value===20 && +gid('d3').value===0 && +gid('d4').value===50);
+  gid('btnRevert').style.display=def?'none':'flex';
+  gid('btnClear').style.display=edited.size>0?'flex':'none';
+}
+function revertDials(){
+  gid('d1').value=0; gid('d2').value=20; gid('d3').value=0; gid('d4').value=50;
+  onDial(); toast('Diales a la base (tus ediciones a mano se conservan)');
+}
+function clearEdits(){ edited.clear(); onDial(); toast('Ediciones a mano descartadas'); }
+
+function toggleLoad(){
+  loadMetric=loadMetric==='ECO'?'TSS':'ECO';
+  const t=gid('tgLoad'); t.classList.toggle('on',loadMetric==='TSS'); gid('tgLoadLbl').textContent=loadMetric;
+  render(); toast('Carga en '+loadMetric);
+}
+function togglePanel(){panelOpen=!panelOpen;gid('panel').classList.toggle('open',panelOpen);gid('btnPanel').classList.toggle('on',panelOpen);}
+function toggleInverse(){
+  inverse=!inverse;
+  gid('invState').textContent=inverse?'ON':'OFF'; gid('btnInv').classList.toggle('on',inverse);
+  const ti=gid('tgInv'); if(ti){ti.classList.toggle('on',inverse);gid('tgInvLbl').textContent=inverse?'ON':'OFF';}
+  WEEKS=buildWeeks();
+  if(inverse){WEEKS.forEach(w=>{if(w.ph==='BASE')w.z=[12,40,9,18,13,5,3,0];if(w.ph==='BUILD')w.z=[20,58,7,8,4,2,1,0];});}
+  BASE=JSON.parse(JSON.stringify(WEEKS)); edited.clear();
+  gid('d1').value=0; gid('d2').value=20; gid('d3').value=0; gid('d4').value=50;
+  render(); showRevert();
+  toast(inverse?'Periodizacion INVERSA: intensidad primero, base aerobica despues':'Periodizacion estandar');
+}
+
+function showProp(){propOpen=true;gid('prop').classList.add('on');}
+function dismissProp(){propOpen=false;gid('prop').classList.remove('on');toast('Propuesta descartada');}
+function applyProp(){
+  dismissProp();
+  WEEKS.forEach(w=>{if(w.ph==='BUILD'){w.runS+=1;w.run=+(w.run*1.08).toFixed(1);w.eco=Math.round(w.eco*1.06);w.tss=Math.round(w.tss*1.06);w.z[1]=Math.min(w.z[1]+3,62);w.hp=+(w.nat+w.bik+w.run).toFixed(1);}});
+  render(); toast('Aplicado a build (sem 11-18)');
+}
+
+function togglePal(){palOpen=!palOpen;gid('pal').classList.toggle('on',palOpen);if(palOpen)setTimeout(()=>gid('palq').focus(),40);}
+function palOutside(e){if(e.target===gid('pal'))togglePal();}
 function palFilter(q){document.querySelectorAll('.pali').forEach(it=>{it.style.display=it.textContent.toLowerCase().includes(q.toLowerCase())?'':'none';});}
 function palKey(e){if(e.key==='Escape')togglePal();if(e.key==='Enter'){const s=document.querySelector('.pali.sel');if(s)s.click();}}
 function palDo(m){togglePal();toast(m);}
+
 let toastT;
-function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200);}
+function toast(m){const t=gid('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200);}
+
 let recording=false;
-function micDown(){recording=true;document.getElementById('mic').classList.add('rec');document.getElementById('wave').classList.add('on');}
-function micUp(){if(!recording)return;recording=false;document.getElementById('mic').classList.remove('rec');document.getElementById('wave').classList.remove('on');
-  setTimeout(()=>{document.getElementById('dinput').value='dale mas carrera en build, sobre todo Z2';document.getElementById('dinput').focus();setTimeout(showProp,700);},250);}
-function send(){const i=document.getElementById('dinput');const v=i.value.trim();if(!v)return;i.value='';toast('Procesando: '+v.slice(0,38));if(/carrera|run|polariz/i.test(v))setTimeout(showProp,900);}
+function micDown(){recording=true;gid('mic').classList.add('rec');gid('wave').classList.add('on');}
+function micUp(){if(!recording)return;recording=false;gid('mic').classList.remove('rec');gid('wave').classList.remove('on');
+  setTimeout(()=>{gid('dinput').value='dale mas carrera en build, sobre todo Z2';gid('dinput').focus();setTimeout(showProp,700);},250);}
+function send(){const i=gid('dinput');const v=i.value.trim();if(!v)return;i.value='';toast('Procesando: '+v.slice(0,38));if(/carrera|run|polariz/i.test(v))setTimeout(showProp,900);}
 
 document.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();togglePal();}
   if(e.key==='Escape'){if(palOpen){togglePal();return;}if(propOpen){dismissProp();return;}}
   if(e.key==='i'&&!palOpen&&document.activeElement.tagName!=='INPUT')togglePanel();
 });
-document.getElementById('dinput').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+gid('dinput').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 
 render();
 setTimeout(()=>{const th=document.querySelectorAll('#thead th.wk')[15];if(th)th.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});},150);
