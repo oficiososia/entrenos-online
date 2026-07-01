@@ -34,6 +34,8 @@ export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "t
 
 export type Discipline = "natacion" | "ciclismo" | "carrera";
 
+const DISCIPLINE_LIST: readonly Discipline[] = ["natacion", "ciclismo", "carrera"];
+
 export interface DisciplineSessions {
   natacion: number;
   ciclismo: number;
@@ -335,6 +337,125 @@ export interface ResolveHoursInput {
   level_n?: number;
   /** Microcycle load factor (CARGA 1.0, AJUSTE 0.8, IMPACTO 1.1, REC 0.5, RECU 0.4). Default 1. */
   micro_type_factor?: number;
+  /**
+   * Limitador declarado por el coach (athletes.performance_limiter_*, mapeado
+   * a la disciplina del catalogo). "none"/null/ausente = sin sesgo (D-A).
+   */
+  limiter_discipline?: Discipline | "none" | null;
+  /** Niveles por disciplina del atleta (athlete_levels.n), para el gap_normalizado de D-A. */
+  levels_by_discipline?: Partial<Record<Discipline, number>> | null;
+  /** Escala k del sesgo del limitador (default 0.10; dial limiter_emphasis la mueve 0-0.20 en Fase 5). */
+  limiter_k?: number;
+}
+
+// ---------------------------------------------------------------------------
+// D-A - Sesgo del limitador PROPORCIONAL a la brecha (Fase 2, motor de
+// individualizacion). Sustituye cualquier LIMITER_BONUS fijo.
+// ---------------------------------------------------------------------------
+
+/** Escala default del sesgo del limitador (k). El dial `limiter_emphasis` la escala 0-0.20 (Fase 5). */
+export const DEFAULT_LIMITER_K = 0.10;
+
+export interface LimiterBonusResult {
+  /** Puntos porcentuales absolutos a mover: positivo hacia el limitador, suma total = 0. */
+  bonus: Record<Discipline, number>;
+  /** true si se aplico sesgo (había niveles para >=2 disciplinas incluida la limitante). */
+  applied: boolean;
+  /** Rationale SIEMPRE con marcador [heuristica] (R4) - nunca [evidencia]. */
+  rationale: string;
+}
+
+/**
+ * Calcula el sesgo de reparto de horas hacia la disciplina limitante,
+ * PROPORCIONAL a la brecha de nivel real del atleta (D-A, decision LOCKED
+ * `parametros-y-variables.md`):
+ *
+ *   bonus_pp = k * gap_normalizado
+ *
+ * donde `gap_normalizado` es la brecha (0..1) entre el nivel de la disciplina
+ * limitante y el nivel medio de las otras disciplinas, normalizada por el
+ * rango de la escala (1-10 -> rango 9). Si no hay niveles para >=2
+ * disciplinas (incluida la limitante), o no hay limitador declarado
+ * (`none`/null), el bonus es 0 y el rationale lo indica explicitamente.
+ *
+ * El bonus se resta de las otras disciplinas en proporcion a su share base,
+ * para que la suma de shares seguida sea exactamente la misma (invariante:
+ * suma de reparto = 100%).
+ *
+ * [heuristica] Joyner & Coyle 2008 avala que el limitante es deporte-
+ * especifico (VO2max/economia/umbral), pero NO cuantifica ningun %. Este
+ * rationale SIEMPRE lleva `[heuristica]`, NUNCA `[evidencia]` (R4 del gate de
+ * pre-implementacion) - no existe RCT de % optimo de reasignacion inter-
+ * disciplina en triatlon.
+ */
+export function computeLimiterVolumeBonus(
+  baseShare: DisciplineSessions,
+  limiterDiscipline: Discipline | "none" | null | undefined,
+  levelsByDiscipline: Partial<Record<Discipline, number>> | null | undefined,
+  k: number = DEFAULT_LIMITER_K,
+): LimiterBonusResult {
+  const zeroBonus: Record<Discipline, number> = { natacion: 0, ciclismo: 0, carrera: 0 };
+
+  if (!limiterDiscipline || limiterDiscipline === "none") {
+    return {
+      bonus: zeroBonus,
+      applied: false,
+      rationale:
+        "[heuristica] Sin limitador declarado por el coach: bonus de reparto = 0.",
+    };
+  }
+
+  const levels = levelsByDiscipline ?? {};
+  const limiterLevel = levels[limiterDiscipline];
+  const otherDisciplines = DISCIPLINE_LIST.filter((d) => d !== limiterDiscipline);
+  const otherLevels = otherDisciplines
+    .map((d) => levels[d])
+    .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+
+  if (typeof limiterLevel !== "number" || !Number.isFinite(limiterLevel) || otherLevels.length === 0) {
+    return {
+      bonus: zeroBonus,
+      applied: false,
+      rationale:
+        `[heuristica] Limitador declarado (${limiterDiscipline}) sin niveles por disciplina suficientes para calcular la brecha: bonus = 0.`,
+    };
+  }
+
+  const otherAvg = otherLevels.reduce((s, n) => s + n, 0) / otherLevels.length;
+  // Escala 1-10 (athlete_levels.n) -> rango 9. gap > 0 cuando el limitador va peor.
+  const LEVEL_SCALE_RANGE = 9;
+  const rawGap = (otherAvg - limiterLevel) / LEVEL_SCALE_RANGE;
+  const gapNormalizado = clamp(rawGap, 0, 1);
+
+  if (gapNormalizado <= 0) {
+    return {
+      bonus: zeroBonus,
+      applied: true,
+      rationale:
+        `[heuristica] Limitador declarado (${limiterDiscipline}) sin brecha real de nivel frente a las demas disciplinas (gap=0): bonus = 0.`,
+    };
+  }
+
+  const bonusPct = k * gapNormalizado; // fraccion del share del limitador a anadir
+  const limiterShare = baseShare[limiterDiscipline];
+  const bonusAbs = limiterShare * bonusPct; // puntos porcentuales absolutos a mover
+
+  const otherShareSum = otherDisciplines.reduce((s, d) => s + baseShare[d], 0);
+  const bonus: Record<Discipline, number> = { ...zeroBonus };
+  bonus[limiterDiscipline] = bonusAbs;
+  for (const d of otherDisciplines) {
+    // Reparte el descuento proporcionalmente al share de cada disciplina donante.
+    const donorShare = otherShareSum > 0 ? baseShare[d] / otherShareSum : 1 / otherDisciplines.length;
+    bonus[d] = -bonusAbs * donorShare;
+  }
+
+  return {
+    bonus,
+    applied: true,
+    rationale:
+      `[heuristica] Sesgo del limitador (${limiterDiscipline}): bonus = k(${k}) * gap_normalizado(${gapNormalizado.toFixed(2)}) = ${(bonusPct * 100).toFixed(1)}pp del share de ${limiterDiscipline}. ` +
+      `Joyner & Coyle 2008 avala que el limitante es deporte-especifico; NO cuantifica el %. Direccion heuristica, magnitud de ingenieria.`,
+  };
 }
 
 /**
@@ -401,10 +522,27 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
       ? input.distance
       : "olympic"; // custom / non-tri distance → olympic as the neutral default
   const share = TRI_TIME_SHARE[distKey][input.phase];
+
+  // D-A: sesgo del limitador proporcional a la brecha, aplicado solo cuando
+  // hay reparto real entre 3 disciplinas (triatlon). El bonus se recalcula
+  // por fase (el share base cambia por fase), pero el gap_normalizado y el
+  // rationale son estables para el atleta. Ver computeLimiterVolumeBonus.
+  const { bonus } = computeLimiterVolumeBonus(
+    share,
+    input.limiter_discipline,
+    input.levels_by_discipline,
+    input.limiter_k,
+  );
+  const shareWithBonus = {
+    natacion: share.natacion + bonus.natacion,
+    ciclismo: share.ciclismo + bonus.ciclismo,
+    carrera: share.carrera + bonus.carrera,
+  };
+
   return {
-    natacion: round2(scaled * share.natacion),
-    ciclismo: round2(scaled * share.ciclismo),
-    carrera: round2(scaled * share.carrera),
+    natacion: round2(scaled * Math.max(0, shareWithBonus.natacion)),
+    ciclismo: round2(scaled * Math.max(0, shareWithBonus.ciclismo)),
+    carrera: round2(scaled * Math.max(0, shareWithBonus.carrera)),
   };
 }
 

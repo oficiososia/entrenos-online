@@ -250,7 +250,7 @@ const listMyAthletes = tool({
 
 const getAthleteProfile = tool({
   description:
-    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, restricciones.",
+    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, restricciones, vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
   inputSchema: z.object({ athlete_id: z.string().uuid() }),
   execute: async ({ athlete_id }) => {
     const supabase = await createClient();
@@ -260,6 +260,9 @@ const getAthleteProfile = tool({
         `id, first_name, last_name, email, birthdate, notes, constraints_notes,
          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
+         gender, menstrual_cycle_tracking, years_training, body_weight_kg,
+         performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
+         current_ctl, recovery_cycle_weeks,
          athlete_discipline_levels (
            discipline_id, level_id,
            disciplines ( code, name ),
@@ -286,6 +289,25 @@ const getAthleteProfile = tool({
       }))
       .filter((l) => l.discipline && l.level !== null);
 
+    // Vector rico (Fase 2): evento de prioridad A vinculado (si existe), para
+    // target_ctl/tsb_target_race_day/prioridad. Best-effort - un atleta puede
+    // no tener eventos todavia.
+    const { data: goalEvents } = await supabase
+      .from("athlete_goal_events")
+      .select("event_date, priority, sport, distance, target_ctl, tsb_target_race_day")
+      .eq("athlete_id", athlete_id)
+      .order("event_date", { ascending: true });
+    const priorityAEvent = (
+      (goalEvents ?? []) as Array<{
+        event_date: string;
+        priority: string;
+        sport: string | null;
+        distance: string | null;
+        target_ctl: number | null;
+        tsb_target_race_day: number | null;
+      }>
+    ).find((ev) => ev.priority === "A") ?? null;
+
     return {
       athlete: {
         id: data.id,
@@ -303,6 +325,36 @@ const getAthleteProfile = tool({
         includes_gym: data.includes_gym,
         is_active: data.is_active,
         levels,
+        // Vector rico de individualizacion (F1/Fase 2). confidence_note explica
+        // al agente como citar estos datos: el LIMITADOR y su magnitud de sesgo
+        // son [heuristica] (R4, Joyner & Coyle 2008 avala direccion, no %); el
+        // genero/ciclo es dato declarado, no ajuste automatico de zonas (V2).
+        performance_limiter: {
+          natacion: data.performance_limiter_swim,
+          ciclismo: data.performance_limiter_bike,
+          carrera: data.performance_limiter_run,
+        },
+        gender: data.gender,
+        menstrual_cycle_tracking: data.menstrual_cycle_tracking,
+        years_training: data.years_training,
+        body_weight_kg: data.body_weight_kg,
+        current_ctl: data.current_ctl,
+        recovery_cycle_weeks: data.recovery_cycle_weeks,
+        priority_a_event: priorityAEvent
+          ? {
+              event_date: priorityAEvent.event_date,
+              sport: priorityAEvent.sport,
+              distance: priorityAEvent.distance,
+              target_ctl: priorityAEvent.target_ctl,
+              tsb_target_race_day: priorityAEvent.tsb_target_race_day,
+            }
+          : null,
+        confidence_note:
+          "[heuristica] El limitador declarado y su magnitud de sesgo (k=0.10 default) NO tienen % validado por RCT " +
+          "(Joyner & Coyle 2008 avala que el limitante es deporte-especifico, no cuantifica cuanto reasignar). " +
+          "Cita el limitador como orientacion del coach, nunca como [evidencia]. Genero/ciclo menstrual es dato " +
+          "declarado (V1): el ajuste fino de zonas por fase del ciclo es V2 - si esta activo, menciona que el " +
+          "umbral puede diferir segun fase del ciclo.",
       },
     };
   },

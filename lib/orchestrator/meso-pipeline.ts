@@ -27,6 +27,7 @@ import {
 import type { ResolvedMesoInput, MesoOutput } from "@/lib/orchestrator/types"
 import { summarizeMacroForMeso } from "@/lib/orchestrator/phase-summary"
 import { resolveAthleteCtl } from "@/lib/orchestrator/resolve-athlete-ctl"
+import { deriveCtlObjetivo } from "@/lib/planning/ctl-objetivo"
 
 // ---------------------------------------------------------------------------
 // Date helper — adds N days to a YYYY-MM-DD string without TZ surprises.
@@ -185,11 +186,14 @@ export async function runMesoPipeline(
       : (athlete.current_ctl ?? null),
   )
 
-  // CTL objetivo: input override, or derive from ctlActual (15% improvement target)
+  // CTL objetivo: input override (normalmente heredado en cascada desde el
+  // macro, que ya aplica la rampa D-B con target_ctl real), o fallback
+  // conservador via deriveCtlObjetivo (sin target_ctl a este nivel: +10%,
+  // FALLBACK_RAMP_GAIN). Sustituye el `ctl_actual * 1.15` fijo previo.
   const ctlObjetivo: number =
     input.ctl_objetivo !== undefined && input.ctl_objetivo !== null
       ? input.ctl_objetivo
-      : Math.round(ctlActual * 1.15)
+      : deriveCtlObjetivo(ctlActual, null, durationWeeks)
 
   // ── Paso 2: Guard — custom loading_pattern ───────────────────────────────
 

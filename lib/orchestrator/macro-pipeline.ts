@@ -22,6 +22,7 @@ import type { MacroInput, MacroOutput } from "./types";
 import { OrchestrateError } from "./db-helpers";
 import { resolveAthleteCtl } from "./resolve-athlete-ctl";
 import { resolveLevelN } from "./resolve-athlete-context";
+import { deriveCtlObjetivo, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
 import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import { computePeakWeeks } from "@/lib/planning/peak-weeks";
 import type { LoadingPattern, WeekSlot } from "@/lib/planning/peak-weeks";
@@ -196,15 +197,10 @@ export async function resolveMacroInputFromDb(
     );
   }
 
-  // Derive CTL values — compute on-demand if not cached in the DB.
+  // Derive CTL values - compute on-demand if not cached in the DB.
   const ctlActual = overrides.ctl_actual !== undefined && overrides.ctl_actual !== null
     ? overrides.ctl_actual
     : await resolveAthleteCtl(supabase, athleteId, athleteFromPeriodization.current_ctl ?? null);
-
-  // ctl_objetivo: if not explicitly provided, use ctl_actual * 1.15 (15% improvement target)
-  // This mirrors a safe season progression goal when no explicit target is set.
-  const ctlObjetivoProvided = overrides.ctl_objetivo != null;
-  const ctlObjetivo = ctlObjetivoProvided ? overrides.ctl_objetivo! : Math.round(ctlActual * 1.15);
 
   // Fetch athlete's goal events.
   // Strategy: prefer events linked via periodization_id (the unified source of
@@ -216,6 +212,7 @@ export async function resolveMacroInputFromDb(
     priority: string;
     sport: string | null;
     distance: string | null;
+    target_ctl: number | null;
   };
 
   let eventsData: GoalEventRow[] = [];
@@ -223,7 +220,7 @@ export async function resolveMacroInputFromDb(
   {
     const { data: byPeriodization, error: byPeriodizationError } = await supabase
       .from("athlete_goal_events")
-      .select("id, event_date, priority, sport, distance")
+      .select("id, event_date, priority, sport, distance, target_ctl")
       .eq("periodization_id", periodizationId)
       .order("event_date", { ascending: true });
 
@@ -241,7 +238,7 @@ export async function resolveMacroInputFromDb(
       // Fallback: scan by date range (pre-migration or standalone events)
       const { data: byDateRange, error: byDateRangeError } = await supabase
         .from("athlete_goal_events")
-        .select("id, event_date, priority, sport, distance")
+        .select("id, event_date, priority, sport, distance, target_ctl")
         .eq("athlete_id", athleteId)
         .gte("event_date", perio.start_date)
         .lte("event_date", perio.end_date)
@@ -278,6 +275,7 @@ export async function resolveMacroInputFromDb(
     priority: string;
     sport: string | null;
     distance: string | null;
+    target_ctl: number | null;
   }>).map((ev) => ({
     id: ev.id,
     event_date: ev.event_date,
@@ -290,6 +288,32 @@ export async function resolveMacroInputFromDb(
       ? ev.distance
       : sportToDistance(ev.sport)) as EventDistance,
   }));
+
+  // ctl_objetivo (D-B, `parametros-y-variables.md`): rampa individual con cap
+  // hibrido. Prioridad: (1) override explicito del caller; (2) target_ctl del
+  // evento de prioridad A vinculado (athlete_goal_events.target_ctl, F1),
+  // clampeado por computeRampRate a lo alcanzable con seguridad en las
+  // semanas restantes del plan; (3) fallback conservador +10% (FALLBACK_RAMP_GAIN)
+  // cuando no hay target_ctl. Sustituye el `ctl_actual * 1.15` fijo previo.
+  const ctlObjetivoProvided = overrides.ctl_objetivo != null;
+  let ctlObjetivo: number;
+  if (ctlObjetivoProvided) {
+    ctlObjetivo = overrides.ctl_objetivo!;
+  } else {
+    const priorityAEvent = (eventsData as GoalEventRow[]).find((ev) => ev.priority === "A");
+    const targetCtlFromEvent = priorityAEvent?.target_ctl ?? null;
+    const rampDiscipline: RampDiscipline =
+      priorityAEvent?.sport === "run" ? "running" : "triathlon";
+    const weeksTotal = Math.max(
+      1,
+      Math.round(
+        (new Date(perio.end_date + "T00:00:00Z").getTime() -
+          new Date(perio.start_date + "T00:00:00Z").getTime()) /
+          (7 * 24 * 60 * 60 * 1000),
+      ),
+    );
+    ctlObjetivo = deriveCtlObjetivo(ctlActual, targetCtlFromEvent, weeksTotal, rampDiscipline);
+  }
 
   return {
     mode: "macro",
@@ -475,29 +499,47 @@ export type { MesocyclePlan, GoalEventForDistrib };
 // ---------------------------------------------------------------------------
 
 /**
- * Progressive taper intensity multipliers.
+ * Progressive taper VOLUME multipliers (aplican sobre el TSS/volumen semanal
+ * de la semana de taper, NUNCA sobre la intensidad de sesion - ver nota mas
+ * abajo). El nombre historico "TAPER_INTENSITY" es enganoso: el campo que
+ * modula es `intensity_multiplier` de `computePeakWeeks`, pero ese campo en
+ * realidad escala target_tss (VOLUMEN), no la intensidad real de la sesion.
  *
  * Applied to the last N weeks before a priority-A event when we inject a
  * dedicated taper mesocycle.  The number of weeks is ceil(taper_days / 7).
  *
- * Three-week taper: [0.65, 0.55, 0.50]  (oldest -> most-recent)
- * Two-week taper:   [0.65, 0.50]
+ * Three-week taper: [0.60, 0.55, 0.50]  (oldest -> most-recent)
+ * Two-week taper:   [0.60, 0.50]
  * One-week taper:   [0.50]
  *
- * CONSTANTE (Alta): Bosquet 2007 / Wang 2023 establecen que la reduccion de
- * volumen optima en taper es 41-60% respecto al pico (1.0). El ultimo escalon
- * debe quedar en 0.40-0.59 para caer dentro de esa franja. Los valores
- * exactos son DEFAULT-AJUSTABLE (confianza Baja-Media para los % exactos
- * por fase): se eligen con descenso progresivo (no escalon) y ultimo valor 0.50
- * (50% de reduccion = centro de la franja optima). La FORMA decreciente es
- * INVARIANTE (Bosquet 2007; Mujika-Padilla 2003; Wang 2023: progresivo > escalon).
+ * D-C / R1 (gate pre-implementacion, `pre-implementacion-gate.md`): reducir
+ * SOLO volumen 41-60% respecto al pico (1.0), manteniendo intensidad 0.95-1.0
+ * en TODAS las metodologias (0.95-1.0 no se modela aqui porque este array es
+ * puramente de volumen; la intensidad de sesion no se toca en taper).
+ *
+ * CONSTANTE (Alta): Bosquet 2007 (meta-analisis n=27) / Mujika & Padilla 2003
+ * establecen que la reduccion de volumen optima en taper es 41-60% respecto
+ * al pico, manteniendo intensidad y frecuencia sin alterar. R2: la cita de
+ * "mantener intensidad" es de Bosquet 2007 / Mujika & Padilla 2003 - NUNCA de
+ * Stoggl & Sperlich 2014 (ese paper es de distribucion de intensidad/TID, no
+ * de taper; citarlo aqui seria cita fuera de alcance).
+ *
+ * Cada escalon debe quedar dentro de 0.40-0.59 (reduccion 41-60%) para caer
+ * en la franja optima; NINGUN escalon puede superar 0.60 (reduccion < 41%,
+ * fuera de banda). Los valores exactos son DEFAULT-AJUSTABLE (confianza
+ * Baja-Media para los % exactos por escalon): se eligen con descenso
+ * progresivo (no escalon) y ultimo valor 0.50 (50% de reduccion = centro de
+ * la franja optima). La FORMA decreciente es INVARIANTE (Bosquet 2007;
+ * Mujika-Padilla 2003; Wang 2023: progresivo > escalon).
  *
  * Historial: los valores previos [0.6, 0.4, 0.3] / [0.5, 0.3] / [0.4] daban
- * una reduccion del 70% en el ultimo escalon (>60%, fuera de la franja optima).
+ * una reduccion del 70% en el ultimo escalon (>60%, fuera de la franja
+ * optima). El valor previo [0.65, 0.55, 0.50] tenia el PRIMER escalon en
+ * 0.65 (reduccion 35%, < 41%, tambien fuera de banda) - corregido a 0.60.
  */
 const TAPER_INTENSITY: Record<number, number[]> = {
-  3: [0.65, 0.55, 0.50],
-  2: [0.65, 0.50],
+  3: [0.60, 0.55, 0.50],
+  2: [0.60, 0.50],
   1: [0.50],
 };
 
@@ -1358,10 +1400,13 @@ export async function runMacroPipeline(
     weeks_total: totalWeeks,
   });
 
-  // Warn when ctl_objetivo was inferred (not explicitly provided by the coach)
+  // Warn when ctl_objetivo was inferred (not explicitly provided by the coach).
+  // D-B: ya no es un +15% fijo - se deriva via computeRampRate con cap hibrido
+  // (min(0.30*CTL,8), sub-cap 5 running) cuando hay target_ctl del evento A, o
+  // el fallback conservador +10% (FALLBACK_RAMP_GAIN) cuando no lo hay.
   if (input.ctl_objetivo_inferred) {
     warnings.push(
-      `[ctl_objetivo:inferido] CTL objetivo no especificado — se asumió +15% sobre CTL actual (${input.ctl_actual} → ${input.ctl_objetivo}). El coach puede ajustarlo explícitamente.`,
+      `[ctl_objetivo:inferido] CTL objetivo no especificado explicitamente - se derivo de CTL actual (${input.ctl_actual} -> ${input.ctl_objetivo}) via rampa individual (D-B). El coach puede ajustarlo explicitamente.`,
     );
   }
 

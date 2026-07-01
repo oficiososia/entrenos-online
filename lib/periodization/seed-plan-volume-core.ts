@@ -23,6 +23,7 @@ import {
   resolveDisciplineHours,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
+  computeLimiterVolumeBonus,
   type EventDistance,
   type Discipline,
   type Modality,
@@ -65,7 +66,17 @@ export interface SupabaseLike {
 }
 
 export type SeedPlanVolumeResult =
-  | { ok: true; seededMicrocycles: number; rows: number }
+  | {
+      ok: true;
+      seededMicrocycles: number;
+      rows: number;
+      /**
+       * Rationale del sesgo del limitador (D-A) aplicado a este seed, SIEMPRE
+       * con marcador [heuristica] (R4) - nunca [evidencia]. Solo presente en
+       * modalidad triatlon; ausente en mono-deporte.
+       */
+      limiterRationale?: string;
+    }
   | { ok: false; error: string };
 
 /** Per-discipline weakest-link: the single strictly-lowest discipline, else null. */
@@ -109,6 +120,89 @@ async function resolveWeakestDiscipline(
   return null;
 }
 
+/** Maps athletes.performance_limiter_{swim,bike,run} to the catalog Discipline codes. */
+const LIMITER_COLUMN_TO_DISCIPLINE: Record<string, Discipline> = {
+  swim: "natacion",
+  bike: "ciclismo",
+  run: "carrera",
+};
+
+/**
+ * Resolves the athlete's per-discipline levels (athlete_levels.n) for the D-A
+ * proportional limiter bias. Independent from resolveWeakestDiscipline (which
+ * only returns the single strictly-weakest code) because the bonus formula
+ * needs the actual numeric gap, not just "who is weakest".
+ */
+async function resolveDisciplineLevels(
+  supabase: SupabaseLike,
+  athleteId: string,
+): Promise<Partial<Record<Discipline, number>>> {
+  const { data: adl } = await supabase
+    .from("athlete_discipline_levels")
+    .select("discipline_id, level_id")
+    .eq("athlete_id", athleteId);
+  const rows = (adl ?? []) as Array<{ discipline_id: number; level_id: number }>;
+  if (rows.length === 0) return {};
+
+  const { data: levels } = await supabase
+    .from("athlete_levels")
+    .select("id, n")
+    .in("id", rows.map((r) => r.level_id));
+  const nById = new Map<number, number>(
+    ((levels ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]),
+  );
+  const { data: discs } = await supabase.from("disciplines").select("id, code");
+  const codeById = new Map<number, string>(
+    ((discs ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
+  );
+
+  const byCode: Partial<Record<Discipline, number>> = {};
+  for (const r of rows) {
+    const code = codeById.get(r.discipline_id);
+    const n = nById.get(r.level_id);
+    if (code && typeof n === "number" && (DISCIPLINES as string[]).includes(code)) {
+      byCode[code as Discipline] = n;
+    }
+  }
+  return byCode;
+}
+
+/**
+ * Resolves the coach-declared performance limiter for the athlete, mapped
+ * from `athletes.performance_limiter_{swim,bike,run}` (F1 vector rico) to the
+ * catalog Discipline code. Returns "none" when explicitly none/null for all
+ * three columns, or when the athlete row is missing.
+ */
+async function resolveDeclaredLimiter(
+  supabase: SupabaseLike,
+  athleteId: string,
+): Promise<Discipline | "none"> {
+  const { data } = await supabase
+    .from("athletes")
+    .select("performance_limiter_swim, performance_limiter_bike, performance_limiter_run")
+    .eq("id", athleteId)
+    .maybeSingle();
+  const row = data as {
+    performance_limiter_swim: string | null;
+    performance_limiter_bike: string | null;
+    performance_limiter_run: string | null;
+  } | null;
+  if (!row) return "none";
+  // Each column holds the LIMITING FACTOR (vo2max/economy/strength/none) for
+  // that discipline, not a boolean "is this the limiter". A discipline is the
+  // athlete's overall limiter when the coach flagged it with a non-"none"
+  // factor. If more than one is flagged, prefer swim > bike > run is
+  // arbitrary; instead we require exactly one flagged discipline to avoid
+  // guessing - ambiguous cases fall back to "none" (bonus = 0).
+  const flagged = (Object.entries({
+    swim: row.performance_limiter_swim,
+    bike: row.performance_limiter_bike,
+    run: row.performance_limiter_run,
+  }) as Array<[string, string | null]>).filter(([, v]) => v != null && v !== "none");
+  if (flagged.length !== 1) return "none";
+  return LIMITER_COLUMN_TO_DISCIPLINE[flagged[0]![0]] ?? "none";
+}
+
 /**
  * Seeds microcycle_plan_volume (sessions + hours) for every week.
  *
@@ -146,6 +240,17 @@ export async function seedPlanVolumeCore(
   const distance = (linked?.distance ?? "custom") as EventDistance;
   const modality: Modality = resolveModality(linked?.sport, distance);
   const weakest = modality === "triathlon" ? await resolveWeakestDiscipline(supabase, athleteId) : null;
+
+  // D-A: sesgo del limitador proporcional a la brecha (solo aplica en reparto
+  // real de 3 disciplinas - triatlon). Sin limitador declarado o sin niveles
+  // suficientes, computeLimiterVolumeBonus (llamado dentro de
+  // resolveDisciplineHours) devuelve bonus=0 y lo dice en el rationale (R4).
+  const declaredLimiter: Discipline | "none" = modality === "triathlon"
+    ? await resolveDeclaredLimiter(supabase, athleteId)
+    : "none";
+  const disciplineLevels: Partial<Record<Discipline, number>> = modality === "triathlon"
+    ? await resolveDisciplineLevels(supabase, athleteId)
+    : {};
 
   // Weekly-hours budget: the athlete's own target drives the HOURS dimension
   // (never derived from level; resolveDisciplineHours falls back by tier if null).
@@ -222,6 +327,8 @@ export async function seedPlanVolumeCore(
       weekly_hours: weeklyHours,
       level_n: levelN,
       micro_type_factor: factor,
+      limiter_discipline: declaredLimiter,
+      levels_by_discipline: disciplineLevels,
     });
 
     for (const disc of DISCIPLINES) {
@@ -262,7 +369,17 @@ export async function seedPlanVolumeCore(
     }
   }
 
-  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0 };
+  // D-A: rationale del sesgo del limitador para este seed (comparte
+  // gap_normalizado/rationale con las N fases; el share de referencia solo
+  // afecta al pp exacto, no al veredicto applied/rationale). Ausente en
+  // mono-deporte (declaredLimiter siempre "none" ahí).
+  const REFERENCE_SHARE = { natacion: 1 / 3, ciclismo: 1 / 3, carrera: 1 / 3 };
+  const limiterRationale =
+    modality === "triathlon"
+      ? computeLimiterVolumeBonus(REFERENCE_SHARE, declaredLimiter, disciplineLevels).rationale
+      : undefined;
+
+  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0, limiterRationale };
 
   // 5. Privileged fill-empty upsert via the SECURITY DEFINER RPC. Runs as the
   // function owner (bypasses RLS + the authenticated role's statement_timeout
@@ -280,6 +397,7 @@ export async function seedPlanVolumeCore(
     ok: true,
     seededMicrocycles: seeded.size,
     rows: typeof written === "number" ? written : Number(written ?? 0),
+    limiterRationale,
   };
 }
 

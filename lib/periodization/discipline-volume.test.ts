@@ -5,6 +5,8 @@ import {
   resolveDisciplineHours,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
+  computeLimiterVolumeBonus,
+  DEFAULT_LIMITER_K,
   type ResolveVolumeInput,
   type ResolveHoursInput,
 } from "./discipline-volume";
@@ -422,5 +424,118 @@ describe("No-regression: triathlon and running unchanged (T-1.6)", () => {
     expect(h.natacion).toBe(0);
     expect(h.ciclismo).toBe(0);
     expect(h.carrera).toBeCloseTo(6, 5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// D-A - computeLimiterVolumeBonus (sesgo del limitador proporcional a la brecha)
+// ---------------------------------------------------------------------------
+
+describe("computeLimiterVolumeBonus - D-A sesgo proporcional a la brecha", () => {
+  const EQUAL_SHARE = { natacion: 1 / 3, ciclismo: 1 / 3, carrera: 1 / 3 };
+
+  it("sin limitador declarado (none) → bonus 0, applied=false, rationale [heuristica]", () => {
+    const r = computeLimiterVolumeBonus(EQUAL_SHARE, "none", { natacion: 3, ciclismo: 7, carrera: 7 });
+    expect(r.bonus).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+    expect(r.applied).toBe(false);
+    expect(r.rationale).toContain("[heuristica]");
+  });
+
+  it("sin limitador declarado (null/undefined) → bonus 0", () => {
+    expect(computeLimiterVolumeBonus(EQUAL_SHARE, null, {}).applied).toBe(false);
+    expect(computeLimiterVolumeBonus(EQUAL_SHARE, undefined, {}).applied).toBe(false);
+  });
+
+  it("limitador declarado pero SIN niveles por disciplina → bonus 0 (R4: rationale lo dice)", () => {
+    const r = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", null);
+    expect(r.bonus).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+    expect(r.applied).toBe(false);
+    expect(r.rationale).toContain("[heuristica]");
+    expect(r.rationale.toLowerCase()).toContain("niveles");
+  });
+
+  it("limitador declarado con niveles IGUALES (gap=0) → bonus 0, applied=true", () => {
+    const r = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", { natacion: 5, ciclismo: 5, carrera: 5 });
+    expect(r.bonus).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+    expect(r.applied).toBe(true);
+  });
+
+  it("brecha real (natacion peor) → bonus positivo en natacion, negativo repartido en ciclismo/carrera, suma 0", () => {
+    // gap = (otherAvg - limiterLevel)/9 = ((7+7)/2 - 3)/9 = (7-3)/9 = 4/9 ≈ 0.444
+    const r = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", { natacion: 3, ciclismo: 7, carrera: 7 });
+    expect(r.applied).toBe(true);
+    expect(r.bonus.natacion).toBeGreaterThan(0);
+    expect(r.bonus.ciclismo).toBeLessThan(0);
+    expect(r.bonus.carrera).toBeLessThan(0);
+    const sum = r.bonus.natacion + r.bonus.ciclismo + r.bonus.carrera;
+    expect(sum).toBeCloseTo(0, 10);
+    // bonusPct = k(0.10) * gap(4/9) ≈ 0.0444; bonusAbs = share(1/3) * bonusPct ≈ 0.0148
+    expect(r.bonus.natacion).toBeCloseTo((1 / 3) * (DEFAULT_LIMITER_K * (4 / 9)), 5);
+    expect(r.rationale).toContain("[heuristica]");
+    expect(r.rationale).not.toContain("[evidencia]");
+  });
+
+  it("k mas alto (dial limiter_emphasis al maximo, 0.20) produce un bonus mayor que k=0.10", () => {
+    const low = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", { natacion: 2, ciclismo: 8, carrera: 8 }, 0.10);
+    const high = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", { natacion: 2, ciclismo: 8, carrera: 8 }, 0.20);
+    expect(high.bonus.natacion).toBeGreaterThan(low.bonus.natacion);
+  });
+
+  it("gap negativo (limitador declarado en realidad va MEJOR que las otras) se clampea a 0, no invierte el bonus", () => {
+    const r = computeLimiterVolumeBonus(EQUAL_SHARE, "natacion", { natacion: 9, ciclismo: 3, carrera: 3 });
+    expect(r.bonus).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+  });
+
+  it("NUNCA emite [evidencia] en ningun caso (R4, regla de oro)", () => {
+    const cases: Array<[Parameters<typeof computeLimiterVolumeBonus>[1], Partial<Record<"natacion" | "ciclismo" | "carrera", number>> | null]> = [
+      ["none", null],
+      [null, {}],
+      ["natacion", null],
+      ["natacion", { natacion: 5, ciclismo: 5, carrera: 5 }],
+      ["carrera", { natacion: 8, ciclismo: 8, carrera: 2 }],
+    ];
+    for (const [limiter, levels] of cases) {
+      const r = computeLimiterVolumeBonus(EQUAL_SHARE, limiter, levels);
+      expect(r.rationale).not.toContain("[evidencia]");
+      expect(r.rationale).toContain("[heuristica]");
+    }
+  });
+
+  it("resolveDisciplineHours sin limiter_discipline/levels_by_discipline: comportamiento identico al previo (bonus 0)", () => {
+    const withoutBonus = resolveDisciplineHours(
+      hoursInput({ modality: "triathlon", distance: "olympic", phase: "build", weekly_hours: 10 }),
+    );
+    const withNoneLimiter = resolveDisciplineHours(
+      hoursInput({
+        modality: "triathlon",
+        distance: "olympic",
+        phase: "build",
+        weekly_hours: 10,
+        limiter_discipline: "none",
+        levels_by_discipline: { natacion: 3, ciclismo: 7, carrera: 7 },
+      }),
+    );
+    expect(withNoneLimiter).toEqual(withoutBonus);
+  });
+
+  it("resolveDisciplineHours CON limitador declarado y brecha real desplaza horas hacia la disciplina limitante", () => {
+    const baseline = resolveDisciplineHours(
+      hoursInput({ modality: "triathlon", distance: "olympic", phase: "build", weekly_hours: 10 }),
+    );
+    const biased = resolveDisciplineHours(
+      hoursInput({
+        modality: "triathlon",
+        distance: "olympic",
+        phase: "build",
+        weekly_hours: 10,
+        limiter_discipline: "natacion",
+        levels_by_discipline: { natacion: 2, ciclismo: 8, carrera: 8 },
+      }),
+    );
+    expect(biased.natacion).toBeGreaterThan(baseline.natacion);
+    // El total de horas semanales no cambia - solo se redistribuye entre disciplinas.
+    const totalBaseline = baseline.natacion + baseline.ciclismo + baseline.carrera;
+    const totalBiased = biased.natacion + biased.ciclismo + biased.carrera;
+    expect(totalBiased).toBeCloseTo(totalBaseline, 1);
   });
 });

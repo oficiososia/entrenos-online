@@ -636,9 +636,13 @@ describe("distributeMesocycles — taper injection", () => {
     }
 
     // TSS in taper weeks must be lower than a "normal" week (intensity_multiplier * avg_tss)
-    // compared against base intensity (0.7 is the lowest non-deload intensity in 2+1 pattern)
+    // compared against base intensity (0.7 is the lowest non-deload intensity in 2+1 pattern).
+    // D-C (banda de reduccion de volumen 41-60%, Bosquet 2007): el ultimo escalon del taper
+    // debe caer en [0.40, 0.59]; el valor de referencia elegido es 0.50 (centro de la banda,
+    // ver TAPER_INTENSITY en macro-pipeline.ts). Corregido de un estricto "<0.5" (que rechazaba
+    // el propio 0.50 valido) a "<=0.5": la banda permite el centro exacto.
     const minTaperIntensity = Math.min(...overrideValues);
-    expect(minTaperIntensity).toBeLessThan(0.5);
+    expect(minTaperIntensity).toBeLessThanOrEqual(0.5);
 
     // Taper meso ends AFTER or ON the event date minus a small margin
     // (taper window should encompass the event)
@@ -943,6 +947,67 @@ describe("resolveMacroInputFromDb", () => {
     expect(eventA!.distance).toBe("70.3"); // triathlon sport fallback
     const eventB = resolved.goal_events.find((ev) => ev.priority === "B");
     expect(eventB!.distance).toBe("marathon"); // run sport fallback
+  });
+
+  // ── D-B: ctl_objetivo via computeRampRate + target_ctl del evento A ────────
+
+  it("D-B: sin ctl_objetivo override y SIN target_ctl en el evento A → fallback conservador +10% (no +15%)", async () => {
+    const supabase = makeResolverSupabase(); // GOAL_EVENTS_ROWS sin target_ctl
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { quality_threshold: 60 },
+    );
+
+    // ctl_actual = 55 (athlete.current_ctl); fallback = round(55 * 1.10) = 61
+    expect(resolved.ctl_actual).toBe(55);
+    expect(resolved.ctl_objetivo).toBe(61);
+    expect(resolved.ctl_objetivo).not.toBe(Math.round(55 * 1.15)); // ya no es el +15% fijo
+    expect(resolved.ctl_objetivo_inferred).toBe(true);
+  });
+
+  it("D-B: CON target_ctl en el evento A → deriva ctl_objetivo via computeRampRate (cap hibrido), no el fallback", async () => {
+    const rowsWithTargetCtl = [
+      { id: "ev-aaaa", event_date: "2026-09-15", priority: "A", sport: "triathlon", distance: null, target_ctl: 90 },
+      { id: "ev-bbbb", event_date: "2026-05-10", priority: "B", sport: "run", distance: null, target_ctl: null },
+    ];
+    const supabase = makeResolverSupabase({ goalEvents: rowsWithTargetCtl as unknown as typeof GOAL_EVENTS_ROWS });
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { quality_threshold: 60 },
+    );
+
+    // ctl_actual=55, target_ctl=90, periodo 2026-01-01..2026-09-30 (~39 semanas).
+    // raw=(90-55)/39≈0.897/sem, cap=min(0.30*55,8)=8 → sin clamp, alcanzable:
+    // 55 + round(0.897*39) ≈ 55 + 35 = 90 (converge al target, brecha pequena para tantas semanas)
+    expect(resolved.ctl_objetivo).toBeGreaterThan(55);
+    expect(resolved.ctl_objetivo).toBeLessThanOrEqual(90);
+    expect(resolved.ctl_objetivo_inferred).toBe(true); // inferido (no override explicito), pero desde target_ctl real
+  });
+
+  it("D-B: explicit ctl_objetivo override sigue ganando aunque el evento A traiga target_ctl", async () => {
+    const rowsWithTargetCtl = [
+      { id: "ev-aaaa", event_date: "2026-09-15", priority: "A", sport: "triathlon", distance: null, target_ctl: 90 },
+    ];
+    const supabase = makeResolverSupabase({ goalEvents: rowsWithTargetCtl as unknown as typeof GOAL_EVENTS_ROWS });
+
+    const resolved = await resolveMacroInputFromDb(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      PERIO_ID_R,
+      ATHLETE_ID_R,
+      COACH_ID_R,
+      { ctl_objetivo: 123, quality_threshold: 60 },
+    );
+
+    expect(resolved.ctl_objetivo).toBe(123);
+    expect(resolved.ctl_objetivo_inferred).toBe(false);
   });
 
   it("eval-harness mode (direct fields, no periodization_id) still passes validation", () => {
