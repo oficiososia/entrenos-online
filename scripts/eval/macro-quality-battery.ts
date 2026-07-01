@@ -30,6 +30,23 @@
  * MACRO_JUDGE_MODEL) que puntúa coach_grade vs muy-ia. Desactivado salvo que
  * ENABLE_MACRO_JUDGE=1 (igual patrón que el llm-judge existente).
  *
+ * Arreglo de metricas ciegas (diagnostico post D2/D5, ver
+ * docs/specs/copiloto-individualizacion/plan-implementacion.md):
+ *   D1 - el vector de plan solo incluia z3Build + highBuild (Z5-Z8), las
+ *        UNICAS dos componentes de zona sensibles a metodologia en ese
+ *        vector reducido. Metodologias que divergen en Z1/Z2/Z4 (p.ej.
+ *        linear_matveyev vs pyramidal) daban par minimo ~0.000 aunque sus
+ *        plantillas de zona SI difieren. planVector() ahora incluye tambien
+ *        z1Build/z2Build/z4Build (distribucion casi completa de las 8
+ *        zonas en build). Limitacion conocida que sigue sin medirse: el
+ *        taper por metodologia (tier A/B/C) no se conecta en el harness
+ *        headless (no consume methodology_taper).
+ *   D5 - comparaba banda real (con emphasis) contra banda GENERICA 'all'
+ *        (sin emphasis), mezclando el efecto de la banda con el del
+ *        emphasis pese a que el nombre prometia "emphasis vs generico".
+ *        Ahora compara la MISMA banda real con vs sin applyZoneEmphasis,
+ *        aislando el efecto puro de phase_sequence_factor/limiter_zone_bias.
+ *
  * El macro determinista NO persiste filas, así que el cleanup queda vacío; se
  * importa y se ejecuta igualmente por contrato (si alguna extensión futura
  * escribe, ya está cubierto).
@@ -441,12 +458,20 @@ const METHODOLOGY_PHASES: MethodologyPhaseCode[] = ["base", "build", "peak", "ra
  * lib/periodization/zone-emphasis.ts antes de devolver el mapa. D1/C6 miden
  * asi el motor REAL (con emphasis), no el % plano de la plantilla.
  */
-async function fetchZoneTemplates(
+/**
+ * Lee methodology_zone_templates y filtra por distance_band (misma
+ * resolucion que lib/methodologies/queries.ts:fetchMethodologyZoneTargets):
+ * banda real de la distancia con fallback a 'all' si la metodologia no
+ * tiene seed para esa banda. Devuelve el % BASE de la plantilla, sin
+ * phase_sequence_factor ni limiter_zone_bias todavia - punto de union
+ * compartido por fetchZoneTemplates (con emphasis) y
+ * fetchZoneTemplatesNoEmphasis (sin emphasis, D5).
+ */
+async function fetchByPhaseRaw(
   supabase: SupabaseClient<Database>,
   methodologyCode: MethodologyCode,
   distance: EventDistance,
-  limiter?: { discipline: Discipline | "none"; levelsByDiscipline: Partial<Record<Discipline, number>> } | null,
-): Promise<ZoneByPhase> {
+): Promise<Map<string, ZoneTargetRow[]>> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
   const { data: methRow } = await sb
@@ -454,8 +479,8 @@ async function fetchZoneTemplates(
     .select("id")
     .eq("code", methodologyCode)
     .maybeSingle();
-  const out: ZoneByPhase = new Map();
-  if (!methRow) return out;
+  const byPhaseRaw = new Map<string, ZoneTargetRow[]>();
+  if (!methRow) return byPhaseRaw;
   const { data } = await sb
     .from("methodology_zone_templates")
     .select("phase_code, zone_code, target_pct, distance_band")
@@ -476,12 +501,22 @@ async function fetchZoneTemplates(
           return forBand.length > 0 ? forBand : allRows.filter((r) => (r.distance_band ?? "all") === "all");
         })();
 
-  const byPhaseRaw = new Map<string, ZoneTargetRow[]>();
   for (const r of bandFiltered) {
     const arr = byPhaseRaw.get(r.phase_code) ?? [];
     arr.push({ zone_code: r.zone_code, target_pct: Number(r.target_pct) });
     byPhaseRaw.set(r.phase_code, arr);
   }
+  return byPhaseRaw;
+}
+
+async function fetchZoneTemplates(
+  supabase: SupabaseClient<Database>,
+  methodologyCode: MethodologyCode,
+  distance: EventDistance,
+  limiter?: { discipline: Discipline | "none"; levelsByDiscipline: Partial<Record<Discipline, number>> } | null,
+): Promise<ZoneByPhase> {
+  const byPhaseRaw = await fetchByPhaseRaw(supabase, methodologyCode, distance);
+  const out: ZoneByPhase = new Map();
 
   const limiterActive = !!limiter && limiter.discipline !== "none";
   const gapNormalizado = limiterActive
@@ -497,6 +532,32 @@ async function fetchZoneTemplates(
     const { zoneTargets } = applyZoneEmphasis({ baseZoneTargets: base, phase, limiterBias });
     const m = new Map<string, number>();
     for (const z of zoneTargets) m.set(z.zone_code, z.target_pct);
+    out.set(phase, m);
+  }
+  return out;
+}
+
+/**
+ * Misma banda real (distance_band) que fetchZoneTemplates, pero SIN pasar
+ * por applyZoneEmphasis (ni phase_sequence_factor ni limiter_zone_bias).
+ * Existe para aislar el efecto puro del emphasis en D5: "misma banda CON
+ * emphasis" vs "misma banda SIN emphasis" - antes D5 comparaba banda real
+ * (con emphasis) contra banda 'all' (sin emphasis), mezclando el efecto de
+ * la banda con el del emphasis y midiendo divergencia de BANDA, no de
+ * emphasis (el nombre del criterio prometia "emphasis vs generico").
+ */
+async function fetchZoneTemplatesNoEmphasis(
+  supabase: SupabaseClient<Database>,
+  methodologyCode: MethodologyCode,
+  distance: EventDistance,
+): Promise<ZoneByPhase> {
+  const byPhaseRaw = await fetchByPhaseRaw(supabase, methodologyCode, distance);
+  const out: ZoneByPhase = new Map();
+  for (const phase of METHODOLOGY_PHASES) {
+    const base = byPhaseRaw.get(phase) ?? [];
+    if (base.length === 0) continue;
+    const m = new Map<string, number>();
+    for (const z of base) m.set(z.zone_code, z.target_pct);
     out.set(phase, m);
   }
   return out;
@@ -738,6 +799,17 @@ interface PlanVector {
   rampRate: number;
   z3Build: number;
   highBuild: number;
+  /**
+   * Distribucion COMPLETA de zona en build (Z1..Z4 + agregado alto Z5-Z8).
+   * Antes del arreglo D1 solo viajaban z3Build/highBuild, asi que dos
+   * metodologias que divergen en Z1/Z2/Z4 (p.ej. linear_matveyev vs
+   * pyramidal en build: 28/50/6 vs 25/53/6 en Z1/Z2/Z4) daban distancia
+   * ~0.000 pese a tener plantillas de zona distintas. z3Build/highBuild se
+   * mantienen ademas por compatibilidad con C6 y el resto de criterios.
+   */
+  z1Build: number;
+  z2Build: number;
+  z4Build: number;
 }
 
 function planVector(p: GeneratedPlan, zones: ZoneByPhase): PlanVector {
@@ -756,6 +828,9 @@ function planVector(p: GeneratedPlan, zones: ZoneByPhase): PlanVector {
     rampRate: p.rampRate,
     z3Build: zonePct(zones, "build", "Z3"),
     highBuild: sumZones(zones, "build", ["Z5", "Z6", "Z7", "Z8"]),
+    z1Build: zonePct(zones, "build", "Z1"),
+    z2Build: zonePct(zones, "build", "Z2"),
+    z4Build: zonePct(zones, "build", "Z4"),
   };
 }
 
@@ -771,6 +846,12 @@ function vectorDistance(a: PlanVector, b: PlanVector): number {
     Math.min(1, Math.abs(a.rampRate - b.rampRate) / 5),
     Math.abs(a.z3Build - b.z3Build) / 40,
     Math.abs(a.highBuild - b.highBuild) / 40,
+    // Zonas anadidas para que D1 sea sensible al ESTILO de metodologia (no
+    // solo a Z3/alta): metodologias que divergen en Z1/Z2/Z4 dejan de dar
+    // distancia 0.000 solo porque z3Build/highBuild coinciden.
+    Math.abs(a.z1Build - b.z1Build) / 40,
+    Math.abs(a.z2Build - b.z2Build) / 40,
+    Math.abs(a.z4Build - b.z4Build) / 40,
   ];
   return terms.reduce((s, x) => s + x, 0) / terms.length;
 }
@@ -901,6 +982,13 @@ async function main() {
     if (!zoneCache.has(key)) zoneCache.set(key, await fetchZoneTemplates(supabase, code, distance));
     return zoneCache.get(key)!;
   }
+  // Cache paralelo SIN emphasis (misma banda real, D5).
+  const zoneCacheNoEmphasis = new Map<string, ZoneByPhase>();
+  async function zonesForNoEmphasis(code: MethodologyCode, distance: EventDistance): Promise<ZoneByPhase> {
+    const key = `${code}::${distance}`;
+    if (!zoneCacheNoEmphasis.has(key)) zoneCacheNoEmphasis.set(key, await fetchZoneTemplatesNoEmphasis(supabase, code, distance));
+    return zoneCacheNoEmphasis.get(key)!;
+  }
 
   const plans: GeneratedPlan[] = [];
   const reports: ScenarioReport[] = [];
@@ -947,7 +1035,22 @@ async function main() {
     for (const p of plans) vectors.set(p.scenario.id, planVector(p, await zonesFor(p.scenario.methodology, p.scenario.distance)));
 
     // D1 - divergencia por metodología: genera el MISMO atleta/evento (Ironman
-    // 24s) con las 6 metodologías deterministas y mide divergencia de vectores.
+    // 24s) con las 6 metodologías deterministas y mide divergencia de
+    // vectores. Arreglo de metrica (diagnostico previo): el vector de plan
+    // antes solo incluia z3Build/highBuild (Z5-Z8), que son las UNICAS dos
+    // componentes de zona sensibles a metodologia en ese vector reducido -
+    // el resto (Z1/Z2/Z4) se descartaba, asi que dos metodologias que
+    // divergen ahi (p.ej. linear_matveyev vs pyramidal en build: Z1/Z2/Z4 =
+    // 28/50/6 vs 25/53/6) daban distancia par ~0.000 aunque sus plantillas
+    // de zona SI difieren. planVector() ahora incluye z1Build/z2Build/z4Build
+    // ademas de z3Build/highBuild (distribucion casi completa de las 8
+    // zonas en build). LIMITACION CONOCIDA que sigue sin medirse aqui: el
+    // taper por metodologia (tier A/B/C, transicion post-A, mantenimiento -
+    // ver reference_trainingpeaks_atp_periodization) no se conecta en este
+    // harness headless porque distributeMesocycles/computePeakWeeks no
+    // reciben el flag methodology_taper que si consume la capa de aceptacion
+    // real (seed-*); conectarlo aqui requeriria pasar ese flag hasta
+    // generatePlan(), fuera del alcance de este arreglo de metrica.
     {
       const methods: MethodologyCode[] = [
         "polarized_80_20", "threshold_sweet_spot", "pyramidal", "friel", "block_issurin", "linear_matveyev",
@@ -963,14 +1066,19 @@ async function main() {
         vs.push(planVector(pl, await zonesFor(m, base.distance)));
       }
       let minPair = 1, sumPair = 0, nPair = 0;
+      let minPairLabel = "";
       for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) {
         const d = vectorDistance(vs[i]!, vs[j]!);
+        if (d < minPair) minPairLabel = `${methods[i]} vs ${methods[j]}`;
         minPair = Math.min(minPair, d); sumPair += d; nPair++;
       }
       const avg = nPair > 0 ? sumPair / nPair : 0;
       const status: Status = minPair < 0.05 ? "FAIL" : avg < 0.15 ? "WARN" : "PASS";
       diversity.push({ id: "D1", name: "Divergencia por metodología", axis: "DIVERSIDAD", status,
-        detail: `6 metodologías Ironman/24s: divergencia media=${avg.toFixed(3)}, par mínimo=${minPair.toFixed(3)}.`, value: avg });
+        detail: `6 metodologías Ironman/24s: divergencia media=${avg.toFixed(3)}, par mínimo=${minPair.toFixed(3)} (${minPairLabel}). ` +
+          `Vector incluye distribución completa Z1/Z2/Z3/Z4/alta(Z5-Z8) en build, no solo Z3+alta. ` +
+          `Limitación conocida: el taper por metodología (tier A/B/C) no se mide aquí (el harness headless no consume methodology_taper).`,
+        value: avg });
     }
 
     // D2 - divergencia por perfil de atleta, ahora MEDIBLE via el sesgo del
@@ -1067,40 +1175,50 @@ async function main() {
       }
     }
 
-    // D5 - zone_distribution_score (Fase 3): similitud coseno entre la
-    // distribucion de zona CON emphasis aplicado (phase_sequence_factor +
-    // distance_band) y la plantilla GENERICA plana (sin emphasis, banda
-    // 'all'), en fase build de cada escenario. Un score bajo (poca
-    // similitud) es la senal ESPERADA de que el emphasis realmente mueve la
-    // distribucion respecto al generico -- lo contrario de D1-D4 (que buscan
-    // PASS con alta divergencia): aqui PASS = el emphasis diverge lo
-    // suficiente del generico (evidencia de que Fase 3 no es un no-op).
+    // D5 - zone_distribution_score (Fase 3): similitud coseno entre la MISMA
+    // banda real de distancia CON emphasis (phase_sequence_factor +
+    // limiter_zone_bias, via applyZoneEmphasis) y esa MISMA banda real SIN
+    // emphasis (% base de methodology_zone_templates tal cual), en fase
+    // build de cada escenario. Arreglo de metrica (diagnostico previo): la
+    // version anterior comparaba banda real CON emphasis contra banda
+    // GENERICA 'all' SIN emphasis - eso mezclaba dos efectos distintos (el
+    // cambio de banda + el emphasis) y el nombre del criterio prometia
+    // "emphasis vs generico" pero en realidad media divergencia de BANDA.
+    // Ahora la banda se mantiene FIJA (la real de cada escenario) y solo
+    // varia si se aplico o no applyZoneEmphasis, asi que D5 aisla el efecto
+    // puro del emphasis. Un score bajo (poca similitud) sigue siendo la
+    // senal ESPERADA de que el emphasis mueve la distribucion -- lo
+    // contrario de D1-D4 (que buscan PASS con alta divergencia): aqui PASS =
+    // el emphasis diverge lo suficiente de la plantilla base (evidencia de
+    // que Fase 3 no es un no-op).
     {
       const perScenario: Array<{ id: string; score: number }> = [];
       for (const s of SCENARIOS) {
         const withEmphasis = await zonesFor(s.methodology, s.distance);
-        const generic = await zonesFor(s.methodology, "custom"); // 'custom' -> distanceToBand -> 'all'
+        const withoutEmphasis = await zonesForNoEmphasis(s.methodology, s.distance);
         const buildWith = withEmphasis.get("build");
-        const buildGeneric = generic.get("build");
-        if (!buildWith || !buildGeneric) continue;
+        const buildWithout = withoutEmphasis.get("build");
+        if (!buildWith || !buildWithout) continue;
         const score = computeZoneDistributionScore(
           Object.fromEntries(buildWith),
-          Object.fromEntries(buildGeneric),
+          Object.fromEntries(buildWithout),
         );
         perScenario.push({ id: s.id, score });
       }
       const avgScore = perScenario.length > 0
         ? Math.round(perScenario.reduce((s, x) => s + x.score, 0) / perScenario.length)
         : 100;
-      // PASS = el emphasis diverge razonablemente del generico (score de
-      // similitud BAJO -> forma distinta); FAIL = el emphasis es un no-op
-      // (score de similitud MUY alto, ~100, indistinguible del generico).
+      // PASS = el emphasis diverge razonablemente de la plantilla base sin
+      // emphasis (score de similitud BAJO -> forma distinta); FAIL = el
+      // emphasis es un no-op (score de similitud MUY alto, ~100,
+      // indistinguible de la plantilla base).
       const status: Status = avgScore >= 98 ? "FAIL" : avgScore >= 92 ? "WARN" : "PASS";
       diversity.push({
-        id: "D5", name: "zone_distribution_score - emphasis vs generico (Fase 3)", axis: "DIVERSIDAD", status,
-        detail: `Similitud coseno media (build, con emphasis vs plantilla generica sin emphasis) = ${avgScore}/100 ` +
-          `sobre ${perScenario.length} escenarios. Bajo = el emphasis mueve la forma de la distribucion (esperado); ` +
-          `~100 = el emphasis no cambia nada (senal de bug o metodologia/distancia sin seed de banda).`,
+        id: "D5", name: "zone_distribution_score - emphasis puro, misma banda (Fase 3)", axis: "DIVERSIDAD", status,
+        detail: `Similitud coseno media (build, MISMA banda real: con emphasis vs sin emphasis) = ${avgScore}/100 ` +
+          `sobre ${perScenario.length} escenarios. Bajo = applyZoneEmphasis (phase_sequence_factor + limiter_zone_bias) ` +
+          `mueve la forma de la distribucion respecto a la plantilla base (esperado); ~100 = el emphasis no cambia ` +
+          `nada para esa metodologia/fase (senal de bug o de que phase_sequence_factor es ~1 ahi).`,
         value: avgScore,
       });
     }
@@ -1179,7 +1297,8 @@ async function main() {
       fail_by_criterion: Object.fromEntries(failByCriterion),
       warn_by_criterion: Object.fromEntries(warnByCriterion),
       // Fase 3 (plan-implementacion.md): zone_distribution_score (coseno,
-      // build, emphasis vs generico) medido en D5. El score COMPUESTO de Fase 3
+      // build, misma banda real CON emphasis vs SIN emphasis) medido en D5.
+      // El score COMPUESTO de Fase 3
       // (0.30 zone_distribution + 0.25 ramp + 0.25 taper + 0.20 coverage,
       // lib/periodization/zone-emphasis.ts:computeCompositePlanScore) NO se
       // calcula aqui: este harness headless no genera sesiones reales de
