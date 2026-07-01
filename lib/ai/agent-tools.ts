@@ -18,6 +18,7 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "shape_foto_distribution",
   "adjust_plan_volume",
   "adjust_microcycle_load",
+  "set_period_objective",
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([

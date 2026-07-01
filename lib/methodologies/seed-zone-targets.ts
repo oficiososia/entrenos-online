@@ -28,7 +28,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
-import type { MethodologyPhaseCode, DistanceBand } from "@/lib/periodization/zone-emphasis";
+import type { MethodologyPhaseCode, DistanceBand, DialValues } from "@/lib/periodization/zone-emphasis";
 import {
   applyZoneEmphasis,
   computeLimiterZoneBias,
@@ -65,6 +65,33 @@ export interface ZoneEmphasisContext {
   limiterGapNormalizado?: number;
   /** Escala k del sesgo (default DEFAULT_LIMITER_K=0.10; el dial limiter_emphasis la mueve 0-0.20 en Fase 5). */
   limiterK?: number;
+  /**
+   * Diales del coach (Fase 5, coach_dial_overrides). `volume_vs_intensity` y
+   * `progresion_base_vs_especifico` se pasan tal cual a applyZoneEmphasis
+   * (dial_modifier multiplicativo). `limiter_emphasis` NO se reenvia a
+   * applyZoneEmphasis (no mueve zonas por si mismo); en su lugar escala `k`
+   * ANTES de calcular limiterBias -- ver dialScaledLimiterK() abajo. Ausente
+   * o null = comportamiento identico a antes de Fase 5.
+   */
+  dials?: DialValues | null;
+}
+
+/**
+ * Escala `k` (el factor del sesgo del limitador, D-A) segun el dial
+ * `limiter_emphasis` en [-1,1]. Contrato exacto de
+ * plan-implementacion.md Fase 5, punto 1: "limiter_emphasis (escala k de D-A
+ * entre 0 y 0.20)". Mapeo lineal: dial=-1 -> k=0, dial=0 -> k=DEFAULT_LIMITER_K
+ * (0.10, el default sin tocar el dial), dial=+1 -> k=0.20. Sin dial (undefined/0)
+ * -> baseK sin cambios (comportamiento identico a antes de Fase 5).
+ */
+export function dialScaledLimiterK(baseK: number, limiterEmphasisDial: number | undefined): number {
+  if (!Number.isFinite(limiterEmphasisDial) || limiterEmphasisDial === 0) return baseK;
+  const clamped = Math.max(-1, Math.min(1, limiterEmphasisDial as number));
+  const KMAX = 0.2;
+  // dial in [-1,1] -> k in [0, KMAX], pasando por baseK en dial=0 solo si
+  // baseK === KMAX/2; para el default real (0.10 == KMAX/2) el mapeo lineal
+  // 0..KMAX coincide exactamente con el punto medio, preservando el default.
+  return Math.max(0, Math.min(KMAX, ((clamped + 1) / 2) * KMAX));
 }
 
 const VALID_METHODOLOGY_PHASES = new Set(["base", "build", "peak", "race"]);
@@ -158,18 +185,23 @@ export async function seedMicrocycleZoneTargets(
 
     let finalTargets: ZoneTargetRow[] = templates;
     if (emphasisContext) {
+      const scaledLimiterK = dialScaledLimiterK(
+        emphasisContext.limiterK ?? DEFAULT_LIMITER_K,
+        emphasisContext.dials?.limiter_emphasis,
+      );
       const limiterBias = limiterActive
         ? computeLimiterZoneBias(
             templates,
             true,
             emphasisContext.limiterGapNormalizado ?? 0,
-            emphasisContext.limiterK ?? DEFAULT_LIMITER_K,
+            scaledLimiterK,
           )
         : null;
       const emphasized = applyZoneEmphasis({
         baseZoneTargets: templates,
         phase: methodologyPhase,
         limiterBias,
+        dials: emphasisContext.dials,
       });
       finalTargets = emphasized.zoneTargets;
     }

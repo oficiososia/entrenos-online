@@ -3099,6 +3099,301 @@ const adjustMicrocycleLoad = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: set_period_objective                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Schema estricto de la interpretacion del modelo (Fase 5,
+ * objetivos-v2-freetext.md §5). El modelo SOLO devuelve el delta + rationale +
+ * confianza; la matematica de suma-0 y el clip por invariantes vive aqui
+ * (determinista), no en el LLM.
+ */
+const periodObjectiveInterpretationSchema = z.object({
+  zone_weight_delta: z.object({
+    Z1: z.number(),
+    Z2: z.number(),
+    Z3: z.number(),
+    Z4: z.number(),
+    Z5: z.number(),
+    Z6: z.number(),
+    Z7: z.number(),
+    Z8: z.number(),
+  }),
+  volume_delta_pct: z
+    .number()
+    .describe("Delta de volumen para esta disciplina/tramo, en % (-30..30). 0 si el texto no pide mas/menos volumen."),
+  session_focus: z
+    .string()
+    .describe("Slug corto de foco de sesion para la UI (ej. 'durability', 'technique', 'threshold'), no un enum del motor."),
+  rationale: z
+    .string()
+    .describe(
+      "Explicacion citada de por que este delta. DEBE usar [evidencia] SOLO si la fuente es Bosquet/Nielsen/Impellizzeri/Buist/Silva Oliveira/Filipas(direccion)/Karsten/Joyner(direccion); en cualquier otro caso [heuristica].",
+    ),
+  confidence: z.enum(["alta", "moderada", "baja"]),
+});
+
+const periodObjectiveDisciplineEnum = z.enum(["swim", "bike", "run"]);
+
+/**
+ * Interpreta free_text con un LLM (generateObject, gpt-5-mini) y devuelve el
+ * delta de zona + rationale + confianza. Determinista aparte: normaliza el
+ * delta a suma 0 (invariante) y recorta el volumen a un rango razonable. NO
+ * aplica ningun tope de HIT/semana aqui (eso se hace al ACEPTAR, cuando se
+ * conoce el % base real de la semana — ver preview en set_period_objective).
+ */
+async function interpretPeriodObjective(opts: {
+  discipline: "swim" | "bike" | "run";
+  freeText: string;
+  methodologyName: string | null;
+  phase: string | null;
+  limiter: string | null;
+}): Promise<
+  | { ok: true; object: z.infer<typeof periodObjectiveInterpretationSchema> }
+  | { ok: false; error: string }
+> {
+  try {
+    const result = await generateObject({
+      model: modelFor("period_objective_interpretation"),
+      schema: periodObjectiveInterpretationSchema,
+      schemaName: "PeriodObjectiveInterpretation",
+      schemaDescription:
+        "Delta de peso por zona (Z1-Z8, en puntos porcentuales, suma DEBE ser 0) + delta de volumen + foco de sesion + rationale citado + confianza, a partir de una frase libre del coach sobre el objetivo de un tramo de semanas para UNA disciplina.",
+      system: [
+        "Eres un asistente de un entrenador de triatlon/resistencia. Recibes una",
+        "frase libre del coach sobre que quiere priorizar en una disciplina",
+        "durante un rango de semanas (ej. 'subir el umbral', 'resistencia a la",
+        "fatiga con tiradas largas', 'solo mantener, nada de series duras').",
+        "Devuelves un delta de PESO DE ZONA (Z1-Z8, en puntos porcentuales,",
+        "positivos suben esa zona, negativos la bajan) que la suma sea",
+        "EXACTAMENTE 0 (redistribuye, no infla el total). Usa el modelo de 8",
+        "zonas del app (Z1-Z2 facil, Z3-Z4 tempo/umbral, Z5+ VO2max y arriba).",
+        "Regla de oro de citas: SOLO puedes marcar `[evidencia]` en el",
+        "rationale si citas a Bosquet, Nielsen, Impellizzeri, Buist, Silva",
+        "Oliveira, Filipas (solo direccion, no magnitud), Karsten o Joyner",
+        "(solo direccion). Cualquier otra fuente o cualquier magnitud/numero",
+        "exacto de shift por zona va marcado `[heuristica]`. Nunca inventes",
+        "una cita que no exista.",
+        "No muevas mas de 25pp en una sola zona salvo que el texto sea muy",
+        "explicito ('nada de Z1', 'solo umbral'). Se conservador.",
+      ].join(" "),
+      prompt: JSON.stringify(
+        {
+          discipline: opts.discipline,
+          free_text: opts.freeText,
+          methodology: opts.methodologyName,
+          phase: opts.phase,
+          declared_limiter: opts.limiter,
+        },
+        null,
+        2,
+      ),
+    });
+    return { ok: true, object: result.object };
+  } catch (err) {
+    console.error("[set_period_objective] generateObject error:", err);
+    return { ok: false, error: "No hemos podido interpretar el objetivo con la IA." };
+  }
+}
+
+const setPeriodObjective = tool({
+  description:
+    "PROPONE un objetivo de periodo en TEXTO LIBRE para UNA disciplina (swim|bike|run) en un rango de semanas. El modelo interpreta la frase y devuelve un delta de peso de zona + volumen + rationale citado + confianza (Modo B: preview, NO aplica nada). El coach acepta/descarta desde la UI; al aceptar, el delta SUSTITUYE (no multiplica) el phase_sequence_factor de esa disciplina en ese tramo. Usa esta tool cuando el coach dirija una disciplina concreta con una frase de intencion (ej. 'en carrera quiero trabajar resistencia a la fatiga con tiradas largas'), NO para cambios puntuales de horas/TSS (usa adjust_plan_volume/adjust_microcycle_load) ni para redistribuir zonas de TODO el plan (usa shape_foto_distribution).",
+  inputSchema: z.object({
+    plan_id: z
+      .string()
+      .uuid()
+      .describe("UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION; no lo inventes."),
+    discipline: periodObjectiveDisciplineEnum.describe("Disciplina a la que aplica el objetivo: swim, bike o run."),
+    week_from: z.number().int().min(1).describe("Semana de inicio del rango (indice 1-based sobre el orden cronologico del plan)."),
+    week_to: z.number().int().min(1).describe("Semana final del rango (inclusive). Debe ser >= week_from."),
+    free_text: z
+      .string()
+      .min(1)
+      .max(280)
+      .describe("Frase del coach describiendo el objetivo para esta disciplina en este rango. 1-280 caracteres."),
+  }),
+  execute: async ({ plan_id, discipline, week_from, week_to, free_text }) => {
+    if (week_to < week_from) {
+      return { error: "week_to debe ser mayor o igual que week_from." };
+    }
+
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Contexto del plan (metodologia + fase representativa del tramo) ---
+    const { data: perio } = await supabase
+      .from("periodizations")
+      .select(
+        `id, methodology_id,
+         training_methodologies ( name ),
+         mesocycles ( id, order_index, training_phases ( code ), microcycles ( id, week_start ) )`,
+      )
+      .eq("id", plan_id)
+      .maybeSingle();
+
+    if (!perio) {
+      return { error: "Periodizacion no encontrada." };
+    }
+
+    type MesoRow = {
+      id: string;
+      order_index: number | null;
+      training_phases: { code: string | null } | null;
+      microcycles: Array<{ id: string; week_start: string }>;
+    };
+    const mesos = ((perio as unknown as { mesocycles: MesoRow[] }).mesocycles ?? [])
+      .slice()
+      .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+    const sortedMicros = mesos
+      .flatMap((m) => (m.microcycles ?? []).map((mc) => ({ ...mc, phaseCode: m.training_phases?.code ?? null })))
+      .sort((a, b) => a.week_start.localeCompare(b.week_start));
+
+    if (sortedMicros.length === 0) {
+      return { error: "La periodizacion no tiene microciclos todavia." };
+    }
+    if (week_from > sortedMicros.length) {
+      return { error: `El plan solo tiene ${sortedMicros.length} semanas; week_from=${week_from} esta fuera de rango.` };
+    }
+    const clampedWeekTo = Math.min(week_to, sortedMicros.length);
+    const weeksInRange = sortedMicros.slice(week_from - 1, clampedWeekTo);
+    const microIdsInRange = weeksInRange.map((w) => w.id);
+
+    const methodologyName =
+      (perio as unknown as { training_methodologies: { name: string } | null }).training_methodologies?.name ?? null;
+    // Fase representativa del tramo: la de la primera semana (un tramo corto normalmente no cruza mas de 1-2 fases).
+    const representativePhase = weeksInRange[0]?.phaseCode ?? null;
+
+    // Limitador declarado del atleta para esta disciplina (contexto, no aplica solo).
+    const { data: perioAthlete } = await supabase
+      .from("periodizations")
+      .select("athletes ( performance_limiter_swim, performance_limiter_bike, performance_limiter_run )")
+      .eq("id", plan_id)
+      .maybeSingle();
+    const athleteLimiters = (perioAthlete as unknown as {
+      athletes: {
+        performance_limiter_swim: string | null;
+        performance_limiter_bike: string | null;
+        performance_limiter_run: string | null;
+      } | null;
+    } | null)?.athletes;
+    const limiterForDiscipline =
+      discipline === "swim"
+        ? athleteLimiters?.performance_limiter_swim ?? null
+        : discipline === "bike"
+          ? athleteLimiters?.performance_limiter_bike ?? null
+          : athleteLimiters?.performance_limiter_run ?? null;
+
+    // --- 2) Interpretar el texto con el modelo -------------------------------
+    const interpretation = await interpretPeriodObjective({
+      discipline,
+      freeText: free_text,
+      methodologyName,
+      phase: representativePhase,
+      limiter: limiterForDiscipline,
+    });
+    if (!interpretation.ok) {
+      return { error: interpretation.error };
+    }
+
+    // --- 3) Normalizar el delta a suma 0 (invariante, determinista) --------
+    const rawDelta = interpretation.object.zone_weight_delta;
+    const zones = Object.keys(rawDelta) as Array<keyof typeof rawDelta>;
+    const sum = zones.reduce((s, z) => s + rawDelta[z], 0);
+    const correction = sum / zones.length;
+    const normalizedDelta: Record<string, number> = {};
+    for (const z of zones) {
+      normalizedDelta[z] = Math.round((rawDelta[z] - correction) * 10) / 10;
+    }
+
+    const clampedVolumeDelta = Math.max(-30, Math.min(30, interpretation.object.volume_delta_pct));
+
+    // --- 4) Ver si hay un objetivo ACEPTADO previo que se solape -----------
+    const { data: overlapping } = await supabase
+      .from("period_objectives")
+      .select("id, free_text, week_from, week_to, status")
+      .eq("plan_id", plan_id)
+      .eq("discipline", discipline)
+      .eq("status", "accepted");
+    const overlapRows = (overlapping ?? []) as Array<{
+      id: string;
+      free_text: string;
+      week_from: number;
+      week_to: number;
+      status: string;
+    }>;
+    const overlapped = overlapRows.find((r) => r.week_from <= clampedWeekTo && r.week_to >= week_from);
+
+    // --- 5) Persistir SIEMPRE la propuesta (proposed), aceptada o no despues ---
+    const { data: inserted, error: insErr } = await supabase
+      .from("period_objectives")
+      .insert({
+        plan_id,
+        discipline,
+        week_from,
+        week_to: clampedWeekTo,
+        free_text,
+        zone_weight_delta: normalizedDelta,
+        volume_delta_pct: clampedVolumeDelta,
+        rationale: interpretation.object.rationale,
+        confidence: interpretation.object.confidence,
+        status: "proposed",
+      })
+      .select("id")
+      .maybeSingle();
+
+    if (insErr || !inserted) {
+      console.error("[set_period_objective] insert period_objectives", insErr);
+      return { error: "No hemos podido guardar la propuesta de objetivo." };
+    }
+
+    // --- 6) Preview: % de zona actual (representativo, primera semana del tramo) ---
+    const zoneRowsForFirstWeek = await fetchMicrocycleZoneTargets([weeksInRange[0]!.id]);
+    const currentZones = zoneRowsForFirstWeek.get(weeksInRange[0]!.id) ?? [];
+    const zoneBefore: Record<string, number> = {};
+    for (const z of currentZones) zoneBefore[z.zone_code] = z.target_pct;
+    const zoneAfter: Record<string, number> = {};
+    for (const z of Object.keys(zoneBefore)) {
+      zoneAfter[z] = Math.max(0, (zoneBefore[z] ?? 0) + (normalizedDelta[z] ?? 0));
+    }
+    const afterSum = Object.values(zoneAfter).reduce((s, v) => s + v, 0);
+    if (afterSum > 0) {
+      for (const z of Object.keys(zoneAfter)) zoneAfter[z] = (zoneAfter[z] / afterSum) * 100;
+    }
+
+    return {
+      objective_id: inserted.id as string,
+      plan_id,
+      discipline,
+      week_from,
+      week_to: clampedWeekTo,
+      free_text,
+      zone_weight_delta: normalizedDelta,
+      volume_delta_pct: clampedVolumeDelta,
+      session_focus: interpretation.object.session_focus,
+      rationale: interpretation.object.rationale,
+      confidence: interpretation.object.confidence,
+      preview: {
+        zone_before: zoneBefore,
+        zone_after: zoneAfter,
+        weeks_affected: microIdsInRange.length,
+      },
+      overlaps_previous_objective: overlapped
+        ? { id: overlapped.id, free_text: overlapped.free_text, week_from: overlapped.week_from, week_to: overlapped.week_to }
+        : null,
+      caveats: [
+        "El delta de zona SUSTITUYE (no multiplica) el enfasis por fase de esta disciplina en este tramo si aceptas.",
+        "Al aceptar se recorta al tope de sesiones HIT/semana y al suelo de 2% por zona de la metodologia; el rationale lo avisara si se recorta.",
+        overlapped
+          ? `Sustituye el objetivo previo aceptado '${overlapped.free_text}' en las semanas solapadas.`
+          : null,
+      ].filter((c): c is string => c !== null),
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -3118,6 +3413,7 @@ export const chatTools = {
   shape_foto_distribution: shapeFotoDistribution,
   adjust_plan_volume: adjustPlanVolume,
   adjust_microcycle_load: adjustMicrocycleLoad,
+  set_period_objective: setPeriodObjective,
   explain_workout: explainWorkout,
   progress_workout: progressWorkout,
   generate_variation: generateVariation,

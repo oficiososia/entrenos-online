@@ -303,6 +303,7 @@ export default async function PeriodizationDetailPage({
           periodizationId={periodization.id}
           initialMicrocycleId={activeMicrocycle?.id}
           currentPhase={currentMeso?.phase.code}
+          totalWeeks={totalWeeks}
         />
       }
     >

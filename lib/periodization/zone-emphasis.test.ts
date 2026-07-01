@@ -8,9 +8,13 @@ import {
   computeZoneDistributionScore,
   computeCompositePlanScore,
   zoneTargetsToEcoShare,
+  dialMultiplierForZone,
+  DIAL_SCALE,
+  DIAL_HARD_CAP,
   COMPOSITE_SCORE_WEIGHTS,
   ZONE_FLOOR_PCT,
   type ZoneTargetRow,
+  type DialValues,
 } from "./zone-emphasis";
 
 describe("distanceToBand", () => {
@@ -173,6 +177,109 @@ describe("applyZoneEmphasis - invariantes (suma 100, floor 2%)", () => {
     const result = applyZoneEmphasis({ baseZoneTargets: [], phase: "base" });
     expect(result.zoneTargets).toEqual([]);
     expect(result.adjusted).toBe(false);
+  });
+});
+
+describe("dialMultiplierForZone - los 3 diales del coach (Fase 5)", () => {
+  it("sin diales (objeto vacio) -> multiplicador 1 en todas las bandas", () => {
+    expect(dialMultiplierForZone({}, "Z1")).toBe(1);
+    expect(dialMultiplierForZone({}, "Z4")).toBe(1);
+    expect(dialMultiplierForZone({}, "Z7")).toBe(1);
+  });
+
+  it("Z3-Z4 (banda media) nunca se mueve por volume_vs_intensity ni progresion_base_vs_especifico", () => {
+    const dials: DialValues = { volume_vs_intensity: 1, progresion_base_vs_especifico: -1 };
+    expect(dialMultiplierForZone(dials, "Z3")).toBe(1);
+    expect(dialMultiplierForZone(dials, "Z4")).toBe(1);
+  });
+
+  it("volume_vs_intensity +1 sube low (Z1-Z2) y baja high (Z5-Z8)", () => {
+    const dials: DialValues = { volume_vs_intensity: 1 };
+    expect(dialMultiplierForZone(dials, "Z1")).toBeGreaterThan(1);
+    expect(dialMultiplierForZone(dials, "Z6")).toBeLessThan(1);
+  });
+
+  it("progresion_base_vs_especifico +1 sube high (Z5-Z8) y baja low (Z1-Z2) -- efecto opuesto", () => {
+    const dials: DialValues = { progresion_base_vs_especifico: 1 };
+    expect(dialMultiplierForZone(dials, "Z1")).toBeLessThan(1);
+    expect(dialMultiplierForZone(dials, "Z6")).toBeGreaterThan(1);
+  });
+
+  it("contrato weight*(1+dial*0.20): dial=1 en un solo eje da swing exacto de DIAL_SCALE", () => {
+    const dials: DialValues = { volume_vs_intensity: 1 };
+    expect(dialMultiplierForZone(dials, "Z1")).toBeCloseTo(1 + DIAL_SCALE, 5);
+    expect(dialMultiplierForZone(dials, "Z6")).toBeCloseTo(1 - DIAL_SCALE, 5);
+  });
+
+  it("tope duro: ningun swing supera DIAL_HARD_CAP aunque ambos diales se combinen", () => {
+    const dials: DialValues = { volume_vs_intensity: 1, progresion_base_vs_especifico: -1 };
+    const multLow = dialMultiplierForZone(dials, "Z1");
+    const multHigh = dialMultiplierForZone(dials, "Z6");
+    expect(multLow).toBeLessThanOrEqual(1 + DIAL_HARD_CAP + 1e-9);
+    expect(multHigh).toBeGreaterThanOrEqual(1 - DIAL_HARD_CAP - 1e-9);
+  });
+
+  it("valores fuera de [-1,1] se clampan (no revienta, no dispara mas alla del cap)", () => {
+    const dials: DialValues = { volume_vs_intensity: 5 };
+    expect(dialMultiplierForZone(dials, "Z1")).toBeLessThanOrEqual(1 + DIAL_HARD_CAP + 1e-9);
+  });
+
+  it("limiter_emphasis en el objeto de diales no afecta el multiplicador (se aplica aparte, escalando k)", () => {
+    const withLimiterDial: DialValues = { limiter_emphasis: 1 };
+    expect(dialMultiplierForZone(withLimiterDial, "Z1")).toBe(1);
+    expect(dialMultiplierForZone(withLimiterDial, "Z6")).toBe(1);
+  });
+});
+
+describe("applyZoneEmphasis - dial_modifier compuesto con la fase (Fase 5)", () => {
+  const base: ZoneTargetRow[] = [
+    { zone_code: "Z1", target_pct: 18 },
+    { zone_code: "Z2", target_pct: 55 },
+    { zone_code: "Z3", target_pct: 12 },
+    { zone_code: "Z4", target_pct: 5 },
+    { zone_code: "Z5", target_pct: 5 },
+    { zone_code: "Z6", target_pct: 5 },
+  ];
+
+  it("sin dials -> resultado identico a no pasar el campo (compatibilidad hacia atras)", () => {
+    const withUndefined = applyZoneEmphasis({ baseZoneTargets: base, phase: "build" });
+    const withNull = applyZoneEmphasis({ baseZoneTargets: base, phase: "build", dials: null });
+    expect(withNull.zoneTargets).toEqual(withUndefined.zoneTargets);
+  });
+
+  it("dial volume_vs_intensity +1 sube Z1/Z2 respecto a sin dial", () => {
+    const withoutDial = applyZoneEmphasis({ baseZoneTargets: base, phase: "build" });
+    const withDial = applyZoneEmphasis({
+      baseZoneTargets: base,
+      phase: "build",
+      dials: { volume_vs_intensity: 1 },
+    });
+    const z2Without = withoutDial.zoneTargets.find((z) => z.zone_code === "Z2")?.target_pct ?? 0;
+    const z2With = withDial.zoneTargets.find((z) => z.zone_code === "Z2")?.target_pct ?? 0;
+    expect(z2With).toBeGreaterThan(z2Without);
+  });
+
+  it("la suma sigue siendo ~100 con dial aplicado (invariante no se rompe)", () => {
+    const result = applyZoneEmphasis({
+      baseZoneTargets: base,
+      phase: "peak",
+      dials: { volume_vs_intensity: -1, progresion_base_vs_especifico: 1 },
+    });
+    const sum = result.zoneTargets.reduce((s, z) => s + z.target_pct, 0);
+    expect(sum).toBeCloseTo(100, 0);
+  });
+
+  it("el floor de 2% se sigue respetando con dial + limitador compuestos", () => {
+    const bias = computeLimiterZoneBias(base, true, 0.6, 0.1);
+    const result = applyZoneEmphasis({
+      baseZoneTargets: base,
+      phase: "peak",
+      limiterBias: bias,
+      dials: { volume_vs_intensity: 1, limiter_emphasis: 1 },
+    });
+    for (const z of result.zoneTargets) {
+      expect(z.target_pct).toBeGreaterThanOrEqual(ZONE_FLOOR_PCT - 0.01);
+    }
   });
 });
 

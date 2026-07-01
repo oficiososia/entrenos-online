@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Command, PanelRightClose, Sparkles } from "lucide-react";
+import { ChevronDown, Command, PanelRightClose, Sliders, Sparkles } from "lucide-react";
 
 import { ChatThread, type ChatThreadApi } from "@/components/chat/chat-thread";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import type { ChatStoredMessage } from "@/components/chat/types";
 import type { PlanningChatContext } from "@/lib/ai/planning-context";
 import { openCommandPalette } from "@/components/layout/command-palette";
 import type { OpenPlanningCopilotDetail } from "@/lib/periodization/planning-copilot-bus";
+import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
 
 interface PlanningCopilotPanelProps {
   conversationId: string;
@@ -31,6 +32,8 @@ interface PlanningCopilotPanelProps {
   activeMicrocycleId?: string;
   /** Código de la fase del mesociclo activo (p.ej. "base"). */
   currentPhase?: string;
+  /** Nº total de semanas del plan (Fase 5: acota el rango del formulario de objetivos). */
+  totalWeeks?: number;
   /**
    * Llamado cuando el coach hace clic en el botón de colapso. Lo inyecta
    * PlanningPageShell vía cloneElement (no se pasa desde el Server Component,
@@ -55,6 +58,7 @@ export function PlanningCopilotPanel({
   initialMicrocycleId,
   activeMicrocycleId,
   currentPhase,
+  totalWeeks,
   onCollapse,
   openRequest,
 }: PlanningCopilotPanelProps) {
@@ -224,6 +228,25 @@ export function PlanningCopilotPanel({
           </Button>
         ))}
       </div>
+
+      {/* Fase 5: diales + objetivos activos + toggle inversa (colapsable para
+          no restar espacio permanente al chat). */}
+      <details className="group shrink-0 border-b">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-foreground">
+          <span className="flex items-center gap-1.5">
+            <Sliders className="size-3.5 text-primary" aria-hidden />
+            Individualización
+          </span>
+          <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="max-h-[50vh] overflow-y-auto">
+          <CoachDialsPanel
+            periodizationId={periodizationId}
+            totalWeeks={totalWeeks ?? 1}
+            onSendToChat={(text) => apiRef.current?.send(text)}
+          />
+        </div>
+      </details>
 
       {/* Chat: texto siempre visible + mic push-to-talk (Espacio) integrados
           en ChatComposer (superficie única, Fase 4 §3.2 diseno.md). */}

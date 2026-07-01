@@ -1,0 +1,454 @@
+"use client";
+
+/**
+ * coach-dials-panel.tsx - Fase 5: seccion de diales + objetivos activos +
+ * toggle de periodizacion inversa, dentro del panel unificado del copiloto
+ * (planning-copilot-panel.tsx).
+ *
+ * Contrato Modo B (plan-implementacion.md §1.3, Fase 5 punto 5): mover un
+ * dial dispara un PREVIEW (previewCoachDials, sin escribir nada); el coach
+ * confirma con "Aplicar cambios" (saveCoachDials) o descarta el movimiento del
+ * slider sin persistir. "Revertir diales" es una accion separada de
+ * "descartar ediciones manuales" (esa vive en la celda/editor de la foto, no
+ * aqui): revertCoachDials borra coach_dial_overrides pero NUNCA toca
+ * is_manual_override=true.
+ */
+
+import * as React from "react";
+import { RotateCcw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import {
+  fetchCoachDials,
+  previewCoachDials,
+  saveCoachDials,
+  revertCoachDials,
+  type DialPreviewResult,
+} from "@/app/(app)/periodization/[id]/dial-actions";
+import {
+  fetchActivePeriodObjectives,
+  removePeriodObjective,
+  type PeriodObjectiveListItem,
+} from "@/app/(app)/periodization/[id]/period-objective-actions";
+import { DIAL_NAMES, type DialName, type DialValues } from "@/lib/periodization/zone-emphasis";
+
+const DIAL_META: Record<DialName, { label: string; lowLabel: string; highLabel: string; hint: string }> = {
+  volume_vs_intensity: {
+    label: "Volumen vs. intensidad",
+    lowLabel: "Mas intensidad",
+    highLabel: "Mas volumen",
+    hint: "Mueve peso entre Z1-Z2 (volumen facil) y Z5-Z8 (alta intensidad).",
+  },
+  progresion_base_vs_especifico: {
+    label: "Progresion base vs. especifico",
+    lowLabel: "Mas base",
+    highLabel: "Mas especifico",
+    hint: "Mueve peso entre Z1-Z2 y Z5-Z8 en sentido contrario al dial anterior.",
+  },
+  limiter_emphasis: {
+    label: "Enfasis en el limitador",
+    lowLabel: "Sin sesgo",
+    highLabel: "Maximo sesgo",
+    hint: "Escala k del sesgo hacia Z2 en la disciplina limitante declarada (0 a 0.20).",
+  },
+};
+
+const ZERO_DIALS: DialValues = { volume_vs_intensity: 0, progresion_base_vs_especifico: 0, limiter_emphasis: 0 };
+
+const DISCIPLINE_OPTIONS: Array<{ code: "swim" | "bike" | "run"; label: string }> = [
+  { code: "swim", label: "Natación" },
+  { code: "bike", label: "Ciclismo" },
+  { code: "run", label: "Carrera" },
+];
+
+const SUGGESTED_CHIPS: Record<"swim" | "bike" | "run", string[]> = {
+  swim: ["Técnica y aeróbico, nada de series duras", "Series de umbral"],
+  bike: ["Subir el umbral", "Meter algo de VO2max"],
+  run: ["Resistencia a la fatiga, tiradas largas", "Velocidad y economía"],
+};
+
+function isZoneCode(code: string): code is ZoneCode {
+  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
+}
+
+interface CoachDialsPanelProps {
+  periodizationId: string;
+  /** Semana total del plan, para acotar el rango del formulario de objetivo. */
+  totalWeeks: number;
+  /** Envía un texto al chat del copiloto (invoca set_period_objective vía el agente). */
+  onSendToChat: (text: string) => void;
+}
+
+export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: CoachDialsPanelProps) {
+  const [savedDials, setSavedDials] = React.useState<DialValues>(ZERO_DIALS);
+  const [draftDials, setDraftDials] = React.useState<DialValues>(ZERO_DIALS);
+  const [preview, setPreview] = React.useState<DialPreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [reverting, setReverting] = React.useState(false);
+  const [inverse, setInverse] = React.useState(false);
+  const [objectives, setObjectives] = React.useState<PeriodObjectiveListItem[]>([]);
+  const [objectiveFormOpen, setObjectiveFormOpen] = React.useState(false);
+  const [weekFrom, setWeekFrom] = React.useState(1);
+  const [weekTo, setWeekTo] = React.useState(Math.min(4, Math.max(1, totalWeeks)));
+  const [texts, setTexts] = React.useState<Record<"swim" | "bike" | "run", string>>({
+    swim: "",
+    bike: "",
+    run: "",
+  });
+
+  const loadObjectives = React.useCallback(() => {
+    void fetchActivePeriodObjectives(periodizationId).then(setObjectives);
+  }, [periodizationId]);
+
+  React.useEffect(() => {
+    void fetchCoachDials(periodizationId).then((d) => {
+      const merged = { ...ZERO_DIALS, ...d };
+      setSavedDials(merged);
+      setDraftDials(merged);
+    });
+    loadObjectives();
+  }, [periodizationId, loadObjectives]);
+
+  const isDirty = DIAL_NAMES.some((name) => (draftDials[name] ?? 0) !== (savedDials[name] ?? 0));
+
+  const runPreview = React.useCallback(
+    (dials: DialValues) => {
+      setPreviewLoading(true);
+      void previewCoachDials({ periodizationId, dials }).then((result) => {
+        setPreviewLoading(false);
+        if (result.ok) {
+          setPreview(result);
+        } else {
+          toast.error(result.error);
+        }
+      });
+    },
+    [periodizationId],
+  );
+
+  const onDialChange = React.useCallback(
+    (name: DialName, value: number) => {
+      const next = { ...draftDials, [name]: value };
+      setDraftDials(next);
+      runPreview(next);
+    },
+    [draftDials, runPreview],
+  );
+
+  const onApply = React.useCallback(() => {
+    setSaving(true);
+    void saveCoachDials({ periodizationId, dials: draftDials }).then((result) => {
+      setSaving(false);
+      if (result.ok) {
+        toast.success("Diales aplicados. La foto se ha recalculado.");
+        setSavedDials(draftDials);
+        setPreview(null);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }, [periodizationId, draftDials]);
+
+  const onDiscardDraft = React.useCallback(() => {
+    setDraftDials(savedDials);
+    setPreview(null);
+  }, [savedDials]);
+
+  const onRevert = React.useCallback(() => {
+    setReverting(true);
+    void revertCoachDials(periodizationId).then((result) => {
+      setReverting(false);
+      if (result.ok) {
+        toast.success("Diales revertidos al default del motor.");
+        setSavedDials(ZERO_DIALS);
+        setDraftDials(ZERO_DIALS);
+        setPreview(null);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }, [periodizationId]);
+
+  const onToggleInverse = React.useCallback(
+    (checked: boolean) => {
+      setInverse(checked);
+      onSendToChat(
+        checked
+          ? "Activa la periodización inversa de todo el plan (shape_foto_distribution, operation invert): invierte el arco de intensidad entre fases sin reordenar mesociclos."
+          : "Desactiva la periodización inversa: vuelve al arco de intensidad estándar (base con más Z1-Z2, race más polarizada).",
+      );
+    },
+    [onSendToChat],
+  );
+
+  const onGenerateObjectiveProposals = React.useCallback(() => {
+    for (const opt of DISCIPLINE_OPTIONS) {
+      const text = texts[opt.code].trim();
+      if (text.length === 0) continue;
+      onSendToChat(
+        `Objetivo de periodo para ${opt.label} (semanas ${weekFrom}-${weekTo}): "${text}". Usa set_period_objective con discipline="${opt.code}", week_from=${weekFrom}, week_to=${weekTo}, free_text="${text}".`,
+      );
+    }
+    setTexts({ swim: "", bike: "", run: "" });
+    setObjectiveFormOpen(false);
+    // El coach ve las cards de propuesta en el hilo; refrescamos la lista de
+    // activos por si ya habia aceptado algo en otra pestaña mientras tanto.
+    loadObjectives();
+  }, [texts, weekFrom, weekTo, onSendToChat, loadObjectives]);
+
+  const onRemoveObjective = React.useCallback(
+    (id: string) => {
+      void removePeriodObjective({ objectiveId: id, periodizationId }).then((result) => {
+        if (result.ok) {
+          toast.success("Objetivo quitado.");
+          loadObjectives();
+        } else {
+          toast.error(result.error);
+        }
+      });
+    },
+    [periodizationId, loadObjectives],
+  );
+
+  return (
+    <div className="flex flex-col gap-4 border-t px-3 py-3">
+      {/* --------------------------- Diales del coach --------------------------- */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Diales del coach
+          </span>
+          {(savedDials.volume_vs_intensity || savedDials.progresion_base_vs_especifico || savedDials.limiter_emphasis) ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+              disabled={reverting}
+              onClick={onRevert}
+            >
+              <RotateCcw className="size-3" aria-hidden />
+              Revertir diales
+            </Button>
+          ) : null}
+        </div>
+
+        {DIAL_NAMES.map((name) => {
+          const meta = DIAL_META[name];
+          const value = draftDials[name] ?? 0;
+          return (
+            <div key={name} className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-foreground">{meta.label}</span>
+                <span className="font-mono tabular-nums text-muted-foreground">{value.toFixed(2)}</span>
+              </div>
+              <Slider
+                min={-1}
+                max={1}
+                step={0.05}
+                value={value}
+                onValueChange={(v) => onDialChange(name, typeof v === "number" ? v : (v[0] ?? 0))}
+              />
+              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                <span>{meta.lowLabel}</span>
+                <span>{meta.highLabel}</span>
+              </div>
+            </div>
+          );
+        })}
+
+        {isDirty ? (
+          <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+            <span className="text-[11px] font-medium text-foreground">
+              Previsualización del impacto
+            </span>
+            {previewLoading ? (
+              <span className="text-[11px] text-muted-foreground">Calculando…</span>
+            ) : preview ? (
+              <>
+                <div className="flex flex-col gap-1">
+                  {preview.aggregateDelta.map((d) => (
+                    <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                      {isZoneCode(d.zone_code) ? (
+                        <ZoneBadge code={d.zone_code} size="sm" />
+                      ) : (
+                        <span className="font-mono text-[10px]">{d.zone_code}</span>
+                      )}
+                      <span className="text-muted-foreground">{d.before}%</span>
+                      <span aria-hidden>→</span>
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          d.after > d.before
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : d.after < d.before
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-foreground",
+                        )}
+                      >
+                        {d.after}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <span className="text-[10px] text-muted-foreground">
+                  {preview.microcyclesRecomputed} semana(s) recalculadas
+                  {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
+                  {preview.microcyclesWithObjective > 0
+                    ? ` · ${preview.microcyclesWithObjective} con objetivo activo (sin tocar)`
+                    : ""}
+                </span>
+              </>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
+                Descartar
+              </Button>
+              <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
+                Aplicar cambios
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* --------------------------- Periodización inversa --------------------------- */}
+      <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-2">
+        <div className="flex flex-col">
+          <span className="text-xs font-medium text-foreground">Periodización inversa</span>
+          <span className="text-[10px] text-muted-foreground">
+            OFF por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
+          </span>
+        </div>
+        <Switch checked={inverse} onCheckedChange={onToggleInverse} size="sm" />
+      </div>
+
+      {/* --------------------------- Objetivos activos --------------------------- */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Objetivos activos
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 gap-1 px-1.5 text-[11px]"
+            onClick={() => setObjectiveFormOpen((v) => !v)}
+          >
+            <Sparkles className="size-3" aria-hidden />
+            Asignar objetivo
+          </Button>
+        </div>
+
+        {objectives.length === 0 ? (
+          <span className="text-[11px] text-muted-foreground">Sin objetivos activos.</span>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {objectives.map((o) => (
+              <li
+                key={o.id}
+                className="flex items-start justify-between gap-2 rounded-md border border-border/60 px-2 py-1.5 text-[11px]"
+                title={o.rationale ?? undefined}
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium text-foreground">
+                    {DISCIPLINE_OPTIONS.find((d) => d.code === o.discipline)?.label ?? o.discipline} · sem{" "}
+                    {o.week_from}-{o.week_to}
+                  </span>
+                  <span className="truncate text-muted-foreground">{o.free_text}</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-5 shrink-0 px-1 text-[10px] text-muted-foreground"
+                  onClick={() => onRemoveObjective(o.id)}
+                >
+                  Quitar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {objectiveFormOpen ? (
+          <div className="flex flex-col gap-2 rounded-md border border-border/60 p-2">
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-muted-foreground">Semanas</span>
+              <input
+                type="number"
+                min={1}
+                max={totalWeeks}
+                value={weekFrom}
+                onChange={(e) => setWeekFrom(Math.max(1, Number(e.target.value) || 1))}
+                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
+              />
+              <span aria-hidden>–</span>
+              <input
+                type="number"
+                min={1}
+                max={totalWeeks}
+                value={weekTo}
+                onChange={(e) => setWeekTo(Math.max(1, Number(e.target.value) || 1))}
+                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
+              />
+            </div>
+
+            {DISCIPLINE_OPTIONS.map((opt) => (
+              <div key={opt.code} className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-foreground">{opt.label}</span>
+                <Textarea
+                  value={texts[opt.code]}
+                  onChange={(e) => setTexts((t) => ({ ...t, [opt.code]: e.target.value }))}
+                  placeholder="Deja en blanco para mantener el énfasis base…"
+                  className="min-h-10 text-[11px]"
+                  maxLength={280}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {SUGGESTED_CHIPS[opt.code].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted"
+                      onClick={() => setTexts((t) => ({ ...t, [opt.code]: chip }))}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 text-[11px]"
+                onClick={() => {
+                  setTexts({ swim: "", bike: "", run: "" });
+                  setObjectiveFormOpen(false);
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button size="sm" className="h-6 text-[11px]" onClick={onGenerateObjectiveProposals}>
+                Generar propuestas
+              </Button>
+            </div>
+            {objectives.length > 0 ? (
+              <Badge variant="secondary" className="w-fit text-[10px] font-normal">
+                Nuevo objetivo sustituye al activo si se solapa
+              </Badge>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 /**
- * zone-emphasis.ts - Fase 3 del motor de individualizacion: pesos de zona por
- * fase/metodologia/distancia + limitador->zona + score de distribucion.
+ * zone-emphasis.ts - Fase 3/5 del motor de individualizacion: pesos de zona por
+ * fase/metodologia/distancia + limitador->zona + diales del coach + score de
+ * distribucion.
  *
  * Rompe la homogeneizacion (D1 de scripts/eval/macro-quality-battery.ts: hoy
  * dos metodologias pueden dar un plan casi identico, par minimo ~0.000)
@@ -11,8 +12,18 @@
  * §1.2, formula de enfasis):
  *   1. base_template[zona]              - methodology_zone_templates (+ distance_band)
  *   2. x phase_sequence_factor[fase]     - piramide en base -> polariza cerca de A
- *   3. + limiter_zone_bias[zona]         - limitador de la disciplina (P1.3, conecta con D-A de F2)
- *   4. normaliza a suma 100, floor 2%, respeta tope max_hit_sessions (llamador)
+ *   3. x dial_modifier[dial]             - los 3 diales del coach (Fase 5, objetivos-y-diales.md §1)
+ *   4. + limiter_zone_bias[zona]         - limitador de la disciplina (P1.3, conecta con D-A de F2)
+ *   5. normaliza a suma 100, floor 2%, respeta tope max_hit_sessions (llamador)
+ *
+ * NOTA (Fase 5, precedencia canonica de plan-implementacion.md §1.1): esta
+ * funcion es la capa 4-5 de la precedencia (dial > default). Las capas
+ * superiores -- edicion manual de celda (1) y objetivo de periodo aceptado (2,
+ * `period_objectives`) -- se resuelven ANTES de llegar aqui: el llamador
+ * (recompute de diales, ver coach-dials.ts) nunca reescribe una fila
+ * `microcycle_zone_targets.is_manual_override = true`, y un objetivo aceptado
+ * para esa disciplina/semana sustituye el resultado de esta funcion en vez de
+ * componerse con el (nunca se multiplican).
  *
  * REGLA DE ORO DEL GATE (pre-implementacion-gate.md, veracidad-datos.md): la
  * DIRECCION piramide-en-base -> polarizada-en-especifico esta en Filipas 2022
@@ -227,8 +238,89 @@ export function computeLimiterZoneBias(
 }
 
 // ---------------------------------------------------------------------------
-// 3. applyZoneEmphasis - compone phase_sequence_factor + limiter_zone_bias,
-//    normaliza a suma 100 y aplica el floor de 2% (invariantes compartidos)
+// 2b. dial_modifier - los 3 diales del coach (Fase 5, objetivos-y-diales.md §1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Los 3 diales del panel de individualizacion (Fase 5). Reemplazan los 4 de
+ * `diseno.md` §2.5: se elimina `frontload_vs_backload` (su funcion la cubren
+ * los objetivos por periodo, `period_objectives`).
+ *
+ * - `volume_vs_intensity`: +1 = mas volumen -> sube Z1/Z2, baja Z5+.
+ * - `progresion_base_vs_especifico`: +1 = mas especifico/polarizado -> sube
+ *   Z5+, baja Z1/Z2 (efecto opuesto a volume_vs_intensity en las mismas
+ *   bandas; si el coach mueve ambos a +1 se compensan parcialmente, es
+ *   intencional: son ejes distintos, no alias).
+ * - `limiter_emphasis`: escala `k` del sesgo del limitador (D-A,
+ *   computeLimiterZoneBias) entre 0 y 0.20; en +1, dobla el bonus por defecto
+ *   (DEFAULT_LIMITER_K=0.10 -> 0.20). NO mueve pesos de zona por si mismo mas
+ *   alla de escalar ese sesgo.
+ */
+export type DialName =
+  | "volume_vs_intensity"
+  | "progresion_base_vs_especifico"
+  | "limiter_emphasis";
+
+export const DIAL_NAMES: readonly DialName[] = [
+  "volume_vs_intensity",
+  "progresion_base_vs_especifico",
+  "limiter_emphasis",
+];
+
+/** value en [-1, 1] por dial (coach_dial_overrides.value). Diales ausentes = 0 (sin efecto). */
+export type DialValues = Partial<Record<DialName, number>>;
+
+/**
+ * Contrato de los diales (parametros-y-variables.md, punto 6, "MANTENER"):
+ * `weight_final = weight_base * (1 + dial * DIAL_SCALE)`, con tope duro
+ * `DIAL_HARD_CAP` sobre el swing total absoluto para evitar planes
+ * degenerados. Eleccion de ingenieria, no derivada de literatura -- no lleva
+ * marcador [evidencia] en ningun rationale.
+ */
+export const DIAL_SCALE = 0.2;
+export const DIAL_HARD_CAP = 0.4;
+
+function clampDial(value: number | undefined): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-1, Math.min(1, value as number));
+}
+
+/**
+ * Aplica `volume_vs_intensity` y `progresion_base_vs_especifico` como
+ * multiplicadores por banda de zona (low=Z1-Z2, mid=Z3-Z4, high=Z5-Z8), en el
+ * mismo espacio que phase_sequence_factor. `limiter_emphasis` NO se aplica
+ * aqui (escala `k` en el llamador de computeLimiterZoneBias, ver
+ * seed-zone-targets.ts); se acepta en `DialValues` solo para que el llamador
+ * pueda pasar el mismo objeto de diales sin filtrarlo.
+ *
+ * volume_vs_intensity +1 (mas volumen)   -> low *= (1+0.20), high *= (1-0.20)
+ * progresion_base_vs_especifico +1 (mas especifico) -> high *= (1+0.20), low *= (1-0.20)
+ * mid (Z3-Z4) no se toca por ninguno de los dos diales: son los extremos los
+ * que compiten por espacio, el "gris" de umbral queda fuera de este dial (el
+ * catalogo de objetivos por periodo es quien mueve Z3-Z4 con intencion).
+ */
+export function dialMultiplierForZone(dials: DialValues, zoneCode: string): number {
+  const band = zoneBand(zoneCode);
+  if (band === "mid") return 1;
+
+  const volIntensity = clampDial(dials.volume_vs_intensity);
+  const baseSpecific = clampDial(dials.progresion_base_vs_especifico);
+
+  // low se beneficia de +volume_vs_intensity y se perjudica de +progresion_base_vs_especifico.
+  // high es exactamente lo contrario. Se combinan ANTES de aplicar el cap para
+  // que dos diales opuestos a +1 no dupliquen el swing por separado.
+  const netForLow = volIntensity - baseSpecific;
+  const netForHigh = baseSpecific - volIntensity;
+  const net = band === "low" ? netForLow : netForHigh;
+
+  const swing = Math.max(-DIAL_HARD_CAP, Math.min(DIAL_HARD_CAP, net * DIAL_SCALE));
+  return 1 + swing;
+}
+
+// ---------------------------------------------------------------------------
+// 3. applyZoneEmphasis - compone phase_sequence_factor + limiter_zone_bias +
+//    dial_modifier, normaliza a suma 100 y aplica el floor de 2% (invariantes
+//    compartidos)
 // ---------------------------------------------------------------------------
 
 export interface ApplyZoneEmphasisInput {
@@ -237,27 +329,32 @@ export interface ApplyZoneEmphasisInput {
   phase: MethodologyPhaseCode;
   /** Sesgo de zona del limitador para ESTA disciplina (computeLimiterZoneBias), o null si no aplica. */
   limiterBias?: LimiterZoneBiasResult | null;
+  /** Diales del coach (Fase 5) para este plan, o null/ausente = sin dial (comportamiento identico a antes de Fase 5). */
+  dials?: DialValues | null;
 }
 
 export interface ApplyZoneEmphasisResult {
   zoneTargets: ZoneTargetRow[];
-  /** true si algun ajuste (fase o limitador) desvio el resultado del input base. */
+  /** true si algun ajuste (fase, limitador o dial) desvio el resultado del input base. */
   adjusted: boolean;
 }
 
 /**
- * Aplica phase_sequence_factor (multiplicativo) y limiter_zone_bias (aditivo,
- * en pp) sobre los % base, y renormaliza para que la suma siga siendo
- * exactamente 100 por disciplina/semana, con floor de ZONE_FLOOR_PCT en toda
- * zona que partia de >0 (invariantes de
- * docs/specs/copiloto-individualizacion/plan-implementacion.md §1.2).
+ * Aplica phase_sequence_factor (multiplicativo), dial_modifier (multiplicativo,
+ * §2.5 objetivos-y-diales.md) y limiter_zone_bias (aditivo, en pp) sobre los %
+ * base, y renormaliza para que la suma siga siendo exactamente 100 por
+ * disciplina/semana, con floor de ZONE_FLOOR_PCT en toda zona que partia de >0
+ * (invariantes de docs/specs/copiloto-individualizacion/plan-implementacion.md
+ * §1.2).
  *
- * Orden: (1) multiplica por phase_sequence_factor; (2) suma el delta del
- * limitador (en pp, sobre la escala ya multiplicada); (3) aplica floor;
- * (4) renormaliza a 100. Determinista, sin aleatoriedad.
+ * Orden: (1) multiplica por phase_sequence_factor; (2) multiplica por
+ * dial_modifier (mismo espacio multiplicativo que la fase, se componen ANTES
+ * de tocar pp); (3) suma el delta del limitador (en pp, sobre la escala ya
+ * multiplicada); (4) aplica floor; (5) renormaliza a 100. Determinista, sin
+ * aleatoriedad.
  */
 export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmphasisResult {
-  const { baseZoneTargets, phase, limiterBias } = input;
+  const { baseZoneTargets, phase, limiterBias, dials } = input;
   const active = baseZoneTargets.filter((z) => Number.isFinite(z.target_pct) && z.target_pct > 0);
   if (active.length === 0) return { zoneTargets: [], adjusted: false };
 
@@ -267,7 +364,15 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
     target_pct: z.target_pct * phaseSequenceFactorForZone(phase, z.zone_code),
   }));
 
-  // (2) limiter_zone_bias aditivo (en pp, ya calculado sobre el reparto activo original).
+  // (2) dial_modifier multiplicativo (volume_vs_intensity + progresion_base_vs_especifico).
+  if (dials) {
+    working = working.map((z) => ({
+      zone_code: z.zone_code,
+      target_pct: z.target_pct * dialMultiplierForZone(dials, z.zone_code),
+    }));
+  }
+
+  // (3) limiter_zone_bias aditivo (en pp, ya calculado sobre el reparto activo original).
   if (limiterBias?.applied) {
     working = working.map((z) => ({
       zone_code: z.zone_code,
@@ -279,7 +384,7 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
   // pero el multiplicador de fase es siempre >0; esto es un guard defensivo).
   working = working.map((z) => ({ ...z, target_pct: Math.max(0, z.target_pct) }));
 
-  // (3) floor: toda zona que arranco activa nunca cae por debajo de ZONE_FLOOR_PCT
+  // (4) floor: toda zona que arranco activa nunca cae por debajo de ZONE_FLOOR_PCT
   //     una vez renormalizada. Aplicamos el floor DESPUES de una primera
   //     normalizacion a 100 para que el floor compita de forma justa con el resto.
   const sumBeforeFloor = working.reduce((s, z) => s + z.target_pct, 0);
@@ -301,7 +406,7 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
     });
   }
 
-  // (4) Redondeo a 2 decimales preservando suma ~100 (el consumidor en BD ya
+  // (5) Redondeo a 2 decimales preservando suma ~100 (el consumidor en BD ya
   // usa numeric(5,2); no hacemos largest-remainder aqui porque el consumidor
   // de sesiones (foto-fill.ts allocateByWeights) ya hace su propio reparto
   // entero - esto solo necesita ser estable y sumar ~100 con tolerancia float).

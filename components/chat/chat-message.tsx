@@ -37,6 +37,10 @@ import {
   type AdjustMicrocycleLoadOutput,
 } from "@/components/periodization/adjust-microcycle-load-card";
 import {
+  PeriodObjectiveProposalCard,
+  type PeriodObjectiveOutput,
+} from "@/components/periodization/period-objective-proposal-card";
+import {
   SwimSessionCard,
   type SwimSessionCardData,
   type SwimSegmentData,
@@ -531,6 +535,19 @@ function parseAdjustMicrocycleLoad(
   return output as unknown as AdjustMicrocycleLoadOutput;
 }
 
+/**
+ * Valida el output de `set_period_objective` (Fase 5): requiere objective_id +
+ * plan_id + preview con zone_before/zone_after.
+ */
+function parsePeriodObjective(output: unknown): PeriodObjectiveOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (typeof output.objective_id !== "string") return null;
+  if (typeof output.plan_id !== "string") return null;
+  if (!isObject(output.preview)) return null;
+  return output as unknown as PeriodObjectiveOutput;
+}
+
 function toProposalCardData(
   out: ProposeAssignmentNewOutput,
 ): ProposalCardData {
@@ -759,6 +776,27 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       const adjustLoad = parseAdjustMicrocycleLoad(part.output);
       if (adjustLoad) {
         return <AdjustMicrocycleLoadCard output={adjustLoad} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "set_period_objective": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const periodObjective = parsePeriodObjective(part.output);
+      if (periodObjective) {
+        return <PeriodObjectiveProposalCard output={periodObjective} />;
       }
       return (
         <GenericToolPart
