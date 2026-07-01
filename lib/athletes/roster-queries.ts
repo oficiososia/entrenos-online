@@ -262,7 +262,7 @@ async function batchGoalEvents(
   const { data, error } = await supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
+      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
     )
     .in("athlete_id", athleteIds)
     .gte("event_date", todayStr)
@@ -289,6 +289,8 @@ async function batchGoalEvents(
     created_by: string | null;
     created_at: string;
     updated_at: string;
+    target_ctl: number | null;
+    tsb_target_race_day: number | null;
   }>) {
     let arr = map.get(row.athlete_id);
     if (!arr) {
@@ -313,6 +315,8 @@ async function batchGoalEvents(
       created_by: row.created_by,
       created_at: row.created_at,
       updated_at: row.updated_at,
+      target_ctl: row.target_ctl ?? null,
+      tsb_target_race_day: row.tsb_target_race_day ?? 20,
     });
   }
   return map;

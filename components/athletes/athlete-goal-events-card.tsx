@@ -367,16 +367,25 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
   const [sport, setSport] = React.useState<string>("");
   // Distance is controlled for the same reason as sport.
   const [distance, setDistance] = React.useState<string>("");
+  // Fase 1 copiloto de individualizacion — ancla PMC del evento.
+  const [targetCtl, setTargetCtl] = React.useState<string>("");
+  const [tsbTargetRaceDay, setTsbTargetRaceDay] = React.useState<string>("20");
 
   React.useEffect(() => {
     if (state?.mode === "edit") {
       setPriority(state.event.priority);
       setSport(state.event.sport ?? "");
       setDistance(state.event.distance ?? "");
+      setTargetCtl(
+        state.event.target_ctl != null ? String(state.event.target_ctl) : "",
+      );
+      setTsbTargetRaceDay(String(state.event.tsb_target_race_day ?? 20));
     } else if (state?.mode === "create") {
       setPriority("A");
       setSport("");
       setDistance("");
+      setTargetCtl("");
+      setTsbTargetRaceDay("20");
     }
   }, [state]);
 
@@ -536,6 +545,47 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="goal-event-target-ctl">CTL objetivo</Label>
+              <Input
+                id="goal-event-target-ctl"
+                name="target_ctl"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={300}
+                step={0.1}
+                placeholder="p.ej. 85"
+                value={targetCtl}
+                onChange={(e) => setTargetCtl(e.target.value)}
+                disabled={isPending}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                CTL (forma acumulada) esperado en la fecha del evento.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="goal-event-tsb-target">TSB objetivo (día A)</Label>
+              <Input
+                id="goal-event-tsb-target"
+                name="tsb_target_race_day"
+                type="number"
+                inputMode="decimal"
+                min={-100}
+                max={100}
+                step={1}
+                placeholder="20"
+                value={tsbTargetRaceDay}
+                onChange={(e) => setTsbTargetRaceDay(e.target.value)}
+                disabled={isPending}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Default +20. Carrera B: 0-10, carrera C: -10-0.
+              </p>
             </div>
           </div>
 

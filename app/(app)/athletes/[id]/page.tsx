@@ -284,6 +284,19 @@ export default async function AthleteProfilePage({
                 : "",
             modality: athlete.modality ?? "triathlon",
             includes_gym: athlete.includes_gym,
+            years_training:
+              athlete.years_training != null
+                ? String(athlete.years_training)
+                : "",
+            body_weight_kg:
+              athlete.body_weight_kg != null
+                ? String(athlete.body_weight_kg)
+                : "",
+            performance_limiter_swim: athlete.performance_limiter_swim ?? "",
+            performance_limiter_bike: athlete.performance_limiter_bike ?? "",
+            performance_limiter_run: athlete.performance_limiter_run ?? "",
+            gender: athlete.gender ?? "",
+            menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
           }}
         />
         </div>

@@ -333,6 +333,75 @@ export function validateAtpVolumeBand(input: {
   return null;
 }
 
+// Fase 1 copiloto de individualizacion — years_training (anos de entreno).
+const yearsTrainingSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .int()
+    .min(0, "Tiene que ser positivo")
+    .max(80, "Valor no válido")
+    .nullable()
+    .optional(),
+);
+
+// Fase 1 copiloto de individualizacion — body_weight_kg (peso corporal, w/kg y RED-S).
+const bodyWeightKgSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseFloat(v.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .min(20, "Peso no válido")
+    .max(200, "Peso no válido")
+    .nullable()
+    .optional(),
+);
+
+// D-A — limitador declarado por el coach (vo2max/economy/strength/none), por disciplina.
+const performanceLimiterSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    return v;
+  },
+  z.enum(["vo2max", "economy", "strength", "none"]).nullable().optional(),
+);
+
+// D-F — genero (V1: solo captura el dato, el ajuste de zonas es V2).
+const genderSchema = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    return v;
+  },
+  z
+    .enum(["male", "female", "other", "prefer_not_to_say"])
+    .nullable()
+    .optional(),
+);
+
+// D-F — seguimiento del ciclo menstrual. FormData manda "true" | "false" (string).
+const menstrualCycleTrackingSchema = z.preprocess(
+  (v) => {
+    if (v === true || v === false) return v;
+    if (v === "true") return true;
+    if (v === "false" || v === "" || v === null || v === undefined) return false;
+    return false;
+  },
+  z.boolean().default(false),
+);
+
 export const athleteCreateSchema = z.object({
   first_name: z
     .string()
@@ -363,6 +432,14 @@ export const athleteCreateSchema = z.object({
   // MM — modalidad + entrenamiento de fuerza.
   modality: modalitySchema,
   includes_gym: includesGymSchema,
+  // Fase 1 copiloto de individualizacion — vector rico del atleta.
+  years_training: yearsTrainingSchema,
+  body_weight_kg: bodyWeightKgSchema,
+  performance_limiter_swim: performanceLimiterSchema,
+  performance_limiter_bike: performanceLimiterSchema,
+  performance_limiter_run: performanceLimiterSchema,
+  gender: genderSchema,
+  menstrual_cycle_tracking: menstrualCycleTrackingSchema,
 });
 
 export type AthleteCreateInput = z.infer<typeof athleteCreateSchema>;
@@ -385,6 +462,14 @@ export const athleteUpdateSchema = z.object({
   // MM — modalidad + entrenamiento de fuerza.
   modality: modalitySchema,
   includes_gym: includesGymSchema,
+  // Fase 1 copiloto de individualizacion — vector rico del atleta.
+  years_training: yearsTrainingSchema,
+  body_weight_kg: bodyWeightKgSchema,
+  performance_limiter_swim: performanceLimiterSchema,
+  performance_limiter_bike: performanceLimiterSchema,
+  performance_limiter_run: performanceLimiterSchema,
+  gender: genderSchema,
+  menstrual_cycle_tracking: menstrualCycleTrackingSchema,
 });
 
 export type AthleteUpdateInput = z.infer<typeof athleteUpdateSchema>;

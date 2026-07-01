@@ -62,6 +62,14 @@ interface RawAthleteWithLevels {
   modality: string | null;
   includes_gym: boolean | null;
   photo_path: string | null;
+  // Fase 1 copiloto de individualizacion — vector rico del atleta.
+  years_training: number | null;
+  body_weight_kg: number | null;
+  performance_limiter_swim: string | null;
+  performance_limiter_bike: string | null;
+  performance_limiter_run: string | null;
+  gender: string | null;
+  menstrual_cycle_tracking: boolean | null;
   athlete_discipline_levels: AthleteRawLevel[] | null;
 }
 
@@ -234,6 +242,14 @@ export interface AthleteDetail {
   // MM — modalidad + entrenamiento de fuerza.
   modality: string | null;
   includes_gym: boolean;
+  // Fase 1 copiloto de individualizacion — vector rico del atleta.
+  years_training: number | null;
+  body_weight_kg: number | null;
+  performance_limiter_swim: string | null;
+  performance_limiter_bike: string | null;
+  performance_limiter_run: string | null;
+  gender: string | null;
+  menstrual_cycle_tracking: boolean;
 }
 
 export async function fetchAthleteById(
@@ -251,6 +267,9 @@ export async function fetchAthleteById(
         current_fitness_level, recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
+        years_training, body_weight_kg,
+        performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
+        gender, menstrual_cycle_tracking,
         photo_path,
         athlete_discipline_levels (discipline_id, level_id)
       `,
@@ -301,6 +320,13 @@ export async function fetchAthleteById(
     max_weekly_hours: row.max_weekly_hours,
     modality: row.modality,
     includes_gym: row.includes_gym ?? false,
+    years_training: row.years_training,
+    body_weight_kg: row.body_weight_kg,
+    performance_limiter_swim: row.performance_limiter_swim,
+    performance_limiter_bike: row.performance_limiter_bike,
+    performance_limiter_run: row.performance_limiter_run,
+    gender: row.gender,
+    menstrual_cycle_tracking: row.menstrual_cycle_tracking ?? false,
   };
 }
 

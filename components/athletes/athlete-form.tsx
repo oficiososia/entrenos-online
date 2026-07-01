@@ -51,6 +51,14 @@ export interface AthleteFormValues {
   /** MM — modalidad y entrenamiento de fuerza. */
   modality: string; // triathlon | running_only | cycling_only | swimming_only
   includes_gym: boolean;
+  /** Fase 1 copiloto de individualizacion — vector rico del atleta. */
+  years_training: string;
+  body_weight_kg: string;
+  performance_limiter_swim: string; // "" | vo2max | economy | strength | none
+  performance_limiter_bike: string;
+  performance_limiter_run: string;
+  gender: string; // "" | male | female | other | prefer_not_to_say
+  menstrual_cycle_tracking: boolean;
 }
 
 /**
@@ -92,6 +100,22 @@ const MODALITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "running_only", label: "Solo running" },
   { value: "cycling_only", label: "Solo ciclismo" },
   { value: "swimming_only", label: "Solo natación" },
+];
+
+// D-A — limitador declarado por el coach, por disciplina.
+const PERFORMANCE_LIMITER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "vo2max", label: "VO2max (potencia aeróbica)" },
+  { value: "economy", label: "Economía de movimiento" },
+  { value: "strength", label: "Fuerza" },
+  { value: "none", label: "Sin limitador claro" },
+];
+
+// D-F — género (V1: solo captura el dato).
+const GENDER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "male", label: "Hombre" },
+  { value: "female", label: "Mujer" },
+  { value: "other", label: "Otro" },
+  { value: "prefer_not_to_say", label: "Prefiere no decirlo" },
 ];
 
 export function AthleteForm({
@@ -140,6 +164,28 @@ export function AthleteForm({
     defaultValues?.includes_gym ?? false,
   );
 
+  // ---- Fase 1 copiloto de individualizacion — vector rico del atleta ----
+  const [yearsTraining, setYearsTraining] = React.useState<string>(
+    defaultValues?.years_training ?? "",
+  );
+  const [bodyWeightKg, setBodyWeightKg] = React.useState<string>(
+    defaultValues?.body_weight_kg ?? "",
+  );
+  const [limiterSwim, setLimiterSwim] = React.useState<string>(
+    defaultValues?.performance_limiter_swim ?? "",
+  );
+  const [limiterBike, setLimiterBike] = React.useState<string>(
+    defaultValues?.performance_limiter_bike ?? "",
+  );
+  const [limiterRun, setLimiterRun] = React.useState<string>(
+    defaultValues?.performance_limiter_run ?? "",
+  );
+  const [gender, setGender] = React.useState<string>(
+    defaultValues?.gender ?? "",
+  );
+  const [menstrualCycleTracking, setMenstrualCycleTracking] =
+    React.useState<boolean>(defaultValues?.menstrual_cycle_tracking ?? false);
+
   const parsedTarget = parseFloatOrNull(weeklyHoursTarget);
   const parsedMin = parseFloatOrNull(minHours);
   const parsedMax = parseFloatOrNull(maxHours);
@@ -171,19 +217,10 @@ export function AthleteForm({
     bandError = "La semana más fácil no puede superar a la más difícil.";
   }
 
-  // Helper local: muestra el botón "Historial" sólo si estamos en edit y hay
-  // athleteId. En create no hay historial que mostrar.
+  // Sólo mostramos el botón "Historial" si estamos en edit y hay athleteId.
+  // En create no hay historial que mostrar. El componente vive fuera del
+  // render (top-level) para no recrearse en cada pasada.
   const showHistory = mode === "edit" && athleteId != null;
-  function HistoryBtn({ field, label }: { field: string; label: string }) {
-    if (!showHistory) return null;
-    return (
-      <FieldHistoryModal
-        athleteId={athleteId!}
-        field={field}
-        fieldLabelEs={label}
-      />
-    );
-  }
 
   return (
     <div id={formId} className="flex flex-col gap-4">
@@ -246,7 +283,7 @@ export function AthleteForm({
             <Label htmlFor={`${formId}-birthdate`}>Fecha de nacimiento</Label>
             <div className="flex items-center gap-1.5">
               <FieldOriginBadge origin={fieldOrigins?.birthdate} />
-              <HistoryBtn field="birthdate" label="Fecha de nacimiento" />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="birthdate" label="Fecha de nacimiento" />
             </div>
           </div>
           <Input
@@ -310,8 +347,8 @@ export function AthleteForm({
           <div className="flex flex-wrap items-center gap-1.5">
             <FieldOriginBadge origin={fieldOrigins?.modality} />
             <FieldOriginBadge origin={fieldOrigins?.includes_gym} />
-            <HistoryBtn field="modality" label="Modalidad" />
-            <HistoryBtn field="includes_gym" label="Entrenamiento de fuerza" />
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="modality" label="Modalidad" />
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="includes_gym" label="Entrenamiento de fuerza" />
           </div>
         </div>
 
@@ -363,9 +400,8 @@ export function AthleteForm({
           <div className="flex flex-wrap items-center gap-1.5">
             <FieldOriginBadge origin={fieldOrigins?.available_days} />
             <FieldOriginBadge origin={fieldOrigins?.weekly_hours_target} />
-            <HistoryBtn field="available_days" label="Días disponibles" />
-            <HistoryBtn
-              field="weekly_hours_target"
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="available_days" label="Días disponibles" />
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="weekly_hours_target"
               label="Horas/semana objetivo"
             />
           </div>
@@ -458,20 +494,16 @@ export function AthleteForm({
             <FieldOriginBadge origin={fieldOrigins?.recovery_cycle_weeks} />
             <FieldOriginBadge origin={fieldOrigins?.min_weekly_hours} />
             <FieldOriginBadge origin={fieldOrigins?.max_weekly_hours} />
-            <HistoryBtn
-              field="current_fitness_level"
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="current_fitness_level"
               label="Nivel de forma actual"
             />
-            <HistoryBtn
-              field="recovery_cycle_weeks"
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="recovery_cycle_weeks"
               label="Ciclo de recuperación"
             />
-            <HistoryBtn
-              field="min_weekly_hours"
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="min_weekly_hours"
               label="Semana más fácil (horas)"
             />
-            <HistoryBtn
-              field="max_weekly_hours"
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="max_weekly_hours"
               label="Semana más difícil (horas)"
             />
           </div>
@@ -612,6 +644,167 @@ export function AthleteForm({
           </p>
         ) : null}
       </div>
+
+      {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Perfil para individualización
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <FieldOriginBadge origin={fieldOrigins?.years_training} />
+            <FieldOriginBadge origin={fieldOrigins?.body_weight_kg} />
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="years_training" label="Años de entrenamiento" />
+            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="body_weight_kg" label="Peso corporal" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-years_training`}>
+              Años de entrenamiento
+            </Label>
+            <Input
+              id={`${formId}-years_training`}
+              name="years_training"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={80}
+              step={1}
+              placeholder="p.ej. 5"
+              value={yearsTraining}
+              onChange={(e) => setYearsTraining(e.target.value)}
+              disabled={disabled}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-body_weight_kg`}>
+              Peso corporal (kg)
+            </Label>
+            <Input
+              id={`${formId}-body_weight_kg`}
+              name="body_weight_kg"
+              type="number"
+              inputMode="decimal"
+              min={20}
+              max={200}
+              step={0.1}
+              placeholder="p.ej. 68.5"
+              value={bodyWeightKg}
+              onChange={(e) => setBodyWeightKg(e.target.value)}
+              disabled={disabled}
+            />
+          </div>
+        </div>
+
+        {/* D-A — limitador declarado por el coach, por disciplina */}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-foreground">
+              Limitador de rendimiento por disciplina
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_swim} />
+              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_bike} />
+              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_run} />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_swim"
+                label="Limitador natación"
+              />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_bike"
+                label="Limitador ciclismo"
+              />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_run"
+                label="Limitador carrera"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <DisciplineBadge code="natacion" size="sm" />
+              <PerformanceLimiterSelect
+                name="performance_limiter_swim"
+                value={limiterSwim}
+                onValueChange={setLimiterSwim}
+                disabled={disabled}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <DisciplineBadge code="ciclismo" size="sm" />
+              <PerformanceLimiterSelect
+                name="performance_limiter_bike"
+                value={limiterBike}
+                onValueChange={setLimiterBike}
+                disabled={disabled}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <DisciplineBadge code="carrera" size="sm" />
+              <PerformanceLimiterSelect
+                name="performance_limiter_run"
+                value={limiterRun}
+                onValueChange={setLimiterRun}
+                disabled={disabled}
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Lo declara el coach. Sesgo proporcional a la brecha del limitador
+            (heurística, no evidencia directa).
+          </p>
+        </div>
+
+        {/* D-F — género y seguimiento de ciclo menstrual (V1: solo captura) */}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-foreground">
+              Género
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <FieldOriginBadge origin={fieldOrigins?.gender} />
+              <FieldOriginBadge origin={fieldOrigins?.menstrual_cycle_tracking} />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="gender" label="Género" />
+              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="menstrual_cycle_tracking"
+                label="Seguimiento de ciclo menstrual"
+              />
+            </div>
+          </div>
+          <div className="max-w-xs">
+            <GenderSelect
+              name="gender"
+              value={gender}
+              onValueChange={setGender}
+              disabled={disabled}
+            />
+          </div>
+          {gender === "female" ? (
+            <label className="mt-1 flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={menstrualCycleTracking}
+                onChange={(e) =>
+                  setMenstrualCycleTracking(e.currentTarget.checked)
+                }
+                disabled={disabled}
+                aria-label="Seguimiento de ciclo menstrual"
+                className="h-4 w-4 rounded border-border accent-foreground"
+              />
+              <span>Hacer seguimiento del ciclo menstrual</span>
+            </label>
+          ) : null}
+          <input
+            type="hidden"
+            name="menstrual_cycle_tracking"
+            value={
+              gender === "female" && menstrualCycleTracking ? "true" : "false"
+            }
+          />
+          <p className="text-[11px] text-muted-foreground">
+            V1: solo se captura el dato. El ajuste fino de zonas por ciclo
+            queda para una versión futura.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -659,6 +852,29 @@ function OptionButton({
   );
 }
 
+interface HistoryBtnProps {
+  field: string;
+  label: string;
+  showHistory: boolean;
+  athleteId?: string;
+}
+
+/**
+ * Botón "Historial" — sólo se muestra en modo edit con athleteId conocido.
+ * Componente top-level (no definido dentro del render de AthleteForm) para
+ * que no se recree en cada pasada.
+ */
+function HistoryBtn({ field, label, showHistory, athleteId }: HistoryBtnProps) {
+  if (!showHistory || athleteId == null) return null;
+  return (
+    <FieldHistoryModal
+      athleteId={athleteId}
+      field={field}
+      fieldLabelEs={label}
+    />
+  );
+}
+
 interface LevelSelectProps {
   name: string;
   defaultValue: string;
@@ -688,6 +904,85 @@ function LevelSelect({ name, defaultValue, disabled }: LevelSelectProps) {
           {LEVEL_OPTIONS.map((n) => (
             <SelectItem key={n} value={String(n)}>
               <LevelBadge n={n} size="sm" />
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
+}
+
+interface PerformanceLimiterSelectProps {
+  name: string;
+  value: string;
+  onValueChange: (v: string) => void;
+  disabled?: boolean;
+}
+
+/** D-A — select de limitador (vo2max/economy/strength/none) por disciplina. */
+function PerformanceLimiterSelect({
+  name,
+  value,
+  onValueChange,
+  disabled,
+}: PerformanceLimiterSelectProps) {
+  return (
+    <>
+      <input type="hidden" name={name} value={value} />
+      <Select
+        value={value === "" ? CLEAR_VALUE : value}
+        onValueChange={(v: string | null) =>
+          onValueChange(!v || v === CLEAR_VALUE ? "" : v)
+        }
+        disabled={disabled}
+      >
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder="Sin declarar" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={CLEAR_VALUE}>
+            <span className="text-muted-foreground">Sin declarar</span>
+          </SelectItem>
+          {PERFORMANCE_LIMITER_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
+}
+
+interface GenderSelectProps {
+  name: string;
+  value: string;
+  onValueChange: (v: string) => void;
+  disabled?: boolean;
+}
+
+/** D-F — select de género (V1: solo captura el dato). */
+function GenderSelect({ name, value, onValueChange, disabled }: GenderSelectProps) {
+  return (
+    <>
+      <input type="hidden" name={name} value={value} />
+      <Select
+        value={value === "" ? CLEAR_VALUE : value}
+        onValueChange={(v: string | null) =>
+          onValueChange(!v || v === CLEAR_VALUE ? "" : v)
+        }
+        disabled={disabled}
+      >
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder="Sin especificar" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={CLEAR_VALUE}>
+            <span className="text-muted-foreground">Sin especificar</span>
+          </SelectItem>
+          {GENDER_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
             </SelectItem>
           ))}
         </SelectContent>

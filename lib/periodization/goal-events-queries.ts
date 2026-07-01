@@ -47,6 +47,10 @@ export interface CoachGoalEvent {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** CTL objetivo en la fecha del evento (Fase 1 copiloto de individualizacion). */
+  target_ctl: number | null;
+  /** TSB (forma) objetivo el dia del evento. Default +20 (D-G/D-D). */
+  tsb_target_race_day: number;
 }
 
 function coercePriority(p: string): GoalPriority {
@@ -96,7 +100,7 @@ export async function fetchGoalEventsByAthlete(
   let q = supabase
     .from("athlete_goal_events")
     .select(
-      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at",
+      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
     )
     .eq("athlete_id", athleteId)
     .order("event_date", { ascending: true });
@@ -125,6 +129,11 @@ export async function fetchGoalEventsByAthlete(
     created_by: row.created_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    target_ctl:
+      (row as { target_ctl?: number | null }).target_ctl ?? null,
+    tsb_target_race_day:
+      (row as { tsb_target_race_day?: number | null }).tsb_target_race_day ??
+      20,
   }));
 }
 

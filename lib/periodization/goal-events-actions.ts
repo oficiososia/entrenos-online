@@ -47,6 +47,10 @@ interface GoalEventInput {
   distance: string | null;
   notes: string | null;
   periodization_id: string | null;
+  /** CTL objetivo en la fecha del evento (Fase 1 copiloto de individualizacion). */
+  target_ctl: number | null;
+  /** TSB objetivo el dia del evento. Default +20 (D-G/D-D). */
+  tsb_target_race_day: number;
 }
 
 function readForm(formData: FormData): GoalEventInput {
@@ -56,6 +60,17 @@ function readForm(formData: FormData): GoalEventInput {
     return s.length === 0 ? null : s;
   };
 
+  const parseNumOrNull = (v: FormDataEntryValue | null): number | null => {
+    const s = trim(v);
+    if (s == null) return null;
+    const n = Number.parseFloat(s.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const tsbRaw = trim(formData.get("tsb_target_race_day"));
+  const tsbParsed =
+    tsbRaw != null ? Number.parseFloat(tsbRaw.replace(",", ".")) : NaN;
+
   return {
     name: String(formData.get("name") ?? "").trim(),
     event_date: String(formData.get("event_date") ?? "").trim(),
@@ -64,6 +79,8 @@ function readForm(formData: FormData): GoalEventInput {
     distance: trim(formData.get("distance")),
     notes: trim(formData.get("notes")),
     periodization_id: trim(formData.get("periodization_id")),
+    target_ctl: parseNumOrNull(formData.get("target_ctl")),
+    tsb_target_race_day: Number.isFinite(tsbParsed) ? tsbParsed : 20,
   };
 }
 
@@ -81,6 +98,12 @@ function validate(input: GoalEventInput): string | null {
   }
   if (input.distance != null && !DISTANCES.has(input.distance)) {
     return "Distancia inválida.";
+  }
+  if (input.target_ctl != null && (input.target_ctl < 0 || input.target_ctl > 300)) {
+    return "El CTL objetivo no es válido.";
+  }
+  if (input.tsb_target_race_day < -100 || input.tsb_target_race_day > 100) {
+    return "El TSB objetivo no es válido.";
   }
   return null;
 }
@@ -108,6 +131,8 @@ export async function createCoachGoalEvent(
     notes: input.notes,
     created_by: user.id,
     periodization_id: input.periodization_id ?? null,
+    target_ctl: input.target_ctl,
+    tsb_target_race_day: input.tsb_target_race_day,
   });
 
   if (error) {
@@ -142,6 +167,8 @@ export async function updateCoachGoalEvent(
       sport: input.sport,
       distance: input.distance,
       notes: input.notes,
+      target_ctl: input.target_ctl,
+      tsb_target_race_day: input.tsb_target_race_day,
     })
     .eq("id", id);
 

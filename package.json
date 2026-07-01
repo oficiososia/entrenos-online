@@ -21,6 +21,7 @@
     "eval:coach-qa": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts",
     "eval:plan-quality-battery": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/plan-quality-battery.ts",
     "eval:macro-quality": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/macro-quality-battery.ts",
+    "eval:profile-divergence": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/profile-divergence.ts",
     "seed:knowledge": "npx dotenvx run -f .env.local -- npx tsx scripts/seed-knowledge-base.ts"
   },
   "dependencies": {

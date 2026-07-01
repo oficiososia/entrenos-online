@@ -80,6 +80,14 @@ export async function createAthlete(
     max_weekly_hours: formData.get("max_weekly_hours"),
     modality: formData.get("modality"),
     includes_gym: formData.get("includes_gym"),
+    // Fase 1 copiloto de individualizacion — vector rico del atleta.
+    years_training: formData.get("years_training"),
+    body_weight_kg: formData.get("body_weight_kg"),
+    performance_limiter_swim: formData.get("performance_limiter_swim"),
+    performance_limiter_bike: formData.get("performance_limiter_bike"),
+    performance_limiter_run: formData.get("performance_limiter_run"),
+    gender: formData.get("gender"),
+    menstrual_cycle_tracking: formData.get("menstrual_cycle_tracking"),
   };
 
   const parsed = athleteCreateSchema.safeParse(raw);
@@ -121,6 +129,14 @@ export async function createAthlete(
     // form no lo tocó y dejamos el DEFAULT de la columna.
     ...(parsed.data.modality != null ? { modality: parsed.data.modality } : {}),
     includes_gym: parsed.data.includes_gym,
+    // Fase 1 copiloto de individualizacion — vector rico del atleta.
+    years_training: parsed.data.years_training ?? null,
+    body_weight_kg: parsed.data.body_weight_kg ?? null,
+    performance_limiter_swim: parsed.data.performance_limiter_swim ?? null,
+    performance_limiter_bike: parsed.data.performance_limiter_bike ?? null,
+    performance_limiter_run: parsed.data.performance_limiter_run ?? null,
+    gender: parsed.data.gender ?? null,
+    menstrual_cycle_tracking: parsed.data.menstrual_cycle_tracking,
   };
 
   const { data: created, error: insertErr } = await supabase
@@ -215,6 +231,14 @@ export async function updateAthlete(
     max_weekly_hours: formData.get("max_weekly_hours"),
     modality: formData.get("modality"),
     includes_gym: formData.get("includes_gym"),
+    // Fase 1 copiloto de individualizacion — vector rico del atleta.
+    years_training: formData.get("years_training"),
+    body_weight_kg: formData.get("body_weight_kg"),
+    performance_limiter_swim: formData.get("performance_limiter_swim"),
+    performance_limiter_bike: formData.get("performance_limiter_bike"),
+    performance_limiter_run: formData.get("performance_limiter_run"),
+    gender: formData.get("gender"),
+    menstrual_cycle_tracking: formData.get("menstrual_cycle_tracking"),
   };
 
   const parsed = athleteUpdateSchema.safeParse(raw);
@@ -248,7 +272,10 @@ export async function updateAthlete(
     return { ok: false, error: "No hemos podido cargar el atleta." };
   }
 
-  // 2. UPDATE de los campos sólo-coach (no van por field-actions).
+  // 2. UPDATE de los campos sólo-coach (no van por field-actions). El vector
+  //    rico del atleta (Fase 1 copiloto de individualizacion) tambien vive
+  //    aqui: D-A/D-F son campos que declara el coach, no el bloque
+  //    bidireccional coach/atleta de ATHLETE_EDITABLE_FIELDS.
   const { error } = await supabase
     .from("athletes")
     .update({
@@ -257,6 +284,13 @@ export async function updateAthlete(
       email: parsed.data.email ?? null,
       notes: parsed.data.notes ?? null,
       constraints_notes: parsed.data.constraints_notes ?? null,
+      years_training: parsed.data.years_training ?? null,
+      body_weight_kg: parsed.data.body_weight_kg ?? null,
+      performance_limiter_swim: parsed.data.performance_limiter_swim ?? null,
+      performance_limiter_bike: parsed.data.performance_limiter_bike ?? null,
+      performance_limiter_run: parsed.data.performance_limiter_run ?? null,
+      gender: parsed.data.gender ?? null,
+      menstrual_cycle_tracking: parsed.data.menstrual_cycle_tracking,
     })
     .eq("id", athleteId);
 
