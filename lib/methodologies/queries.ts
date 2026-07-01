@@ -110,17 +110,43 @@ export const fetchMicrocycleZoneTargets = cache(
 // Para auto-seed: trae todas las % por fase/zona de una metodología
 export interface MethodologyZoneTarget {
   phase_code: "base" | "build" | "peak" | "race";
-  zone_code: "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
+  zone_code: "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
   target_pct: number;
+  distance_band?: "long" | "short" | "all";
 }
 
+/**
+ * Banda de distancia del evento objetivo (methodology_zone_templates.distance_band).
+ * FUENTE UNICA (columna en la tabla existente, no tabla separada, ver
+ * migracion 20260701120000_methodology_zone_templates_distance_band_column.sql,
+ * R7 del pre-implementacion-gate.md). 'all' = generico, sin especificidad.
+ */
+export type DistanceBand = "long" | "short" | "all";
+
+/**
+ * Trae las plantillas de zona de una metodologia para una banda de distancia
+ * concreta, con FALLBACK a 'all' (generico) cuando la metodologia no tiene
+ * seed para esa banda todavia (Fase 3 solo sembro cejuela y polarized_80_20;
+ * el resto sigue en 'all' hasta que se extienda el seed). Nunca hace COALESCE
+ * entre dos tablas: una unica query a la unica tabla, fallback en TypeScript.
+ */
 export const fetchMethodologyZoneTargets = cache(
-  async (methodologyId: string): Promise<MethodologyZoneTarget[]> => {
+  async (
+    methodologyId: string,
+    distanceBand: DistanceBand = "all",
+  ): Promise<MethodologyZoneTarget[]> => {
     const supabase = await createClient();
     const { data } = await supabase
       .from("methodology_zone_templates")
-      .select("phase_code, zone_code, target_pct")
+      .select("phase_code, zone_code, target_pct, distance_band")
       .eq("methodology_id", methodologyId);
-    return (data ?? []) as MethodologyZoneTarget[];
+    const rows = (data ?? []) as MethodologyZoneTarget[];
+    if (distanceBand === "all") {
+      return rows.filter((r) => (r.distance_band ?? "all") === "all");
+    }
+    const forBand = rows.filter((r) => r.distance_band === distanceBand);
+    if (forBand.length > 0) return forBand;
+    // Fallback: metodologia sin seed para esta banda -> usa el generico 'all'.
+    return rows.filter((r) => (r.distance_band ?? "all") === "all");
   },
 );

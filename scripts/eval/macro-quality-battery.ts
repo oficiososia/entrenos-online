@@ -61,8 +61,17 @@ import type { MethodologyCode } from "@/lib/methodologies/queries";
 import { modelFor } from "@/lib/ai/model-config";
 import {
   resolveDisciplineHours,
+  computeGapNormalizado,
   type Discipline,
 } from "@/lib/periodization/discipline-volume";
+import {
+  applyZoneEmphasis,
+  computeLimiterZoneBias,
+  distanceToBand,
+  computeZoneDistributionScore,
+  type MethodologyPhaseCode,
+  type ZoneTargetRow,
+} from "@/lib/periodization/zone-emphasis";
 import { createEvalRunContext, runCleanup } from "./cleanup";
 
 // ─── Distancias ────────────────────────────────────────────────────────────────
@@ -421,9 +430,22 @@ function generatePlan(s: Scenario): GeneratedPlan {
 
 type ZoneByPhase = Map<string, Map<string, number>>; // phase_code -> zone_code -> pct
 
+const METHODOLOGY_PHASES: MethodologyPhaseCode[] = ["base", "build", "peak", "race"];
+
+/**
+ * Fase 3 (motor de individualizacion): lee methodology_zone_templates YA con
+ * distance_band (fuente unica, fallback a 'all' cuando la metodologia no
+ * tiene seed para la banda pedida - mismo criterio que
+ * lib/methodologies/queries.ts:fetchMethodologyZoneTargets) y aplica
+ * phase_sequence_factor (+ limiter_zone_bias opcional) via
+ * lib/periodization/zone-emphasis.ts antes de devolver el mapa. D1/C6 miden
+ * asi el motor REAL (con emphasis), no el % plano de la plantilla.
+ */
 async function fetchZoneTemplates(
   supabase: SupabaseClient<Database>,
   methodologyCode: MethodologyCode,
+  distance: EventDistance,
+  limiter?: { discipline: Discipline | "none"; levelsByDiscipline: Partial<Record<Discipline, number>> } | null,
 ): Promise<ZoneByPhase> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
@@ -436,11 +458,46 @@ async function fetchZoneTemplates(
   if (!methRow) return out;
   const { data } = await sb
     .from("methodology_zone_templates")
-    .select("phase_code, zone_code, target_pct")
+    .select("phase_code, zone_code, target_pct, distance_band")
     .eq("methodology_id", (methRow as { id: string }).id);
-  for (const r of (data ?? []) as Array<{ phase_code: string; zone_code: string; target_pct: number }>) {
-    if (!out.has(r.phase_code)) out.set(r.phase_code, new Map());
-    out.get(r.phase_code)!.set(r.zone_code, Number(r.target_pct));
+  const allRows = (data ?? []) as Array<{
+    phase_code: string;
+    zone_code: string;
+    target_pct: number;
+    distance_band?: string | null;
+  }>;
+
+  const band = distanceToBand(distance);
+  const bandFiltered =
+    band === "all"
+      ? allRows.filter((r) => (r.distance_band ?? "all") === "all")
+      : (() => {
+          const forBand = allRows.filter((r) => r.distance_band === band);
+          return forBand.length > 0 ? forBand : allRows.filter((r) => (r.distance_band ?? "all") === "all");
+        })();
+
+  const byPhaseRaw = new Map<string, ZoneTargetRow[]>();
+  for (const r of bandFiltered) {
+    const arr = byPhaseRaw.get(r.phase_code) ?? [];
+    arr.push({ zone_code: r.zone_code, target_pct: Number(r.target_pct) });
+    byPhaseRaw.set(r.phase_code, arr);
+  }
+
+  const limiterActive = !!limiter && limiter.discipline !== "none";
+  const gapNormalizado = limiterActive
+    ? computeGapNormalizado(limiter!.discipline, limiter!.levelsByDiscipline).gapNormalizado
+    : 0;
+
+  for (const phase of METHODOLOGY_PHASES) {
+    const base = byPhaseRaw.get(phase) ?? [];
+    if (base.length === 0) continue;
+    const limiterBias = limiterActive
+      ? computeLimiterZoneBias(base, true, gapNormalizado)
+      : null;
+    const { zoneTargets } = applyZoneEmphasis({ baseZoneTargets: base, phase, limiterBias });
+    const m = new Map<string, number>();
+    for (const z of zoneTargets) m.set(z.zone_code, z.target_pct);
+    out.set(phase, m);
   }
   return out;
 }
@@ -835,11 +892,14 @@ async function main() {
   const ctx = createEvalRunContext();
   const start = Date.now();
 
-  // Cache de zonas por metodología (solo lectura).
+  // Cache de zonas por metodología + banda de distancia (solo lectura). Fase 3:
+  // el resultado ahora depende de la distancia (distance_band) ademas de la
+  // metodologia, asi que la cache key incluye ambas.
   const zoneCache = new Map<string, ZoneByPhase>();
-  async function zonesFor(code: MethodologyCode): Promise<ZoneByPhase> {
-    if (!zoneCache.has(code)) zoneCache.set(code, await fetchZoneTemplates(supabase, code));
-    return zoneCache.get(code)!;
+  async function zonesFor(code: MethodologyCode, distance: EventDistance): Promise<ZoneByPhase> {
+    const key = `${code}::${distance}`;
+    if (!zoneCache.has(key)) zoneCache.set(key, await fetchZoneTemplates(supabase, code, distance));
+    return zoneCache.get(key)!;
   }
 
   const plans: GeneratedPlan[] = [];
@@ -850,7 +910,7 @@ async function main() {
     for (const s of SCENARIOS) {
       const plan = generatePlan(s);
       plans.push(plan);
-      const zones = await zonesFor(s.methodology);
+      const zones = await zonesFor(s.methodology, s.distance);
 
       const criteria: CriterionResult[] = [
         c1PhaseProportions(plan),
@@ -884,7 +944,7 @@ async function main() {
 
     // Cache de vectores
     const vectors = new Map<string, PlanVector>();
-    for (const p of plans) vectors.set(p.scenario.id, planVector(p, await zonesFor(p.scenario.methodology)));
+    for (const p of plans) vectors.set(p.scenario.id, planVector(p, await zonesFor(p.scenario.methodology, p.scenario.distance)));
 
     // D1 - divergencia por metodología: genera el MISMO atleta/evento (Ironman
     // 24s) con las 6 metodologías deterministas y mide divergencia de vectores.
@@ -900,7 +960,7 @@ async function main() {
       const vs: PlanVector[] = [];
       for (const m of methods) {
         const pl = generatePlan({ ...base, methodology: m });
-        vs.push(planVector(pl, await zonesFor(m)));
+        vs.push(planVector(pl, await zonesFor(m, base.distance)));
       }
       let minPair = 1, sumPair = 0, nPair = 0;
       for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) {
@@ -1007,6 +1067,44 @@ async function main() {
       }
     }
 
+    // D5 - zone_distribution_score (Fase 3): similitud coseno entre la
+    // distribucion de zona CON emphasis aplicado (phase_sequence_factor +
+    // distance_band) y la plantilla GENERICA plana (sin emphasis, banda
+    // 'all'), en fase build de cada escenario. Un score bajo (poca
+    // similitud) es la senal ESPERADA de que el emphasis realmente mueve la
+    // distribucion respecto al generico -- lo contrario de D1-D4 (que buscan
+    // PASS con alta divergencia): aqui PASS = el emphasis diverge lo
+    // suficiente del generico (evidencia de que Fase 3 no es un no-op).
+    {
+      const perScenario: Array<{ id: string; score: number }> = [];
+      for (const s of SCENARIOS) {
+        const withEmphasis = await zonesFor(s.methodology, s.distance);
+        const generic = await zonesFor(s.methodology, "custom"); // 'custom' -> distanceToBand -> 'all'
+        const buildWith = withEmphasis.get("build");
+        const buildGeneric = generic.get("build");
+        if (!buildWith || !buildGeneric) continue;
+        const score = computeZoneDistributionScore(
+          Object.fromEntries(buildWith),
+          Object.fromEntries(buildGeneric),
+        );
+        perScenario.push({ id: s.id, score });
+      }
+      const avgScore = perScenario.length > 0
+        ? Math.round(perScenario.reduce((s, x) => s + x.score, 0) / perScenario.length)
+        : 100;
+      // PASS = el emphasis diverge razonablemente del generico (score de
+      // similitud BAJO -> forma distinta); FAIL = el emphasis es un no-op
+      // (score de similitud MUY alto, ~100, indistinguible del generico).
+      const status: Status = avgScore >= 98 ? "FAIL" : avgScore >= 92 ? "WARN" : "PASS";
+      diversity.push({
+        id: "D5", name: "zone_distribution_score - emphasis vs generico (Fase 3)", axis: "DIVERSIDAD", status,
+        detail: `Similitud coseno media (build, con emphasis vs plantilla generica sin emphasis) = ${avgScore}/100 ` +
+          `sobre ${perScenario.length} escenarios. Bajo = el emphasis mueve la forma de la distribucion (esperado); ` +
+          `~100 = el emphasis no cambia nada (senal de bug o metodologia/distancia sin seed de banda).`,
+        value: avgScore,
+      });
+    }
+
     // D4 - no homogeneización entre todos los escenarios principales.
     {
       const mainPlans = plans.filter((p) => !p.scenario.id.startsWith("D1"));
@@ -1070,8 +1168,9 @@ async function main() {
     console.log(`Tiempo: ${((Date.now() - start) / 1000).toFixed(1)}s`);
 
     // ── Dump JSON ────────────────────────────────────────────────────────────
+    const zoneDistributionD5 = diversity.find((d) => d.id === "D5");
     const jsonReport = {
-      version: "v1",
+      version: "v2-fase3-zone-emphasis",
       timestamp: new Date().toISOString(),
       judge_enabled: process.env.ENABLE_MACRO_JUDGE === "1",
       judge_model: process.env.MACRO_JUDGE_MODEL ?? "modelFor(mesocycle_refinement)",
@@ -1079,6 +1178,20 @@ async function main() {
       diversity_score: diversityScore,
       fail_by_criterion: Object.fromEntries(failByCriterion),
       warn_by_criterion: Object.fromEntries(warnByCriterion),
+      // Fase 3 (plan-implementacion.md): zone_distribution_score (coseno,
+      // build, emphasis vs generico) medido en D5. El score COMPUESTO de Fase 3
+      // (0.30 zone_distribution + 0.25 ramp + 0.25 taper + 0.20 coverage,
+      // lib/periodization/zone-emphasis.ts:computeCompositePlanScore) NO se
+      // calcula aqui: este harness headless no genera sesiones reales de
+      // catalogo (no hay coverage real que medir). El sitio correcto para el
+      // composite es scripts/eval/plan-quality-battery.ts (tiene C1=coverage
+      // real y C2=zona real via DB) cuando se decida re-baselinarlo con el
+      // componente nuevo -- ver docs/specs/copiloto-individualizacion/plan-implementacion.md
+      // Fase 3 punto 2 y R-1 (no mezclar el cambio de score con otros cambios
+      // de motor en el mismo commit).
+      zone_distribution_score_d5: zoneDistributionD5?.value ?? null,
+      phase3_composite_score_note:
+        "computeCompositePlanScore (0.30 zone_distribution + 0.25 ramp + 0.25 taper + 0.20 coverage) vive en lib/periodization/zone-emphasis.ts, pendiente de conectar a plan-quality-battery.ts (tiene coverage real via C1); no calculado en este harness headless.",
       scenarios: reports.map((r) => ({
         id: r.id,
         label: r.label,

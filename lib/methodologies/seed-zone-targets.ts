@@ -1,5 +1,5 @@
 /**
- * seed-zone-targets.ts — Auto-seed microcycle_zone_targets from a methodology's
+ * seed-zone-targets.ts - Auto-seed microcycle_zone_targets from a methodology's
  * zone templates.
  *
  * Shared by:
@@ -13,16 +13,64 @@
  *   2. The microcycle_zone_targets.zone_code check was stuck at Z1-Z5 while the
  *      templates already used Z1-Z8 (fixed in migration 20260614120000).
  * Both were hidden because the caller treats a seed failure as non-fatal.
+ *
+ * Fase 3 (motor de individualizacion, plan-implementacion.md): este es el
+ * punto REAL donde microcycle_zone_targets se materializa desde la plantilla
+ * (foto-fill-core.ts solo reparte SESIONES desde el % ya guardado aqui, no
+ * decide el %). Por eso el enfasis por fase/metodologia/distancia y el
+ * limitador->zona se aplican EN ESTE PASO, no en foto-fill-core.ts.
+ *
+ * Cuando se pasa `emphasisContext`, cada plantilla base se modula con
+ * lib/periodization/zone-emphasis.ts (phase_sequence_factor + limiter_zone_bias)
+ * antes de insertarse; sin contexto (compatibilidad hacia atras con harnesses
+ * de eval existentes), se inserta el % base tal cual, igual que antes de Fase 3.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
+import type { MethodologyPhaseCode, DistanceBand } from "@/lib/periodization/zone-emphasis";
+import {
+  applyZoneEmphasis,
+  computeLimiterZoneBias,
+  type ZoneTargetRow,
+} from "@/lib/periodization/zone-emphasis";
+import { DEFAULT_LIMITER_K, type Discipline } from "@/lib/periodization/discipline-volume";
 
 export interface SeedZoneTargetsResult {
   /** Number of microcycle_zone_targets rows inserted. */
   inserted: number;
   /** Non-null when seeding failed (caller decides whether to treat as fatal). */
   error: string | null;
+}
+
+/**
+ * Contexto opcional del atleta para modular el % base de zona (Fase 3). Sin
+ * este contexto, seedMicrocycleZoneTargets se comporta EXACTAMENTE como antes
+ * de Fase 3 (inserta el % base de la plantilla sin ajustar).
+ */
+export interface ZoneEmphasisContext {
+  /** Banda de distancia del evento objetivo (ver distanceToBand). 'all' = generico. */
+  distanceBand: DistanceBand;
+  /**
+   * Disciplina declarada como limitante por el coach (athletes.performance_limiter_*
+   * mapeado a codigo de catalogo), o "none"/null si no hay limitador declarado.
+   * El sesgo de zona (P1.3) solo se aplica a la disciplina del catalogo cuya
+   * zona es esta (`microcycle_zone_targets` NO distingue disciplina hoy - ver
+   * nota en applyEmphasisToRows). Reservado para cuando el reparto de zona sea
+   * per-disciplina; hoy se usa como bandera "esta metodologia/plan tiene un
+   * limitador declarado" para el rationale y el gap.
+   */
+  limiterDiscipline?: Discipline | "none" | null;
+  /** Brecha de nivel normalizada (0..1) de la disciplina limitante frente a las demas. Ver computeLimiterVolumeBonus/D-A. */
+  limiterGapNormalizado?: number;
+  /** Escala k del sesgo (default DEFAULT_LIMITER_K=0.10; el dial limiter_emphasis la mueve 0-0.20 en Fase 5). */
+  limiterK?: number;
+}
+
+const VALID_METHODOLOGY_PHASES = new Set(["base", "build", "peak", "race"]);
+
+function isMethodologyPhaseCode(v: string): v is MethodologyPhaseCode {
+  return VALID_METHODOLOGY_PHASES.has(v);
 }
 
 /**
@@ -34,18 +82,23 @@ export interface SeedZoneTargetsResult {
  * @param mesoIdToPhaseCode mesocycle_id → training-phase code (e.g. "base",
  *                          "especifico", "pico"); mapped to methodology phase
  *                          codes via toMethodologyPhaseCode.
+ * @param emphasisContext   Fase 3 (opcional): banda de distancia + limitador
+ *                          declarado, para modular el % base antes de insertar.
+ *                          Sin este parametro el comportamiento es identico al
+ *                          de antes de Fase 3 (compatibilidad hacia atras).
  */
 export async function seedMicrocycleZoneTargets(
   supabase: SupabaseClient,
   methodologyId: string,
   micros: Array<{ id: string; mesocycle_id: string }>,
   mesoIdToPhaseCode: Map<string, string>,
+  emphasisContext?: ZoneEmphasisContext | null,
 ): Promise<SeedZoneTargetsResult> {
   if (micros.length === 0) return { inserted: 0, error: null };
 
   const { data: zoneTemplates, error: ztErr } = await supabase
     .from("methodology_zone_templates")
-    .select("phase_code, zone_code, target_pct")
+    .select("phase_code, zone_code, target_pct, distance_band")
     .eq("methodology_id", methodologyId);
 
   if (ztErr) return { inserted: 0, error: `zone_templates: ${ztErr.message}` };
@@ -53,20 +106,40 @@ export async function seedMicrocycleZoneTargets(
     return { inserted: 0, error: null };
   }
 
+  type TemplateRow = { phase_code: string; zone_code: string; target_pct: number; distance_band?: string | null };
+  const allTemplates = zoneTemplates as TemplateRow[];
+  const requestedBand = emphasisContext?.distanceBand ?? "all";
+
+  // Filtro de banda con FALLBACK a 'all' (fuente unica, sin tabla separada):
+  // si la metodologia no tiene seed para la banda pedida, se sirve del
+  // generico. Ver lib/methodologies/queries.ts:fetchMethodologyZoneTargets
+  // (mismo criterio, duplicado aqui porque este modulo no depende de
+  // "server-only" y no puede importar el wrapper cacheado de queries.ts).
+  const bandFiltered =
+    requestedBand === "all"
+      ? allTemplates.filter((t) => (t.distance_band ?? "all") === "all")
+      : (() => {
+          const forBand = allTemplates.filter((t) => t.distance_band === requestedBand);
+          return forBand.length > 0
+            ? forBand
+            : allTemplates.filter((t) => (t.distance_band ?? "all") === "all");
+        })();
+
   // Group templates by phase_code for fast lookup.
-  const templatesByPhase = new Map<
-    string,
-    Array<{ zone_code: string; target_pct: number }>
-  >();
-  for (const t of zoneTemplates as Array<{
-    phase_code: string;
-    zone_code: string;
-    target_pct: number;
-  }>) {
+  const templatesByPhase = new Map<string, ZoneTargetRow[]>();
+  for (const t of bandFiltered) {
     const arr = templatesByPhase.get(t.phase_code) ?? [];
-    arr.push({ zone_code: t.zone_code, target_pct: t.target_pct });
+    arr.push({ zone_code: t.zone_code, target_pct: Number(t.target_pct) });
     templatesByPhase.set(t.phase_code, arr);
   }
+
+  // Sesgo de zona del limitador (P1.3): se calcula UNA vez por metodologia
+  // (mismo gap para todas las fases, igual que D-A/computeLimiterVolumeBonus
+  // en discipline-volume.ts) pero se aplica CONTRA los % de cada fase por
+  // separado dentro de applyZoneEmphasis (el share base de Z2 cambia por fase).
+  const limiterActive =
+    !!emphasisContext?.limiterDiscipline &&
+    emphasisContext.limiterDiscipline !== "none";
 
   const rows: Array<{
     microcycle_id: string;
@@ -76,9 +149,32 @@ export async function seedMicrocycleZoneTargets(
   }> = [];
   for (const micro of micros) {
     const rawPhaseCode = mesoIdToPhaseCode.get(micro.mesocycle_id) ?? "base";
-    const methodologyPhase = toMethodologyPhaseCode(rawPhaseCode);
+    const methodologyPhaseRaw = toMethodologyPhaseCode(rawPhaseCode);
+    const methodologyPhase: MethodologyPhaseCode = isMethodologyPhaseCode(methodologyPhaseRaw)
+      ? methodologyPhaseRaw
+      : "base";
     const templates = templatesByPhase.get(methodologyPhase) ?? [];
-    for (const t of templates) {
+    if (templates.length === 0) continue;
+
+    let finalTargets: ZoneTargetRow[] = templates;
+    if (emphasisContext) {
+      const limiterBias = limiterActive
+        ? computeLimiterZoneBias(
+            templates,
+            true,
+            emphasisContext.limiterGapNormalizado ?? 0,
+            emphasisContext.limiterK ?? DEFAULT_LIMITER_K,
+          )
+        : null;
+      const emphasized = applyZoneEmphasis({
+        baseZoneTargets: templates,
+        phase: methodologyPhase,
+        limiterBias,
+      });
+      finalTargets = emphasized.zoneTargets;
+    }
+
+    for (const t of finalTargets) {
       rows.push({
         microcycle_id: micro.id,
         zone_code: t.zone_code,

@@ -79,8 +79,13 @@ export type SeedPlanVolumeResult =
     }
   | { ok: false; error: string };
 
-/** Per-discipline weakest-link: the single strictly-lowest discipline, else null. */
-async function resolveWeakestDiscipline(
+/**
+ * Per-discipline weakest-link: the single strictly-lowest discipline, else null.
+ * Exported (Fase 3) so the zone-emphasis seed path (app/(app)/periodization/actions.ts,
+ * via lib/methodologies/seed-zone-targets.ts) can share the exact same weakest-link
+ * resolution instead of re-implementing it.
+ */
+export async function resolveWeakestDiscipline(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Discipline | null> {
@@ -132,8 +137,11 @@ const LIMITER_COLUMN_TO_DISCIPLINE: Record<string, Discipline> = {
  * proportional limiter bias. Independent from resolveWeakestDiscipline (which
  * only returns the single strictly-weakest code) because the bonus formula
  * needs the actual numeric gap, not just "who is weakest".
+ *
+ * Exported (Fase 3): shared with the zone-emphasis seed path (P1.3, limitador
+ * -> zona), which needs the SAME gap_normalizado as the volume bias (D-A).
  */
-async function resolveDisciplineLevels(
+export async function resolveDisciplineLevels(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Partial<Record<Discipline, number>>> {
@@ -172,8 +180,12 @@ async function resolveDisciplineLevels(
  * from `athletes.performance_limiter_{swim,bike,run}` (F1 vector rico) to the
  * catalog Discipline code. Returns "none" when explicitly none/null for all
  * three columns, or when the athlete row is missing.
+ *
+ * Exported (Fase 3): the zone-emphasis seed path (limitador -> zona, P1.3)
+ * reuses this SAME resolution so the declared limiter never diverges between
+ * the volume bias (D-A, this file) and the zone bias (zone-emphasis.ts).
  */
-async function resolveDeclaredLimiter(
+export async function resolveDeclaredLimiter(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Discipline | "none"> {

@@ -20,7 +20,10 @@ import {
   getISOWeekStart,
   parseDate,
 } from "@/lib/periodization/utils";
-import { seedMicrocycleZoneTargets } from "@/lib/methodologies/seed-zone-targets";
+import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
+import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
+import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -190,13 +193,49 @@ export async function createPeriodization(
   // harness (scripts/eval/integration.ts) exercises the EXACT same code path.
   // Previously this inline block inserted a non-existent `source` column, which
   // silently failed every seed → periodizations with zero zone targets.
+  //
+  // Fase 3 (motor de individualizacion): resuelve el contexto de enfasis de
+  // zona (banda de distancia del evento + limitador declarado + brecha de
+  // nivel) y lo pasa al seed para que module el % base por
+  // fase/metodologia/distancia y aplique el sesgo limitador->zona (P1.3), el
+  // MISMO gap_normalizado que usa el sesgo de volumen (D-A, seed-plan-volume-core.ts).
+  // Falla no-fatal: si algo aqui no resuelve, se sigue sembrando el % base sin
+  // ajustar (mismo comportamiento que antes de Fase 3).
   // -------------------------------------------------------------------------
   if (data.methodology_id && insertedMicroIds.length > 0) {
+    let emphasisContext: ZoneEmphasisContext | null = null;
+    try {
+      const { data: evRows } = await supabase
+        .from("athlete_goal_events")
+        .select("distance, periodization_id")
+        .eq("athlete_id", data.athlete_id);
+      const evs = (evRows ?? []) as Array<{ distance: string | null; periodization_id: string | null }>;
+      const linked = evs.find((e) => e.periodization_id === created.id) ?? evs[0] ?? null;
+      const distanceBand = distanceToBand(linked?.distance ?? null);
+
+      const declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
+      const disciplineLevels = await resolveDisciplineLevels(supabase, data.athlete_id);
+      const { gapNormalizado } = computeGapNormalizado(
+        declaredLimiter as Discipline | "none",
+        disciplineLevels,
+      );
+
+      emphasisContext = {
+        distanceBand,
+        limiterDiscipline: declaredLimiter,
+        limiterGapNormalizado: gapNormalizado,
+      };
+    } catch (err) {
+      console.error("[createPeriodization] resolve zone-emphasis context (non-fatal)", err);
+      emphasisContext = null;
+    }
+
     const seed = await seedMicrocycleZoneTargets(
       supabase,
       data.methodology_id,
       insertedMicroIds,
       mesoIdToPhaseCode,
+      emphasisContext,
     );
     if (seed.error) {
       console.error("[createPeriodization] seedMicrocycleZoneTargets", seed.error);

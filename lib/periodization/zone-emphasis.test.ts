@@ -1,0 +1,308 @@
+import { describe, it, expect } from "vitest";
+import {
+  distanceToBand,
+  phaseSequenceFactorForZone,
+  computeLimiterZoneBias,
+  applyZoneEmphasis,
+  cosineSimilarity,
+  computeZoneDistributionScore,
+  computeCompositePlanScore,
+  zoneTargetsToEcoShare,
+  COMPOSITE_SCORE_WEIGHTS,
+  ZONE_FLOOR_PCT,
+  type ZoneTargetRow,
+} from "./zone-emphasis";
+
+describe("distanceToBand", () => {
+  it("mapea distancias largas (70.3/ironman/marathon/half_marathon/ultra) a 'long'", () => {
+    expect(distanceToBand("ironman")).toBe("long");
+    expect(distanceToBand("70.3")).toBe("long");
+    expect(distanceToBand("marathon")).toBe("long");
+    expect(distanceToBand("half_marathon")).toBe("long");
+    expect(distanceToBand("ultra")).toBe("long");
+  });
+
+  it("mapea distancias cortas (sprint/olympic/5k/10k) a 'short'", () => {
+    expect(distanceToBand("sprint")).toBe("short");
+    expect(distanceToBand("olympic")).toBe("short");
+    expect(distanceToBand("5k")).toBe("short");
+    expect(distanceToBand("10k")).toBe("short");
+  });
+
+  it("distancia custom o desconocida cae a 'all' (generico, no inventa banda)", () => {
+    expect(distanceToBand("custom")).toBe("all");
+    expect(distanceToBand(null)).toBe("all");
+    expect(distanceToBand(undefined)).toBe("all");
+  });
+});
+
+describe("phaseSequenceFactorForZone - direccion Filipas 2022 (piramide en base -> polariza cerca de A)", () => {
+  it("en build la banda alta (Z5-Z8) pesa mas que en base", () => {
+    const baseHigh = phaseSequenceFactorForZone("base", "Z6");
+    const buildHigh = phaseSequenceFactorForZone("build", "Z6");
+    expect(buildHigh).toBeGreaterThan(baseHigh);
+  });
+
+  it("en race la banda alta pesa mas que en build (polarizacion maxima pre-taper)", () => {
+    const buildHigh = phaseSequenceFactorForZone("build", "Z7");
+    const raceHigh = phaseSequenceFactorForZone("race", "Z7");
+    expect(raceHigh).toBeGreaterThan(buildHigh);
+  });
+
+  it("en base la banda baja (Z1-Z2) pesa mas o igual que en race", () => {
+    const baseLow = phaseSequenceFactorForZone("base", "Z1");
+    const raceLow = phaseSequenceFactorForZone("race", "Z1");
+    expect(baseLow).toBeGreaterThanOrEqual(raceLow);
+  });
+
+  it("zona desconocida no revienta (cae en alguna banda valida)", () => {
+    expect(() => phaseSequenceFactorForZone("build", "Z9" as never)).not.toThrow();
+  });
+});
+
+describe("computeLimiterZoneBias - mismo patron proporcional-a-la-brecha que D-A", () => {
+  const zoneTargets: ZoneTargetRow[] = [
+    { zone_code: "Z1", target_pct: 20 },
+    { zone_code: "Z2", target_pct: 60 },
+    { zone_code: "Z3", target_pct: 10 },
+    { zone_code: "Z4", target_pct: 5 },
+    { zone_code: "Z5", target_pct: 5 },
+  ];
+
+  it("sin disciplina limitada -> sin sesgo, rationale [heuristica] explicito", () => {
+    const result = computeLimiterZoneBias(zoneTargets, false, 0);
+    expect(result.applied).toBe(false);
+    expect(result.deltaPctByZone).toEqual({});
+    expect(result.rationale).toContain("[heuristica]");
+  });
+
+  it("disciplina limitada pero gap=0 -> sin sesgo (no hay brecha real)", () => {
+    const result = computeLimiterZoneBias(zoneTargets, true, 0);
+    expect(result.applied).toBe(false);
+    expect(result.rationale).toContain("[heuristica]");
+  });
+
+  it("disciplina limitada con brecha real -> mueve pp hacia Z2, suma delta = 0", () => {
+    const result = computeLimiterZoneBias(zoneTargets, true, 0.5, 0.1);
+    expect(result.applied).toBe(true);
+    expect(result.rationale).toContain("[heuristica]");
+    expect(result.rationale).not.toContain("[evidencia]");
+    const z2Delta = result.deltaPctByZone.Z2 ?? 0;
+    expect(z2Delta).toBeGreaterThan(0);
+    const sumDelta = Object.values(result.deltaPctByZone).reduce((s, v) => s + (v ?? 0), 0);
+    expect(Math.abs(sumDelta)).toBeLessThan(0.001);
+  });
+
+  it("gap mayor -> bonus mayor (proporcionalidad, igual que D-A)", () => {
+    const small = computeLimiterZoneBias(zoneTargets, true, 0.2, 0.1);
+    const big = computeLimiterZoneBias(zoneTargets, true, 0.9, 0.1);
+    expect(big.deltaPctByZone.Z2 ?? 0).toBeGreaterThan(small.deltaPctByZone.Z2 ?? 0);
+  });
+
+  it("k mas alto (dial limiter_emphasis subido) -> bonus mayor", () => {
+    const lowK = computeLimiterZoneBias(zoneTargets, true, 0.5, 0.05);
+    const highK = computeLimiterZoneBias(zoneTargets, true, 0.5, 0.2);
+    expect(highK.deltaPctByZone.Z2 ?? 0).toBeGreaterThan(lowK.deltaPctByZone.Z2 ?? 0);
+  });
+
+  it("sin Z2 en la plantilla de esa fase -> sin sesgo (no puede reforzar lo que no existe)", () => {
+    const noZ2: ZoneTargetRow[] = [
+      { zone_code: "Z1", target_pct: 50 },
+      { zone_code: "Z6", target_pct: 50 },
+    ];
+    const result = computeLimiterZoneBias(noZ2, true, 0.5, 0.1);
+    expect(result.applied).toBe(false);
+  });
+});
+
+describe("applyZoneEmphasis - invariantes (suma 100, floor 2%)", () => {
+  const base: ZoneTargetRow[] = [
+    { zone_code: "Z1", target_pct: 20 },
+    { zone_code: "Z2", target_pct: 61 },
+    { zone_code: "Z3", target_pct: 12 },
+    { zone_code: "Z4", target_pct: 5 },
+    { zone_code: "Z5", target_pct: 1 },
+    { zone_code: "Z6", target_pct: 1 },
+  ];
+
+  it("la suma siempre es ~100 (tolerancia float)", () => {
+    for (const phase of ["base", "build", "peak", "race"] as const) {
+      const result = applyZoneEmphasis({ baseZoneTargets: base, phase });
+      const sum = result.zoneTargets.reduce((s, z) => s + z.target_pct, 0);
+      expect(sum).toBeCloseTo(100, 0);
+    }
+  });
+
+  it("ninguna zona activa cae por debajo del floor de 2%", () => {
+    const result = applyZoneEmphasis({ baseZoneTargets: base, phase: "peak" });
+    for (const z of result.zoneTargets) {
+      expect(z.target_pct).toBeGreaterThanOrEqual(ZONE_FLOOR_PCT - 0.01);
+    }
+  });
+
+  it("build/peak suben la banda alta (Z5+Z6) respecto a base", () => {
+    // Zonas altas por encima del floor (2%) para que el desplazamiento sea
+    // visible sin quedar enmascarado por el suelo minimo.
+    const withHighRoom: ZoneTargetRow[] = [
+      { zone_code: "Z1", target_pct: 18 },
+      { zone_code: "Z2", target_pct: 55 },
+      { zone_code: "Z3", target_pct: 12 },
+      { zone_code: "Z4", target_pct: 5 },
+      { zone_code: "Z5", target_pct: 5 },
+      { zone_code: "Z6", target_pct: 5 },
+    ];
+    const baseResult = applyZoneEmphasis({ baseZoneTargets: withHighRoom, phase: "base" });
+    const peakResult = applyZoneEmphasis({ baseZoneTargets: withHighRoom, phase: "peak" });
+    const highSum = (rows: ZoneTargetRow[]) =>
+      rows.filter((z) => ["Z5", "Z6", "Z7", "Z8"].includes(z.zone_code)).reduce((s, z) => s + z.target_pct, 0);
+    expect(highSum(peakResult.zoneTargets)).toBeGreaterThan(highSum(baseResult.zoneTargets));
+  });
+
+  it("aplica el sesgo del limitador ademas de la fase (composicion correcta)", () => {
+    const bias = computeLimiterZoneBias(base, true, 0.7, 0.1);
+    const withoutLimiter = applyZoneEmphasis({ baseZoneTargets: base, phase: "build" });
+    const withLimiter = applyZoneEmphasis({ baseZoneTargets: base, phase: "build", limiterBias: bias });
+    const z2Without = withoutLimiter.zoneTargets.find((z) => z.zone_code === "Z2")?.target_pct ?? 0;
+    const z2With = withLimiter.zoneTargets.find((z) => z.zone_code === "Z2")?.target_pct ?? 0;
+    expect(z2With).toBeGreaterThan(z2Without);
+    const sum = withLimiter.zoneTargets.reduce((s, z) => s + z.target_pct, 0);
+    expect(sum).toBeCloseTo(100, 0);
+  });
+
+  it("array vacio no revienta", () => {
+    const result = applyZoneEmphasis({ baseZoneTargets: [], phase: "base" });
+    expect(result.zoneTargets).toEqual([]);
+    expect(result.adjusted).toBe(false);
+  });
+});
+
+describe("cosineSimilarity / computeZoneDistributionScore", () => {
+  it("vectores identicos -> similitud 1, score 100", () => {
+    const v = { Z1: 20, Z2: 60, Z3: 20 };
+    expect(cosineSimilarity(v, v)).toBeCloseTo(1, 5);
+    expect(computeZoneDistributionScore(v, v)).toBe(100);
+  });
+
+  it("vectores proporcionales (misma forma, distinta escala) -> similitud 1", () => {
+    const a = { Z1: 20, Z2: 60, Z3: 20 };
+    const b = { Z1: 10, Z2: 30, Z3: 10 };
+    expect(cosineSimilarity(a, b)).toBeCloseTo(1, 5);
+  });
+
+  it("vectores ortogonales (sin solapamiento de zonas activas) -> similitud 0", () => {
+    const a = { Z1: 100 };
+    const b = { Z6: 100 };
+    expect(cosineSimilarity(a, b)).toBe(0);
+    expect(computeZoneDistributionScore(a, b)).toBe(0);
+  });
+
+  it("vector vacio -> similitud 0 (no hay forma que comparar)", () => {
+    expect(cosineSimilarity({}, { Z1: 50 })).toBe(0);
+  });
+
+  it("distribuciones parecidas pero no identicas dan score intermedio-alto", () => {
+    const actual = { Z1: 18, Z2: 62, Z3: 12, Z4: 5, Z5: 2, Z6: 1 };
+    const expected = { Z1: 20, Z2: 61, Z3: 12, Z4: 5, Z5: 1, Z6: 1 };
+    const score = computeZoneDistributionScore(actual, expected);
+    expect(score).toBeGreaterThan(90);
+    expect(score).toBeLessThanOrEqual(100);
+  });
+
+  it("distribucion invertida (polarizado leido como piramidal) da score bajo", () => {
+    const actual = { Z1: 20, Z2: 10, Z3: 5, Z4: 5, Z5: 20, Z6: 40 };
+    const expected = { Z1: 20, Z2: 65, Z3: 10, Z4: 3, Z5: 1, Z6: 1 };
+    const score = computeZoneDistributionScore(actual, expected);
+    expect(score).toBeLessThan(70);
+  });
+});
+
+describe("zoneTargetsToEcoShare - doble lenguaje ECO (Cejuela 2022)", () => {
+  it("una distribucion dominada por Z1 (tiempo) pesa menos en ECO que en tiempo (direccion Tokio 2020)", () => {
+    // Aproxima la TID medida (Cejuela & Selles-Perez 2022): por tiempo Z1
+    // domina (82%); por ECO, Z3 (alta intensidad) gana peso relativo.
+    const zoneTargets: ZoneTargetRow[] = [
+      { zone_code: "Z1", target_pct: 82 },
+      { zone_code: "Z2", target_pct: 7 },
+      { zone_code: "Z3", target_pct: 11 },
+    ];
+    const { byZonePct } = zoneTargetsToEcoShare(zoneTargets, "carrera");
+    // Z1 pesa menos en ECO que en tiempo (82% -> baja); Z3 pesa mas en ECO
+    // que en tiempo (11% -> sube). Direccion, no magnitud exacta (la escala
+    // ECO_ZONE_VALUE del motor es una aproximacion, no la tabla propietaria).
+    expect(byZonePct.Z1 ?? 0).toBeLessThan(82);
+    expect(byZonePct.Z3 ?? 0).toBeGreaterThan(11);
+  });
+
+  it("distribucion uniforme en ECO_ZONE_VALUE igual (solo Z1) -> ECO% = tiempo%", () => {
+    const zoneTargets: ZoneTargetRow[] = [{ zone_code: "Z1", target_pct: 100 }];
+    const { byZonePct, totalEco } = zoneTargetsToEcoShare(zoneTargets, "carrera", 3600);
+    expect(byZonePct.Z1).toBeCloseTo(100, 5);
+    expect(totalEco).toBeGreaterThan(0);
+  });
+
+  it("suma de byZonePct es ~100", () => {
+    const zoneTargets: ZoneTargetRow[] = [
+      { zone_code: "Z1", target_pct: 20 },
+      { zone_code: "Z2", target_pct: 60 },
+      { zone_code: "Z3", target_pct: 12 },
+      { zone_code: "Z4", target_pct: 5 },
+      { zone_code: "Z5", target_pct: 3 },
+    ];
+    const { byZonePct } = zoneTargetsToEcoShare(zoneTargets, "ciclismo");
+    const sum = Object.values(byZonePct).reduce((s, v) => s + v, 0);
+    expect(sum).toBeCloseTo(100, 0);
+  });
+});
+
+describe("computeCompositePlanScore - 0.30 zone_distribution + 0.25 ramp + 0.25 taper + 0.20 coverage", () => {
+  it("pesos suman 1.0", () => {
+    const sum =
+      COMPOSITE_SCORE_WEIGHTS.zone_distribution +
+      COMPOSITE_SCORE_WEIGHTS.ramp +
+      COMPOSITE_SCORE_WEIGHTS.taper +
+      COMPOSITE_SCORE_WEIGHTS.coverage;
+    expect(sum).toBeCloseTo(1.0, 5);
+  });
+
+  it("todos los sub-scores en 100 -> composite 100", () => {
+    const score = computeCompositePlanScore({
+      zoneDistributionScore: 100,
+      rampScore: 100,
+      taperScore: 100,
+      coverageScore: 100,
+    });
+    expect(score).toBe(100);
+  });
+
+  it("todos los sub-scores en 0 -> composite 0", () => {
+    const score = computeCompositePlanScore({
+      zoneDistributionScore: 0,
+      rampScore: 0,
+      taperScore: 0,
+      coverageScore: 0,
+    });
+    expect(score).toBe(0);
+  });
+
+  it("zone_distribution pesa mas que cualquier otro sub-score individual (0.30 es el peso mayor)", () => {
+    const withGoodZone = computeCompositePlanScore({
+      zoneDistributionScore: 100,
+      rampScore: 0,
+      taperScore: 0,
+      coverageScore: 0,
+    });
+    const withGoodRamp = computeCompositePlanScore({
+      zoneDistributionScore: 0,
+      rampScore: 100,
+      taperScore: 0,
+      coverageScore: 0,
+    });
+    expect(withGoodZone).toBeGreaterThan(withGoodRamp);
+  });
+
+  it("formula explicita coincide con el calculo manual", () => {
+    const input = { zoneDistributionScore: 80, rampScore: 70, taperScore: 90, coverageScore: 60 };
+    const expected = Math.round(80 * 0.3 + 70 * 0.25 + 90 * 0.25 + 60 * 0.2);
+    expect(computeCompositePlanScore(input)).toBe(expected);
+  });
+});

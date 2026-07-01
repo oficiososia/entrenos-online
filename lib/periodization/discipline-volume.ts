@@ -388,6 +388,46 @@ export interface LimiterBonusResult {
  * pre-implementacion) - no existe RCT de % optimo de reasignacion inter-
  * disciplina en triatlon.
  */
+export interface GapNormalizadoResult {
+  /** Brecha normalizada 0..1 (0 = sin brecha o datos insuficientes). */
+  gapNormalizado: number;
+  /** false cuando falta el nivel de la disciplina limitante o de las demas (bonus debe ser 0). */
+  hasEnoughData: boolean;
+}
+
+/**
+ * Brecha de nivel normalizada (0..1) entre la disciplina limitante y el
+ * promedio de las demas, en la escala 1-10 de athlete_levels.n (rango 9).
+ * Extraida de computeLimiterVolumeBonus para que otros sesgos proporcionales
+ * a la brecha (Fase 3: limitador -> zona, lib/periodization/zone-emphasis.ts)
+ * usen EXACTAMENTE el mismo calculo que el sesgo de volumen (D-A), sin
+ * duplicar la formula ni arriesgarse a que diverjan.
+ */
+export function computeGapNormalizado(
+  limiterDiscipline: Discipline | "none" | null | undefined,
+  levelsByDiscipline: Partial<Record<Discipline, number>> | null | undefined,
+): GapNormalizadoResult {
+  if (!limiterDiscipline || limiterDiscipline === "none") {
+    return { gapNormalizado: 0, hasEnoughData: false };
+  }
+  const levels = levelsByDiscipline ?? {};
+  const limiterLevel = levels[limiterDiscipline];
+  const otherDisciplines = DISCIPLINE_LIST.filter((d) => d !== limiterDiscipline);
+  const otherLevels = otherDisciplines
+    .map((d) => levels[d])
+    .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+
+  if (typeof limiterLevel !== "number" || !Number.isFinite(limiterLevel) || otherLevels.length === 0) {
+    return { gapNormalizado: 0, hasEnoughData: false };
+  }
+
+  const otherAvg = otherLevels.reduce((s, n) => s + n, 0) / otherLevels.length;
+  // Escala 1-10 (athlete_levels.n) -> rango 9. gap > 0 cuando el limitador va peor.
+  const LEVEL_SCALE_RANGE = 9;
+  const rawGap = (otherAvg - limiterLevel) / LEVEL_SCALE_RANGE;
+  return { gapNormalizado: clamp(rawGap, 0, 1), hasEnoughData: true };
+}
+
 export function computeLimiterVolumeBonus(
   baseShare: DisciplineSessions,
   limiterDiscipline: Discipline | "none" | null | undefined,
@@ -405,14 +445,9 @@ export function computeLimiterVolumeBonus(
     };
   }
 
-  const levels = levelsByDiscipline ?? {};
-  const limiterLevel = levels[limiterDiscipline];
-  const otherDisciplines = DISCIPLINE_LIST.filter((d) => d !== limiterDiscipline);
-  const otherLevels = otherDisciplines
-    .map((d) => levels[d])
-    .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  const { gapNormalizado, hasEnoughData } = computeGapNormalizado(limiterDiscipline, levelsByDiscipline);
 
-  if (typeof limiterLevel !== "number" || !Number.isFinite(limiterLevel) || otherLevels.length === 0) {
+  if (!hasEnoughData) {
     return {
       bonus: zeroBonus,
       applied: false,
@@ -420,12 +455,6 @@ export function computeLimiterVolumeBonus(
         `[heuristica] Limitador declarado (${limiterDiscipline}) sin niveles por disciplina suficientes para calcular la brecha: bonus = 0.`,
     };
   }
-
-  const otherAvg = otherLevels.reduce((s, n) => s + n, 0) / otherLevels.length;
-  // Escala 1-10 (athlete_levels.n) -> rango 9. gap > 0 cuando el limitador va peor.
-  const LEVEL_SCALE_RANGE = 9;
-  const rawGap = (otherAvg - limiterLevel) / LEVEL_SCALE_RANGE;
-  const gapNormalizado = clamp(rawGap, 0, 1);
 
   if (gapNormalizado <= 0) {
     return {
@@ -440,6 +469,7 @@ export function computeLimiterVolumeBonus(
   const limiterShare = baseShare[limiterDiscipline];
   const bonusAbs = limiterShare * bonusPct; // puntos porcentuales absolutos a mover
 
+  const otherDisciplines = DISCIPLINE_LIST.filter((d) => d !== limiterDiscipline);
   const otherShareSum = otherDisciplines.reduce((s, d) => s + baseShare[d], 0);
   const bonus: Record<Discipline, number> = { ...zeroBonus };
   bonus[limiterDiscipline] = bonusAbs;
