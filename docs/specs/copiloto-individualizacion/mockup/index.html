@@ -193,6 +193,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 ::-webkit-scrollbar-thumb:hover{background:var(--text3)}
 .dot-live{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-left:4px;animation:bl 2s infinite}
 @keyframes bl{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* objetivos por periodo */
+.obj-chip{font-size:9px;font-weight:700;letter-spacing:.02em;padding:1px 5px;border-radius:3px;display:inline-block}
+thead th.wk.hasobj{border-top:2px solid var(--objc,#4a9eff)}
+td.c.selcol{box-shadow:inset 0 0 0 1px var(--accent)}
+thead th.wk.selcol{box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+td.selectable{cursor:pointer}
+#objbar{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--accent);
+  border-radius:8px;padding:8px 12px;z-index:320;box-shadow:0 6px 28px rgba(0,0,0,.55);display:none;align-items:center;gap:10px}
+#objbar.on{display:flex}
+#objbar select{background:var(--bg);border:1px solid var(--border2);border-radius:5px;color:var(--text);font-family:inherit;font-size:12px;padding:4px 6px;outline:none}
+#objbar .obn{font-size:12px;color:var(--text2)}
+.objrow-chip{display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:3px 0}
+.objrow-chip .rm{color:var(--text3);cursor:pointer}.objrow-chip .rm:hover{color:var(--red)}
 </style>
 </head>
 <body>
@@ -247,8 +261,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
       <div class="psec">
         <div class="ptitle">Diales del coach</div>
         <div class="dial"><div class="dlab"><span class="dn">Volumen &harr; intensidad</span><span class="dv" id="d1v">equilibrado</span></div><input type="range" min="-100" max="100" value="0" id="d1" oninput="onDial()" aria-label="Volumen o intensidad"></div>
-        <div class="dial"><div class="dlab"><span class="dn">Base larga &harr; build largo</span><span class="dv" id="d2v">base +20%</span></div><input type="range" min="-100" max="100" value="20" id="d2" oninput="onDial()" aria-label="Base larga o build largo"></div>
-        <div class="dial"><div class="dlab"><span class="dn">Frontload &harr; backload</span><span class="dv" id="d3v">neutro</span></div><input type="range" min="-100" max="100" value="0" id="d3" oninput="onDial()" aria-label="Frontload o backload"></div>
+        <div class="dial"><div class="dlab"><span class="dn">Progresion base &harr; especifico</span><span class="dv" id="d2v">base +20%</span></div><input type="range" min="-100" max="100" value="20" id="d2" oninput="onDial()" aria-label="Progresion base o especifico"></div>
         <div class="dial"><div class="dlab"><span class="dn">Enfasis del limitador</span><span class="dv" id="d4v">k=0.10</span></div><input type="range" min="0" max="100" value="50" id="d4" oninput="onDial()" aria-label="Enfasis del limitador"></div>
         <div class="impact">
           <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Impacto simulado (build)</div>
@@ -257,6 +270,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <div class="ir"><span class="il">Carrera ses/sem</span><span id="imR" style="font-weight:600">5</span></div>
           <div class="ir"><span class="il">Z2 / Z4</span><span id="imZ" style="font-weight:600">57% / 9%</span></div>
         </div>
+      </div>
+      <hr class="pdiv">
+      <div class="psec">
+        <div class="ptitle">Objetivos por periodo</div>
+        <div style="font-size:10px;color:var(--text3);margin-bottom:6px">Selecciona semanas (clic en la fila Fase, shift para rango) y asigna un objetivo. Sustituye el enfasis base de ese tramo.</div>
+        <div id="objlist"><div style="font-size:11px;color:var(--text3)">Sin objetivos asignados</div></div>
       </div>
       <hr class="pdiv">
       <div class="psec">
@@ -305,6 +324,22 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <button class="pbtn go" onclick="applyProp()">Aplicar sem 11-18</button>
     <button class="pbtn part" onclick="dismissProp()">Solo sem 11</button>
   </div>
+</div>
+
+<div id="objbar">
+  <span class="obn" id="objbarN">0 semanas</span>
+  <select id="objsel" aria-label="Objetivo del periodo">
+    <option value="z2dev">Desarrollo Z2</option>
+    <option value="umbral">Umbral / FTP</option>
+    <option value="durab">Durabilidad</option>
+    <option value="tecnica">Tecnica de nado</option>
+    <option value="vo2">VO2max</option>
+    <option value="fuerza">Fuerza especifica</option>
+    <option value="taper">Taper</option>
+  </select>
+  <button class="pbtn go" onclick="applyObjective()">Asignar objetivo</button>
+  <button class="pbtn part" onclick="clearObjective()">Quitar</button>
+  <button class="pbtn part" onclick="clearSelection()">Cancelar</button>
 </div>
 
 <div id="pal" onclick="palOutside(event)">
@@ -377,6 +412,16 @@ function buildWeeks(){
 let WEEKS=buildWeeks();
 let BASE=JSON.parse(JSON.stringify(WEEKS));
 const edited=new Set();
+const OBJ={
+  z2dev:{label:'Z2',color:'#3fb950',z:[20,64,6,4,3,2,1,0]},
+  umbral:{label:'UMBRAL',color:'#d29922',z:[14,48,14,16,4,2,2,0]},
+  durab:{label:'DURAB',color:'#39a0a0',z:[22,60,8,5,3,1,1,0]},
+  tecnica:{label:'TECNICA',color:'#56b6c2',z:[30,55,6,4,2,1,2,0]},
+  vo2:{label:'VO2',color:'#f85149',z:[14,44,6,10,14,8,4,0]},
+  fuerza:{label:'FUERZA',color:'#a371f7',z:[16,52,8,14,5,3,2,0]},
+  taper:{label:'TAPER',color:'#4a9eff',z:[22,54,8,9,4,2,1,0]}
+};
+const selection=new Set();
 let loadMetric='ECO', panelOpen=false, inverse=false, propOpen=false, palOpen=false, editing=null;
 const ed=(i,k)=>edited.has(i+':'+k);
 const zonesEd=i=>{for(let z=0;z<8;z++)if(edited.has(i+':z'+z))return true;return false;};
@@ -389,6 +434,7 @@ function rows(){
   r.push({k:'type',label:'Tipo (3:1)',edit:'type'});
   r.push({k:'dates',label:'Fechas'});
   r.push({k:'comp',label:'Competicion'});
+  r.push({k:'obj',label:'Objetivo'});
   r.push({grpHead:'Plan por disciplina (editable)'});
   r.push({k:'natH',label:'Nado h:mm',disc:1,edit:'h'});
   r.push({k:'natS',label:'Nado N ses',disc:1,edit:'n'});
@@ -414,7 +460,7 @@ function rows(){
 
 function render(){
   let th='<tr><th class="lbl">Semana</th>';
-  WEEKS.forEach(w=> th+=`<th class="wk${w.active?' active':''}">${w.w}${w.active?'<span class="dot-live"></span>':''}</th>`);
+  WEEKS.forEach((w,ci)=>{const o=w.obj?OBJ[w.obj]:null;const sc=selection.has(ci)?' selcol':'';th+=`<th class="wk${w.active?' active':''}${o?' hasobj':''}${sc}" style="${o?`--objc:${o.color}`:''}">${w.w}${w.active?'<span class="dot-live"></span>':''}</th>`;});
   th+='</tr>';
   gid('thead').innerHTML=th;
 
@@ -441,7 +487,8 @@ function cell(row,w,ci){
   const ac=w.active?' active-col':''; const k=row.k;
   const rk = row.zone!=null?'z'+row.zone:k;
   const man = edited.has(ci+':'+rk)?' man':'';
-  if(k==='fase') return `<td class="c${ac}"><span class="ph ph-${w.ph}">${w.ph}</span></td>`;
+  if(k==='fase'){const sc=selection.has(ci)?' selcol':'';return `<td class="c selectable${ac}${sc}" onclick="selectWeek(${ci},event)"><span class="ph ph-${w.ph}">${w.ph}</span></td>`;}
+  if(k==='obj'){const o=w.obj?OBJ[w.obj]:null;return `<td class="c${ac}">${o?`<span class="obj-chip" style="background:${o.color}22;color:${o.color}">${o.label}</span>`:'<span class="zero">&middot;</span>'}</td>`;}
   if(k==='meso') return `<td class="c mut${ac}">${w.meso}</td>`;
   if(k==='wn') return `<td class="c${ac}">${w.w}</td>`;
   if(k==='type') return `<td class="c editable${man}${ac}" tabindex="0" role="button" title="Clic: cambiar tipo" onclick="cycleType(${ci})" onkeydown="if(event.key==='Enter')cycleType(${ci})"><span class="type-${w.type}">${w.type}</span></td>`;
@@ -507,22 +554,48 @@ function cycleType(ci){
   edited.add(ci+':type'); render(); showRevert(); toast('Tipo sem '+w.w+': '+old+' -> '+nt);
 }
 
+// ---- Objetivos por periodo ----
+function selectWeek(ci,e){
+  if(e&&e.shiftKey&&selection.size>0){
+    const arr=[...selection]; const last=arr[arr.length-1]; const lo=Math.min(last,ci),hi=Math.max(last,ci);
+    for(let k=lo;k<=hi;k++)selection.add(k);
+  } else { if(selection.has(ci))selection.delete(ci); else selection.add(ci); }
+  render(); showObjBar();
+}
+function clearSelection(){selection.clear();render();showObjBar();}
+function showObjBar(){const b=gid('objbar');if(selection.size>0){b.classList.add('on');gid('objbarN').textContent=selection.size+' semana'+(selection.size>1?'s':'');}else b.classList.remove('on');}
+function applyObjective(){
+  if(!selection.size)return;
+  const code=gid('objsel').value, o=OBJ[code]; const rng=[...selection].sort((a,b)=>a-b);
+  rng.forEach(ci=>{const w=WEEKS[ci]; w.obj=code; if(!zonesEd(ci))w.z=o.z.slice(); const eh=BASE[ci].eco/BASE[ci].hp||30, th=BASE[ci].tss/BASE[ci].hp||34; w.eco=Math.round(w.hp*eh); w.tss=Math.round(w.hp*th);});
+  selection.clear(); render(); renderObjPanel(); showObjBar();
+  toast('Objetivo '+o.label+' asignado a sem '+(rng[0]+1)+(rng.length>1?'-'+(rng[rng.length-1]+1):''));
+}
+function clearObjective(){[...selection].forEach(ci=>{const w=WEEKS[ci];delete w.obj;if(!zonesEd(ci))w.z=BASE[ci].z.slice();});selection.clear();render();renderObjPanel();showObjBar();toast('Objetivo quitado');}
+function removeObjRange(from,to){for(let k=from;k<=to;k++){const w=WEEKS[k];delete w.obj;if(!zonesEd(k))w.z=BASE[k].z.slice();}render();renderObjPanel();toast('Objetivo quitado');}
+function renderObjPanel(){
+  const groups=[]; let cur=null;
+  WEEKS.forEach((w,i)=>{ if(w.obj){ if(cur&&cur.obj===w.obj&&cur.to===i-1){cur.to=i;} else {cur={obj:w.obj,from:i,to:i};groups.push(cur);} } else cur=null; });
+  const el=gid('objlist'); if(!groups.length){el.innerHTML='<div style="font-size:11px;color:var(--text3)">Sin objetivos asignados</div>';return;}
+  el.innerHTML=groups.map(g=>{const o=OBJ[g.obj];return `<div class="objrow-chip"><span><span class="obj-chip" style="background:${o.color}22;color:${o.color}">${o.label}</span> <span style="color:var(--text2)">sem ${g.from+1}-${g.to+1}</span></span><span class="rm" onclick="removeObjRange(${g.from},${g.to})">quitar</span></div>`;}).join('');
+}
+
 // ---- Diales que recalculan la tabla (sin pisar ediciones a mano) ----
 function applyDials(){
-  const d1=+gid('d1').value, d3=+gid('d3').value, d4=+gid('d4').value;
+  const d1=+gid('d1').value, d4=+gid('d4').value;
   const vf=1-d1/500;                 // negativo = mas volumen
   const iShift=d1/100;               // positivo = mas intensidad
   const limBonus=((0.10+(d4-50)/500)-0.10)*2;  // enfasis del limitador (carrera)
   WEEKS.forEach((w,i)=>{
-    const b=BASE[i]; const pos=(i/22)-0.5; const front=1-(d3/100)*pos*0.16;
-    if(!ed(i,'natH')) w.nat=+(b.nat*vf*front).toFixed(1);
-    if(!ed(i,'bikH')) w.bik=+(b.bik*vf*front).toFixed(1);
-    if(!ed(i,'runH')) w.run=+(b.run*vf*front*(1+limBonus)).toFixed(1);
+    const b=BASE[i];
+    if(!ed(i,'natH')) w.nat=+(b.nat*vf).toFixed(1);
+    if(!ed(i,'bikH')) w.bik=+(b.bik*vf).toFixed(1);
+    if(!ed(i,'runH')) w.run=+(b.run*vf*(1+limBonus)).toFixed(1);
     if(!ed(i,'bikLong')) w.bikLong=+(w.bik*0.55).toFixed(1);
     if(!ed(i,'runLong')) w.runLong=+(w.run*0.5).toFixed(1);
     w.hp=+(w.nat+w.bik+w.run).toFixed(1);
     if(!zonesEd(i)){
-      let z=b.z.slice(); const mv=Math.round(iShift*10);
+      let z=(w.obj&&OBJ[w.obj]?OBJ[w.obj].z:b.z).slice(); const mv=Math.round(iShift*10);
       z[0]=clamp(z[0]-Math.round(mv*0.4),2,60);
       z[1]=clamp(z[1]-Math.round(mv*0.6)+Math.round(limBonus*12),2,72); // limitador carrera -> mas Z2 aerobico
       z[3]=clamp(z[3]+Math.round(mv*0.5),0,35);
@@ -549,21 +622,20 @@ function updateImpact(){
 }
 
 function onDial(){
-  const d1=+gid('d1').value,d2=+gid('d2').value,d3=+gid('d3').value,d4=+gid('d4').value;
+  const d1=+gid('d1').value,d2=+gid('d2').value,d4=+gid('d4').value;
   gid('d1v').textContent=d1<-20?'+volumen':d1>20?'+intensidad':'equilibrado';
-  gid('d2v').textContent=d2>=0?('base +'+d2+'%'):('build +'+(-d2)+'%');
-  gid('d3v').textContent=d3<-20?'backload':d3>20?'frontload':'neutro';
+  gid('d2v').textContent=d2>=0?('base +'+d2+'%'):('especifico +'+(-d2)+'%');
   gid('d4v').textContent='k='+(0.10+(d4-50)/500).toFixed(2);
   updateImpact(); applyDials();
 }
 
 function showRevert(){
-  const def=(+gid('d1').value===0 && +gid('d2').value===20 && +gid('d3').value===0 && +gid('d4').value===50);
+  const def=(+gid('d1').value===0 && +gid('d2').value===20 && +gid('d4').value===50);
   gid('btnRevert').style.display=def?'none':'flex';
   gid('btnClear').style.display=edited.size>0?'flex':'none';
 }
 function revertDials(){
-  gid('d1').value=0; gid('d2').value=20; gid('d3').value=0; gid('d4').value=50;
+  gid('d1').value=0; gid('d2').value=20; gid('d4').value=50;
   onDial(); toast('Diales a la base (tus ediciones a mano se conservan)');
 }
 function clearEdits(){ edited.clear(); onDial(); toast('Ediciones a mano descartadas'); }
@@ -580,9 +652,9 @@ function toggleInverse(){
   const ti=gid('tgInv'); if(ti){ti.classList.toggle('on',inverse);gid('tgInvLbl').textContent=inverse?'ON':'OFF';}
   WEEKS=buildWeeks();
   if(inverse){WEEKS.forEach(w=>{if(w.ph==='BASE')w.z=[12,40,9,18,13,5,3,0];if(w.ph==='BUILD')w.z=[20,58,7,8,4,2,1,0];});}
-  BASE=JSON.parse(JSON.stringify(WEEKS)); edited.clear();
-  gid('d1').value=0; gid('d2').value=20; gid('d3').value=0; gid('d4').value=50;
-  render(); showRevert();
+  BASE=JSON.parse(JSON.stringify(WEEKS)); edited.clear(); selection.clear();
+  gid('d1').value=0; gid('d2').value=20; gid('d4').value=50;
+  render(); showRevert(); renderObjPanel();
   toast(inverse?'Periodizacion INVERSA: intensidad primero, base aerobica despues':'Periodizacion estandar');
 }
 
@@ -616,7 +688,7 @@ document.addEventListener('keydown',e=>{
 });
 gid('dinput').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 
-render();
+render(); renderObjPanel();
 setTimeout(()=>{const th=document.querySelectorAll('#thead th.wk')[15];if(th)th.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});},150);
 </script>
 </body>
