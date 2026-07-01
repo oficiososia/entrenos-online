@@ -1,5 +1,5 @@
 /**
- * macro-quality-battery.ts — Batería de calidad MACRO de periodizaciones.
+ * macro-quality-battery.ts - Batería de calidad MACRO de periodizaciones.
  *
  * Volante de calidad del motor de periodización. Implementa la rúbrica
  * docs/specs/motor-distancia-ironman/rubrica-macro.md sobre el camino
@@ -9,12 +9,22 @@
  *   computePeakWeeks       (multiplicador semana a semana por mesociclo)
  *   computeTssInverse      (ramp rate)
  *   computeEventWindow     (ventana de taper por distancia/prioridad)
- *   methodology_zone_templates (distribución por zona y fase — solo lectura)
+ *   methodology_zone_templates (distribución por zona y fase - solo lectura)
  *
  * Dos ejes (ver rúbrica):
- *   CORRECCIÓN  — C1..C8: invariantes y diales de forma/seguridad por plan.
- *   DIVERSIDAD  — D1..D4: divergencia entre planes (metodología, perfil,
+ *   CORRECCIÓN  - C1..C8: invariantes y diales de forma/seguridad por plan.
+ *   DIVERSIDAD  - D1..D4: divergencia entre planes (metodología, perfil,
  *                 intención de coach, no-homogeneización).
+ *
+ * D2 (extensión post-Fase 2/D-A): el camino headless de arriba NO consume
+ * performance_limiter_* - esa lógica vive en la capa de reparto de horas por
+ * disciplina (lib/periodization/discipline-volume.ts, función pura
+ * `resolveDisciplineHours` + `computeLimiterVolumeBonus`, reutilizada por
+ * seed-plan-volume-core.ts al aceptar el macro, fuera de este camino). D2
+ * llama directamente a esa función pura sobre dos perfiles multidisciplina
+ * con limitador real y opuesto (P12a corredor-limitado vs P12b nadador-fuerte)
+ * y mide la divergencia de HORAS POR DISCIPLINA que produce - así deja de ser
+ * NO_MEDIBLE y refleja el efecto real del limitador. No se toca el motor.
  *
  * Más un JUEZ LLM holístico (gpt-5-mini por defecto vía modelFor; override con
  * MACRO_JUDGE_MODEL) que puntúa coach_grade vs muy-ia. Desactivado salvo que
@@ -49,6 +59,10 @@ import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import type { EventDistance } from "@/lib/planning/event-windows";
 import type { MethodologyCode } from "@/lib/methodologies/queries";
 import { modelFor } from "@/lib/ai/model-config";
+import {
+  resolveDisciplineHours,
+  type Discipline,
+} from "@/lib/periodization/discipline-volume";
 import { createEvalRunContext, runCleanup } from "./cleanup";
 
 // ─── Distancias ────────────────────────────────────────────────────────────────
@@ -121,6 +135,15 @@ interface Scenario {
   profile?: string;
   /** Etiqueta de intención de coach para D3. */
   coach_intent?: string;
+  /**
+   * Disciplina limitante declarada (D-A). Solo usada por D2 - el macro
+   * headless (distributeMesocycles/computePeakWeeks/computeTssInverse) NO
+   * consume esto; se reutiliza resolveDisciplineHours (funcion pura del motor,
+   * lib/periodization/discipline-volume.ts) por separado para medir su efecto.
+   */
+  limiter_discipline?: Discipline | "none";
+  /** Niveles por disciplina (athlete_levels.n, 1-10) - la brecha real de D-A. */
+  levels_by_discipline?: Partial<Record<Discipline, number>>;
 }
 
 // Cobertura: Ironman, 70.3, olímpico, sprint, marathon × metodología × nivel ×
@@ -290,6 +313,38 @@ const SCENARIOS: Scenario[] = [
     ctl_objetivo: 85,
     athlete_age: 36,
     coach_intent: "objetivo_agresivo",
+  },
+  // ── Par de LIMITADOR para D2 (mismo evento+metodología+CTL+horas, distinto
+  // limitador declarado + brecha real de nivel por disciplina) ──────────────
+  {
+    id: "P12a",
+    label: "70.3 · 18s · polarized · LIMITADOR corredor-limitado (carrera floja, nado/bici fuertes)",
+    weeks: 18,
+    distance: "70.3",
+    methodology: "polarized_80_20",
+    athlete_level: 6,
+    weekly_hours: 10,
+    ctl_actual: 50,
+    ctl_objetivo: 68,
+    athlete_age: 34,
+    profile: "corredor_limitado",
+    limiter_discipline: "carrera",
+    levels_by_discipline: { natacion: 8, ciclismo: 8, carrera: 3 },
+  },
+  {
+    id: "P12b",
+    label: "70.3 · 18s · polarized · LIMITADOR nadador-fuerte (nado sobrado, bici/carrera limitantes)",
+    weeks: 18,
+    distance: "70.3",
+    methodology: "polarized_80_20",
+    athlete_level: 6,
+    weekly_hours: 10,
+    ctl_actual: 50,
+    ctl_objetivo: 68,
+    athlete_age: 34,
+    profile: "nadador_fuerte",
+    limiter_discipline: "ciclismo",
+    levels_by_discipline: { natacion: 9, ciclismo: 3, carrera: 6 },
   },
 ];
 
@@ -772,7 +827,7 @@ function buildSupabase(): SupabaseClient<Database> {
 }
 
 async function main() {
-  console.log("=== Macro Quality Battery — calidad MACRO de periodizaciones (dos ejes) ===");
+  console.log("=== Macro Quality Battery - calidad MACRO de periodizaciones (dos ejes) ===");
   console.log(`Escenarios: ${SCENARIOS.length}`);
   console.log(`Juez LLM: ${process.env.ENABLE_MACRO_JUDGE === "1" ? `ON (${process.env.MACRO_JUDGE_MODEL ?? "modelFor(mesocycle_refinement)"})` : "OFF (set ENABLE_MACRO_JUDGE=1)"}\n`);
 
@@ -831,7 +886,7 @@ async function main() {
     const vectors = new Map<string, PlanVector>();
     for (const p of plans) vectors.set(p.scenario.id, planVector(p, await zonesFor(p.scenario.methodology)));
 
-    // D1 — divergencia por metodología: genera el MISMO atleta/evento (Ironman
+    // D1 - divergencia por metodología: genera el MISMO atleta/evento (Ironman
     // 24s) con las 6 metodologías deterministas y mide divergencia de vectores.
     {
       const methods: MethodologyCode[] = [
@@ -858,19 +913,89 @@ async function main() {
         detail: `6 metodologías Ironman/24s: divergencia media=${avg.toFixed(3)}, par mínimo=${minPair.toFixed(3)}.`, value: avg });
     }
 
-    // D2 — divergencia por perfil: par P10a (novato CTL bajo) vs P10b (avanzado).
+    // D2 - divergencia por perfil de atleta, ahora MEDIBLE via el sesgo del
+    // limitador (D-A, lib/periodization/discipline-volume.ts). El macro
+    // headless (distributeMesocycles/computePeakWeeks/computeTssInverse) NO
+    // consume performance_limiter_*, asi que ese camino sigue dando distancia
+    // ~0 entre perfiles que solo difieren en limitador (P10a/P10b comparten
+    // limitador=ninguno). Para medir el efecto real, este criterio llama
+    // DIRECTAMENTE a resolveDisciplineHours (funcion pura ya exportada por el
+    // motor, la MISMA que usa seed-plan-volume-core.ts al aceptar el macro)
+    // sobre los dos perfiles multidisciplina opuestos P12a (corredor-limitado)
+    // vs P12b (nadador-fuerte, limitador en bici) y mide la divergencia de
+    // horas por disciplina en fase build (mayor volumen, PHASE_VOLUME_FACTOR=1.0).
+    // No se toca el motor: se reutiliza su funcion pura sin modificarla.
     {
-      const a = vectors.get("P10a"), b = vectors.get("P10b");
-      if (a && b) {
-        const d = vectorDistance(a, b);
-        const status: Status = d < 0.05 ? "FAIL" : d < 0.12 ? "WARN" : "PASS";
-        diversity.push({ id: "D2", name: "Divergencia por perfil de atleta", axis: "DIVERSIDAD", status,
-          detail: `novato_ctl_bajo vs avanzado_ctl_alto (70.3/20s): distancia=${d.toFixed(3)}. ` +
-            `Hueco declarado: el macro NO acepta perfil multidisciplina (corredor-limitado vs nadador-fuerte) — NO_MEDIBLE, al backlog.`, value: d });
+      const a = SCENARIOS.find((s) => s.id === "P12a");
+      const b = SCENARIOS.find((s) => s.id === "P12b");
+      if (a && b && a.limiter_discipline && b.limiter_discipline) {
+        const hoursA = resolveDisciplineHours({
+          modality: "triathlon", distance: a.distance, phase: "build",
+          weekly_hours: a.weekly_hours, level_n: a.athlete_level,
+          limiter_discipline: a.limiter_discipline, levels_by_discipline: a.levels_by_discipline,
+        });
+        const hoursB = resolveDisciplineHours({
+          modality: "triathlon", distance: b.distance, phase: "build",
+          weekly_hours: b.weekly_hours, level_n: b.athlete_level,
+          limiter_discipline: b.limiter_discipline, levels_by_discipline: b.levels_by_discipline,
+        });
+        // Distancia L1 normalizada del vector de horas por disciplina (mismo
+        // normalizador /5h que profile-divergence.ts: rango plausible por
+        // disciplina con 10h/semana totales).
+        const hourTerms = [
+          Math.min(1, Math.abs(hoursA.natacion - hoursB.natacion) / 5),
+          Math.min(1, Math.abs(hoursA.ciclismo - hoursB.ciclismo) / 5),
+          Math.min(1, Math.abs(hoursA.carrera - hoursB.carrera) / 5),
+        ];
+        const dHours = hourTerms.reduce((s, x) => s + x, 0) / hourTerms.length;
+
+        // Efecto aislado: mismas horas SIN limitador (bonus=0) para cada
+        // perfil, para reportar honestamente cuanto de la divergencia es
+        // ATRIBUIBLE al limitador (vs a la diferencia de share base por fase).
+        const hoursANoLimiter = resolveDisciplineHours({
+          modality: "triathlon", distance: a.distance, phase: "build",
+          weekly_hours: a.weekly_hours, level_n: a.athlete_level,
+          limiter_discipline: "none", levels_by_discipline: {},
+        });
+        const hoursBNoLimiter = resolveDisciplineHours({
+          modality: "triathlon", distance: b.distance, phase: "build",
+          weekly_hours: b.weekly_hours, level_n: b.athlete_level,
+          limiter_discipline: "none", levels_by_discipline: {},
+        });
+        const noLimiterTerms = [
+          Math.min(1, Math.abs(hoursANoLimiter.natacion - hoursBNoLimiter.natacion) / 5),
+          Math.min(1, Math.abs(hoursANoLimiter.ciclismo - hoursBNoLimiter.ciclismo) / 5),
+          Math.min(1, Math.abs(hoursANoLimiter.carrera - hoursBNoLimiter.carrera) / 5),
+        ];
+        const dHoursNoLimiter = noLimiterTerms.reduce((s, x) => s + x, 0) / noLimiterTerms.length;
+        const limiterEffect = dHours - dHoursNoLimiter;
+
+        // También se combina con el resto del vector de plan (fases/taper/
+        // zonas) para no perder lo que D2 ya media (misma metodología/CTL/
+        // horas en P12a/P12b, asi que ese componente aporta ~0 aqui - el
+        // limitador es la ÚNICA fuente de divergencia entre P12a/P12b).
+        const va = vectors.get("P12a"), vb = vectors.get("P12b");
+        const dPlan = va && vb ? vectorDistance(va, vb) : 0;
+
+        const status: Status = dHours < 0.02 ? "FAIL" : dHours < 0.05 ? "WARN" : "PASS";
+        diversity.push({
+          id: "D2", name: "Divergencia por perfil de atleta (limitador D-A)", axis: "DIVERSIDAD", status,
+          detail:
+            `corredor_limitado (limitador=carrera) vs nadador_fuerte (limitador=ciclismo), ` +
+            `mismo evento/metodología/CTL/horas (70.3/18s/polarized/10h): ` +
+            `horas build A=${JSON.stringify(hoursA)} B=${JSON.stringify(hoursB)}. ` +
+            `Distancia de volumen por disciplina=${dHours.toFixed(3)} (sin limitador sería ${dHoursNoLimiter.toFixed(3)}, ` +
+            `efecto atribuible al limitador=${limiterEffect >= 0 ? "+" : ""}${limiterEffect.toFixed(3)}). ` +
+            `Distancia de plan (fases/taper/zonas, mismo evento)=${dPlan.toFixed(3)} - esperada ~0 porque P12a/P12b comparten todo salvo el limitador.`,
+          value: dHours,
+        });
+      } else {
+        diversity.push({ id: "D2", name: "Divergencia por perfil de atleta (limitador D-A)", axis: "DIVERSIDAD", status: "NO_MEDIBLE",
+          detail: "Escenarios P12a/P12b no encontrados o sin limiter_discipline declarado." });
       }
     }
 
-    // D3 — divergencia por intención de coach: par I11a (conservador) vs I11b (agresivo).
+    // D3 - divergencia por intención de coach: par I11a (conservador) vs I11b (agresivo).
     {
       const a = vectors.get("I11a"), b = vectors.get("I11b");
       if (a && b) {
@@ -878,11 +1003,11 @@ async function main() {
         const status: Status = d < 0.05 ? "FAIL" : d < 0.12 ? "WARN" : "PASS";
         diversity.push({ id: "D3", name: "Divergencia por intención de coach", axis: "DIVERSIDAD", status,
           detail: `objetivo_conservador vs objetivo_agresivo (Ironman/28s): distancia=${d.toFixed(3)}. ` +
-            `Hueco declarado: no hay dial explícito volumen-vs-intensidad ni frontload-vs-backload — esos sub-casos NO_MEDIBLE, al backlog.`, value: d });
+            `Hueco declarado: no hay dial explícito volumen-vs-intensidad ni frontload-vs-backload - esos sub-casos NO_MEDIBLE, al backlog.`, value: d });
       }
     }
 
-    // D4 — no homogeneización entre todos los escenarios principales.
+    // D4 - no homogeneización entre todos los escenarios principales.
     {
       const mainPlans = plans.filter((p) => !p.scenario.id.startsWith("D1"));
       const sigs = new Set<string>();

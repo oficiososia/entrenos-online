@@ -1,5 +1,5 @@
 /**
- * profile-divergence.ts — Baseline de homogeneizacion entre perfiles opuestos.
+ * profile-divergence.ts - Baseline de homogeneizacion entre perfiles opuestos.
  *
  * Fase 1 de docs/specs/copiloto-individualizacion/plan-implementacion.md:
  * "Crear scripts/eval/profile-divergence.ts (§2.6 de diseno.md) con los dos
@@ -24,12 +24,36 @@
  * del efecto de volumen.
  *
  * IMPORTANTE (honestidad del baseline): a fecha de Fase 1, el motor NO
- * consume todavia performance_limiter_* ni aplica el sesgo proporcional D-A
- * (eso es Fase 2). Este script mide la divergencia que el motor YA produce
- * hoy (por metodologia + CTL/rampa + nivel via edad/ninguna otra señal), que
- * es precisamente la homogeneizacion que Fase 2-3 deben romper. El baseline
- * ~0,013 es la foto ANTES de esas fases; no se espera que suba solo por
- * escribir este script.
+ * consumia todavia performance_limiter_* ni aplicaba el sesgo proporcional
+ * D-A (eso llego en Fase 2, ver lib/periodization/discipline-volume.ts
+ * `computeLimiterVolumeBonus` + `resolveDisciplineHours`). Este script media
+ * (Fase 1) la divergencia que el motor YA producia por metodologia + CTL/
+ * rampa + nivel via edad - sin limitador. El baseline ~0,013 es la foto
+ * ANTES de Fase 2; no se esperaba que subiera solo por escribir el script.
+ *
+ * EXTENSION Fase 2 (post-D-A): el macro headless (distributeMesocycles +
+ * computePeakWeeks + computeTssInverse) sigue sin consumir el limitador (esa
+ * logica vive en la capa de reparto de horas por disciplina, seed-plan-
+ * volume-core.ts, que se dispara al aceptar el macro - fuera de este camino
+ * headless). Para que el EVAL mida el efecto real del limitador sin invocar
+ * DB/seeder, este script llama directamente a la funcion PURA que exporta el
+ * motor (`resolveDisciplineHours`, con el mismo `limiter_discipline` +
+ * `levels_by_discipline` que usa seed-plan-volume-core.ts) y añade el VECTOR
+ * DE HORAS POR DISCIPLINA (fase build) al PlanVector que entra en la
+ * distancia L1. No se toca el motor: solo se reutiliza su funcion pura ya
+ * exportada.
+ *
+ * HONESTIDAD SOBRE LA MAGNITUD (medido, no maquillado): con la escala default
+ * `DEFAULT_LIMITER_K = 0.10`, el bonus_pct maximo teorico es k*gap_normalizado
+ * (gap en [0,1]) = 10% del share BASE de la disciplina limitante. Sobre un
+ * share tipico de ~15% (natacion en 70.3/build) y 9h/semana, el TECHO absoluto
+ * del mecanismo - incluso con la brecha de nivel MAS extrema posible (N1 vs
+ * N10) - es ~0.14h/semana (~8 min). Este script reporta el "efecto aislado
+ * del limitador" (horas CON vs SIN bonus, mismo perfil) por separado del
+ * vector de 11 componentes, precisamente para que ese techo pequeño no quede
+ * escondido/diluido en un promedio de 11 terminos donde perderia visibilidad.
+ * Si el numero no sube gran cosa, es la escala k=0.10 (deliberadamente
+ * conservadora, ver discipline-volume.ts), NO un bug de esta extension del eval.
  *
  * Umbral: la meta de V1 (Fase 3) es superar 0,15 (parametros-y-variables.md
  * #8, plan-implementacion.md Fase 3). Se expone como constante configurable
@@ -54,6 +78,10 @@ import { computePeakWeeks, type WeekSlot } from "@/lib/planning/peak-weeks";
 import { computeTssInverse } from "@/lib/planning/tss-inverse";
 import type { EventDistance } from "@/lib/planning/event-windows";
 import type { MethodologyCode } from "@/lib/methodologies/queries";
+import {
+  resolveDisciplineHours,
+  type Discipline,
+} from "@/lib/periodization/discipline-volume";
 import { createEvalRunContext, runCleanup } from "./cleanup";
 
 // ─── Umbral objetivo de V1 (NO gate todavia, ver cabecera) ─────────────────────
@@ -86,7 +114,8 @@ function addDays(iso: string, n: number): string {
 
 const START = "2027-01-04"; // un lunes
 
-// ─── Perfil de atleta (vector rico informativo, no todo lo consume el motor aun) ─
+// ─── Perfil de atleta (vector rico; ahora incluye niveles por disciplina para ─
+// ─── que el sesgo del limitador (D-A) sea calculable de verdad) ──────────────
 
 interface AthleteProfile {
   id: string;
@@ -99,12 +128,17 @@ interface AthleteProfile {
   ctl_objetivo: number;
   athlete_age: number | null;
   athlete_level: number;
-  /** Informativo (Fase 2 lo consumira via D-A); no es input de distributeMesocycles hoy. */
+  /** Informativo (motivo declarado del limitador); no es input directo de resolveDisciplineHours. */
   performance_limiter: "vo2max" | "economy" | "strength" | "none";
   performance_limiter_discipline: "swim" | "bike" | "run";
+  /** Disciplina limitante mapeada al codigo del catalogo - input real de computeLimiterVolumeBonus. */
+  limiter_discipline: Discipline;
+  /** Niveles por disciplina (athlete_levels.n, escala 1-10) - la brecha real que mueve el bonus. */
+  levels_by_discipline: Record<Discipline, number>;
 }
 
-// Perfil A: polarizado + limitador bici + CTL alto + avanzado
+// Perfil A: polarizado + limitador bici + CTL alto + avanzado. Brecha real:
+// ciclismo (N5) claramente por debajo de natacion/carrera (N8) del mismo atleta.
 const PROFILE_A: AthleteProfile = {
   id: "PA",
   label: "Polarizado · limitador BICI · CTL alto (78->92) · avanzado N8",
@@ -118,9 +152,12 @@ const PROFILE_A: AthleteProfile = {
   athlete_level: 8,
   performance_limiter: "economy",
   performance_limiter_discipline: "bike",
+  limiter_discipline: "ciclismo",
+  levels_by_discipline: { natacion: 8, ciclismo: 5, carrera: 8 },
 };
 
-// Perfil B: threshold + limitador nado + CTL bajo + novato (mismas horas que A)
+// Perfil B: threshold + limitador nado + CTL bajo + novato (mismas horas que A).
+// Brecha real: natacion (N1) muy por debajo de ciclismo/carrera (N3) del mismo atleta.
 const PROFILE_B: AthleteProfile = {
   id: "PB",
   label: "Threshold · limitador NADO · CTL bajo (28->42) · novato N2",
@@ -134,6 +171,8 @@ const PROFILE_B: AthleteProfile = {
   athlete_level: 2,
   performance_limiter: "vo2max",
   performance_limiter_discipline: "swim",
+  limiter_discipline: "natacion",
+  levels_by_discipline: { natacion: 1, ciclismo: 3, carrera: 3 },
 };
 
 // ─── Plan generado (mismo camino determinista que macro-quality-battery.ts) ────
@@ -145,6 +184,14 @@ interface GeneratedPlan {
   perMeso: Array<{ meso: MesocyclePlan; slots: Array<WeekSlot & { effMult: number }> }>;
   rampRate: number;
   taperMultipliers: number[];
+  /**
+   * Horas semanales por disciplina en fase build, con el sesgo real del
+   * limitador (D-A) aplicado via resolveDisciplineHours - la MISMA funcion
+   * pura que usa seed-plan-volume-core.ts al aceptar el macro. Build es la
+   * fase de mayor volumen (PHASE_VOLUME_FACTOR=1.0) y donde el bonus del
+   * limitador es mas visible en horas absolutas.
+   */
+  disciplineHoursBuild: { natacion: number; ciclismo: number; carrera: number };
 }
 
 function generatePlan(profile: AthleteProfile): GeneratedPlan {
@@ -192,6 +239,20 @@ function generatePlan(profile: AthleteProfile): GeneratedPlan {
     weeks_total: profile.weeks,
   });
 
+  // Vector de volumen por disciplina con el sesgo real del limitador (D-A),
+  // reutilizando la misma funcion pura que consume seed-plan-volume-core.ts
+  // al aceptar el macro (misma forma de invocacion: modality/distance/phase/
+  // weekly_hours/level_n/limiter_discipline/levels_by_discipline).
+  const disciplineHoursBuild = resolveDisciplineHours({
+    modality: "triathlon",
+    distance: profile.distance,
+    phase: "build",
+    weekly_hours: profile.weekly_hours,
+    level_n: profile.athlete_level,
+    limiter_discipline: profile.limiter_discipline,
+    levels_by_discipline: profile.levels_by_discipline,
+  });
+
   return {
     profile,
     mesoplans,
@@ -199,10 +260,11 @@ function generatePlan(profile: AthleteProfile): GeneratedPlan {
     perMeso,
     rampRate: tss.ramp_rate_diario,
     taperMultipliers,
+    disciplineHoursBuild,
   };
 }
 
-// ─── Distribucion de zonas por fase (DB, solo lectura) — igual que macro-quality-battery ─
+// ─── Distribucion de zonas por fase (DB, solo lectura) - igual que macro-quality-battery ─
 
 type ZoneByPhase = Map<string, Map<string, number>>; // phase_code -> zone_code -> pct
 
@@ -239,7 +301,8 @@ function sumZones(zones: ZoneByPhase, phase: string, codes: string[]): number {
   return codes.reduce((acc, z) => acc + (m.get(z) ?? 0), 0);
 }
 
-// ─── Vector de plan (identico en forma al de macro-quality-battery.ts) ─────────
+// ─── Vector de plan (mismas 8 componentes que macro-quality-battery.ts, mas ────
+// ─── el vector de volumen por disciplina que aporta el sesgo del limitador) ───
 
 interface PlanVector {
   basePct: number;
@@ -250,6 +313,12 @@ interface PlanVector {
   rampRate: number;
   z3Build: number;
   highBuild: number;
+  /** Horas semanales de natacion en build (con sesgo del limitador aplicado). */
+  natacionHoras: number;
+  /** Horas semanales de ciclismo en build (con sesgo del limitador aplicado). */
+  ciclismoHoras: number;
+  /** Horas semanales de carrera en build (con sesgo del limitador aplicado). */
+  carreraHoras: number;
 }
 
 function planVector(p: GeneratedPlan, zones: ZoneByPhase): PlanVector {
@@ -274,10 +343,20 @@ function planVector(p: GeneratedPlan, zones: ZoneByPhase): PlanVector {
     rampRate: p.rampRate,
     z3Build: zonePct(zones, "build", "Z3"),
     highBuild: sumZones(zones, "build", ["Z5", "Z6", "Z7", "Z8"]),
+    natacionHoras: p.disciplineHoursBuild.natacion,
+    ciclismoHoras: p.disciplineHoursBuild.ciclismo,
+    carreraHoras: p.disciplineHoursBuild.carrera,
   };
 }
 
-/** Distancia L1 normalizada entre dos vectores de plan (0 = identicos). Misma formula que macro-quality-battery.ts. */
+/**
+ * Distancia L1 normalizada entre dos vectores de plan (0 = identicos). Mismas
+ * 8 componentes que macro-quality-battery.ts, mas 3 componentes nuevas de
+ * volumen por disciplina (natacion/ciclismo/carrera en horas, fase build) que
+ * capturan el sesgo del limitador (D-A). Normalizador /5h: con 9h/semana
+ * totales el rango plausible por disciplina tras el reparto es ~0-5h, mismo
+ * criterio de escala que los normalizadores existentes (/40, /6, /3).
+ */
 function vectorDistance(a: PlanVector, b: PlanVector): number {
   const terms = [
     Math.abs(a.basePct - b.basePct),
@@ -288,6 +367,9 @@ function vectorDistance(a: PlanVector, b: PlanVector): number {
     Math.min(1, Math.abs(a.rampRate - b.rampRate) / 5),
     Math.abs(a.z3Build - b.z3Build) / 40,
     Math.abs(a.highBuild - b.highBuild) / 40,
+    Math.min(1, Math.abs(a.natacionHoras - b.natacionHoras) / 5),
+    Math.min(1, Math.abs(a.ciclismoHoras - b.ciclismoHoras) / 5),
+    Math.min(1, Math.abs(a.carreraHoras - b.carreraHoras) / 5),
   ];
   return terms.reduce((s, x) => s + x, 0) / terms.length;
 }
@@ -307,9 +389,11 @@ function buildSupabase(): SupabaseClient<Database> {
 }
 
 async function main() {
-  console.log("=== Profile Divergence — baseline de homogeneizacion (Fase 1) ===\n");
+  console.log("=== Profile Divergence - homogeneizacion + sesgo del limitador (D-A) ===\n");
   console.log(`Perfil A: ${PROFILE_A.label}`);
+  console.log(`  limitador=${PROFILE_A.limiter_discipline} niveles=${JSON.stringify(PROFILE_A.levels_by_discipline)}`);
   console.log(`Perfil B: ${PROFILE_B.label}`);
+  console.log(`  limitador=${PROFILE_B.limiter_discipline} niveles=${JSON.stringify(PROFILE_B.levels_by_discipline)}`);
   console.log(`Horas semanales identicas: ${PROFILE_A.weekly_hours}h = ${PROFILE_B.weekly_hours}h\n`);
 
   const supabase = buildSupabase();
@@ -318,6 +402,31 @@ async function main() {
   try {
     const planA = generatePlan(PROFILE_A);
     const planB = generatePlan(PROFILE_B);
+
+    console.log(`Horas por disciplina (build, con sesgo del limitador) A:`, JSON.stringify(planA.disciplineHoursBuild));
+    console.log(`Horas por disciplina (build, con sesgo del limitador) B:`, JSON.stringify(planB.disciplineHoursBuild));
+
+    // ── Efecto AISLADO del limitador (honestidad, ver cabecera): horas CON vs
+    // SIN bonus para el MISMO perfil (misma metodologia/distancia/horas), para
+    // que la magnitud real del mecanismo D-A no quede diluida en el promedio
+    // de 11 componentes del vector completo.
+    const noLimiterHoursA = resolveDisciplineHours({
+      modality: "triathlon", distance: PROFILE_A.distance, phase: "build",
+      weekly_hours: PROFILE_A.weekly_hours, level_n: PROFILE_A.athlete_level,
+      limiter_discipline: "none", levels_by_discipline: {},
+    });
+    const noLimiterHoursB = resolveDisciplineHours({
+      modality: "triathlon", distance: PROFILE_B.distance, phase: "build",
+      weekly_hours: PROFILE_B.weekly_hours, level_n: PROFILE_B.athlete_level,
+      limiter_discipline: "none", levels_by_discipline: {},
+    });
+    const limiterEffectA = planA.disciplineHoursBuild[PROFILE_A.limiter_discipline] - noLimiterHoursA[PROFILE_A.limiter_discipline];
+    const limiterEffectB = planB.disciplineHoursBuild[PROFILE_B.limiter_discipline] - noLimiterHoursB[PROFILE_B.limiter_discipline];
+    console.log("\n" + "-".repeat(72));
+    console.log("EFECTO AISLADO DEL LIMITADOR (mismo perfil, con vs sin bonus)");
+    console.log("-".repeat(72));
+    console.log(`Perfil A (limitador=${PROFILE_A.limiter_discipline}): sin bonus=${noLimiterHoursA[PROFILE_A.limiter_discipline]}h, con bonus=${planA.disciplineHoursBuild[PROFILE_A.limiter_discipline]}h, delta=+${limiterEffectA.toFixed(3)}h/sem`);
+    console.log(`Perfil B (limitador=${PROFILE_B.limiter_discipline}): sin bonus=${noLimiterHoursB[PROFILE_B.limiter_discipline]}h, con bonus=${planB.disciplineHoursBuild[PROFILE_B.limiter_discipline]}h, delta=+${limiterEffectB.toFixed(3)}h/sem`);
 
     const zonesA = await fetchZoneTemplates(supabase, PROFILE_A.methodology);
     const zonesB = await fetchZoneTemplates(supabase, PROFILE_B.methodology);
@@ -330,17 +439,26 @@ async function main() {
 
     const distance = vectorDistance(vecA, vecB);
 
+    // ── Distancia SIN el bonus del limitador (mismos perfiles, mismo vector,
+    // solo sustituyendo las 3 componentes de horas por disciplina por las que
+    // saldrian con limiter_discipline="none"). Permite comparar honestamente
+    // CON vs SIN el mecanismo D-A activo, aislado del resto del vector.
+    const vecANoLimiter: PlanVector = { ...vecA, natacionHoras: noLimiterHoursA.natacion, ciclismoHoras: noLimiterHoursA.ciclismo, carreraHoras: noLimiterHoursA.carrera };
+    const vecBNoLimiter: PlanVector = { ...vecB, natacionHoras: noLimiterHoursB.natacion, ciclismoHoras: noLimiterHoursB.ciclismo, carreraHoras: noLimiterHoursB.carrera };
+    const distanceNoLimiter = vectorDistance(vecANoLimiter, vecBNoLimiter);
+
     console.log("\n" + "=".repeat(72));
     console.log("RESULTADO");
     console.log("=".repeat(72));
-    console.log(`Distancia L1 normalizada (0=identicos, 1=maximamente distintos): ${distance.toFixed(4)}`);
-    console.log(`Baseline esperado (Fase 1, pre-motor): ~${EXPECTED_BASELINE}`);
+    console.log(`Distancia L1 normalizada CON limitador (0=identicos, 1=maximamente distintos): ${distance.toFixed(4)}`);
+    console.log(`Distancia L1 normalizada SIN limitador (mismo vector, bonus=0): ${distanceNoLimiter.toFixed(4)}`);
+    console.log(`Delta atribuible al limitador sobre la distancia total: ${(distance - distanceNoLimiter >= 0 ? "+" : "")}${(distance - distanceNoLimiter).toFixed(4)}`);
+    console.log(`Baseline esperado (Fase 1, pre-motor, sin vector de horas): ~${EXPECTED_BASELINE}`);
     console.log(`Umbral objetivo V1 (Fase 3, NO gate todavia): >= ${V1_TARGET_DIVERGENCE}`);
 
     const delta = distance - EXPECTED_BASELINE;
     console.log(
-      `Delta vs baseline esperado: ${delta >= 0 ? "+" : ""}${delta.toFixed(4)} ` +
-        `(${Math.abs(delta) < 0.01 ? "consistente con el baseline" : "revisar si el motor ya cambio"})`,
+      `Delta vs baseline esperado (incluye el vector de horas, no es comparable 1:1): ${delta >= 0 ? "+" : ""}${delta.toFixed(4)}`,
     );
 
     // ── NO ASSERT TODAVIA ─────────────────────────────────────────────────────
@@ -354,14 +472,33 @@ async function main() {
     //   }
 
     const jsonReport = {
-      version: "v1-fase1-baseline",
+      version: "v2-fase2-limitador",
       timestamp: new Date().toISOString(),
-      profile_a: { id: PROFILE_A.id, label: PROFILE_A.label, vector: vecA },
-      profile_b: { id: PROFILE_B.id, label: PROFILE_B.label, vector: vecB },
+      profile_a: {
+        id: PROFILE_A.id, label: PROFILE_A.label,
+        limiter_discipline: PROFILE_A.limiter_discipline,
+        levels_by_discipline: PROFILE_A.levels_by_discipline,
+        discipline_hours_build: planA.disciplineHoursBuild,
+        discipline_hours_build_no_limiter: noLimiterHoursA,
+        limiter_effect_hours: Number(limiterEffectA.toFixed(3)),
+        vector: vecA,
+      },
+      profile_b: {
+        id: PROFILE_B.id, label: PROFILE_B.label,
+        limiter_discipline: PROFILE_B.limiter_discipline,
+        levels_by_discipline: PROFILE_B.levels_by_discipline,
+        discipline_hours_build: planB.disciplineHoursBuild,
+        discipline_hours_build_no_limiter: noLimiterHoursB,
+        limiter_effect_hours: Number(limiterEffectB.toFixed(3)),
+        vector: vecB,
+      },
       distance,
+      distance_no_limiter: distanceNoLimiter,
+      limiter_effect_on_distance: Number((distance - distanceNoLimiter).toFixed(4)),
       expected_baseline: EXPECTED_BASELINE,
       v1_target_divergence: V1_TARGET_DIVERGENCE,
       gate_active: false,
+      honestidad: "El bonus del limitador (k=0.10 default) tiene un techo teorico de ~0.14h/semana incluso con brecha de nivel extrema (N1 vs N10). Si limiter_effect_on_distance es pequeno, es la escala k conservadora del motor, no un defecto de esta medicion.",
     };
     const { writeFileSync } = await import("node:fs");
     const outPath = "scripts/eval/_profile-divergence-report.json";
