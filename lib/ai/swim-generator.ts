@@ -724,6 +724,13 @@ Genera la sesión completa como segmentos (warmup → drill/preset → main → 
 /* Generación                                                                  */
 /* ========================================================================== */
 
+// TODO(Fase 0, item 4 pendiente, ver docs/specs/copiloto-individualizacion/
+// plan-implementacion.md): las 4 funciones de esta sección reciben
+// `opts.modelId?: string` suelto (no tipado contra `ModelId` de
+// lib/ai/model-config.ts). Formalizarlo como `modelFor(task, { override })`
+// toca también lib/ai/swim-tools.ts (fuera de alcance de esta refactor,
+// otra sesión trabaja ahí) y scripts/eval/swim-*.ts. Se deja documentado,
+// sin cambiar el contrato actual.
 export async function generateSwimSession(
   supabase: Db,
   params: SwimGenParams,

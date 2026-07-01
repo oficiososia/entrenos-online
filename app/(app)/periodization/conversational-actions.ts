@@ -15,10 +15,10 @@
  */
 
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { modelFor } from "@/lib/ai/model-config";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { isDistanceValidForSport } from "@/lib/periodization/distance-options";
 import type {
@@ -320,9 +320,9 @@ export async function extractDraftPatch(
 
     const { object } = await generateObject({
       // gpt-5-mini: structured output con constraints (mismo criterio que el
-      // resto del repo, ver lib/ai/model-config.ts). Reusa el proveedor openai
-      // del AI SDK + AI Gateway configurado por entorno.
-      model: openai("gpt-5-mini"),
+      // resto del repo, ver lib/ai/model-config.ts). Resuelto vía modelFor
+      // para que la elección de modelo/proveedor viva en un solo sitio.
+      model: modelFor("conversational_draft_extraction"),
       schema: ExtractSchema,
       schemaName: "ConversationalDraftExtraction",
       schemaDescription:

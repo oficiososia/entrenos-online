@@ -191,6 +191,12 @@ Genera N1..N9 escalando N10 hacia abajo (zona ${p.zone_code} fija) + un rational
   return prompt;
 }
 
+// TODO(Fase 0, item 4 pendiente): `opts.modelId` es un string suelto que
+// consumen los scripts de eval (scripts/eval/library-generators.ts,
+// scripts/eval/dump-generations.ts) con modelos arbitrarios (p.ej. env var
+// LADDER_MODEL). Formalizarlo como `modelFor(task, { override })` tipado
+// contra `ModelId` (lib/ai/model-config.ts) requiere tocar esos scripts de
+// eval también; se deja fuera de esta refactor para no ampliar el alcance.
 export async function generateColumnProposal(
   supabase: Db,
   params: ColumnParams,
@@ -427,6 +433,8 @@ Recuerda: El volumen total de cada peldaño debe calcularse multiplicando repeti
   return prompt;
 }
 
+// TODO(Fase 0, item 4 pendiente): ver nota en generateColumnProposal arriba;
+// mismo `opts.modelId` suelto, mismos consumidores en scripts/eval/.
 export async function generateLadderProposal(
   supabase: Db,
   params: LadderParams,

@@ -1,13 +1,13 @@
 import "server-only";
 
 import { tool, generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
+import { modelFor } from "@/lib/ai/model-config";
 import {
   ACTIVE_MODEL,
   COMPARISON_MODEL,
@@ -80,8 +80,6 @@ const objectiveEnum = z.enum([
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
-
-const PLANNER_MODEL = openai("gpt-5");
 
 /* -------------------------------------------------------------------------- */
 /* Tool: search_workouts                                                       */
@@ -1857,7 +1855,7 @@ async function structureFromModel(opts: {
     | undefined;
   try {
     const result = await generateObject({
-      model: PLANNER_MODEL,
+      model: modelFor("chat"),
       schema: workoutStructureSchema,
       schemaName: "WorkoutStructure",
       schemaDescription:

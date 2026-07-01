@@ -5,6 +5,8 @@
  * cliente.
  */
 
+import { MODEL_KEY_FOR_TASK as MODEL_KEY_FOR_TASK_FROM_CONFIG, type AiTask } from "@/lib/ai/model-config";
+
 export const MODEL_PRICING = {
   "openai/gpt-5": { input_per_m: 1.25, output_per_m: 10.0, cached_input_per_m: 0.125 },
   "openai/gpt-5-mini": { input_per_m: 0.25, output_per_m: 2.0, cached_input_per_m: 0.025 },
@@ -17,11 +19,20 @@ export const WHISPER_PRICE_PER_MINUTE = 0.006;
 
 export type ModelKey = keyof typeof MODEL_PRICING;
 
-/** Modelo activo en producción (chat + planner). */
-export const ACTIVE_MODEL: ModelKey = "openai/gpt-5";
+/**
+ * `MODEL_KEY_FOR_TASK` de `model-config.ts`, tal cual (misma fuente de
+ * verdad que `MODEL_FOR_TASK`). Se re-exporta desde aquí porque es el
+ * mapping que consume el visor de coste; mantenerlo derivado evita que
+ * `pricing.ts` y `model-config.ts` diverjan al cambiar de proveedor/modelo.
+ */
+export const MODEL_KEY_FOR_TASK: Record<AiTask, ModelKey> =
+  MODEL_KEY_FOR_TASK_FROM_CONFIG as Record<AiTask, ModelKey>;
 
-/** Modelo de comparación hipotética para validar el ahorro. */
-export const COMPARISON_MODEL: ModelKey = "anthropic/claude-sonnet-4-6";
+/** Modelo activo en producción (chat + planner). */
+export const ACTIVE_MODEL: ModelKey = MODEL_KEY_FOR_TASK.chat;
+
+/** Modelo de comparación hipotética para validar el ahorro (refrescado). */
+export const COMPARISON_MODEL: ModelKey = "anthropic/claude-sonnet-4-7";
 
 /**
  * Calcula el coste en USD de una llamada al modelo dado el uso de tokens.

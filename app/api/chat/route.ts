@@ -7,11 +7,11 @@ import {
   createUIMessageStreamResponse,
   type UIMessage,
 } from "ai";
-import { openai } from "@ai-sdk/openai";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
+import { modelFor } from "@/lib/ai/model-config";
 import { buildLibraryAgentPrompt } from "@/lib/ai/library-agent-prompt";
 import { buildPlanningAgentPrompt } from "@/lib/ai/planning-agent-prompt";
 import { buildSwimAgentPrompt } from "@/lib/ai/swim-agent-prompt";
@@ -312,7 +312,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: openai("gpt-5"),
+    model: modelFor("chat"),
     system: systemPrompt,
     messages: modelMessages,
     tools: activeTools,
