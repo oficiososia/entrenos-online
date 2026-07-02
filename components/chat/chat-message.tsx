@@ -33,6 +33,10 @@ import {
   type AdjustPlanVolumeOutput,
 } from "@/components/periodization/adjust-plan-volume-card";
 import {
+  GlobalVolumeAdjustCard,
+  type GlobalVolumeAdjustOutput,
+} from "@/components/periodization/global-volume-adjust-card";
+import {
   AdjustMicrocycleLoadCard,
   type AdjustMicrocycleLoadOutput,
 } from "@/components/periodization/adjust-microcycle-load-card";
@@ -40,6 +44,10 @@ import {
   PeriodObjectiveProposalCard,
   type PeriodObjectiveOutput,
 } from "@/components/periodization/period-objective-proposal-card";
+import {
+  InverseToggleCard,
+  type InverseToggleOutput,
+} from "@/components/periodization/inverse-toggle-card";
 import {
   SwimSessionCard,
   type SwimSessionCardData,
@@ -536,6 +544,32 @@ function parseAdjustMicrocycleLoad(
 }
 
 /**
+ * Valida el output de `adjust_global_volume` (Fase 6): requiere
+ * kind="adjust_global_volume" + periodization_id + proposed no vacio.
+ */
+function parseAdjustGlobalVolume(output: unknown): GlobalVolumeAdjustOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (output.kind !== "adjust_global_volume") return null;
+  if (typeof output.periodization_id !== "string") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) return null;
+  return output as unknown as GlobalVolumeAdjustOutput;
+}
+
+/**
+ * Valida el output de `set_inverse` (Fase 6): requiere kind="set_inverse" +
+ * periodization_id + proposed no vacio.
+ */
+function parseInverseToggle(output: unknown): InverseToggleOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (output.kind !== "set_inverse") return null;
+  if (typeof output.periodization_id !== "string") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) return null;
+  return output as unknown as InverseToggleOutput;
+}
+
+/**
  * Valida el output de `set_period_objective` (Fase 5): requiere objective_id +
  * plan_id + preview con zone_before/zone_after.
  */
@@ -764,6 +798,27 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
         />
       );
     }
+    case "adjust_global_volume": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const adjustGlobalVol = parseAdjustGlobalVolume(part.output);
+      if (adjustGlobalVol) {
+        return <GlobalVolumeAdjustCard output={adjustGlobalVol} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
     case "adjust_microcycle_load": {
       const out = part.output as { error?: string } | undefined;
       if (out && typeof out === "object" && typeof out.error === "string") {
@@ -797,6 +852,27 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       const periodObjective = parsePeriodObjective(part.output);
       if (periodObjective) {
         return <PeriodObjectiveProposalCard output={periodObjective} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "set_inverse": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const inverseToggle = parseInverseToggle(part.output);
+      if (inverseToggle) {
+        return <InverseToggleCard output={inverseToggle} />;
       }
       return (
         <GenericToolPart

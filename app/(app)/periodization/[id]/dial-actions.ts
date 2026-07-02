@@ -49,7 +49,7 @@ export interface DialPreviewZoneDelta {
 export interface DialPreviewMicrocycle {
   microcycleId: string;
   deltas: DialPreviewZoneDelta[];
-  skippedReason?: "manual_override" | "period_objective" | "no_template";
+  skippedReason?: "manual_override" | "period_objective" | "no_template" | "inverse_active";
 }
 
 export interface DialPreviewResult {
@@ -58,6 +58,8 @@ export interface DialPreviewResult {
   microcyclesRecomputed: number;
   microcyclesLocked: number;
   microcyclesWithObjective: number;
+  /** true si el plan tiene periodizacion inversa activa (Fase 6): el recompute de diales se salta ENTERO (ver coach-dial-recompute.ts). El panel debe avisar/bloquear en vez de aplicar. */
+  inverseActive: boolean;
   /** Delta agregado por zona (promedio antes/despues sobre los microciclos recalculados), para un resumen rapido en el panel. */
   aggregateDelta: DialPreviewZoneDelta[];
 }
@@ -132,6 +134,7 @@ export async function previewCoachDials(input: {
     microcyclesRecomputed: result.diffs.filter((d) => d.after !== null).length,
     microcyclesLocked: result.microcyclesLocked,
     microcyclesWithObjective: result.microcyclesWithObjective,
+    inverseActive: result.inverseActive,
     aggregateDelta: aggregateDeltas(result.diffs),
   };
 }
@@ -177,6 +180,23 @@ export async function saveCoachDials(input: {
   if (!dialsCheck.success) return { ok: false, error: dialsCheck.error.message };
 
   const supabase = await createClient();
+
+  // 0. Bloqueo: con periodizacion inversa activa el recompute de diales se
+  //    saltaria TODOS los microciclos (coach-dial-recompute.ts) y persistiria
+  //    diales que no tienen efecto visible, en silencio. Error temprano y
+  //    explicito en vez de un no-op confuso.
+  const { data: perioInverse } = await supabase
+    .from("periodizations")
+    .select("is_inverse_active")
+    .eq("id", input.periodizationId)
+    .maybeSingle();
+  if ((perioInverse as { is_inverse_active: boolean | null } | null)?.is_inverse_active) {
+    return {
+      ok: false,
+      error:
+        "La periodizacion inversa esta activa: desactivala antes de mover los diales (ambos mecanismos reponderan el mismo gradiente y no se combinan en V1).",
+    };
+  }
 
   // 1. Persistir los diales (upsert por (plan_id, dial_name); dial ausente en
   //    el input = sin cambio en su fila existente, no se borra).

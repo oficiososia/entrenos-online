@@ -209,20 +209,80 @@ Tareas y ficheros:
 
 ### Fase 6 — Consulta IA: tools nuevos de edicion por texto/voz [V1 parcial]
 
-**Objetivo:** que la consulta por texto/voz cubra las 8 capacidades de `consulta-ia.md`, no solo las 3 tools actuales.
+**Objetivo:** que la consulta por texto/voz cubra las capacidades de edicion global que faltaban
+sobre `SAVED_WEEKS`, sin duplicar lo que Fase 5 ya dejo hecho.
 
-Tareas y ficheros:
-1. **[V1]** 3 tools nuevos en `lib/ai/tools.ts` (registrar en el mapa ~3068) + cards:
-   - `adjust_global_volume` (scope remaining_weeks/phase/date_range, `deltaPct`, disciplina opcional) — Modo B siempre. Reusa la matematica de reparto de `adjust_plan_volume`; respeta cap de rampa (D-B) y floor 2%. Card `GlobalVolumeAdjustCard`.
-   - `set_period_objective` (target_ctl / event_priority / tsb_target) — Modo B. Escribe en `athlete_goal_events`; dispara `computeRampRate` y taper aguas abajo (no aplica zonas directas). Card `PeriodObjectiveCard`. **Nota:** este es el "objetivo por periodo" en su forma de ancla PMC; el catalogo de 7 objetivos de zona de Fase 5 se asigna con la misma tool extendida con `objective:"umbral_ftp"` (reusa `shape_foto_distribution` segun `objetivos-y-diales.md` §2.3). Alinear ambos caminos aqui.
-   - `set_inverse` (enabled bool) — Modo B + confirmacion explicita. Invierte gradiente Z1-Z2 vs Z5-Z7 del `phase_sequence_factor` (D3/D-E: reponderar, NUNCA reordenar fases). Default OFF. Card `InverseToggleCard`.
-2. Todas las cards siguen el patron visual de `foto-proposal-card.tsx` / `adjust-plan-volume-card.tsx`.
-3. Todos los tools escriben contra `SAVED_WEEKS`/BD (heredan P0.1), nunca contra el snapshot del motor.
-4. **[V2]** Documentar (no implementar): `shift_phase_boundary` (mover limites de fase) y `set_dial_override` (persistir dial desde consulta). Dependen de invariantes de dial cerrados en Fase 5; se cablean cuando el motor este estable.
+**Correccion sobre este plan:** `set_period_objective` NO se implemento en Fase 6 como ancla PMC
+(target_ctl/event_priority/tsb_target). Fase 5 (`objetivos-v2-freetext.md`, que sustituye al
+`consulta-ia.md` referenciado originalmente aqui, documento no localizado en el repo) ya la
+implemento en su forma de texto libre por disciplina (`discipline`, `week_from/week_to`,
+`free_text` -> delta de zona + volumen interpretado por LLM), registrada en `PLANNING_ONLY_TOOLS` y
+con su propia tabla `period_objectives`. No se re-implementa ni se anade una segunda tool con el
+mismo nombre para el ancla PMC; si el coach necesita mover `target_ctl`/`tsb_target_race_day`
+directamente, eso queda pendiente como gap de V2 (hoy solo se edita desde `AthleteForm`).
+
+Tareas y ficheros (lo que SI se implemento en Fase 6):
+1. **[V1]** `adjust_global_volume` en `lib/ai/tools.ts`, registrada en `chatTools` y en
+   `PLANNING_ONLY_TOOLS` (`lib/ai/agent-tools.ts`). Scope `remaining_weeks` (desde hoy)
+   `/phase` (meta-fase base|build|peak|race) `/date_range` (from/to); `deltaPct` (-60..60,
+   clip a +30% en subidas: cap de rampa D-B trasladado a volumen, heuristica, no evidencia);
+   `disciplineCode` opcional. Modo B siempre (multi-semana). Reusa `plannedEcoFromZonePct` para
+   el delta ECO igual que `adjust_plan_volume`; excluye microciclos con
+   `microcycle_plan_volume.is_manual_override=true` (SAVED_WEEKS, P0.2). Card
+   `GlobalVolumeAdjustCard` (`components/periodization/global-volume-adjust-card.tsx`), acepta via
+   la server action nueva `applyGlobalVolumeAdjustment` (`foto-actions.ts`, batch upsert marcando
+   `is_manual_override=true` al aceptar, mismo criterio que `upsertPlanVolume`).
+2. **[V1]** `set_inverse` en `lib/ai/tools.ts`, Modo B + confirmacion explicita. NO reimplementa la
+   inversion de arco: reusa `invertIntensityArc`/`renormalizeTo100` (los mismos helpers que
+   `shape_foto_distribution(operation="invert")`) para calcular el preview. Persiste un flag NUEVO
+   `periodizations.is_inverse_active` (migracion `20260702090000_periodization_inverse_flag.sql`,
+   sin aplicar) al aceptar, via la server action nueva `setPeriodizationInverse` (escribe los
+   targets invertidos por la misma ruta que `upsertMicrocycleZoneTargets` + el flag). Card
+   `InverseToggleCard` (`components/periodization/inverse-toggle-card.tsx`). Default OFF (D-E).
+   **Hallazgo corregido en el mismo cambio:** el toggle "Periodizacion inversa" que Fase 5 dejo en
+   `coach-dials-panel.tsx` (`components/periodization/coach-dials-panel.tsx`) SOLO tenia un
+   `useState(false)` efimero (se perdia al recargar) y mandaba un mensaje de texto libre asumiendo
+   que el modelo llamaria `shape_foto_distribution(operation=invert)` directamente, sin preview de
+   confirmacion propio ni estado persistido. Se corrigio: el panel ahora lee
+   `fetchPeriodizationInverse` al montar y tras recuperar el foco de la pestana, y el toggle envia
+   un mensaje que invoca `set_inverse` explicitamente (que si genera la card Modo B). Ver tambien el
+   riesgo de interaccion con los diales documentado abajo.
+3. **[V1] Interaccion inversa x diales (riesgo cerrado en el mismo cambio):**
+   `recomputeZoneTargetsForDials` (`lib/periodization/coach-dial-recompute.ts`) reconstruye el % de
+   zona desde `methodology_zone_templates x phase_sequence_factor`: exactamente el gradiente que
+   `invertIntensityArc` invierte. Sin cambios, mover cualquier dial con la inversa activa habria
+   deshecho la inversion en silencio (los targets de `set_inverse` no llevan
+   `is_manual_override=true`, para seguir siendo recomputables por objetivos de periodo, igual que
+   el resto del motor). Se cerro anadiendo `periodizations.is_inverse_active` a la query de
+   `recomputeZoneTargetsForDials` y saltando el recompute ENTERO (nuevo `skippedReason:
+   "inverse_active"`) mientras el flag este activo; `saveCoachDials` devuelve error explicito
+   temprano en ese caso, y el panel deshabilita los 3 sliders con un aviso visible en vez de dejar
+   que el coach mueva un dial que no tendria efecto. **Limitacion declarada (no invariante rota):**
+   en V1 diales e inversa son mutuamente excluyentes (el coach debe desactivar la inversa para
+   volver a usar diales); combinar ambos en la misma formula de enfasis queda para V2.
+4. Ambas cards siguen el patron visual de `foto-proposal-card.tsx` / `adjust-plan-volume-card.tsx`
+   (parseo de `summary` "fase: Z1 x->y" reutilizado literalmente en `InverseToggleCard`).
+5. Ambos tools escriben contra `SAVED_WEEKS`/BD (heredan P0.1), nunca contra el snapshot del motor.
+6. **[V2]** Documentar (no implementar), sin cambios respecto al plan original:
+   - `shift_phase_boundary` (mover limites de fase/mesociclo): requiere decidir que pasa con
+     microciclos ya con `is_manual_override` dentro del rango que se mueve, y si dispara
+     re-siembra de `microcycle_plan_volume`/`microcycle_zone_targets` para las semanas que cambian
+     de fase. Depende de que el contrato de fases este estable (no se toca en V1).
+   - `set_dial_override` (persistir un dial via consulta de texto/voz, sin pasar por el slider del
+     panel): hoy los diales solo se escriben desde `coach-dials-panel.tsx`
+     (`saveCoachDials`/`dial-actions.ts`); exponerlo como tool implica el mismo contrato Modo B
+     (preview con `previewCoachDials` antes de aceptar) pero enrutado desde el chat. Bloqueado por
+     la misma exclusion mutua con `is_inverse_active` que los sliders (punto 3): la tool deberia
+     heredar el mismo bloqueo. Se difiere a V2 junto con la combinacion dial+inversa.
+   - Ancla PMC de `set_period_objective` (`target_ctl`/`event_priority`/`tsb_target_race_day` desde
+     el chat, no solo desde `AthleteForm`): gap detectado en este mismo repaso, no estaba en el plan
+     original con este detalle. Documentado aqui para no perderlo.
 
 **Dependencias:** Fase 5 (diales/objetivos existen) y Fase 4 (superficie unificada).
 
-**GATE:** `npm run eval:macro-quality` sin regresion. Verificacion de los 10 ejemplos consulta->tool de `consulta-ia.md` §3 (los que aplican a los 3 tools V1). Confirmar clasificacion A/B correcta por tool.
+**GATE:** `npm run eval:macro-quality` sin regresion. `npx tsc --noEmit` limpio, `npm run lint` sin
+errores nuevos. Migracion `20260702090000_periodization_inverse_flag.sql` pendiente de aplicar por
+el coach/owner del proyecto (Supabase ref `nlxoxzvtykvjuzbwkubs`).
 
 ### Fase 7 — Vista de varianza multi-atleta + columnas del coach + cierre v1 [V1]
 

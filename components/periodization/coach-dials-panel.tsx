@@ -37,6 +37,7 @@ import {
   removePeriodObjective,
   type PeriodObjectiveListItem,
 } from "@/app/(app)/periodization/[id]/period-objective-actions";
+import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { DIAL_NAMES, type DialName, type DialValues } from "@/lib/periodization/zone-emphasis";
 
 const DIAL_META: Record<DialName, { label: string; lowLabel: string; highLabel: string; hint: string }> = {
@@ -108,6 +109,13 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     void fetchActivePeriodObjectives(periodizationId).then(setObjectives);
   }, [periodizationId]);
 
+  // Estado PERSISTIDO (periodizations.is_inverse_active, migracion Fase 6),
+  // no un useState() efimero: refleja si el coach ya acepto la propuesta de
+  // set_inverse (en esta sesion o en una anterior).
+  const loadInverse = React.useCallback(() => {
+    void fetchPeriodizationInverse(periodizationId).then(setInverse);
+  }, [periodizationId]);
+
   React.useEffect(() => {
     void fetchCoachDials(periodizationId).then((d) => {
       const merged = { ...ZERO_DIALS, ...d };
@@ -115,7 +123,21 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
       setDraftDials(merged);
     });
     loadObjectives();
-  }, [periodizationId, loadObjectives]);
+    loadInverse();
+  }, [periodizationId, loadObjectives, loadInverse]);
+
+  // La card de confirmacion de set_inverse vive en el hilo del chat, fuera de
+  // este panel: no hay callback directo cuando el coach acepta. Refrescamos el
+  // flag al recuperar el foco de la pestana (patron ya usado para datos que
+  // otro componente puede mutar) para que el switch no quede desincronizado
+  // del estado persistido tras aceptar la propuesta.
+  React.useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadInverse();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [loadInverse]);
 
   const isDirty = DIAL_NAMES.some((name) => (draftDials[name] ?? 0) !== (savedDials[name] ?? 0));
 
@@ -179,14 +201,17 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
 
   const onToggleInverse = React.useCallback(
     (checked: boolean) => {
-      setInverse(checked);
+      // No optimista: el flag persistido (periodizations.is_inverse_active)
+      // solo cambia cuando el coach confirma la card de set_inverse (Modo B +
+      // confirmacion explicita, D-E). El switch vuelve a su valor actual
+      // hasta que fetchPeriodizationInverse lo confirme tras aceptar/recargar.
       onSendToChat(
         checked
-          ? "Activa la periodización inversa de todo el plan (shape_foto_distribution, operation invert): invierte el arco de intensidad entre fases sin reordenar mesociclos."
-          : "Desactiva la periodización inversa: vuelve al arco de intensidad estándar (base con más Z1-Z2, race más polarizada).",
+          ? `Usa la tool set_inverse con periodizationId="${periodizationId}" y enabled=true para activar la periodización inversa de todo el plan.`
+          : `Usa la tool set_inverse con periodizationId="${periodizationId}" y enabled=false para desactivar la periodización inversa.`,
       );
     },
-    [onSendToChat],
+    [onSendToChat, periodizationId],
   );
 
   const onGenerateObjectiveProposals = React.useCallback(() => {
@@ -240,6 +265,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           ) : null}
         </div>
 
+        {inverse ? (
+          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+            Periodización inversa activa: desactívala para poder mover los diales (ambos reponderan el mismo gradiente y no se combinan en V1).
+          </p>
+        ) : null}
+
         {DIAL_NAMES.map((name) => {
           const meta = DIAL_META[name];
           const value = draftDials[name] ?? 0;
@@ -254,6 +285,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                 max={1}
                 step={0.05}
                 value={value}
+                disabled={inverse}
                 onValueChange={(v) => onDialChange(name, typeof v === "number" ? v : (v[0] ?? 0))}
               />
               <div className="flex items-center justify-between text-[10px] text-muted-foreground">

@@ -53,11 +53,11 @@ function isMethodologyPhaseCode(v: string): v is MethodologyPhaseCode {
 
 export interface MicrocycleZoneTargetDiff {
   microcycleId: string;
-  /** null si el microciclo esta bloqueado (override manual o objetivo aceptado) y no se toca. */
+  /** null si el microciclo esta bloqueado (override manual, objetivo aceptado o inversa activa) y no se toca. */
   before: ZoneTargetRow[];
   after: ZoneTargetRow[] | null;
   /** Motivo por el que NO se recalculo este microciclo (para mostrar en el preview). */
-  skippedReason?: "manual_override" | "period_objective" | "no_template";
+  skippedReason?: "manual_override" | "period_objective" | "no_template" | "inverse_active";
 }
 
 export interface RecomputeDialsResult {
@@ -67,6 +67,8 @@ export interface RecomputeDialsResult {
   microcyclesLocked: number;
   /** Microciclos con un objetivo de periodo aceptado que se solapa (excluidos del recompute). */
   microcyclesWithObjective: number;
+  /** true si el plan tiene periodizacion inversa activa (Fase 6): el recompute de diales se salta ENTERO para no deshacer silenciosamente invertIntensityArc. */
+  inverseActive: boolean;
 }
 
 export type RecomputeDialsError = { ok: false; error: string };
@@ -85,7 +87,7 @@ export async function recomputeZoneTargetsForDials(
   const { data: perio, error: perioErr } = await supabase
     .from("periodizations")
     .select(
-      `id, athlete_id, methodology_id,
+      `id, athlete_id, methodology_id, is_inverse_active,
        mesocycles ( id, training_phases ( code ), microcycles ( id, week_start ) )`,
     )
     .eq("id", periodizationId)
@@ -99,6 +101,16 @@ export async function recomputeZoneTargetsForDials(
   if (!methodologyId) {
     return { ok: false, error: "La periodizacion no tiene metodologia asignada; los diales no tienen plantilla base sobre la que operar." };
   }
+  // Fase 6: si la periodizacion inversa esta activa, el template base x
+  // phase_sequence_factor (lo que este recompute reconstruye) es EXACTAMENTE
+  // el gradiente que invertIntensityArc invirtio. Recalcular diales desde el
+  // template deshacria la inversion en silencio (set_inverse escribe targets
+  // directos, sin is_manual_override, para poder seguir siendo recomputable
+  // por objetivos de periodo). Hasta que la inversion entre en la formula de
+  // enfasis como un termino mas (V2), el recompute de diales se salta ENTERO
+  // mientras is_inverse_active=true; el panel debe avisar y bloquear el
+  // slider o pedir desactivar la inversa primero.
+  const inverseActive = Boolean((perio as { is_inverse_active: boolean | null }).is_inverse_active);
 
   type MesoRow = {
     id: string;
@@ -226,6 +238,10 @@ export async function recomputeZoneTargetsForDials(
       diffs.push({ microcycleId: microId, before, after: null, skippedReason: "manual_override" });
       continue;
     }
+    if (inverseActive) {
+      diffs.push({ microcycleId: microId, before, after: null, skippedReason: "inverse_active" });
+      continue;
+    }
     if (hasAcceptedObjective(microId)) {
       microcyclesWithObjective += 1;
       diffs.push({ microcycleId: microId, before, after: null, skippedReason: "period_objective" });
@@ -251,7 +267,7 @@ export async function recomputeZoneTargetsForDials(
     diffs.push({ microcycleId: microId, before, after: emphasized.zoneTargets });
   }
 
-  return { ok: true, diffs, microcyclesLocked, microcyclesWithObjective };
+  return { ok: true, diffs, microcyclesLocked, microcyclesWithObjective, inverseActive };
 }
 
 /** Nombre legible de un dial para UI/rationale. */

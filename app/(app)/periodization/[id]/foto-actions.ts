@@ -203,6 +203,80 @@ export async function upsertPlanVolume(input: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* applyGlobalVolumeAdjustment - Fase 6: acepta la propuesta de la tool      */
+/* adjust_global_volume en un solo batch (mismo campo/semantica que           */
+/* upsertPlanVolume, pero para N microciclos x disciplina a la vez).         */
+/* -------------------------------------------------------------------------- */
+
+const globalVolumeChangeSchema = z.object({
+  microcycleId: UUID,
+  disciplineCode: disciplineCodeSchema,
+  planned_duration_s: z.number().int().nonnegative(),
+});
+
+const applyGlobalVolumeInputSchema = z.object({
+  periodizationId: UUID,
+  changes: z.array(globalVolumeChangeSchema).min(1, "Se requiere al menos un cambio."),
+});
+
+/**
+ * Persiste el batch de cambios de horas de `adjust_global_volume` (Fase 6).
+ * Cada fila se marca `is_manual_override = true`: aceptar la propuesta ES la
+ * edicion del coach (mismo criterio que `upsertPlanVolume`): sobrevive a
+ * futuros recalculos de diales/objetivos (contrato SAVED_WEEKS).
+ *
+ * La tool ya excluyo las filas con override previo al construir `changes`
+ * (nunca las pisa), asi que aqui no se vuelve a filtrar: solo se escribe lo
+ * que la propuesta trae.
+ */
+export async function applyGlobalVolumeAdjustment(
+  input: z.infer<typeof applyGlobalVolumeInputSchema>,
+): Promise<FotoActionResult> {
+  const parsed = applyGlobalVolumeInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.message };
+
+  await requireUser();
+  const supabase = await createClient();
+
+  const { data: disciplinesData } = await supabase.from("disciplines").select("id, code");
+  const discIdByCode = new Map<string, number>((disciplinesData ?? []).map((d) => [d.code, d.id]));
+
+  const now = new Date().toISOString();
+  const rows: Array<{
+    microcycle_id: string;
+    discipline_id: number;
+    planned_duration_s: number;
+    is_manual_override: boolean;
+    updated_at: string;
+  }> = [];
+  for (const change of parsed.data.changes) {
+    const disciplineId = discIdByCode.get(change.disciplineCode);
+    if (disciplineId === undefined) {
+      return { ok: false, error: `Disciplina '${change.disciplineCode}' no encontrada.` };
+    }
+    rows.push({
+      microcycle_id: change.microcycleId,
+      discipline_id: disciplineId,
+      planned_duration_s: change.planned_duration_s,
+      is_manual_override: true,
+      updated_at: now,
+    });
+  }
+
+  const { error } = await supabase
+    .from("microcycle_plan_volume")
+    .upsert(rows, { onConflict: "microcycle_id,discipline_id" });
+
+  if (error) {
+    console.error("[applyGlobalVolumeAdjustment]", error);
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
 /* upsertZoneDistribution                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -432,6 +506,80 @@ export async function upsertMicrocycleZoneTargets(input: {
 
   revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
   return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* setPeriodizationInverse - Fase 6: acepta/revierte la propuesta de la tool */
+/* set_inverse. Persiste el flag periodizations.is_inverse_active y escribe  */
+/* los targets invertidos por la MISMA ruta que shape_foto_distribution      */
+/* (upsertMicrocycleZoneTargets), respetando is_manual_override.             */
+/* -------------------------------------------------------------------------- */
+
+const setInverseInputSchema = z.object({
+  periodizationId: UUID,
+  enabled: z.boolean(),
+  proposed: z
+    .array(
+      z.object({
+        microcycleId: UUID,
+        targets: z.record(z.string().regex(/^Z[1-9]$/u), z.number().min(0).max(100)),
+      }),
+    )
+    .min(1, "Se requiere al menos un microciclo propuesto."),
+});
+
+/**
+ * Acepta la propuesta Modo B de `set_inverse` (lib/ai/tools.ts): escribe los
+ * targets de zona ya invertidos (calculados por la tool, deterministas) y
+ * marca `periodizations.is_inverse_active` con el nuevo valor. El coach debe
+ * confirmar explicitamente desde la card (nunca se llama sin aceptacion).
+ */
+export async function setPeriodizationInverse(
+  input: z.infer<typeof setInverseInputSchema>,
+): Promise<FotoActionResult> {
+  const parsed = setInverseInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.message };
+
+  // Reusa la escritura de targets + re-render de upsertMicrocycleZoneTargets
+  // (mismo camino que aceptar una propuesta de shape_foto_distribution).
+  const writeResult = await upsertMicrocycleZoneTargets({
+    periodizationId: parsed.data.periodizationId,
+    updates: parsed.data.proposed,
+    reason: parsed.data.enabled ? "set_inverse:enable" : "set_inverse:disable",
+  });
+  if (!writeResult.ok) return writeResult;
+
+  await requireUser();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("periodizations")
+    .update({ is_inverse_active: parsed.data.enabled })
+    .eq("id", parsed.data.periodizationId);
+  if (error) {
+    console.error("[setPeriodizationInverse] update flag", error);
+    return {
+      ok: false,
+      error: `Targets invertidos pero fallo al guardar el estado del plan: ${error.message}`,
+    };
+  }
+
+  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/** Lee el flag actual de periodizacion inversa (para el panel al montar). */
+export async function fetchPeriodizationInverse(periodizationId: string): Promise<boolean> {
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return false;
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("periodizations")
+    .select("is_inverse_active")
+    .eq("id", periodizationId)
+    .maybeSingle();
+  return Boolean((data as { is_inverse_active: boolean | null } | null)?.is_inverse_active);
 }
 
 /* -------------------------------------------------------------------------- */

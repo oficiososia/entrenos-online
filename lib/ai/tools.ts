@@ -2904,6 +2904,359 @@ const adjustPlanVolume = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: adjust_global_volume (Fase 6)                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Cap de rampa D-B trasladado a un delta% de volumen semanal (no CTL): el
+ * mismo limite de seguridad (parametros-y-variables.md D-B, 30% relativo,
+ * heuristica de practitioner) se aplica aqui como techo del |deltaPct| que la
+ * tool acepta subir de una vez. Bajar volumen no tiene el mismo riesgo de
+ * sobrecarga (igual criterio que computeRampRate: raw<=0 no se capa), asi que
+ * el cap solo aplica a incrementos.
+ */
+const GLOBAL_VOLUME_RAMP_CAP_PCT = 30;
+
+const globalVolumeScopeEnum = z.enum(["remaining_weeks", "phase", "date_range"]);
+
+/**
+ * Resuelve el subconjunto de microciclos afectado por el scope pedido.
+ * `today` se inyecta para poder testear "remaining_weeks" de forma
+ * determinista; en produccion es `new Date()`.
+ */
+function resolveGlobalVolumeScope(
+  scope: "remaining_weeks" | "phase" | "date_range",
+  sortedMicros: Array<{ id: string; week_start: string; phaseCode: string | null }>,
+  opts: { phase?: "base" | "build" | "peak" | "race"; from?: string; to?: string; today: Date },
+): { microIds: string[]; error?: string } {
+  if (scope === "remaining_weeks") {
+    const todayIso = opts.today.toISOString().slice(0, 10);
+    const remaining = sortedMicros.filter((m) => m.week_start >= todayIso);
+    // Si el plan ya termino (todas las semanas en el pasado), no hay nada que
+    // ajustar "a futuro"; caemos a la ultima semana disponible para no dejar
+    // la propuesta vacia sin explicacion.
+    const microIds = remaining.length > 0
+      ? remaining.map((m) => m.id)
+      : sortedMicros.slice(-1).map((m) => m.id);
+    return { microIds };
+  }
+  if (scope === "phase") {
+    if (!opts.phase) {
+      return { microIds: [], error: "scope='phase' requiere el parametro 'phase' (base|build|peak|race)." };
+    }
+    const microIds = sortedMicros
+      .filter((m) => fotoPhaseFromTrainingPhaseCode(m.phaseCode) === opts.phase)
+      .map((m) => m.id);
+    return { microIds };
+  }
+  // date_range
+  if (!opts.from || !opts.to) {
+    return { microIds: [], error: "scope='date_range' requiere 'from' y 'to' (YYYY-MM-DD)." };
+  }
+  const microIds = sortedMicros
+    .filter((m) => m.week_start >= opts.from! && m.week_start <= opts.to!)
+    .map((m) => m.id);
+  return { microIds };
+}
+
+const adjustGlobalVolume = tool({
+  description:
+    "PROPONE un ajuste de volumen GLOBAL (todas las disciplinas o una concreta) aplicando un %+/- sobre las horas planificadas de un rango de semanas. Alcance (scope): remaining_weeks (desde hoy hasta el final del plan), phase (una meta-fase base|build|peak|race), o date_range (from/to explicitos). NO persiste -- el coach acepta desde la UI (Modo B, obligatorio: nunca aplica directo por ser multi-semana). Reusa la misma matematica de reparto que adjust_plan_volume; respeta el cap de rampa D-B (no propone subir mas de 30% de una vez) y el floor de horas; NUNCA toca microciclos con is_manual_override=true en microcycle_plan_volume (contrato SAVED_WEEKS). Usa esta tool para peticiones como 'baja el volumen un 15% las ultimas 3 semanas' o 'sube un 10% el volumen de bici en la fase de construccion'; para un microciclo puntual o valores absolutos usa adjust_plan_volume.",
+  inputSchema: z.object({
+    periodizationId: z
+      .string()
+      .uuid()
+      .describe("UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION; no lo inventes."),
+    scope: globalVolumeScopeEnum.describe(
+      "remaining_weeks: desde hoy hasta el final del plan. phase: una meta-fase completa (requiere 'phase'). date_range: rango explicito (requiere 'from'/'to').",
+    ),
+    phase: z
+      .enum(["base", "build", "peak", "race"])
+      .optional()
+      .describe("Meta-fase objetivo. Requerido si scope='phase'."),
+    from: isoDate.optional().describe("Fecha de inicio (YYYY-MM-DD). Requerido si scope='date_range'."),
+    to: isoDate.optional().describe("Fecha de fin (YYYY-MM-DD, inclusive). Requerido si scope='date_range'."),
+    deltaPct: z
+      .number()
+      .min(-60)
+      .max(60)
+      .describe("Delta porcentual sobre las horas planificadas actuales. Positivo sube volumen, negativo lo baja. Ej. -15 = -15%."),
+    disciplineCode: z
+      .enum(["natacion", "ciclismo", "carrera"])
+      .optional()
+      .describe("Disciplina a la que limitar el ajuste. Si se omite, aplica a las 3 disciplinas por igual."),
+    rationale: z
+      .string()
+      .describe("Por que propones este ajuste de volumen global, para mostrarlo al coach."),
+  }),
+  execute: async ({ periodizationId, scope, phase, from, to, deltaPct, disciplineCode, rationale }) => {
+    if (scope === "date_range" && from && to && from > to) {
+      return { error: "'from' debe ser anterior o igual a 'to'." };
+    }
+
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Cargar microciclos de la periodizacion + fase real ------------
+    const { data: periodData, error: pErr } = await supabase
+      .from("periodizations")
+      .select(
+        `id,
+         mesocycles (
+           id, order_index,
+           training_phases ( code ),
+           microcycles ( id, week_start )
+         )`,
+      )
+      .eq("id", periodizationId)
+      .maybeSingle();
+
+    if (pErr || !periodData) {
+      return { error: "Periodizacion no encontrada." };
+    }
+
+    type MesoRow = {
+      id: string;
+      order_index: number | null;
+      training_phases: { code: string | null } | null;
+      microcycles: Array<{ id: string; week_start: string }>;
+    };
+    const mesos = ((periodData as unknown as { mesocycles: MesoRow[] }).mesocycles ?? [])
+      .slice()
+      .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+    const sortedMicros = mesos
+      .flatMap((m) => (m.microcycles ?? []).map((mc) => ({ ...mc, phaseCode: m.training_phases?.code ?? null })))
+      .sort((a, b) => a.week_start.localeCompare(b.week_start));
+
+    if (sortedMicros.length === 0) {
+      return { error: "La periodizacion no tiene microciclos todavia." };
+    }
+
+    const scoped = resolveGlobalVolumeScope(scope, sortedMicros, { phase, from, to, today: new Date() });
+    if (scoped.error) {
+      return { error: scoped.error };
+    }
+    if (scoped.microIds.length === 0) {
+      return { error: "No hay microciclos en el alcance solicitado." };
+    }
+    const microIds = scoped.microIds;
+    const weekStartById = new Map(sortedMicros.map((m) => [m.id, m.week_start]));
+
+    // --- 2) Leer volumen actual + flag de override (SAVED_WEEKS) ----------
+    const { data: currentVolumeData } = await supabase
+      .from("microcycle_plan_volume")
+      .select("microcycle_id, discipline_id, planned_duration_s, planned_sessions_count, is_manual_override")
+      .in("microcycle_id", microIds);
+
+    const { data: disciplinesData } = await supabase.from("disciplines").select("id, code");
+    const discCodeById = new Map<number, string>((disciplinesData ?? []).map((d) => [d.id, d.code]));
+
+    type PlanVolumeRow2 = {
+      microcycle_id: string;
+      discipline_id: number;
+      planned_duration_s: number | null;
+      planned_sessions_count: number | null;
+      is_manual_override: boolean;
+    };
+    const volumeByMicro = new Map<string, PlanVolumeRow2[]>();
+    for (const r of (currentVolumeData ?? []) as PlanVolumeRow2[]) {
+      const arr = volumeByMicro.get(r.microcycle_id) ?? [];
+      arr.push(r);
+      volumeByMicro.set(r.microcycle_id, arr);
+    }
+
+    // --- 3) Leer zone targets actuales para estimar ECO antes/despues -----
+    const { data: zoneTargetsData } = await supabase
+      .from("microcycle_zone_targets")
+      .select("microcycle_id, zone_code, target_pct")
+      .in("microcycle_id", microIds);
+    type ZoneTargetRow3 = { microcycle_id: string; zone_code: string; target_pct: number };
+    const zoneTargetsByMicro = new Map<string, Record<string, number>>();
+    for (const r of (zoneTargetsData ?? []) as ZoneTargetRow3[]) {
+      const rec = zoneTargetsByMicro.get(r.microcycle_id) ?? {};
+      rec[r.zone_code] = Number(r.target_pct);
+      zoneTargetsByMicro.set(r.microcycle_id, rec);
+    }
+
+    // --- 4) Aplicar el cap de rampa D-B al deltaPct pedido -----------------
+    const cappedDeltaPct =
+      deltaPct > 0 ? Math.min(deltaPct, GLOBAL_VOLUME_RAMP_CAP_PCT) : deltaPct;
+    const wasClipped = cappedDeltaPct !== deltaPct;
+    const ratio = 1 + cappedDeltaPct / 100;
+
+    // --- 5) Construir la propuesta por microciclo, saltando overrides ------
+    type ProposedDiscChange = {
+      disciplineCode: string;
+      before_duration_s: number | null;
+      after_duration_s: number | null;
+      before_sessions: number | null;
+      eco_before: number | null;
+      eco_after: number | null;
+      delta_eco: number | null;
+    };
+    type ProposedGlobalMicro = {
+      microcycleId: string;
+      week_start: string;
+      changes: ProposedDiscChange[];
+      total_before_s: number;
+      total_after_s: number;
+      skipped: boolean;
+      skipped_reason?: "manual_override" | "no_volume";
+    };
+
+    const proposed: ProposedGlobalMicro[] = [];
+    let deltaHoursTotal = 0;
+    let deltaEcoTotal = 0;
+    let skippedLocked = 0;
+
+    for (const microId of microIds) {
+      const rows = volumeByMicro.get(microId) ?? [];
+      const weekStart = weekStartById.get(microId) ?? "";
+
+      if (rows.length === 0) {
+        proposed.push({
+          microcycleId: microId,
+          week_start: weekStart,
+          changes: [],
+          total_before_s: 0,
+          total_after_s: 0,
+          skipped: true,
+          skipped_reason: "no_volume",
+        });
+        continue;
+      }
+
+      // Filas a tocar: la disciplina pedida (si hay filtro) y NUNCA overrides
+      // manuales (contrato SAVED_WEEKS, P0.2). Si TODAS las filas relevantes
+      // estan bloqueadas, la semana entera se salta.
+      const relevantRows = disciplineCode
+        ? rows.filter((r) => discCodeById.get(r.discipline_id) === disciplineCode)
+        : rows;
+      const editableRows = relevantRows.filter((r) => !r.is_manual_override);
+
+      if (relevantRows.length > 0 && editableRows.length === 0) {
+        skippedLocked += 1;
+        proposed.push({
+          microcycleId: microId,
+          week_start: weekStart,
+          changes: [],
+          total_before_s: relevantRows.reduce((s, r) => s + (r.planned_duration_s ?? 0), 0),
+          total_after_s: relevantRows.reduce((s, r) => s + (r.planned_duration_s ?? 0), 0),
+          skipped: true,
+          skipped_reason: "manual_override",
+        });
+        continue;
+      }
+
+      const zonePct = zoneTargetsByMicro.get(microId) ?? {};
+      const microChanges: ProposedDiscChange[] = [];
+      let totalBeforeS = 0;
+      let totalAfterS = 0;
+
+      for (const row of rows) {
+        const discCode = discCodeById.get(row.discipline_id) ?? String(row.discipline_id);
+        const beforeDuration = row.planned_duration_s ?? 0;
+        totalBeforeS += beforeDuration;
+
+        const isEditable = editableRows.includes(row);
+        const isTargeted = !disciplineCode || discCode === disciplineCode;
+
+        if (!isTargeted || !isEditable || beforeDuration <= 0) {
+          totalAfterS += beforeDuration;
+          continue;
+        }
+
+        const afterDuration = Math.round(beforeDuration * ratio);
+        totalAfterS += afterDuration;
+
+        let ecoBefore: number | null = null;
+        let ecoAfter: number | null = null;
+        let deltaEco: number | null = null;
+        if (Object.keys(zonePct).length > 0) {
+          ecoBefore = plannedEcoFromZonePct({ [discCode]: beforeDuration }, zonePct).totalEco;
+          ecoAfter = plannedEcoFromZonePct({ [discCode]: afterDuration }, zonePct).totalEco;
+          deltaEco = ecoAfter - ecoBefore;
+          deltaEcoTotal += deltaEco;
+        }
+
+        microChanges.push({
+          disciplineCode: discCode,
+          before_duration_s: beforeDuration,
+          after_duration_s: afterDuration,
+          before_sessions: row.planned_sessions_count,
+          eco_before: ecoBefore,
+          eco_after: ecoAfter,
+          delta_eco: deltaEco,
+        });
+      }
+
+      deltaHoursTotal += totalAfterS - totalBeforeS;
+
+      proposed.push({
+        microcycleId: microId,
+        week_start: weekStart,
+        changes: microChanges,
+        total_before_s: totalBeforeS,
+        total_after_s: totalAfterS,
+        skipped: microChanges.length === 0,
+        skipped_reason: microChanges.length === 0 ? "no_volume" : undefined,
+      });
+    }
+
+    const weeksWithChanges = proposed.filter((p) => p.changes.length > 0).length;
+    if (weeksWithChanges === 0) {
+      return {
+        error:
+          skippedLocked > 0
+            ? `Las ${skippedLocked} semana(s) del alcance tienen edicion manual (is_manual_override); no hay nada que proponer sin pisarlas.`
+            : "Ningun microciclo en el alcance tenia volumen planificado que ajustar.",
+      };
+    }
+
+    const signStr = (n: number) => (n >= 0 ? `+${n}` : String(n));
+    const scopeLabel =
+      scope === "remaining_weeks" ? "semanas restantes" : scope === "phase" ? `fase ${phase}` : `${from} a ${to}`;
+    const summary = `${disciplineCode ? discLabel(disciplineCode) : "todas las disciplinas"} · ${scopeLabel} · ${signStr(cappedDeltaPct)}%`;
+    const impact = [
+      `Delta horas: ${signStr(Math.round(deltaHoursTotal / 360) / 10)}h`,
+      deltaEcoTotal !== 0 ? `Delta ECO: ${signStr(Math.round(deltaEcoTotal))}` : null,
+      `${weeksWithChanges} semana(s) afectadas`,
+      skippedLocked > 0 ? `${skippedLocked} semana(s) con edicion manual (sin tocar)` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
+    return {
+      periodization_id: periodizationId,
+      kind: "adjust_global_volume" as const,
+      scope,
+      phase: scope === "phase" ? phase : null,
+      date_range: scope === "date_range" ? { from, to } : null,
+      discipline_code: disciplineCode ?? null,
+      delta_pct_requested: deltaPct,
+      delta_pct_applied: cappedDeltaPct,
+      clipped: wasClipped,
+      proposed,
+      weeks_affected: weeksWithChanges,
+      weeks_locked: skippedLocked,
+      summary,
+      impact,
+      rationale,
+      caveats: [
+        wasClipped
+          ? `Se limita a +${GLOBAL_VOLUME_RAMP_CAP_PCT}% (cap de rampa D-B; heuristica de practitioner, no evidencia solida) en vez de +${deltaPct}%.`
+          : null,
+        skippedLocked > 0
+          ? `${skippedLocked} semana(s) con edicion manual del coach se dejan intactas (contrato SAVED_WEEKS).`
+          : null,
+        "Los % parten del volumen guardado actual (SAVED_WEEKS), no del snapshot original del motor.",
+      ].filter((c): c is string => c !== null),
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool: adjust_microcycle_load                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -3394,6 +3747,175 @@ const setPeriodObjective = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: set_inverse (Fase 6)                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * PROPONE activar/desactivar la periodizacion inversa. Reusa exactamente la
+ * misma inversion de arco (invertIntensityArc) que shape_foto_distribution
+ * (operation="invert") ya implementa desde Fase 3/4; esta tool NO reimplementa
+ * esa matematica, solo:
+ *   1) calcula el mismo preview antes/despues por fase para que el coach vea
+ *      el impacto ANTES de decidir (Modo B + confirmacion explicita, D-E);
+ *   2) al aceptar desde la card, persiste el flag `periodizations.is_inverse_active`
+ *      (migracion 20260702090000_periodization_inverse_flag.sql) y escribe los
+ *      targets invertidos via la MISMA ruta que la card de shape_foto_distribution
+ *      (upsertMicrocycleZoneTargets), respetando is_manual_override.
+ *
+ * Al DESACTIVAR (enabled=false) el preview vuelve a aplicar invertIntensityArc
+ * sobre el perfil actual (invertir dos veces el mismo arco lo devuelve a su
+ * forma original salvo redondeos), que es la unica forma determinista de
+ * "deshacer" sin guardar el snapshot pre-inversion; el rationale lo declara.
+ */
+const setInverse = tool({
+  description:
+    "PROPONE activar o desactivar la PERIODIZACION INVERSA de todo el plan (invierte el gradiente Z1-Z2 vs Z5-Z8 del arco de intensidad entre fases; reponderar, NUNCA reordenar mesociclos/microciclos). Default OFF (D-E). NO persiste; requiere Modo B + confirmacion explicita del coach desde la UI (nunca se activa/desactiva sola). Usa esta tool SOLO para la pregunta de alto nivel 'activa/desactiva la periodizacion inversa'; para reponderar zonas sin cambiar el flag global usa shape_foto_distribution.",
+  inputSchema: z.object({
+    periodizationId: z
+      .string()
+      .uuid()
+      .describe("UUID de la periodizacion activa. Toma este valor del CONTEXTO DE PLANIFICACION; no lo inventes."),
+    enabled: z
+      .boolean()
+      .describe("true = activar periodizacion inversa. false = desactivar y volver al arco estandar."),
+    rationale: z
+      .string()
+      .describe("Por que propones este cambio (o por que el coach lo pidio), para mostrarlo en la propuesta."),
+  }),
+  execute: async ({ periodizationId, enabled, rationale }) => {
+    await requireUser();
+    const supabase = await createClient();
+
+    // --- 1) Estado actual del flag (para detectar no-ops) ------------------
+    const { data: perioFlag } = await supabase
+      .from("periodizations")
+      .select("is_inverse_active")
+      .eq("id", periodizationId)
+      .maybeSingle();
+    if (!perioFlag) {
+      return { error: "Periodizacion no encontrada." };
+    }
+    const currentlyActive = Boolean(
+      (perioFlag as unknown as { is_inverse_active: boolean | null }).is_inverse_active,
+    );
+    if (currentlyActive === enabled) {
+      return {
+        error: enabled
+          ? "La periodizacion inversa ya esta activa en este plan."
+          : "La periodizacion inversa ya esta desactivada en este plan.",
+      };
+    }
+
+    // --- 2) Leer microciclos + fase real (igual que shape_foto_distribution) ---
+    const { data: periodData, error: pErr } = await supabase
+      .from("periodizations")
+      .select(
+        `id,
+         mesocycles (
+           id, order_index,
+           training_phases ( code ),
+           microcycles ( id, week_start )
+         )`,
+      )
+      .eq("id", periodizationId)
+      .maybeSingle();
+    if (pErr || !periodData) {
+      return { error: "Periodizacion no encontrada." };
+    }
+
+    type MesoRow = {
+      id: string;
+      order_index: number | null;
+      training_phases: { code: string | null } | null;
+      microcycles: Array<{ id: string; week_start: string }>;
+    };
+    const mesos = ((periodData as unknown as { mesocycles: MesoRow[] }).mesocycles ?? [])
+      .slice()
+      .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+    const phaseByMicro = new Map<string, MetaPhase>();
+    const microIds: string[] = [];
+    for (const m of mesos) {
+      const metaPhase = fotoPhaseFromTrainingPhaseCode(m.training_phases?.code ?? null);
+      for (const mc of m.microcycles ?? []) {
+        phaseByMicro.set(mc.id, metaPhase);
+        microIds.push(mc.id);
+      }
+    }
+    if (microIds.length === 0) {
+      return { error: "La periodizacion no tiene microciclos todavia." };
+    }
+
+    // --- 3) Perfil representativo por fase + inversion (misma logica que invert) ---
+    const targetsByMicro = await fetchMicrocycleZoneTargets(microIds);
+    if (targetsByMicro.size === 0) {
+      return {
+        error:
+          "Los microciclos no tienen targets de zona sembrados. Rellena la foto (Rellenar foto) antes de activar la periodizacion inversa.",
+      };
+    }
+    function rowsToZoneTargets(rows: MicrocycleZoneTargetRow[]): ZoneTargets {
+      const t: ZoneTargets = {};
+      for (const r of rows) t[r.zone_code] = r.target_pct;
+      return t;
+    }
+
+    const PHASE_ORDER: MetaPhase[] = ["base", "build", "peak", "race"];
+    const byPhase: PhaseTargets = {};
+    for (const id of microIds) {
+      const ph = phaseByMicro.get(id);
+      if (!ph) continue;
+      const rows = targetsByMicro.get(id);
+      if (!rows?.length) continue;
+      if (!byPhase[ph]) byPhase[ph] = rowsToZoneTargets(rows);
+    }
+    const presentPhases = PHASE_ORDER.filter((p) => byPhase[p] != null);
+    if (presentPhases.length <= 1) {
+      return {
+        error: "La periodizacion inversa necesita al menos 2 fases con targets distintos para invertir el arco.",
+      };
+    }
+
+    const inverted = invertIntensityArc(byPhase);
+    const proposed: Array<{ microcycleId: string; targets: ZoneTargets }> = [];
+    for (const id of microIds) {
+      const ph = phaseByMicro.get(id);
+      if (!ph || !inverted[ph]) continue;
+      proposed.push({ microcycleId: id, targets: renormalizeTo100(inverted[ph]!) });
+    }
+
+    const PHASE_LABEL_ES2: Record<MetaPhase, string> = {
+      base: "base",
+      build: "construccion",
+      peak: "pico",
+      race: "competicion",
+    };
+    const summaryLines: string[] = [];
+    for (const ph of presentPhases) {
+      summaryLines.push(`${PHASE_LABEL_ES2[ph]}: ${summarizeZoneDelta(byPhase[ph]!, inverted[ph]!)}`);
+    }
+
+    return {
+      periodization_id: periodizationId,
+      kind: "set_inverse" as const,
+      enabled,
+      currently_active: currentlyActive,
+      proposed,
+      microcycles_affected: proposed.length,
+      summary: summaryLines.join(" | "),
+      rationale,
+      caveats: [
+        enabled
+          ? "Periodizacion inversa = igual de efectiva que la tradicional (revision sistematica Gonzalez-Rave 2022), no superior; es una opcion con su propio perfil de adaptacion."
+          : "Al desactivar se vuelve a invertir el arco actual para recuperar el gradiente estandar; si hubo ediciones manuales (celda) desde que se activo, esas no se revierten (contrato SAVED_WEEKS).",
+        "Reponderar el gradiente entre fases, NUNCA reordena mesociclos ni microciclos (D3/D-E).",
+        "Requiere confirmacion explicita del coach (Modo B): no se activa/desactiva sin aceptar esta propuesta.",
+      ],
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -3412,8 +3934,10 @@ export const chatTools = {
   cancel_proposals_in_batch: cancelProposalsInBatch,
   shape_foto_distribution: shapeFotoDistribution,
   adjust_plan_volume: adjustPlanVolume,
+  adjust_global_volume: adjustGlobalVolume,
   adjust_microcycle_load: adjustMicrocycleLoad,
   set_period_objective: setPeriodObjective,
+  set_inverse: setInverse,
   explain_workout: explainWorkout,
   progress_workout: progressWorkout,
   generate_variation: generateVariation,

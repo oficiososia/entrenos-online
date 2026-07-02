@@ -17,8 +17,10 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "cancel_proposals_in_batch",
   "shape_foto_distribution",
   "adjust_plan_volume",
+  "adjust_global_volume",
   "adjust_microcycle_load",
   "set_period_objective",
+  "set_inverse",
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([
