@@ -1,5 +1,5 @@
 /**
- * Tests for `fetchPeriodizationFotoWithClient` — the testable core of the
+ * Tests for `fetchPeriodizationFotoWithClient`: the testable core of the
  * "foto" pivot-view server fetcher.
  *
  * We build a tiny in-memory fake supabase client that supports just the
@@ -66,7 +66,7 @@ function defaultFixture(): Fixture {
       { id: 4, code: "gimnasio", name: "Gimnasio", order_index: 4 },
     ],
     zones: [
-      // Natacion zones — one row per zone code is enough for the foto since
+      // Natacion zones: one row per zone code is enough for the foto since
       // we collapse by code.
       { id: 1, code: "Z1", discipline_id: 1, order_index: 1 },
       { id: 2, code: "Z2", discipline_id: 1, order_index: 2 },
@@ -173,6 +173,7 @@ function fakeClient(fx: Fixture) {
 function buildPeriodization(opts: {
   id?: string;
   methodologyId?: string | null;
+  currentCtl?: number | null;
   mesocycles: Array<{
     id: string;
     phase_id: number;
@@ -209,6 +210,7 @@ function buildPeriodization(opts: {
       max_weekly_hours: 14,
       current_fitness_level: "intermediate",
       recovery_cycle_weeks: 3,
+      current_ctl: opts.currentCtl ?? null,
     },
     mesocycles: opts.mesocycles.map((m) => ({
       id: m.id,
@@ -252,7 +254,7 @@ describe("mapPhaseCodeToLabel", () => {
   });
 });
 
-describe("fetchPeriodizationFotoWithClient — empty plan", () => {
+describe("fetchPeriodizationFotoWithClient - empty plan", () => {
   it("returns null when periodization not found", async () => {
     const fx = defaultFixture();
     const result = await fetchPeriodizationFotoWithClient(
@@ -318,7 +320,7 @@ describe("fetchPeriodizationFotoWithClient — empty plan", () => {
   });
 });
 
-describe("fetchPeriodizationFotoWithClient — full plan", () => {
+describe("fetchPeriodizationFotoWithClient - full plan", () => {
   it("hydrates plan_volume_by_discipline keyed by discipline code", async () => {
     const fx = defaultFixture();
     fx.periodizations.push(
@@ -502,7 +504,7 @@ describe("fetchPeriodizationFotoWithClient — full plan", () => {
   });
 });
 
-describe("fetchPeriodizationFotoWithClient — weeks with competitions", () => {
+describe("fetchPeriodizationFotoWithClient - weeks with competitions", () => {
   it("attaches a competition when goal event date falls inside the week range", async () => {
     const fx = defaultFixture();
     fx.periodizations.push(
@@ -590,7 +592,123 @@ describe("fetchPeriodizationFotoWithClient — weeks with competitions", () => {
   });
 });
 
-describe("fetchPeriodizationFotoWithClient — weeks with tests", () => {
+describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
+  it("derives TSB/ramp/ACWR per week from target_tss and athlete.current_ctl", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        currentCtl: 60,
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 2,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-02-02",
+            microcycles: [
+              { id: "mc1", week_start: "2025-01-06", target_tss: 500 },
+              { id: "mc2", week_start: "2025-01-13", target_tss: 520 },
+              { id: "mc3", week_start: "2025-01-20", target_tss: 540 },
+              { id: "mc4", week_start: "2025-01-27", target_tss: 200 },
+            ],
+          },
+        ],
+      }),
+    );
+    fx.microcycle_plan_volume.push(
+      {
+        microcycle_id: "mc1",
+        discipline_id: 2,
+        planned_distance_m: null,
+        planned_duration_s: 18000, // 5h ciclismo
+        planned_sessions_count: 3,
+        notes: null,
+      },
+      {
+        microcycle_id: "mc1",
+        discipline_id: 3,
+        planned_distance_m: null,
+        planned_duration_s: 14400, // 4h carrera
+        planned_sessions_count: 4,
+        notes: null,
+      },
+    );
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const weeks = result!.weeks;
+    expect(weeks).toHaveLength(4);
+
+    // Week 1: no prior week -> ramp_delta_ctl null, ACWR gris (sin historial cronico).
+    expect(weeks[0]!.coach_metrics.ramp_delta_ctl).toBeNull();
+    expect(weeks[0]!.coach_metrics.acwr_status).toBe("gris");
+    expect(weeks[0]!.coach_metrics.tsb_projected).not.toBeNull();
+    expect(weeks[0]!.coach_metrics.ctl_projected).not.toBeNull();
+
+    // Week 4 (taper: TSS cae de ~540 a 200) -> TSB debe subir (menos negativo o positivo)
+    // respecto a la semana 3 (carga sostenida alta).
+    const tsbWeek3 = weeks[2]!.coach_metrics.tsb_projected!;
+    const tsbWeek4 = weeks[3]!.coach_metrics.tsb_projected!;
+    expect(tsbWeek4).toBeGreaterThan(tsbWeek3);
+
+    // Long ride / long run: heurística 30% de las horas totales de esa disciplina.
+    expect(weeks[0]!.coach_metrics.long_ride_hours).toBeCloseTo(5 * 0.3, 5);
+    expect(weeks[0]!.coach_metrics.long_run_hours).toBeCloseTo(4 * 0.3, 5);
+
+    // Sesiones totales: 3 (ciclismo) + 4 (carrera) = 7.
+    expect(weeks[0]!.coach_metrics.sessions_total).toBe(7);
+  });
+
+  it("falls back to a neutral projection when athlete.current_ctl is null", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        currentCtl: null,
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06", target_tss: 400 }],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0]!;
+    expect(w.coach_metrics.ctl_projected).not.toBeNull();
+    expect(Number.isFinite(w.coach_metrics.ctl_projected)).toBe(true);
+  });
+
+  it("returns null metrics gracefully when a week has no planned load at all", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        currentCtl: 50,
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 1,
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w = result!.weeks[0]!;
+    expect(w.coach_metrics.acwr).toBeNull();
+    expect(w.coach_metrics.acwr_status).toBe("gris");
+    expect(w.coach_metrics.long_run_hours).toBeNull();
+    expect(w.coach_metrics.long_ride_hours).toBeNull();
+    expect(w.coach_metrics.sessions_total).toBeNull();
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient - weeks with tests", () => {
   it("attaches the test description to the matching microcycle", async () => {
     const fx = defaultFixture();
     fx.periodizations.push(

@@ -73,6 +73,26 @@ const DISCIPLINE_LABEL_SHORT: Record<string, string> = {
   gimnasio: "Gym",
 };
 
+/**
+ * Fase 7 (cierre): color de las filas nuevas del coach (P1.2 de
+ * revision-mockup.md). TSB usa un semaforo de 4 estados (fatiga/carga/
+ * neutro/forma); ACWR usa el semaforo de 3 estados definido en
+ * coach-metrics.ts (P0.4: SEPARADO de Cumplimiento, que vive en la pestaña
+ * "Cumplimiento" ya existente, no en esta tabla).
+ */
+const TSB_STATUS_CLS: Record<string, string> = {
+  fatiga: "text-red-700 dark:text-red-300 font-semibold",
+  carga: "text-amber-700 dark:text-amber-300",
+  neutro: "text-muted-foreground",
+  forma: "text-emerald-700 dark:text-emerald-300 font-semibold",
+};
+
+const ACWR_STATUS_CLS: Record<string, string> = {
+  verde: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200",
+  ambar: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+  gris: "bg-muted text-muted-foreground",
+};
+
 /* -------------------------------------------------------------------------- */
 /* Formatting helpers                                                         */
 /* -------------------------------------------------------------------------- */
@@ -1263,6 +1283,161 @@ function FotoTable({
                   className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums text-muted-foreground")}
                 >
                   {val != null ? val : <span className="text-muted-foreground/40">·</span>}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* ------------------------------------------------------------ */}
+          {/* Fase 7 (cierre): filas nuevas del coach (P1.2 revision-mockup.md) */}
+          {/* Heurísticas documentadas en lib/periodization/coach-metrics.ts   */}
+          {/* ------------------------------------------------------------ */}
+
+          {/* TSB / forma proyectada */}
+          <tr className="border-t-2 border-t-border">
+            <td
+              className={ROW_LABEL_CLS}
+              title="Proyección PMC simple (CTL EWMA 42d, ATL 7d) desde el CTL actual del atleta + la carga planeada de cada semana. No sustituye el PMC real diario."
+            >
+              TSB proyectado
+            </td>
+            {weeks.map((w) => {
+              const m = w.coach_metrics;
+              const cls = m.tsb_status ? TSB_STATUS_CLS[m.tsb_status] : "text-muted-foreground/50";
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums", cls)}
+                  title={
+                    m.ctl_projected != null
+                      ? `CTL proyectado ${m.ctl_projected} · ${m.tsb_status ?? "sin dato"}`
+                      : undefined
+                  }
+                >
+                  {m.tsb_projected != null ? (m.tsb_projected > 0 ? `+${m.tsb_projected}` : m.tsb_projected) : "·"}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Tirada larga (carrera) */}
+          <tr>
+            <td
+              className={ROW_LABEL_CLS}
+              title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de carrera planeadas esa semana. No hay dato de sesión individual persistido."
+            >
+              Tirada larga (h)
+            </td>
+            {weeks.map((w) => {
+              const v = w.coach_metrics.long_run_hours;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                >
+                  {v != null ? v.toFixed(1) : <span className="text-muted-foreground/50">·</span>}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Rodaje largo (ciclismo) */}
+          <tr>
+            <td
+              className={ROW_LABEL_CLS}
+              title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de ciclismo planeadas esa semana. No hay dato de sesión individual persistido."
+            >
+              Rodaje largo (h)
+            </td>
+            {weeks.map((w) => {
+              const v = w.coach_metrics.long_ride_hours;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                >
+                  {v != null ? v.toFixed(1) : <span className="text-muted-foreground/50">·</span>}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Ramp (delta CTL) */}
+          <tr>
+            <td
+              className={ROW_LABEL_CLS}
+              title="Delta CTL vs. la semana anterior. Aviso (ámbar) si supera el cap híbrido D-B: min(0.30×CTL, 8), sub-cap 5 para impacto de carrera."
+            >
+              Ramp (ΔCTL)
+            </td>
+            {weeks.map((w) => {
+              const m = w.coach_metrics;
+              const exceeds = m.ramp_exceeds_cap;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-[11px] tabular-nums",
+                    exceeds && "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200 font-semibold",
+                  )}
+                  title={
+                    m.ramp_delta_ctl != null
+                      ? `cap ${m.ramp_cap_ctl}/sem${exceeds ? " · supera el cap" : ""}`
+                      : undefined
+                  }
+                >
+                  {m.ramp_delta_ctl != null ? (
+                    <>
+                      {m.ramp_delta_ctl > 0 ? `+${m.ramp_delta_ctl}` : m.ramp_delta_ctl}
+                      {exceeds ? " ⚠" : ""}
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground/50">·</span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* ACWR: SEPARADO de Cumplimiento (P0.4), esto es agudo/crónico sobre
+              la carga PLANEADA, no real/plan (eso vive en la pestaña Cumplimiento). */}
+          <tr>
+            <td
+              className={ROW_LABEL_CLS}
+              title="ACWR = carga planeada de esta semana / media de las hasta 4 semanas previas planeadas. Semáforo: verde 0.8-1.3, ámbar >1.3, gris <0.8 o sin historial. SEPARADO del Cumplimiento (real/plan), ver pestaña Cumplimiento."
+            >
+              ACWR
+            </td>
+            {weeks.map((w) => {
+              const m = w.coach_metrics;
+              const cls = m.acwr_status ? ACWR_STATUS_CLS[m.acwr_status] : "bg-muted text-muted-foreground";
+              return (
+                <td key={w.microcycle_id} className={CELL_CLS}>
+                  <span
+                    className={cn(
+                      "flex h-6 w-full items-center justify-center rounded font-mono text-[11px] tabular-nums",
+                      cls,
+                    )}
+                  >
+                    {m.acwr != null ? m.acwr.toFixed(2) : "·"}
+                  </span>
+                </td>
+              );
+            })}
+          </tr>
+
+          {/* Sesiones totales */}
+          <tr>
+            <td className={ROW_LABEL_CLS}>Sesiones totales</td>
+            {weeks.map((w) => {
+              const v = w.coach_metrics.sessions_total;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                >
+                  {v != null ? v : <span className="text-muted-foreground/50">·</span>}
                 </td>
               );
             })}

@@ -9,6 +9,15 @@
 import { addDays, parseDate, formatDate } from "./utils";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import {
+  projectWeeklyPmc,
+  classifyTsb,
+  computeRampSeries,
+  computeAcwrSeries,
+  estimateLongSessionHours,
+  type TsbStatus,
+  type AcwrStatus,
+} from "./coach-metrics";
 
 export type PeriodizationFoto = {
   periodization: {
@@ -28,6 +37,8 @@ export type PeriodizationFoto = {
       max_weekly_hours: number | null;
       current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
+      /** athletes.current_ctl: ancla de la proyeccion PMC (Fase 7, coach-metrics.ts). */
+      current_ctl: number | null;
     };
   };
   weeks: Array<{
@@ -77,6 +88,37 @@ export type PeriodizationFoto = {
       target_pct: number;
       is_manual_override: boolean;
     }>;
+    /**
+     * Fase 7 (cierre, `plan-implementacion.md`): filas nuevas del coach que
+     * `revision-mockup.md` P1.2 marca como ausentes. Todas se derivan en
+     * `lib/periodization/coach-metrics.ts` (puro, testeado) a partir de la
+     * carga PLANEADA (ECO si existe, si no TSS: misma moneda que el toggle
+     * ECO/TSS de la tabla) y de `athletes.current_ctl`. Ver `v2-fields.md`
+     * para las limitaciones declaradas (no hay `current_atl` persistido ni
+     * modelo de sesion discreta para el long-ride/long-run).
+     */
+    coach_metrics: {
+      /** TSB proyectado al final de esta semana (PMC simple, EWMA 42/7). */
+      tsb_projected: number | null;
+      tsb_status: TsbStatus | null;
+      /** CTL proyectado al final de esta semana (misma serie que tsb_projected). */
+      ctl_projected: number | null;
+      /** Delta CTL vs la semana anterior. null en la primera semana de la serie. */
+      ramp_delta_ctl: number | null;
+      /** Cap D-B (Fase 2) para esta semana, misma unidad que ramp_delta_ctl. */
+      ramp_cap_ctl: number;
+      /** true si ramp_delta_ctl supera ramp_cap_ctl: aviso visual en la fila. */
+      ramp_exceeds_cap: boolean;
+      /** Horas estimadas (heuristica 30% del total semanal) de la tirada larga (carrera). */
+      long_run_hours: number | null;
+      /** Horas estimadas (heuristica 30% del total semanal) del rodaje largo (ciclismo). */
+      long_ride_hours: number | null;
+      /** ACWR (agudo:cronico) sobre la carga PLANEADA: SEPARADO del cumplimiento (P0.4). */
+      acwr: number | null;
+      acwr_status: AcwrStatus | null;
+      /** Nº total de sesiones planeadas (todas las disciplinas, incl. gimnasio) esa semana. */
+      sessions_total: number | null;
+    };
   }>;
   disciplines: Array<{ id: number; code: string; name: string; order_index: number }>;
   zones: Array<{ id: number; code: string; order_index: number }>;
@@ -119,7 +161,7 @@ export async function fetchPeriodizationFotoWithClient(
       athletes!inner (
         id, first_name, last_name, weekly_hours_target,
         min_weekly_hours, max_weekly_hours, current_fitness_level,
-        recovery_cycle_weeks
+        recovery_cycle_weeks, current_ctl
       ),
       mesocycles (
         id, phase_id, start_date, end_date, order_index,
@@ -153,6 +195,7 @@ export async function fetchPeriodizationFotoWithClient(
       max_weekly_hours: number | null;
       current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
+      current_ctl: number | null;
     } | null;
     mesocycles: Array<{
       id: string;
@@ -557,7 +600,74 @@ export async function fetchPeriodizationFotoWithClient(
         plan_volume_by_discipline: planByDisc,
         zone_distribution: zoneDistribution,
         zone_targets: zoneTargetRowsByMicrocycle.get(mc.id) ?? [],
+        // Placeholder: se rellena en el post-proceso de abajo (necesita la
+        // serie COMPLETA y ordenada de semanas para PMC/ramp/ACWR).
+        coach_metrics: {
+          tsb_projected: null,
+          tsb_status: null,
+          ctl_projected: null,
+          ramp_delta_ctl: null,
+          ramp_cap_ctl: 0,
+          ramp_exceeds_cap: false,
+          long_run_hours: null,
+          long_ride_hours: null,
+          acwr: null,
+          acwr_status: null,
+          sessions_total: null,
+        },
       });
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Fase 7 (cierre): filas nuevas del coach: post-proceso sobre la serie
+  // COMPLETA y ordenada de `weeks` (PMC/ramp/ACWR son series temporales,
+  // no se pueden calcular semana a semana de forma aislada). Ver
+  // `lib/periodization/coach-metrics.ts` para las heuristicas documentadas.
+  // ---------------------------------------------------------------------
+  {
+    // Carga semanal: ECO planeado si existe (misma moneda del toggle de la
+    // tabla), si no TSS planeado. null si ninguno existe esa semana.
+    const weeklyLoads = weeks.map((w) => w.eco_planned ?? w.target_tss ?? null);
+
+    const currentCtl = raw.athletes.current_ctl ?? 0;
+    const pmc = projectWeeklyPmc(
+      currentCtl,
+      null, // no existe current_atl persistido : ver v2-fields.md
+      weeklyLoads.map((weeklyLoad) => ({ weeklyLoad })),
+    );
+    const ramp = computeRampSeries(pmc, "triathlon");
+    const acwr = computeAcwrSeries(weeklyLoads);
+
+    for (let i = 0; i < weeks.length; i += 1) {
+      const w = weeks[i]!;
+      const point = pmc[i];
+      const rampPoint = ramp[i];
+      const acwrPoint = acwr[i];
+
+      const runHours = w.plan_volume_by_discipline["carrera"]?.planned_duration_s ?? null;
+      const rideHours = w.plan_volume_by_discipline["ciclismo"]?.planned_duration_s ?? null;
+
+      let sessionsTotal: number | null = null;
+      for (const vol of Object.values(w.plan_volume_by_discipline)) {
+        if (vol.planned_sessions_count != null) {
+          sessionsTotal = (sessionsTotal ?? 0) + vol.planned_sessions_count;
+        }
+      }
+
+      w.coach_metrics = {
+        tsb_projected: point ? Math.round(point.tsb * 10) / 10 : null,
+        tsb_status: point ? classifyTsb(point.tsb) : null,
+        ctl_projected: point ? Math.round(point.ctl * 10) / 10 : null,
+        ramp_delta_ctl: rampPoint?.deltaCtl != null ? Math.round(rampPoint.deltaCtl * 10) / 10 : null,
+        ramp_cap_ctl: rampPoint ? Math.round(rampPoint.capCtl * 10) / 10 : 0,
+        ramp_exceeds_cap: rampPoint?.exceedsCap ?? false,
+        long_run_hours: estimateLongSessionHours(runHours != null ? runHours / 3600 : null),
+        long_ride_hours: estimateLongSessionHours(rideHours != null ? rideHours / 3600 : null),
+        acwr: acwrPoint?.acwr != null ? Math.round(acwrPoint.acwr * 100) / 100 : null,
+        acwr_status: acwrPoint?.status ?? null,
+        sessions_total: sessionsTotal,
+      };
     }
   }
 
@@ -579,6 +689,7 @@ export async function fetchPeriodizationFotoWithClient(
         max_weekly_hours: raw.athletes.max_weekly_hours,
         current_fitness_level: raw.athletes.current_fitness_level,
         recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks,
+        current_ctl: raw.athletes.current_ctl,
       },
     },
     weeks,
