@@ -1,8 +1,11 @@
 import * as React from "react";
 import { notFound } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { Card, CardContent } from "@/components/ui/card";
+import { ChatRetryButton } from "@/components/chat/chat-retry-button";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { ChatThread } from "@/components/chat/chat-thread";
 import { ChatHeader } from "@/components/chat/chat-header";
@@ -12,22 +15,63 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+/**
+ * Estado de error para fallos al leer la conversación o sus mensajes desde
+ * Supabase. Se muestra en vez del hilo vacío para que un error puntual no
+ * parezca "historial perdido" (empty-state con starters).
+ */
+function ChatLoadError({ description }: { description: string }) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <Card className="w-full max-w-md">
+        <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+          <div className="rounded-full bg-destructive/10 p-3">
+            <AlertTriangle className="size-6 text-destructive" aria-hidden />
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="text-base font-medium text-foreground">
+              No pudimos cargar la conversación.
+            </p>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+          <ChatRetryButton />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default async function ChatConversationPage({ params }: PageProps) {
   const { id } = await params;
   await requireUser();
   const supabase = await createClient();
 
-  const { data: conversation } = await supabase
+  const { data: conversation, error: conversationError } = await supabase
     .from("ai_conversations")
     .select("id, title, created_at, updated_at")
     .eq("id", id)
     .maybeSingle();
 
+  // Un error de Supabase NO es lo mismo que "no existe": solo llamamos a
+  // notFound() cuando la consulta tuvo éxito y devolvió cero filas. Un fallo
+  // puntual mostraría un 404 engañoso ("la conversación no existe").
+  if (conversationError) {
+    console.error("[ChatConversationPage] conversation load", conversationError);
+    return (
+      <div className="flex flex-1 overflow-hidden">
+        <ChatLoadError description="Ha ocurrido un error al leer esta conversación. No se ha perdido nada; vuelve a intentarlo." />
+      </div>
+    );
+  }
+
   if (!conversation) {
     notFound();
   }
 
-  const [{ data: conversations }, { data: messages }] = await Promise.all([
+  const [
+    { data: conversations },
+    { data: messages, error: messagesError },
+  ] = await Promise.all([
     supabase
       .from("ai_conversations")
       .select("id, title, updated_at")
@@ -39,6 +83,10 @@ export default async function ChatConversationPage({ params }: PageProps) {
       .eq("conversation_id", id)
       .order("created_at", { ascending: true }),
   ]);
+
+  if (messagesError) {
+    console.error("[ChatConversationPage] messages load", messagesError);
+  }
 
   const initialMessages: ChatStoredMessage[] = (messages ?? []).map((m) => ({
     id: m.id,
@@ -62,10 +110,14 @@ export default async function ChatConversationPage({ params }: PageProps) {
           conversationId={conversation.id}
           title={conversation.title ?? null}
         />
-        <ChatThread
-          conversationId={conversation.id}
-          initialMessages={initialMessages}
-        />
+        {messagesError ? (
+          <ChatLoadError description="Ha ocurrido un error al leer los mensajes de esta conversación. No se ha perdido nada; vuelve a intentarlo." />
+        ) : (
+          <ChatThread
+            conversationId={conversation.id}
+            initialMessages={initialMessages}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,10 +1,11 @@
 import * as React from "react";
 import Link from "next/link";
-import { MessagesSquare, Plus } from "lucide-react";
+import { AlertTriangle, MessagesSquare, Plus } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
+import { ChatRetryButton } from "@/components/chat/chat-retry-button";
 import { NewConversationButton } from "@/components/chat/new-conversation-button";
 
 function formatRelative(iso: string): string {
@@ -30,11 +31,18 @@ export default async function ChatIndexPage() {
   await requireUser();
   const supabase = await createClient();
 
-  const { data: conversations } = await supabase
+  const { data: conversations, error: conversationsError } = await supabase
     .from("ai_conversations")
     .select("id, title, updated_at, created_at")
     .eq("surface", "chat")
     .order("updated_at", { ascending: false });
+
+  if (conversationsError) {
+    // Distingue "fallo al leer el historial" de "aún no hay conversaciones":
+    // sin esto, un error puntual mostraría el empty-state con starters como si
+    // el coach fuese nuevo — parece que se perdió todo el historial.
+    console.error("[ChatIndexPage] conversations load", conversationsError);
+  }
 
   const rows = conversations ?? [];
 
@@ -52,7 +60,25 @@ export default async function ChatIndexPage() {
         <NewConversationButton />
       </div>
 
-      {rows.length === 0 ? (
+      {conversationsError ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+            <div className="rounded-full bg-destructive/10 p-3">
+              <AlertTriangle className="size-6 text-destructive" aria-hidden />
+            </div>
+            <div className="flex flex-col gap-1">
+              <p className="text-base font-medium text-foreground">
+                No pudimos cargar tus conversaciones.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Ha ocurrido un error al leer el historial. No se ha perdido
+                nada; vuelve a intentarlo en unos segundos.
+              </p>
+            </div>
+            <ChatRetryButton />
+          </CardContent>
+        </Card>
+      ) : rows.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <div className="rounded-full bg-muted p-3">
@@ -104,30 +130,32 @@ export default async function ChatIndexPage() {
         </ul>
       )}
 
-      <Card>
-        <CardContent className="flex flex-col gap-2 p-4 text-xs text-muted-foreground">
-          <p>
-            Sugerencias para empezar:
-          </p>
-          <ul className="list-inside list-disc space-y-1">
-            <li>
-              <span className="text-foreground">
-                Búscame workouts de natación Z4 nivel 5 con descansos cortos.
-              </span>
-            </li>
-            <li>
-              <span className="text-foreground">
-                Resúmeme la semana actual de [atleta] y dime qué falta.
-              </span>
-            </li>
-            <li>
-              <span className="text-foreground">
-                Propón un rodaje suave de carrera para el viernes de [atleta].
-              </span>
-            </li>
-          </ul>
-        </CardContent>
-      </Card>
+      {conversationsError ? null : (
+        <Card>
+          <CardContent className="flex flex-col gap-2 p-4 text-xs text-muted-foreground">
+            <p>
+              Sugerencias para empezar:
+            </p>
+            <ul className="list-inside list-disc space-y-1">
+              <li>
+                <span className="text-foreground">
+                  Búscame workouts de natación Z4 nivel 5 con descansos cortos.
+                </span>
+              </li>
+              <li>
+                <span className="text-foreground">
+                  Resúmeme la semana actual de [atleta] y dime qué falta.
+                </span>
+              </li>
+              <li>
+                <span className="text-foreground">
+                  Propón un rodaje suave de carrera para el viernes de [atleta].
+                </span>
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <noscript>
         <p className="text-xs text-muted-foreground">

@@ -6,6 +6,7 @@ import {
   Check,
   Layers,
   Loader2,
+  RotateCw,
   Undo2,
   X,
 } from "lucide-react";
@@ -66,13 +67,34 @@ export interface ProposalBatchCardProps {
   athleteZones?: AthleteDisciplineZones[];
 }
 
+/** Estado de carga del resumen de workout de una fila (solo bloques sueltos). */
+type SummaryStatus = "ok" | "loading" | "error";
+
 interface ProposalRowState {
   proposal_id: string;
   scheduled_date: string;
   rationale: string | null;
+  /** Necesario para reintentar la carga del resumen de una fila concreta. */
+  workout_id: number | null;
   workout_summary: ProposalWorkoutSummary | null;
   session_summary: ProposalSessionSummary | null;
   status: ProposalStatus;
+  /**
+   * "ok"      → hay resumen embebido/cargado, o no hay nada que cargar.
+   * "loading" → resumen en vuelo (bloque suelto sin summary aún).
+   * "error"   → la carga del resumen falló; la fila ofrece reintentar y, aun
+   *             así, permite Aceptar/Rechazar (que solo necesitan proposal_id).
+   */
+  summaryStatus: SummaryStatus;
+}
+
+/** Estado inicial del resumen según lo que traiga la propuesta. */
+function initialSummaryStatus(p: BatchProposalIn): SummaryStatus {
+  if (p.workout_summary || p.session_summary) return "ok";
+  if (p.workout_id != null) return "loading";
+  // Sin workout_id y sin summary: no hay nada que cargar; la tarjeta se
+  // renderiza igualmente (fecha + Aceptar/Rechazar), nunca colgada en spinner.
+  return "ok";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -139,56 +161,99 @@ export function ProposalBatchCard({
       proposal_id: p.proposal_id,
       scheduled_date: p.scheduled_date,
       rationale: p.rationale ?? null,
+      workout_id: p.workout_id ?? null,
       workout_summary: p.workout_summary ?? null,
       session_summary: p.session_summary ?? null,
       status: "pending" as ProposalStatus,
+      summaryStatus: initialSummaryStatus(p),
     })),
   );
-  const [loadingSummaries, setLoadingSummaries] = React.useState(false);
   const [batchAccepting, setBatchAccepting] = React.useState(false);
   const [batchRejecting, setBatchRejecting] = React.useState(false);
   const [batchUndoing, setBatchUndoing] = React.useState(false);
   const [showAll, setShowAll] = React.useState(false);
 
+  // Aplica el resultado de una carga de resumen a todas las filas de ese
+  // workout_id: éxito → summary + "ok"; fallo → "error" (fila reintenta-able).
+  const applyFetchedSummary = React.useCallback(
+    (workoutId: number, summary: ProposalWorkoutSummary | null) => {
+      setRows((prev) =>
+        prev.map((row) => {
+          if (row.workout_id !== workoutId) return row;
+          if (row.workout_summary || row.session_summary) return row;
+          return summary
+            ? { ...row, workout_summary: summary, summaryStatus: "ok" }
+            : { ...row, summaryStatus: "error" };
+        }),
+      );
+    },
+    [],
+  );
+
   // Fetch missing workout summaries on mount (solo bloques sueltos sin summary).
+  // Un fallo marca la fila como "error" (no la deja colgada en spinner): la fila
+  // ofrece reintentar y permite Aceptar/Rechazar igualmente.
   React.useEffect(() => {
-    const missing = batch.proposals.filter(
-      (p) =>
-        !p.workout_summary &&
-        !p.session_summary &&
-        p.workout_id != null,
-    );
-    if (missing.length === 0) return;
-
-    setLoadingSummaries(true);
     const idsToFetch = Array.from(
-      new Set(missing.map((p) => p.workout_id as number)),
+      new Set(
+        batch.proposals
+          .filter(
+            (p) =>
+              !p.workout_summary &&
+              !p.session_summary &&
+              p.workout_id != null,
+          )
+          .map((p) => p.workout_id as number),
+      ),
     );
+    if (idsToFetch.length === 0) return;
 
+    let cancelled = false;
     void (async () => {
       const results = await Promise.all(
         idsToFetch.map(async (id) => {
           const r = await getWorkoutSummary(id);
-          return r.ok ? ([id, r.workout] as const) : ([id, null] as const);
+          return [id, r.ok ? summaryFromAction(r.workout) : null] as const;
         }),
       );
+      if (cancelled) return;
       const map = new Map(results);
       setRows((prev) =>
         prev.map((row) => {
           if (row.workout_summary || row.session_summary) return row;
-          const proposalIn = batch.proposals.find(
-            (p) => p.proposal_id === row.proposal_id,
-          );
-          if (!proposalIn || proposalIn.workout_id == null) return row;
-          const fetched = map.get(proposalIn.workout_id);
-          return fetched
-            ? { ...row, workout_summary: summaryFromAction(fetched) }
-            : row;
+          if (row.workout_id == null) return row;
+          if (!map.has(row.workout_id)) return row;
+          const summary = map.get(row.workout_id) ?? null;
+          return summary
+            ? { ...row, workout_summary: summary, summaryStatus: "ok" }
+            : { ...row, summaryStatus: "error" };
         }),
       );
-      setLoadingSummaries(false);
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [batch.proposals]);
+
+  // Reintenta la carga del resumen de una sola fila (botón "Reintentar").
+  const retrySummary = React.useCallback(
+    (proposalId: string, workoutId: number) => {
+      setRows((prev) =>
+        prev.map((row) =>
+          row.proposal_id === proposalId
+            ? { ...row, summaryStatus: "loading" }
+            : row,
+        ),
+      );
+      void (async () => {
+        const r = await getWorkoutSummary(workoutId);
+        applyFetchedSummary(workoutId, r.ok ? summaryFromAction(r.workout) : null);
+      })();
+    },
+    [applyFetchedSummary],
+  );
+
+  const loadingSummaries = rows.some((r) => r.summaryStatus === "loading");
 
   // Batch-level undo state.
   const acceptedIds = React.useMemo(
@@ -378,12 +443,15 @@ export function ProposalBatchCard({
             key={row.proposal_id}
             row={row}
             athleteZones={athleteZones}
-            onAccept={() => {
-              // Single accept inside batch is delegated to ProposalCard via re-render.
-              // We use individual cards in "showAll" mode; this compact row shows
-              // a quick accept via the full ProposalCard expansion is not needed
-              // — see CompactRow.
-            }}
+            // El padre es la fuente de verdad: cuando una tarjeta individual se
+            // acepta/rechaza/deshace, actualiza `rows` para que pendingCount,
+            // acceptedCount y la barra global de acciones queden sincronizados.
+            onStatusChange={(status) => setRowStatus(row.proposal_id, status)}
+            onRetrySummary={
+              row.workout_id != null
+                ? () => retrySummary(row.proposal_id, row.workout_id as number)
+                : undefined
+            }
           />
         ))}
         {hiddenCount > 0 ? (
@@ -420,8 +488,10 @@ export function ProposalBatchCard({
         </div>
       ) : null}
 
-      {/* Global actions */}
-      {pendingCount > 0 ? (
+      {/* Global (bulk) actions. Solo aparecen cuando quedan 2+ pendientes: con
+          una sola pendiente los controles por fila bastan, y mostrar además
+          "Aceptar/Rechazar todas" era redundante y confuso. */}
+      {pendingCount > 1 ? (
         <div className="flex justify-end gap-2 border-t border-border/60 p-3">
           <Button
             variant="ghost"
@@ -460,16 +530,23 @@ export function ProposalBatchCard({
 
 function BatchRow({
   row,
-  onAccept,
+  onStatusChange,
+  onRetrySummary,
   athleteZones,
 }: {
   row: ProposalRowState;
-  onAccept: () => void;
+  /** Notifica al padre cada transición terminal de esta fila (fuente de verdad). */
+  onStatusChange: (status: ProposalStatus) => void;
+  /** Reintenta cargar el resumen de esta fila. Ausente si no hay workout_id. */
+  onRetrySummary?: () => void;
   athleteZones?: AthleteDisciplineZones[];
 }) {
-  // We render a full ProposalCard so each row has its own accept/reject/undo
-  // handling against its proposal_id. Compact styling.
-  if (!row.workout_summary && !row.session_summary) {
+  const hasSummary =
+    row.workout_summary != null || row.session_summary != null;
+
+  // Resumen en vuelo: spinner ACOTADO (el efecto del padre siempre resuelve a
+  // "ok" o "error", nunca deja la fila colgada aquí).
+  if (!hasSummary && row.summaryStatus === "loading") {
     return (
       <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs">
         <span className="font-medium text-muted-foreground">
@@ -491,10 +568,11 @@ function BatchRow({
     session_summary: row.session_summary ?? undefined,
   };
 
-  // The onAccept callback is intentionally a no-op: ProposalCard manages its
-  // own server-action lifecycle. It is left as a hook in case we want to lift
-  // the state in future.
-  void onAccept;
+  // Fallo al cargar el resumen: en vez de colgar la fila en spinner, mostramos
+  // un aviso con "Reintentar" y renderizamos igualmente la ProposalCard — que
+  // sin summary muestra fecha + Aceptar/Rechazar (solo necesitan proposal_id).
+  // El coach nunca se queda sin poder actuar sobre la propuesta.
+  const showSummaryError = !hasSummary && row.summaryStatus === "error";
 
   return (
     <div className="flex flex-col gap-1">
@@ -504,9 +582,29 @@ function BatchRow({
           Sesión completa · {row.session_summary.total_duration_minutes}min
         </span>
       ) : null}
+      {showSummaryError ? (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+            No pudimos cargar el detalle del entreno.
+          </span>
+          {onRetrySummary ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={onRetrySummary}
+              className="text-amber-700 dark:text-amber-300"
+            >
+              <RotateCw aria-hidden />
+              Reintentar
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <ProposalCard
         proposal={proposalData}
         initialStatus={row.status}
+        onStatusChange={onStatusChange}
         compact
         athleteZones={athleteZones}
       />

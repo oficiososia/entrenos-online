@@ -88,7 +88,21 @@ export interface ProposalCardData {
 
 export interface ProposalCardProps {
   proposal: ProposalCardData;
+  /**
+   * Estado inicial. Cuando el padre es la fuente de verdad (p.ej. dentro de un
+   * batch), este prop es además autoritativo: si cambia tras el montaje (p.ej.
+   * "Aceptar/Rechazar todas"), la tarjeta se resincroniza. Ver el patrón de
+   * "ajustar estado al cambiar un prop" más abajo.
+   */
   initialStatus?: ProposalStatus;
+  /**
+   * Callback opcional que notifica al padre cada transición terminal
+   * (`accepted` / `rejected` / vuelta a `pending` tras deshacer) de ESTA
+   * tarjeta. Permite que el padre (p.ej. ProposalBatchCard) mantenga su
+   * contador de pendientes y su estado de lote sincronizados con las acciones
+   * individuales. Si no se pasa, la tarjeta funciona de forma autónoma.
+   */
+  onStatusChange?: (status: ProposalStatus) => void;
   /** Compact mode used inside the batch list. */
   compact?: boolean;
   /**
@@ -234,6 +248,7 @@ function useUndoCountdown(active: boolean, onExpire: () => void): number {
 export function ProposalCard({
   proposal,
   initialStatus = "pending",
+  onStatusChange,
   compact = false,
   athleteZones,
 }: ProposalCardProps) {
@@ -241,6 +256,22 @@ export function ProposalCard({
   const [confirmReject, setConfirmReject] = React.useState(false);
   const confirmTimeoutRef = React.useRef<number | null>(null);
   const [undoActive, setUndoActive] = React.useState(false);
+
+  // Resincroniza con el estado autoritativo del padre cuando `initialStatus`
+  // cambia tras el montaje (p.ej. "Aceptar/Rechazar todas" en el batch). Sin
+  // esto, `useState(initialStatus)` ignora los cambios posteriores del prop y
+  // la tarjeta se queda desincronizada: seguiría ofreciendo "Aceptar" sobre una
+  // propuesta que el lote ya resolvió, disparando un error de RPC sin contexto.
+  // Es el patrón oficial de React "ajustar estado durante el render" (guardado
+  // con el valor previo en state, no en un efecto): adoptamos el valor del
+  // padre solo cuando el prop realmente cambia, preservando las transiciones
+  // internas en vuelo (accepting/rejecting/undoing) que el padre aún no conoce.
+  const [lastSyncedStatus, setLastSyncedStatus] =
+    React.useState<ProposalStatus>(initialStatus);
+  if (lastSyncedStatus !== initialStatus) {
+    setLastSyncedStatus(initialStatus);
+    setStatus(initialStatus);
+  }
 
   const handleUndoExpire = React.useCallback(() => {
     setUndoActive(false);
@@ -270,13 +301,18 @@ export function ProposalCard({
       if (result.ok) {
         setStatus("accepted");
         setUndoActive(true);
+        // Notifica al padre (fuente de verdad en modo batch). NO tocamos
+        // lastSyncedStatus aquí: dejamos que el guard de render lo adopte cuando
+        // el padre propague initialStatus="accepted", evitando pisar el estado
+        // en vuelo si el prop aún no se ha actualizado.
+        onStatusChange?.("accepted");
         toast.success("Propuesta aceptada.");
       } else {
         setStatus("pending");
         toast.error(result.error);
       }
     })();
-  }, [proposal.proposal_id]);
+  }, [proposal.proposal_id, onStatusChange]);
 
   const onRejectClick = React.useCallback(() => {
     if (!confirmReject) {
@@ -300,13 +336,14 @@ export function ProposalCard({
       const result = await rejectProposal(proposal.proposal_id);
       if (result.ok) {
         setStatus("rejected");
+        onStatusChange?.("rejected");
         toast.success("Propuesta descartada.");
       } else {
         setStatus("pending");
         toast.error(result.error);
       }
     })();
-  }, [confirmReject, proposal.proposal_id]);
+  }, [confirmReject, proposal.proposal_id, onStatusChange]);
 
   const onUndo = React.useCallback(() => {
     setStatus("undoing");
@@ -315,13 +352,14 @@ export function ProposalCard({
       if (result.ok) {
         setStatus("pending");
         setUndoActive(false);
+        onStatusChange?.("pending");
         toast.success("Aceptación deshecha.");
       } else {
         setStatus("accepted");
         toast.error(result.error);
       }
     })();
-  }, [proposal.proposal_id]);
+  }, [proposal.proposal_id, onStatusChange]);
 
   React.useEffect(() => {
     return () => {
