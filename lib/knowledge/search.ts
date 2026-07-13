@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { embedText } from './embedder'
+import { resolveMethodologyCode } from '@/lib/methodologies/resolve-methodology-code'
 
 export interface KnowledgeChunk {
   id: string
@@ -17,10 +18,17 @@ export interface SearchOptions {
   matchThreshold?: number
   matchCount?: number
   category?: string
-  /** Código de la metodología activa del atleta. Cuando se pasa, la búsqueda
-   * devuelve solo chunks agnósticos (methodology_code IS NULL) y chunks
-   * específicos de esa metodología. NUNCA mezcla doctrina de otras
-   * metodologías. Déjalo sin valor para búsquedas de fisiología general. */
+  /** Código O NOMBRE (español, alias) de la metodología activa del atleta —
+   * p.ej. "polarized_80_20" o "polarizada"—. Se resuelve al código canónico
+   * vía `resolveMethodologyCode` ANTES de filtrar (frontera única del RAG,
+   * ver más abajo en `searchKnowledge`): un nombre en español o un alias
+   * conocido ancla el filtro igual que el código exacto. Cuando resuelve, la
+   * búsqueda devuelve solo chunks agnósticos (methodology_code IS NULL) y
+   * chunks específicos de esa metodología. NUNCA mezcla doctrina de otras
+   * metodologías. Si el string no resuelve a ningún código conocido, NO
+   * filtra por metodología (degrada a agnóstico) y deja un warning en
+   * consola — nunca en silencio total. Déjalo sin valor para búsquedas de
+   * fisiología general. */
   methodology?: string | null
   /** Código del deporte activo del atleta (triathlon|running|cycling|swimming|
    * duathlon). Cuando se pasa, la búsqueda devuelve solo chunks transversales
@@ -57,6 +65,25 @@ export async function searchKnowledge(
     sport,
   } = options
 
+  // Frontera ÚNICA de resolución de metodología: cualquier caller (tool de
+  // chat, swim-generator, catalog-generators...) puede pasar el nombre en
+  // español ("polarizada"), un código canónico, o nada — aquí SIEMPRE se
+  // resuelve antes de filtrar. Sin esto, un string que no coincide LITERAL
+  // con la BD degradaba la búsqueda a solo conocimiento agnóstico EN
+  // SILENCIO (bug diagnosticado; ver lib/methodologies/resolve-methodology-code.ts).
+  // Si el coach SÍ escribió algo (methodology no vacío) pero no resuelve a
+  // ningún código conocido, no es un "sin metodología" deliberado: dejamos
+  // rastro con un warning para que no sea un silencio total, aunque la
+  // búsqueda continúa (transversal/agnóstica, igual que si no se hubiera
+  // pasado nada).
+  const resolvedMethodology = resolveMethodologyCode(methodology)
+  if (methodology && !resolvedMethodology) {
+    console.warn(
+      `[searchKnowledge] methodology "${methodology}" no resuelve a un código canónico; ` +
+      'la búsqueda continúa SIN filtrar por metodología (solo conocimiento agnóstico).'
+    )
+  }
+
   const queryEmbedding = await embedText(query)
 
   const supabase = await createClient()
@@ -66,7 +93,7 @@ export async function searchKnowledge(
     match_threshold: matchThreshold,
     match_count: matchCount,
     filter_category: category ?? null,
-    filter_methodology: methodology ?? null,
+    filter_methodology: resolvedMethodology,
     filter_sport: sport ?? null,
   })
 

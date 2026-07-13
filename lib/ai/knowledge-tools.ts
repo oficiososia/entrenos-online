@@ -31,9 +31,9 @@ const searchKnowledgeTool = tool({
       .string()
       .optional()
       .describe(
-        "Código EXACTO de la metodología activa (el que devuelve get_active_methodology; p.ej. " +
-        "'polarized_80_20', 'pyramidal', 'friel', 'cejuela'). NO lo traduzcas ni lo inventes: " +
-        "el filtro de conocimiento exige el código literal o no encuentra nada. " +
+        "Metodología activa. Preferible el código exacto de get_active_methodology " +
+        "(p.ej. 'polarized_80_20', 'pyramidal', 'friel', 'cejuela'); si pasas el nombre " +
+        "en español ('polarizada', 'piramidal', 'umbral') también se resuelve al código. " +
         "Pásalo SIEMPRE que busques conocimiento de planificación, distribución de fases/zonas, " +
         "carga o taper — esto garantiza que NUNCA se mezcle doctrina de otras metodologías. " +
         "Déjalo vacío (sin pasar) solo para búsquedas de fisiología general (zonas, material " +
