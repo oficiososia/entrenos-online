@@ -540,8 +540,20 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
       toast.error("Selección vacía.");
       return;
     }
-    navigator.clipboard?.writeText(tsv).catch(() => {});
-    toast.success(selCount > 1 ? `${selCount} celdas copiadas` : "Celda copiada");
+    const clipboard = navigator.clipboard;
+    if (!clipboard) {
+      toast.error("El portapapeles no está disponible en este navegador.");
+      return;
+    }
+    // Marca éxito SOLO tras el await real de la escritura; si falla, avisa
+    // (antes se cantaba "copiada" aunque el clipboard rechazara — P2).
+    clipboard.writeText(tsv).then(
+      () =>
+        toast.success(
+          selCount > 1 ? `${selCount} celdas copiadas` : "Celda copiada",
+        ),
+      () => toast.error("No se pudo copiar al portapapeles."),
+    );
   }, [selRect, selCount, coordOf, textAt]);
 
   // Vaciar las celdas con contenido de la selección (con confirmación).

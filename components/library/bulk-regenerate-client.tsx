@@ -148,8 +148,13 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
     for (const b of blocks) m.set(b.block_id, { status: "pending" })
     return m
   })
+  // Espejo ref de `states` para lecturas imperativas en handlers (acceptOne,
+  // runBulk) sin recrear callbacks. Se sincroniza en un efecto (no durante el
+  // render) para no escribir refs de forma impura (P2 / react-hooks/refs).
   const statesRef = React.useRef(states)
-  statesRef.current = states
+  React.useEffect(() => {
+    statesRef.current = states
+  }, [states])
 
   // Filtros
   const allDisciplines = React.useMemo(() => {
@@ -231,8 +236,11 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
   /* Acción: proponer (POST /api/ai/regenerate-block-structure)               */
   /* ------------------------------------------------------------------------ */
 
+  // Devuelve `true` solo si la propuesta se generó de verdad. runBulk usa ese
+  // retorno para contar ÉXITOS reales (no intentos), evitando además depender
+  // del timing del efecto que sincroniza `statesRef` (P1-10).
   const proposeOne = React.useCallback(
-    async (blockId: number) => {
+    async (blockId: number): Promise<boolean> => {
       updateBlock(blockId, { status: "proposing", errorMessage: undefined })
       try {
         const res = await fetch("/api/ai/regenerate-block-structure", {
@@ -246,7 +254,7 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
             status: "error",
             errorMessage: errText || `HTTP ${res.status}`,
           })
-          return
+          return false
         }
         const json = (await res.json()) as ProposalPayload
         updateBlock(blockId, {
@@ -254,12 +262,14 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
           proposal: json,
           errorMessage: undefined,
         })
+        return true
       } catch (err) {
         updateBlock(blockId, {
           status: "error",
           errorMessage:
             err instanceof Error ? err.message : "Error de red inesperado.",
         })
+        return false
       }
     },
     [updateBlock],
@@ -326,11 +336,13 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
       })
 
       let cursor = 0
+      let succeeded = 0
       const worker = async () => {
         while (cursor < pending.length) {
           const idx = cursor++
           if (idx >= pending.length) return
-          await proposeOne(pending[idx].block_id)
+          // Single-threaded: el `++` tras el await no compite entre workers.
+          if (await proposeOne(pending[idx].block_id)) succeeded++
         }
       }
       const workers = Array.from(
@@ -338,9 +350,22 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
         () => worker(),
       )
       await Promise.all(workers)
-      toast.success(
-        `Bulk completado: ${pending.length} propuestas generadas. Revisa y acepta una a una.`,
-      )
+
+      const failed = pending.length - succeeded
+      const plural = (n: number) => (n === 1 ? "propuesta generada" : "propuestas generadas")
+      if (failed === 0) {
+        toast.success(
+          `Bulk completado: ${succeeded} ${plural(succeeded)}. Revisa y acepta una a una.`,
+        )
+      } else if (succeeded === 0) {
+        toast.error(
+          `Bulk fallido: ${failed} ${failed === 1 ? "bloque falló" : "bloques fallaron"}. Reintenta los marcados con error.`,
+        )
+      } else {
+        toast.warning(
+          `Bulk parcial: ${succeeded} ${plural(succeeded)}, ${failed} con error. Reintenta los fallidos.`,
+        )
+      }
     } finally {
       setBulkRunning(false)
     }

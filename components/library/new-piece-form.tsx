@@ -454,6 +454,11 @@ export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
         // id); warmup/cooldown live in workout_sessions (uuid). For now both
         // navigate back to /library — block-specific deep links arrive in 5C.
         toast.success("Pieza creada correctamente.");
+        // Aviso NO fatal: el bloque se creó pero la propuesta de progresión IA
+        // falló (P2). El coach puede pedirla luego a mano.
+        if (result.target === "block" && result.warning) {
+          toast.warning(result.warning);
+        }
         router.push("/library");
         router.refresh();
       } else {

@@ -189,6 +189,9 @@ function ProposedSessionPreview({
 export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [result, setResult] = React.useState<ExpertReviewResult | null>(null);
+  // Hash del contenido del entreno capturado AL REVISAR. Se devuelve al aplicar
+  // para detectar ediciones concurrentes (P1-8, propone-no-pisa).
+  const [baseHash, setBaseHash] = React.useState<string | null>(null);
   const [open, setOpen] = React.useState(false);
 
   const handleReview = async () => {
@@ -197,7 +200,8 @@ export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
     try {
       const res = await reviewWorkoutWithExpert(workoutId);
       if (res.ok && res.data) {
-        setResult(res.data);
+        setResult(res.data.review);
+        setBaseHash(res.data.baseHash);
         setPhase("result");
       } else {
         setPhase("idle");
@@ -214,6 +218,7 @@ export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
   const handleReject = () => {
     setOpen(false);
     setResult(null);
+    setBaseHash(null);
     setPhase("idle");
   };
 
@@ -227,12 +232,15 @@ export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
         mode: "replace",
         structure: result.proposedSession.structure,
         description: proposedText,
+        // Re-verifica que el entreno no cambió desde que se revisó (P1-8).
+        expectedBaseHash: baseHash ?? undefined,
       });
       if (res.ok) {
         setPhase("accepted");
         toast.success("Entreno pulido y guardado.");
         setOpen(false);
         setResult(null);
+        setBaseHash(null);
         setPhase("idle");
       } else {
         setPhase("result");

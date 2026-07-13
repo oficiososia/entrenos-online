@@ -234,8 +234,10 @@ export async function requestAiFamilyScalingRule(input: {
   }
 
   // Mark the canonical block as having a pending AI proposal so the existing
-  // block-detail progression pane can surface the review UI.
-  await supabase
+  // block-detail progression pane can surface the review UI. If this fails we
+  // must NOT report success: the family already holds the new scaling_rule but
+  // the canonical block would not reflect the pending review → desync (P1-12).
+  const { error: blockErr } = await supabase
     .from("workout_blocks")
     .update({
       progression_rules: aiResponse.proposed as unknown as Record<
@@ -246,6 +248,14 @@ export async function requestAiFamilyScalingRule(input: {
       progression_rules_accepted_at: null,
     })
     .eq("id", canonicalBlockId);
+
+  if (blockErr) {
+    console.error("[requestAiFamilyScalingRule] block update:", blockErr);
+    return {
+      ok: false,
+      error: "No se pudo marcar el bloque canónico como pendiente de revisión.",
+    };
+  }
 
   updateTag(`library:blocks:${userId}`);
   revalidatePath(pathForFamily(familyId), "page");
@@ -313,6 +323,9 @@ export async function acceptFamilyScalingRule(input: {
   }
 
   // Mark canonical block as accepted (mirrors acceptProgressionRules convention).
+  // Do this BEFORE propagating and bail on error: the family's scaling_rule is
+  // already the effective rule, so a stale acceptance marker on the canonical
+  // block would desync it from the family (P1-12). The coach retries.
   const nowIso = new Date().toISOString();
   const blockUpdate: Record<string, unknown> = {
     progression_rules_accepted_at: nowIso,
@@ -321,10 +334,18 @@ export async function acceptFamilyScalingRule(input: {
     blockUpdate.progression_rules = rules as unknown as Record<string, unknown>;
     blockUpdate.progression_proposal_source = "coach";
   }
-  await supabase
+  const { error: blockUpdErr } = await supabase
     .from("workout_blocks")
     .update(blockUpdate)
     .eq("id", canonicalBlockId);
+
+  if (blockUpdErr) {
+    console.error("[acceptFamilyScalingRule] block update:", blockUpdErr);
+    return {
+      ok: false,
+      error: "No se pudo actualizar el bloque canónico de la familia.",
+    };
+  }
 
   // Propagate: re-derive all N1–N9 from the now-accepted scaling_rule.
   const propagateResult = await propagateFamily(familyId, supabase);
@@ -376,8 +397,10 @@ export async function rejectFamilyScalingRule(input: {
     return { ok: false, error: "No se pudo limpiar la regla de escalado." };
   }
 
-  // Clear pending-review markers on the canonical block.
-  await supabase
+  // Clear pending-review markers on the canonical block. If this fails, report
+  // it: the family scaling_rule is already cleared, so leaving stale markers on
+  // the canonical block would desync the two (P1-12).
+  const { error: blockErr } = await supabase
     .from("workout_blocks")
     .update({
       progression_rules: null,
@@ -385,6 +408,14 @@ export async function rejectFamilyScalingRule(input: {
       progression_rules_accepted_at: null,
     })
     .eq("id", canonicalBlockId);
+
+  if (blockErr) {
+    console.error("[rejectFamilyScalingRule] block clear:", blockErr);
+    return {
+      ok: false,
+      error: "No se pudieron limpiar los marcadores del bloque canónico.",
+    };
+  }
 
   updateTag(`library:blocks:${userId}`);
   revalidatePath(pathForFamily(familyId), "page");

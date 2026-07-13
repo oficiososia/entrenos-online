@@ -21,7 +21,9 @@ import {
   markPeldanoLocked,
   unlockBlockLevel,
   unlockPeldano,
+  readableSupabaseError,
   type CellCoord,
+  type CoreResult,
 } from "@/lib/library/catalog-cell-core";
 import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
 import { propagateFamily } from "@/lib/library/propagate-family";
@@ -205,14 +207,22 @@ async function handleDerivedSave(
   supabase: Awaited<ReturnType<typeof createClient>>,
   blockId: number,
   peldanoWorkoutIds?: number[],
-): Promise<void> {
-  // Marcar el nivel completo como override manual.
-  await markBlockLevelLocked(supabase, blockId);
+): Promise<CoreResult> {
+  // Marcar el nivel completo como override manual. Si el lock falla NO lo
+  // tragamos en silencio: un override que no cuaja dejaría la próxima
+  // propagación pisando la edición del coach (P1-11).
+  const lockLevel = await markBlockLevelLocked(supabase, blockId);
+  if (!lockLevel.ok) return lockLevel;
 
   // Si se escribieron peldaños específicos, marcarlos individualmente.
   if (peldanoWorkoutIds?.length) {
-    await Promise.all(peldanoWorkoutIds.map((id) => markPeldanoLocked(supabase, id)));
+    const results = await Promise.all(
+      peldanoWorkoutIds.map((id) => markPeldanoLocked(supabase, id)),
+    );
+    const failed = results.find((r) => !r.ok);
+    if (failed && !failed.ok) return failed;
   }
+  return { ok: true, data: undefined };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -230,30 +240,40 @@ export async function upsertCatalogCell(
   const { text, name, ...coord } = parsed.data;
   const supabase = await createClient();
 
-  // 1. Escritura del bloque (núcleo sin cambios).
-  const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, name);
-  if (!out.ok) return out;
+  // try/catch: cualquier excepción (red, propagación, locks) se traduce a
+  // { ok:false, error } para NO romper el contrato del resto del fichero — si
+  // rompiera, el `if (!res.ok)` del cliente nunca se alcanza y "Guardando…"
+  // queda colgado (P1-11).
+  try {
+    // 1. Escritura del bloque (núcleo sin cambios).
+    const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, name);
+    if (!out.ok) return out;
 
-  const blockId = out.data.block_id;
-  let family: CellSaveData["family"] | undefined = undefined;
+    const blockId = out.data.block_id;
+    let family: CellSaveData["family"] | undefined = undefined;
 
-  // 2. Branching F3.
-  if (coord.level_n === 10) {
-    // N10 (canónico): crear/actualizar familia y propagar.
-    const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
-    if (famData) family = famData;
-  } else {
-    // Derivado (N1–N9): marcar como override manual.
-    // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
-    // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
-    // solo el bloque (no rota peldaños individuales con IDs recuperables sin
-    // una query adicional). El lock de nivel es suficiente para el override:
-    // la propagación ya respeta level_locked y no pisará este bloque.
-    await handleDerivedSave(supabase, blockId);
+    // 2. Branching F3.
+    if (coord.level_n === 10) {
+      // N10 (canónico): crear/actualizar familia y propagar.
+      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+      if (famData) family = famData;
+    } else {
+      // Derivado (N1–N9): marcar como override manual.
+      // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
+      // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
+      // solo el bloque (no rota peldaños individuales con IDs recuperables sin
+      // una query adicional). El lock de nivel es suficiente para el override:
+      // la propagación ya respeta level_locked y no pisará este bloque.
+      const derived = await handleDerivedSave(supabase, blockId);
+      if (!derived.ok) return derived;
+    }
+
+    bustCache(user.id);
+    return { ok: true, data: { block_id: blockId, family } };
+  } catch (err) {
+    console.error("[upsertCatalogCell]", err);
+    return { ok: false, error: "No se pudo guardar la celda. Inténtalo de nuevo." };
   }
-
-  bustCache(user.id);
-  return { ok: true, data: { block_id: blockId, family } };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -340,33 +360,46 @@ export async function setCatalogLadder(
   const { peldanos, ...coord } = parsed.data;
   const supabase = await createClient();
 
-  // 1. Escritura del bloque y sus peldaños (núcleo sin cambios).
-  const out = await setLadderCore(supabase, user.id, coord as CellCoord, peldanos);
-  if (!out.ok) return out;
+  // try/catch: cualquier excepción (red, propagación, locks) → { ok:false,
+  // error }. Sin esto, una excepción rechaza la server action y el `if
+  // (!res.ok)` de PeldanosEditor.save nunca se alcanza → "Guardando…" cuelga
+  // sin toast de error (P1-11).
+  try {
+    // 1. Escritura del bloque y sus peldaños (núcleo sin cambios).
+    const out = await setLadderCore(supabase, user.id, coord as CellCoord, peldanos);
+    if (!out.ok) return out;
 
-  const blockId = out.data.block_id;
-  let family: CellSaveData["family"] | undefined = undefined;
+    const blockId = out.data.block_id;
+    let family: CellSaveData["family"] | undefined = undefined;
 
-  // 2. Branching F3.
-  if (coord.level_n === 10) {
-    // N10 (canónico): crear/actualizar familia y propagar.
-    const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
-    if (famData) family = famData;
-  } else {
-    // Derivado (N1–N9) con escalera: marcar el nivel Y cada peldaño escrito.
-    // Para ello necesitamos los IDs de los workouts que se acaban de escribir.
-    const { data: writtenWorkouts } = await supabase
-      .from("workouts")
-      .select("id")
-      .eq("block_id", blockId)
-      .in("variation_index", peldanos.map((p) => p.peldano));
+    // 2. Branching F3.
+    if (coord.level_n === 10) {
+      // N10 (canónico): crear/actualizar familia y propagar.
+      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+      if (famData) family = famData;
+    } else {
+      // Derivado (N1–N9) con escalera: marcar el nivel Y cada peldaño escrito.
+      // Para ello necesitamos los IDs de los workouts que se acaban de escribir.
+      const { data: writtenWorkouts, error: writtenErr } = await supabase
+        .from("workouts")
+        .select("id")
+        .eq("block_id", blockId)
+        .in("variation_index", peldanos.map((p) => p.peldano));
+      if (writtenErr) {
+        return { ok: false, error: readableSupabaseError(writtenErr.message) };
+      }
 
-    const peldanoIds = (writtenWorkouts ?? []).map((w) => w.id);
-    await handleDerivedSave(supabase, blockId, peldanoIds);
+      const peldanoIds = (writtenWorkouts ?? []).map((w) => w.id);
+      const derived = await handleDerivedSave(supabase, blockId, peldanoIds);
+      if (!derived.ok) return derived;
+    }
+
+    bustCache(user.id);
+    return { ok: true, data: { block_id: blockId, count: out.data.count, family } };
+  } catch (err) {
+    console.error("[setCatalogLadder]", err);
+    return { ok: false, error: "No se pudo guardar la escalera. Inténtalo de nuevo." };
   }
-
-  bustCache(user.id);
-  return { ok: true, data: { block_id: blockId, count: out.data.count, family } };
 }
 
 /* -------------------------------------------------------------------------- */

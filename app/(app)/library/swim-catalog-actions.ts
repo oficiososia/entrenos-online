@@ -25,6 +25,7 @@ import {
   type DictatedWorkoutSplit,
 } from "@/lib/ai/voice-workout-split";
 import { modelFor } from "@/lib/ai/model-config";
+import { hashWorkoutContent } from "./workout-content-hash";
 
 /** Disciplinas válidas para el dictado (el split ya es agnóstico). */
 const DICTATION_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
@@ -139,6 +140,14 @@ const applySwimVariationSchema = z.object({
   structure: z.unknown(),
   /** Notación legible de la variación (se guarda como workouts.description). */
   description: z.string().trim().min(1, "La variación no tiene contenido").max(4000),
+  /**
+   * Token de concurrencia optimista (hash del contenido del entreno de origen
+   * capturado al abrir el diálogo de "Pulir con experto"). Opcional: si se pasa
+   * y el modo es "replace", se re-verifica antes de pisar para no sobrescribir
+   * una edición concurrente (P1-8, propone-no-pisa). Los llamantes que no lo
+   * pasan (p. ej. el chat del copiloto) no cambian de comportamiento.
+   */
+  expectedBaseHash: z.string().optional(),
 });
 
 export type ApplySwimVariationInput = z.input<typeof applySwimVariationSchema>;
@@ -168,6 +177,36 @@ export async function applySwimVariation(
   }
 
   const supabase = await createClient();
+
+  // P1-8 · Control de concurrencia optimista (solo modo "replace", el que pisa).
+  // Si el coach revisó el entreno y, entre revisar y aceptar, alguien lo editó
+  // (típicamente en otra pestaña), NO pisamos esa edición: comparamos el hash
+  // del contenido ACTUAL contra el capturado al abrir el diálogo. El modo
+  // "variation" inserta una fila nueva (no pisa nada) → no necesita el guard.
+  if (parsed.data.mode === "replace" && parsed.data.expectedBaseHash) {
+    const { data: current, error: currentErr } = await supabase
+      .from("workouts")
+      .select("structure, description, structure_status")
+      .eq("id", parsed.data.targetWorkoutId)
+      .maybeSingle();
+    if (currentErr) {
+      return {
+        ok: false,
+        error: "No se pudo verificar el estado del entreno. Inténtalo de nuevo.",
+      };
+    }
+    if (!current) {
+      return { ok: false, error: "El entreno de origen ya no existe." };
+    }
+    if (hashWorkoutContent(current) !== parsed.data.expectedBaseHash) {
+      return {
+        ok: false,
+        error:
+          "El entreno cambió desde que lo revisaste (puede que se editara en otra pestaña). Vuelve a revisarlo para no pisar esos cambios.",
+      };
+    }
+  }
+
   const out = await applySwimVariationCore(
     supabase,
     parsed.data.targetWorkoutId,

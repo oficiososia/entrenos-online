@@ -86,7 +86,10 @@ export async function getCatalogSuggestions(
 
     // Limitamos a 4 en total
     return suggestions.slice(0, 4);
-  } catch {
+  } catch (err) {
+    // Degradamos a [] (sin sugerencias) pero dejamos rastro: así un bug real no
+    // se confunde con "no hay huecos que cubrir" (P2).
+    console.error("[getCatalogSuggestions] failed:", err);
     return [];
   }
 }

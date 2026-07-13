@@ -15,10 +15,12 @@
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/lib/database.types";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { reviewSwimSession, type ExpertReviewResult } from "@/lib/ai/swim/expert-review";
 import { workoutToExpertReviewInput } from "@/lib/ai/swim/workout-to-proposal";
+import { hashWorkoutContent } from "./workout-content-hash";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -34,7 +36,7 @@ export type ActionResult<T = void> =
  */
 export async function reviewWorkoutWithExpert(
   workoutId: number,
-): Promise<ActionResult<ExpertReviewResult>> {
+): Promise<ActionResult<{ review: ExpertReviewResult; baseHash: string }>> {
   await requireUser();
 
   if (!Number.isFinite(workoutId) || workoutId <= 0) {
@@ -116,9 +118,19 @@ export async function reviewWorkoutWithExpert(
     { zoneCode, levelN, objectiveCode },
   );
 
+  // Token de concurrencia: hash del contenido "pisable" ACTUAL del workout
+  // (structure + description + structure_status). La UI lo devuelve al aplicar
+  // (mode="replace") para que no pisemos una edición hecha en otra pestaña entre
+  // revisar y aceptar (contrato propone-no-pisa, P1-8).
+  const baseHash = hashWorkoutContent({
+    structure: w.structure as Json | null,
+    description: w.description,
+    structure_status: w.structure_status,
+  });
+
   try {
     const result = await reviewSwimSession(session, ctx);
-    return { ok: true, data: result };
+    return { ok: true, data: { review: result, baseHash } };
   } catch (err) {
     console.error("[reviewWorkoutWithExpert]", err);
     return {

@@ -26,7 +26,7 @@ export type ActionResult<T = undefined> =
  * correctly.
  */
 export type CreatePieceSuccess =
-  | { target: "block"; block_id: number }
+  | { target: "block"; block_id: number; warning?: string }
   | { target: "session"; session_id: string };
 
 /* -------------------------------------------------------------------------- */
@@ -360,30 +360,44 @@ export async function createPiece(
       }
     }
 
-    // Fire-and-forget AI progression proposal when coach didn't supply rules.
-    // We don't await — the form returns immediately and the proposal lands on
-    // the detail page as "pending review" when it's done.
+    // AI progression proposal when the coach didn't supply rules.
+    // Antes era fire-and-forget (`void Promise.resolve().then(...)`): en un
+    // entorno serverless la función se congela tras responder, así que ese
+    // trabajo detached podía NO ejecutarse nunca (la propuesta no aparecía) y un
+    // fallo solo dejaba un console.warn invisible para el coach. Ahora se espera
+    // dentro del request (fiable) y es NO fatal: el bloque ya existe; si la IA
+    // falla, se devuelve un `warning` para que la UI avise (P2).
+    let warning: string | undefined;
     if (!hasCoachRules) {
-      const blockIdForAi = blockRow.id;
-      void Promise.resolve().then(async () => {
-        try {
-          const mod = await import(
-            "@/app/(app)/library/blocks/[blockId]/actions"
-          );
-          await mod.requestAiProgressionProposal({ blockId: blockIdForAi });
-        } catch (err) {
+      try {
+        const mod = await import("@/app/(app)/library/blocks/[blockId]/actions");
+        const proposal = await mod.requestAiProgressionProposal({
+          blockId: blockRow.id,
+        });
+        if (!proposal.ok) {
           console.warn(
             "[createPiece] AI progression proposal (non-fatal):",
-            err,
+            proposal.error,
           );
+          warning =
+            "El bloque se creó, pero la IA no pudo proponer la progresión. Pídesela a mano desde la ficha del bloque.";
         }
-      });
+      } catch (err) {
+        console.warn("[createPiece] AI progression proposal (non-fatal):", err);
+        warning =
+          "El bloque se creó, pero la IA no pudo proponer la progresión. Pídesela a mano desde la ficha del bloque.";
+      }
     }
 
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "page");
 
-    return { ok: true, target: "block", block_id: blockRow.id };
+    return {
+      ok: true,
+      target: "block",
+      block_id: blockRow.id,
+      ...(warning ? { warning } : {}),
+    };
   }
 
   /* ====================================================================== */
