@@ -6,11 +6,41 @@ import {
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
+  capSessionsByDays,
   DEFAULT_LIMITER_K,
   type ResolveVolumeInput,
   type ResolveHoursInput,
 } from "./discipline-volume";
 import { resolveModality } from "./seed-plan-volume-core";
+
+describe("capSessionsByDays (foto ≤ agenda, P1 it01)", () => {
+  it("recorta a días×2 quitando de la disciplina con MÁS sesiones", () => {
+    // 12 sesiones para 5 días (capacidad 10): quita 2 de las mayores.
+    const out = capSessionsByDays({ natacion: 4, ciclismo: 4, carrera: 4 }, 5);
+    expect(out.natacion + out.ciclismo + out.carrera).toBe(10);
+    // Empates → recorta primero por orden de inserción (natación, ciclismo).
+    expect(out).toEqual({ natacion: 3, ciclismo: 3, carrera: 4 });
+  });
+
+  it("no toca nada si ya cabe", () => {
+    expect(capSessionsByDays({ natacion: 3, ciclismo: 3, carrera: 3 }, 7)).toEqual({
+      natacion: 3,
+      ciclismo: 3,
+      carrera: 3,
+    });
+  });
+
+  it("días null/desconocidos → asume 7 (sin cap efectivo)", () => {
+    expect(capSessionsByDays({ carrera: 10 }, null)).toEqual({ carrera: 10 });
+  });
+
+  it("4 días → capacidad 8 (sprint-novato)", () => {
+    const out = capSessionsByDays({ natacion: 3, ciclismo: 3, carrera: 4 }, 4);
+    expect(out.natacion + out.ciclismo + out.carrera).toBe(8);
+    // Nunca deja negativos y respeta el orden de recorte.
+    expect(Object.values(out).every((v) => v >= 0)).toBe(true);
+  });
+});
 
 function input(overrides: Partial<ResolveVolumeInput> = {}): ResolveVolumeInput {
   return {
@@ -202,21 +232,25 @@ describe("resolveDisciplineHours — presupuesto de horas", () => {
     expect(h.carrera).toBeCloseTo(6, 5);
   });
 
-  it("falls back to a by-tier budget when weekly_hours is null (competitive ≈ 11h)", () => {
+  it("sin horas declaradas cae a un presupuesto PRUDENTE (principiante ≈ 7h, P2 it02)", () => {
+    // Volumen desconocido → prudente, no competitivo: subir volumen a ciegas
+    // es lo que lesiona. El plan lo avisa (horas_asumidas).
     const h = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 5, phase: "build" }));
-    expect(hoursSum(h)).toBeCloseTo(11, 1);
+    expect(hoursSum(h)).toBeCloseTo(7, 1);
     expect(h.ciclismo).toBeGreaterThan(0);
   });
 
-  it("elite fallback budget is larger than beginner's", () => {
+  it("el fallback de horas es INDEPENDIENTE del nivel (prudente para todos)", () => {
+    // El nivel modula sesiones/complejidad, pero el fallback de VOLUMEN es
+    // prudente igual para principiante y élite (ninguno declaró horas).
     const beginner = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 2 }));
     const elite = resolveDisciplineHours(hoursInput({ weekly_hours: null, level_n: 9 }));
-    expect(hoursSum(elite)).toBeGreaterThan(hoursSum(beginner));
+    expect(hoursSum(elite)).toBeCloseTo(hoursSum(beginner), 1);
   });
 
-  it("ignores non-positive weekly_hours (uses fallback)", () => {
+  it("ignora weekly_hours no positivo (usa el fallback prudente)", () => {
     const zero = resolveDisciplineHours(hoursInput({ weekly_hours: 0, level_n: 5, phase: "build" }));
-    expect(hoursSum(zero)).toBeCloseTo(11, 1);
+    expect(hoursSum(zero)).toBeCloseTo(7, 1);
   });
 
   it("custom distance falls back to olympic shares", () => {

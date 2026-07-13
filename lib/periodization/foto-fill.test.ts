@@ -5,8 +5,335 @@ import {
   computeZoneDistribution,
   DEFAULT_WEEKLY_SESSIONS_BY_DISCIPLINE,
   MICROCYCLE_TYPE_FACTORS,
+  microcycleTypeZoneWeightFactor,
+  modulateZoneTargetsByType,
+  disciplineZoneBiasFactor,
+  disciplineQualityFreqFactor,
   type FotoFillWeekInput,
 } from "./foto-fill";
+
+describe("modulateZoneTargetsByType (fila de zonas por tipo de semana, P2 it02)", () => {
+  const phaseMix = [
+    { zone_code: "Z1", target_pct: 14 },
+    { zone_code: "Z2", target_pct: 46 },
+    { zone_code: "Z3", target_pct: 15 },
+    { zone_code: "Z4", target_pct: 15 },
+    { zone_code: "Z6", target_pct: 10 },
+  ];
+  const sumOf = (rows: Array<{ target_pct: number }>) => rows.reduce((a, r) => a + r.target_pct, 0);
+  const lowOf = (rows: Array<{ zone_code: string; target_pct: number }>) =>
+    rows.filter((r) => r.zone_code === "Z1" || r.zone_code === "Z2").reduce((a, r) => a + r.target_pct, 0);
+  const highOf = (rows: Array<{ zone_code: string; target_pct: number }>) =>
+    rows.filter((r) => /^Z[5-8]$/.test(r.zone_code)).reduce((a, r) => a + r.target_pct, 0);
+
+  it("CARGA y null no modulan (fase = referencia)", () => {
+    expect(modulateZoneTargetsByType(phaseMix, "CARGA")).toEqual(phaseMix);
+    expect(modulateZoneTargetsByType(phaseMix, null)).toEqual(phaseMix);
+  });
+
+  it("REC empuja a fácil (más baja, menos alta) y renormaliza a 100", () => {
+    const rec = modulateZoneTargetsByType(phaseMix, "REC");
+    expect(sumOf(rec)).toBeCloseTo(100, 0);
+    expect(lowOf(rec)).toBeGreaterThan(lowOf(phaseMix));
+    expect(highOf(rec)).toBeLessThan(highOf(phaseMix));
+  });
+
+  it("IMPACTO sube la banda alta (calidad del pico) y suma 100", () => {
+    const imp = modulateZoneTargetsByType(phaseMix, "IMPACTO");
+    expect(sumOf(imp)).toBeCloseTo(100, 0);
+    expect(highOf(imp)).toBeGreaterThan(highOf(phaseMix));
+  });
+
+  it("respeta ediciones del coach (algún is_manual_override → sin cambio)", () => {
+    const edited = [
+      { zone_code: "Z1", target_pct: 50, is_manual_override: true },
+      { zone_code: "Z4", target_pct: 50, is_manual_override: false },
+    ];
+    expect(modulateZoneTargetsByType(edited, "REC")).toEqual(edited);
+  });
+});
+
+// ─── microcycleTypeZoneWeightFactor (diferenciación de zonas por semana) ────
+
+describe("microcycleTypeZoneWeightFactor", () => {
+  it("CARGA y null no sesgan (1.0)", () => {
+    expect(microcycleTypeZoneWeightFactor("CARGA", "Z5")).toBe(1);
+    expect(microcycleTypeZoneWeightFactor(null, "Z5")).toBe(1);
+  });
+
+  it("REC empuja a fácil y recorta el HIT", () => {
+    expect(microcycleTypeZoneWeightFactor("REC", "Z1")).toBeGreaterThan(1);
+    expect(microcycleTypeZoneWeightFactor("REC", "Z5")).toBeLessThan(0.6);
+  });
+
+  it("IMPACTO sube la zona alta", () => {
+    expect(microcycleTypeZoneWeightFactor("IMPACTO", "Z5")).toBeGreaterThan(1);
+    expect(microcycleTypeZoneWeightFactor("IMPACTO", "Z1")).toBeLessThan(1);
+  });
+
+  it("una semana REC reparte MÁS fácil que una IMPACTO (no idénticas)", () => {
+    const zones = [
+      { zone_code: "Z1", target_pct: 40 },
+      { zone_code: "Z2", target_pct: 30 },
+      { zone_code: "Z4", target_pct: 20 },
+      { zone_code: "Z5", target_pct: 10 },
+    ];
+    const mk = (type: string): FotoFillWeekInput => ({
+      microcycle_id: `mc-${type}`,
+      microcycle_type: type,
+      zone_targets: zones,
+    });
+    const cells = computeZoneDistribution([mk("REC"), mk("IMPACTO")], {
+      disciplines: ["ciclismo"],
+      baselineWeeklySessions: { ciclismo: 6 },
+    });
+    const sum = (mcId: string, zs: string[]) =>
+      cells
+        .filter((c) => c.microcycle_id === mcId && zs.includes(c.zone_code))
+        .reduce((a, c) => a + c.sessions, 0);
+    const total = (mcId: string) => sum(mcId, ["Z1", "Z2", "Z4", "Z5"]);
+    const hardFrac = (mcId: string) => sum(mcId, ["Z4", "Z5"]) / Math.max(1, total(mcId));
+    // La REC concentra MÁS en zonas fáciles y casi nada en duras (fracción),
+    // mientras la IMPACTO mete la sesión de calidad → distribuciones distintas.
+    expect(sum("mc-REC", ["Z4", "Z5"])).toBe(0);
+    expect(hardFrac("mc-REC")).toBeLessThan(hardFrac("mc-IMPACTO"));
+  });
+});
+
+// ─── disciplineZoneBiasFactor (énfasis por disciplina) ──────────────────────
+
+describe("disciplineZoneBiasFactor", () => {
+  it("el ciclismo carga el Z2 (endurance) más que la carrera", () => {
+    expect(disciplineZoneBiasFactor("ciclismo", "Z2")).toBeGreaterThan(
+      disciplineZoneBiasFactor("carrera", "Z2"),
+    );
+  });
+
+  it("la carrera enfatiza el umbral (Z3/Z4) más que la natación", () => {
+    expect(disciplineZoneBiasFactor("carrera", "Z4")).toBeGreaterThan(
+      disciplineZoneBiasFactor("natacion", "Z4"),
+    );
+  });
+
+  it("la carrera RECORTA la banda alta (VO2/anaeróbico) por impacto, más que el ciclismo", () => {
+    // Evidencia (Andersen 2022, Coratella 2024): la carrera dosifica el Z5+; el
+    // ciclismo es neutro en la capa disciplina (la distancia modula su banda alta).
+    expect(disciplineZoneBiasFactor("carrera", "Z6")).toBeLessThan(1);
+    expect(disciplineZoneBiasFactor("carrera", "Z6")).toBeLessThan(
+      disciplineZoneBiasFactor("ciclismo", "Z6"),
+    );
+  });
+
+  it("disciplina desconocida no sesga (1.0 neutro)", () => {
+    expect(disciplineZoneBiasFactor("triatlon-x", "Z2")).toBe(1);
+    expect(disciplineZoneBiasFactor("triatlon-x", "Z5")).toBe(1);
+  });
+});
+
+describe("disciplineQualityFreqFactor (frecuencia de calidad por disciplina)", () => {
+  it("la carrera admite MENOS frecuencia de calidad que la natación (impacto vs bajo coste)", () => {
+    expect(disciplineQualityFreqFactor("carrera")).toBeLessThan(
+      disciplineQualityFreqFactor("natacion"),
+    );
+    expect(disciplineQualityFreqFactor("carrera")).toBeLessThan(1);
+    expect(disciplineQualityFreqFactor("natacion")).toBeGreaterThan(1);
+  });
+
+  it("disciplina desconocida no sesga (1.0)", () => {
+    expect(disciplineQualityFreqFactor("triatlon-x")).toBe(1);
+  });
+});
+
+describe("computeZoneDistribution - diferenciación por disciplina", () => {
+  const wk = (): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "CARGA",
+    zone_targets: [
+      { zone_code: "Z1", target_pct: 40 },
+      { zone_code: "Z2", target_pct: 40 },
+      { zone_code: "Z4", target_pct: 20 },
+    ],
+  });
+  const sessOf = (cells: ReturnType<typeof computeZoneDistribution>, d: string, z: string) =>
+    cells.find((c) => c.discipline_code === d && c.zone_code === z)?.sessions ?? 0;
+  const aerobicOf = (cells: ReturnType<typeof computeZoneDistribution>, d: string) =>
+    sessOf(cells, d, "Z1") + sessOf(cells, d, "Z2");
+
+  it("el ciclismo hace MÁS calidad (Z4) que la carrera; la carrera hace MÁS aeróbico total", () => {
+    const cells = computeZoneDistribution([wk()], {
+      disciplines: ["ciclismo", "carrera"],
+      baselineWeeklySessions: { ciclismo: 12, carrera: 12 },
+    });
+    // Lever de frecuencia: la carrera se protege del impacto → menos calidad.
+    expect(sessOf(cells, "ciclismo", "Z4")).toBeGreaterThan(sessOf(cells, "carrera", "Z4"));
+    // ...y por tanto acumula más volumen aeróbico.
+    expect(aerobicOf(cells, "carrera")).toBeGreaterThan(aerobicOf(cells, "ciclismo"));
+  });
+
+  it("dentro del aeróbico, el ciclismo pesa MÁS hacia Z2 que la carrera (Z2:Z1)", () => {
+    const cells = computeZoneDistribution([wk()], {
+      disciplines: ["ciclismo", "carrera"],
+      baselineWeeklySessions: { ciclismo: 12, carrera: 12 },
+    });
+    const ratio = (d: string) =>
+      sessOf(cells, d, "Z2") / Math.max(1, sessOf(cells, d, "Z1"));
+    expect(ratio("ciclismo")).toBeGreaterThan(ratio("carrera"));
+  });
+
+  it("se puede desactivar (ambos levers a () => 1) → misma forma por disciplina", () => {
+    // 8+8 sesiones → 2 duras/disciplina (4 total ≤ cap 7−2=5): el cap de duras
+    // no interviene y la única fuente de asimetría serían los levers.
+    const cells = computeZoneDistribution([wk()], {
+      disciplines: ["ciclismo", "carrera"],
+      baselineWeeklySessions: { ciclismo: 8, carrera: 8 },
+      disciplineZoneBias: () => 1,
+      disciplineQualityFreq: () => 1,
+    });
+    const shape = (d: string) =>
+      ["Z1", "Z2", "Z4"].map((z) => sessOf(cells, d, z));
+    expect(shape("ciclismo")).toEqual(shape("carrera"));
+  });
+});
+
+// ─── cobertura mínima de zonas (anti-monocultivo, P1 it01) ─────────────────
+
+describe("computeZoneDistribution - cobertura mínima", () => {
+  it("Z2 con % relevante SIEMPRE recibe ≥1 sesión (la base no desaparece)", () => {
+    // it01: Z2=44% del tiempo y 0 sesiones Z2 (todo el aeróbico a Z1).
+    const cells = computeZoneDistribution(
+      [
+        {
+          microcycle_id: "mc",
+          microcycle_type: "CARGA",
+          phase: "peak",
+          zone_targets: [
+            { zone_code: "Z1", target_pct: 18 },
+            { zone_code: "Z2", target_pct: 44 },
+            { zone_code: "Z4", target_pct: 10 },
+            { zone_code: "Z5", target_pct: 4 },
+            { zone_code: "Z6", target_pct: 4 },
+          ],
+        },
+      ],
+      { disciplines: ["carrera"], baselineWeeklySessions: { carrera: 5 } },
+    );
+    const z2 = cells.find((c) => c.zone_code === "Z2")?.sessions ?? 0;
+    expect(z2).toBeGreaterThanOrEqual(1);
+  });
+
+  it("la calidad CUBRE zonas activas antes de concentrar (no 3×Z6 con Z4 activa)", () => {
+    const cells = computeZoneDistribution(
+      [
+        {
+          microcycle_id: "mc",
+          microcycle_type: "IMPACTO",
+          phase: "peak",
+          zone_targets: [
+            { zone_code: "Z1", target_pct: 30 },
+            { zone_code: "Z2", target_pct: 40 },
+            { zone_code: "Z4", target_pct: 15 },
+            { zone_code: "Z6", target_pct: 15 },
+          ],
+        },
+      ],
+      { disciplines: ["natacion"], baselineWeeklySessions: { natacion: 8 } },
+    );
+    const z4 = cells.find((c) => c.zone_code === "Z4")?.sessions ?? 0;
+    const z6 = cells.find((c) => c.zone_code === "Z6")?.sessions ?? 0;
+    // Con ≥2 sesiones de calidad y dos zonas activas, ambas quedan cubiertas.
+    expect(z4).toBeGreaterThanOrEqual(1);
+    expect(z6).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ─── opener en el taper (race-week, P2 it02) ────────────────────────────────
+
+describe("computeZoneDistribution - opener en el taper", () => {
+  const taperWk = (sessions: number): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "AJUSTE",
+    phase: "taper",
+    zone_targets: [
+      { zone_code: "Z1", target_pct: 23 },
+      { zone_code: "Z2", target_pct: 52 },
+      { zone_code: "Z3", target_pct: 7 },
+      { zone_code: "Z4", target_pct: 10 },
+      { zone_code: "Z6", target_pct: 8 },
+    ],
+  });
+  const quality = (cells: ReturnType<typeof computeZoneDistribution>, disc: string) =>
+    cells.filter((c) => c.discipline_code === disc && /^Z[3-8]$/.test(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
+
+  it("una semana de taper con 2 sesiones lleva ≥1 opener de calidad (no llega a competir sin ritmo)", () => {
+    const cells = computeZoneDistribution([taperWk(2)], {
+      disciplines: ["carrera"],
+      baselineWeeklySessions: { carrera: 2 },
+    });
+    expect(quality(cells, "carrera")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("con 1 SOLA sesión de taper, esa sesión ES el opener (no queda Z2 — regresión H4 it04)", () => {
+    const cells = computeZoneDistribution([taperWk(1)], {
+      disciplines: ["natacion"],
+      baselineWeeklySessions: { natacion: 1 },
+    });
+    expect(quality(cells, "natacion")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("el opener NO aparece en una REC de bloque (solo en taper)", () => {
+    const recWk: FotoFillWeekInput = { ...taperWk(2), microcycle_type: "REC", phase: "peak" };
+    const cells = computeZoneDistribution([recWk], {
+      disciplines: ["carrera"],
+      baselineWeeklySessions: { carrera: 2 },
+    });
+    expect(quality(cells, "carrera")).toBe(0);
+  });
+});
+
+// ─── cap de duras por días disponibles (it01b sprint-novato) ────────────────
+
+describe("computeZoneDistribution - cap de duras por agenda", () => {
+  const wk = (): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "IMPACTO",
+    phase: "peak",
+    zone_targets: [
+      { zone_code: "Z1", target_pct: 23 },
+      { zone_code: "Z2", target_pct: 53 },
+      { zone_code: "Z3", target_pct: 7 },
+      { zone_code: "Z4", target_pct: 10 },
+      { zone_code: "Z6", target_pct: 7 },
+    ],
+  });
+  const hardOf = (cells: ReturnType<typeof computeZoneDistribution>) =>
+    cells.filter((c) => /^Z[4-8]$/.test(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
+  const totalOf = (cells: ReturnType<typeof computeZoneDistribution>) =>
+    cells.reduce((a, c) => a + c.sessions, 0);
+
+  it("4 días (2 largas) → máx 2 duras TOTALES; el exceso se degrada, no se pierde", () => {
+    const base = { disciplines: ["natacion", "ciclismo", "carrera"] as const };
+    const with7 = computeZoneDistribution([wk()], { ...base, availableDaysCount: 7 });
+    const with4 = computeZoneDistribution([wk()], { ...base, availableDaysCount: 4 });
+    expect(hardOf(with4)).toBeLessThanOrEqual(2); // 4 días − 2 largas
+    expect(hardOf(with7)).toBeGreaterThanOrEqual(hardOf(with4));
+    // Las sesiones no desaparecen: se degradan a Z3/Z2 (mismo total).
+    expect(totalOf(with4)).toBe(totalOf(with7));
+  });
+
+  it("degrada primero la carrera (coste de impacto)", () => {
+    const cells = computeZoneDistribution([wk()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      availableDaysCount: 4,
+    });
+    const hardRun = cells
+      .filter((c) => c.discipline_code === "carrera" && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+    const hardSwim = cells
+      .filter((c) => c.discipline_code === "natacion" && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+    expect(hardRun).toBeLessThanOrEqual(hardSwim);
+  });
+});
 
 // ─── allocateByWeights ──────────────────────────────────────────────────────
 

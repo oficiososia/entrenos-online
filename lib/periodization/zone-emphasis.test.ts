@@ -40,7 +40,7 @@ describe("distanceToBand", () => {
   });
 });
 
-describe("phaseSequenceFactorForZone - direccion Filipas 2022 (piramide en base -> polariza cerca de A)", () => {
+describe("phaseSequenceFactorForZone - corta/all: direccion Filipas 2022 (polariza a la banda alta cerca de A)", () => {
   it("en build la banda alta (Z5-Z8) pesa mas que en base", () => {
     const baseHigh = phaseSequenceFactorForZone("base", "Z6");
     const buildHigh = phaseSequenceFactorForZone("build", "Z6");
@@ -61,6 +61,41 @@ describe("phaseSequenceFactorForZone - direccion Filipas 2022 (piramide en base 
 
   it("zona desconocida no revienta (cae en alguna banda valida)", () => {
     expect(() => phaseSequenceFactorForZone("build", "Z9" as never)).not.toThrow();
+  });
+});
+
+describe("phaseSequenceFactorForZone - especificidad por distancia (Opus P2)", () => {
+  it("larga: la banda alta (Z5-Z8) NO se amplifica cerca de A (no VO2 en un IM)", () => {
+    const buildHigh = phaseSequenceFactorForZone("build", "Z6", "long");
+    const raceHigh = phaseSequenceFactorForZone("race", "Z6", "long");
+    expect(raceHigh).toBeLessThanOrEqual(buildHigh);
+    expect(raceHigh).toBeLessThanOrEqual(1.0); // nunca empuja la banda alta en larga
+  });
+
+  it("larga: la banda MEDIA (Z3/Z4 = ritmo de competicion) sube hacia la carrera", () => {
+    const baseMid = phaseSequenceFactorForZone("base", "Z4", "long");
+    const raceMid = phaseSequenceFactorForZone("race", "Z4", "long");
+    expect(raceMid).toBeGreaterThan(baseMid);
+    expect(raceMid).toBeGreaterThan(1.0); // amplifica el ritmo de competicion
+  });
+
+  it("en race: corta polariza a la banda ALTA, larga a la MEDIA", () => {
+    expect(phaseSequenceFactorForZone("race", "Z6", "short")).toBeGreaterThan(
+      phaseSequenceFactorForZone("race", "Z6", "long"),
+    );
+    expect(phaseSequenceFactorForZone("race", "Z4", "long")).toBeGreaterThan(
+      phaseSequenceFactorForZone("race", "Z4", "short"),
+    );
+  });
+
+  it("'all' se comporta como 'short' (compatibilidad hacia atras)", () => {
+    for (const p of ["base", "build", "peak", "race"] as const) {
+      for (const z of ["Z1", "Z4", "Z6"]) {
+        expect(phaseSequenceFactorForZone(p, z, "all")).toBe(
+          phaseSequenceFactorForZone(p, z, "short"),
+        );
+      }
+    }
   });
 });
 
@@ -137,11 +172,16 @@ describe("applyZoneEmphasis - invariantes (suma 100, floor 2%)", () => {
     }
   });
 
-  it("ninguna zona activa cae por debajo del floor de 2%", () => {
+  it("el suelo protege SOLO la base aeróbica (Z1/Z2); las de calidad pueden quedar <2% (P0-B)", () => {
     const result = applyZoneEmphasis({ baseZoneTargets: base, phase: "peak" });
-    for (const z of result.zoneTargets) {
-      expect(z.target_pct).toBeGreaterThanOrEqual(ZONE_FLOOR_PCT - 0.01);
-    }
+    const byZone = new Map(result.zoneTargets.map((z) => [z.zone_code, z.target_pct]));
+    // El sustrato aeróbico nunca desaparece (invariante "nunca sin base").
+    expect(byZone.get("Z1") ?? 0).toBeGreaterThanOrEqual(ZONE_FLOOR_PCT - 0.01);
+    expect(byZone.get("Z2") ?? 0).toBeGreaterThanOrEqual(ZONE_FLOOR_PCT - 0.01);
+    // Las zonas de calidad pequeñas NO se inflan al suelo: al menos una queda
+    // por debajo de 2% (así base/pico de larga distancia no recibe VO2 forzado).
+    const quality = result.zoneTargets.filter((z) => Number(z.zone_code.replace(/\D/g, "")) >= 3);
+    expect(quality.some((z) => z.target_pct < ZONE_FLOOR_PCT)).toBe(true);
   });
 
   it("build/peak suben la banda alta (Z5+Z6) respecto a base", () => {

@@ -40,6 +40,8 @@ import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
+import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
+import { PlanWarnings } from "@/components/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
 import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
@@ -130,6 +132,7 @@ export default async function PeriodizationDetailPage({
     warmupSessionsRes,
     cooldownSessionsRes,
     athleteGoalEvents,
+    planWarningsRes,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -152,7 +155,15 @@ export default async function PeriodizationDetailPage({
       .eq("piece_kind", "cooldown")
       .order("name"),
     fetchGoalEventsByAthlete(supabase, periodization.athlete.id),
+    supabase
+      .from("plan_warnings")
+      .select("code, message")
+      .eq("periodization_id", periodization.id)
+      .order("created_at"),
   ]);
+
+  // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
+  const planWarnings = ((planWarningsRes.data ?? []) as Array<{ code: string; message: string }>);
 
   // The goal event linked to this specific periodization (priority A)
   const linkedGoalEvent = athleteGoalEvents.find(
@@ -291,6 +302,16 @@ export default async function PeriodizationDetailPage({
 
   const athleteName =
     `${periodization.athlete.first_name} ${periodization.athlete.last_name}`.trim();
+
+  // Individualización del calendario por día: nivel representativo (media de los
+  // niveles por disciplina del atleta) + días entrenables reales, en vez de los
+  // valores por defecto (N6 / 7 días). Ver PlanDayCalendar.
+  const athleteLevelValues = Object.values(periodization.athlete.levels ?? {});
+  const representativeLevelN =
+    athleteLevelValues.length > 0
+      ? Math.round(athleteLevelValues.reduce((a, b) => a + b, 0) / athleteLevelValues.length)
+      : undefined;
+  const athleteAvailableDays = periodization.athlete.available_days ?? undefined;
 
   return (
     <PlanningPageShell
@@ -459,7 +480,24 @@ export default async function PeriodizationDetailPage({
               >
                 📊 Foto del plan
               </h2>
+              <PlanWarnings warnings={planWarnings} />
               <PeriodizationFotoView data={foto} />
+              <section
+                aria-labelledby="cal-dia-heading"
+                className="mt-4 flex flex-col gap-2"
+              >
+                <h2
+                  id="cal-dia-heading"
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                >
+                  📅 Calendario por día
+                </h2>
+                <PlanDayCalendar
+                  foto={foto}
+                  availableDays={athleteAvailableDays}
+                  levelN={representativeLevelN}
+                />
+              </section>
             </section>
           ) : (
             <p className="text-sm text-muted-foreground">

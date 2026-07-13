@@ -28,12 +28,19 @@ export {
  * Returns `null` (do not write) when the range is missing or invalid, so the
  * caller can leave an existing value untouched instead of clobbering it.
  *
- *   target_tss = round( (min + max) / 2 × typeFactor )
+ *   target_tss = round( (min + max) / 2 × factor )
+ *
+ * `explicitFactor` (opcional): factor de carga POR SEMANA ya resuelto (la rampa
+ * progresiva intra-mesociclo de mesocycle-progression.ts). Cuando se pasa, tiene
+ * PRIORIDAD sobre el factor plano por tipo — así el TSS deja de ser idéntico en
+ * todas las semanas de carga y sigue la misma progresión que las horas. Si es
+ * null/undefined se mantiene el comportamiento previo (factor por tipo).
  */
 export function computeTargetTss(
   tssWeeklyMin: number | null | undefined,
   tssWeeklyMax: number | null | undefined,
   microcycleType: string | null | undefined,
+  explicitFactor?: number | null,
 ): number | null {
   const min = typeof tssWeeklyMin === "number" && Number.isFinite(tssWeeklyMin) ? tssWeeklyMin : null;
   const max = typeof tssWeeklyMax === "number" && Number.isFinite(tssWeeklyMax) ? tssWeeklyMax : null;
@@ -43,9 +50,63 @@ export function computeTargetTss(
   const hi = max ?? min!;
   if (lo < 0 || hi < 0) return null;
   const midpoint = (lo + hi) / 2;
-  const factor = _microcycleTypeFactor(microcycleType);
+  const factor =
+    explicitFactor != null && Number.isFinite(explicitFactor) && explicitFactor > 0
+      ? explicitFactor
+      : _microcycleTypeFactor(microcycleType);
   const value = Math.round(midpoint * factor);
   return value > 0 ? value : null;
+}
+
+/**
+ * IF (intensity factor) representativo por zona de catálogo. [heuristica]
+ * Anclas convencionales del modelo TSS (Coggan): Z2≈0.70 (endurance),
+ * Z4≈0.95 pero como el tiempo declarado en Z4 incluye recuperaciones entre
+ * series se modera a 0.88; Z6+ >1.0 solo en fracciones cortas. Sirven para
+ * ESTIMAR (≈) el TSS semanal desde el mix de zonas — no para prescribir.
+ */
+const ZONE_IF: Record<string, number> = {
+  Z1: 0.55,
+  Z2: 0.7,
+  Z3: 0.8,
+  Z4: 0.88,
+  Z5: 0.95,
+  Z6: 1.05,
+  Z7: 1.15,
+  Z8: 1.25,
+};
+
+/**
+ * TSS semanal estimado desde las HORAS reales planificadas de la semana y su
+ * mix de zonas (% de TIEMPO): TSS = horas × Σ(pct_z/100 × IF_z²) × 100.
+ *
+ * Esta es la vía PRINCIPAL del "TSS PLANEADO": se ancla al atleta (sus horas,
+ * ya moduladas por rampa/tipo/nivel) en vez de a una plantilla por metodología
+ * idéntica para 6h y 17h (P1 del veredicto it01: 620 TSS en 6.4h = IF≈0.98
+ * sostenido, imposible). El midpoint de methodology_phase_guidance queda como
+ * FALLBACK cuando la semana aún no tiene horas o zonas sembradas.
+ *
+ * Devuelve null si faltan horas (>0) o el mix está vacío — el caller decide el
+ * fallback. Redondeado a entero, nunca 0 (mínimo 1 si hay horas).
+ */
+export function computeZoneWeightedTss(
+  weeklyHours: number | null | undefined,
+  zoneTargets: Array<{ zone_code: string; target_pct: number }> | null | undefined,
+): number | null {
+  if (weeklyHours == null || !Number.isFinite(weeklyHours) || weeklyHours <= 0) return null;
+  const active = (zoneTargets ?? []).filter(
+    (z) => Number.isFinite(z.target_pct) && z.target_pct > 0 && ZONE_IF[z.zone_code] != null,
+  );
+  if (active.length === 0) return null;
+  const totalPct = active.reduce((a, z) => a + z.target_pct, 0);
+  if (totalPct <= 0) return null;
+  // Normaliza el mix a 100 (defensivo: targets pueden no sumar exacto).
+  const weightedIf2 = active.reduce(
+    (a, z) => a + (z.target_pct / totalPct) * ZONE_IF[z.zone_code]! ** 2,
+    0,
+  );
+  const value = Math.round(weeklyHours * weightedIf2 * 100);
+  return Math.max(1, value);
 }
 
 /**

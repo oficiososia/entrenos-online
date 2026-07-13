@@ -1,0 +1,231 @@
+/**
+ * assign-catalog-workouts.ts — CAPA 3 en PRODUCCIÓN: por cada sesión de la foto
+ * (microcycle_zone_distribution) resuelve un entreno REAL del catálogo o, si no
+ * hay para la coordenada, GENERA uno adaptando la zona adyacente
+ * (resolveOrGenerate), y crea las `workout_assignments` con su carga por sesión.
+ *
+ * Antes esto vivía SOLO en scripts/eval (medía D4 contra una capa que ningún
+ * coach recibía). Aquí es el flujo real: fillFotoGridCore lo llama tras sembrar
+ * la rejilla, de modo que un plan de producción trae entrenos enlazados.
+ *
+ * Carga por sesión = `target_tss` del microciclo repartido PONDERADO por
+ * duración×IF² (una salida larga pesa más que un opener); progresa por semana y
+ * descarga en REC. Los GENERADOS llevan nota honesta en `custom_description`
+ * ("⚙ adaptado… pendiente de validación") — semilla de la cola de validación
+ * del coach (docs/specs/planificacion-3-capas). Idempotente: borra las
+ * asignaciones del plan antes de recrear. No-fatal por contrato del caller.
+ *
+ * Sin `server-only`: SupabaseLike para SSR (acción) y service-role (harness).
+ */
+
+import { deriveSessionObjective } from "./session-objective";
+import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+
+export interface SupabaseLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+}
+
+export type AssignResult =
+  | { ok: true; created: number; generated: number; unresolved: number }
+  | { ok: false; error: string };
+
+/** IF representativo por zona (Coggan) para ponderar la carga por sesión. */
+const ZONE_IF: Record<string, number> = {
+  Z1: 0.55, Z2: 0.7, Z3: 0.8, Z4: 0.88, Z5: 0.95, Z6: 1.05, Z7: 1.15, Z8: 1.25,
+};
+
+/** Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta a 1000). */
+async function loadCatalogIndex(
+  supabase: SupabaseLike,
+  zoneCodeById: Map<number, string>,
+): Promise<CatalogBlockRow[]> {
+  const index: CatalogBlockRow[] = [];
+  for (let page = 0; page < 20; page++) {
+    const { data } = await supabase
+      .from("workouts")
+      .select("id, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss)")
+      .order("id")
+      .range(page * 1000, page * 1000 + 999);
+    const batch = (data ?? []) as Array<{
+      id: number;
+      workout_blocks: { discipline_id: number; zone_id: number; objective_id: number; level_id: number; estimated_tss: number | null } | null;
+    }>;
+    for (const w of batch) {
+      const b = w.workout_blocks;
+      if (!b) continue;
+      index.push({
+        workoutId: w.id,
+        disciplineId: b.discipline_id,
+        zoneId: b.zone_id,
+        zoneCode: zoneCodeById.get(b.zone_id) ?? "",
+        objectiveId: b.objective_id,
+        levelId: b.level_id,
+        estimatedTss: b.estimated_tss,
+      });
+    }
+    if (batch.length < 1000) break;
+  }
+  return index;
+}
+
+/**
+ * Enlaza cada sesión de la foto con un entreno del catálogo (o generado) y crea
+ * las workout_assignments. `defaultLevelN` = nivel representativo del atleta.
+ */
+export async function assignCatalogWorkouts(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  /** Override del nivel representativo; si se omite se lee del atleta (o 6). */
+  levelOverride?: number,
+): Promise<AssignResult> {
+  // Lookups.
+  const { data: discs } = await supabase.from("disciplines").select("id, code");
+  const discCodeById = new Map<number, string>();
+  for (const d of (discs ?? []) as Array<{ id: number; code: string }>) discCodeById.set(d.id, d.code);
+  const { data: zonesRows } = await supabase.from("zones").select("id, code");
+  const zoneCodeById = new Map<number, string>();
+  for (const z of (zonesRows ?? []) as Array<{ id: number; code: string }>) zoneCodeById.set(z.id, z.code);
+  const { data: lvlRows } = await supabase.from("athlete_levels").select("id, n");
+  const levelIdByN = new Map<number, number>();
+  const nByLevelId = new Map<number, number>();
+  for (const l of (lvlRows ?? []) as Array<{ id: number; n: number }>) {
+    levelIdByN.set(l.n, l.id);
+    nByLevelId.set(l.id, l.n);
+  }
+  const { data: objRows } = await supabase.from("objectives").select("id, code");
+  const objectiveIdByCode = new Map<string, number>();
+  for (const o of (objRows ?? []) as Array<{ id: number; code: string }>) objectiveIdByCode.set(o.code, o.id);
+
+  // Nivel representativo del atleta (media de sus niveles por disciplina). El
+  // resolver cae a (disc, zona) si el nivel exacto no tiene bloque, así que esto
+  // afina la VARIACIÓN dentro de la coordenada, no la intensidad. Default 6.
+  let repLevelN = levelOverride ?? 6;
+  if (levelOverride == null) {
+    const { data: perRow } = await supabase.from("periodizations").select("athlete_id").eq("id", periodizationId).single();
+    const athleteId = (perRow as { athlete_id: string } | null)?.athlete_id;
+    if (athleteId) {
+      const { data: advl } = await supabase.from("athlete_discipline_levels").select("level_id").eq("athlete_id", athleteId);
+      const ns = ((advl ?? []) as Array<{ level_id: number }>).map((r) => nByLevelId.get(r.level_id)).filter((n): n is number => n != null);
+      if (ns.length > 0) repLevelN = Math.round(ns.reduce((a, b) => a + b, 0) / ns.length);
+    }
+  }
+
+  const index = await loadCatalogIndex(supabase, zoneCodeById);
+  if (index.length === 0) return { ok: false, error: "Catálogo vacío (sin workouts)." };
+
+  // Estructura del plan.
+  const { data: mesoRows } = await supabase.from("mesocycles").select("id, phase_id").eq("periodization_id", periodizationId);
+  const mesos = (mesoRows ?? []) as Array<{ id: string; phase_id: number }>;
+  if (mesos.length === 0) return { ok: false, error: "El plan no tiene mesociclos." };
+  const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
+  const phaseCodeById = new Map<number, string>(((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]));
+  const phaseByMeso = new Map(mesos.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? "base"] as const));
+
+  const { data: microRows } = await supabase
+    .from("microcycles")
+    .select("id, week_start, microcycle_type, mesocycle_id, target_tss")
+    .in("mesocycle_id", mesos.map((m) => m.id));
+  const micros = (microRows ?? []) as Array<{ id: string; week_start: string; microcycle_type: string | null; mesocycle_id: string; target_tss: number | null }>;
+  if (micros.length === 0) return { ok: false, error: "El plan no tiene microciclos." };
+  const microById = new Map(micros.map((m) => [m.id, m] as const));
+  const microIds = micros.map((m) => m.id);
+  const weekIndexByMicro = new Map<string, number>();
+  [...micros].sort((a, b) => a.week_start.localeCompare(b.week_start)).forEach((m, i) => weekIndexByMicro.set(m.id, i));
+
+  const { data: zdRows } = await supabase
+    .from("microcycle_zone_distribution")
+    .select("microcycle_id, zone_id, discipline_id, planned_sessions_count")
+    .in("microcycle_id", microIds);
+  const zd = (zdRows ?? []) as Array<{ microcycle_id: string; zone_id: number; discipline_id: number; planned_sessions_count: number }>;
+
+  // Duración/sesiones por (microciclo, disciplina) → peso por sesión.
+  const { data: pvRows } = await supabase
+    .from("microcycle_plan_volume")
+    .select("microcycle_id, discipline_id, planned_duration_s, planned_sessions_count")
+    .in("microcycle_id", microIds);
+  const durHByMicroDisc = new Map<string, number>();
+  const sessByMicroDisc = new Map<string, number>();
+  for (const r of (pvRows ?? []) as Array<{ microcycle_id: string; discipline_id: number; planned_duration_s: number | null; planned_sessions_count: number | null }>) {
+    const k = `${r.microcycle_id}|${r.discipline_id}`;
+    durHByMicroDisc.set(k, (durHByMicroDisc.get(k) ?? 0) + (r.planned_duration_s ?? 0) / 3600);
+    sessByMicroDisc.set(k, (sessByMicroDisc.get(k) ?? 0) + (r.planned_sessions_count ?? 0));
+  }
+  const sessionsByMicro = new Map<string, number>();
+  for (const c of zd) sessionsByMicro.set(c.microcycle_id, (sessionsByMicro.get(c.microcycle_id) ?? 0) + c.planned_sessions_count);
+  const sessWeight = (zoneCode: string | null, microId: string, discId: number): number => {
+    const k = `${microId}|${discId}`;
+    const nS = sessByMicroDisc.get(k) ?? sessionsByMicro.get(microId) ?? 1;
+    const hPerSess = nS > 0 ? (durHByMicroDisc.get(k) ?? 0) / nS : 0;
+    const iff = ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
+    return Math.max(0.01, hPerSess * iff * iff);
+  };
+  const totalWeightByMicro = new Map<string, number>();
+  for (const c of zd) {
+    const w = sessWeight(zoneCodeById.get(c.zone_id) ?? null, c.microcycle_id, c.discipline_id) * c.planned_sessions_count;
+    totalWeightByMicro.set(c.microcycle_id, (totalWeightByMicro.get(c.microcycle_id) ?? 0) + w);
+  }
+
+  const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; custom_description: string | null }> = [];
+  let generated = 0;
+  let unresolved = 0;
+  const addDays = (iso: string, n: number): string => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
+  };
+
+  for (const cell of zd) {
+    const micro = microById.get(cell.microcycle_id);
+    if (!micro || cell.planned_sessions_count <= 0) continue;
+    const zoneCode = zoneCodeById.get(cell.zone_id) ?? null;
+    const discCode = discCodeById.get(cell.discipline_id) ?? null;
+    let objectiveId: number | null = null;
+    if (zoneCode && discCode) {
+      const obj = deriveSessionObjective({
+        discipline: discCode,
+        zone: zoneCode,
+        phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(micro.mesocycle_id)),
+        microcycleType: micro.microcycle_type,
+        levelN: repLevelN,
+      });
+      objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
+    }
+    const levelId = levelIdByN.get(repLevelN) ?? null;
+    const weekIndex = weekIndexByMicro.get(cell.microcycle_id) ?? 0;
+    const totalW = totalWeightByMicro.get(cell.microcycle_id) ?? 0;
+    const wSess = sessWeight(zoneCode, cell.microcycle_id, cell.discipline_id);
+    for (let i = 0; i < cell.planned_sessions_count; i++) {
+      const res = resolveOrGenerate(index, cell.discipline_id, cell.zone_id, zoneCode ?? "Z2", levelId, objectiveId, weekIndex + i * 37);
+      if (!res) { unresolved += 1; continue; }
+      if (res.generated) generated += 1;
+      const perSessionTss = micro.target_tss != null && totalW > 0 ? Math.round((micro.target_tss * wSess) / totalW) : res.block.estimatedTss;
+      rows.push({
+        microcycle_id: cell.microcycle_id,
+        workout_id: res.block.workoutId,
+        scheduled_date: addDays(micro.week_start, i % 7),
+        status: "planned",
+        planned_tss: perSessionTss,
+        custom_description: res.generated
+          ? `⚙ GENERADO: adaptado de ${res.block.zoneCode} para ${zoneCode ?? "?"} — pendiente de validación del coach`
+          : null,
+      });
+    }
+  }
+
+  // Idempotente: borra las asignaciones PLANIFICADAS del plan y recrea. (No toca
+  // las completadas: si el atleta ya hizo entrenos, no se pisan.)
+  const { error: delErr } = await supabase
+    .from("workout_assignments")
+    .delete()
+    .in("microcycle_id", microIds)
+    .eq("status", "planned");
+  if (delErr) return { ok: false, error: delErr.message };
+  let created = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from("workout_assignments").insert(rows.slice(i, i + 500));
+    if (error) return { ok: false, error: error.message };
+    created += Math.min(500, rows.length - i);
+  }
+  return { ok: true, created, generated, unresolved };
+}

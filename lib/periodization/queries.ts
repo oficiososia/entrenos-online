@@ -132,6 +132,8 @@ export interface PeriodizationDetail {
     last_name: string;
     levels: Record<string, number>;
     weekly_hours_target: number | null;
+    /** Días entrenables del atleta (1=lun..7=dom); null = sin restricción. */
+    available_days: number[] | null;
   };
   mesocycles: MesocycleRow[];
 }
@@ -270,6 +272,7 @@ interface RawPeriodMeta {
     first_name: string;
     last_name: string;
     weekly_hours_target: number | null;
+    available_days: number[] | null;
     athlete_discipline_levels: Array<{
       discipline_id: number;
       level_id: number;
@@ -358,7 +361,7 @@ export async function fetchPeriodizationById(
         `
         id, name, start_date, end_date, notes, created_at, methodology_id,
         athletes!inner (
-          id, first_name, last_name, weekly_hours_target,
+          id, first_name, last_name, weekly_hours_target, available_days,
           athlete_discipline_levels ( discipline_id, level_id )
         ),
         mesocycles (
@@ -614,6 +617,7 @@ export async function fetchPeriodizationById(
       last_name: rawAthletes.last_name,
       levels: athleteLevels,
       weekly_hours_target: rawAthletes.weekly_hours_target ?? null,
+      available_days: rawAthletes.available_days ?? null,
     },
     mesocycles,
   };

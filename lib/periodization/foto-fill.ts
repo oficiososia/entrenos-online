@@ -69,6 +69,12 @@ export const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
 export interface FotoFillWeekInput {
   microcycle_id: string;
   microcycle_type: string | null;
+  /**
+   * Fase del plan (PlanPhase: base|build|peak|taper|maintenance|transition).
+   * Gobierna CUÁNTAS sesiones de calidad (objetivo Z3+) hay esta semana. Opcional
+   * (los tests que no la pasan usan un default moderado).
+   */
+  phase?: string | null;
   /** Per-zone % targets for this week (the coach's methodology). 0..100. */
   zone_targets: Array<{ zone_code: string; target_pct: number }>;
   /**
@@ -86,6 +92,33 @@ export interface FotoFillOptions {
   baselineWeeklySessions?: Record<string, number>;
   /** Per-type load factors (defaults to the constant above). */
   typeFactors?: Record<string, number>;
+  /**
+   * Énfasis de zona por disciplina (discipline, zoneCode) → factor. Por defecto
+   * `disciplineZoneBiasFactor` (doctrina por disciplina). Pásalo para desactivar
+   * (`() => 1`) o para intención explícita del coach (pillar C).
+   */
+  disciplineZoneBias?: (discipline: string, zoneCode: string) => number;
+  /**
+   * Frecuencia de calidad por disciplina (discipline) → factor. Por defecto
+   * `disciplineQualityFreqFactor`. `() => 1` la desactiva.
+   */
+  disciplineQualityFreq?: (discipline: string) => number;
+  /**
+   * Nº de días entrenables del atleta (available_days.length). Capa las
+   * sesiones DURAS (Z4+) totales de la semana a `días − reservas de larga`
+   * — el scheduler nunca apila 2 duras/día ni pone dura en día de larga, así
+   * que prescribir más duras que huecos deja sesiones sin colocar (foto ≠
+   * calendario, it01b sprint-novato). El exceso se degrada a Z3/Z2. Default 7.
+   */
+  availableDaysCount?: number;
+  /**
+   * Nº de DÍAS que las salidas largas reservan (no admiten dura ese día). En
+   * larga distancia = nº de disciplinas con larga real (bici+carrera en días
+   * distintos → 2). En corta las "largas" son modestas y no bloquean un día
+   * entero → 1, para que la carrera no se quede sin su Z4 con agenda apretada
+   * (P2 it02). Default: nº de bici+carrera presentes (comportamiento previo).
+   */
+  longDayReservations?: number;
 }
 
 export interface FotoFillCell {
@@ -143,6 +176,298 @@ function weeklySessionsFor(
 }
 
 /**
+ * DIFERENCIACIÓN DE ZONAS POR TIPO DE SEMANA — mata el "2N-3B-3C idéntico cada
+ * semana". El % base de zona lo fija la metodología por FASE (Cejuela); aquí,
+ * al REPARTIR las sesiones de la semana, desplazamos el peso según el CARÁCTER
+ * del microciclo, como hace un entrenador:
+ *   - REC/RECU (recuperación): casi todo fácil (Z1/Z2), se retira el HIT.
+ *   - IMPACTO (calidad/pico):  algo más de zona alta (la sesión dura del bloque).
+ *   - CARGA:                   distribución base de la fase (sin sesgo).
+ *   - AJUSTE (taper):          leve descarga de intensidad.
+ * [heuristica] Dirección de práctica de entrenador (una semana de descarga no
+ * lleva series de VO2); magnitudes de ingeniería. NO altera el % objetivo
+ * almacenado (la metodología manda la fase); solo el reparto semanal concreto.
+ * La normalización la hace allocateByWeights (reparte proporcional al peso).
+ */
+const ZONE_TYPE_SHIFT: Record<string, { low: number; mid: number; high: number }> = {
+  CARGA: { low: 1.0, mid: 1.0, high: 1.0 },
+  AJUSTE: { low: 1.08, mid: 0.95, high: 0.8 },
+  IMPACTO: { low: 0.9, mid: 1.1, high: 1.28 },
+  REC: { low: 1.3, mid: 0.72, high: 0.42 },
+  RECU: { low: 1.42, mid: 0.55, high: 0.28 },
+};
+
+/** Z1-Z2 = baja (fácil); Z3-Z4 = media (tempo/umbral); Z5-Z8 = alta (HIT). */
+function zoneBandFor(zone: string): "low" | "mid" | "high" {
+  if (zone === "Z1" || zone === "Z2") return "low";
+  if (zone === "Z3" || zone === "Z4") return "mid";
+  return "high";
+}
+
+/** Factor de peso de una zona según el tipo de microciclo (1.0 = sin sesgo). */
+export function microcycleTypeZoneWeightFactor(
+  microcycleType: string | null | undefined,
+  zoneCode: string,
+): number {
+  if (microcycleType == null) return 1;
+  const row = ZONE_TYPE_SHIFT[microcycleType];
+  return row ? row[zoneBandFor(zoneCode)] : 1;
+}
+
+/**
+ * Modula un reparto de % de TIEMPO por zona según el TIPO de microciclo y
+ * renormaliza a 100 — para que el % MOSTRADO/usado de una semana REC/AJUSTE
+ * refleje su intensidad real (fácil) y no el % plano de la fase. Es la MISMA
+ * dirección que aplica el reparto de sesiones (`microcycleTypeZoneWeightFactor`),
+ * así la fila de zonas de la foto, el ECO/TSS planeado y las sesiones COINCIDEN
+ * (P2 it02: el coach veía "43% a ritmo de carrera" en una REC de sesiones Z1/Z2).
+ *
+ * NO escribe nada: se aplica al VUELO (display en fetch-foto, cómputo de TSS) —
+ * el % persistido sigue siendo el de la fase (idempotente, sin drift). Si alguna
+ * fila es override del coach, se respeta el reparto tal cual (no se modula).
+ * CARGA/null → sin cambio (factor 1.0 en todas las bandas).
+ */
+export function modulateZoneTargetsByType<T extends { zone_code: string; target_pct: number; is_manual_override?: boolean }>(
+  rows: T[],
+  microcycleType: string | null | undefined,
+): T[] {
+  if (!microcycleType || microcycleType === "CARGA" || rows.length === 0) return rows;
+  if (rows.some((r) => r.is_manual_override)) return rows;
+  const weighted = rows.map((r) => ({
+    r,
+    w: Math.max(0, r.target_pct) * microcycleTypeZoneWeightFactor(microcycleType, r.zone_code),
+  }));
+  const sum = weighted.reduce((a, x) => a + x.w, 0);
+  if (sum <= 0) return rows;
+  return weighted.map(({ r, w }) => ({ ...r, target_pct: Math.round((w / sum) * 1000) / 10 }));
+}
+
+/**
+ * ÉNFASIS DE ZONA POR DISCIPLINA — mata el "las 3 disciplinas reparten igual".
+ * Un entrenador NO da a la natación el mismo mix de zonas que a la carrera: cada
+ * deporte tiene un carácter fisiológico y de coste musculo-esquelético distinto,
+ * así que dentro del MISMO % de metodología reparte las sesiones a zonas
+ * distintas según la disciplina (redistribuye DENTRO de cada banda: aeróbico
+ * Z1/Z2 y calidad Z3+; NO cambia cuántas sesiones son de calidad — eso es
+ * DISCIPLINE_QUALITY_FREQ — ni el % de tiempo de la metodología):
+ *   - CICLISMO: "motor aeróbico" concéntrico y de bajo daño → carga el Z2 LARGO
+ *     (endurance) sobre el Z1-recuperación. VO2 NEUTRO (la banda alta la modula
+ *     la capa de DISTANCIA, no esta): el ciclismo tolera VO2 y se recupera rápido.
+ *   - CARRERA:  impacto/excéntrico → la calidad al UMBRAL (Z3/Z4), se RECORTA la
+ *     banda alta (Z5+ VO2/anaeróbico de alto impacto). Base aeróbica neutra.
+ *   - NATACIÓN: técnica + bajo coste → piramidal por VOLUMEN (Z1). VO2 neutro
+ *     (su límite es técnico/fatiga previa, no metabólico → no sube Z5+).
+ *
+ * [evidencia limitada] DIRECCIÓN anclada en fisiología (ver
+ * docs/metodologias/reparto-intensidad-por-disciplina.md): concéntrico<excéntrico
+ * en daño y recuperación (Chan 2021 Phys Ther Sport; Coratella 2024 EJAP: −16%
+ * fuerza a 24h en carrera); carrera = 58-72% de las lesiones del triatleta
+ * (Andersen 2022); bajo impacto habilita volúmenes altos de LIT (Solli 2017).
+ * [heuristica] Las MAGNITUDES son de ingeniería, conservadoras: NINGÚN estudio
+ * publica una tabla de % de zona por disciplina (el único dato observacional,
+ * Falk Neto 2021, describe recreativos que lo hacían mal). 1.0 = neutro.
+ */
+const DISCIPLINE_ZONE_BIAS: Record<string, { Z1: number; Z2: number; mid: number; high: number }> = {
+  ciclismo: { Z1: 0.9, Z2: 1.15, mid: 1.0, high: 1.0 },
+  carrera: { Z1: 1.0, Z2: 1.0, mid: 1.1, high: 0.85 },
+  natacion: { Z1: 1.15, Z2: 1.05, mid: 1.0, high: 1.0 },
+};
+
+/** Factor de énfasis de una zona para una disciplina (1.0 = sin sesgo / desconocida). */
+export function disciplineZoneBiasFactor(discipline: string, zoneCode: string): number {
+  const row = DISCIPLINE_ZONE_BIAS[discipline];
+  if (!row) return 1;
+  if (zoneCode === "Z1") return row.Z1;
+  if (zoneCode === "Z2") return row.Z2;
+  return zoneBandFor(zoneCode) === "high" ? row.high : row.mid;
+}
+
+/**
+ * FRECUENCIA DE CALIDAD POR DISCIPLINA — cuántas sesiones "llave" (Z3+) admite
+ * cada deporte, multiplicador sobre qualitySessionCount:
+ *   - NATACIÓN ↑: bajo coste sistémico/impacto → tolera MÁS frecuencia de calidad
+ *     sin el mismo riesgo de sobrecarga (H4).
+ *   - CICLISMO ~: concéntrico, recuperación rápida → permisivo (H1/H3).
+ *   - CARRERA ↓: impacto/excéntrico + 58-72% de las lesiones → se PROTEGE de
+ *     apilar sesiones duras de impacto (H2, Andersen 2022; Coratella 2024).
+ * [evidencia limitada] dirección; [heuristica] magnitudes. La regla de NO apilar
+ * dos duras el mismo día la impone session-scheduler (interferencia, H5).
+ */
+const DISCIPLINE_QUALITY_FREQ: Record<string, number> = {
+  natacion: 1.2,
+  ciclismo: 1.05,
+  carrera: 0.8,
+};
+
+/** Multiplicador de frecuencia de calidad para una disciplina (1.0 = neutro). */
+export function disciplineQualityFreqFactor(discipline: string): number {
+  return DISCIPLINE_QUALITY_FREQ[discipline] ?? 1;
+}
+
+/**
+ * MODELO DE OBJETIVO DE SESIÓN — una sesión tiene UNA zona objetivo (su serie
+ * principal), NO un reparto por % de tiempo. Una sesión de calidad (Z3+) pasa la
+ * mayoría de su TIEMPO en Z1/Z2 (calentar + soltar), así que repartir sesiones
+ * por % de tiempo redondea la calidad a cero. En su lugar: decidimos cuántas
+ * sesiones son "clave" (objetivo Z3+) por FASE y tipo de semana, y las colocamos
+ * en su zona objetivo. El % de Cejuela (zone_targets) sigue mandando QUÉ zonas
+ * están activas y su énfasis relativo; aquí decidimos CUÁNTAS sesiones apuntan a
+ * cada una.
+ *
+ * [evidencia] Este es el "session-goal approach": clasificar cada sesión por su
+ * intensidad/objetivo dominante y contar sesiones — un método reconocido en la
+ * literatura (Seiler & Kjerland 2006, Scand J Med Sci Sports 16(1):49-56;
+ * Stöggl & Sperlich 2015, Front Physiol 6:295), distinto del "time-in-zone"
+ * (% de minutos). El techo práctico de sesiones de ALTA intensidad (Z5+) es
+ * ~2/semana en bien-entrenados (Seiler 2010, IJSPP 5(3):276-291); 3+ no aporta
+ * y añade estrés. [heuristica] El reparto exacto de nº de sesiones por fase de
+ * ABAJO no lo publica ninguna fuente (Cejuela reporta % de tiempo, no nº de
+ * sesiones) — son magnitudes de entrenador.
+ *
+ * Fracción de sesiones de CALIDAD por fase. CLAVE (Casado 2022 IJSPP 17(6):820;
+ * Sandbakk 2025 Sports Med Open 11:45 [evidencia]): el NÚMERO de sesiones de
+ * calidad es ~ESTABLE toda la temporada (~2-3/sem, o ~1-1.5 por disciplina); lo
+ * que se periodiza es la DISTRIBUCIÓN (pirámide→polarizado, bajando volumen de
+ * Z2), NO la cantidad. Por eso el count apenas sube por fase — la calidad cambia
+ * de ZONA (base→Z3 tempo; específico→Z4/Z5; pico→Z5/Z6), no de cantidad, y eso
+ * lo gobierna el % de Cejuela por fase, no este count. Ligero repunte pirámide→
+ * polarizado (Casado: ~2→~3). Magnitudes exactas [heuristica].
+ */
+const QUALITY_FRACTION_BY_PHASE: Record<string, number> = {
+  base: 0.28,
+  build: 0.32,
+  peak: 0.34,
+  taper: 0.26,
+  maintenance: 0.2,
+  transition: 0.1,
+};
+
+/** Multiplicador de la fracción de calidad por tipo de microciclo. [heuristica] */
+const QUALITY_FRACTION_BY_TYPE: Record<string, number> = {
+  CARGA: 1.0,
+  IMPACTO: 1.2,
+  AJUSTE: 0.85,
+  REC: 0.4, // la referencia del coach conserva algún toque de calidad en REC
+  RECU: 0.2,
+};
+
+/** Tope realista de sesiones de calidad por disciplina/semana + default. [heuristica] */
+const MAX_QUALITY_SESSIONS = 3;
+const DEFAULT_QUALITY_FRACTION = 0.25;
+
+/** Nº de sesiones de calidad (objetivo Z3+) para una disciplina en una semana. */
+export function qualitySessionCount(
+  totalSessions: number,
+  phase: string | null | undefined,
+  microcycleType: string | null | undefined,
+  hasQualityZones: boolean,
+  disciplineFreqFactor: number = 1,
+): number {
+  if (!hasQualityZones || totalSessions <= 1) return 0;
+  const fracPhase =
+    (phase != null ? QUALITY_FRACTION_BY_PHASE[phase] : undefined) ?? DEFAULT_QUALITY_FRACTION;
+  const mult = (microcycleType != null ? QUALITY_FRACTION_BY_TYPE[microcycleType] : undefined) ?? 1.0;
+  const n = Math.round(totalSessions * fracPhase * mult * Math.max(0, disciplineFreqFactor));
+  // Siempre ≥1 sesión aeróbica; tope realista de calidad.
+  return Math.max(0, Math.min(n, MAX_QUALITY_SESSIONS, totalSessions - 1));
+}
+
+/**
+ * Peso de SESIONES (no de tiempo) para el reparto del aeróbico Z1/Z2. Doctrina
+ * docs/metodologias/z1-base-clasificacion.md: Z1 = RECUPERACIÓN = muchas sesiones
+ * CORTAS (el suelo, colocadas entre duras); Z2 = BASE aeróbica = el volumen, en
+ * POCAS sesiones LARGAS (6-10×400, 20×100, o continuo). Por eso el reparto por %
+ * de TIEMPO (Z1 ~18 / Z2 ~70) es erróneo para SESIONES: Z1 debe ser el suelo más
+ * poblado. [heuristica] ratio de entrenador; el % de tiempo sigue siendo 88/10/2
+ * (Cejuela). Otras zonas (no-low) usan su peso normal.
+ */
+const AEROBIC_SESSION_WEIGHT: Record<string, number> = { Z1: 1.6, Z2: 1.0 };
+
+/**
+ * Reparte `totalSessions` por OBJETIVO de zona: `nQuality` sesiones en zonas Z3+
+ * (por peso relativo), el resto en el aeróbico Z1/Z2 (por peso de SESIONES, con
+ * Z1-recuperación como suelo). Devuelve un array alineado con `zones`. Así las
+ * zonas de calidad se pueblan aunque su % de TIEMPO sea pequeño, Z1 es la base
+ * más poblada, y la calidad sube de zona conforme avanza el macro.
+ */
+/**
+ * Umbral (peso post-shift ≈ % tiempo) a partir del cual Z2 tiene GARANTIZADA
+ * ≥1 sesión en la semana. [heuristica] ~25% de tiempo pre-shift; evita el
+ * monocultivo argmax del it01: con Z2=40-46% del tiempo la foto mostraba 0
+ * sesiones cuyo objetivo fuera Z2 (todo el aeróbico caía en Z1 por
+ * AEROBIC_SESSION_WEIGHT) — contradicción interna y sin salida larga Z2.
+ */
+const Z2_COVERAGE_MIN_WEIGHT = 20;
+
+function allocateSessionsByZone(
+  totalSessions: number,
+  zones: { zone_code: string; weight: number }[],
+  phase: string | null | undefined,
+  microcycleType: string | null | undefined,
+  zoneBias: (zoneCode: string) => number = () => 1,
+  qualityFreqFactor: number = 1,
+): number[] {
+  if (totalSessions <= 0 || zones.length === 0) return new Array(zones.length).fill(0);
+  const isQuality = zones.map((z) => zoneBandFor(z.zone_code) !== "low");
+  const hasQuality = zones.some((z, i) => isQuality[i] && z.weight > 0);
+  let nQuality = qualitySessionCount(totalSessions, phase, microcycleType, hasQuality, qualityFreqFactor);
+  // SUELO DE OPENER en el TAPER: ≥1 sesión de calidad (corta, a ritmo de
+  // competición) en la semana de afilamiento — no se llega al evento A sin
+  // tocar ritmo (P2 it02: el 10k competía tras 2 semanas todo Z1/Z2). Con pocas
+  // sesiones la calidad redondeaba a 0; el suelo la garantiza. Con ≥1 sesión
+  // (no ≥2): si el cap del taper dejó una disciplina en 1 sola sesión, ESA
+  // sesión es el opener corto — antes quedaba Z2 y la disciplina no ensayaba
+  // ritmo (regresión de H4 it04: natación/bici del sprint sin Z4). No RECU.
+  if (phase === "taper" && hasQuality && totalSessions >= 1 && microcycleType !== "RECU" && nQuality < 1) {
+    nQuality = 1;
+  }
+  // El sesgo por disciplina redistribuye DENTRO de cada banda (no cambia nQuality).
+  const qWeights = zones.map((z, i) =>
+    isQuality[i] ? Math.max(0, z.weight) * zoneBias(z.zone_code) : 0,
+  );
+  // Aeróbico (Z1/Z2): peso de SESIONES (Z1 suelo), no % de tiempo.
+  const aWeights = zones.map((z, i) =>
+    isQuality[i] ? 0 : (AEROBIC_SESSION_WEIGHT[z.zone_code] ?? Math.max(0, z.weight)) * zoneBias(z.zone_code),
+  );
+
+  // COBERTURA de calidad (anti-monocultivo, P1 it01): antes de repartir por
+  // pesos, 1 sesión a cada zona de calidad activa en orden descendente de peso
+  // hasta agotar nQuality — así "3×Z6 y 0×Z4" no puede ocurrir; el remanente
+  // sí va por pesos (allocateByWeights).
+  const qAlloc = new Array<number>(zones.length).fill(0);
+  let qLeft = nQuality;
+  const qOrder = zones
+    .map((z, i) => ({ i, w: qWeights[i]! }))
+    .filter((x) => x.w > 0)
+    .sort((a, b) => b.w - a.w);
+  for (const { i } of qOrder) {
+    if (qLeft <= 0) break;
+    qAlloc[i] += 1;
+    qLeft -= 1;
+  }
+  if (qLeft > 0) {
+    const rest = allocateByWeights(qLeft, qWeights);
+    for (let i = 0; i < zones.length; i++) qAlloc[i] += rest[i] ?? 0;
+  }
+
+  // COBERTURA aeróbica: ≥1 sesión Z2 (base/salida larga) cuando su peso es
+  // relevante y hay hueco — la base aeróbica no puede desaparecer de la foto.
+  const aAlloc = new Array<number>(zones.length).fill(0);
+  let aLeft = totalSessions - nQuality;
+  const z2Idx = zones.findIndex((z, i) => !isQuality[i] && z.zone_code === "Z2");
+  if (z2Idx >= 0 && aLeft > 0 && zones[z2Idx]!.weight >= Z2_COVERAGE_MIN_WEIGHT) {
+    aAlloc[z2Idx] += 1;
+    aLeft -= 1;
+  }
+  if (aLeft > 0) {
+    const rest = allocateByWeights(aLeft, aWeights);
+    for (let i = 0; i < zones.length; i++) aAlloc[i] += rest[i] ?? 0;
+  }
+
+  return zones.map((_, i) => (qAlloc[i] ?? 0) + (aAlloc[i] ?? 0));
+}
+
+/**
  * Computes the full foto grid: one cell per (microcycle, zone, discipline) with
  * a non-zero session count. Cells with zero sessions are omitted.
  */
@@ -153,31 +478,104 @@ export function computeZoneDistribution(
   const disciplines = options.disciplines ?? ENDURANCE_DISCIPLINES;
   const baseline = options.baselineWeeklySessions ?? DEFAULT_WEEKLY_SESSIONS_BY_DISCIPLINE;
   const typeFactors = options.typeFactors ?? MICROCYCLE_TYPE_FACTORS;
+  const disciplineZoneBias = options.disciplineZoneBias ?? disciplineZoneBiasFactor;
+  const disciplineQualityFreq = options.disciplineQualityFreq ?? disciplineQualityFreqFactor;
 
   const cells: FotoFillCell[] = [];
 
+  // Capacidad de DURAS por semana: días entrenables − salidas largas (bici y
+  // carrera reservan su día). El scheduler impone ≤1 dura/día y nunca en día
+  // de larga: prescribir más duras que esto deja sesiones sin colocar.
+  const daysCount = Math.max(1, Math.min(7, options.availableDaysCount ?? 7));
+  const longDisc = disciplines.filter((d) => d === "ciclismo" || d === "carrera").length;
+  const nLongs = options.longDayReservations ?? longDisc;
+  const hardCap = Math.max(1, daysCount - nLongs);
+  const isHardZone = (zone: string) => /^Z[4-8]$/.test(zone);
+  /** Orden de degradación (impacto primero): carrera → ciclismo → natación. */
+  const DEMOTE_ORDER = ["carrera", "ciclismo", "natacion"];
+
   for (const week of weeks) {
-    // Only zones with a positive % target participate.
+    // Only zones with a positive % target participate. El peso base es el %
+    // objetivo de la fase, desplazado por el TIPO de microciclo (REC→fácil,
+    // IMPACTO→calidad) para que el reparto varíe semana a semana.
     const activeZones = week.zone_targets
       .filter((z) => Number.isFinite(z.target_pct) && z.target_pct > 0)
-      .map((z) => ({ zone_code: z.zone_code, weight: z.target_pct }));
+      .map((z) => ({
+        zone_code: z.zone_code,
+        weight: z.target_pct * microcycleTypeZoneWeightFactor(week.microcycle_type, z.zone_code),
+      }));
     if (activeZones.length === 0) continue;
+    const activeCodes = new Set(activeZones.map((z) => z.zone_code));
 
+    // Reparto por disciplina de esta semana (en memoria antes de emitir, para
+    // poder aplicar el cap de duras CRUZADO entre disciplinas).
+    const weekAlloc = new Map<string, Map<string, number>>(); // discipline → zone → sessions
     for (const discipline of disciplines) {
       const sessions = weeklySessionsFor(week, discipline, baseline, typeFactors);
       if (sessions <= 0) continue;
 
-      const allocation = allocateByWeights(
+      const allocation = allocateSessionsByZone(
         sessions,
-        activeZones.map((z) => z.weight),
+        activeZones,
+        week.phase,
+        week.microcycle_type,
+        (zoneCode) => disciplineZoneBias(discipline, zoneCode),
+        disciplineQualityFreq(discipline),
       );
-
+      const byZone = new Map<string, number>();
       for (let i = 0; i < activeZones.length; i += 1) {
         const count = allocation[i] ?? 0;
+        if (count > 0) byZone.set(activeZones[i]!.zone_code, count);
+      }
+      if (byZone.size > 0) weekAlloc.set(discipline, byZone);
+    }
+
+    // Cap de duras totales: degrada el exceso a Z3 (si activa) o Z2/Z1 —
+    // quitando primero de la disciplina con MÁS duras (empate: carrera antes,
+    // por coste de impacto — ver reparto-intensidad-por-disciplina.md).
+    const hardTotal = () => {
+      let n = 0;
+      for (const byZone of weekAlloc.values()) {
+        for (const [zone, count] of byZone) if (isHardZone(zone)) n += count;
+      }
+      return n;
+    };
+    const demoteTarget = activeCodes.has("Z3") ? "Z3" : activeCodes.has("Z2") ? "Z2" : activeCodes.has("Z1") ? "Z1" : null;
+    if (demoteTarget) {
+      let guard = 64;
+      while (hardTotal() > hardCap && guard-- > 0) {
+        let pick: { discipline: string; zone: string; count: number } | null = null;
+        for (const [discipline, byZone] of weekAlloc) {
+          let discHard = 0;
+          let topZone: { zone: string; count: number } | null = null;
+          for (const [zone, count] of byZone) {
+            if (!isHardZone(zone) || count <= 0) continue;
+            discHard += count;
+            // Degrada desde la zona dura MÁS ALTA (Z6 antes que Z4).
+            if (!topZone || zone > topZone.zone) topZone = { zone, count };
+          }
+          if (discHard <= 0 || !topZone) continue;
+          const better =
+            pick == null ||
+            discHard > pick.count ||
+            (discHard === pick.count &&
+              DEMOTE_ORDER.indexOf(discipline) < DEMOTE_ORDER.indexOf(pick.discipline));
+          if (better) pick = { discipline, zone: topZone.zone, count: discHard };
+        }
+        if (!pick) break;
+        const byZone = weekAlloc.get(pick.discipline)!;
+        byZone.set(pick.zone, (byZone.get(pick.zone) ?? 0) - 1);
+        if ((byZone.get(pick.zone) ?? 0) <= 0) byZone.delete(pick.zone);
+        byZone.set(demoteTarget, (byZone.get(demoteTarget) ?? 0) + 1);
+      }
+    }
+
+    for (const [discipline, byZone] of weekAlloc) {
+      for (const [zone_code, count] of byZone) {
         if (count <= 0) continue;
         cells.push({
           microcycle_id: week.microcycle_id,
-          zone_code: activeZones[i]!.zone_code,
+          zone_code,
           discipline_code: discipline,
           sessions: count,
         });

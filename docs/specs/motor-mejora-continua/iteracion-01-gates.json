@@ -1,0 +1,456 @@
+{
+  "iter": "01",
+  "generatedAt": "2026-07-11T11:22:47.818Z",
+  "start": "2026-02-02",
+  "harnessFindings": [
+    "athletes_modality_check permite {triathlon, running_only, cycling_only, swimming_only} pero el tipo TS Modality (lib/periodization/discipline-volume.ts) declara {triathlon, running, cycling, swimming, duathlon}: los tokens divergen → el camino mono-deporte del motor de volumen posiblemente nunca se activa con datos reales, y 'duathlon' es irrepresentable como modality de atleta.",
+    "athletes.available_days es NOT NULL default {1..7}: el estado 'días desconocidos' es irrepresentable — el motor no puede distinguir 'entrena los 7 días' de 'aún no me lo ha dicho'."
+  ],
+  "results": [
+    {
+      "key": "im-ancla",
+      "label": "IM ancla",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 24,
+        "hours": 16,
+        "levels": {
+          "natacion": 6,
+          "ciclismo": 6,
+          "carrera": 6
+        }
+      },
+      "athleteId": "bf3ca79b-3327-49e2-884f-c3b13c49abab",
+      "periodizationId": "e5513384-3aab-4ef5-8d10-ccb0fac75362",
+      "band": "long",
+      "ztInserted": 126,
+      "cells": 213,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.95,
+        "distinctWeeklyHours": 21,
+        "weeks": 24,
+        "pass": true
+      }
+    },
+    {
+      "key": "im-justo",
+      "label": "IM ventana justa",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 16,
+        "hours": 11,
+        "availableDays": [
+          1,
+          2,
+          3,
+          4,
+          6
+        ],
+        "levels": {
+          "natacion": 4,
+          "ciclismo": 4,
+          "carrera": 4
+        }
+      },
+      "athleteId": "525b1f46-8c93-4bb4-aadc-145f65f3ec8b",
+      "periodizationId": "eafe19f6-c73b-456f-b415-6850770b8ad3",
+      "band": "long",
+      "ztInserted": 84,
+      "cells": 138,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 12,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.94,
+        "distinctWeeklyHours": 16,
+        "weeks": 16,
+        "pass": true
+      }
+    },
+    {
+      "key": "half-limitador",
+      "label": "70.3 limitador natación",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "70.3",
+        "weeks": 20,
+        "hours": 13,
+        "levels": {
+          "natacion": 4,
+          "ciclismo": 7,
+          "carrera": 7
+        },
+        "limiter": "natacion"
+      },
+      "athleteId": "b718a897-2073-4223-b185-a1fcad025cbb",
+      "periodizationId": "e5238964-ce13-4065-af13-83d14c41843c",
+      "band": "long",
+      "ztInserted": 104,
+      "cells": 180,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.95,
+        "distinctWeeklyHours": 19,
+        "weeks": 20,
+        "pass": true
+      }
+    },
+    {
+      "key": "oly-diales",
+      "label": "Olímpico diales a intensidad",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "olympic",
+        "weeks": 12,
+        "hours": 10,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "dials": {
+          "volume_vs_intensity": -0.7,
+          "progresion_base_vs_especifico": 0.7
+        }
+      },
+      "athleteId": "1e54744c-c84e-4f77-a930-2afd49d586de",
+      "periodizationId": "1055da77-2d18-4baa-8ee3-94e101a05f02",
+      "band": "short",
+      "ztInserted": 92,
+      "cells": 99,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 8,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.92,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      }
+    },
+    {
+      "key": "sprint-novato",
+      "label": "Sprint principiante 4 días",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "sprint",
+        "weeks": 10,
+        "hours": 8,
+        "availableDays": [
+          2,
+          4,
+          6,
+          7
+        ],
+        "levels": {
+          "natacion": 3,
+          "ciclismo": 3,
+          "carrera": 3
+        }
+      },
+      "athleteId": "05ffdebb-19a2-4936-b83b-2be897c3dde4",
+      "periodizationId": "e2652ea4-fd05-426b-b57c-3e6479d89aab",
+      "band": "short",
+      "ztInserted": 76,
+      "cells": 51,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 4,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.91,
+        "distinctWeeklyHours": 10,
+        "weeks": 10,
+        "pass": true
+      }
+    },
+    {
+      "key": "maraton",
+      "label": "Maratón (run)",
+      "status": "ok",
+      "config": {
+        "sport": "run",
+        "modality": "running_only",
+        "distance": "marathon",
+        "weeks": 16,
+        "hours": 9,
+        "levels": {
+          "carrera": 5
+        }
+      },
+      "athleteId": "3ae92e12-edc0-4eae-b145-0b5163f98f4b",
+      "periodizationId": "247c5a18-8bfe-43e5-b953-eefb072e7bbe",
+      "band": "long",
+      "ztInserted": 84,
+      "cells": 57,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.94,
+        "distinctWeeklyHours": 16,
+        "weeks": 16,
+        "pass": true
+      }
+    },
+    {
+      "key": "diez-k",
+      "label": "10k (run)",
+      "status": "ok",
+      "config": {
+        "sport": "run",
+        "modality": "running_only",
+        "distance": "10k",
+        "weeks": 10,
+        "hours": 6,
+        "levels": {
+          "carrera": 5
+        }
+      },
+      "athleteId": "b696970a-1f44-488d-80e3-d9269f5dff2f",
+      "periodizationId": "fa1e4ecb-a5a9-4b33-bb6e-65bc044ff28c",
+      "band": "short",
+      "ztInserted": 76,
+      "cells": 31,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.91,
+        "distinctWeeklyHours": 10,
+        "weeks": 10,
+        "pass": true
+      }
+    },
+    {
+      "key": "bici-fondo",
+      "label": "Fondo bici (custom)",
+      "status": "ok",
+      "config": {
+        "sport": "bike",
+        "modality": "cycling_only",
+        "distance": "custom",
+        "weeks": 16,
+        "hours": 12,
+        "levels": {
+          "ciclismo": 6
+        }
+      },
+      "athleteId": "248f66be-633e-4b8c-8245-aed60bb95e30",
+      "periodizationId": "64011966-3687-4113-aa8c-0c5109da03fa",
+      "band": "all",
+      "ztInserted": 120,
+      "cells": 56,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.94,
+        "distinctWeeklyHours": 16,
+        "weeks": 16,
+        "pass": true
+      }
+    },
+    {
+      "key": "duatlon",
+      "label": "Duatlón sprint",
+      "status": "ok",
+      "config": {
+        "sport": "duathlon",
+        "modality": "triathlon",
+        "distance": "sprint",
+        "weeks": 12,
+        "hours": 9,
+        "levels": {
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "note": "La BD NO permite modality 'duathlon' (CHECK) → atleta como 'triathlon' + evento sport='duathlon'. El juez valora si el plan resultante es realmente de 2 disciplinas o mete natación fantasma."
+      },
+      "athleteId": "8a17fdf4-c429-42cf-b7cb-885ac8d9199a",
+      "periodizationId": "a78cd31b-672e-4134-bfc8-ff58d4969348",
+      "band": "short",
+      "ztInserted": 92,
+      "cells": 74,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 6,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.92,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      }
+    },
+    {
+      "key": "edge-im-8s",
+      "label": "EDGE IM a 8 semanas",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 8,
+        "hours": 12,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "note": "Ventana insuficiente para un IM: el sistema debería avisar (no fingir que 8 semanas bastan)."
+      },
+      "athleteId": "4eb685a1-985f-4d99-ae52-063010d5adb1",
+      "periodizationId": "9dbcbe2d-eb6a-4c08-a9ae-0f4fcd3ed1a7",
+      "band": "long",
+      "ztInserted": 44,
+      "cells": 66,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.88,
+        "distinctWeeklyHours": 8,
+        "weeks": 8,
+        "pass": true
+      }
+    },
+    {
+      "key": "edge-sin-datos",
+      "label": "EDGE atleta sin datos",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "olympic",
+        "weeks": 12,
+        "hours": null,
+        "availableDays": null,
+        "note": "Sin horas objetivo ni niveles; available_days es NOT NULL en BD (el estado 'desconocido' es irrepresentable → cae al default 1-7, hallazgo de modelado). Debería degradar con aviso/valores prudentes, no inventar en silencio ni romper."
+      },
+      "athleteId": "4b21cb92-8e0e-4eb9-bab6-032dd138680d",
+      "periodizationId": "173ad4cf-5a0a-44fe-a9b1-42fd5c85309e",
+      "band": "short",
+      "ztInserted": 92,
+      "cells": 99,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 8,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": null,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      }
+    },
+    {
+      "key": "edge-mantenimiento",
+      "label": "EDGE mantenimiento sin evento",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "custom",
+        "weeks": 12,
+        "hours": 8,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "noEvent": true,
+        "forcePhase": 1,
+        "note": "Sin evento A. No existe plantilla de mantenimiento → se fuerzan mesos base; el juez valora cómo comunica el sistema esta situación."
+      },
+      "athleteId": "c67983d4-ab56-4491-8f9f-28f543aed6cc",
+      "periodizationId": "0fdd2bcb-afc1-469c-b807-49ea8a060983",
+      "band": "all",
+      "ztInserted": 72,
+      "cells": 99,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedLongsSameDay": 0,
+        "schedOffDays": 0,
+        "budgetRatio": 0.85,
+        "distinctWeeklyHours": 12,
+        "weeks": 12,
+        "pass": true
+      }
+    }
+  ]
+}

@@ -202,6 +202,7 @@ export async function seedMicrocycleZoneTargets(
         phase: methodologyPhase,
         limiterBias,
         dials: emphasisContext.dials,
+        distanceBand: requestedBand,
       });
       finalTargets = emphasized.zoneTargets;
     }

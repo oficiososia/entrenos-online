@@ -262,6 +262,7 @@ export async function recomputeZoneTargetsForDials(
       phase: methodologyPhase,
       limiterBias,
       dials,
+      distanceBand,
     });
 
     diffs.push({ microcycleId: microId, before, after: emphasized.zoneTargets });

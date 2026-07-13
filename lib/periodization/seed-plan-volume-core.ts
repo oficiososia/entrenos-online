@@ -24,6 +24,7 @@ import {
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
+  capSessionsByDays,
   type EventDistance,
   type Discipline,
   type Modality,
@@ -31,6 +32,7 @@ import {
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { strengthSessionsForPhase } from "./strength-volume";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -268,11 +270,47 @@ export async function seedPlanVolumeCore(
   // (never derived from level; resolveDisciplineHours falls back by tier if null).
   const { data: ath } = await supabase
     .from("athletes")
-    .select("weekly_hours_target, includes_gym")
+    .select("weekly_hours_target, includes_gym, available_days, max_weekly_hours")
     .eq("id", athleteId)
     .maybeSingle();
-  const weeklyHours = (ath as { weekly_hours_target: number | null; includes_gym: boolean | null } | null)?.weekly_hours_target ?? null;
-  const includesGym = (ath as { weekly_hours_target: number | null; includes_gym: boolean | null } | null)?.includes_gym ?? false;
+  const athRow = ath as {
+    weekly_hours_target: number | null;
+    includes_gym: boolean | null;
+    available_days: number[] | null;
+    max_weekly_hours: number | null;
+  } | null;
+  let weeklyHours = athRow?.weekly_hours_target ?? null;
+  const includesGym = athRow?.includes_gym ?? false;
+  // Dial volume_vs_intensity → PRESUPUESTO DE HORAS. Hasta it04 el dial solo
+  // movía el %zona y el nombre mentía (P2 persistente): "volume_vs_intensity" a
+  // −1 debe QUITAR volumen (más intensidad), a +1 AÑADIR volumen. Aquí toca las
+  // horas ±12%; el énfasis de zona lo sigue moviendo applyZoneEmphasis (ejes
+  // distintos, se componen). Solo si el atleta declaró horas (sobre el fallback
+  // prudente no se aplica). [heuristica] ±12% de ingeniería.
+  if (weeklyHours != null) {
+    const { data: dialRow } = await supabase
+      .from("coach_dial_overrides")
+      .select("value")
+      .eq("plan_id", periodizationId)
+      .eq("dial_name", "volume_vs_intensity")
+      .maybeSingle();
+    const dial = (dialRow as { value: number } | null)?.value;
+    if (dial != null && Number.isFinite(dial) && dial !== 0) {
+      const clamped = Math.max(-1, Math.min(1, dial));
+      weeklyHours = Math.round(weeklyHours * (1 + clamped * 0.12) * 100) / 100;
+    }
+  }
+  // Techo declarado del atleta: la semana IMPACTO (rampa ×1.18) puede superar
+  // el target (es su semana pico), pero NUNCA el máximo que declaró (P2 it01:
+  // max_weekly_hours existía y nadie lo consultaba).
+  const maxWeeklyHours =
+    athRow?.max_weekly_hours != null && Number.isFinite(athRow.max_weekly_hours) && athRow.max_weekly_hours > 0
+      ? athRow.max_weekly_hours
+      : null;
+  // Capacidad real de la agenda: días disponibles × 2 (tope del scheduler).
+  // El conteo de sesiones se capará a esto (capSessionsByDays) para que la
+  // foto nunca prescriba más de lo colocable en el calendario (P1 it01).
+  const availableDaysCount = Array.isArray(athRow?.available_days) ? athRow.available_days.length : 7;
 
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
@@ -304,11 +342,22 @@ export async function seedPlanVolumeCore(
 
   const { data: micros } = await supabase
     .from("microcycles")
-    .select("id, mesocycle_id, microcycle_type")
+    .select("id, mesocycle_id, microcycle_type, week_start")
     .in("mesocycle_id", mesoIds);
-  const microRows = (micros ?? []) as Array<{ id: string; mesocycle_id: string; microcycle_type: string | null }>;
+  const microRows = (micros ?? []) as Array<{ id: string; mesocycle_id: string; microcycle_type: string | null; week_start: string | null }>;
   if (microRows.length === 0) return { ok: false, error: "La periodización no tiene microciclos." };
   const microIds = microRows.map((m) => m.id);
+
+  // RAMPA PROGRESIVA intra-mesociclo: factor de HORAS por semana según su
+  // posición en el bloque (0.82 → 1.0 → 1.18(pico) → 0.59(REC)), re-anclado a
+  // media(no-deload)=1.0 para preservar el presupuesto. Reemplaza el factor
+  // plano por tipo que hacía que todas las semanas de carga salieran idénticas.
+  // Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano [evidencia]
+  // Hellard 2017; deload 41-60% [evidencia] Bosquet/Mujika).
+  const weekPlans = resolveWeekPlansByMicrocycle(
+    mesoRows.map((m) => ({ id: m.id, phase: phaseByMeso.get(m.id) ?? "base" })),
+    microRows,
+  );
 
   // 4. Resolve per microcycle (phase × type factor) → desired rows.
   //    FREQUENCY: planned_sessions_count (sessions resolver).
@@ -323,8 +372,18 @@ export async function seedPlanVolumeCore(
   const seeded = new Set<string>();
   for (const mc of microRows) {
     const phase = phaseByMeso.get(mc.mesocycle_id) ?? "base";
-    const factor =
-      mc.microcycle_type != null ? (MICROCYCLE_TYPE_FACTORS[mc.microcycle_type] ?? 1.0) : 1.0;
+    const wp = weekPlans.get(mc.id);
+    // Factor de SESIONES: por tipo de semana (mismas sesiones en las de carga;
+    // menos en REC). El nº de sesiones no ondula con la rampa fina — "mismas
+    // sesiones, volumen creciente" (comportamiento de entrenador; el riesgo real
+    // está en el pico de sesión, no en el conteo — Frandsen 2025 [evidencia]).
+    const sessionFactor = wp
+      ? (MICROCYCLE_TYPE_FACTORS[wp.type] ?? 1.0)
+      : mc.microcycle_type != null
+        ? (MICROCYCLE_TYPE_FACTORS[mc.microcycle_type] ?? 1.0)
+        : 1.0;
+    // Factor de HORAS: rampa progresiva re-anclada (posición en el mesociclo).
+    const hoursFactor = wp?.hoursFactor ?? sessionFactor;
     const sessions = resolveWeeklySessionsByDiscipline({
       modality,
       distance,
@@ -338,15 +397,35 @@ export async function seedPlanVolumeCore(
       phase,
       weekly_hours: weeklyHours,
       level_n: levelN,
-      micro_type_factor: factor,
+      micro_type_factor: hoursFactor,
       limiter_discipline: declaredLimiter,
       levels_by_discipline: disciplineLevels,
     });
+    // Clamp al techo declarado: si la semana (rampa incluida) supera
+    // max_weekly_hours, se re-escala TODO el reparto proporcionalmente.
+    if (maxWeeklyHours != null) {
+      const weekTotal = DISCIPLINES.reduce((a, d) => a + (hours[d] ?? 0), 0);
+      if (weekTotal > maxWeeklyHours) {
+        const scale = maxWeeklyHours / weekTotal;
+        for (const d of DISCIPLINES) hours[d] = (hours[d] ?? 0) * scale;
+      }
+    }
+
+    // Cap por agenda: el total semanal nunca supera días_disponibles × maxPerDay.
+    // En el TAPER, maxPerDay=1 (1 sesión/día, algo más largas): afilar con 6
+    // micro-sesiones de ~28 min en 4 días no es realista — la semana de
+    // afilamiento reduce frecuencia, no la multiplica (P2 it03, sprint novato).
+    const scaledByDisc = {} as Record<Discipline, number>;
+    for (const disc of DISCIPLINES) {
+      scaledByDisc[disc] = Math.max(0, Math.round(sessions[disc] * sessionFactor));
+    }
+    const maxPerDay = phase === "taper" ? 1 : 2;
+    const cappedByDisc = capSessionsByDays(scaledByDisc, availableDaysCount, maxPerDay);
 
     for (const disc of DISCIPLINES) {
       const discId = discIdByCode.get(disc);
       if (discId == null) continue;
-      const scaledSessions = Math.max(0, Math.round(sessions[disc] * factor));
+      const scaledSessions = cappedByDisc[disc] ?? 0;
       const durationS = Math.max(0, Math.round(hours[disc] * 3600));
       if (scaledSessions <= 0 && durationS <= 0) continue;
       rows.push({

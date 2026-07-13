@@ -8,12 +8,17 @@
  * Mapping rationale:
  *   - especifico  → build  (specific preparation, equivalent to build distribution)
  *   - pico        → peak   (race sharpening)
- *   - descarga    → base   (deload/recovery week: this selector drives the INTENSITY
- *                           distribution, not volume — volume reduction is handled by
- *                           weekly_hours_target. A recovery week wants an easy aerobic
- *                           (base) distribution, NOT a peak/hard one. If "descarga" is
- *                           ever used as a pre-race taper instead of a recovery week,
- *                           this is the line to revisit — it's a methodology decision.)
+ *   - descarga    → race   (TAPER pre-carrera: buildDefaultMacro crea el meso
+ *                           descarga como afilamiento final. Doctrina del taper
+ *                           [evidencia] Bosquet 2007/Mujika: se recorta el
+ *                           VOLUMEN 41-60% MANTENIENDO la intensidad — el
+ *                           recorte de volumen ya lo hacen PHASE_VOLUME_FACTOR
+ *                           .taper y taperWeekPlan; la DISTRIBUCIÓN de
+ *                           intensidad debe ser la de competición (race), no la
+ *                           aeróbica fácil de base. Antes mapeaba a "base" (la
+ *                           semana de recuperación intra-bloque), pero ese rol
+ *                           lo cubren los microciclos REC dentro de cada meso,
+ *                           no una fase entera.)
  *   - transicion  → base   (low-intensity recovery; base is the safest low-load pattern)
  *   - mantenimiento → base (holding block; base pattern with light load)
  *
@@ -28,7 +33,7 @@ export function toMethodologyPhaseCode(
   // Canonical real-phase codes (from training_phases table)
   if (lower === "especifico") return "build";
   if (lower === "pico") return "peak";
-  if (lower === "descarga") return "base"; // deload/recovery → easy aerobic distribution
+  if (lower === "descarga") return "race"; // taper → distribución de competición (volumen ya recortado)
   if (lower === "transicion") return "base"; // post-race recovery → low-load base
   if (lower === "mantenimiento") return "base"; // holding block → base pattern
 

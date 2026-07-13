@@ -21,7 +21,10 @@
  * try/catch so a TSS failure never blocks the hours/zones the coach asked for.
  */
 
-import { computeTargetTss, tssGuidancePhaseCandidates } from "./target-tss";
+import { computeTargetTss, computeZoneWeightedTss, tssGuidancePhaseCandidates } from "./target-tss";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { modulateZoneTargetsByType } from "./foto-fill";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,7 +88,7 @@ export async function seedTargetTssCore(
 
   const { data: micros, error: microErr } = await supabase
     .from("microcycles")
-    .select("id, mesocycle_id, microcycle_type, target_tss")
+    .select("id, mesocycle_id, microcycle_type, target_tss, week_start")
     .in("mesocycle_id", mesoIds);
   if (microErr) return { ok: false, error: microErr.message };
   const microRows = (micros ?? []) as Array<{
@@ -93,8 +96,51 @@ export async function seedTargetTssCore(
     mesocycle_id: string;
     microcycle_type: string | null;
     target_tss: number | null;
+    week_start: string | null;
   }>;
   if (microRows.length === 0) return { ok: true, rows: 0 };
+
+  // RAMPA PROGRESIVA: el TSS por semana sigue la MISMA rampa que las horas
+  // (posición en el mesociclo), no un factor plano por tipo — así "TSS PLANEADO"
+  // deja de ser idéntico en todas las semanas de carga. Fuente única:
+  // mesocycle-progression.ts (misma que seed-plan-volume-core.ts).
+  const weekPlans = resolveWeekPlansByMicrocycle(
+    mesoRows.map((m) => ({
+      id: m.id,
+      phase: planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id)),
+    })),
+    microRows,
+  );
+
+  // ESCALA POR ATLETA (vía principal, P1 it01): horas reales sembradas de la
+  // semana (microcycle_plan_volume, ya moduladas por rampa/tipo/nivel) × mix de
+  // zonas (% tiempo) → computeZoneWeightedTss. El midpoint de la metodología
+  // (idéntico para 6h y 17h) queda SOLO como fallback sin horas/zonas.
+  const microIds = microRows.map((m) => m.id);
+  const hoursByMicro = new Map<string, number>();
+  const { data: pvRows } = await supabase
+    .from("microcycle_plan_volume")
+    .select("microcycle_id, planned_duration_s")
+    .in("microcycle_id", microIds);
+  for (const r of (pvRows ?? []) as Array<{ microcycle_id: string; planned_duration_s: number | null }>) {
+    hoursByMicro.set(
+      r.microcycle_id,
+      (hoursByMicro.get(r.microcycle_id) ?? 0) + (r.planned_duration_s ?? 0) / 3600,
+    );
+  }
+  const zonesByMicro = new Map<
+    string,
+    Array<{ zone_code: string; target_pct: number; is_manual_override: boolean }>
+  >();
+  const { data: ztRows } = await supabase
+    .from("microcycle_zone_targets")
+    .select("microcycle_id, zone_code, target_pct, is_manual_override")
+    .in("microcycle_id", microIds);
+  for (const r of (ztRows ?? []) as Array<{ microcycle_id: string; zone_code: string; target_pct: number; is_manual_override: boolean | null }>) {
+    const arr = zonesByMicro.get(r.microcycle_id) ?? [];
+    arr.push({ zone_code: r.zone_code, target_pct: Number(r.target_pct), is_manual_override: Boolean(r.is_manual_override) });
+    zonesByMicro.set(r.microcycle_id, arr);
+  }
 
   // 4. Compute target_tss per microcycle. Resolve the range by the meso's phase
   //    code (Spanish first, then the mapped motor code as fallback). fill-empty
@@ -112,10 +158,21 @@ export async function seedTargetTssCore(
   const idsByValue = new Map<number, string[]>();
   for (const mc of microRows) {
     if (mode === "fill-empty" && mc.target_tss != null) continue;
-    const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
-    const range = resolveRange(phaseCode);
-    if (!range) continue;
-    const value = computeTargetTss(range.min, range.max, mc.microcycle_type);
+    // Vía principal: horas reales de la semana × mix de zonas (escala por atleta;
+    // la rampa ya viene dentro de las horas sembradas). El mix se modula por
+    // TIPO de semana (REC/AJUSTE fácil) → el TSS de una descarga refleja su
+    // intensidad real, coherente con la fila de zonas de la foto (P2 it02).
+    const mix = modulateZoneTargetsByType(zonesByMicro.get(mc.id) ?? [], mc.microcycle_type);
+    let value = computeZoneWeightedTss(hoursByMicro.get(mc.id), mix);
+    if (value == null) {
+      // Fallback (sin horas/zonas sembradas): midpoint de la metodología con la
+      // rampa por semana — comportamiento previo.
+      const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
+      const range = resolveRange(phaseCode);
+      if (!range) continue;
+      const wp = weekPlans.get(mc.id);
+      value = computeTargetTss(range.min, range.max, mc.microcycle_type, wp?.hoursFactor);
+    }
     if (value == null) continue;
     const arr = idsByValue.get(value) ?? [];
     arr.push(mc.id);

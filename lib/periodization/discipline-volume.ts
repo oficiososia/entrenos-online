@@ -32,6 +32,43 @@ export type EventDistance =
 /** Plan phase derived from the mesocycle's training phase. */
 export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "transition";
 
+/**
+ * Capa el TOTAL de sesiones semanales prescritas a la capacidad real de la
+ * agenda del atleta: días_disponibles × maxPerDay (2, el mismo tope que
+ * session-scheduler.ts usa al colocar). Sin esto, la foto prescribe p.ej. 12
+ * sesiones a un atleta de 5 días (capacidad 10) y el calendario deja 2 sin
+ * colocar cada semana → foto ≠ calendario entrenable (P1 it01).
+ *
+ * Recorta de una en una desde la disciplina con MÁS sesiones (empate → orden
+ * de inserción del Record: natación primero). Determinista. Las HORAS no se
+ * tocan: el presupuesto de tiempo del atleta no cambia por tener menos días
+ * (sesiones más largas), solo el CONTEO se ajusta a lo colocable.
+ */
+export function capSessionsByDays<T extends string>(
+  counts: Record<T, number>,
+  availableDaysCount: number | null | undefined,
+  maxPerDay = 2,
+): Record<T, number> {
+  const days =
+    availableDaysCount != null && Number.isFinite(availableDaysCount)
+      ? Math.max(0, Math.floor(availableDaysCount))
+      : 7;
+  const capacity = days * maxPerDay;
+  const out: Record<T, number> = { ...counts };
+  const keys = Object.keys(out) as T[];
+  let total = keys.reduce((a, k) => a + Math.max(0, out[k]), 0);
+  while (total > capacity) {
+    let maxKey: T | null = null;
+    for (const k of keys) {
+      if (out[k] > 0 && (maxKey == null || out[k] > out[maxKey])) maxKey = k;
+    }
+    if (maxKey == null) break;
+    out[maxKey] -= 1;
+    total -= 1;
+  }
+  return out;
+}
+
 export type Discipline = "natacion" | "ciclismo" | "carrera";
 
 const DISCIPLINE_LIST: readonly Discipline[] = ["natacion", "ciclismo", "carrera"];
@@ -503,19 +540,24 @@ export function computeLimiterVolumeBonus(
  * Doctrine + sources: docs/REPARTO-disciplinas-investigacion.md §1.
  */
 export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHours {
-  const tier = tierFromLevel(input.level_n ?? 5);
   const factor =
     input.micro_type_factor != null &&
     Number.isFinite(input.micro_type_factor) &&
     input.micro_type_factor > 0
       ? input.micro_type_factor
       : 1;
+  // Sin horas objetivo declaradas, el VOLUMEN del atleta es desconocido → el
+  // motor asume PRUDENTE (tier principiante), no competitivo: subir volumen a
+  // ciegas es lo que puede lesionar. El plan lo AVISA (plan_warnings
+  // 'horas_asumidas') y el flujo real debe pedir las horas. (P2 it02: antes
+  // asumía 11h/competitive, más que un atleta que declaró 8h.) El nivel sigue
+  // modulando sesiones/complejidad; solo el FALLBACK de horas es prudente.
   const weekly =
     input.weekly_hours != null &&
     Number.isFinite(input.weekly_hours) &&
     input.weekly_hours > 0
       ? input.weekly_hours
-      : FALLBACK_WEEKLY_HOURS[input.modality][tier];
+      : FALLBACK_WEEKLY_HOURS[input.modality].beginner;
   // Macro phase periodization: base ramps, build = peak reference, taper ~50%.
   const scaled = weekly * factor * PHASE_VOLUME_FACTOR[input.phase];
 

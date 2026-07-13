@@ -2,9 +2,53 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeTargetTss,
+  computeZoneWeightedTss,
   microcycleTypeFactor,
   tssGuidancePhaseCandidates,
 } from "./target-tss";
+
+describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
+  const EASY_MIX = [
+    { zone_code: "Z1", target_pct: 40 },
+    { zone_code: "Z2", target_pct: 48 },
+    { zone_code: "Z3", target_pct: 8 },
+    { zone_code: "Z4", target_pct: 4 },
+  ];
+
+  it("escala con las HORAS: 6h y 16h con el mismo mix ya no comparten TSS", () => {
+    const small = computeZoneWeightedTss(6, EASY_MIX)!;
+    const big = computeZoneWeightedTss(16, EASY_MIX)!;
+    expect(small).not.toBeNull();
+    expect(big / small).toBeCloseTo(16 / 6, 1);
+  });
+
+  it("el TSS/hora queda en un rango humano (IF medio < 1)", () => {
+    const tss = computeZoneWeightedTss(6.4, EASY_MIX)!;
+    // Antes: 620 TSS en 6.4h (IF≈0.98 sostenido, imposible). Ahora IF²
+    // ponderado ~0.45 → ~290. Cota: nunca por encima de 100/h (IF=1).
+    expect(tss / 6.4).toBeLessThan(70);
+    expect(tss / 6.4).toBeGreaterThan(25);
+  });
+
+  it("más intensidad en el mix → más TSS a igualdad de horas", () => {
+    const hardMix = [
+      { zone_code: "Z1", target_pct: 30 },
+      { zone_code: "Z2", target_pct: 40 },
+      { zone_code: "Z4", target_pct: 20 },
+      { zone_code: "Z5", target_pct: 10 },
+    ];
+    expect(computeZoneWeightedTss(10, hardMix)!).toBeGreaterThan(
+      computeZoneWeightedTss(10, EASY_MIX)!,
+    );
+  });
+
+  it("null sin horas o sin mix (el caller cae al fallback de metodología)", () => {
+    expect(computeZoneWeightedTss(null, EASY_MIX)).toBeNull();
+    expect(computeZoneWeightedTss(0, EASY_MIX)).toBeNull();
+    expect(computeZoneWeightedTss(10, [])).toBeNull();
+    expect(computeZoneWeightedTss(10, [{ zone_code: "Z9", target_pct: 100 }])).toBeNull();
+  });
+});
 
 describe("computeTargetTss", () => {
   it("returns the rounded midpoint of [min, max] for a load (null type) week", () => {

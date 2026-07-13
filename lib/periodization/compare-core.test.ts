@@ -21,6 +21,7 @@ function makeWeek(
     target_tss: 500,
     tss_real: null,
     eco_planned: null,
+    planned_load_is_estimate: true,
     eco_real: null,
     notes: null,
     competition: null,

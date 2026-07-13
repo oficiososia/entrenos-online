@@ -1,0 +1,179 @@
+/**
+ * plan-warnings.ts — Avisos PERSISTIDOS del motor de periodización.
+ *
+ * P1 del veredicto it01: los casos degradados generaban planes pulidos EN
+ * SILENCIO (IM a 8 semanas sin mención a la ventana; atleta sin datos con
+ * 11h/N5 inventados sin marcar; plan sin evento con fases forzadas). Un motor
+ * honesto degrada CON AVISO: este módulo computa los avisos (puro, testeable)
+ * y los persiste en `plan_warnings` (delete+insert idempotente por plan).
+ *
+ * El escritor único es fillFotoGridCore (cada generación/regeneración de la
+ * foto recalcula los avisos); la página de periodización los muestra.
+ */
+
+export interface PlanWarning {
+  /** Código estable (dedupe + estilado): ventana_insuficiente | horas_asumidas | nivel_asumido | sin_evento. */
+  code: string;
+  message: string;
+}
+
+/**
+ * Semanas mínimas RAZONABLES de preparación por distancia del evento.
+ * [heuristica] Convención de entrenador (ningún RCT fija el mínimo): un IM
+ * necesita ~20+ semanas de preparación específica; por debajo, el plan
+ * comprime fases y el aviso lo hace explícito en vez de fingir que basta.
+ */
+const MIN_WEEKS_BY_DISTANCE: Partial<Record<string, number>> = {
+  ironman: 20,
+  ultra: 20,
+  "70.3": 14,
+  marathon: 14,
+  half_marathon: 10,
+  olympic: 10,
+  sprint: 8,
+  "10k": 8,
+  "5k": 6,
+};
+
+export interface PlanWarningsInput {
+  /** Nº de microciclos (semanas) del plan. */
+  weeks: number;
+  /** Distancia del evento vinculado (athlete_goal_events.distance) o null. */
+  distance: string | null;
+  /** ¿Hay evento objetivo vinculado a la periodización? */
+  hasEvent: boolean;
+  /** weekly_hours_target del atleta (null = el motor asume un fallback). */
+  weeklyHoursTarget: number | null;
+  /** Nº de niveles por disciplina declarados (0 = el motor asume N5). */
+  declaredLevelsCount: number;
+  /** El coach movió un dial de intensidad (volume_vs_intensity<0 o progresion>0). */
+  hasIntensityDial?: boolean;
+  /** Máximo % de TIEMPO en Z5-Z8 entre las semanas del plan (post-diales). */
+  maxZ5PlusPct?: number;
+  /** ¿El plan incluye un mesociclo de descarga/taper (afilamiento)? */
+  hasTaperMeso?: boolean;
+}
+
+/**
+ * Techo doctrinal de tiempo ≥VT2 (Z5+): máximo medido en Cejuela = 11.3% élite
+ * (docs/metodologias/cejuela.md); 13 deja margen de redondeo. Por encima, aunque
+ * sea por decisión del coach vía diales, el motor lo señala.
+ */
+const Z5_DOCTRINE_CEILING_PCT = 13;
+
+/** Computa los avisos del plan. Puro y determinista. */
+export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
+  const out: PlanWarning[] = [];
+
+  if (!input.hasEvent) {
+    out.push({
+      code: "sin_evento",
+      message:
+        "La periodización no tiene evento objetivo vinculado: se planifica con banda de distancia genérica y sin especificidad de carrera. Vincula un evento A para que el motor pueda especializar zonas y taper.",
+    });
+  } else {
+    const min = input.distance ? MIN_WEEKS_BY_DISTANCE[input.distance] : undefined;
+    if (min != null && input.weeks > 0 && input.weeks < min) {
+      out.push({
+        code: "ventana_insuficiente",
+        message: `El plan tiene ${input.weeks} semanas para un objetivo de tipo "${input.distance}", por debajo del mínimo razonable (~${min}). Las fases van comprimidas: ajusta la fecha del evento o las expectativas de rendimiento.`,
+      });
+    }
+    // Evento vinculado pero SIN mesociclo de descarga: el plan no afila. Es lo
+    // correcto para un evento de prioridad C (train-through: se compite
+    // entrenando), pero debe COMUNICARSE — un coach no debe descubrir por su
+    // cuenta que su 10k llega sin taper (P2 it03, diez-k tier C).
+    if (input.hasTaperMeso === false) {
+      out.push({
+        code: "sin_taper_train_through",
+        message:
+          "El plan no incluye fase de afilamiento (taper): se llega al evento entrenando (train-through), habitual en eventos de prioridad C o de preparación. Si es un objetivo principal, añade una fase de descarga antes de la fecha.",
+      });
+    }
+  }
+
+  if (input.weeklyHoursTarget == null) {
+    out.push({
+      code: "horas_asumidas",
+      message:
+        "El atleta no tiene horas semanales objetivo declaradas: el volumen se ha sembrado con un valor asumido por el motor. Declara weekly_hours_target para que el plan use SU presupuesto real.",
+    });
+  }
+
+  if (input.declaredLevelsCount === 0) {
+    out.push({
+      code: "nivel_asumido",
+      message:
+        "El atleta no tiene niveles por disciplina declarados: el motor ha asumido un nivel medio (N5). Declara los niveles para individualizar sesiones, volumen y complejidad.",
+    });
+  }
+
+  if (input.hasIntensityDial && (input.maxZ5PlusPct ?? 0) > Z5_DOCTRINE_CEILING_PCT) {
+    out.push({
+      code: "dial_fuera_doctrina",
+      message: `Los diales de intensidad del coach llevan el tiempo en Z5+ hasta ${(input.maxZ5PlusPct ?? 0).toFixed(1)}% en la semana más dura, por encima del techo doctrinal (~11% élite, Cejuela). El motor respeta la decisión del coach, pero la señala: es un plan más agresivo que la doctrina por defecto.`,
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Aviso de CONTENIDO GENERADO (Capa 3): N sesiones se enlazaron con un entreno
+ * adaptado de una zona adyacente porque la biblioteca no tenía uno dedicado para
+ * la coordenada. Se computa TARDE (tras enlazar el catálogo, cuando ya se conoce
+ * el conteo), por eso vive fuera de computePlanWarnings. Honestidad: el coach ve
+ * que ese contenido es provisional y debe validarlo (docs/specs/planificacion-
+ * 3-capas). null si no hubo generación. Puro y determinista.
+ */
+export function generatedContentWarning(count: number): PlanWarning | null {
+  if (count <= 0) return null;
+  return {
+    code: "contenido_generado",
+    message: `Este plan incluye ${count} ${count === 1 ? "sesión" : "sesiones"} con contenido GENERADO: adaptado de una zona adyacente de tu biblioteca porque no había un entreno dedicado para esa coordenada (disciplina × zona). ${count === 1 ? "Es provisional" : "Son provisionales"} — revísal${count === 1 ? "a" : "as"} y valídal${count === 1 ? "a" : "as"} para incorporarl${count === 1 ? "a" : "as"} a tu biblioteca.`,
+  };
+}
+
+interface SupabaseLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+}
+
+/**
+ * Persiste los avisos del plan (delete+insert → regeneración idempotente).
+ * No lanza: devuelve el error como string para que el caller lo loguee sin
+ * bloquear la generación (contrato no-fatal de fillFotoGridCore).
+ */
+export async function persistPlanWarnings(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  warnings: PlanWarning[],
+): Promise<string | null> {
+  const { error: delErr } = await supabase
+    .from("plan_warnings")
+    .delete()
+    .eq("periodization_id", periodizationId);
+  if (delErr) return delErr.message as string;
+  if (warnings.length === 0) return null;
+  const { error: insErr } = await supabase.from("plan_warnings").insert(
+    warnings.map((w) => ({ periodization_id: periodizationId, code: w.code, message: w.message })),
+  );
+  return insErr ? (insErr.message as string) : null;
+}
+
+/**
+ * Añade UN aviso sin borrar los existentes (append). Idempotente en la práctica:
+ * cada fillFotoGridCore llama antes a persistPlanWarnings (delete+insert de los
+ * base), así que el siguiente fill limpia también este. Para avisos que se
+ * computan tarde (p.ej. contenido_generado, que necesita el conteo de enlaces).
+ */
+export async function appendPlanWarning(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  warning: PlanWarning,
+): Promise<string | null> {
+  const { error } = await supabase
+    .from("plan_warnings")
+    .insert({ periodization_id: periodizationId, code: warning.code, message: warning.message });
+  return error ? (error.message as string) : null;
+}

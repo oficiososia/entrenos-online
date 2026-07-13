@@ -16,7 +16,10 @@ import {
 } from "./foto-fill";
 import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
-import { assignMicrocycleTypes } from "@/lib/planning/peak-weeks";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning } from "./plan-warnings";
+import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -29,6 +32,12 @@ export type FillFotoResult =
       planVolumeRows: number;
       /** Microcycles whose target_tss (PLANNED TSS) was written. 0 when no methodology/range. */
       tssRows: number;
+      /** Capa 3: workout_assignments creadas enlazando cada sesión con un entreno. */
+      assignmentsCreated?: number;
+      /** De esas asignaciones, cuántas son GENERADAS (adaptadas de zona adyacente, provisionales). */
+      assignmentsGenerated?: number;
+      /** Sesiones que NO se pudieron enlazar ni generar (disciplina sin catálogo). Debe ser 0. */
+      assignmentsUnresolved?: number;
     }
   | { ok: false; error: string };
 
@@ -58,15 +67,28 @@ export async function fillFotoGridCore(
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
     .from("mesocycles")
-    .select("id, loading_pattern")
+    .select("id, loading_pattern, phase_id")
     .eq("periodization_id", periodizationId);
   if (mesoErr) return { ok: false, error: mesoErr.message };
-  const mesoRows = (mesos ?? []) as Array<{ id: string; loading_pattern: string | null }>;
+  const mesoRows = (mesos ?? []) as Array<{ id: string; loading_pattern: string | null; phase_id: number | null }>;
   const mesoIds = mesoRows.map((m) => m.id);
   if (mesoIds.length === 0) {
     return { ok: false, error: "La periodización no tiene mesociclos. Genera y acepta el macrociclo primero." };
   }
-  const loadingPatternByMeso = new Map(mesoRows.map((m) => [m.id, m.loading_pattern] as const));
+
+  // Fase (PlanPhase) por mesociclo → mesocycleWeekPlan deriva de ella el tipado y
+  // el factor de horas/TSS (misma fuente, siempre sincronizados). El wizard
+  // `createPeriodization` deja loading_pattern null; la fase manda. base→4+1,
+  // build→3+1, peak→2+1.
+  const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
+  const phaseCodeById = new Map<number, string>(
+    ((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]),
+  );
+  const planPhaseByMeso = new Map(
+    mesoRows.map(
+      (m) => [m.id, planPhaseFromTrainingPhaseCode(m.phase_id != null ? phaseCodeById.get(m.phase_id) : undefined)] as const,
+    ),
+  );
 
   const { data: micros, error: microErr } = await supabase
     .from("microcycles")
@@ -93,16 +115,90 @@ export async function fillFotoGridCore(
     .maybeSingle();
   const athleteId = (perioRow as { athlete_id: string } | null)?.athlete_id ?? null;
   let sportCode: string | null = null;
+  let linkedDistance: string | null = null;
+  let hasEvent = false;
   if (athleteId) {
     const { data: evRows } = await supabase
       .from("athlete_goal_events")
-      .select("sport, periodization_id")
+      .select("sport, distance, periodization_id")
       .eq("athlete_id", athleteId);
-    const evs = (evRows ?? []) as Array<{ sport: string | null; periodization_id: string | null }>;
+    const evs = (evRows ?? []) as Array<{ sport: string | null; distance: string | null; periodization_id: string | null }>;
     const linked = evs.find((e) => e.periodization_id === periodizationId) ?? evs[0] ?? null;
     sportCode = linked?.sport ?? null;
+    linkedDistance = linked?.distance ?? null;
+    hasEvent = linked != null;
   }
   const disciplines = getEnduranceDisciplines(sportCode);
+
+  // 1c. AVISOS del plan (P1 it01: degradación silenciosa). El motor computa y
+  //     PERSISTE los avisos de honestidad (ventana insuficiente por distancia,
+  //     horas/nivel asumidos, sin evento) en plan_warnings — cada regeneración
+  //     los recalcula. Non-fatal: un fallo aquí no bloquea la foto.
+  //     De paso resuelve los días entrenables (cap de duras del paso 6).
+  let availableDaysCount = 7;
+  try {
+    let weeklyHoursTarget: number | null = null;
+    let declaredLevelsCount = 0;
+    if (athleteId) {
+      const { data: athRow } = await supabase
+        .from("athletes")
+        .select("weekly_hours_target, available_days")
+        .eq("id", athleteId)
+        .maybeSingle();
+      const a = athRow as { weekly_hours_target: number | null; available_days: number[] | null } | null;
+      weeklyHoursTarget = a?.weekly_hours_target ?? null;
+      if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
+        availableDaysCount = a.available_days.length;
+      }
+      const { data: lvlRows } = await supabase
+        .from("athlete_discipline_levels")
+        .select("discipline_id")
+        .eq("athlete_id", athleteId);
+      declaredLevelsCount = ((lvlRows ?? []) as unknown[]).length;
+    }
+    // Diales de intensidad + Z5+ máximo proyectado: si el coach empujó a
+    // intensidad y el % de tiempo Z5+ de alguna semana cruza el techo doctrinal,
+    // el motor lo AVISA (respeta el dial, no calla que salió de Cejuela). P2 it02.
+    const { data: dialRows } = await supabase
+      .from("coach_dial_overrides")
+      .select("dial_name, value")
+      .eq("plan_id", periodizationId);
+    const hasIntensityDial = ((dialRows ?? []) as Array<{ dial_name: string; value: number }>).some(
+      (d) =>
+        (d.dial_name === "volume_vs_intensity" && Number(d.value) < 0) ||
+        (d.dial_name === "progresion_base_vs_especifico" && Number(d.value) > 0),
+    );
+    let maxZ5PlusPct = 0;
+    if (hasIntensityDial) {
+      const { data: z5Rows } = await supabase
+        .from("microcycle_zone_targets")
+        .select("microcycle_id, zone_code, target_pct")
+        .in("microcycle_id", microIds);
+      const byMicro = new Map<string, number>();
+      for (const r of (z5Rows ?? []) as Array<{ microcycle_id: string; zone_code: string; target_pct: number }>) {
+        if (/^Z[5-8]$/.test(r.zone_code)) {
+          byMicro.set(r.microcycle_id, (byMicro.get(r.microcycle_id) ?? 0) + Number(r.target_pct));
+        }
+      }
+      maxZ5PlusPct = Math.max(0, ...byMicro.values());
+    }
+    // ¿Hay meso de descarga/taper? (planPhase "taper" = training_phase "descarga").
+    const hasTaperMeso = [...planPhaseByMeso.values()].some((p) => p === "taper");
+    const warnings = computePlanWarnings({
+      weeks: microRows.length,
+      distance: linkedDistance,
+      hasEvent,
+      weeklyHoursTarget,
+      declaredLevelsCount,
+      hasIntensityDial,
+      maxZ5PlusPct,
+      hasTaperMeso,
+    });
+    const warnErr = await persistPlanWarnings(supabase, periodizationId, warnings);
+    if (warnErr) console.error("[fillFotoGridCore] plan_warnings", warnErr);
+  } catch (err) {
+    console.error("[fillFotoGridCore] plan_warnings threw", err);
+  }
 
   // 2. Per-zone % targets (the methodology).
   const { data: ztRows } = await supabase
@@ -137,38 +233,29 @@ export async function fillFotoGridCore(
     zoneIdByCodeDisc.set(`${z.code}|${z.discipline_id}`, z.id);
   }
 
-  // 3a. 3:1 PATTERN: assign microcycle_type per mesocycle using assignMicrocycleTypes.
+  // 3a. TIPADO por mesociclo desde mesocycleWeekPlan (misma fuente que horas/TSS).
   //     MUST run BEFORE the hours (3b) and TSS (3c) seeds: both modulate volume/TSS
   //     by microcycle_type, so on the FIRST fill (types still NULL) they would use a
-  //     flat factor and NOT reflect the 3:1 deload. Assigning the types first lets
+  //     flat factor and NOT reflect the deload. Assigning the types first lets
   //     3b/3c read the freshly written types and modulate from the very first fill.
   //     fill-empty: only write where microcycle_type IS NULL (preserves macro-pipeline
   //     assignments and manual edits). overwrite: reassigns all microcycles in the plan.
   //     Non-fatal: a failure here must not block zones/hours/TSS.
   try {
-    // Group microcycles by mesocycle, sorted by week_start (chronological order within meso).
-    const microsSortedByMeso = new Map<string, Array<{ id: string; microcycle_type: string | null; week_start: string }>>();
-    for (const mc of microRows) {
-      const arr = microsSortedByMeso.get(mc.mesocycle_id) ?? [];
-      arr.push(mc);
-      microsSortedByMeso.set(mc.mesocycle_id, arr);
-    }
-    for (const [mesoId, arr] of microsSortedByMeso) {
-      arr.sort((a, b) => a.week_start.localeCompare(b.week_start));
-      microsSortedByMeso.set(mesoId, arr);
-    }
-
+    // Tipado desde la MISMA fuente que las horas/TSS: resolveWeekPlansByMicrocycle
+    // (que además detecta la adyacencia meso-de-carga→taper para no cerrar el
+    // pico en una REC redundante — endsInImpact, P1 it02). Tipo y factor de
+    // carga SIEMPRE sincronizados sobre TODA la periodización (no meso a meso).
+    const weekPlansForType = resolveWeekPlansByMicrocycle(
+      mesoRows.map((m) => ({ id: m.id, phase: planPhaseByMeso.get(m.id) ?? "base" })),
+      microRows,
+    );
     const typeUpdates: Array<{ id: string; microcycle_type: string }> = [];
-    for (const [mesoId, sortedMicros] of microsSortedByMeso) {
-      const pattern = loadingPatternByMeso.get(mesoId) ?? null;
-      const types = assignMicrocycleTypes(sortedMicros.length, pattern);
-      for (let i = 0; i < sortedMicros.length; i++) {
-        const mc = sortedMicros[i]!;
-        const assignedType = types[i];
-        if (!assignedType) continue;
-        if (mode === "fill-empty" && mc.microcycle_type != null) continue;
-        typeUpdates.push({ id: mc.id, microcycle_type: assignedType });
-      }
+    for (const mc of microRows) {
+      const assignedType = weekPlansForType.get(mc.id)?.type;
+      if (!assignedType) continue;
+      if (mode === "fill-empty" && mc.microcycle_type != null) continue;
+      typeUpdates.push({ id: mc.id, microcycle_type: assignedType });
     }
 
     if (typeUpdates.length > 0) {
@@ -182,9 +269,20 @@ export async function fillFotoGridCore(
             .eq("id", u.id),
         ),
       );
+      // CRÍTICO: refresca también el array EN MEMORIA. El paso 6 (reparto de
+      // zonas) lee m.microcycle_type de microRows, fetch-eado ANTES de este
+      // tipado — sin este refresh, el PRIMER fill reparte con type=null y una
+      // semana REC recibe HIT (ZONE_TYPE_SHIFT.REC y QUALITY_FRACTION_BY_TYPE.REC
+      // de foto-fill.ts jamás se aplican). (P1 del veredicto it01; el gate
+      // recWeeksWithHit de scripts/eval/build-plans.ts lo vigila.)
+      const typeById = new Map(typeUpdates.map((u) => [u.id, u.microcycle_type] as const));
+      for (const m of microRows) {
+        const t = typeById.get(m.id);
+        if (t) m.microcycle_type = t;
+      }
     }
   } catch (err) {
-    console.error("[fillFotoGridCore] assignMicrocycleTypes threw", err);
+    console.error("[fillFotoGridCore] microcycle typing (mesocycleWeekPlan) threw", err);
   }
 
   // 3b. HOURS dimension: seed microcycle_plan_volume (planned_duration_s +
@@ -259,10 +357,21 @@ export async function fillFotoGridCore(
     .map((m) => ({
       microcycle_id: m.id,
       microcycle_type: m.microcycle_type,
+      phase: planPhaseByMeso.get(m.mesocycle_id) ?? "base",
       zone_targets: zoneTargetsByMicro.get(m.id) ?? [],
       planned_sessions_by_discipline: plannedByMicro.get(m.id),
     }));
-  const cells = computeZoneDistribution(weeks, { disciplines: [...disciplines] });
+  // Reservas de día para largas = nº de disciplinas con larga real (bici+carrera
+  // en días distintos). DEBE coincidir con lo que reserva el scheduler
+  // (session-scheduler) o la foto prescribe duras que no caben (sinColocar).
+  // [it03: reducirlo por banda rompía esa coincidencia; la Z4 de carrera en
+  //  corta la cubre el opener del taper — G3.]
+  const longDayReservations = disciplines.filter((d) => d === "ciclismo" || d === "carrera").length;
+  const cells = computeZoneDistribution(weeks, {
+    disciplines: [...disciplines],
+    availableDaysCount,
+    longDayReservations,
+  });
 
   // 7. Map cells → rows (resolve discipline-specific zone_id).
   const now = new Date().toISOString();
@@ -307,11 +416,39 @@ export async function fillFotoGridCore(
     }
   }
 
+  // CAPA 3 (docs/specs/planificacion-3-capas): tras sembrar rejilla + horas +
+  // TSS, enlaza cada sesión con un entreno REAL del catálogo (o genera uno
+  // adaptando la zona adyacente). No-fatal: la rejilla es el producto primario;
+  // si el catálogo falla, el plan sigue siendo válido (solo sin entrenos aún).
+  let assignmentsCreated: number | undefined;
+  let assignmentsGenerated: number | undefined;
+  let assignmentsUnresolved: number | undefined;
+  try {
+    const assigned = await assignCatalogWorkouts(supabase, periodizationId);
+    if (assigned.ok) {
+      assignmentsCreated = assigned.created;
+      assignmentsGenerated = assigned.generated;
+      assignmentsUnresolved = assigned.unresolved;
+      // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
+      // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
+      const genWarn = generatedContentWarning(assigned.generated);
+      if (genWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, genWarn);
+        if (wErr) console.error("[fillFotoGridCore] contenido_generado", wErr);
+      }
+    }
+  } catch {
+    // Silencioso: enlazar entrenos es aditivo, nunca tumba el rellenado.
+  }
+
   return {
     ok: true,
     filledMicrocycles: microIdsToFill.length,
     cells: rows.length,
     planVolumeRows,
     tssRows,
+    assignmentsCreated,
+    assignmentsGenerated,
+    assignmentsUnresolved,
   };
 }

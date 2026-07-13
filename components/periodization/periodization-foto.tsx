@@ -1257,7 +1257,17 @@ function FotoTable({
                   key={w.microcycle_id}
                   className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
                 >
-                  {val != null ? val : <span className="text-muted-foreground/50">·</span>}
+                  {val != null ? (
+                    w.planned_load_is_estimate ? (
+                      <span title="Estimación del modelo (horas × zona). Aún no hay entrenos asociados a esta semana.">
+                        <span className="text-muted-foreground/60">≈</span> {val}
+                      </span>
+                    ) : (
+                      val
+                    )
+                  ) : (
+                    <span className="text-muted-foreground/50">·</span>
+                  )}
                 </td>
               );
             })}

@@ -7,6 +7,7 @@
  */
 
 import { addDays, parseDate, formatDate } from "./utils";
+import { modulateZoneTargetsByType } from "./foto-fill";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
@@ -55,6 +56,14 @@ export type PeriodizationFoto = {
     tss_real: number | null;
     /** ECO planeado: calculado desde microcycle_zone_targets + plan_volume por disciplina. */
     eco_planned: number | null;
+    /**
+     * true cuando la carga PLANEADA (ECO/TSS) es una ESTIMACIÓN del modelo
+     * (horas × % de zona) sin entrenos concretos asociados al microciclo →
+     * la UI muestra "≈". Pasa a false cuando hay entrenos asignados (Z2+),
+     * momento en que la carga está respaldada por trabajo real y se puede ver
+     * qué entrenos la componen (drill-down).
+     */
+    planned_load_is_estimate: boolean;
     /** ECO real: calculado desde las estructuras de los entrenos asignados al microciclo. */
     eco_real: number | null;
     notes: string | null;
@@ -284,8 +293,11 @@ export async function fetchPeriodizationFotoWithClient(
       ? supabase
           .from("workout_assignments")
           .select(
+            // FK explícita: workout_assignments tiene 3 FKs a workout_sessions
+            // (session_id + override warmup/cooldown); sin desambiguar, PostgREST
+            // aborta el embed y el TSS/ECO REAL de la foto salía vacío.
             `microcycle_id, actual_tss,
-             workout_sessions ( discipline_id, total_duration_estimate_s,
+             workout_sessions!workout_assignments_session_id_fkey ( discipline_id, total_duration_estimate_s,
                disciplines ( code ) ),
              workouts ( structure,
                workout_blocks ( structure, discipline_id,
@@ -458,24 +470,41 @@ export async function fetchPeriodizationFotoWithClient(
     testsByMicrocycle.set(r.microcycle_id, r.description);
   }
 
+  // Tipo de microciclo por id (para modular el % de zona MOSTRADO por semana).
+  const typeByMicro = new Map<string, string | null>();
+  for (const meso of raw.mesocycles) {
+    for (const mc of meso.microcycles ?? []) typeByMicro.set(mc.id, mc.microcycle_type ?? null);
+  }
+
   // Zone targets por microciclo (para eco_planned + estado de celda P0.1/P0.2).
-  const zoneTargetsByMicrocycle = new Map<string, Record<string, number>>();
-  const zoneTargetRowsByMicrocycle = new Map<
+  // Se agrupan las filas crudas y se MODULAN por tipo de semana (REC/AJUSTE
+  // fácil, IMPACTO más calidad) → la fila de zonas de la foto y el ECO reflejan
+  // la intensidad real de la semana, no el % plano de la fase (P2 it02). El %
+  // persistido no se toca (idempotente); overrides del coach se respetan.
+  const rawRowsByMicro = new Map<
     string,
     Array<{ zone_code: string; target_pct: number; is_manual_override: boolean }>
   >();
   for (const r of (zoneTargetsResult.data ?? []) as ZoneTargetRow[]) {
-    const rec = zoneTargetsByMicrocycle.get(r.microcycle_id) ?? {};
-    rec[r.zone_code] = Number(r.target_pct);
-    zoneTargetsByMicrocycle.set(r.microcycle_id, rec);
-
-    const arr = zoneTargetRowsByMicrocycle.get(r.microcycle_id) ?? [];
+    const arr = rawRowsByMicro.get(r.microcycle_id) ?? [];
     arr.push({
       zone_code: r.zone_code,
       target_pct: Number(r.target_pct),
       is_manual_override: Boolean(r.is_manual_override),
     });
-    zoneTargetRowsByMicrocycle.set(r.microcycle_id, arr);
+    rawRowsByMicro.set(r.microcycle_id, arr);
+  }
+  const zoneTargetsByMicrocycle = new Map<string, Record<string, number>>();
+  const zoneTargetRowsByMicrocycle = new Map<
+    string,
+    Array<{ zone_code: string; target_pct: number; is_manual_override: boolean }>
+  >();
+  for (const [microId, rawRows] of rawRowsByMicro) {
+    const rows = modulateZoneTargetsByType(rawRows, typeByMicro.get(microId));
+    const rec: Record<string, number> = {};
+    for (const r of rows) rec[r.zone_code] = r.target_pct;
+    zoneTargetsByMicrocycle.set(microId, rec);
+    zoneTargetRowsByMicrocycle.set(microId, rows);
   }
 
   // Assignments por microciclo (para tss_real y eco_real).
@@ -550,8 +579,14 @@ export async function fetchPeriodizationFotoWithClient(
       const assignments = assignmentsByMicrocycle.get(mc.id) ?? [];
       let tss_real: number | null = null;
       let eco_real: number | null = null;
-      if (assignments.length > 0) {
-        // TSS real: suma de actual_tss (null -> 0 por asignacion, pero null global si 0 entrenos).
+      // "REAL" = COMPLETADO: solo hay carga real cuando al menos una asignación
+      // trae actual_tss (el atleta la hizo). Tener entrenos PLANEADOS asignados
+      // (sin completar) NO es carga real — antes tss_real salía 0 (parecía "no
+      // hizo nada") y planned_load_is_estimate se ponía false (quitaba el ≈
+      // sobre datos aún planeados). P2-alto it05: honestidad de la carga.
+      const hasActual = assignments.some((a) => a.actual_tss != null);
+      if (hasActual) {
+        // TSS real: suma de actual_tss de las asignaciones COMPLETADAS.
         let tssSum = 0;
         for (const a of assignments) {
           tssSum += a.actual_tss ?? 0;
@@ -587,6 +622,10 @@ export async function fetchPeriodizationFotoWithClient(
         target_tss: mc.target_tss,
         tss_real,
         eco_planned,
+        // La carga PLANEADA sigue siendo estimación (≈) hasta que el atleta
+        // COMPLETE entrenos (actual_tss). Enlazar entrenos planeados no la hace
+        // "real" — la UI mantiene el ≈ (P2-alto it05, honestidad).
+        planned_load_is_estimate: !hasActual,
         eco_real,
         notes: mc.notes,
         competition: competitionEvent

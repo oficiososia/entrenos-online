@@ -100,18 +100,24 @@ export function distanceToBand(distance: string | null | undefined): DistanceBan
 
 /**
  * Multiplicador por fase y "banda" de zona (baja=Z1-Z2, media=Z3-Z4,
- * alta=Z5-Z8). Aplica LA DIRECCION de Filipas 2022 (secuencia piramide->
- * polarizada importa mas que la etiqueta fija): en 'base' se preserva/reduce
- * ligeramente la banda alta y se sostiene la baja; en 'build'/'peak' sube la
- * banda alta y se recorta la baja; 'race' es la polarizacion maxima previa al
- * taper (el taper en si lo gobiernan seed-target-tss-core.ts/target-tss.ts,
- * D-C, no este fichero).
+ * alta=Z5-Z8). Aplica LA DIRECCION de Filipas 2022 (la SECUENCIA piramide->
+ * polarizada importa mas que la etiqueta fija) PERO especifica por DISTANCIA:
  *
- * [heuristica] Magnitudes de ingenieria. Direccion: Filipas 2022 (n=60,
- * DOI 10.1111/sms.14101) valida que la SECUENCIA piramide->polarizada rinde
- * mejor que una etiqueta fija; NO cuantifica estos multiplicadores.
+ *   - corta (sprint/olimpico, 'short'/'all'): la polarizacion cerca de A sube
+ *     la banda ALTA (Z5-Z8): VO2/anaerobico SON especificos de la prueba corta.
+ *   - larga (IM/70.3, 'long'): la "polarizacion" de fondo es hacia el RITMO DE
+ *     COMPETICION = banda MEDIA (Z3/Z4 umbral/tempo). La banda ALTA NO sube
+ *     cerca de A (se mantiene <=1.0): en larga distancia el VO2/anaerobico no
+ *     es especifico y roba adaptacion al ritmo objetivo.
+ *
+ * [evidencia] Direccion: especificidad por distancia (Cejuela: larga -> Z2-Z4
+ * ritmo de competicion; corta -> Z5/Z6) + Filipas 2022 (n=60,
+ * DOI 10.1111/sms.14101, secuencia piramide->polarizada). [heuristica] Las
+ * MAGNITUDES son de ingenieria; ningun estudio cuantifica estos multiplicadores.
+ * (Opus P2: la tabla era ciega a la distancia y empujaba VO2 en peak/race de un
+ * IM.)
  */
-const PHASE_SEQUENCE_FACTOR: Record<
+const PHASE_SEQUENCE_FACTOR_SHORT: Record<
   MethodologyPhaseCode,
   { low: number; mid: number; high: number }
 > = {
@@ -119,6 +125,16 @@ const PHASE_SEQUENCE_FACTOR: Record<
   build: { low: 0.97, mid: 1.05, high: 1.1 },
   peak: { low: 0.93, mid: 1.05, high: 1.2 },
   race: { low: 0.9, mid: 1.0, high: 1.3 },
+};
+
+const PHASE_SEQUENCE_FACTOR_LONG: Record<
+  MethodologyPhaseCode,
+  { low: number; mid: number; high: number }
+> = {
+  base: { low: 1.06, mid: 0.94, high: 0.85 },
+  build: { low: 1.0, mid: 1.1, high: 0.9 },
+  peak: { low: 0.98, mid: 1.18, high: 0.85 },
+  race: { low: 0.96, mid: 1.25, high: 0.8 },
 };
 
 /** Z1-Z2 = baja ("facil"); Z3-Z4 = media ("gris"/tempo-umbral); Z5-Z8 = alta (HIT). */
@@ -129,15 +145,18 @@ function zoneBand(zone: string): "low" | "mid" | "high" {
 }
 
 /**
- * Devuelve el multiplicador phase_sequence_factor para una zona concreta en
- * una fase concreta. Funcion pura, sin normalizar (la normalizacion a suma
- * 100 ocurre en applyZoneEmphasis).
+ * Devuelve el multiplicador phase_sequence_factor para una zona concreta en una
+ * fase concreta, ESPECIFICO POR BANDA DE DISTANCIA ('long' usa la tabla de
+ * ritmo-de-competicion; 'short'/'all' la de polarizacion clasica). Funcion
+ * pura, sin normalizar (la normalizacion a suma 100 ocurre en applyZoneEmphasis).
  */
 export function phaseSequenceFactorForZone(
   phase: MethodologyPhaseCode,
   zoneCode: string,
+  distanceBand: DistanceBand = "all",
 ): number {
-  const row = PHASE_SEQUENCE_FACTOR[phase] ?? PHASE_SEQUENCE_FACTOR.base;
+  const table = distanceBand === "long" ? PHASE_SEQUENCE_FACTOR_LONG : PHASE_SEQUENCE_FACTOR_SHORT;
+  const row = table[phase] ?? table.base;
   const band = zoneBand(zoneCode);
   return row[band];
 }
@@ -331,6 +350,12 @@ export interface ApplyZoneEmphasisInput {
   limiterBias?: LimiterZoneBiasResult | null;
   /** Diales del coach (Fase 5) para este plan, o null/ausente = sin dial (comportamiento identico a antes de Fase 5). */
   dials?: DialValues | null;
+  /**
+   * Banda de distancia del evento objetivo. Selecciona la tabla de
+   * phase_sequence_factor: 'long' (IM/70.3) polariza hacia ritmo de competicion
+   * (Z3/Z4); 'short'/'all' hacia la banda alta (Z5-Z8). Default 'all'.
+   */
+  distanceBand?: DistanceBand;
 }
 
 export interface ApplyZoneEmphasisResult {
@@ -354,14 +379,14 @@ export interface ApplyZoneEmphasisResult {
  * aleatoriedad.
  */
 export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmphasisResult {
-  const { baseZoneTargets, phase, limiterBias, dials } = input;
+  const { baseZoneTargets, phase, limiterBias, dials, distanceBand = "all" } = input;
   const active = baseZoneTargets.filter((z) => Number.isFinite(z.target_pct) && z.target_pct > 0);
   if (active.length === 0) return { zoneTargets: [], adjusted: false };
 
-  // (1) phase_sequence_factor multiplicativo.
+  // (1) phase_sequence_factor multiplicativo (especifico por banda de distancia).
   let working = active.map((z) => ({
     zone_code: z.zone_code,
-    target_pct: z.target_pct * phaseSequenceFactorForZone(phase, z.zone_code),
+    target_pct: z.target_pct * phaseSequenceFactorForZone(phase, z.zone_code, distanceBand),
   }));
 
   // (2) dial_modifier multiplicativo (volume_vs_intensity + progresion_base_vs_especifico).
@@ -393,15 +418,23 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
       ? working.map((z) => ({ zone_code: z.zone_code, target_pct: (z.target_pct / sumBeforeFloor) * 100 }))
       : working;
 
-  const belowFloor = normalized.filter((z) => z.target_pct < ZONE_FLOOR_PCT);
+  // El suelo aplica SOLO al sustrato aeróbico (Z1/Z2). La invariante es "nunca
+  // un plan sin base aeróbica", NO "siempre algo de intensidad". Las zonas de
+  // CALIDAD (Z3+) pueden quedar por debajo del suelo o en ~0 — así una fase base
+  // (o un Ironman en pico) no recibe VO2/anaeróbico forzado. (P0-B: antes el
+  // suelo metía Z5-Z8 al 2% en base y en el pico de larga distancia.)
+  const isAerobicFloor = (zone: string) => zone === "Z1" || zone === "Z2";
+  const belowFloor = normalized.filter((z) => isAerobicFloor(z.zone_code) && z.target_pct < ZONE_FLOOR_PCT);
   if (belowFloor.length > 0) {
-    const floorTotal = belowFloor.length * ZONE_FLOOR_PCT;
-    const aboveFloor = normalized.filter((z) => z.target_pct >= ZONE_FLOOR_PCT);
-    const aboveSum = aboveFloor.reduce((s, z) => s + z.target_pct, 0);
+    const floored = new Set(belowFloor.map((z) => z.zone_code));
+    const floorTotal = floored.size * ZONE_FLOOR_PCT;
+    const restSum = normalized
+      .filter((z) => !floored.has(z.zone_code))
+      .reduce((s, z) => s + z.target_pct, 0);
     const remaining = 100 - floorTotal;
     normalized = normalized.map((z) => {
-      if (z.target_pct < ZONE_FLOOR_PCT) return { zone_code: z.zone_code, target_pct: ZONE_FLOOR_PCT };
-      const share = aboveSum > 0 ? z.target_pct / aboveSum : 1 / Math.max(1, aboveFloor.length);
+      if (floored.has(z.zone_code)) return { zone_code: z.zone_code, target_pct: ZONE_FLOOR_PCT };
+      const share = restSum > 0 ? z.target_pct / restSum : 1 / Math.max(1, normalized.length - floored.size);
       return { zone_code: z.zone_code, target_pct: remaining * share };
     });
   }

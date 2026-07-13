@@ -1,0 +1,91 @@
+/**
+ * build-week-schedule.ts — El INTEGRADOR: une la foto (distribución de zonas por
+ * disciplina) con el objetivo exacto de cada sesión y con el scheduler por días.
+ *
+ * Flujo: distribución de zonas (microcycle_zone_distribution)
+ *   → expande a sesiones individuales
+ *   → marca la LARGA (una por disciplina-larga; puede ser Z1 o Z2)
+ *   → deriva el OBJETIVO exacto de cada una (coordenada del catálogo)
+ *   → las coloca en los DÍAS (scheduler: recuperación, no dos duras/día, larga finde)
+ *
+ * Resultado: una semana con cada sesión en su día y con su coordenada
+ * `(disciplina, zona, objetivo, nivel)` — lista para traer el entreno real de la
+ * biblioteca (o ≈ si la celda está vacía).
+ *
+ * Puro (sin DB, sin IA): el llamador hace el fetch de la distribución y persiste/
+ * muestra el resultado.
+ */
+
+import { deriveSessionObjective } from "./session-objective";
+import { scheduleWeek, type PrescribedSession, type ScheduleResult } from "./session-scheduler";
+
+export interface ZoneCount {
+  discipline: string; // natacion | ciclismo | carrera
+  zone: string; // "Z1".."Z8"
+  count: number;
+}
+
+export interface BuildWeekInput {
+  /** Distribución de la semana (sesiones por disciplina × zona), de la foto. */
+  zoneCounts: ZoneCount[];
+  phase?: string | null; // PlanPhase
+  microcycleType?: string | null;
+  levelN: number;
+  availableDays?: number[];
+  /**
+   * Disciplinas que llevan UNA sesión LARGA la semana (salida/rodaje largo).
+   * Por defecto bici + carrera (el nado rara vez tiene "larga" de finde).
+   */
+  longDisciplines?: string[];
+}
+
+export interface BuiltWeek extends ScheduleResult {
+  /** Todas las sesiones con su objetivo derivado (antes de repartir en días). */
+  sessions: PrescribedSession[];
+}
+
+/**
+ * Construye la semana programada con objetivos a partir de la distribución de
+ * zonas de un microciclo.
+ */
+export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
+  const longSet = new Set(input.longDisciplines ?? ["ciclismo", "carrera"]);
+
+  // 1. Expandir la distribución en sesiones individuales.
+  const sessions: PrescribedSession[] = [];
+  for (const zc of input.zoneCounts) {
+    const n = Math.max(0, Math.round(zc.count));
+    for (let i = 0; i < n; i++) {
+      sessions.push({ discipline: zc.discipline, zone: zc.zone });
+    }
+  }
+
+  // 2. Marcar UNA sesión larga por disciplina-larga: prefiere Z2; si solo hay Z1,
+  //    la larga va en Z1 (válido — la tirada larga de Ironman suele ser Z1).
+  for (const disc of longSet) {
+    const aerobic = sessions.filter(
+      (s) => s.discipline === disc && (s.zone === "Z1" || s.zone === "Z2") && !s.isLong,
+    );
+    const pick = aerobic.find((s) => s.zone === "Z2") ?? aerobic[0];
+    if (pick) pick.isLong = true;
+  }
+
+  // 3. Derivar el objetivo exacto (coordenada) de cada sesión.
+  for (const s of sessions) {
+    const obj = deriveSessionObjective({
+      discipline: s.discipline,
+      zone: s.zone,
+      phase: input.phase,
+      microcycleType: input.microcycleType,
+      levelN: input.levelN,
+      isLong: s.isLong,
+    });
+    s.objectiveCode = obj.objectiveCode;
+    s.levelN = obj.levelN;
+    s.label = obj.label;
+  }
+
+  // 4. Repartir en los días de la semana.
+  const sched = scheduleWeek(sessions, { availableDays: input.availableDays });
+  return { ...sched, sessions };
+}
