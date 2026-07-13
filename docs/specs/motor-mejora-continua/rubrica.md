@@ -69,6 +69,7 @@ falta objetivo de sesión). **P2** = pulido (labels, docs, consistencia visual).
 | 8-10 | 2026-07-12 | *(sin veredicto — solo gates; ver iteracion-0{8,9,10}-gates.json)* | | | | | | | | | | | |
 | 11 | 2026-07-13 | **81.9** | 14.4 | 14.1 | 13.0 | 13.9 | **2.8** | 8.5 | 8.8 | 6.4 | **1** | **1** | 2 |
 | 12 | 2026-07-13 | **89.5** | 14.4 | 14.1 | 13.4 | 13.9 | 8.8 | 8.5 | 9.0 | 7.4 | 0 | 0 | 5 |
+| 13 | 2026-07-13 | **89.9** | 14.4 | 14.1 | 13.4 | 13.9 | 9.2 | 8.5 | 9.0 | 7.4 | 0 | 0 | 5 |
 
 **Recuperación it12**: cierra el P0 y el P1 de it11 (commit `af03261`), ambos verificados
 CERRADOS con evidencia SQL exhaustiva (170/170 microciclos, no muestreo) + aritmética exacta para el TSS.
@@ -80,6 +81,19 @@ iteración la racha limpia de it03/04/06/07, ahora reinicia el conteo hacia el G
 90 y prácticamente empatado con el mejor histórico (it07, 89.6) — pero con D5 fundamentado en verificación
 de producción real que it07 nunca tuvo. Detalle completo, incluida la investigación de una señal que
 parecía regresión nueva y se descartó tras simulación de código: `iteracion-12-veredicto.md`.
+
+**it13**: cierra 2/5 P2 de it12 (commit `463ebde`) — avisos del scheduler (`calendario_ajustado`) ya
+llegan a `plan_warnings`/UI (verificado 1:1 en BD: presente con el conteo exacto en los 4 planes con
+tensión real — half-limitador, oly-diales, duatlon, edge-sin-datos — y ausente en los otros 8, incluidos
+maraton/diez-k) y `assignDays` queda extraída y testeada (5 tests nuevos, 407/407 verdes). D5 +0.4
+(8.8→9.2, único movimiento; +1 en los 4 escenarios con tensión real). Calendario re-verificado exhaustivo
+(1244/1244 asignaciones, 0 violaciones, mismo rango de TSS que it12) — el refactor NO reintrodujo el P0.
+Hallazgo nuevo: el refactor de `assignDays` cambió el consumo de días de LAZY a EAGER, lo que PUEDE
+desplazar el día de una sesión si otra intercalada resulta `unresolved` — confirmado mecánicamente con un
+test temporal, pero **dormant** en esta batería (`unresolved=0` en los 12 planes) así que no descuenta
+puntos (P2, no P0/P1). Mantiene 0 P0/P1 (2ª iteración limpia consecutiva junto con it12) pero **89.9 sigue
+sin cruzar 90** — y como it12 tampoco llegó a 90, el contador de "≥90 y limpia ×2" sigue en 0. Mejor score
+de la serie (supera a it07, 89.6). Detalle completo: `iteracion-13-veredicto.md`.
 
 **Hito it03**: **0 P0 y 0 P1** por primera vez con la batería completa (media
 condición del GOAL). Score 88 < 90 → falta ~2 pts de P2. 4/12 escenarios ya ≥90

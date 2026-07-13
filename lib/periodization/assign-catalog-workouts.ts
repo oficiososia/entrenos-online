@@ -251,26 +251,29 @@ export async function assignCatalogWorkouts(
       const objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
       for (let i = 0; i < c.planned_sessions_count; i++) order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + i * 37 });
     }
-    // Días del scheduler alineados 1:1 con `order` (assignDays: puro/testeable).
-    const days = assignDays(built.days, order.map((o) => ({ discipline: o.discCode, zone: o.zoneCode })), availableDays);
-
     // Resolver cada sesión → zona ENTREGADA (generado o no) para ponderar la carga
-    // por lo REAL, no lo prescrito.
-    const placed: Array<{ zoneCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
-    order.forEach((o, k) => {
+    // por lo REAL, no lo prescrito. Se resuelve ANTES de repartir días para que una
+    // sesión SIN resolver no "gaste" el día de otra de la misma clave (consumo lazy,
+    // no eager — P2 it13; dormido hoy porque unresolved=0, pero correcto).
+    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
+    for (const o of order) {
       const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelId, o.objectiveId, o.seed);
-      if (!res) { unresolved += 1; return; }
+      if (!res) { unresolved += 1; continue; }
       if (res.generated) generated += 1;
       placed.push({
         zoneCode: o.zoneCode,
+        discCode: o.discCode,
         deliveredZone: res.block.zoneCode || o.zoneCode,
         discId: o.c.discipline_id,
         workoutId: res.block.workoutId,
         estimatedTss: res.block.estimatedTss,
         generated: res.generated,
-        day: days[k] ?? 1,
+        day: 0,
       });
-    });
+    }
+    // Días del scheduler repartidos SOLO sobre las sesiones RESUELTAS (assignDays: puro/testeable).
+    const days = assignDays(built.days, placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode })), availableDays);
+    placed.forEach((p, k) => { p.day = days[k]!; });
 
     // (3) Carga por sesión ponderada por la zona ENTREGADA (un Z3 servido para un
     //     Z4 pesa como Z3, no como Z4 — el número no miente) sobre el target_tss.
