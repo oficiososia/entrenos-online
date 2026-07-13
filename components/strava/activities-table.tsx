@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ function formatKm(meters: number | null | undefined): string {
 
 export function ActivitiesTable(props: ActivitiesTableProps) {
   const { athleteId, activities, assignmentsById, verdicts } = props;
+  const router = useRouter();
   const [repairing, startRepair] = useTransition();
   const [recomputing, startRecompute] = useTransition();
   const [msg, setMsg] = useState<{
@@ -67,6 +69,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
           kind: "ok",
           text: `Re-emparejadas ${j.repaired} actividades (${j.failed} fallidas).`,
         });
+        router.refresh();
       } catch (e) {
         setMsg({
           kind: "err",
@@ -89,6 +92,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
           kind: "ok",
           text: `TSS recalculado: ${j.updated} actualizadas, ${j.unscored} sin base.`,
         });
+        router.refresh();
       } catch (e) {
         setMsg({
           kind: "err",

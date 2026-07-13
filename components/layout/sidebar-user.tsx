@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChevronsUpDown, LogOut, User as UserIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,7 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
+        <DropdownMenuItem render={<Link href="/perfil" />}>
           <UserIcon className="size-4" />
           Mi perfil
         </DropdownMenuItem>

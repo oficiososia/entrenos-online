@@ -604,10 +604,12 @@ function PhaseEditCard({
   methodologyId,
   phase,
   onSaved,
+  onCancel,
 }: {
   methodologyId: string;
   phase: PhaseGuidance;
   onSaved: () => void;
+  onCancel: () => void;
 }) {
   const colorClass =
     PHASE_COLORS[phase.phase_code] ?? "bg-slate-500/10 text-slate-600 border-slate-500/20";
@@ -683,7 +685,10 @@ function PhaseEditCard({
               size="sm"
               variant="outline"
               className="h-7 gap-1 text-xs"
-              onClick={() => setForm(phaseToEditState(phase))}
+              onClick={() => {
+                setForm(phaseToEditState(phase));
+                onCancel();
+              }}
               disabled={isPending}
             >
               <X className="h-3 w-3" />
@@ -1297,6 +1302,7 @@ function MethodologyEditDetail({
                     setEditingPhase(null);
                     onSaved();
                   }}
+                  onCancel={() => setEditingPhase(null)}
                 />
               ) : (
                 <div key={phase.phase_code} className="relative group">

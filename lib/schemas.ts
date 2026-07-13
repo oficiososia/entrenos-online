@@ -27,6 +27,15 @@ export const signUpSchema = z.object({
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .min(1, "Introduce tu email")
+    .email("Email no válido"),
+});
+
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
 /* -------------------------------------------------------------------------- */
 /* Library: workouts + workout_blocks                                         */
 /* -------------------------------------------------------------------------- */

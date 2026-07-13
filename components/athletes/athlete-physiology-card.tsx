@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   AlertCircle,
@@ -35,6 +36,7 @@ export function AthletePhysiologyCard({
   athleteId: string;
   initial: PhysiologyInitial;
 }) {
+  const router = useRouter();
   const [saving, startSave] = useTransition();
   const [recomputing, startRecompute] = useTransition();
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(
@@ -69,6 +71,7 @@ export function AthletePhysiologyCard({
           kind: "ok",
           text: `TSS recalculado: ${j.updated} actualizadas, ${j.unscored} sin base de cálculo.`,
         });
+        router.refresh();
       } catch (e) {
         setMsg({
           kind: "err",

@@ -145,6 +145,37 @@ function SortIcon({ col, sort }: { col: SortKey; sort: SortState }) {
   );
 }
 
+/**
+ * Sortable column header. Defined at module scope (not inside
+ * AthleteRosterTable's render) so its function identity is stable across
+ * re-renders — otherwise React remounts every <Th> on each sort click
+ * (losing keyboard focus and preventing the sort icon from animating).
+ * `sort`/`onSort` are threaded in as props instead of closed over.
+ */
+function Th({
+  col,
+  sort,
+  onSort,
+  children,
+  className,
+}: {
+  col: SortKey;
+  sort: SortState;
+  onSort: (col: SortKey) => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <TableHead
+      className={`cursor-pointer select-none whitespace-nowrap ${className ?? ""}`}
+      onClick={() => onSort(col)}
+    >
+      {children}
+      <SortIcon col={col} sort={sort} />
+    </TableHead>
+  );
+}
+
 function sortRows(rows: AthleteRosterRow[], sort: SortState): AthleteRosterRow[] {
   return [...rows].sort((a, b) => {
     const av = a[sort.key];
@@ -194,26 +225,6 @@ export function AthleteRosterTable({
   const filtered = applyFilter(rows, filterCondition);
   const sorted = sortRows(filtered, sort);
 
-  function Th({
-    col,
-    children,
-    className,
-  }: {
-    col: SortKey;
-    children: React.ReactNode;
-    className?: string;
-  }) {
-    return (
-      <TableHead
-        className={`cursor-pointer select-none whitespace-nowrap ${className ?? ""}`}
-        onClick={() => toggleSort(col)}
-      >
-        {children}
-        <SortIcon col={col} sort={sort} />
-      </TableHead>
-    );
-  }
-
   if (sorted.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
@@ -232,21 +243,23 @@ export function AthleteRosterTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <Th col="name">Atleta</Th>
-              <Th col="complianceWeek" className="text-center">
+              <Th col="name" sort={sort} onSort={toggleSort}>
+                Atleta
+              </Th>
+              <Th col="complianceWeek" sort={sort} onSort={toggleSort} className="text-center">
                 Compliance sem.
               </Th>
-              <Th col="tsbNow" className="text-center">
+              <Th col="tsbNow" sort={sort} onSort={toggleSort} className="text-center">
                 TSB
               </Th>
-              <Th col="ctlNow" className="text-center">
+              <Th col="ctlNow" sort={sort} onSort={toggleSort} className="text-center">
                 CTL
               </Th>
-              <Th col="daysSinceSync" className="text-center">
+              <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className="text-center">
                 Último sync
               </Th>
               <TableHead>Próximo A</TableHead>
-              <Th col="missedThisWeek" className="text-center">
+              <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
                 Perdidas
               </Th>
               <TableHead className="w-10" />
