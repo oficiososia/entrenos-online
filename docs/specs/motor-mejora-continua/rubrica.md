@@ -89,7 +89,18 @@ validación del coach, **no** penalizando la estructura. Cobertura hoy: natació
 
 | Iteración | Fecha | Estructura /100 | D1/15 | D2/15 | D3/15 | D4/12 | D5/12 | D6/11 | D7/10 | D8/10 | P0 | P1 | P2 |
 |-----------|-------|-----------------|-------|-------|-------|-------|-------|-------|-------|-------|----|----|----|
-| *(el juez rellena la 1ª fila v2 re-juzgando los planes it13)* | | | | | | | | | | | | | |
+| 14 (re-juzga it13) | 2026-07-13 | 91.3 | 14.1 | 13.6 | 13.4 | 10.6 | 11.4 | 10.2 | 9.1 | 9.0 | 0 | 1 | 5 |
+
+**it14 (primera v2, resumen)**: re-puntúa los 12 planes de it13 bajo la rúbrica v2 (dos ejes),
+sin regenerar nada. Separar estructura de contenido subió el score conceptual (91.3 vs 89.9 de
+it13-v1), confirmando que parte del techo v1 era contenido — pero destapó un P1 nuevo que v1
+nunca aisló: `carrera` no recibe ninguna sesión Z4+ en los 9 escenarios multi-disciplina
+(natación sí llega a Z4/Z5), confirmado en 2 planes independientes vía `microcycle_zone_
+distribution`. También un P2 de código nuevo (D4: `assign-catalog-workouts.ts` recalcula el
+objetivo de sesión sin `isLong`, coordenada latente hoy sin impacto porque `objectives` no
+tiene códigos BASE). D5 sigue siendo la dimensión más fuerte (11.4/12, calendario verificado
+fresco: 0 violaciones de `available_days`, 1244 asignaciones exactas). Detalle:
+`iteracion-14-veredicto.md`.
 
 ---
 
