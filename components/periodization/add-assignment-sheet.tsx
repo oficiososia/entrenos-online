@@ -140,6 +140,10 @@ export function AddAssignmentSheet({
   // when the discipline filter changes.
   const [fetchedWorkouts, setFetchedWorkouts] = React.useState<SuggestedWorkout[]>([]);
   const [workoutsLoading, setWorkoutsLoading] = React.useState(false);
+  // P1-7: distingue "fallo de red/servidor" de "catálogo vacío" — antes ambos
+  // casos caían en el mismo mensaje "No hay entrenamientos que coincidan.".
+  const [workoutsError, setWorkoutsError] = React.useState(false);
+  const [retryToken, setRetryToken] = React.useState(0);
 
   // Reset state when the sheet transitions to closed (during render —
   // avoids cascading effects).
@@ -154,15 +158,18 @@ export function AddAssignmentSheet({
       setWorkoutTab("catalogo");
       setMode("workout");
       setFetchedWorkouts([]);
+      setWorkoutsError(false);
     }
   }
 
-  // Fetch workouts when the sheet opens or discipline changes
+  // Fetch workouts when the sheet opens, cambia la disciplina, o el coach pide
+  // reintentar (retryToken) tras un error de red.
   React.useEffect(() => {
     if (!open || mode !== "workout" || workoutTab !== "catalogo") return;
 
     let cancelled = false;
     setWorkoutsLoading(true);
+    setWorkoutsError(false);
 
     fetch(buildFetchUrl(selectedDisc, athleteLevels))
       .then((res) => {
@@ -178,6 +185,8 @@ export function AddAssignmentSheet({
       .catch((err: unknown) => {
         if (!cancelled) {
           console.error("[AddAssignmentSheet] fetch error", err);
+          setFetchedWorkouts([]);
+          setWorkoutsError(true);
           setWorkoutsLoading(false);
         }
       });
@@ -185,7 +194,7 @@ export function AddAssignmentSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, workoutTab, selectedDisc, athleteLevels]);
+  }, [open, mode, workoutTab, selectedDisc, athleteLevels, retryToken]);
 
   const sourceWorkouts = fetchedWorkouts;
 
@@ -353,9 +362,15 @@ export function AddAssignmentSheet({
         {mode === "workout" ? (
           <>
             {/* Sub-tabs: Catálogo / Libre */}
-            <div className="flex items-center gap-1 border-b border-border px-4 py-2">
+            <div
+              role="tablist"
+              aria-label="Origen del workout"
+              className="flex items-center gap-1 border-b border-border px-4 py-2"
+            >
               <button
+                role="tab"
                 type="button"
+                aria-selected={workoutTab === "catalogo"}
                 onClick={() => setWorkoutTab("catalogo")}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -367,7 +382,9 @@ export function AddAssignmentSheet({
                 Del catálogo
               </button>
               <button
+                role="tab"
                 type="button"
+                aria-selected={workoutTab === "libre"}
                 onClick={() => setWorkoutTab("libre")}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -433,11 +450,15 @@ export function AddAssignmentSheet({
 
                 {/* Buscador */}
                 <div className="relative">
+                  <label htmlFor="catalog-workout-search" className="sr-only">
+                    Buscar por descripción u objetivo
+                  </label>
                   <Search
                     className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                     aria-hidden="true"
                   />
                   <Input
+                    id="catalog-workout-search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Buscar por descripción u objetivo…"
@@ -456,6 +477,22 @@ export function AddAssignmentSheet({
                         className="size-4 animate-spin text-muted-foreground"
                         aria-hidden="true"
                       />
+                    </div>
+                  ) : workoutsError ? (
+                    <div className="flex flex-col items-center gap-2 px-1 py-8 text-center">
+                      <p className="text-[11px] text-muted-foreground">
+                        No se pudo cargar el catálogo. Comprueba tu conexión e
+                        inténtalo de nuevo.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRetryToken((n) => n + 1)}
+                        className="h-7 px-3 text-[11px]"
+                      >
+                        Reintentar
+                      </Button>
                     </div>
                   ) : filteredWorkouts.length === 0 ? (
                     <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
@@ -614,11 +651,15 @@ export function AddAssignmentSheet({
                 </div>
 
                 <div className="relative">
+                  <label htmlFor="session-search" className="sr-only">
+                    Buscar sesión por nombre
+                  </label>
                   <Search
                     className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                     aria-hidden="true"
                   />
                   <Input
+                    id="session-search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Buscar sesión por nombre…"

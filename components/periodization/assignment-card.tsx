@@ -134,6 +134,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
               assignment.status === "completed" ? "planned" : "completed",
             )
           }
+          onKeyDown={(e) => e.stopPropagation()}
           className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label="Marcar como completado"
           disabled={pending}
@@ -148,6 +149,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
               assignment.status === "skipped" ? "planned" : "skipped",
             )
           }
+          onKeyDown={(e) => e.stopPropagation()}
           className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label="Marcar como saltado"
           disabled={pending}
@@ -157,6 +159,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         <button
           type="button"
           onClick={handleDelete}
+          onKeyDown={(e) => e.stopPropagation()}
           className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           aria-label="Eliminar asignación"
           disabled={pending}

@@ -181,6 +181,14 @@ export async function persistPlanWarnings(
  * cada fillFotoGridCore llama antes a persistPlanWarnings (delete+insert de los
  * base), así que el siguiente fill limpia también este. Para avisos que se
  * computan tarde (p.ej. contenido_generado, que necesita el conteo de enlaces).
+ *
+ * UPSERT por (periodization_id, code) — la tabla tiene un unique constraint en
+ * ese par (20260711130000_plan_warnings.sql). Un INSERT plano puede chocar con
+ * ese constraint (dos regeneraciones solapadas por doble clic en "Guardar
+ * diales") y el error quedaba silenciado por el contrato no-fatal de este
+ * módulo; el coach se quedaba con el aviso de la regeneración vieja. El upsert
+ * es atómico (INSERT ... ON CONFLICT DO UPDATE) y sustituye el mensaje por el
+ * de la última regeneración en vez de fallar o duplicar la fila.
  */
 export async function appendPlanWarning(
   supabase: SupabaseLike,
@@ -189,6 +197,9 @@ export async function appendPlanWarning(
 ): Promise<string | null> {
   const { error } = await supabase
     .from("plan_warnings")
-    .insert({ periodization_id: periodizationId, code: warning.code, message: warning.message });
+    .upsert(
+      { periodization_id: periodizationId, code: warning.code, message: warning.message },
+      { onConflict: "periodization_id,code" },
+    );
   return error ? (error.message as string) : null;
 }

@@ -24,8 +24,11 @@ export function PlanWarnings({ warnings }: { warnings: PlanWarningRow[] }) {
         Avisos del motor de planificación
       </div>
       <ul className="list-disc space-y-1 pl-5 text-[13px] leading-snug text-amber-800/90 dark:text-amber-200/90">
-        {warnings.map((w) => (
-          <li key={w.code}>{w.message}</li>
+        {warnings.map((w, i) => (
+          // key estable pero defensivo ante duplicados de `code`: el motor ya
+          // hace upsert por (periodization_id, code) (plan-warnings.ts), pero
+          // el índice evita una key de React duplicada si algo se cuela.
+          <li key={`${w.code}-${i}`}>{w.message}</li>
         ))}
       </ul>
     </section>

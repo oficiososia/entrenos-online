@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { computePlanWarnings, generatedContentWarning } from "./plan-warnings";
+import { appendPlanWarning, computePlanWarnings, generatedContentWarning } from "./plan-warnings";
 
 const BASE = {
   weeks: 24,
@@ -95,5 +95,47 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   it("singular vs plural", () => {
     expect(generatedContentWarning(1)?.message).toContain("1 sesión ");
     expect(generatedContentWarning(2)?.message).toContain("2 sesiones");
+  });
+});
+
+describe("appendPlanWarning (P2 auditoría: upsert por periodization_id+code, no INSERT plano)", () => {
+  it("hace upsert con onConflict periodization_id,code — evita fila duplicada en regeneraciones solapadas (doble clic)", async () => {
+    const calls: Array<{ table: string; payload: unknown; opts: unknown }> = [];
+    const supabase = {
+      from(table: string) {
+        return {
+          upsert(payload: unknown, opts: unknown) {
+            calls.push({ table, payload, opts });
+            return Promise.resolve({ error: null });
+          },
+        };
+      },
+    };
+
+    const err = await appendPlanWarning(supabase, "periodization-1", {
+      code: "contenido_generado",
+      message: "3 sesiones generadas",
+    });
+
+    expect(err).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].table).toBe("plan_warnings");
+    expect(calls[0].payload).toEqual({
+      periodization_id: "periodization-1",
+      code: "contenido_generado",
+      message: "3 sesiones generadas",
+    });
+    expect(calls[0].opts).toEqual({ onConflict: "periodization_id,code" });
+  });
+
+  it("propaga el mensaje de error si el upsert falla (contrato no-fatal: string, no throw)", async () => {
+    const supabase = {
+      from() {
+        return { upsert: () => Promise.resolve({ error: { message: "boom" } }) };
+      },
+    };
+
+    const err = await appendPlanWarning(supabase, "p1", { code: "x", message: "y" });
+    expect(err).toBe("boom");
   });
 });
