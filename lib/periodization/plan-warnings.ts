@@ -134,6 +134,21 @@ export function generatedContentWarning(count: number): PlanWarning | null {
   };
 }
 
+/**
+ * Aviso de CALENDARIO AJUSTADO: en `count` semanas el scheduler no pudo cumplir
+ * todas las reglas de recuperación (una dura sin hueco, una larga que no cabe en
+ * los días disponibles…) y lo resolvió lo mejor posible. Antes estos avisos se
+ * computaban y se DESCARTABAN en silencio (P2 it12); ahora llegan al coach. Puro.
+ * null si no hubo ninguno.
+ */
+export function schedulerAdjustedWarning(count: number): PlanWarning | null {
+  if (count <= 0) return null;
+  return {
+    code: "calendario_ajustado",
+    message: `En ${count} ${count === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+  };
+}
+
 interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;

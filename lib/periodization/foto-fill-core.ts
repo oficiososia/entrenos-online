@@ -18,7 +18,7 @@ import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike } from "./see
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
@@ -435,6 +435,13 @@ export async function fillFotoGridCore(
       if (genWarn) {
         const wErr = await appendPlanWarning(supabase, periodizationId, genWarn);
         if (wErr) console.error("[fillFotoGridCore] contenido_generado", wErr);
+      }
+      // Avisos del scheduler (semanas donde no cupieron todas las reglas): antes se
+      // descartaban; ahora llegan al panel del coach (P2 it12).
+      const schedWarn = schedulerAdjustedWarning(assigned.schedWarningWeeks);
+      if (schedWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
+        if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
       }
     }
   } catch {

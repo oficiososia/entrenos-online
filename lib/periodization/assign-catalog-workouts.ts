@@ -29,13 +29,46 @@ export interface SupabaseLike {
 }
 
 export type AssignResult =
-  | { ok: true; created: number; generated: number; unresolved: number }
+  | { ok: true; created: number; generated: number; unresolved: number; schedWarningWeeks: number }
   | { ok: false; error: string };
 
 /** IF representativo por zona (Coggan) para ponderar la carga por sesión. */
 const ZONE_IF: Record<string, number> = {
   Z1: 0.55, Z2: 0.7, Z3: 0.8, Z4: 0.88, Z5: 0.95, Z6: 1.05, Z7: 1.15, Z8: 1.25,
 };
+
+/**
+ * Reparte los DÍAS que el scheduler (`buildWeekSchedule`) asignó a cada sesión
+ * de la semana, en el MISMO orden en que se crean las asignaciones. Consume por
+ * (disciplina|zona); si el scheduler no colocó alguna (dura sin hueco), cae a un
+ * reparto rotatorio por los días disponibles (nunca apila). Puro y determinista
+ * — es la lógica donde vivía el P0 it11, ahora aislada y testeable. Devuelve un
+ * día (1..7) por cada `session`, alineado 1:1 con el array de entrada.
+ */
+export function assignDays(
+  scheduleDays: Array<{ day: number; sessions: Array<{ discipline: string; zone: string }> }>,
+  sessions: Array<{ discipline: string; zone: string }>,
+  availableDays: number[],
+): number[] {
+  const queue = new Map<string, number[]>();
+  for (const d of scheduleDays) {
+    for (const s of d.sessions) {
+      const k = `${s.discipline}|${s.zone}`;
+      const q = queue.get(k);
+      if (q) q.push(d.day);
+      else queue.set(k, [d.day]);
+    }
+  }
+  const fallback = availableDays.length > 0 ? availableDays : [1];
+  const out: number[] = [];
+  let fbIdx = 0;
+  for (const s of sessions) {
+    const q = queue.get(`${s.discipline}|${s.zone}`);
+    if (q && q.length > 0) out.push(q.shift()!);
+    else out.push(fallback[fbIdx++ % fallback.length]!);
+  }
+  return out;
+}
 
 /** Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta a 1000). */
 async function loadCatalogIndex(
@@ -171,6 +204,7 @@ export async function assignCatalogWorkouts(
   const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; custom_description: string | null }> = [];
   let generated = 0;
   let unresolved = 0;
+  let schedWarningWeeks = 0;
   const addDays = (iso: string, n: number): string => {
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
@@ -192,10 +226,9 @@ export async function assignCatalogWorkouts(
     if (!micro) continue;
     const phase = planPhaseFromTrainingPhaseCode(phaseByMeso.get(micro.mesocycle_id));
 
-    // (1) DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
-    //     largas al finde, respeta available_days) — NO `i % 7` (P0 it11: apilaba
-    //     toda la semana en lunes e ignoraba la disponibilidad). Se calcula una vez
-    //     por semana y se consume por (disciplina|zona).
+    // DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
+    // largas al finde, respeta available_days) — NO `i % 7` (P0 it11: apilaba toda
+    // la semana en lunes e ignoraba la disponibilidad).
     const zoneCounts: ZoneCount[] = [];
     for (const c of cells) {
       const disc = discCodeById.get(c.discipline_id);
@@ -203,51 +236,41 @@ export async function assignCatalogWorkouts(
       if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
     const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays });
-    const dayQueue = new Map<string, number[]>();
-    for (const day of built.days) {
-      for (const s of day.sessions) {
-        const k = `${s.discipline}|${s.zone}`;
-        const q = dayQueue.get(k);
-        if (q) q.push(day.day);
-        else dayQueue.set(k, [day.day]);
-      }
-    }
-    let fbIdx = 0;
-    const nextDay = (disc: string, zone: string): number => {
-      const q = dayQueue.get(`${disc}|${zone}`);
-      if (q && q.length > 0) return q.shift()!;
-      // Sin hueco del scheduler (p.ej. dura sin sitio, ya avisada): reparte por los
-      // días disponibles en vez de apilar.
-      const day = availableDays[fbIdx % availableDays.length] ?? 1;
-      fbIdx += 1;
-      return day;
-    };
+    // Avisos del scheduler (dura sin hueco, largas que no caben…) que ANTES se
+    // descartaban en silencio (P2 it12): cuéntalos para avisar al coach.
+    if (built.warnings.length > 0) schedWarningWeeks += 1;
 
-    // (2) Resolver TODAS las sesiones de la semana → conocemos la zona ENTREGADA
-    //     (generado o no) para ponderar la carga por lo REAL, no lo prescrito.
+    // Orden canónico de sesiones (el mismo en que se crean) → coordenada + semilla.
     const weekIndex = weekIndexByMicro.get(microId) ?? 0;
-    const placed: Array<{ zoneCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
+    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number }> = [];
     for (const c of cells) {
       const zoneCode = zoneCodeById.get(c.zone_id) ?? null;
       const discCode = discCodeById.get(c.discipline_id) ?? null;
       if (!zoneCode || !discCode) continue;
       const obj = deriveSessionObjective({ discipline: discCode, zone: zoneCode, phase, microcycleType: micro.microcycle_type, levelN: repLevelN });
       const objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
-      for (let i = 0; i < c.planned_sessions_count; i++) {
-        const res = resolveOrGenerate(index, c.discipline_id, c.zone_id, zoneCode, levelId, objectiveId, weekIndex + i * 37);
-        if (!res) { unresolved += 1; continue; }
-        if (res.generated) generated += 1;
-        placed.push({
-          zoneCode,
-          deliveredZone: res.block.zoneCode || zoneCode,
-          discId: c.discipline_id,
-          workoutId: res.block.workoutId,
-          estimatedTss: res.block.estimatedTss,
-          generated: res.generated,
-          day: nextDay(discCode, zoneCode),
-        });
-      }
+      for (let i = 0; i < c.planned_sessions_count; i++) order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + i * 37 });
     }
+    // Días del scheduler alineados 1:1 con `order` (assignDays: puro/testeable).
+    const days = assignDays(built.days, order.map((o) => ({ discipline: o.discCode, zone: o.zoneCode })), availableDays);
+
+    // Resolver cada sesión → zona ENTREGADA (generado o no) para ponderar la carga
+    // por lo REAL, no lo prescrito.
+    const placed: Array<{ zoneCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
+    order.forEach((o, k) => {
+      const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelId, o.objectiveId, o.seed);
+      if (!res) { unresolved += 1; return; }
+      if (res.generated) generated += 1;
+      placed.push({
+        zoneCode: o.zoneCode,
+        deliveredZone: res.block.zoneCode || o.zoneCode,
+        discId: o.c.discipline_id,
+        workoutId: res.block.workoutId,
+        estimatedTss: res.block.estimatedTss,
+        generated: res.generated,
+        day: days[k] ?? 1,
+      });
+    });
 
     // (3) Carga por sesión ponderada por la zona ENTREGADA (un Z3 servido para un
     //     Z4 pesa como Z3, no como Z4 — el número no miente) sobre el target_tss.
@@ -283,5 +306,5 @@ export async function assignCatalogWorkouts(
     if (error) return { ok: false, error: error.message };
     created += Math.min(500, rows.length - i);
   }
-  return { ok: true, created, generated, unresolved };
+  return { ok: true, created, generated, unresolved, schedWarningWeeks };
 }
