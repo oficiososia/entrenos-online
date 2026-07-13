@@ -14,6 +14,7 @@ import {
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
+import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
   daysBetween,
   formatDate,
@@ -313,6 +314,20 @@ export default async function PeriodizationDetailPage({
       : undefined;
   const athleteAvailableDays = periodization.athlete.available_days ?? undefined;
 
+  // P0-2 (auditoría interfaz entrenador): "Foto → Calendario por día" pintaba
+  // SOLO una simulación cliente y nunca leía `workout_assignments`, así que
+  // divergía de la pestaña "Calendario" real tras editar la foto, mover una
+  // asignación o cambiar los días entrenables. Reusamos aquí las MISMAS
+  // asignaciones ya cargadas por `fetchPeriodizationById` (idéntica fuente que
+  // `MicrocycleGrid`/`DayCell`), agrupadas por microciclo, para que
+  // `PlanDayCalendar` pinte la realidad y solo simule semanas sin asignar aún.
+  const assignmentsByMicrocycle: Record<string, AssignmentRow[]> = {};
+  for (const m of periodization.mesocycles) {
+    for (const mc of m.microcycles) {
+      assignmentsByMicrocycle[mc.id] = mc.assignments;
+    }
+  }
+
   return (
     <PlanningPageShell
       copilotPanel={
@@ -496,6 +511,7 @@ export default async function PeriodizationDetailPage({
                   foto={foto}
                   availableDays={athleteAvailableDays}
                   levelN={representativeLevelN}
+                  assignmentsByMicrocycle={assignmentsByMicrocycle}
                 />
               </section>
             </section>

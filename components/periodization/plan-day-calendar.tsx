@@ -3,15 +3,23 @@
 import * as React from "react";
 
 import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
+import type { AssignmentRow } from "@/lib/periodization/queries";
 import { buildWeekSchedule, type ZoneCount } from "@/lib/periodization/build-week-schedule";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
+import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { cn } from "@/lib/utils";
 
 /**
- * Calendario por DÍA del plan: coloca cada sesión de la foto en su día con su
- * objetivo exacto (motor `buildWeekSchedule`, puro). Recuperación repartida,
- * calidad espaciada (≥48h, nunca dos duras Z4+ el mismo día), largas en finde.
- * Se computa en cliente a partir de la foto ya cargada (sin fetch nuevo).
+ * Calendario por DÍA del plan: por semana, pinta las asignaciones REALES
+ * (`workout_assignments`, agrupadas por `scheduled_date`) cuando ya existen —
+ * la MISMA fuente que la pestaña "Calendario" (`microcycle-grid.tsx` /
+ * `day-cell.tsx`), así ambas vistas leen lo mismo y no divergen tras editar
+ * la foto, mover una asignación o cambiar los días entrenables (P0-2,
+ * auditoría interfaz entrenador). Si una semana AÚN no tiene ninguna
+ * asignación, cae a una previsualización simulada (motor `buildWeekSchedule`,
+ * puro) con el objetivo exacto de cada sesión: recuperación repartida, calidad
+ * espaciada (≥48h, nunca dos duras Z4+ el mismo día), largas en finde. Se
+ * computa en cliente a partir de props ya cargadas (sin fetch nuevo).
  */
 
 const DAY_LABELS = ["", "L", "M", "X", "J", "V", "S", "D"];
@@ -41,18 +49,83 @@ function phaseAccent(phase: string): string {
   }
 }
 
+/** Sesión ya colocada en un día — forma unificada, real o simulada, para pintar la celda. */
+interface DaySessionView {
+  discipline: string;
+  zone: string;
+  label: string;
+  isLong?: boolean;
+  status?: AssignmentRow["status"];
+}
+
+/**
+ * Traduce una asignación real (`workout_assignments`) a la forma que pinta la
+ * celda del día. Misma lógica que `AssignmentCard`: disciplina/zona del
+ * segmento "main" para sesiones multi-bloque, o del bloque único.
+ */
+function assignmentToDayView(a: AssignmentRow): DaySessionView {
+  if (a.session) {
+    const segments = a.session.segments;
+    const main = segments.find((s) => s.segment_kind === "main") ?? segments[0] ?? null;
+    const mainBlock = main?.workout?.block ?? null;
+    return {
+      discipline: mainBlock?.disc_code || a.session.discipline.code,
+      zone: mainBlock?.zone_code ?? "",
+      label: a.session.name,
+      status: a.status,
+    };
+  }
+  const block = a.workout?.block ?? null;
+  return {
+    discipline: block?.disc_code ?? "",
+    zone: block?.zone_code ?? "",
+    label: a.workout?.description ?? a.custom_description ?? "—",
+    status: a.status,
+  };
+}
+
+/** Agrupa las asignaciones reales de una semana por día (1=lun..7=dom) — mismo criterio que `MicrocycleGrid` (`week_start` + i días). */
+function groupRealAssignmentsByDay(
+  weekStart: string,
+  assignments: AssignmentRow[],
+): Array<{ day: number; sessions: DaySessionView[] }> {
+  const start = parseDate(weekStart);
+  return Array.from({ length: 7 }, (_, i) => {
+    const iso = formatDate(addDays(start, i));
+    return {
+      day: i + 1,
+      sessions: assignments.filter((a) => a.scheduled_date === iso).map(assignmentToDayView),
+    };
+  });
+}
+
 interface PlanDayCalendarProps {
   foto: PeriodizationFoto;
   /** Días entrenables del atleta (1=lun..7=dom). Por defecto los 7. */
   availableDays?: number[];
   /** Nivel del atleta para la coordenada del objetivo. */
   levelN?: number;
+  /**
+   * Asignaciones reales (`workout_assignments`) agrupadas por `microcycle_id`
+   * — la MISMA fuente que pinta la pestaña "Calendario"
+   * (`lib/periodization/queries.ts#fetchPeriodizationById`). Cuando una
+   * semana tiene asignaciones aquí se pintan ELLAS (reflejan ediciones,
+   * movimientos y días entrenables reales); si no, se cae a la
+   * previsualización simulada con `buildWeekSchedule`.
+   */
+  assignmentsByMicrocycle?: Record<string, AssignmentRow[]>;
 }
 
-export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCalendarProps) {
+export function PlanDayCalendar({
+  foto,
+  availableDays,
+  levelN = 6,
+  assignmentsByMicrocycle = {},
+}: PlanDayCalendarProps) {
   const [sel, setSel] = React.useState(0);
 
-  // Precompute los horarios de todas las semanas (barato, puro).
+  // Precompute los horarios SIMULADOS de todas las semanas (barato, puro) —
+  // solo se usan de fallback en semanas sin ninguna asignación real todavía.
   const schedules = React.useMemo(
     () =>
       (foto.weeks ?? []).map((w) => {
@@ -86,8 +159,26 @@ export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCale
   const week = weeks[sel]!;
   const sched = schedules[sel]!;
   const phase = planPhaseFromTrainingPhaseCode(week.phase_code ?? undefined);
-  const total = sched.days.reduce((a, d) => a + d.sessions.length, 0);
-  const hard = sched.days.reduce(
+
+  // Asignaciones reales de ESTA semana (mismo dato que la pestaña Calendario).
+  // Si existen, mandan sobre la simulación — reflejan ediciones/movimientos.
+  const realAssignments = assignmentsByMicrocycle[week.microcycle_id] ?? [];
+  const isReal = realAssignments.length > 0;
+
+  const displayDays: Array<{ day: number; sessions: DaySessionView[] }> = isReal
+    ? groupRealAssignmentsByDay(week.week_start, realAssignments)
+    : sched.days.map((d) => ({
+        day: d.day,
+        sessions: d.sessions.map((s) => ({
+          discipline: s.discipline,
+          zone: s.zone,
+          label: s.label ?? "",
+          isLong: s.isLong,
+        })),
+      }));
+
+  const total = displayDays.reduce((a, d) => a + d.sessions.length, 0);
+  const hard = displayDays.reduce(
     (a, d) => a + d.sessions.filter((s) => Number(s.zone.replace(/\D/g, "")) >= 4).length,
     0,
   );
@@ -124,6 +215,21 @@ export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCale
             {week.microcycle_type}
           </span>
         ) : null}
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[11px] font-medium",
+            isReal
+              ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200"
+              : "bg-muted text-muted-foreground",
+          )}
+          title={
+            isReal
+              ? "Asignaciones reales guardadas — igual que la pestaña Calendario. Refleja ediciones y movimientos."
+              : "Previsualización: esta semana aún no tiene asignaciones reales guardadas; se simula con el motor de colocación."
+          }
+        >
+          {isReal ? "Real" : "≈ previsualización"}
+        </span>
         <span className="ml-auto text-[11px] text-muted-foreground">
           {total} sesiones · {hard} duras (Z4+)
         </span>
@@ -132,7 +238,7 @@ export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCale
       {/* Rejilla de 7 días */}
       <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
         {Array.from({ length: 7 }, (_, k) => k + 1).map((day) => {
-          const d = sched.days.find((x) => x.day === day);
+          const d = displayDays.find((x) => x.day === day);
           return (
             <div key={day} className="min-h-[80px] rounded-xl border border-border bg-card p-1.5">
               <div className="mb-1 text-center text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -144,10 +250,14 @@ export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCale
                 d.sessions.map((s, idx) => (
                   <div
                     key={idx}
-                    className={cn("mb-1 rounded-md px-1.5 py-1 text-[11px] leading-tight", zoneClasses(s.zone))}
+                    className={cn(
+                      "mb-1 rounded-md px-1.5 py-1 text-[11px] leading-tight",
+                      s.zone ? zoneClasses(s.zone) : "bg-muted text-muted-foreground",
+                      s.status === "skipped" && "opacity-50",
+                    )}
                   >
                     <div className="font-semibold">
-                      {DISC_ABBR[s.discipline] ?? s.discipline} {s.zone}
+                      {DISC_ABBR[s.discipline] ?? (s.discipline || "?")} {s.zone || "—"}
                       {s.isLong ? " ✦" : ""}
                     </div>
                     <div className="text-[10px] opacity-85">{s.label}</div>
@@ -163,7 +273,7 @@ export function PlanDayCalendar({ foto, availableDays, levelN = 6 }: PlanDayCale
       <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
         <span>Z1 recuperación · Z2 base · Z3-Z4 tempo/umbral · Z5+ calidad · ✦ salida larga</span>
       </div>
-      {sched.warnings.length > 0 ? (
+      {!isReal && sched.warnings.length > 0 ? (
         <ul className="list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-400">
           {sched.warnings.map((w, i) => (
             <li key={i}>{w}</li>
