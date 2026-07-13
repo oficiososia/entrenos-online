@@ -21,6 +21,7 @@
 import { deriveSessionObjective } from "./session-objective";
 import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -98,17 +99,23 @@ export async function assignCatalogWorkouts(
   const objectiveIdByCode = new Map<string, number>();
   for (const o of (objRows ?? []) as Array<{ id: number; code: string }>) objectiveIdByCode.set(o.code, o.id);
 
-  // Nivel representativo del atleta (media de sus niveles por disciplina). El
-  // resolver cae a (disc, zona) si el nivel exacto no tiene bloque, así que esto
-  // afina la VARIACIÓN dentro de la coordenada, no la intensidad. Default 6.
+  // Nivel representativo + DÍAS DISPONIBLES del atleta. El nivel afina la
+  // VARIACIÓN dentro de la coordenada; los días disponibles gobiernan el reparto
+  // por días del scheduler. Defaults: nivel 6, los 7 días.
   let repLevelN = levelOverride ?? 6;
-  if (levelOverride == null) {
+  let availableDays: number[] = [1, 2, 3, 4, 5, 6, 7];
+  {
     const { data: perRow } = await supabase.from("periodizations").select("athlete_id").eq("id", periodizationId).single();
     const athleteId = (perRow as { athlete_id: string } | null)?.athlete_id;
     if (athleteId) {
-      const { data: advl } = await supabase.from("athlete_discipline_levels").select("level_id").eq("athlete_id", athleteId);
-      const ns = ((advl ?? []) as Array<{ level_id: number }>).map((r) => nByLevelId.get(r.level_id)).filter((n): n is number => n != null);
-      if (ns.length > 0) repLevelN = Math.round(ns.reduce((a, b) => a + b, 0) / ns.length);
+      const { data: ath } = await supabase.from("athletes").select("available_days").eq("id", athleteId).single();
+      const ad = (ath as { available_days: number[] | null } | null)?.available_days;
+      if (Array.isArray(ad) && ad.length > 0) availableDays = ad.filter((d) => d >= 1 && d <= 7);
+      if (levelOverride == null) {
+        const { data: advl } = await supabase.from("athlete_discipline_levels").select("level_id").eq("athlete_id", athleteId);
+        const ns = ((advl ?? []) as Array<{ level_id: number }>).map((r) => nByLevelId.get(r.level_id)).filter((n): n is number => n != null);
+        if (ns.length > 0) repLevelN = Math.round(ns.reduce((a, b) => a + b, 0) / ns.length);
+      }
     }
   }
 
@@ -161,12 +168,6 @@ export async function assignCatalogWorkouts(
     const iff = ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
     return Math.max(0.01, hPerSess * iff * iff);
   };
-  const totalWeightByMicro = new Map<string, number>();
-  for (const c of zd) {
-    const w = sessWeight(zoneCodeById.get(c.zone_id) ?? null, c.microcycle_id, c.discipline_id) * c.planned_sessions_count;
-    totalWeightByMicro.set(c.microcycle_id, (totalWeightByMicro.get(c.microcycle_id) ?? 0) + w);
-  }
-
   const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; custom_description: string | null }> = [];
   let generated = 0;
   let unresolved = 0;
@@ -174,40 +175,95 @@ export async function assignCatalogWorkouts(
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
   };
+  const levelId = levelIdByN.get(repLevelN) ?? null;
 
-  for (const cell of zd) {
-    const micro = microById.get(cell.microcycle_id);
-    if (!micro || cell.planned_sessions_count <= 0) continue;
-    const zoneCode = zoneCodeById.get(cell.zone_id) ?? null;
-    const discCode = discCodeById.get(cell.discipline_id) ?? null;
-    let objectiveId: number | null = null;
-    if (zoneCode && discCode) {
-      const obj = deriveSessionObjective({
-        discipline: discCode,
-        zone: zoneCode,
-        phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(micro.mesocycle_id)),
-        microcycleType: micro.microcycle_type,
-        levelN: repLevelN,
-      });
-      objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
+  // Celdas agrupadas por microciclo: el reparto por días y la ponderación de la
+  // carga se hacen POR SEMANA.
+  const cellsByMicro = new Map<string, typeof zd>();
+  for (const c of zd) {
+    if (c.planned_sessions_count <= 0) continue;
+    const arr = cellsByMicro.get(c.microcycle_id);
+    if (arr) arr.push(c);
+    else cellsByMicro.set(c.microcycle_id, [c]);
+  }
+
+  for (const [microId, cells] of cellsByMicro) {
+    const micro = microById.get(microId);
+    if (!micro) continue;
+    const phase = planPhaseFromTrainingPhaseCode(phaseByMeso.get(micro.mesocycle_id));
+
+    // (1) DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
+    //     largas al finde, respeta available_days) — NO `i % 7` (P0 it11: apilaba
+    //     toda la semana en lunes e ignoraba la disponibilidad). Se calcula una vez
+    //     por semana y se consume por (disciplina|zona).
+    const zoneCounts: ZoneCount[] = [];
+    for (const c of cells) {
+      const disc = discCodeById.get(c.discipline_id);
+      const zone = zoneCodeById.get(c.zone_id);
+      if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
-    const levelId = levelIdByN.get(repLevelN) ?? null;
-    const weekIndex = weekIndexByMicro.get(cell.microcycle_id) ?? 0;
-    const totalW = totalWeightByMicro.get(cell.microcycle_id) ?? 0;
-    const wSess = sessWeight(zoneCode, cell.microcycle_id, cell.discipline_id);
-    for (let i = 0; i < cell.planned_sessions_count; i++) {
-      const res = resolveOrGenerate(index, cell.discipline_id, cell.zone_id, zoneCode ?? "Z2", levelId, objectiveId, weekIndex + i * 37);
-      if (!res) { unresolved += 1; continue; }
-      if (res.generated) generated += 1;
-      const perSessionTss = micro.target_tss != null && totalW > 0 ? Math.round((micro.target_tss * wSess) / totalW) : res.block.estimatedTss;
+    const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays });
+    const dayQueue = new Map<string, number[]>();
+    for (const day of built.days) {
+      for (const s of day.sessions) {
+        const k = `${s.discipline}|${s.zone}`;
+        const q = dayQueue.get(k);
+        if (q) q.push(day.day);
+        else dayQueue.set(k, [day.day]);
+      }
+    }
+    let fbIdx = 0;
+    const nextDay = (disc: string, zone: string): number => {
+      const q = dayQueue.get(`${disc}|${zone}`);
+      if (q && q.length > 0) return q.shift()!;
+      // Sin hueco del scheduler (p.ej. dura sin sitio, ya avisada): reparte por los
+      // días disponibles en vez de apilar.
+      const day = availableDays[fbIdx % availableDays.length] ?? 1;
+      fbIdx += 1;
+      return day;
+    };
+
+    // (2) Resolver TODAS las sesiones de la semana → conocemos la zona ENTREGADA
+    //     (generado o no) para ponderar la carga por lo REAL, no lo prescrito.
+    const weekIndex = weekIndexByMicro.get(microId) ?? 0;
+    const placed: Array<{ zoneCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
+    for (const c of cells) {
+      const zoneCode = zoneCodeById.get(c.zone_id) ?? null;
+      const discCode = discCodeById.get(c.discipline_id) ?? null;
+      if (!zoneCode || !discCode) continue;
+      const obj = deriveSessionObjective({ discipline: discCode, zone: zoneCode, phase, microcycleType: micro.microcycle_type, levelN: repLevelN });
+      const objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
+      for (let i = 0; i < c.planned_sessions_count; i++) {
+        const res = resolveOrGenerate(index, c.discipline_id, c.zone_id, zoneCode, levelId, objectiveId, weekIndex + i * 37);
+        if (!res) { unresolved += 1; continue; }
+        if (res.generated) generated += 1;
+        placed.push({
+          zoneCode,
+          deliveredZone: res.block.zoneCode || zoneCode,
+          discId: c.discipline_id,
+          workoutId: res.block.workoutId,
+          estimatedTss: res.block.estimatedTss,
+          generated: res.generated,
+          day: nextDay(discCode, zoneCode),
+        });
+      }
+    }
+
+    // (3) Carga por sesión ponderada por la zona ENTREGADA (un Z3 servido para un
+    //     Z4 pesa como Z3, no como Z4 — el número no miente) sobre el target_tss.
+    const totalW = placed.reduce((sum, p) => sum + sessWeight(p.deliveredZone, microId, p.discId), 0);
+    for (const p of placed) {
+      const perSessionTss = micro.target_tss != null && totalW > 0
+        ? Math.round((micro.target_tss * sessWeight(p.deliveredZone, microId, p.discId)) / totalW)
+        : p.estimatedTss;
       rows.push({
-        microcycle_id: cell.microcycle_id,
-        workout_id: res.block.workoutId,
-        scheduled_date: addDays(micro.week_start, i % 7),
+        microcycle_id: microId,
+        workout_id: p.workoutId,
+        scheduled_date: addDays(micro.week_start, p.day - 1),
         status: "planned",
         planned_tss: perSessionTss,
-        custom_description: res.generated
-          ? `⚙ GENERADO: adaptado de ${res.block.zoneCode} para ${zoneCode ?? "?"} — pendiente de validación del coach`
+        custom_description: p.generated
+          ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
           : null,
       });
     }

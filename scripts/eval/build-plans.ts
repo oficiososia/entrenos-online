@@ -148,6 +148,12 @@ interface GateResult {
   schedLongsSameDay: number;
   /** Sesiones prescritas en la foto que el scheduler NO pudo colocar (foto ≠ calendario). */
   schedUnplaced: number;
+  /** CALENDARIO REAL (workout_assignments.scheduled_date): microciclos con ≥3 sesiones apiladas en 1 solo día (P0 it11). */
+  realCalSingleDayWeeks: number;
+  /** CALENDARIO REAL: asignaciones cuya fecha cae en un día NO disponible del atleta. */
+  realCalAvailViolations: number;
+  /** CALENDARIO REAL: máximo de sesiones en un mismo día (informativo). */
+  realCalMaxPerDay: number;
   /** Avisos persistidos por el motor (plan_warnings) para este plan. */
   planWarnings: number;
   /** Códigos de expectWarnings que NO aparecieron (honestidad en edges). */
@@ -337,6 +343,32 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
     }
   }
 
+  // E2. Calendario REAL: lee `workout_assignments.scheduled_date` (lo que el coach
+  //     ve en la pestaña "Calendario"), NO la simulación de arriba. Cierra el punto
+  //     ciego del P0 it11 — assign-catalog-workouts apilaba todo en lunes y los
+  //     gates de arriba (que re-simulaban con buildWeekSchedule) lo daban en verde.
+  let realCalSingleDayWeeks = 0;
+  let realCalAvailViolations = 0;
+  let realCalMaxPerDay = 0;
+  const { data: waRows } = await supa
+    .from("workout_assignments")
+    .select("microcycle_id, scheduled_date")
+    .in("microcycle_id", micros.map((m) => m.id));
+  const isodow = (d: string): number => ((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7) + 1;
+  const byMicroDate = new Map<string, Map<string, number>>();
+  for (const r of (waRows ?? []) as Array<{ microcycle_id: string; scheduled_date: string | null }>) {
+    if (!r.scheduled_date) continue;
+    if (!availableDays.includes(isodow(r.scheduled_date))) realCalAvailViolations++;
+    const m = byMicroDate.get(r.microcycle_id) ?? new Map<string, number>();
+    m.set(r.scheduled_date, (m.get(r.scheduled_date) ?? 0) + 1);
+    byMicroDate.set(r.microcycle_id, m);
+  }
+  for (const dates of byMicroDate.values()) {
+    const total = [...dates.values()].reduce((a, b) => a + b, 0);
+    realCalMaxPerDay = Math.max(realCalMaxPerDay, Math.max(0, ...dates.values()));
+    if (total >= 3 && dates.size === 1) realCalSingleDayWeeks++;
+  }
+
   // F. Presupuesto + G. flatness canary.
   const workingHours = micros
     .filter((m) => m.microcycle_type === "CARGA" || m.microcycle_type === "IMPACTO")
@@ -367,6 +399,8 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
     schedHardStackDays === 0 &&
     schedLongsSameDay === 0 &&
     schedUnplaced === 0 &&
+    realCalSingleDayWeeks === 0 &&
+    realCalAvailViolations === 0 &&
     missingExpectedWarnings === 0;
 
   return {
@@ -380,6 +414,9 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
     schedHardStackDays,
     schedLongsSameDay,
     schedUnplaced,
+    realCalSingleDayWeeks,
+    realCalAvailViolations,
+    realCalMaxPerDay,
     planWarnings,
     missingExpectedWarnings,
     budgetRatio,
@@ -673,7 +710,7 @@ async function main() {
         `✓ ${sc.key} → ${periodizationId} · band=${band} · zt=${zt.inserted} · cells=${foto.cells} · gates=${gates.pass ? "PASS" : "FAIL"}` +
           (gates.pass
             ? ""
-            : ` [deload=${gates.deloadFails} doblePico=${gates.doublePeakMesos} sinProgreso=${gates.interMesoNoProgress} Z5+pico=${gates.highZoneLongPeakWeeks} recConHIT=${gates.recWeeksWithHit} techoZ5=${gates.z5TimeCeilingWeeks} apilado=${gates.schedHardStackDays} largasMismoDía=${gates.schedLongsSameDay} sinColocar=${gates.schedUnplaced} avisosFaltantes=${gates.missingExpectedWarnings}]`) +
+            : ` [deload=${gates.deloadFails} doblePico=${gates.doublePeakMesos} sinProgreso=${gates.interMesoNoProgress} Z5+pico=${gates.highZoneLongPeakWeeks} recConHIT=${gates.recWeeksWithHit} techoZ5=${gates.z5TimeCeilingWeeks} apilado=${gates.schedHardStackDays} largasMismoDía=${gates.schedLongsSameDay} sinColocar=${gates.schedUnplaced} calRealApilado=${gates.realCalSingleDayWeeks} calRealDíaNoDispo=${gates.realCalAvailViolations} avisosFaltantes=${gates.missingExpectedWarnings}]`) +
           ` · schedAvisos=${gates.schedWarnings} · planAvisos=${gates.planWarnings} · budget=${gates.budgetRatio ?? "n/a"}` +
           ` · entrenos=${res.assignments?.created ?? 0}${res.assignments?.generated ? `(${res.assignments.generated} generados)` : ""}${res.assignments?.unresolved ? `(+${res.assignments.unresolved} sin resolver)` : ""}` +
           (determinismOk == null ? "" : ` · determinista=${determinismOk ? "SÍ" : "NO ❌"}`),

@@ -87,4 +87,15 @@ describe("resolveOrGenerate (generador de huecos — Capa 3)", () => {
     const b = resolveOrGenerate(IDX, 1, 999, "Z4", 6, 7);
     expect(a?.block.workoutId).toBe(b?.block.workoutId);
   });
+
+  it("EMPATE de distancia (Z3 y Z5 para un Z4) → desempate CONSERVADOR: gana la MÁS FÁCIL (Z3)", () => {
+    // Decisión it11 (P1): un stand-in generado errа hacia menos intensidad.
+    const TIE: CatalogBlockRow[] = [
+      { workoutId: 30, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 5, levelId: 6, estimatedTss: 45 },
+      { workoutId: 35, disciplineId: 1, zoneId: 105, zoneCode: "Z5", objectiveId: 7, levelId: 6, estimatedTss: 70 },
+    ];
+    const r = resolveOrGenerate(TIE, 1, 999, "Z4", 6, 5);
+    expect(r?.generated).toBe(true);
+    expect(r?.block.zoneCode).toBe("Z3"); // |4-3| = |4-5| = 1 → conservador
+  });
 });

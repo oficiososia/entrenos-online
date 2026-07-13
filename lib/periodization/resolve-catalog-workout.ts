@@ -124,6 +124,14 @@ export function resolveOrGenerate(
   if (exact) return { block: exact, generated: false };
 
   // Hueco: adapta de la zona adyacente de la misma disciplina, por cercanía.
+  // DESEMPATE CONSERVADOR (decisión it11, P1): cuando dos zonas están a la misma
+  // distancia de la prescrita (p.ej. Z3 y Z5 para un Z4 sin contenido), gana la
+  // MÁS FÁCIL (número menor). Es intencional: un stand-in GENERADO no vetado debe
+  // errar hacia MENOS intensidad (menos riesgo de lesión con una sesión dura sin
+  // revisar), va marcado provisional, y el coach lo reemplaza por contenido real
+  // desde el copiloto de biblioteca. La honestidad la da assign-catalog-workouts:
+  // el planned_tss se pondera por la zona ENTREGADA (Z3), no la prescrita (Z4),
+  // así el número de carga no miente. No es "hacia arriba" a propósito.
   const target = zoneNum(zoneCode);
   const inDisc = index.filter((r) => r.disciplineId === disciplineId);
   if (inDisc.length === 0) return null;

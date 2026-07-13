@@ -66,6 +66,15 @@ falta objetivo de sesión). **P2** = pulido (labels, docs, consistencia visual).
 | 5 | 2026-07-12 | **88.5** | 14.4 | 14.1 | 13.5 | 12.9 | 8.8 | 8.5 | 8.6 | 7.8 | 0 | 1 | ~9 |
 | 6 | 2026-07-12 | **89.5** | 14.4 | 14.1 | 13.4 | 13.4 | 8.8 | 8.5 | 8.9 | 7.9 | 0 | 0 | ~6 |
 | 7 | 2026-07-12 | **89.6** | 14.4 | 14.1 | 13.4 | 13.5 | 8.8 | 8.5 | 8.9 | 7.9 | 0 | 0 | ~7 |
+| 8-10 | 2026-07-12 | *(sin veredicto — solo gates; ver iteracion-0{8,9,10}-gates.json)* | | | | | | | | | | | |
+| 11 | 2026-07-13 | **81.9** | 14.4 | 14.1 | 13.0 | 13.9 | **2.8** | 8.5 | 8.8 | 6.4 | **1** | **1** | 2 |
+
+**Regresión it11**: Capa 3 (`assign-catalog-workouts.ts`) pasó a producción (bien — D4 +0.4, cierra el
+eval-only de it07) pero su `scheduled_date` apila casi toda la semana en 1-2 días e ignora `available_days`
+(P0, D5 8.8→2.8) — el calendario real ("Calendario" tab) contradice al de la "Foto". Además, las
+adaptaciones GENERADAS siempre diluyen hacia la zona más fácil por un desempate mal resuelto en
+`resolve-catalog-workout.ts` (P1, D3/D7 abajo). Rompe la racha de 0 P0/P1 (limpia en it03/04/06/07). Detalle
+completo: `iteracion-11-veredicto.md`.
 
 **Hito it03**: **0 P0 y 0 P1** por primera vez con la batería completa (media
 condición del GOAL). Score 88 < 90 → falta ~2 pts de P2. 4/12 escenarios ya ≥90
