@@ -52,6 +52,7 @@ import {
   BlockWarmupCooldownPicker,
   type WarmupCooldownOption,
 } from "@/components/library/block-warmup-cooldown-picker";
+import { ExpertReviewButton } from "@/components/library/expert-review-button";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -286,17 +287,24 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               variar. Abre el copiloto de biblioteca enfocado en ESE entreno
               (?improve=<workouts.id>). */}
           {disc?.code === "natacion" && firstWorkout ? (
-            <Button
-              size="sm"
-              render={
-                <Link
-                  href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
-                />
-              }
-            >
-              <Sparkles className="size-4" aria-hidden="true" />
-              Mejorar con IA
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                render={
+                  <Link
+                    href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
+                  />
+                }
+              >
+                <Sparkles className="size-4" aria-hidden="true" />
+                Mejorar con IA
+              </Button>
+              {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
+                  revisión con el rubric del juez + propuesta (Modo B, no pisa
+                  nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
+                  natación y solo con un peldaño base que revisar. */}
+              <ExpertReviewButton workoutId={firstWorkout.id} />
+            </div>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
