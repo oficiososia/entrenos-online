@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Wrench, CalendarRange, BookOpen, Lock, Waves } from "lucide-react";
+import { CalendarRange, BookOpen, Lock, Waves } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -66,18 +66,6 @@ const AGENTS = [
       ...Array.from(SHARED_TOOLS),
     ],
     knowledgeScope: "scoped" as const,
-  },
-  {
-    id: "modificacion",
-    name: "Agente Modificación",
-    icon: Wrench,
-    description:
-      "Explica, progresa, varía o modifica la estructura de entrenos existentes. No planifica atletas ni diseña contenido de biblioteca.",
-    tools: [
-      ...Array.from(MODIFICATION_TOOLS),
-      ...Array.from(SHARED_TOOLS),
-    ],
-    knowledgeScope: "transversal" as const,
   },
   {
     id: "natacion",

@@ -1328,7 +1328,7 @@ const proposeMicrocyclePlan = tool({
 
     // Obtener methodologyCode para el motor compartido
     const methodologyId: string | null = meso.periodizations.methodology_id ?? null
-    let methodologyCode = "polarizado" // fallback si no hay metodología
+    let methodologyCode = "polarized_80_20" // fallback (código REAL) si no hay metodología
     if (methodologyId) {
       const methodCtx = await fetchMethodologyAiContextByPeriodizationId(meso.periodizations.id)
       if (methodCtx) methodologyCode = methodCtx.methodology_code

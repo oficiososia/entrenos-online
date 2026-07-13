@@ -4,23 +4,11 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
-import type { MethodologyCode } from "@/lib/methodologies/queries";
+import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
 
 // ---------------------------------------------------------------------------
 // Schemas
 // ---------------------------------------------------------------------------
-
-const METHODOLOGY_CODES = [
-  "polarized_80_20",
-  "threshold_sweet_spot",
-  "pyramidal",
-  "friel",
-  "block_issurin",
-  "linear_matveyev",
-  "cejuela",
-  "daniels_vdot",
-  "pfitzinger",
-] as const satisfies [MethodologyCode, ...MethodologyCode[]];
 
 const InputSchema = z.object({
   athlete_id: z.string().uuid(),

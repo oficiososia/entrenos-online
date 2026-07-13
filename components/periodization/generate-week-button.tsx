@@ -66,11 +66,8 @@ export function GenerateWeekButton({
     }, 15_000);
 
     try {
-      // TODO (Agente A): endpoint /api/ai/generate-week-v2 will be created by
-      // the parallel agent. Once it exists this path will return proposals that
-      // may include `proposed_workout_structure` (new_workout_suggestion type).
-      // If the endpoint is not yet deployed, this will 404 and show an error
-      // toast — fall back to the original endpoint by reverting this line.
+      // Rellenado de un microciclo con IA (RAG + selector de workouts). El
+      // endpoint devuelve propuestas que pueden incluir `proposed_workout_structure`.
       const res = await fetch("/api/ai/generate-week-v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

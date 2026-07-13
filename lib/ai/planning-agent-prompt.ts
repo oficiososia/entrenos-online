@@ -78,8 +78,12 @@ Para fisiologia general (zonas Z1-Z8, efectos de material tecnico, diseno de
 escaleras de peldanos) NO hace falta pasar methodology ni sport -- ese
 conocimiento es agnostico (transversal a metodologia y deporte).
 
+El codigo de methodology es el EXACTO que devuelve get_active_methodology
+(p.ej. polarized_80_20, pyramidal, friel, cejuela) — NO lo traduzcas al espanol
+("polarizado"/"piramidal" NO son codigos validos y el filtro no encontraria nada).
+
 Ejemplos correctos:
-  BIEN: search_knowledge("distribucion de carga en base general", methodology="polarizado", sport="triathlon")
+  BIEN: search_knowledge("distribucion de carga en base general", methodology="polarized_80_20", sport="triathlon")
   BIEN: search_knowledge("reglas de taper en A-race", methodology="friel", sport="triathlon")
   BIEN: search_knowledge("efectos del pullbuoy en natacion")  -- sin methodology/sport (fisiologia)
   MAL:  search_knowledge("distribucion de fases")  -- sin methodology al planificar

@@ -6,22 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { repairMesocycleWeeks, totalWeeksBetween } from "@/lib/ai/refine-mesocycles-utils";
 import { resolveAthleteContext } from "@/lib/orchestrator/resolve-athlete-context";
+import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
 
 // ---------------------------------------------------------------------------
 // Schemas
 // ---------------------------------------------------------------------------
-
-const METHODOLOGY_CODES = [
-  "polarized_80_20",
-  "threshold_sweet_spot",
-  "pyramidal",
-  "friel",
-  "block_issurin",
-  "linear_matveyev",
-  "cejuela",
-  "daniels_vdot",
-  "pfitzinger",
-] as const;
 
 const META_PHASES = ["base", "build", "peak", "race"] as const;
 
