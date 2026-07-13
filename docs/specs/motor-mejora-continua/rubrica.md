@@ -68,13 +68,18 @@ falta objetivo de sesión). **P2** = pulido (labels, docs, consistencia visual).
 | 7 | 2026-07-12 | **89.6** | 14.4 | 14.1 | 13.4 | 13.5 | 8.8 | 8.5 | 8.9 | 7.9 | 0 | 0 | ~7 |
 | 8-10 | 2026-07-12 | *(sin veredicto — solo gates; ver iteracion-0{8,9,10}-gates.json)* | | | | | | | | | | | |
 | 11 | 2026-07-13 | **81.9** | 14.4 | 14.1 | 13.0 | 13.9 | **2.8** | 8.5 | 8.8 | 6.4 | **1** | **1** | 2 |
+| 12 | 2026-07-13 | **89.5** | 14.4 | 14.1 | 13.4 | 13.9 | 8.8 | 8.5 | 9.0 | 7.4 | 0 | 0 | 5 |
 
-**Regresión it11**: Capa 3 (`assign-catalog-workouts.ts`) pasó a producción (bien — D4 +0.4, cierra el
-eval-only de it07) pero su `scheduled_date` apila casi toda la semana en 1-2 días e ignora `available_days`
-(P0, D5 8.8→2.8) — el calendario real ("Calendario" tab) contradice al de la "Foto". Además, las
-adaptaciones GENERADAS siempre diluyen hacia la zona más fácil por un desempate mal resuelto en
-`resolve-catalog-workout.ts` (P1, D3/D7 abajo). Rompe la racha de 0 P0/P1 (limpia en it03/04/06/07). Detalle
-completo: `iteracion-11-veredicto.md`.
+**Recuperación it12**: cierra el P0 y el P1 de it11 (commit `af03261`), ambos verificados
+CERRADOS con evidencia SQL exhaustiva (170/170 microciclos, no muestreo) + aritmética exacta para el TSS.
+`assignCatalogWorkouts` ahora reparte con `buildWeekSchedule` real (D5 2.8→8.8, la mayor subida de la
+serie); `planned_tss` de las sesiones generadas se pondera por la zona ENTREGADA, no la prescrita (D3
++0.4, D7 +0.2); la contradicción entre pestañas "Calendario"/"Foto→Calendario por día" se resuelve a
+nivel de datos (D8 +1.0, aunque persisten 2 P2 de producto sin tocar). Vuelve a 0 P0/P1 (rompe por 1
+iteración la racha limpia de it03/04/06/07, ahora reinicia el conteo hacia el GOAL). Score 89.5, a 0.5 de
+90 y prácticamente empatado con el mejor histórico (it07, 89.6) — pero con D5 fundamentado en verificación
+de producción real que it07 nunca tuvo. Detalle completo, incluida la investigación de una señal que
+parecía regresión nueva y se descartó tras simulación de código: `iteracion-12-veredicto.md`.
 
 **Hito it03**: **0 P0 y 0 P1** por primera vez con la batería completa (media
 condición del GOAL). Score 88 < 90 → falta ~2 pts de P2. 4/12 escenarios ya ≥90
