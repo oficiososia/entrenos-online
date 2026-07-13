@@ -17,8 +17,7 @@ import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discip
 import { LevelBadge } from "@/components/domain/level-badge";
 import { EmptyLibrary } from "@/components/empty-states/empty-library";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
-import { RiskRibbon } from "@/components/dashboard/risk-ribbon";
-import { AthleteRosterTable } from "@/components/dashboard/athlete-roster-table";
+import { RosterSectionClient } from "@/components/dashboard/roster-section-client";
 import { fetchCoachRoster } from "@/lib/athletes/roster-queries";
 
 /* ----------------------------------------------------------------- helpers */
@@ -208,19 +207,7 @@ async function RosterSection({ userId }: { userId: string }) {
 
   if (totalAthletes === 0) return null;
 
-  return (
-    <>
-      {rosterRows.length > 0 && <RiskRibbon rows={rosterRows} />}
-      <Card>
-        <CardContent className="py-4">
-          <h2 className="mb-4 text-base font-semibold tracking-tight text-foreground">
-            Mis atletas
-          </h2>
-          <AthleteRosterTable rows={rosterRows} />
-        </CardContent>
-      </Card>
-    </>
-  );
+  return <RosterSectionClient rows={rosterRows} />;
 }
 
 async function LibrarySection({ userId }: { userId: string }) {
