@@ -106,6 +106,29 @@ Por cada coordenada que emite la Capa 2:
 - **F5 — LLM opcional** para pulir estructuras generadas (encaja con
   `lib/ai/swim` y el futuro ayudante individual). Solo tras F3 sólida.
 
+## Decisión (2026-07): dónde vive la generación de contenido
+
+Tras discutir F1 (adaptar-vecino vs generar-de-cero), la decisión es **separar
+por copiloto** (dos superficies, dos posturas):
+
+- **Copiloto de PLANIFICACIÓN** (esta capa): produce el plan y lo edita. Se queda
+  con el **esqueleto DETERMINISTA**: T1 match exacto del catálogo + T3
+  fallback de vecino (`resolveOrGenerate` actual) → el plan es instantáneo,
+  determinista (gate de la batería intacto) y **nunca sale vacío**. NO genera
+  contenido rico inline (rompería determinismo/coste/latencia).
+- **Copiloto de BIBLIOTECA** (abierto, article-grounded): es donde nace el
+  contenido de CALIDAD. El coach conversa, genera entrenos nuevos anclados en
+  literatura/metodología (RAG), pide progresiones y novedad, y la biblioteca
+  **crece orgánica**. Usa el mismo motor (`generateSwimSession/Block`) pero con
+  postura exploratoria. Ver [`../../ARQUITECTURA-copiloto.md`].
+
+El puente entre ambos: la biblioteca crece → planificación resuelve más
+coordenadas con T1 (match real) → menos huecos con el tiempo. La generación
+**viva y curada** (generar · "me cuadra" · "genera otro" con `avoid_signatures`)
+es una superficie del copiloto, no del relleno automático. Por eso F1 queda
+**cerrado como fallback determinista**; el "generar de cero de calidad" es trabajo
+del copiloto de biblioteca, no un motor nuevo dentro de planificación.
+
 ## Relación con lo existente
 
 - Capa 1: `lib/periodization/build-default-macro.ts` + `session-objective.ts`.
