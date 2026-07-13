@@ -67,10 +67,11 @@ interface FamilyProposalCardProps {
 }
 
 export function FamilyProposalCard({ output }: FamilyProposalCardProps) {
-  const router = useRouter();
-  const [modalOpen, setModalOpen] = React.useState(false);
-
-  // Validación defensiva: debe ser propuesta de familia con levels
+  // Validación defensiva ANTES de cualquier hook. El cuerpo con estado vive en
+  // Body, que SOLO se monta con una propuesta válida (así sus estados se
+  // inicializan desde la propuesta correcta). Antes había 8 hooks DESPUÉS de este
+  // `return null` → crash de Rules of Hooks cuando la propuesta pasaba de inválida
+  // a válida en streaming (P0 auditoría UI).
   if (
     !output ||
     typeof output !== "object" ||
@@ -79,8 +80,12 @@ export function FamilyProposalCard({ output }: FamilyProposalCardProps) {
   ) {
     return null;
   }
+  return <FamilyProposalCardBody proposal={output as ProposeFamilyOutput} />;
+}
 
-  const proposal = output as ProposeFamilyOutput;
+function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput }) {
+  const router = useRouter();
+  const [modalOpen, setModalOpen] = React.useState(false);
 
   // React states initialized with proposal values
   const [discipline, setDiscipline] = React.useState<"natacion" | "ciclismo" | "carrera">(

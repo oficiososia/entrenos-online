@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BookOpen,
   CheckCircle2,
@@ -1329,6 +1330,7 @@ interface MethodologyRulesClientProps {
 }
 
 export function MethodologyRulesClient({ methodologies }: MethodologyRulesClientProps) {
+  const router = useRouter();
   const [selectedCode, setSelectedCode] = useState<string>(methodologies[0]?.code ?? "");
   const [editingCode, setEditingCode] = useState<string | null>(null);
 
@@ -1409,7 +1411,10 @@ export function MethodologyRulesClient({ methodologies }: MethodologyRulesClient
         {selected && isEditing && (
           <MethodologyEditDetail
             methodology={selected}
-            onSaved={() => setEditingCode(null)}
+            onSaved={() => {
+              setEditingCode(null);
+              router.refresh(); // P0-4: refrescar server data tras guardar (antes mostraba valores viejos)
+            }}
             onCancel={() => setEditingCode(null)}
           />
         )}

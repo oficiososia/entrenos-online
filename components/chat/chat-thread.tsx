@@ -437,6 +437,15 @@ export function ChatThread({
           signal: controller.signal,
         });
 
+        // P0-5: si la sesión caducó, requireUser() hace redirect("/login") (200
+        // HTML) y el fetch lo sigue → response.ok=true pero NO hay stream SSE, y la
+        // burbuja quedaba vacía para siempre en silencio. Detecta la redirección a
+        // /login y trátala como sesión expirada con navegación dura.
+        if (response.redirected || response.url.includes("/login")) {
+          window.location.href = "/login";
+          return;
+        }
+
         if (!response.ok || !response.body) {
           const errText = await response.text().catch(() => "");
           throw new Error(
