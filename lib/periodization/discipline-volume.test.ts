@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
+  resolveLongSessionDuration,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
@@ -10,6 +11,8 @@ import {
   DEFAULT_LIMITER_K,
   type ResolveVolumeInput,
   type ResolveHoursInput,
+  type LongSessionInput,
+  type EventDistance,
 } from "./discipline-volume";
 import { resolveModality } from "./seed-plan-volume-core";
 
@@ -571,5 +574,140 @@ describe("computeLimiterVolumeBonus - D-A sesgo proporcional a la brecha", () =>
     const totalBaseline = baseline.natacion + baseline.ciclismo + baseline.carrera;
     const totalBiased = biased.natacion + biased.ciclismo + biased.carrera;
     expect(totalBiased).toBeCloseTo(totalBaseline, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolveLongSessionDuration — el LARGO (sesión firma) escala con la DISTANCIA
+// del objetivo, no con el nivel (raíz del veredicto de realismo it13).
+// ---------------------------------------------------------------------------
+
+const MIN = 60; // segundos por minuto
+
+function longInput(overrides: Partial<LongSessionInput> = {}): LongSessionInput {
+  return {
+    modality: "triathlon",
+    distance: "olympic",
+    discipline: "ciclismo",
+    phase: "build",
+    ...overrides,
+  };
+}
+
+describe("resolveLongSessionDuration — el largo escala con la distancia (it13)", () => {
+  it("EL HALLAZGO: el rodaje largo crece con la distancia (maratón > olímpico > sprint)", () => {
+    const marathon = resolveLongSessionDuration(
+      longInput({ modality: "running", distance: "marathon", discipline: "carrera" }),
+    );
+    const olympic = resolveLongSessionDuration(
+      longInput({ modality: "triathlon", distance: "olympic", discipline: "carrera" }),
+    );
+    const sprint = resolveLongSessionDuration(
+      longInput({ modality: "triathlon", distance: "sprint", discipline: "carrera" }),
+    );
+    expect(marathon).toBeGreaterThan(olympic);
+    expect(olympic).toBeGreaterThan(sprint);
+  });
+
+  it("la salida larga de bici crece con la distancia (IM > 70.3 > olímpico > sprint)", () => {
+    const im = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo" }));
+    const half = resolveLongSessionDuration(longInput({ distance: "70.3", discipline: "ciclismo" }));
+    const oly = resolveLongSessionDuration(longInput({ distance: "olympic", discipline: "ciclismo" }));
+    const sprint = resolveLongSessionDuration(longInput({ distance: "sprint", discipline: "ciclismo" }));
+    expect(im).toBeGreaterThan(half);
+    expect(half).toBeGreaterThan(oly);
+    expect(oly).toBeGreaterThan(sprint);
+  });
+
+  it("picos REALISTAS por distancia: IM bici 4-6h, maratón 2.5-3h (doctrina de entrenador)", () => {
+    // Pico absoluto = fase build en la semana de mayor rampa (IMPACTO), sin cap de presupuesto.
+    const imBike = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 1.18 }),
+    );
+    const marathon = resolveLongSessionDuration(
+      longInput({ modality: "running", distance: "marathon", discipline: "carrera", phase: "build", micro_type_factor: 1.18 }),
+    );
+    expect(imBike).toBeGreaterThanOrEqual(4 * 60 * MIN); // ≥ 4 h
+    expect(imBike).toBeLessThanOrEqual(6 * 60 * MIN); // ≤ 6 h
+    expect(marathon).toBeGreaterThanOrEqual(150 * MIN); // ≥ 2.5 h
+    expect(marathon).toBeLessThanOrEqual(180 * MIN); // ≤ 3 h
+  });
+
+  it("el pico de la distancia es el TECHO absoluto: la rampa nunca lo rebasa", () => {
+    const atImpacto = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 1.18 }),
+    );
+    const overdriven = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 5 }),
+    );
+    expect(overdriven).toBe(atImpacto); // clampa al pico realista, no crece sin fin
+  });
+
+  it("olímpico/sprint quedan por debajo (el techo del catálogo ya bastaba ahí): olímpico bici ≤ 2h", () => {
+    const oly = resolveLongSessionDuration(
+      longInput({ distance: "olympic", discipline: "ciclismo", phase: "build", micro_type_factor: 1.18 }),
+    );
+    expect(oly).toBeLessThanOrEqual(120 * MIN);
+  });
+
+  it("PROGRESA por bloque: base < build (arranca moderado, sube hacia el pico)", () => {
+    const base = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "base" }));
+    const build = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build" }));
+    expect(base).toBeLessThan(build);
+  });
+
+  it("RECORTA en pico y descarga/taper (baja volumen): taper < peak < build", () => {
+    const build = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build" }));
+    const peak = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "peak" }));
+    const taper = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "taper" }));
+    expect(peak).toBeLessThan(build);
+    expect(taper).toBeLessThan(peak);
+  });
+
+  it("rampa intra-bloque: IMPACTO ≥ CARGA > REC dentro del mismo bloque", () => {
+    const impacto = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 1.18 }));
+    const carga = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 1.0 }));
+    const rec = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", micro_type_factor: 0.59 }));
+    expect(impacto).toBeGreaterThanOrEqual(carga);
+    expect(carga).toBeGreaterThan(rec);
+  });
+
+  it("CAP por presupuesto: en pocas horas el largo se acorta (no revienta el presupuesto)", () => {
+    const ample = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", weekly_discipline_hours: 12, weekly_sessions: 4 }),
+    );
+    const tight = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", weekly_discipline_hours: 6, weekly_sessions: 4 }),
+    );
+    expect(tight).toBeLessThan(ample);
+    // Nunca > 60% de las horas semanales de la disciplina (deja hueco a las demás sesiones).
+    expect(tight).toBeLessThanOrEqual(Math.round(6 * 3600 * 0.6));
+  });
+
+  it("sin presupuesto declarado escala solo por distancia × progresión (sin cap)", () => {
+    const im = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build" }));
+    expect(im).toBe(Math.round(330 * 0.92) * MIN); // pico 330 min × fracción build 0.92
+  });
+
+  it("0 para disciplinas sin largo en el evento (natación en duatlón; bici en carrera pura)", () => {
+    expect(resolveLongSessionDuration(longInput({ modality: "duathlon", distance: "sprint", discipline: "natacion" }))).toBe(0);
+    expect(resolveLongSessionDuration(longInput({ modality: "running", distance: "marathon", discipline: "ciclismo" }))).toBe(0);
+    expect(resolveLongSessionDuration(longInput({ modality: "cycling", distance: "custom", discipline: "carrera" }))).toBe(0);
+  });
+
+  it("distancias de carrera pura monótonas (5k < 10k < half < marathon < ultra)", () => {
+    const d = (distance: EventDistance) =>
+      resolveLongSessionDuration(longInput({ modality: "running", distance, discipline: "carrera", phase: "build" }));
+    expect(d("5k")).toBeLessThan(d("10k"));
+    expect(d("10k")).toBeLessThan(d("half_marathon"));
+    expect(d("half_marathon")).toBeLessThan(d("marathon"));
+    expect(d("marathon")).toBeLessThan(d("ultra"));
+  });
+
+  it("es determinista y devuelve minutos enteros (múltiplos de 60 s)", () => {
+    const a = resolveLongSessionDuration(longInput({ distance: "70.3", discipline: "ciclismo", weekly_discipline_hours: 10, weekly_sessions: 4 }));
+    const b = resolveLongSessionDuration(longInput({ distance: "70.3", discipline: "ciclismo", weekly_discipline_hours: 10, weekly_sessions: 4 }));
+    expect(a).toBe(b);
+    expect(a % 60).toBe(0);
   });
 });

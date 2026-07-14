@@ -21,6 +21,7 @@
 import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
+  resolveLongSessionDuration,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
@@ -67,6 +68,20 @@ export interface SupabaseLike {
   rpc: (...args: any[]) => any;
 }
 
+/**
+ * Duración objetivo del LARGO (rodaje/salida larga) de una disciplina en una
+ * semana — la "sesión firma" que escala con la DISTANCIA del objetivo, no con el
+ * nivel del atleta (veredicto de realismo it13). Computada aquí (fuente única,
+ * mismo input que las horas) para que la capa de asignación de catálogo dimensione
+ * el largo real por esta coordenada en vez de heredar la duración plana del bloque
+ * indexado al nivel. Ver resolveLongSessionDuration en discipline-volume.ts.
+ */
+export interface LongSessionTarget {
+  microcycle_id: string;
+  discipline: Discipline;
+  duration_s: number;
+}
+
 export type SeedPlanVolumeResult =
   | {
       ok: true;
@@ -78,6 +93,14 @@ export type SeedPlanVolumeResult =
        * modalidad triatlon; ausente en mono-deporte.
        */
       limiterRationale?: string;
+      /**
+       * Objetivo de duración del LARGO por (microciclo, disciplina-larga),
+       * escalado a la DISTANCIA del objetivo y progresando por bloque hasta el
+       * pico (capado por el presupuesto de horas). La capa de asignación lo
+       * consume para que el rodaje/salida larga crezca con la carrera en vez de
+       * quedar plano al nivel del catálogo (raíz del veredicto it13).
+       */
+      longSessionTargets?: LongSessionTarget[];
     }
   | { ok: false; error: string };
 
@@ -370,6 +393,19 @@ export async function seedPlanVolumeCore(
     planned_duration_s: number | null;
   }> = [];
   const seeded = new Set<string>();
+
+  // Disciplinas que llevan una SESIÓN LARGA (rodaje/salida larga: el "día largo"
+  // que build-week-schedule reserva al finde). En triatlón/duatlón = bici +
+  // carrera (en días distintos); en mono-deporte, la única disciplina. Su
+  // DURACIÓN escala con la DISTANCIA del objetivo (resolveLongSessionDuration),
+  // no con el nivel — que gobierna frecuencia/complejidad, no la duración firma.
+  const longDisciplines: Discipline[] =
+    modality === "running" ? ["carrera"]
+    : modality === "cycling" ? ["ciclismo"]
+    : modality === "swimming" ? ["natacion"]
+    : ["ciclismo", "carrera"]; // triatlón / duatlón (duatlón no nada)
+  const longSessionTargets: LongSessionTarget[] = [];
+
   for (const mc of microRows) {
     const phase = phaseByMeso.get(mc.mesocycle_id) ?? "base";
     const wp = weekPlans.get(mc.id);
@@ -437,6 +473,30 @@ export async function seedPlanVolumeCore(
       seeded.add(mc.id);
     }
 
+    // LARGO por disciplina: duración objetivo de la sesión firma esta semana,
+    // escalada a la DISTANCIA del objetivo y progresando por bloque hasta el pico
+    // (fase × rampa hoursFactor), capada por las horas semanales de la disciplina
+    // (el largo es una tajada de ese presupuesto, no un extra). Corrige la raíz
+    // del veredicto it13: el largo dejaba de crecer porque heredaba la duración
+    // del bloque de catálogo, indexado al NIVEL. Las horas semanales NO cambian
+    // (mismo presupuesto y reparto); esto es un objetivo adicional que la capa de
+    // asignación consume para dimensionar el rodaje/salida larga real.
+    for (const disc of longDisciplines) {
+      const weeklyHoursDisc = hours[disc] ?? 0;
+      const weeklySessionsDisc = cappedByDisc[disc] ?? 0;
+      if (weeklyHoursDisc <= 0 || weeklySessionsDisc <= 0) continue;
+      const longS = resolveLongSessionDuration({
+        modality,
+        distance,
+        discipline: disc,
+        phase,
+        weekly_discipline_hours: weeklyHoursDisc,
+        weekly_sessions: weeklySessionsDisc,
+        micro_type_factor: hoursFactor,
+      });
+      if (longS > 0) longSessionTargets.push({ microcycle_id: mc.id, discipline: disc, duration_s: longS });
+    }
+
     // GYM: si el atleta tiene includes_gym=true, añadir sesiones de fuerza.
     // planned_duration_s = null en v1 (la fila solo muestra nº de sesiones).
     // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
@@ -470,7 +530,7 @@ export async function seedPlanVolumeCore(
       ? computeLimiterVolumeBonus(REFERENCE_SHARE, declaredLimiter, disciplineLevels).rationale
       : undefined;
 
-  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0, limiterRationale };
+  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0, limiterRationale, longSessionTargets };
 
   // 5. Privileged fill-empty upsert via the SECURITY DEFINER RPC. Runs as the
   // function owner (bypasses RLS + the authenticated role's statement_timeout
@@ -489,6 +549,7 @@ export async function seedPlanVolumeCore(
     seededMicrocycles: seeded.size,
     rows: typeof written === "number" ? written : Number(written ?? 0),
     limiterRationale,
+    longSessionTargets,
   };
 }
 

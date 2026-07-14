@@ -618,6 +618,163 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
   };
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// LONG-SESSION (sesión firma) peak-duration model — el rodaje / salida larga.
+// ───────────────────────────────────────────────────────────────────────────
+//
+// PROBLEMA (veredicto de realismo it13, docs/specs/prueba-realismo-planificador.md):
+// la duración de la sesión LARGA salía del bloque de catálogo, indexado al NIVEL
+// del atleta (carrera N6 = 104 min, bici N6 = 208 min) y NO a la distancia del
+// objetivo → un maratoniano con un rodaje largo tope de 1h37 planos las 16
+// semanas, un Ironman que nunca rueda >3h28. El motor escalaba TSS/intensidad con
+// la distancia, pero NO la DURACIÓN de la sesión firma. El "Ciclismo largo N6"
+// (208 min) servía igual para un olímpico (perfecto) que para un IM (corto).
+//
+// DOCTRINA de entrenador: el largo es la sesión que DEBE escalar con la CARRERA,
+// no con el nivel (el nivel gobierna frecuencia/complejidad, no la duración firma).
+// Arranca moderado, PROGRESA hacia un PICO realista por distancia construido en
+// base/específico, se recorta algo en pico (baja volumen al subir intensidad) y
+// cae en descarga/taper. Nunca revienta el presupuesto de horas: el largo es una
+// TAJADA de las horas semanales de la disciplina, así que se capa para dejar hueco
+// a las demás sesiones.
+//
+//   long_s = pico[distancia][disciplina] × progresión(fase, rampa) ∈ (0, pico]
+//            capado por el presupuesto semanal de la disciplina.
+//
+// [heuristica] Los MINUTOS pico exactos son criterio de entrenador (ninguna RCT
+// los fija); la DIRECCIÓN (el pico del largo escala con la distancia) es doctrina
+// nuclear del fondo: rodaje largo de maratón ~2.5-3h, salida larga de IM ~5-6h,
+// largos de 70.3 ~3.5h/1.75h, de olímpico/sprint ~1-2h. Monótonos con la distancia.
+
+/** Pico del largo (MINUTOS) por distancia de triatlón × disciplina. Monótono con la distancia. */
+const TRI_LONG_PEAK_MIN: Record<"sprint" | "olympic" | "70.3" | "ironman", DisciplineSessions> = {
+  sprint:  { natacion: 40, ciclismo: 75,  carrera: 55 },
+  olympic: { natacion: 50, ciclismo: 120, carrera: 80 },
+  "70.3":  { natacion: 65, ciclismo: 210, carrera: 105 },
+  ironman: { natacion: 80, ciclismo: 330, carrera: 150 },
+};
+
+/** Pico del rodaje largo (MINUTOS) para carrera pura, por distancia. Monótono. */
+const RUN_LONG_PEAK_MIN: Record<string, number> = {
+  "5k": 60,
+  "10k": 75,
+  half_marathon: 110,
+  marathon: 165,
+  ultra: 210,
+};
+
+/** Pico de la salida larga (MINUTOS) para ciclismo puro (gran fondo / custom). */
+const CYCLING_LONG_PEAK_MIN = 300;
+/** Pico del nado largo continuo (MINUTOS) para natación pura. */
+const SWIMMING_LONG_PEAK_MIN = 75;
+
+/**
+ * Fracción del PICO por fase: el largo arranca moderado (base), alcanza el pico
+ * en específico, se recorta algo en pico (se baja volumen al subir intensidad) y
+ * cae en descarga/taper. El PICO de la tabla es el techo ABSOLUTO (clamp ≤ 1.0),
+ * así que la rampa intra-bloque (micro_type_factor) nunca lo rebasa.
+ * [heuristica] Forma de entrenador; magnitudes de ingeniería.
+ */
+const LONG_PHASE_FRACTION: Record<PlanPhase, number> = {
+  base: 0.72,
+  build: 0.92,
+  peak: 0.85,
+  taper: 0.5,
+  maintenance: 0.6,
+  transition: 0.4,
+};
+
+/** Suelo de la progresión (una semana REC de base no baja de esto × pico). */
+const LONG_MIN_FRACTION = 0.5;
+/** Techo del largo como fracción de las horas semanales de la disciplina. */
+const LONG_MAX_WEEKLY_SHARE = 0.6;
+/** Minutos reservados para CADA sesión no-larga al capar el largo por presupuesto. */
+const LONG_OTHER_SESSION_MIN = 40;
+
+export interface LongSessionInput {
+  modality: Modality;
+  distance: EventDistance;
+  /** Disciplina cuyo largo se dimensiona. */
+  discipline: Discipline;
+  phase: PlanPhase;
+  /**
+   * Horas semanales presupuestadas para ESTA disciplina esta semana (de
+   * resolveDisciplineHours). Capa el largo para no reventar el presupuesto ni
+   * dejar sin hueco a las demás sesiones. Ausente/null → sin cap por presupuesto
+   * (solo progresión × pico).
+   */
+  weekly_discipline_hours?: number | null;
+  /** Sesiones semanales de la disciplina (reserva hueco para las no-largas). Default 3. */
+  weekly_sessions?: number | null;
+  /** Factor de rampa intra-bloque (WeekPlan.hoursFactor: 0.82→1.18(pico)→0.59(REC)). Default 1. */
+  micro_type_factor?: number | null;
+}
+
+/** Pico del largo (minutos) para (modalidad, distancia, disciplina). 0 si esa disciplina no tiene largo en ese evento. */
+function longPeakMinutes(modality: Modality, distance: EventDistance, discipline: Discipline): number {
+  if (modality === "running") {
+    return discipline === "carrera" ? (RUN_LONG_PEAK_MIN[distance] ?? RUN_LONG_PEAK_MIN["10k"]!) : 0;
+  }
+  if (modality === "cycling") return discipline === "ciclismo" ? CYCLING_LONG_PEAK_MIN : 0;
+  if (modality === "swimming") return discipline === "natacion" ? SWIMMING_LONG_PEAK_MIN : 0;
+  // Duatlón no nada: sin largo de natación (aunque comparta la tabla de triatlón).
+  if (modality === "duathlon" && discipline === "natacion") return 0;
+  // triatlón / duatlón: por disciplina desde la tabla de triatlón.
+  const distKey =
+    distance === "sprint" || distance === "olympic" || distance === "70.3" || distance === "ironman"
+      ? distance
+      : "olympic"; // custom / no-tri → olímpico como neutro (igual que el resto del módulo)
+  return TRI_LONG_PEAK_MIN[distKey][discipline] ?? 0;
+}
+
+/**
+ * Duración objetivo (SEGUNDOS) del largo de una disciplina para una semana — la
+ * "sesión firma" que escala con la CARRERA, no con el nivel. Progresa hacia el
+ * pico por distancia (fase × rampa intra-bloque, con el pico como techo) y se
+ * capa por el presupuesto semanal de la disciplina (nunca > LONG_MAX_WEEKLY_SHARE
+ * de sus horas ni deja sin hueco a las demás sesiones). Devuelve 0 si la
+ * disciplina no tiene largo en ese evento (natación en duatlón, o disciplinas no
+ * entrenadas en mono-deporte).
+ *
+ * FUENTE ÚNICA del motor: el sembrador de volumen (seed-plan-volume-core.ts) y la
+ * capa de asignación de catálogo comparten esta función, de modo que el largo
+ * PRESCRITO y el ASIGNADO no diverjan. Pura y determinista → testeable directa.
+ */
+export function resolveLongSessionDuration(input: LongSessionInput): number {
+  const peakMin = longPeakMinutes(input.modality, input.distance, input.discipline);
+  if (peakMin <= 0) return 0;
+
+  const microFactor =
+    input.micro_type_factor != null && Number.isFinite(input.micro_type_factor) && input.micro_type_factor > 0
+      ? clamp(input.micro_type_factor, 0.4, 1.25)
+      : 1;
+  const phaseFrac = LONG_PHASE_FRACTION[input.phase] ?? 0.8;
+  // Progresión hacia el pico: fase × rampa intra-bloque, con el pico de la tabla
+  // como techo absoluto (nunca se rebasa el largo realista de la distancia).
+  const fraction = clamp(phaseFrac * microFactor, LONG_MIN_FRACTION, 1.0);
+  let longMin = peakMin * fraction;
+
+  // Cap por PRESUPUESTO: el largo es una tajada de las horas semanales de la
+  // disciplina. No se come más de LONG_MAX_WEEKLY_SHARE de ellas ni deja a las
+  // otras sesiones sin un mínimo — así un IM en pocas horas hace un largo más
+  // corto (correcto) en vez de reventar el presupuesto.
+  const weeklyH = input.weekly_discipline_hours;
+  if (weeklyH != null && Number.isFinite(weeklyH) && weeklyH > 0) {
+    const weeklyMin = weeklyH * 60;
+    const sessions =
+      input.weekly_sessions != null && Number.isFinite(input.weekly_sessions) && input.weekly_sessions > 0
+        ? Math.floor(input.weekly_sessions)
+        : 3;
+    const reserveOthers = Math.max(0, sessions - 1) * LONG_OTHER_SESSION_MIN;
+    const byBudget = weeklyMin - reserveOthers;
+    const byShare = weeklyMin * LONG_MAX_WEEKLY_SHARE;
+    const cap = Math.max(0, Math.min(byBudget, byShare));
+    longMin = Math.min(longMin, cap);
+  }
+
+  return Math.max(0, Math.round(longMin)) * 60;
+}
+
 /**
  * Maps a training_phases code (Spanish) to the plan phase used by the table.
  *   base → base · especifico → build · pico → peak · descarga → taper ·
