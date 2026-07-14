@@ -97,6 +97,11 @@ interface TaskModelSpec {
 const TASK_MODEL_SPEC = {
   // ─── gpt-5: tareas complejas con razonamiento ──────────────────────
   chat: { provider: "openai", modelId: "gpt-5" },
+  // A/B (scripts/eval/swim-model-ab.ts): gpt-5 >> gpt-5-mini para sesiones de
+  // natación — más variedad y sofisticación (rampas de activación reales, no el
+  // priming enlatado) y MÁS FIABLE (gpt-5-mini soltaba sesiones sin serie
+  // principal). Latencia comparable (~60-70 s). Vale el coste extra por calidad.
+  swim_session: { provider: "openai", modelId: "gpt-5" },
 
   // ─── gpt-5-mini: structured output con constraints ─────────────────
   methodology_suggestion: { provider: "openai", modelId: "gpt-5-mini" },
@@ -105,7 +110,6 @@ const TASK_MODEL_SPEC = {
   week_generation: { provider: "openai", modelId: "gpt-5-mini" },
   workout_modify: { provider: "openai", modelId: "gpt-5-mini" },
   workout_variation: { provider: "openai", modelId: "gpt-5-mini" },
-  swim_session: { provider: "openai", modelId: "gpt-5-mini" },
   workout_explain: { provider: "openai", modelId: "gpt-5-mini" },
   conversational_draft_extraction: { provider: "openai", modelId: "gpt-5-mini" },
   period_objective_interpretation: { provider: "openai", modelId: "gpt-5-mini" },
