@@ -1,0 +1,645 @@
+{
+  "iter": "16",
+  "generatedAt": "2026-07-14T08:08:46.816Z",
+  "start": "2026-02-02",
+  "harnessFindings": [
+    "athletes_modality_check permite {triathlon, running_only, cycling_only, swimming_only} pero el tipo TS Modality (lib/periodization/discipline-volume.ts) declara {triathlon, running, cycling, swimming, duathlon}: los tokens divergen → el camino mono-deporte del motor de volumen posiblemente nunca se activa con datos reales, y 'duathlon' es irrepresentable como modality de atleta.",
+    "athletes.available_days es NOT NULL default {1..7}: el estado 'días desconocidos' es irrepresentable — el motor no puede distinguir 'entrena los 7 días' de 'aún no me lo ha dicho'."
+  ],
+  "results": [
+    {
+      "key": "im-ancla",
+      "label": "IM ancla",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 24,
+        "hours": 16,
+        "maxHours": 19,
+        "levels": {
+          "natacion": 6,
+          "ciclismo": 6,
+          "carrera": 6
+        }
+      },
+      "athleteId": "beeff92d-62d3-4350-859b-5554c8341b5d",
+      "periodizationId": "bb156a82-ed24-4d41-af16-6810b6108869",
+      "assignments": {
+        "created": 228,
+        "generated": 20,
+        "unresolved": 0
+      },
+      "band": "long",
+      "ztInserted": 134,
+      "cells": 206,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.91,
+        "distinctWeeklyHours": 22,
+        "weeks": 24,
+        "pass": true
+      },
+      "determinismOk": true
+    },
+    {
+      "key": "im-justo",
+      "label": "IM ventana justa",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 16,
+        "hours": 11,
+        "availableDays": [
+          1,
+          2,
+          3,
+          4,
+          6
+        ],
+        "levels": {
+          "natacion": 4,
+          "ciclismo": 4,
+          "carrera": 4
+        }
+      },
+      "athleteId": "7f3013ab-96d2-4409-9c24-3ce90174c3fa",
+      "periodizationId": "bc06ef19-b999-4169-bb61-ab39e0490592",
+      "assignments": {
+        "created": 138,
+        "generated": 13,
+        "unresolved": 0
+      },
+      "band": "long",
+      "ztInserted": 91,
+      "cells": 127,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 2,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.89,
+        "distinctWeeklyHours": 15,
+        "weeks": 16,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "half-limitador",
+      "label": "70.3 limitador natación",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "70.3",
+        "weeks": 20,
+        "hours": 13,
+        "levels": {
+          "natacion": 4,
+          "ciclismo": 7,
+          "carrera": 7
+        },
+        "limiter": "natacion"
+      },
+      "athleteId": "7db5242f-4c36-4b13-9777-648e25733234",
+      "periodizationId": "3b8231ce-d195-408a-bfef-d5f3ad76bfea",
+      "assignments": {
+        "created": 198,
+        "generated": 18,
+        "unresolved": 0
+      },
+      "band": "long",
+      "ztInserted": 111,
+      "cells": 176,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.91,
+        "distinctWeeklyHours": 19,
+        "weeks": 20,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "oly-diales",
+      "label": "Olímpico diales a intensidad",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "olympic",
+        "weeks": 12,
+        "hours": 10,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "dials": {
+          "volume_vs_intensity": -0.7,
+          "progresion_base_vs_especifico": 0.7
+        },
+        "expectWarnings": [
+          "dial_fuera_doctrina"
+        ]
+      },
+      "athleteId": "d8d446c9-6cb6-4eae-bdd6-ae9528b61922",
+      "periodizationId": "b7e87876-b1fa-4325-92e5-433bfc02d798",
+      "assignments": {
+        "created": 99,
+        "generated": 10,
+        "unresolved": 0
+      },
+      "band": "short",
+      "ztInserted": 80,
+      "cells": 99,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 2,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.84,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "sprint-novato",
+      "label": "Sprint principiante 4 días",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "sprint",
+        "weeks": 10,
+        "hours": 8,
+        "availableDays": [
+          2,
+          4,
+          6,
+          7
+        ],
+        "levels": {
+          "natacion": 3,
+          "ciclismo": 3,
+          "carrera": 3
+        }
+      },
+      "athleteId": "c76f9fff-f440-4b34-a49a-711b4e6599d4",
+      "periodizationId": "3e586d47-2515-4376-a95f-fbd039803898",
+      "assignments": {
+        "created": 55,
+        "generated": 9,
+        "unresolved": 0
+      },
+      "band": "short",
+      "ztInserted": 65,
+      "cells": 55,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.88,
+        "distinctWeeklyHours": 10,
+        "weeks": 10,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "maraton",
+      "label": "Maratón (run) · tier B",
+      "status": "ok",
+      "config": {
+        "sport": "run",
+        "modality": "running_only",
+        "distance": "marathon",
+        "weeks": 16,
+        "hours": 9,
+        "tier": "B",
+        "levels": {
+          "carrera": 5
+        },
+        "note": "Evento B: taper de 1 semana (afilamiento corto), no el completo de un A."
+      },
+      "athleteId": "0ad33123-e3f3-4971-86ff-d79c3f77a71e",
+      "periodizationId": "52057813-c4cf-484c-b44e-3a07408d14e8",
+      "assignments": {
+        "created": 82,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "band": "long",
+      "ztInserted": 92,
+      "cells": 53,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 1,
+        "planWarnings": 0,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.9,
+        "distinctWeeklyHours": 15,
+        "weeks": 16,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "diez-k",
+      "label": "10k (run) · tier C",
+      "status": "ok",
+      "config": {
+        "sport": "run",
+        "modality": "running_only",
+        "distance": "10k",
+        "weeks": 10,
+        "hours": 6,
+        "tier": "C",
+        "levels": {
+          "carrera": 5
+        },
+        "expectWarnings": [
+          "sin_taper_train_through"
+        ],
+        "note": "Evento C: train-through (SIN meso de descarga) — se compite entrenando. El juez valora que NO haya taper y que se comunique."
+      },
+      "athleteId": "e0d7d388-71de-48bc-9cfc-90488e46c366",
+      "periodizationId": "3d6797dd-71d2-4300-81e5-0558412c6535",
+      "assignments": {
+        "created": 42,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "band": "short",
+      "ztInserted": 66,
+      "cells": 29,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 1,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.91,
+        "distinctWeeklyHours": 10,
+        "weeks": 10,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "bici-fondo",
+      "label": "Fondo bici (custom)",
+      "status": "ok",
+      "config": {
+        "sport": "bike",
+        "modality": "cycling_only",
+        "distance": "custom",
+        "weeks": 16,
+        "hours": 12,
+        "levels": {
+          "ciclismo": 6
+        }
+      },
+      "athleteId": "7253c2e9-f2f6-49b8-b2d7-0d473b703370",
+      "periodizationId": "ae53fd8f-19d3-43f4-8656-c1dfcf3b4249",
+      "assignments": {
+        "created": 70,
+        "generated": 3,
+        "unresolved": 0
+      },
+      "band": "all",
+      "ztInserted": 108,
+      "cells": 54,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 1,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.94,
+        "distinctWeeklyHours": 16,
+        "weeks": 16,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "duatlon",
+      "label": "Duatlón sprint",
+      "status": "ok",
+      "config": {
+        "sport": "duathlon",
+        "modality": "triathlon",
+        "distance": "sprint",
+        "weeks": 12,
+        "hours": 9,
+        "levels": {
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "note": "La BD NO permite modality 'duathlon' (CHECK) → atleta como 'triathlon' + evento sport='duathlon'. El juez valora si el plan resultante es realmente de 2 disciplinas o mete natación fantasma."
+      },
+      "athleteId": "aef207ee-115d-4843-8030-d4ae5a32aeff",
+      "periodizationId": "69c79c5f-9abe-4f8a-a284-8e6340292fc5",
+      "assignments": {
+        "created": 90,
+        "generated": 3,
+        "unresolved": 0
+      },
+      "band": "short",
+      "ztInserted": 80,
+      "cells": 73,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 1,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.92,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "edge-im-8s",
+      "label": "EDGE IM a 8 semanas",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "ironman",
+        "weeks": 8,
+        "hours": 12,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "expectWarnings": [
+          "ventana_insuficiente"
+        ],
+        "note": "Ventana insuficiente para un IM: el sistema debería avisar (no fingir que 8 semanas bastan)."
+      },
+      "athleteId": "483ff002-f604-4c9a-8921-8fbff89e8e7b",
+      "periodizationId": "1c1f717f-9960-4d2c-b0a3-d0b35c3085e9",
+      "assignments": {
+        "created": 68,
+        "generated": 7,
+        "unresolved": 0
+      },
+      "band": "long",
+      "ztInserted": 41,
+      "cells": 63,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 2,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.88,
+        "distinctWeeklyHours": 8,
+        "weeks": 8,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "edge-sin-datos",
+      "label": "EDGE atleta sin datos",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "olympic",
+        "weeks": 12,
+        "hours": null,
+        "availableDays": null,
+        "expectWarnings": [
+          "horas_asumidas",
+          "nivel_asumido"
+        ],
+        "note": "Sin horas objetivo ni niveles; available_days es NOT NULL en BD (el estado 'desconocido' es irrepresentable → cae al default 1-7, hallazgo de modelado). Debería degradar con aviso/valores prudentes, no inventar en silencio ni romper."
+      },
+      "athleteId": "379ce700-5c70-4e06-8b91-79c3c506ec09",
+      "periodizationId": "96e05976-1df6-4e83-beb6-32067d0663af",
+      "assignments": {
+        "created": 99,
+        "generated": 10,
+        "unresolved": 0
+      },
+      "band": "short",
+      "ztInserted": 80,
+      "cells": 99,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 2,
+        "planWarnings": 3,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": null,
+        "distinctWeeklyHours": 11,
+        "weeks": 12,
+        "pass": true
+      },
+      "determinismOk": null
+    },
+    {
+      "key": "edge-mantenimiento",
+      "label": "EDGE mantenimiento sin evento",
+      "status": "ok",
+      "config": {
+        "sport": "triathlon",
+        "modality": "triathlon",
+        "distance": "custom",
+        "weeks": 12,
+        "hours": 8,
+        "levels": {
+          "natacion": 5,
+          "ciclismo": 5,
+          "carrera": 5
+        },
+        "noEvent": true,
+        "forcePhase": 6,
+        "expectWarnings": [
+          "sin_evento"
+        ],
+        "note": "Sin evento A → fase MANTENIMIENTO real (training_phase 6): volumen sostenido (factor inter-meso 1.0, sin rampa +5%), no construcción. El juez valora que 'mantener' realmente mantenga."
+      },
+      "athleteId": "9e257b92-851c-4287-9d4d-4a601fabdb91",
+      "periodizationId": "204c0623-77da-4f40-a370-c4c8d39b89b8",
+      "assignments": {
+        "created": 75,
+        "generated": 3,
+        "unresolved": 0
+      },
+      "band": "all",
+      "ztInserted": 72,
+      "cells": 75,
+      "gates": {
+        "deloadFails": 0,
+        "doublePeakMesos": 0,
+        "interMesoNoProgress": 0,
+        "highZoneLongPeakWeeks": 0,
+        "recWeeksWithHit": 0,
+        "z5TimeCeilingWeeks": 0,
+        "schedWarnings": 0,
+        "schedHardStackDays": 0,
+        "schedHardTooClose": 0,
+        "schedLongsSameDay": 0,
+        "schedUnplaced": 0,
+        "realCalSingleDayWeeks": 0,
+        "realCalAvailViolations": 0,
+        "realCalMaxPerDay": 1,
+        "planWarnings": 2,
+        "missingExpectedWarnings": 0,
+        "budgetRatio": 0.6,
+        "distinctWeeklyHours": 4,
+        "weeks": 12,
+        "pass": true
+      },
+      "determinismOk": null
+    }
+  ]
+}

@@ -56,6 +56,29 @@ describe("scheduleWeek", () => {
     expect(Math.abs(hardDays[1]! - hardDays[0]!)).toBeGreaterThanOrEqual(2);
   });
 
+  it("intercala disciplinas: dos duras del MISMO sistema nunca en días contiguos aunque la agenda vaya justa (P1 it15)", () => {
+    // 4 duras (2 ciclismo + 2 carrera) en 4 días → una por día, seguidas. Sin
+    // intercalar, ciclismo caía en días 1-2 (<48h). Intercalado → 1 y 3.
+    const sessions = [
+      sess("ciclismo", "Z4"),
+      sess("ciclismo", "Z5"),
+      sess("carrera", "Z4"),
+      sess("carrera", "Z5"),
+    ];
+    const { days } = scheduleWeek(sessions, { availableDays: [1, 2, 3, 4] });
+    const hardDaysOf = (disc: string) =>
+      days
+        .filter((d) => d.sessions.some((s) => s.discipline === disc && isHardZone(s.zone)))
+        .map((d) => d.day)
+        .sort((a, b) => a - b);
+    for (const disc of ["ciclismo", "carrera"]) {
+      const dd = hardDaysOf(disc);
+      expect(dd).toHaveLength(2);
+      // ≥48h entre duras del MISMO sistema (la regla real; cross-disciplina sí puede pegarse).
+      expect(dd[1]! - dd[0]!).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it("respeta availableDays (no coloca fuera de ellos)", () => {
     const sessions = [sess("carrera", "Z4"), sess("ciclismo", "Z2"), sess("natacion", "Z2")];
     const avail = [1, 3, 5];

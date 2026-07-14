@@ -528,6 +528,40 @@ describe("computeZoneDistribution - suelo capacity-aware (prioridad, it15)", () 
     expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
     expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
   });
+
+  it("empate real de volumen + agenda justa: la protección del suelo ROTA por semana (P1 it15: carrera no queda SIEMPRE sin Z4)", () => {
+    // 3 disciplinas, MISMO volumen (empate real), hardCap=2 (4 días) < 3 → cada
+    // semana solo 2 conservan su Z4. Con orden estático, carrera (última en el
+    // array) quedaba a 0 las 3 semanas del pico. Rotando por weekIndex, cada
+    // disciplina toca su turno a lo largo del bloque.
+    const weeks: FotoFillWeekInput[] = [0, 1, 2].map((i) => ({
+      microcycle_id: `mc-${i}`,
+      microcycle_type: "CARGA",
+      phase: "peak",
+      zone_targets: [
+        { zone_code: "Z1", target_pct: 22 },
+        { zone_code: "Z2", target_pct: 48 },
+        { zone_code: "Z3", target_pct: 18 },
+        { zone_code: "Z4", target_pct: 12 },
+      ],
+    }));
+    const cells = computeZoneDistribution(weeks, {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: { natacion: 4, ciclismo: 4, carrera: 4 },
+      availableDaysCount: 4,
+    });
+    const hardInWeek = (mc: string, d: string) =>
+      cells
+        .filter((c) => c.microcycle_id === mc && c.discipline_code === d && /^Z[4-8]$/.test(c.zone_code))
+        .reduce((a, c) => a + c.sessions, 0);
+    const weeksWithHard = (d: string) =>
+      ["mc-0", "mc-1", "mc-2"].filter((mc) => hardInWeek(mc, d) >= 1).length;
+    // Rotación justa: cada disciplina consigue Z4 en AL MENOS una semana.
+    expect(weeksWithHard("natacion")).toBeGreaterThanOrEqual(1);
+    expect(weeksWithHard("ciclismo")).toBeGreaterThanOrEqual(1);
+    // carrera (la que quedaba SIEMPRE última con el orden estático) sí toca Z4.
+    expect(weeksWithHard("carrera")).toBeGreaterThanOrEqual(1);
+  });
 });
 
 // ─── allocateByWeights ──────────────────────────────────────────────────────

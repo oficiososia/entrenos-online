@@ -67,45 +67,57 @@ export function isHardZone(zone: string): boolean {
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
-/**
- * Elige, entre `days`, `count` días lo más espaciados posible (para las duras).
- * Devuelve los días elegidos ordenados + si algún hueco quedó por debajo de
- * `minGap` (día duro pegado a otro).
- */
-function pickSpreadDays(
-  days: number[],
-  count: number,
-  minGap: number,
-): { chosen: number[]; tooClose: boolean } {
-  if (count <= 0 || days.length === 0) return { chosen: [], tooClose: false };
-  const sorted = [...days].sort((a, b) => a - b);
-  if (count >= sorted.length) {
-    // Caben en días distintos pero puede que pegados.
-    const chosen = sorted.slice(0, count);
-    return { chosen, tooClose: hasCloseGap(chosen, minGap) };
-  }
-  // Puntos CENTRADOS (no en los extremos): idx = round((i+0.5)·n/count). Para
-  // 6 días útiles y 3 duras da Ma/Ju/Sa (días 2/4/6), el patrón de Tønnessen
-  // 2024; evita amontonar la calidad al principio o final de la semana.
-  const n = sorted.length;
-  const chosen: number[] = [];
-  const used = new Set<number>();
-  for (let i = 0; i < count; i++) {
-    let idx = Math.round(((i + 0.5) * n) / count);
-    idx = Math.max(0, Math.min(n - 1, idx));
-    while (used.has(idx)) idx = (idx + 1) % n;
-    used.add(idx);
-    chosen.push(sorted[idx]!);
-  }
-  chosen.sort((a, b) => a - b);
-  return { chosen, tooClose: hasCloseGap(chosen, minGap) };
-}
-
 function hasCloseGap(daysAsc: number[], minGap: number): boolean {
   for (let i = 1; i < daysAsc.length; i++) {
     if (daysAsc[i]! - daysAsc[i - 1]! < minGap) return true;
   }
   return false;
+}
+
+/** Día MÁS CENTRADO de una lista ascendente (1ª dura sin anclas → patrón midweek,
+ *  evita empezar la calidad en lunes o domingo). */
+function centeredDay(daysAsc: number[]): number | null {
+  if (daysAsc.length === 0) return null;
+  return daysAsc[Math.floor((daysAsc.length - 1) / 2)]!;
+}
+
+/** Día de `free` que MAXIMIZA la distancia mínima a `anchors` (días ya ocupados
+ *  por duras): reparte la calidad por la semana (ritmo global). Sin anclas, el
+ *  central. */
+function farthestFreeDay(free: number[], anchors: Set<number>): number | null {
+  if (free.length === 0) return null;
+  if (anchors.size === 0) return centeredDay(free);
+  let best: number | null = null;
+  let bestDist = -1;
+  for (const d of free) {
+    let md = Infinity;
+    for (const a of anchors) md = Math.min(md, Math.abs(d - a));
+    if (md > bestDist) {
+      bestDist = md;
+      best = d;
+    }
+  }
+  return best;
+}
+
+/** Empaqueta hasta `k` duras de UNA disciplina en `daysAsc` (ascendente) al
+ *  stride MÍNIMO `minGap` desde el primer día libre: todas ≥minGap entre sí y con
+ *  el MENOR span posible, dejando el resto de días libres para las demás
+ *  disciplinas (clave: que la 2ª disciplina no quede aplastada en el centro). Bici
+ *  3 duras, minGap 2, días 1-5 → 1/3/5. Si no caben `k` con el hueco, devuelve las
+ *  que sí (el resto quedará sin colocar → aviso, nunca <48h del mismo sistema). */
+function stridePack(daysAsc: number[], k: number, minGap: number): number[] {
+  if (k <= 0) return [];
+  const out: number[] = [];
+  let last = -Infinity;
+  for (const d of daysAsc) {
+    if (out.length >= k) break;
+    if (d - last >= minGap) {
+      out.push(d);
+      last = d;
+    }
+  }
+  return out;
 }
 
 /**
@@ -162,30 +174,63 @@ export function scheduleWeek(
     longDay.add(day);
   }
 
-  // 2. DURAS: días espaciados ENTRE SEMANA (excluye los días de las largas, para
-  //    dejar el finde a las largas). ≤1 dura por día, SIEMPRE. Si no caben una
-  //    por día, las que sobran quedan sin colocar y se avisa (nunca se apilan).
+  // 2. DURAS: POR DISCIPLINA (la de MÁS duras primero, la más difícil de
+  //    espaciar), a los días ENTRE SEMANA (excluye las largas, que reclaman el
+  //    finde) MÁXIMAMENTE separados. ≤1 dura/día global (usedHardDays). Repartir
+  //    por disciplina — en vez de elegir días globales y asignarlos en bloque —
+  //    garantiza que dos duras del MISMO sistema queden ≥minRest siempre que la
+  //    agenda dé (P1 it15: ciclismo Z4/Z5/Z6 en días contiguos; duatlón it16: 3
+  //    duras de una disciplina que la selección global amontonaba en 2/3/4/5 en
+  //    vez de 1/3/5). El <48h prohibido es del mismo sistema (cabecera); dos
+  //    duras de distinta disciplina contiguas son defendibles.
   const midweekDays = availableDays.filter((d) => !longDay.has(d));
-  const { chosen, tooClose } = pickSpreadDays(midweekDays, hard.length, minRest);
+  const hardByDisc = new Map<string, PrescribedSession[]>();
+  for (const s of hard) {
+    const q = hardByDisc.get(s.discipline);
+    if (q) q.push(s);
+    else hardByDisc.set(s.discipline, [s]);
+  }
+  // Más duras primero → la disciplina más constreñida reclama los días bien
+  // espaciados antes de que las demás ocupen huecos. Determinista (empate por
+  // orden de aparición: Map preserva inserción).
+  const discByLoad = [...hardByDisc.entries()].sort((a, b) => b[1].length - a[1].length);
+  const usedHardDays = new Set<number>();
   const unplacedHard: PrescribedSession[] = [];
-  hard.forEach((s, i) => {
-    const day = chosen[i];
-    if (day == null) {
-      unplacedHard.push(s);
-      return;
+  const tightDiscs: string[] = [];
+  for (const [disc, discHard] of discByLoad) {
+    const free = midweekDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
+    // 1 dura → el día libre MÁS LEJOS de las duras ya puestas (reparto global,
+    // ritmo); ≥2 → empaquetado al stride mínimo (≥minRest, menor span → deja
+    // huecos para las demás disciplinas).
+    const picks =
+      discHard.length === 1
+        ? [farthestFreeDay(free, usedHardDays)].filter((d): d is number => d != null)
+        : stridePack(free, discHard.length, minRest);
+    if (picks.length >= 2 && hasCloseGap([...picks].sort((a, b) => a - b), minRest)) {
+      tightDiscs.push(disc);
     }
-    byDay.get(day)!.push(s);
-    hardDay.add(day);
-  });
+    discHard.forEach((s, i) => {
+      const day = picks[i];
+      if (day == null) {
+        unplacedHard.push(s);
+        return;
+      }
+      byDay.get(day)!.push(s);
+      hardDay.add(day);
+      usedHardDays.add(day);
+    });
+  }
   if (unplacedHard.length > 0) {
     warnings.push(
       `${unplacedHard.length} sesión(es) dura(s) (Z4+) no caben sin poner dos duras el mismo día en los ${midweekDays.length} días entre semana disponibles. Reduce las duras, añade días o baja alguna a Z3. Sin colocar: ${unplacedHard
         .map((s) => `${s.discipline} Z${s.zone.replace(/[^0-9]/g, "")}`)
         .join(", ")}.`,
     );
-  } else if (tooClose) {
+  } else if (tightDiscs.length > 0) {
+    // Solo avisa si dos duras del MISMO sistema quedan a <minRest (la regla real
+    // — cabecera). Cross-disciplina contiguas NO generan aviso.
     warnings.push(
-      `Algunas sesiones duras quedan a <${minRest} días entre sí (recuperación justa). Revisa disponibilidad de días.`,
+      `Duras de ${tightDiscs.join(", ")} quedan a <${minRest} días entre sí (recuperación justa del mismo sistema). Reduce las duras de esa disciplina o añade días.`,
     );
   }
 

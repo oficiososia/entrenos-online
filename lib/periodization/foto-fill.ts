@@ -546,7 +546,8 @@ export function computeZoneDistribution(
   /** Orden de recorte del EXCESO (impacto primero): carrera → ciclismo → natación. */
   const DEMOTE_ORDER = ["carrera", "ciclismo", "natacion"];
 
-  for (const week of weeks) {
+  for (let weekIndex = 0; weekIndex < weeks.length; weekIndex += 1) {
+    const week = weeks[weekIndex]!;
     // Only zones with a positive % target participate. El peso base es el %
     // objetivo de la fase, desplazado por el TIPO de microciclo (REC→fácil,
     // IMPACTO→calidad) para que el reparto varíe semana a semana.
@@ -613,8 +614,9 @@ export function computeZoneDistribution(
       //   2. Si no hay limitador, la de MÁS frecuencia/volumen esta semana
       //      (más sesiones totales = más central en el plan esta semana; un
       //      novato de 4 días no necesita Z4 en las 3 a la vez).
-      //   3. Empate → el orden en que el llamador listó `disciplines`
-      //      (determinista y explícito, sin favoritismo oculto entre ellas).
+      //   3. Empate real (mismo volumen, sin limitador) → ROTA por semana
+      //      (weekIndex): cada disciplina toca su calidad a lo largo del bloque,
+      //      no una SIEMPRE última. Determinista (depende solo de weekIndex).
       // `slice(0, hardCap)` incluye a TODAS cuando caben (nº candidatas ≤
       // hardCap) → idéntico al comportamiento anterior en agenda holgada.
       const floorCandidates = [...weekAlloc.entries()]
@@ -633,7 +635,14 @@ export function computeZoneDistribution(
           const bLimiter = b.discipline === limiterDiscipline ? 0 : 1;
           if (aLimiter !== bLimiter) return aLimiter - bLimiter;
           if (b.total !== a.total) return b.total - a.total;
-          return disciplines.indexOf(a.discipline) - disciplines.indexOf(b.discipline);
+          // Empate real (mismo volumen, sin limitador): ROTA la prioridad por
+          // semana para que a lo largo del bloque cada disciplina toque su
+          // calidad. El orden estático dejaba a carrera SIEMPRE última (P1 it15:
+          // sprint-novato con carrera 0 Z4 las 4 semanas de pico).
+          const nDisc = disciplines.length;
+          const ra = (disciplines.indexOf(a.discipline) + weekIndex) % nDisc;
+          const rb = (disciplines.indexOf(b.discipline) + weekIndex) % nDisc;
+          return ra - rb;
         });
       const floorProtected = new Set(floorCandidates.slice(0, hardCap).map((c) => c.discipline));
 

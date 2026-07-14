@@ -145,6 +145,7 @@ interface GateResult {
   z5TimeCeilingWeeks: number;
   schedWarnings: number;
   schedHardStackDays: number;
+  schedHardTooClose: number;
   schedLongsSameDay: number;
   /** Sesiones prescritas en la foto que el scheduler NO pudo colocar (foto ≠ calendario). */
   schedUnplaced: number;
@@ -313,6 +314,7 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
   const availableDays = sc.availableDays == null ? [1, 2, 3, 4, 5, 6, 7] : sc.availableDays;
   let schedWarnings = 0;
   let schedHardStackDays = 0;
+  let schedHardTooClose = 0;
   let schedLongsSameDay = 0;
   let schedUnplaced = 0;
   const zdByMicro = new Map<string, ZoneCount[]>();
@@ -340,6 +342,28 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
       if (hard > 1) schedHardStackDays++;
       const longs = day.sessions.filter((s) => s.isLong).length;
       if (longs > 1) schedLongsSameDay++;
+    }
+    // Duras del MISMO sistema a <48h: el punto ciego que schedHardStackDays (solo
+    // MISMO día) no veía (P1 it15: ciclismo Z4/Z5/Z6 en días CONTIGUOS). Cuenta 1
+    // por (micro, disciplina) con un par de duras a <2 días. buildWeekSchedule es
+    // el mismo scheduler que usa assign-catalog-workouts → fiel al calendario real.
+    const hardDaysByDisc = new Map<string, number[]>();
+    for (const day of sched.days) {
+      for (const s of day.sessions) {
+        if (Number(s.zone.replace(/\D/g, "")) < 4) continue;
+        const q = hardDaysByDisc.get(s.discipline) ?? [];
+        q.push(day.day);
+        hardDaysByDisc.set(s.discipline, q);
+      }
+    }
+    for (const ds of hardDaysByDisc.values()) {
+      const sorted = [...ds].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i += 1) {
+        if (sorted[i]! - sorted[i - 1]! < 2) {
+          schedHardTooClose += 1;
+          break;
+        }
+      }
     }
   }
 
@@ -397,6 +421,7 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
     recWeeksWithHit === 0 &&
     z5TimeCeilingWeeks === 0 &&
     schedHardStackDays === 0 &&
+    schedHardTooClose === 0 &&
     schedLongsSameDay === 0 &&
     schedUnplaced === 0 &&
     realCalSingleDayWeeks === 0 &&
@@ -412,6 +437,7 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
     z5TimeCeilingWeeks,
     schedWarnings,
     schedHardStackDays,
+    schedHardTooClose,
     schedLongsSameDay,
     schedUnplaced,
     realCalSingleDayWeeks,
@@ -710,7 +736,7 @@ async function main() {
         `✓ ${sc.key} → ${periodizationId} · band=${band} · zt=${zt.inserted} · cells=${foto.cells} · gates=${gates.pass ? "PASS" : "FAIL"}` +
           (gates.pass
             ? ""
-            : ` [deload=${gates.deloadFails} doblePico=${gates.doublePeakMesos} sinProgreso=${gates.interMesoNoProgress} Z5+pico=${gates.highZoneLongPeakWeeks} recConHIT=${gates.recWeeksWithHit} techoZ5=${gates.z5TimeCeilingWeeks} apilado=${gates.schedHardStackDays} largasMismoDía=${gates.schedLongsSameDay} sinColocar=${gates.schedUnplaced} calRealApilado=${gates.realCalSingleDayWeeks} calRealDíaNoDispo=${gates.realCalAvailViolations} avisosFaltantes=${gates.missingExpectedWarnings}]`) +
+            : ` [deload=${gates.deloadFails} doblePico=${gates.doublePeakMesos} sinProgreso=${gates.interMesoNoProgress} Z5+pico=${gates.highZoneLongPeakWeeks} recConHIT=${gates.recWeeksWithHit} techoZ5=${gates.z5TimeCeilingWeeks} apilado=${gates.schedHardStackDays} duras<48h=${gates.schedHardTooClose} largasMismoDía=${gates.schedLongsSameDay} sinColocar=${gates.schedUnplaced} calRealApilado=${gates.realCalSingleDayWeeks} calRealDíaNoDispo=${gates.realCalAvailViolations} avisosFaltantes=${gates.missingExpectedWarnings}]`) +
           ` · schedAvisos=${gates.schedWarnings} · planAvisos=${gates.planWarnings} · budget=${gates.budgetRatio ?? "n/a"}` +
           ` · entrenos=${res.assignments?.created ?? 0}${res.assignments?.generated ? `(${res.assignments.generated} generados)` : ""}${res.assignments?.unresolved ? `(+${res.assignments.unresolved} sin resolver)` : ""}` +
           (determinismOk == null ? "" : ` · determinista=${determinismOk ? "SÍ" : "NO ❌"}`),
