@@ -23,6 +23,7 @@ import { callMacroMaterialize } from "@/lib/orchestrator/db-helpers";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import { distanceToBand, type DialValues } from "@/lib/periodization/zone-emphasis";
+import { blockModeToEngineParams, type BlockMode } from "@/lib/periodization/block-modes";
 import {
   computeGapNormalizado,
   planPhaseFromTrainingPhaseCode,
@@ -81,6 +82,16 @@ interface Scenario {
   levels?: Partial<Record<Discipline, number>>;
   limiter?: Discipline;
   dials?: DialValues;
+  /**
+   * MODO DE BLOQUE legible para el coach (it17, lib/periodization/block-modes.ts):
+   * base|calidad|descarga|afinamiento. El harness lo traduce con
+   * `blockModeToEngineParams(mode, band)` a los knobs del motor y lo aplica por el
+   * MISMO camino que los diales: HORAS (hoursMultiplier → presupuesto semanal) +
+   * ZONA (qualityBias distance-aware + applyZoneEmphasis, via ZoneEmphasisContext.
+   * blockMode → applyBlockMode en seed-zone-targets). Un escenario declara O `mode`
+   * O `dials`, no ambos (son dos expresiones alternativas de la misma intención).
+   */
+  mode?: BlockMode;
   noEvent?: boolean;
   /** Fuerza phase_id en todos los mesos (mantenimiento → 1=base). */
   forcePhase?: number;
@@ -95,6 +106,7 @@ const SCENARIOS: Scenario[] = [
   { key: "im-justo", label: "IM ventana justa", sport: "triathlon", modality: "triathlon", distance: "ironman", weeks: 16, hours: 11, availableDays: [1, 2, 3, 4, 6], levels: { natacion: 4, ciclismo: 4, carrera: 4 } },
   { key: "half-limitador", label: "70.3 limitador natación", sport: "triathlon", modality: "triathlon", distance: "70.3", weeks: 20, hours: 13, levels: { natacion: 4, ciclismo: 7, carrera: 7 }, limiter: "natacion" },
   { key: "oly-diales", label: "Olímpico diales a intensidad", sport: "triathlon", modality: "triathlon", distance: "olympic", weeks: 12, hours: 10, levels: { natacion: 5, ciclismo: 5, carrera: 5 }, dials: { volume_vs_intensity: -0.7, progresion_base_vs_especifico: 0.7 }, expectWarnings: ["dial_fuera_doctrina"] },
+  { key: "oly-modo-calidad", label: "Olímpico · modo CALIDAD", sport: "triathlon", modality: "triathlon", distance: "olympic", weeks: 12, hours: 10, levels: { natacion: 5, ciclismo: 5, carrera: 5 }, mode: "calidad", note: "MODO de bloque (it17): el coach elige el CARÁCTER 'calidad' en vez de mover diales crudos. En corta la calidad es Z5+ (VO2/anaeróbico): el qualityBias distance-aware sube la banda alta (×1.2, más suave que el ×1.28 de oly-diales) MANTENIENDO las horas (hoursMultiplier=1.0). El juez valora que suba la calidad específica de la distancia sin romper deload/pico/taper ni superar el techo doctrinal (Z5+ pico≈10%, semana race≈12.9% < 13%)." },
   { key: "sprint-novato", label: "Sprint principiante 4 días", sport: "triathlon", modality: "triathlon", distance: "sprint", weeks: 10, hours: 8, availableDays: [2, 4, 6, 7], levels: { natacion: 3, ciclismo: 3, carrera: 3 } },
   { key: "maraton", label: "Maratón (run) · tier B", sport: "run", modality: "running_only", distance: "marathon", weeks: 16, hours: 9, tier: "B", levels: { carrera: 5 }, note: "Evento B: taper de 1 semana (afilamiento corto), no el completo de un A." },
   { key: "diez-k", label: "10k (run) · tier C", sport: "run", modality: "running_only", distance: "10k", weeks: 10, hours: 6, tier: "C", levels: { carrera: 5 }, expectWarnings: ["sin_taper_train_through"], note: "Evento C: train-through (SIN meso de descarga) — se compite entrenando. El juez valora que NO haya taper y que se comunique." },
@@ -281,10 +293,19 @@ async function computeGates(pid: string, sc: Scenario, lookups: Lookups): Promis
   }
 
   // D2. Techo doctrinal de TIEMPO en Z5-Z8 por semana (13% = 11.3% élite +
-  //     margen de redondeo). Exento si el coach pidió intensidad con diales.
+  //     margen de redondeo). Exento cuando el coach pidió MÁS intensidad de forma
+  //     EXPLÍCITA: con diales crudos O con un MODO de bloque que sube la calidad
+  //     (it17: 'calidad'/'afinamiento' suben la banda de calidad de la distancia —
+  //     misma "intención del coach" que un dial, pues el modo ES la capa legible
+  //     por encima de los diales, block-modes.ts). En corta, un bloque de calidad
+  //     puede acercarse al techo por diseño (la semana race sale ≈12.9%, ya bajo el
+  //     13% incluso con el ×1.2 del qualityBias): la exención lo trata como
+  //     intención declarada, no como degradación silenciosa. 'base'/'descarga'
+  //     BAJAN la intensidad → NO exentos (jamás rozarían el techo).
   const Z5_TIME_CEILING = 13;
+  const coachAskedIntensity = !!sc.dials || sc.mode === "calidad" || sc.mode === "afinamiento";
   let z5TimeCeilingWeeks = 0;
-  if (!sc.dials) {
+  if (!coachAskedIntensity) {
     const z5ByMicro = new Map<string, number>();
     for (const r of zt) {
       if (/^Z[5-8]$/.test(r.zone_code)) {
@@ -554,15 +575,34 @@ async function main() {
     const res: ScenarioResult = { key, label, status: "failed", config };
     try {
       const endDate = addDays(START, sc.weeks * 7 - 1);
+      // Banda de distancia del objetivo (selecciona banda de calidad del modo y
+      // la tabla de phase_sequence_factor). Se computa una vez aquí y se reusa en
+      // el modo (horas) y en el emphasisContext (zona).
+      const band = sc.noEvent ? "all" : distanceToBand(sc.distance);
+      // MODO DE BLOQUE (it17): traducción a los knobs del motor. `hoursMultiplier`
+      // es el knob de HORAS del modo (familia ±12%): SUSTITUYE (no se suma a) el
+      // acople volume_vs_intensity→horas de seed-plan-volume-core.ts, así que se
+      // aplica al PRESUPUESTO semanal del atleta (abajo) en vez de vía
+      // coach_dial_overrides. `dials`/`qualityBias` gobiernan la ZONA y se aplican
+      // por el camino de siembra (emphasisContext.blockMode → applyBlockMode). Para
+      // 'calidad' hoursMultiplier=1.0 (no-op de horas); su esencia es el qualityBias.
+      const modeParams = sc.mode ? blockModeToEngineParams(sc.mode, band) : null;
 
       // 1. Atleta (+ niveles + limitador). available_days es NOT NULL con
       //    default 1-7: el marcador null (edge sin datos) OMITE la columna
       //    para que aplique el default (el "desconocido" es irrepresentable).
+      // Presupuesto semanal: el modo escala las HORAS por su hoursMultiplier
+      // (SUSTITUYE el acople del dial de volumen; para 'calidad' = ×1.0). Sin modo
+      // ni horas declaradas, tal cual (sc.hours).
+      const weeklyHoursTarget =
+        modeParams != null && sc.hours != null
+          ? Math.round(sc.hours * modeParams.hoursMultiplier * 100) / 100
+          : sc.hours;
       const athletePayload: Record<string, unknown> = {
         coach_id: COACH,
         first_name: sc.label,
         last_name: "(batería)",
-        weekly_hours_target: sc.hours,
+        weekly_hours_target: weeklyHoursTarget,
         modality: sc.modality,
         includes_gym: false,
         is_active: true,
@@ -673,7 +713,6 @@ async function main() {
         .select("id, mesocycle_id")
         .in("mesocycle_id", (mrows as Array<{ id: string }>).map((m) => m.id));
       const microIds = (micros as Array<{ id: string }>).map((m) => m.id);
-      const band = sc.noEvent ? "all" : distanceToBand(sc.distance);
       const gap = sc.limiter
         ? computeGapNormalizado(sc.limiter, (sc.levels ?? {}) as Record<Discipline, number>).gapNormalizado
         : 0;
@@ -682,6 +721,11 @@ async function main() {
         limiterDiscipline: sc.limiter ?? "none",
         limiterGapNormalizado: gap,
         dials: sc.dials ?? null,
+        // MODO DE BLOQUE (it17): con `blockMode` presente, seedMicrocycleZoneTargets
+        // compone via applyBlockMode (qualityBias distance-aware + applyZoneEmphasis)
+        // — así la CALIDAD de la distancia (Z5+ en corta, Z3-Z4 en larga), que los
+        // diales no pueden expresar, SÍ se aplica. Sin modo = camino de siempre.
+        blockMode: sc.mode ?? null,
       };
       // El materialize ya siembra zone targets (banda por defecto); re-sembramos
       // con el contexto completo del escenario para que diverjan de verdad.

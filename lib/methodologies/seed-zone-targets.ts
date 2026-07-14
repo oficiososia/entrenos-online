@@ -34,6 +34,7 @@ import {
   computeLimiterZoneBias,
   type ZoneTargetRow,
 } from "@/lib/periodization/zone-emphasis";
+import { applyBlockMode, type BlockMode } from "@/lib/periodization/block-modes";
 import { DEFAULT_LIMITER_K, type Discipline } from "@/lib/periodization/discipline-volume";
 
 export interface SeedZoneTargetsResult {
@@ -74,6 +75,20 @@ export interface ZoneEmphasisContext {
    * o null = comportamiento identico a antes de Fase 5.
    */
   dials?: DialValues | null;
+  /**
+   * MODO DE BLOQUE legible para el coach (base|calidad|descarga|afinamiento,
+   * lib/periodization/block-modes.ts), it17. Es la capa POR ENCIMA de los diales:
+   * cuando esta presente, el reparto de zona se compone con `applyBlockMode`
+   * (qualityBias distance-aware + applyZoneEmphasis) EN LUGAR de con
+   * applyZoneEmphasis a secas — asi la CALIDAD de la distancia (Z3-Z4 en larga,
+   * Z5+ en corta) que los diales NO pueden expresar SI se aplica. El multiplicador
+   * de HORAS del modo NO vive aqui (seedMicrocycleZoneTargets solo siembra %zona):
+   * el llamador lo aplica al presupuesto semanal (ver build-plans.ts). Ausente o
+   * null = comportamiento identico a antes de it17 (via applyZoneEmphasis + dials).
+   * Un plan declara O un modo O diales crudos, no ambos: con `blockMode` presente
+   * los `dials` de este contexto NO se componen (el modo trae sus propios knobs).
+   */
+  blockMode?: BlockMode | null;
 }
 
 /**
@@ -197,13 +212,26 @@ export async function seedMicrocycleZoneTargets(
             scaledLimiterK,
           )
         : null;
-      const emphasized = applyZoneEmphasis({
-        baseZoneTargets: templates,
-        phase: methodologyPhase,
-        limiterBias,
-        dials: emphasisContext.dials,
-        distanceBand: requestedBand,
-      });
+      // it17: con un MODO de bloque declarado, componemos via applyBlockMode
+      // (qualityBias distance-aware + applyZoneEmphasis) para que la CALIDAD de la
+      // distancia se aplique; el limiterBias externo se compone igual (applyBlockMode
+      // lo reenvia tal cual). Sin modo, el camino de siempre (applyZoneEmphasis +
+      // diales). El limitador y la fase se aplican en AMBOS caminos.
+      const emphasized = emphasisContext.blockMode
+        ? applyBlockMode({
+            baseZoneTargets: templates,
+            phase: methodologyPhase,
+            mode: emphasisContext.blockMode,
+            distanceBand: requestedBand,
+            limiterBias,
+          })
+        : applyZoneEmphasis({
+            baseZoneTargets: templates,
+            phase: methodologyPhase,
+            limiterBias,
+            dials: emphasisContext.dials,
+            distanceBand: requestedBand,
+          });
       finalTargets = emphasized.zoneTargets;
     }
 
