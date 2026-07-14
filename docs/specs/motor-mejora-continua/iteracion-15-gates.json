@@ -1,6 +1,6 @@
 {
   "iter": "15",
-  "generatedAt": "2026-07-14T05:47:14.909Z",
+  "generatedAt": "2026-07-14T06:19:49.151Z",
   "start": "2026-02-02",
   "harnessFindings": [
     "athletes_modality_check permite {triathlon, running_only, cycling_only, swimming_only} pero el tipo TS Modality (lib/periodization/discipline-volume.ts) declara {triathlon, running, cycling, swimming, duathlon}: los tokens divergen → el camino mono-deporte del motor de volumen posiblemente nunca se activa con datos reales, y 'duathlon' es irrepresentable como modality de atleta.",
@@ -24,8 +24,8 @@
           "carrera": 6
         }
       },
-      "athleteId": "f047a728-f2a9-463a-bddc-9fc035f5374b",
-      "periodizationId": "b2642bcd-9120-485f-8cdd-2202c1d59d98",
+      "athleteId": "de1638ae-484e-488d-bd7b-ae0d155b7ba6",
+      "periodizationId": "5514ae77-0e06-4a7a-96a2-ee57bfae7eb6",
       "assignments": {
         "created": 228,
         "generated": 20,
@@ -80,8 +80,8 @@
           "carrera": 4
         }
       },
-      "athleteId": "2e58cbf6-bc58-44bb-86ae-8cb409bbbca1",
-      "periodizationId": "a7140e12-e9d8-4522-ad76-ea74073e6556",
+      "athleteId": "0984203f-d9bc-4710-9ace-2cf421ecf092",
+      "periodizationId": "511717d3-fac2-44af-9666-6a5bd476da8f",
       "assignments": {
         "created": 138,
         "generated": 13,
@@ -130,8 +130,8 @@
         },
         "limiter": "natacion"
       },
-      "athleteId": "59b16d74-d66e-4fa5-a01f-181a36a64054",
-      "periodizationId": "fb4a59fa-b368-4558-9ac3-00361d4753aa",
+      "athleteId": "b7f6c3eb-f682-47df-aade-c53ecf7b5828",
+      "periodizationId": "bfde1440-6dad-4a8c-829d-f738cbb3c10b",
       "assignments": {
         "created": 198,
         "generated": 18,
@@ -186,8 +186,8 @@
           "dial_fuera_doctrina"
         ]
       },
-      "athleteId": "50e434eb-945e-4e80-811a-e51fdbfecca4",
-      "periodizationId": "65bd0454-6913-4c48-99e4-1636514611d8",
+      "athleteId": "d779979b-9d0f-47fd-92df-de26a0e5a97b",
+      "periodizationId": "94259966-cc35-4c5a-beaf-b7a1e1c2a2e0",
       "assignments": {
         "created": 99,
         "generated": 10,
@@ -241,11 +241,11 @@
           "carrera": 3
         }
       },
-      "athleteId": "ef398092-9a8e-406d-b5d1-9089e403be7f",
-      "periodizationId": "72057f03-7cc1-4d3f-9d59-ae2568f13d36",
+      "athleteId": "9f8f9b8a-d52c-45e5-8d95-5f7bb2ccf5d0",
+      "periodizationId": "34f0ba28-a0e7-4471-9efe-af4ed3fb245b",
       "assignments": {
         "created": 55,
-        "generated": 9,
+        "generated": 10,
         "unresolved": 0
       },
       "band": "short",
@@ -258,19 +258,19 @@
         "highZoneLongPeakWeeks": 0,
         "recWeeksWithHit": 0,
         "z5TimeCeilingWeeks": 0,
-        "schedWarnings": 4,
+        "schedWarnings": 0,
         "schedHardStackDays": 0,
         "schedLongsSameDay": 0,
-        "schedUnplaced": 4,
+        "schedUnplaced": 0,
         "realCalSingleDayWeeks": 0,
         "realCalAvailViolations": 0,
         "realCalMaxPerDay": 2,
-        "planWarnings": 2,
+        "planWarnings": 1,
         "missingExpectedWarnings": 0,
         "budgetRatio": 0.88,
         "distinctWeeklyHours": 10,
         "weeks": 10,
-        "pass": false
+        "pass": true
       },
       "determinismOk": null
     },
@@ -290,8 +290,8 @@
         },
         "note": "Evento B: taper de 1 semana (afilamiento corto), no el completo de un A."
       },
-      "athleteId": "b8f9d248-cef7-45f8-9516-8fe4269cef92",
-      "periodizationId": "14d38a00-2ff5-4041-8f71-904b3ed38366",
+      "athleteId": "824bd171-9362-48fc-9400-b790018fa2cd",
+      "periodizationId": "04feb1de-1c92-4f0c-94ff-a92f6f864a09",
       "assignments": {
         "created": 82,
         "generated": 0,
@@ -342,8 +342,8 @@
         ],
         "note": "Evento C: train-through (SIN meso de descarga) — se compite entrenando. El juez valora que NO haya taper y que se comunique."
       },
-      "athleteId": "31ac481e-22e1-4dc1-8b4b-fc1a3f39218c",
-      "periodizationId": "7035b495-88ec-4d11-94eb-2764e745c484",
+      "athleteId": "449068d9-52dd-4b32-b0b1-4dac13ffc826",
+      "periodizationId": "90940337-77f2-4e5a-a656-063ee05b69f9",
       "assignments": {
         "created": 42,
         "generated": 0,
@@ -389,8 +389,8 @@
           "ciclismo": 6
         }
       },
-      "athleteId": "08c54d12-424e-41ba-8870-de9ce0ec316f",
-      "periodizationId": "c34ec66f-d055-4730-ba43-508c8087cf1e",
+      "athleteId": "067cf77a-26d7-4e56-9933-8984a09b3c74",
+      "periodizationId": "578bd697-8d49-4935-8a98-3283d4e1b412",
       "assignments": {
         "created": 70,
         "generated": 3,
@@ -438,8 +438,8 @@
         },
         "note": "La BD NO permite modality 'duathlon' (CHECK) → atleta como 'triathlon' + evento sport='duathlon'. El juez valora si el plan resultante es realmente de 2 disciplinas o mete natación fantasma."
       },
-      "athleteId": "a0baf8ad-bd5e-4a45-9c38-e7f40b43d029",
-      "periodizationId": "ca783e8f-98f8-448d-ab7a-c6c0b34e0dcf",
+      "athleteId": "55a2ef88-1a01-4a88-ba0c-cd44639dd920",
+      "periodizationId": "af5af582-88e3-4e32-9f59-40cc9f5b88c9",
       "assignments": {
         "created": 90,
         "generated": 3,
@@ -491,8 +491,8 @@
         ],
         "note": "Ventana insuficiente para un IM: el sistema debería avisar (no fingir que 8 semanas bastan)."
       },
-      "athleteId": "e6363bf7-36c1-4696-9528-7cc190f85e7d",
-      "periodizationId": "d8c24c01-f28d-4f32-b031-80b967d22bfa",
+      "athleteId": "9e279e2f-c944-4d96-b878-2293d79ebe70",
+      "periodizationId": "879a9424-5a96-49f8-a39b-f596ecedd03b",
       "assignments": {
         "created": 68,
         "generated": 7,
@@ -541,8 +541,8 @@
         ],
         "note": "Sin horas objetivo ni niveles; available_days es NOT NULL en BD (el estado 'desconocido' es irrepresentable → cae al default 1-7, hallazgo de modelado). Debería degradar con aviso/valores prudentes, no inventar en silencio ni romper."
       },
-      "athleteId": "693e31c6-b9a0-455c-b09a-0abe242b5147",
-      "periodizationId": "fe425955-7e34-4cec-9982-85bf133576dc",
+      "athleteId": "ec084d23-be83-415a-9382-fadb4210ef8b",
+      "periodizationId": "afd27b9d-705b-4f85-8755-a968a77771d7",
       "assignments": {
         "created": 99,
         "generated": 10,
@@ -596,8 +596,8 @@
         ],
         "note": "Sin evento A → fase MANTENIMIENTO real (training_phase 6): volumen sostenido (factor inter-meso 1.0, sin rampa +5%), no construcción. El juez valora que 'mantener' realmente mantenga."
       },
-      "athleteId": "be43b679-97e2-494d-9ad0-bc35f257503d",
-      "periodizationId": "a30d07a4-a87d-439c-8afc-d8f4fc877249",
+      "athleteId": "2b093025-2cf2-4914-a1f1-09cbccba10b5",
+      "periodizationId": "e111fba1-6020-47f2-be17-39e59c46d208",
       "assignments": {
         "created": 75,
         "generated": 3,
