@@ -204,6 +204,16 @@ function zoneBandFor(zone: string): "low" | "mid" | "high" {
   return "high";
 }
 
+/**
+ * Zona DURA (Z4+): umbral/VO2/anaeróbico — la calidad "de verdad" (el scheduler
+ * la limita por días entrenables). OJO: es DISTINTA de la banda "mid" de
+ * `zoneBandFor`, que agrupa Z3 (tempo) con Z4 (umbral) solo para los sesgos de
+ * % de tiempo. Aquí Z3 NO es dura: una sesión de tempo no es calidad de intensidad.
+ */
+function isHardZone(zone: string): boolean {
+  return /^Z[4-8]$/.test(zone);
+}
+
 /** Factor de peso de una zona según el tipo de microciclo (1.0 = sin sesgo). */
 export function microcycleTypeZoneWeightFactor(
   microcycleType: string | null | undefined,
@@ -399,6 +409,16 @@ const AEROBIC_SESSION_WEIGHT: Record<string, number> = { Z1: 1.6, Z2: 1.0 };
  */
 const Z2_COVERAGE_MIN_WEIGHT = 20;
 
+/**
+ * Fases de INTENSIDAD (PlanPhase) donde la calidad debe aterrizar en una zona
+ * DURA (Z4+) antes que en Z3: `build` (especifico) y `peak` (pico). En estas
+ * fases un entrenador NO deja la calidad de la carrera/bici en tempo (Z3) todo
+ * el bloque — el objetivo específico es umbral/VO2 (Cejuela: la fase específica
+ * mueve la calidad a Z4/Z5). En `base` la calidad SÍ es tempo (Z3) y en `taper`
+ * manda el opener; por eso NO llevan suelo duro. [P1 it13]
+ */
+const HARD_FLOOR_PHASES = new Set<string>(["build", "peak"]);
+
 function allocateSessionsByZone(
   totalSessions: number,
   zones: { zone_code: string; weight: number }[],
@@ -436,10 +456,30 @@ function allocateSessionsByZone(
   // sí va por pesos (allocateByWeights).
   const qAlloc = new Array<number>(zones.length).fill(0);
   let qLeft = nQuality;
+  // SUELO DE CALIDAD DURA (P1 it13): en fases de intensidad (build/peak) la
+  // cobertura cubre una zona DURA activa (Z4+) ANTES que Z3, para que la calidad
+  // de CADA disciplina aterrice en umbral/VO2 y no se quede en tempo (Z3) todo
+  // el bloque (evidencia IM: carrera 76 aeróbicas / 0 Z4+ — su única sesión de
+  // calidad caía en Z3, con más peso que Z4). Dentro de las duras, Z4 (umbral)
+  // es el SUELO y Z5/Z6 se cubren después: así el techo Z5+ doctrinal se respeta
+  // (no metemos la única dura en VO2 saltándonos el umbral) y el % de la
+  // metodología sigue mandando el remanente. Si la metodología NO abre ninguna
+  // dura esa fase, no se inventa: la calidad va a Z3 por peso (filtro w > 0).
+  // Fuera de intensidad (base=tempo, taper=opener) manda el peso, como antes.
+  const wantsHardFloor = phase != null && HARD_FLOOR_PHASES.has(phase);
   const qOrder = zones
-    .map((z, i) => ({ i, w: qWeights[i]! }))
+    .map((z, i) => ({ i, code: z.zone_code, w: qWeights[i]! }))
     .filter((x) => x.w > 0)
-    .sort((a, b) => b.w - a.w);
+    .sort((a, b) => {
+      if (wantsHardFloor) {
+        const aHard = isHardZone(a.code) ? 0 : 1; // dura (Z4+) antes que Z3
+        const bHard = isHardZone(b.code) ? 0 : 1;
+        if (aHard !== bHard) return aHard - bHard;
+        // Dentro de las duras: Z4 suelo, luego Z5/Z6 (Z4 < Z5 < Z6 por código).
+        if (aHard === 0 && a.code !== b.code) return a.code < b.code ? -1 : 1;
+      }
+      return b.w - a.w; // resto (y todas las fases no-intensidad): por peso
+    });
   for (const { i } of qOrder) {
     if (qLeft <= 0) break;
     qAlloc[i] += 1;
@@ -490,8 +530,7 @@ export function computeZoneDistribution(
   const longDisc = disciplines.filter((d) => d === "ciclismo" || d === "carrera").length;
   const nLongs = options.longDayReservations ?? longDisc;
   const hardCap = Math.max(1, daysCount - nLongs);
-  const isHardZone = (zone: string) => /^Z[4-8]$/.test(zone);
-  /** Orden de degradación (impacto primero): carrera → ciclismo → natación. */
+  /** Orden de recorte del EXCESO (impacto primero): carrera → ciclismo → natación. */
   const DEMOTE_ORDER = ["carrera", "ciclismo", "natacion"];
 
   for (const week of weeks) {
@@ -530,9 +569,15 @@ export function computeZoneDistribution(
       if (byZone.size > 0) weekAlloc.set(discipline, byZone);
     }
 
-    // Cap de duras totales: degrada el exceso a Z3 (si activa) o Z2/Z1 —
+    // Cap de duras totales: degrada el EXCESO a Z3 (si activa) o Z2/Z1 —
     // quitando primero de la disciplina con MÁS duras (empate: carrera antes,
     // por coste de impacto — ver reparto-intensidad-por-disciplina.md).
+    // SUELO DE INTENSIDAD (P1 it13): el recorte NUNCA baja la ÚLTIMA dura de una
+    // disciplina a 0 (ver el `continue` de abajo). Si la agenda es tan apretada
+    // que ni así se llega al cap (p.ej. 4 días / 3 deportes), se PARA dejando el
+    // suelo (≥1 Z4 por disciplina) aunque el total lo supere: el scheduler avisa
+    // del sobrante (calendario_ajustado), y eso es preferible a que la carrera
+    // se quede sin calidad dura en TODO el plan (la evidencia IM del P1).
     const hardTotal = () => {
       let n = 0;
       for (const byZone of weekAlloc.values()) {
@@ -555,6 +600,11 @@ export function computeZoneDistribution(
             if (!topZone || zone > topZone.zone) topZone = { zone, count };
           }
           if (discHard <= 0 || !topZone) continue;
+          // No toques la ÚLTIMA dura de una disciplina: solo se recorta el
+          // EXCESO (>1). Cuando toda disciplina con dura llega a su suelo (1),
+          // ninguna es candidata → `pick` queda null → el while corta (break),
+          // protegiendo ≥1 Z4 por disciplina aunque el total supere el cap.
+          if (discHard <= 1) continue;
           const better =
             pick == null ||
             discHard > pick.count ||

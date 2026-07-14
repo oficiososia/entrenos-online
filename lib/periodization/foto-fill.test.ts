@@ -290,9 +290,9 @@ describe("computeZoneDistribution - opener en el taper", () => {
   });
 });
 
-// ─── cap de duras por días disponibles (it01b sprint-novato) ────────────────
+// ─── cap de duras por agenda + SUELO de intensidad (it01b / P1 it13) ────────
 
-describe("computeZoneDistribution - cap de duras por agenda", () => {
+describe("computeZoneDistribution - cap de duras + suelo de intensidad", () => {
   const wk = (): FotoFillWeekInput => ({
     microcycle_id: "mc",
     microcycle_type: "IMPACTO",
@@ -309,29 +309,146 @@ describe("computeZoneDistribution - cap de duras por agenda", () => {
     cells.filter((c) => /^Z[4-8]$/.test(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
   const totalOf = (cells: ReturnType<typeof computeZoneDistribution>) =>
     cells.reduce((a, c) => a + c.sessions, 0);
+  const hardOfDisc = (cells: ReturnType<typeof computeZoneDistribution>, d: string) =>
+    cells
+      .filter((c) => c.discipline_code === d && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+  // baseline alto → cada disciplina llega con VARIAS duras (Z4/Z6), hay EXCESO
+  // que el cap puede recortar (sin ello no se distingue degradación de suelo).
+  const highBase = { natacion: 9, ciclismo: 9, carrera: 9 };
 
-  it("4 días (2 largas) → máx 2 duras TOTALES; el exceso se degrada, no se pierde", () => {
-    const base = { disciplines: ["natacion", "ciclismo", "carrera"] as const };
+  it("menos huecos degradan el EXCESO de duras (ninguna sesión se pierde)", () => {
+    const base = {
+      disciplines: ["natacion", "ciclismo", "carrera"] as const,
+      baselineWeeklySessions: highBase,
+    };
     const with7 = computeZoneDistribution([wk()], { ...base, availableDaysCount: 7 });
     const with4 = computeZoneDistribution([wk()], { ...base, availableDaysCount: 4 });
-    expect(hardOf(with4)).toBeLessThanOrEqual(2); // 4 días − 2 largas
-    expect(hardOf(with7)).toBeGreaterThanOrEqual(hardOf(with4));
-    // Las sesiones no desaparecen: se degradan a Z3/Z2 (mismo total).
-    expect(totalOf(with4)).toBe(totalOf(with7));
+    expect(hardOf(with4)).toBeLessThan(hardOf(with7)); // menos días → menos duras
+    expect(totalOf(with4)).toBe(totalOf(with7)); // el exceso se degrada a Z3/Z2, no desaparece
   });
 
-  it("degrada primero la carrera (coste de impacto)", () => {
+  it("SUELO: cada disciplina con calidad conserva ≥1 dura aun con 4 días / 3 deportes", () => {
+    // 4 − 2 largas = 2 huecos duros < 3 disciplinas: aun así NINGUNA se queda a 0
+    // (antes DEMOTE_ORDER recortaba SIEMPRE la carrera primero → 0 Z4 todo el plan).
     const cells = computeZoneDistribution([wk()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: highBase,
+      availableDaysCount: 4,
+    });
+    expect(hardOfDisc(cells, "carrera")).toBeGreaterThanOrEqual(1);
+    expect(hardOfDisc(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
+    expect(hardOfDisc(cells, "natacion")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("el EXCESO se recorta antes en la carrera (impacto), pero deja su suelo", () => {
+    const cells = computeZoneDistribution([wk()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: highBase,
+      availableDaysCount: 6,
+    });
+    // La carrera cede su exceso antes que la natación (coste de impacto)...
+    expect(hardOfDisc(cells, "carrera")).toBeLessThanOrEqual(hardOfDisc(cells, "natacion"));
+    // ...pero nunca por debajo de 1 (suelo protegido).
+    expect(hardOfDisc(cells, "carrera")).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ─── suelo de calidad DURA por disciplina (Z4+) en intensidad (P1 it13) ─────
+
+describe("computeZoneDistribution - suelo de calidad DURA (P1 it13)", () => {
+  // Metodología con Z3 DOMINANTE sobre Z4: reproduce la evidencia (IM 24 sem,
+  // carrera 76 aeróbicas / 0 Z4+). La única sesión de calidad de la carrera
+  // caía en Z3 (más peso que Z4) y NUNCA en una zona dura. Z4 está activa: la
+  // metodología la abre, así que el suelo puede cubrirla sin inventar nada.
+  const peakWeek = (): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "CARGA",
+    phase: "peak",
+    zone_targets: [
+      { zone_code: "Z1", target_pct: 22 },
+      { zone_code: "Z2", target_pct: 48 },
+      { zone_code: "Z3", target_pct: 18 }, // Z3 pesa MÁS que Z4...
+      { zone_code: "Z4", target_pct: 12 }, // ...pero Z4 está activa
+    ],
+  });
+  const hard = (cells: ReturnType<typeof computeZoneDistribution>, d: string) =>
+    cells
+      .filter((c) => c.discipline_code === d && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+
+  it("carrera en pico con ≥2 sesiones recibe su calidad en Z4 (dura), no en Z3", () => {
+    // Sin el suelo, la única sesión de calidad caía en Z3 (0 Z4+). Con él, en Z4.
+    const cells = computeZoneDistribution([peakWeek()], {
+      disciplines: ["carrera"],
+      baselineWeeklySessions: { carrera: 4 },
+    });
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("triatlón en pico: las TRES disciplinas reciben ≥1 Z4+ (carrera y bici incluidas)", () => {
+    const cells = computeZoneDistribution([peakWeek()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      availableDaysCount: 6,
+    });
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "natacion")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("en build también aterriza en Z4 (fase específica = intensidad)", () => {
+    const cells = computeZoneDistribution([{ ...peakWeek(), phase: "build" }], {
+      disciplines: ["carrera"],
+      baselineWeeklySessions: { carrera: 4 },
+    });
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("en BASE la calidad se queda en Z3 (tempo): el suelo es SOLO de intensidad", () => {
+    // El suelo NO aplica en base ni fuerza Z4 donde la fase pide tempo.
+    const cells = computeZoneDistribution([{ ...peakWeek(), phase: "base" }], {
+      disciplines: ["carrera"],
+      baselineWeeklySessions: { carrera: 4 },
+    });
+    const z3 = cells.find((c) => c.zone_code === "Z3")?.sessions ?? 0;
+    expect(z3).toBeGreaterThanOrEqual(1); // la calidad de base es Z3...
+    expect(hard(cells, "carrera")).toBe(0); // ...y NO se fuerza una zona dura
+  });
+
+  it("respeta el techo Z5+: la ÚNICA dura va a Z4 (umbral), no a Z6, cuando ambas están activas", () => {
+    // Z4 es el SUELO; Z6 (VO2) solo se cubre con más presupuesto de calidad.
+    const cells = computeZoneDistribution(
+      [
+        {
+          microcycle_id: "mc",
+          microcycle_type: "CARGA",
+          phase: "peak",
+          zone_targets: [
+            { zone_code: "Z1", target_pct: 25 },
+            { zone_code: "Z2", target_pct: 51 },
+            { zone_code: "Z4", target_pct: 12 },
+            { zone_code: "Z6", target_pct: 12 },
+          ],
+        },
+      ],
+      { disciplines: ["carrera"], baselineWeeklySessions: { carrera: 4 } },
+    );
+    const z4 = cells.find((c) => c.zone_code === "Z4")?.sessions ?? 0;
+    const z6 = cells.find((c) => c.zone_code === "Z6")?.sessions ?? 0;
+    expect(z4).toBeGreaterThanOrEqual(1); // el suelo duro es el umbral
+    expect(z6).toBe(0); // con 1 sola dura no se salta a VO2 (techo Z5+)
+  });
+
+  it("la degradación no deja una disciplina a 0 duras si tenía ≥1 (agenda apretada)", () => {
+    // 4 días / 3 deportes: no caben 3 duras, pero cada disciplina conserva su
+    // suelo. Sin el fix (b), DEMOTE_ORDER recortaba la carrera a 0 cada semana.
+    const cells = computeZoneDistribution([peakWeek()], {
       disciplines: ["natacion", "ciclismo", "carrera"],
       availableDaysCount: 4,
     });
-    const hardRun = cells
-      .filter((c) => c.discipline_code === "carrera" && /^Z[4-8]$/.test(c.zone_code))
-      .reduce((a, c) => a + c.sessions, 0);
-    const hardSwim = cells
-      .filter((c) => c.discipline_code === "natacion" && /^Z[4-8]$/.test(c.zone_code))
-      .reduce((a, c) => a + c.sessions, 0);
-    expect(hardRun).toBeLessThanOrEqual(hardSwim);
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "natacion")).toBeGreaterThanOrEqual(1);
   });
 });
 
