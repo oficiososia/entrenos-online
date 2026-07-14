@@ -310,10 +310,13 @@ const NON_NOTATION_WORDS =
 function repairNotation(text: string): string {
   return text
     .replace(NON_NOTATION_WORDS, " ") // (a) fuera palabras que no son notación
-    // (b) `+` entre serie completa (fin en R=/rest/send-off) y la siguiente (Nx…):
+    // (b) `+` entre serie completa (fin en R=/rest/send-off/distancia) y la
+    //     siguiente (Nx…). El orden importa: R= primero (deja `+` que bloquea el
+    //     lookahead de la regla de distancia, evitando doble inserción).
     .replace(/([Rr]=\d+\s*[Zz][1-8])\s+(?=\d+\s*[xX])/g, "$1 + ")
     .replace(/(["”″])\s+(?=\d+\s*[xX])/g, "$1 + ")
     .replace(/(c\/\s*[\d'"′″]+)\s+(?=\d+\s*[xX])/gi, "$1 + ")
+    .replace(/(\d\s*[Zz][1-8])\s+(?=\d+\s*[xX])/g, "$1 + ") // "400Z1 4x50Z2" → "400Z1 + 4x50Z2"
     .replace(/\s{2,}/g, " ")
     .trim();
 }

@@ -236,6 +236,8 @@ describe("assembleSwimStructure — reparación de fallback (eje2 natación, P0/
   it("REPARA sub-series concatenadas sin '+' (inserta el separador)", () => {
     expect(parsesClean(`2x200Z4 r=15" R=100Z1 2x300Z4 r=20"`)).toBe(true)
     expect(parsesClean(`4x25Z3 r=20" 4x50Z4 r=15"`)).toBe(true)
+    // distancia suelta seguida de reps: "400Z1 4x50Z2 …" (warmup del lote v2).
+    expect(parsesClean(`400Z1 4x50Z2 r=15" 4x25Z2 r=10"`)).toBe(true)
   })
 
   it("no altera la notación que YA parsea (la reparación solo actúa en fallo)", () => {
