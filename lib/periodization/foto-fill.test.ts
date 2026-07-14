@@ -328,17 +328,18 @@ describe("computeZoneDistribution - cap de duras + suelo de intensidad", () => {
     expect(totalOf(with4)).toBe(totalOf(with7)); // el exceso se degrada a Z3/Z2, no desaparece
   });
 
-  it("SUELO: cada disciplina con calidad conserva ≥1 dura aun con 4 días / 3 deportes", () => {
-    // 4 − 2 largas = 2 huecos duros < 3 disciplinas: aun así NINGUNA se queda a 0
-    // (antes DEMOTE_ORDER recortaba SIEMPRE la carrera primero → 0 Z4 todo el plan).
+  it("CAPACITY-AWARE (it15): con 4 días / 3 deportes el TOTAL de duras no supera hardCap", () => {
+    // hardCap = 4 − 2 largas = 2 < 3 disciplinas que piden su suelo (1 Z4
+    // c/u). Antes (P1 it13) se forzaba 1 a CADA una sin mirar el cap → total
+    // 3 > hardCap 2, y el scheduler dejaba sesiones sin colocar (sprint-novato,
+    // it15: schedUnplaced=4). Ahora se prioriza a quién se protege (ver el
+    // test siguiente) en vez de sobre-prescribir: el total nunca supera el cap.
     const cells = computeZoneDistribution([wk()], {
       disciplines: ["natacion", "ciclismo", "carrera"],
       baselineWeeklySessions: highBase,
       availableDaysCount: 4,
     });
-    expect(hardOfDisc(cells, "carrera")).toBeGreaterThanOrEqual(1);
-    expect(hardOfDisc(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
-    expect(hardOfDisc(cells, "natacion")).toBeGreaterThanOrEqual(1);
+    expect(hardOf(cells)).toBeLessThanOrEqual(2);
   });
 
   it("el EXCESO se recorta antes en la carrera (impacto), pero deja su suelo", () => {
@@ -439,16 +440,93 @@ describe("computeZoneDistribution - suelo de calidad DURA (P1 it13)", () => {
     expect(z6).toBe(0); // con 1 sola dura no se salta a VO2 (techo Z5+)
   });
 
-  it("la degradación no deja una disciplina a 0 duras si tenía ≥1 (agenda apretada)", () => {
-    // 4 días / 3 deportes: no caben 3 duras, pero cada disciplina conserva su
-    // suelo. Sin el fix (b), DEMOTE_ORDER recortaba la carrera a 0 cada semana.
+  it("agenda apretada (4 días/3 deportes): el suelo se PRIORIZA, no se fuerza en las 3 (it15)", () => {
+    // hardCap = 4 − 2 largas = 2 < 3 disciplinas pidiendo su Z4. Con el
+    // baseline por defecto (DEFAULT_WEEKLY_SESSIONS_BY_DISCIPLINE: natación 3,
+    // ciclismo 3, carrera 4) la carrera entrena MÁS veces/semana → gana la
+    // prioridad de frecuencia/volumen. Natación y ciclismo empatan a 3: el
+    // empate lo rompe el orden en que el llamador listó `disciplines`
+    // (natación antes que ciclismo) → ciclismo cede su suelo ESTA semana. El
+    // total nunca supera hardCap (antes se forzaba 1 a cada una y el
+    // scheduler dejaba sesiones sin colocar, it15 sprint-novato).
     const cells = computeZoneDistribution([peakWeek()], {
       disciplines: ["natacion", "ciclismo", "carrera"],
       availableDaysCount: 4,
     });
-    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1); // más volumen (4/sem) → prioridad 1
+    expect(hard(cells, "natacion")).toBeGreaterThanOrEqual(1); // empata con ciclismo, gana por orden
+    expect(hard(cells, "ciclismo")).toBe(0); // cede su suelo esta semana
+    const total = hard(cells, "natacion") + hard(cells, "ciclismo") + hard(cells, "carrera");
+    expect(total).toBeLessThanOrEqual(2);
+  });
+});
+
+// ─── suelo capacity-aware: prioridad cuando hardCap < disciplinas (it15) ────
+
+describe("computeZoneDistribution - suelo capacity-aware (prioridad, it15)", () => {
+  // Mismo peakWeek() del bloque anterior (fase peak, Z4 activa) pero con
+  // VOLÚMENES DISTINTOS por disciplina para que "más frecuencia/volumen" sea
+  // observable: natación 2 sesiones/semana (la menor), carrera 4, ciclismo 6
+  // (la mayor). Las tres siguen pidiendo su suelo (1 Z4 c/u) antes del cap.
+  const peakWeek = (): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "CARGA",
+    phase: "peak",
+    zone_targets: [
+      { zone_code: "Z1", target_pct: 22 },
+      { zone_code: "Z2", target_pct: 48 },
+      { zone_code: "Z3", target_pct: 18 },
+      { zone_code: "Z4", target_pct: 12 },
+    ],
+  });
+  const asymBaseline = { natacion: 2, ciclismo: 6, carrera: 4 };
+  const hard = (cells: ReturnType<typeof computeZoneDistribution>, d: string) =>
+    cells
+      .filter((c) => c.discipline_code === d && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+
+  it("sin limitador: prioriza el suelo a la disciplina de MÁS frecuencia/volumen esta semana", () => {
+    // hardCap=2 (4 días, 2 largas) < 3 disciplinas con suelo. Sin limitador
+    // conocido, se prioriza por volumen semanal: natación (2 sesiones, la
+    // menor) cede su suelo; ciclismo (6) y carrera (4) lo conservan.
+    const cells = computeZoneDistribution([peakWeek()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: asymBaseline,
+      availableDaysCount: 4,
+    });
     expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "natacion")).toBe(0);
+    const total = hard(cells, "natacion") + hard(cells, "ciclismo") + hard(cells, "carrera");
+    expect(total).toBeLessThanOrEqual(2);
+  });
+
+  it("con limitador conocido, ESE conserva el suelo aunque tenga menos volumen", () => {
+    // Mismo escenario, pero natación es la disciplina LIMITADORA del atleta:
+    // conserva su suelo pese a ser la de menos volumen — la prioridad 1
+    // (limitador) manda sobre la 2 (frecuencia/volumen).
+    const cells = computeZoneDistribution([peakWeek()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: asymBaseline,
+      availableDaysCount: 4,
+      limiterDiscipline: "natacion",
+    });
     expect(hard(cells, "natacion")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1); // sigue siendo la de más volumen tras el limitador
+    expect(hard(cells, "carrera")).toBe(0); // cede: ni limitador ni la de más volumen
+  });
+
+  it("hardCap holgado (6 días): las TRES conservan su suelo pase lo que pase con volumen/limitador", () => {
+    // hardCap=4 (6 días, 2 largas) ≥ 3 disciplinas: ninguna cede, igual que
+    // antes de este fix — la capacidad sobra y no hay nada que priorizar.
+    const cells = computeZoneDistribution([peakWeek()], {
+      disciplines: ["natacion", "ciclismo", "carrera"],
+      baselineWeeklySessions: asymBaseline,
+      availableDaysCount: 6,
+    });
+    expect(hard(cells, "natacion")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "ciclismo")).toBeGreaterThanOrEqual(1);
+    expect(hard(cells, "carrera")).toBeGreaterThanOrEqual(1);
   });
 });
 

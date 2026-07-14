@@ -119,6 +119,18 @@ export interface FotoFillOptions {
    * (P2 it02). Default: nº de bici+carrera presentes (comportamiento previo).
    */
   longDayReservations?: number;
+  /**
+   * Disciplina LIMITADORA del atleta para el evento objetivo (p.ej.
+   * `athletes.performance_limiter_*`, mismo concepto que
+   * `ZoneEmphasisContext.limiterDiscipline` en zone-emphasis.ts — código de
+   * disciplina tal cual, o `"none"`/null/undefined si no hay). Cuando el
+   * `hardCap` no alcanza para dar el suelo de calidad DURA (Z4+) a todas las
+   * disciplinas que lo piden, esta es la PRIMERA en conservarlo (P2 it15,
+   * ver `floorProtected` en `computeZoneDistribution`). Opcional: la mayoría
+   * de llamadores aún no lo pasan — sin él, la prioridad cae a
+   * frecuencia/volumen semanal.
+   */
+  limiterDiscipline?: string | null;
 }
 
 export interface FotoFillCell {
@@ -520,6 +532,7 @@ export function computeZoneDistribution(
   const typeFactors = options.typeFactors ?? MICROCYCLE_TYPE_FACTORS;
   const disciplineZoneBias = options.disciplineZoneBias ?? disciplineZoneBiasFactor;
   const disciplineQualityFreq = options.disciplineQualityFreq ?? disciplineQualityFreqFactor;
+  const limiterDiscipline = options.limiterDiscipline ?? null;
 
   const cells: FotoFillCell[] = [];
 
@@ -572,12 +585,17 @@ export function computeZoneDistribution(
     // Cap de duras totales: degrada el EXCESO a Z3 (si activa) o Z2/Z1 —
     // quitando primero de la disciplina con MÁS duras (empate: carrera antes,
     // por coste de impacto — ver reparto-intensidad-por-disciplina.md).
-    // SUELO DE INTENSIDAD (P1 it13): el recorte NUNCA baja la ÚLTIMA dura de una
-    // disciplina a 0 (ver el `continue` de abajo). Si la agenda es tan apretada
-    // que ni así se llega al cap (p.ej. 4 días / 3 deportes), se PARA dejando el
-    // suelo (≥1 Z4 por disciplina) aunque el total lo supere: el scheduler avisa
-    // del sobrante (calendario_ajustado), y eso es preferible a que la carrera
-    // se quede sin calidad dura en TODO el plan (la evidencia IM del P1).
+    // SUELO DE INTENSIDAD (P1 it13): el recorte NUNCA baja la ÚLTIMA dura de
+    // una disciplina PROTEGIDA (ver `floorProtected` y el `continue` de abajo).
+    // CAPACITY-AWARE (P2 it15): "protegida" ya NO significa "todas". Si
+    // `hardCap` no llega para dar 1 dura a CADA disciplina que la pide (p.ej.
+    // 4 días / 3 deportes → hardCap=2 < 3), ya NO se fuerza 1 a cada una — eso
+    // sobre-prescribía (total > hardCap) y el scheduler dejaba sesiones sin
+    // colocar (sprint-novato, it15: schedUnplaced=4). En su lugar se PRIORIZA
+    // a quién se le protege el suelo (como haría un entrenador con la agenda
+    // apretada: un novato de 4 días no necesita 3×Z4 la misma semana). Con
+    // capacidad holgada (nº de disciplinas con dura ≤ hardCap) TODAS quedan
+    // protegidas: mismo resultado que antes de este fix.
     const hardTotal = () => {
       let n = 0;
       for (const byZone of weekAlloc.values()) {
@@ -587,6 +605,38 @@ export function computeZoneDistribution(
     };
     const demoteTarget = activeCodes.has("Z3") ? "Z3" : activeCodes.has("Z2") ? "Z2" : activeCodes.has("Z1") ? "Z1" : null;
     if (demoteTarget) {
+      // ¿A quién se le protege el suelo cuando no caben todas? Prioridad
+      // (criterio de entrenador — DISTINTO de DEMOTE_ORDER, que solo ordena
+      // el recorte del EXCESO por ENCIMA del suelo, no decide quién lo tiene):
+      //   1. La disciplina LIMITADORA del atleta (`limiterDiscipline`), si la
+      //      hay — es la que más condiciona el resultado global (rendimiento).
+      //   2. Si no hay limitador, la de MÁS frecuencia/volumen esta semana
+      //      (más sesiones totales = más central en el plan esta semana; un
+      //      novato de 4 días no necesita Z4 en las 3 a la vez).
+      //   3. Empate → el orden en que el llamador listó `disciplines`
+      //      (determinista y explícito, sin favoritismo oculto entre ellas).
+      // `slice(0, hardCap)` incluye a TODAS cuando caben (nº candidatas ≤
+      // hardCap) → idéntico al comportamiento anterior en agenda holgada.
+      const floorCandidates = [...weekAlloc.entries()]
+        .map(([discipline, byZone]) => {
+          let hard = 0;
+          let total = 0;
+          for (const [zone, count] of byZone) {
+            total += count;
+            if (isHardZone(zone)) hard += count;
+          }
+          return { discipline, hard, total };
+        })
+        .filter((c) => c.hard > 0)
+        .sort((a, b) => {
+          const aLimiter = a.discipline === limiterDiscipline ? 0 : 1;
+          const bLimiter = b.discipline === limiterDiscipline ? 0 : 1;
+          if (aLimiter !== bLimiter) return aLimiter - bLimiter;
+          if (b.total !== a.total) return b.total - a.total;
+          return disciplines.indexOf(a.discipline) - disciplines.indexOf(b.discipline);
+        });
+      const floorProtected = new Set(floorCandidates.slice(0, hardCap).map((c) => c.discipline));
+
       let guard = 64;
       while (hardTotal() > hardCap && guard-- > 0) {
         let pick: { discipline: string; zone: string; count: number } | null = null;
@@ -600,11 +650,12 @@ export function computeZoneDistribution(
             if (!topZone || zone > topZone.zone) topZone = { zone, count };
           }
           if (discHard <= 0 || !topZone) continue;
-          // No toques la ÚLTIMA dura de una disciplina: solo se recorta el
-          // EXCESO (>1). Cuando toda disciplina con dura llega a su suelo (1),
-          // ninguna es candidata → `pick` queda null → el while corta (break),
-          // protegiendo ≥1 Z4 por disciplina aunque el total supere el cap.
-          if (discHard <= 1) continue;
+          // No toques la ÚLTIMA dura de una disciplina PROTEGIDA: ahí solo se
+          // recorta el EXCESO (>1). Una disciplina SIN protección (agenda
+          // demasiado apretada para darle suelo — no está entre las
+          // `hardCap` prioritarias de `floorProtected`) sí puede bajar a 0:
+          // preferible a prescribir más duras de las que caben esta semana.
+          if (discHard <= 1 && floorProtected.has(discipline)) continue;
           const better =
             pick == null ||
             discHard > pick.count ||
