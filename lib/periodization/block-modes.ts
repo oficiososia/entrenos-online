@@ -1,0 +1,263 @@
+/**
+ * block-modes.ts — Capa de MODOS DE BLOQUE legibles para el coach, POR ENCIMA del
+ * motor de individualizacion (los 3 diales de coach_dial_overrides + el ±12% de
+ * horas). NO reimplementa la mecanica: mapea cada modo a los knobs que YA existen
+ * y compone con applyZoneEmphasis (zone-emphasis.ts) + el multiplicador de horas
+ * de seed-plan-volume-core.ts.
+ *
+ * POR QUE EXISTE (scripts/eval/dial-sweep.ts): los diales `volume_vs_intensity` y
+ * `progresion_base_vs_especifico` mueven el MISMO eje low<->high (son casi
+ * redundantes/confusos para un coach), y "especifico" empuja SIEMPRE Z5+ aunque
+ * en LARGA distancia lo especifico es Z3-Z4 (ritmo de competicion), no VO2. El
+ * coach no quiere sliders: quiere el CARACTER de un mesociclo. Esta capa expone 4
+ * MODOS legibles y los traduce, distance-aware, a esos knobs.
+ *
+ * LOS 4 MODOS (caracter de un mesociclo):
+ *   - base:        mas volumen (horas ↑),  distribucion hacia Z1/Z2 (base aerobica).
+ *   - calidad:     volumen normal,         distribucion hacia la CALIDAD DE SU DISTANCIA
+ *                                          (distance-aware: Z3-Z4 en 'long', Z5+ en 'short'/'all').
+ *   - descarga:    volumen bajo (horas ↓↓), distribucion facil (baja tambien la calidad).
+ *   - afinamiento: volumen bajo (horas ↓),  MANTIENE la calidad de su distancia (no la baja).
+ *
+ * SEPARACION DE EJES (decision del task, NO la cuestionamos): la PRIORIDAD AL
+ * PUNTO DEBIL (limitador) NO va dentro del modo — sigue siendo un control
+ * separado (`limiter_emphasis` + computeLimiterZoneBias). applyBlockMode acepta un
+ * `limiterBias` externo y lo pasa TAL CUAL a applyZoneEmphasis (se componen).
+ *
+ * COMO SE CONSIGUE EL "ESPECIFICO" DISTANCE-AWARE (la parte fina):
+ *   El dial actual (dialMultiplierForZone) solo mueve low<->high y NUNCA toca la
+ *   banda media (Z3-Z4). Ademas los dos diales de zona son un balancin: no pueden
+ *   bajar low y high a la vez, luego NINGUNA combinacion de diales puede SUBIR la
+ *   banda media. Por eso la calidad de LARGA (Z3-Z4) es inexpresable solo con
+ *   diales. La forma mas limpia sin reescribir la mecanica compartida:
+ *     1) HORAS  -> `hoursMultiplier` (misma familia ±12% que el dial de volumen).
+ *     2) low<->high -> el dial `volume_vs_intensity` EXISTENTE (via applyZoneEmphasis).
+ *     3) CALIDAD distance-aware -> `qualityBias { band, strength }`: un sesgo que
+ *        apunta a la BANDA correcta segun la distancia ('long'->mid Z3-Z4,
+ *        'short'/'all'->high Z5+) y se aplica como pre-multiplicador por banda
+ *        `(1 + strength*DIAL_SCALE)` (mismo contrato y mismos topes DIAL_SCALE/
+ *        DIAL_HARD_CAP que el dial) ANTES de applyZoneEmphasis. applyZoneEmphasis
+ *        renormaliza a 100 y aplica el floor, asi que subir una banda sube su
+ *        share relativo. Es el UNICO mecanismo nuevo, y es minimo.
+ *
+ * INTEGRACION FUTURA (otro increment, NO en este): al cablear el modo por
+ * mesociclo, el `hoursMultiplier` del modo es EL knob de horas del mesociclo y
+ * SUSTITUYE (no se suma a) el acople volume_vs_intensity->horas de
+ * seed-plan-volume-core.ts; el `volume_vs_intensity` que este modulo emite en
+ * `dials` es SOLO para su efecto de ZONA (applyZoneEmphasis nunca lee horas). Asi
+ * no hay doble conteo. La persistencia por mesociclo y la UI son otro increment.
+ *
+ * [heuristica] Las MAGNITUDES (multiplicadores de horas, strength) son de
+ * ingenieria; la DIRECCION (base=mas Z1/Z2; calidad/afinamiento=calidad de su
+ * distancia con larga->Z3-Z4 no Z5+; descarga/afinamiento=menos volumen) esta
+ * anclada a la doctrina de especificidad por distancia ya documentada en
+ * zone-emphasis.ts (Cejuela/Esteve-Lanao; Munoz 2014; Selles-Perez 2019) y a la
+ * teoria del taper (mantener intensidad, recortar volumen). Ningun rationale que
+ * use estas magnitudes debe marcarlas como [evidencia].
+ */
+
+import {
+  applyZoneEmphasis,
+  zoneBand,
+  DIAL_SCALE,
+  DIAL_HARD_CAP,
+  type DialValues,
+  type DistanceBand,
+  type ZoneTargetRow,
+  type MethodologyPhaseCode,
+  type LimiterZoneBiasResult,
+  type ApplyZoneEmphasisResult,
+} from "./zone-emphasis";
+
+// ---------------------------------------------------------------------------
+// Tipos y constantes
+// ---------------------------------------------------------------------------
+
+/** Los 4 modos legibles para el coach (caracter de un mesociclo). */
+export type BlockMode = "base" | "calidad" | "descarga" | "afinamiento";
+
+export const BLOCK_MODES: readonly BlockMode[] = ["base", "calidad", "descarga", "afinamiento"];
+
+/** Banda de CALIDAD objetivo. En 'long' la calidad es Z3-Z4 (mid); en 'short'/'all' es Z5+ (high). */
+export type QualityBand = "mid" | "high";
+
+/**
+ * Multiplicadores de HORAS por modo. Misma familia que el ±12% del dial de
+ * volumen (seed-plan-volume-core.ts): +12% base, -12% afinamiento (taper suave),
+ * -30% descarga (deload claramente mas profundo que el taper). [heuristica].
+ */
+export const BASE_HOURS_MULTIPLIER = 1.12;
+export const TAPER_HOURS_MULTIPLIER = 0.88;
+export const DELOAD_HOURS_MULTIPLIER = 0.7;
+
+/**
+ * Sesgo de calidad distance-aware. `band` es la banda que el modo quiere mover
+ * (null = el modo no toca la calidad, p.ej. `base`). `strength` en [-1, 1]
+ * respeta el MISMO contrato que un dial: factor = 1 + strength*DIAL_SCALE, con
+ * tope DIAL_HARD_CAP. +1 sube la calidad de su distancia, -1 la baja.
+ */
+export interface QualityBias {
+  band: QualityBand | null;
+  strength: number;
+}
+
+/**
+ * Traduccion de un modo a los knobs del motor. `hoursMultiplier` = knob de horas
+ * (familia ±12%); `dials` = sesgo low<->high con el dial EXISTENTE; `qualityBias`
+ * = sesgo distance-aware que los diales no pueden expresar (la banda media en
+ * larga). Los tres juntos son "multiplicador de horas + sesgo de distribucion".
+ */
+export interface BlockModeEngineParams {
+  hoursMultiplier: number;
+  dials: DialValues;
+  qualityBias: QualityBias;
+}
+
+// ---------------------------------------------------------------------------
+// distanceBand -> banda de calidad
+// ---------------------------------------------------------------------------
+
+/**
+ * La calidad ESPECIFICA de cada distancia: larga (IM/70.3) compite en Z3-Z4
+ * (ritmo/umbral), asi que su calidad es la banda MEDIA; corta (sprint/olimpico) y
+ * el generico compiten con VO2/anaerobico, asi que su calidad es la banda ALTA.
+ * Arregla el hallazgo de dial-sweep (el dial "especifico" empujaba Z5+ tambien en
+ * larga). [evidencia] direccion; [heuristica] no hay magnitud aqui, solo la banda.
+ */
+export function distanceQualityBand(distanceBand: DistanceBand): QualityBand {
+  return distanceBand === "long" ? "mid" : "high";
+}
+
+// ---------------------------------------------------------------------------
+// blockModeToEngineParams — funcion pura principal
+// ---------------------------------------------------------------------------
+
+/**
+ * Mapea un MODO + la banda de distancia del objetivo a los knobs del motor. Pura,
+ * determinista, sin BD ni IA. La distance-awareness de calidad/afinamiento vive
+ * en `qualityBias.band` (via distanceQualityBand): en 'long' apunta a Z3-Z4, en
+ * 'short'/'all' a Z5+.
+ *
+ * - base:        horas ↑ (BASE_HOURS_MULTIPLIER) + volume_vs_intensity:+1 (sube
+ *                Z1/Z2, baja Z5+). Sin qualityBias (la base no persigue calidad).
+ * - calidad:     horas ~normal + qualityBias +1 en la banda de SU distancia.
+ *                Sin dial de zona: la calidad no es el balancin low<->high, es
+ *                subir la banda especifica (mid en larga, high en corta).
+ * - descarga:    horas ↓↓ (DELOAD) + volume_vs_intensity:+1 (facil, sube Z1/Z2) +
+ *                qualityBias -1 (baja ademas la banda de calidad — deload facil).
+ * - afinamiento: horas ↓ (TAPER) + qualityBias +1 en la banda de su distancia
+ *                (MANTIENE/sostiene la calidad especifica, no la diluye con
+ *                volumen facil). Taper clasico: recorta volumen, sostiene intensidad.
+ */
+export function blockModeToEngineParams(
+  mode: BlockMode,
+  distanceBand: DistanceBand,
+): BlockModeEngineParams {
+  const qBand = distanceQualityBand(distanceBand);
+  switch (mode) {
+    case "base":
+      return {
+        hoursMultiplier: BASE_HOURS_MULTIPLIER,
+        dials: { volume_vs_intensity: 1 },
+        qualityBias: { band: null, strength: 0 },
+      };
+    case "calidad":
+      return {
+        hoursMultiplier: 1,
+        dials: {},
+        qualityBias: { band: qBand, strength: 1 },
+      };
+    case "descarga":
+      return {
+        hoursMultiplier: DELOAD_HOURS_MULTIPLIER,
+        dials: { volume_vs_intensity: 1 },
+        qualityBias: { band: qBand, strength: -1 },
+      };
+    case "afinamiento":
+      return {
+        hoursMultiplier: TAPER_HOURS_MULTIPLIER,
+        dials: {},
+        qualityBias: { band: qBand, strength: 1 },
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// qualityFactorForZone — pre-multiplicador por banda (mismo contrato que el dial)
+// ---------------------------------------------------------------------------
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-1, Math.min(1, value));
+}
+
+/**
+ * Factor multiplicativo para una zona segun el qualityBias del modo. Solo afecta
+ * a las zonas de la banda objetivo (mid o high); el resto queda x1. Reutiliza el
+ * contrato del dial: `1 + strength*DIAL_SCALE`, con el swing acotado a
+ * ±DIAL_HARD_CAP. La banda objetivo es SIEMPRE mid o high (nunca low), asi que
+ * este pre-multiplicador jamas toca Z1/Z2 y no interfiere con el floor aerobico
+ * de applyZoneEmphasis.
+ */
+export function qualityFactorForZone(zoneCode: string, bias: QualityBias): number {
+  if (!bias.band) return 1;
+  if (zoneBand(zoneCode) !== bias.band) return 1;
+  const swing = Math.max(-DIAL_HARD_CAP, Math.min(DIAL_HARD_CAP, clampUnit(bias.strength) * DIAL_SCALE));
+  return 1 + swing;
+}
+
+// ---------------------------------------------------------------------------
+// applyBlockMode — compone el modo con applyZoneEmphasis (reusa TODA la mecanica)
+// ---------------------------------------------------------------------------
+
+export interface ApplyBlockModeInput {
+  /** % base de la plantilla (methodology_zone_templates ya filtrada por distance_band). */
+  baseZoneTargets: ZoneTargetRow[];
+  /** Fase automatica del mesociclo; el modo es un OVERRIDE de caracter POR ENCIMA de ella. */
+  phase: MethodologyPhaseCode;
+  mode: BlockMode;
+  /** Banda de distancia del objetivo; selecciona la banda de calidad y la tabla de fase. Default 'all'. */
+  distanceBand?: DistanceBand;
+  /** Sesgo del limitador (control SEPARADO): se pasa tal cual a applyZoneEmphasis. */
+  limiterBias?: LimiterZoneBiasResult | null;
+}
+
+export interface ApplyBlockModeResult extends ApplyZoneEmphasisResult {
+  /** Knob de horas del modo (el llamador lo aplica al presupuesto semanal; ver nota de integracion). */
+  hoursMultiplier: number;
+  /** Los knobs concretos a los que se tradujo el modo (para rationale/telemetria). */
+  params: BlockModeEngineParams;
+}
+
+/**
+ * Aplica un MODO sobre un reparto de zona base: (1) pre-multiplica la banda de
+ * calidad segun qualityBias (distance-aware), (2) delega en applyZoneEmphasis TODO
+ * lo demas (phase_sequence_factor por distancia, el dial low<->high del modo, el
+ * limiterBias externo, el floor aerobico y la renormalizacion a 100), y (3)
+ * adjunta el `hoursMultiplier` del modo. No duplica ninguna mecanica de
+ * applyZoneEmphasis.
+ *
+ * NOTA: si la plantilla no tiene zonas en la banda de calidad (p.ej. una base pura
+ * sin Z3-Z4), el pre-multiplicador no puede crear calidad de la nada (multiplica
+ * ceros) — mismo comportamiento honesto que el limitador cuando no hay Z2 que
+ * reforzar. El modo modula lo que la metodologia asigno, no lo inventa.
+ */
+export function applyBlockMode(input: ApplyBlockModeInput): ApplyBlockModeResult {
+  const { baseZoneTargets, phase, mode, distanceBand = "all", limiterBias } = input;
+  const params = blockModeToEngineParams(mode, distanceBand);
+
+  const biased = baseZoneTargets.map((z) => ({
+    zone_code: z.zone_code,
+    target_pct: z.target_pct * qualityFactorForZone(z.zone_code, params.qualityBias),
+  }));
+
+  const emphasis = applyZoneEmphasis({
+    baseZoneTargets: biased,
+    phase,
+    distanceBand,
+    dials: params.dials,
+    limiterBias: limiterBias ?? null,
+  });
+
+  return { ...emphasis, hoursMultiplier: params.hoursMultiplier, params };
+}

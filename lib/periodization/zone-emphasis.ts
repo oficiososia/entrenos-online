@@ -138,7 +138,7 @@ const PHASE_SEQUENCE_FACTOR_LONG: Record<
 };
 
 /** Z1-Z2 = baja ("facil"); Z3-Z4 = media ("gris"/tempo-umbral); Z5-Z8 = alta (HIT). */
-function zoneBand(zone: string): "low" | "mid" | "high" {
+export function zoneBand(zone: string): "low" | "mid" | "high" {
   if (zone === "Z1" || zone === "Z2") return "low";
   if (zone === "Z3" || zone === "Z4") return "mid";
   return "high";
