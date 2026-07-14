@@ -1,0 +1,2134 @@
+{
+  "generated_at": "2026-07-14T19:48:37.602Z",
+  "model": "gpt-5-mini",
+  "methodology": "cejuela",
+  "doctrine": "docs/metodologias/umbral-natacion-z4.md",
+  "note": "NADA sembrado en BD — previsualización para revisión del coach.",
+  "sessions": [
+    {
+      "label": "Umbral · progresión · N3 · 25m",
+      "coord": {
+        "label": "Umbral · progresión · N3 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_progresion",
+        "level_n": 3,
+        "pool_length_m": 25,
+        "total_volume_m": 2000,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~900 m EN Z4 (nivel N3). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Serie que CONSTRUYE: repes/volumen crecientes o ritmo negativo (p.ej. 6x200 progresivo, o escalera 400/300/200/100 bajando el ritmo), terminando al ritmo de umbral estricto."
+      },
+      "attempts": 2,
+      "checks": {
+        "z4Vol": 1050,
+        "z4Target": 900,
+        "z4VolOk": true,
+        "totalVol": 2100,
+        "warmupM": 300,
+        "cooldownM": 300,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 600,
+          "Z2": 200,
+          "Z3": 150,
+          "Z4": 1050
+        }
+      },
+      "proposal": {
+        "total_volume_m": 2100,
+        "main_zone_volume_m": 1050,
+        "main_signature": "3x200z4r=20\"r=100z1|crol|nado+3x100z4r=15\"|crol|nado",
+        "rationale": "He planteado una pre-serie que toca Z4 (priming) y una serie principal progresiva que acumula ~900 m en Z4 mediante 3x200 + 3x100 para construir intensidad. Esto respeta la recomendación sobre acumulación de umbral: según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral] \"Tiempo máximo acumulado en Z4 por sesión: 40-60 min para atletas avanzados, 20-30 min para nivel medio-bajo.\"",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "100Z1",
+            "stroke": "crol",
+            "mode": "nado"
+          },
+          {
+            "role": "warmup",
+            "text": "4x50Z1 r=15\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "suave, técnica de agarre y salida"
+          },
+          {
+            "role": "preset",
+            "text": "2x50Z2 r=20\"",
+            "stroke": "espalda",
+            "mode": "tecnica",
+            "note": "trabajo de postura y entrada de mano"
+          },
+          {
+            "role": "drill",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "priming: tocar Z4 en los 25 finales de cada 50"
+          },
+          {
+            "role": "main",
+            "text": "3x200Z4 r=20\" R=100Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "bloque inicial de umbral, ritmo controlado"
+          },
+          {
+            "role": "main",
+            "text": "3x100Z4 r=15\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "bloque final más corto y sostenido para elevar densidad de Z4"
+          },
+          {
+            "role": "kick",
+            "text": "2x50Z2 r=20\"",
+            "stroke": "crol",
+            "mode": "patada",
+            "equipment": [
+              "tabla"
+            ],
+            "note": "patada controlada con tabla, mantener cadencia"
+          },
+          {
+            "role": "cooldown",
+            "text": "300Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "suave, técnica relajada para eliminar lactato"
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z1"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "suave, técnica de agarre y salida"
+            },
+            {
+              "type": "repeat",
+              "reps": 2,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "espalda",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "trabajo de postura y entrada de mano"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                }
+              ],
+              "note": "priming: tocar Z4 en los 25 finales de cada 50"
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "bloque inicial de umbral, ritmo controlado"
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 100,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "bloque final más corto y sostenido para elevar densidad de Z4"
+            },
+            {
+              "type": "repeat",
+              "reps": 2,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "patada",
+                  "equipment": [
+                    "tabla"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "patada controlada con tabla, mantener cadencia"
+            },
+            {
+              "type": "interval",
+              "distance_m": 300,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "suave, técnica relajada para eliminar lactato"
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.712074971848107
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Tabla de Zonas Z1-Z8",
+            "quote": "Tabla de Zonas Z1-Z8\n\n| Zona | Nombre | % FTP (ciclismo) | % FC máxima | % Ritmo umbral (carrera) | Adaptación fisiológica principal | Duración típica de serie…",
+            "anchor": "tabla-de-zonas-z1-z8",
+            "similarity": 0.660869843805643
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.648202406316093
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · progresión · N5 · 25m",
+      "coord": {
+        "label": "Umbral · progresión · N5 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_progresion",
+        "level_n": 5,
+        "pool_length_m": 25,
+        "total_volume_m": 2700,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1350 m EN Z4 (nivel N5). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Serie que CONSTRUYE: repes/volumen crecientes o ritmo negativo (p.ej. 6x200 progresivo, o escalera 400/300/200/100 bajando el ritmo), terminando al ritmo de umbral estricto."
+      },
+      "attempts": 2,
+      "checks": {
+        "z4Vol": 1500,
+        "z4Target": 1350,
+        "z4VolOk": true,
+        "totalVol": 2850,
+        "warmupM": 600,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 1000,
+          "Z3": 150,
+          "Z4": 1500
+        }
+      },
+      "proposal": {
+        "total_volume_m": 2850,
+        "main_zone_volume_m": 1500,
+        "main_signature": "3x200z4r=20\"r=100z1+3x200z4r=15\"r=100z1+3x50z4r=8\"|crol|nado",
+        "rationale": "La estructura acumula ~1.350 m en Z4 en bloques crecientes con descansos cortos para mantener el estímulo de umbral y una pre-serie que ya toca Z4 como priming; la vuelta a la calma ≥400 m asegura recuperación tras el trabajo de umbral. Según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral] \"Zona de mayor impacto en el rendimiento para la mayoría de triatletas\" por eso prioricé volumen y descansos cortos dentro de Z4.",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "nado libre suave, longitud completa técnica relajada"
+          },
+          {
+            "role": "warmup",
+            "text": "4x50Z1 r=15\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "incrementar cadencia en los últimos 25 m de cada 50"
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "note": "activación tocando Z4 en los segundos 25m; trabajo de entrada y ritmo"
+          },
+          {
+            "role": "main",
+            "text": "3x200Z4 r=20\" R=100Z1 + 3x200Z4 r=15\" R=100Z1 + 3x50Z4 r=8\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "progresión por reducción de recuperación; bloque final de 50s para afinar ritmo umbral"
+          },
+          {
+            "role": "cooldown",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "suave, técnica relajada para eliminar lactato"
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "nado libre suave, longitud completa técnica relajada"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z1"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "incrementar cadencia en los últimos 25 m de cada 50"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                }
+              ],
+              "note": "activación tocando Z4 en los segundos 25m; trabajo de entrada y ritmo"
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "progresión por reducción de recuperación; bloque final de 50s para afinar ritmo umbral"
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 8
+                }
+              ]
+            },
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "suave, técnica relajada para eliminar lactato"
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.712066319912801
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Tabla de Zonas Z1-Z8",
+            "quote": "Tabla de Zonas Z1-Z8\n\n| Zona | Nombre | % FTP (ciclismo) | % FC máxima | % Ritmo umbral (carrera) | Adaptación fisiológica principal | Duración típica de serie…",
+            "anchor": "tabla-de-zonas-z1-z8",
+            "similarity": 0.660899342693108
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.648282627308703
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · progresión · N7 · 25m",
+      "coord": {
+        "label": "Umbral · progresión · N7 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_progresion",
+        "level_n": 7,
+        "pool_length_m": 25,
+        "total_volume_m": 3400,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1800 m EN Z4 (nivel N7). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Serie que CONSTRUYE: repes/volumen crecientes o ritmo negativo (p.ej. 6x200 progresivo, o escalera 400/300/200/100 bajando el ritmo), terminando al ritmo de umbral estricto."
+      },
+      "attempts": 2,
+      "checks": {
+        "z4Vol": 1950,
+        "z4Target": 1800,
+        "z4VolOk": true,
+        "totalVol": 3500,
+        "warmupM": 600,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 800,
+          "Z2": 400,
+          "Z3": 150,
+          "Z4": 1950
+        }
+      },
+      "proposal": {
+        "total_volume_m": 3500,
+        "main_zone_volume_m": 1950,
+        "main_signature": "4x200z4r=20\"r=100z1+4x200z4r=15\"r=100z1+4x50z4r=8\"|crol|nado",
+        "rationale": "Sesion diseñada para acumular ≈1.800 m en Z4 en un main progresivo con descansos cortos fijos y priming que toca Z4; total ≈3.500 m adecuado para N7. Según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral] \"Zona de mayor impacto en el rendimiento para la mayoría de triatletas.\"",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "300Z1 + 4x50Z2 r=15\" + 4x25Z1 r=10\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Calentamiento progresivo, enfocar amplitud de brazada y respiración bilateral."
+          },
+          {
+            "role": "preset",
+            "text": "4x50Z2 r=15\"",
+            "stroke": "crol",
+            "mode": "brazada",
+            "equipment": [
+              "pull_buoy"
+            ],
+            "note": "Trabajo de brazada con pull buoy, mantener cadencia y estiramiento en la fase de tirón."
+          },
+          {
+            "role": "drill",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "note": "Priming que toca Z4 para preparar el umbral antes del main (cada 2.º 25 en Z4)."
+          },
+          {
+            "role": "main",
+            "text": "4x200Z4 r=20\" R=100Z1 + 4x200Z4 r=15\" R=100Z1 + 4x50Z4 r=8\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Main de umbral progresivo: reducción de descanso entre bloques y final corto; Z4 total ≈1800m."
+          },
+          {
+            "role": "cooldown",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Vuelta a la calma larga y muy suave para eliminación de lactato y movilidad."
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 300,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Calentamiento progresivo, enfocar amplitud de brazada y respiración bilateral."
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z1"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 10
+                }
+              ]
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "brazada",
+                  "equipment": [
+                    "pull_buoy"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "Trabajo de brazada con pull buoy, mantener cadencia y estiramiento en la fase de tirón."
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                }
+              ],
+              "note": "Priming que toca Z4 para preparar el umbral antes del main (cada 2.º 25 en Z4)."
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "Main de umbral progresivo: reducción de descanso entre bloques y final corto; Z4 total ≈1800m."
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 8
+                }
+              ]
+            },
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Vuelta a la calma larga y muy suave para eliminación de lactato y movilidad."
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.712066319912801
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Tabla de Zonas Z1-Z8",
+            "quote": "Tabla de Zonas Z1-Z8\n\n| Zona | Nombre | % FTP (ciclismo) | % FC máxima | % Ritmo umbral (carrera) | Adaptación fisiológica principal | Duración típica de serie…",
+            "anchor": "tabla-de-zonas-z1-z8",
+            "similarity": 0.660899342693108
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.648282627308703
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · habilidad · N3 · 25m",
+      "coord": {
+        "label": "Umbral · habilidad · N3 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_habilidad",
+        "level_n": 3,
+        "pool_length_m": 25,
+        "total_volume_m": 2000,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~900 m EN Z4 (nivel N3). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Sostén el ritmo de umbral con técnica y variedad (parte la serie, alterna algo de pull), sin que el ritmo se caiga bajo fatiga."
+      },
+      "attempts": 1,
+      "checks": {
+        "z4Vol": 1050,
+        "z4Target": 900,
+        "z4VolOk": true,
+        "totalVol": 2100,
+        "warmupM": 400,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 600,
+          "Z2": 200,
+          "Z3": 150,
+          "Z4": 1050
+        }
+      },
+      "proposal": {
+        "total_volume_m": 2100,
+        "main_zone_volume_m": 1050,
+        "main_signature": "2x(3x100z4r=12\")r=100z1|crol|nado+3x100z4r=12\"|crol|brazada",
+        "rationale": "La estructura acumula ~900 m en Z4 repartidos en 9x100 con descansos cortos para sostener el umbral; según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral] \"Las series en Z4 desarrollan la capacidad de sostener el esfuerzo umbral más tiempo\".",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "200Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "nado suave, foco en equilibrio y técnica de entrada"
+          },
+          {
+            "role": "warmup",
+            "text": "4x50Z2 r=15\"",
+            "stroke": "estilos",
+            "mode": "tecnica",
+            "note": "4x50 técnico, trabajar posición y patada corta 25/25"
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "activación; 25Z4 tocar ritmo CSS/T-pace"
+          },
+          {
+            "role": "main",
+            "text": "2x(3x100Z4 r=12\")R=100Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "mantener ritmo umbral, cadencia y patada ligera entre repes"
+          },
+          {
+            "role": "main",
+            "text": "3x100Z4 r=12\"",
+            "stroke": "crol",
+            "mode": "brazada",
+            "equipment": [
+              "pull_buoy"
+            ],
+            "note": "usar pull_buoy para enfatizar fuerza de brazos sin perder ritmo"
+          },
+          {
+            "role": "cooldown",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "suave, liberar piernas y normalizar respiración"
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 200,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "nado suave, foco en equilibrio y técnica de entrada"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "estilos",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "4x50 técnico, trabajar posición y patada corta 25/25"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                }
+              ],
+              "note": "activación; 25Z4 tocar ritmo CSS/T-pace"
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 2,
+              "children": [
+                {
+                  "type": "repeat",
+                  "reps": 3,
+                  "children": [
+                    {
+                      "type": "interval",
+                      "distance_m": 100,
+                      "target": {
+                        "zone": "Z4"
+                      },
+                      "stroke": "crol",
+                      "mode": "nado"
+                    },
+                    {
+                      "type": "rest",
+                      "duration_s": 12
+                    }
+                  ]
+                }
+              ],
+              "note": "mantener ritmo umbral, cadencia y patada ligera entre repes"
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 100,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "brazada",
+                  "equipment": [
+                    "pull_buoy"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 12
+                }
+              ],
+              "note": "usar pull_buoy para enfatizar fuerza de brazos sin perder ritmo"
+            },
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "suave, liberar piernas y normalizar respiración"
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.691656555831477
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.62979270962125
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z6 — Capacidad Anaeróbica",
+            "quote": "Z6 — Capacidad Anaeróbica\n\nSeries de 1-3 minutos muy por encima del umbral. Desarrolla la capacidad del sistema anaeróbico láctico: buffer de lactato, tolerancia al ácido y potencia glucolítica.…",
+            "anchor": "z6-capacidad-anaerobica",
+            "similarity": 0.621328727776911
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · habilidad · N5 · 25m",
+      "coord": {
+        "label": "Umbral · habilidad · N5 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_habilidad",
+        "level_n": 5,
+        "pool_length_m": 25,
+        "total_volume_m": 2700,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1350 m EN Z4 (nivel N5). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Sostén el ritmo de umbral con técnica y variedad (parte la serie, alterna algo de pull), sin que el ritmo se caiga bajo fatiga."
+      },
+      "attempts": 1,
+      "checks": {
+        "z4Vol": 1550,
+        "z4Target": 1350,
+        "z4VolOk": true,
+        "totalVol": 2900,
+        "warmupM": 600,
+        "cooldownM": 300,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 700,
+          "Z2": 200,
+          "Z3": 350,
+          "Z4": 1550
+        }
+      },
+      "proposal": {
+        "total_volume_m": 2900,
+        "main_zone_volume_m": 1550,
+        "main_signature": "4x200z4r=20\"r=100z1|crol|nado+3x200z4r=20\"|crol|brazada",
+        "rationale": "Sesión ~2800 m con main de 7x200 (1400 m) en Z4 dividido en dos bloques y R=100Z1 intermedio para preservar calidad y técnica; la pre-serie toca Z4 explícitamente para primar el umbral. Se sigue la idea de que \"Las series en Z4 desarrollan la capacidad de sostener el esfuerzo umbral\" según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral].",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Suave, enfocarse en extensión y respiración"
+          },
+          {
+            "role": "warmup",
+            "text": "4x50Z2 c/1'00",
+            "stroke": "estilos",
+            "mode": "nado",
+            "note": "Alternar crol/espalda para movilidad articular"
+          },
+          {
+            "role": "drill",
+            "text": "4x50Z3 r=15\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "note": "Drills de cadencia y entrada de mano (1:2/3)"
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Activación: tocar Z4 en cada segundo 25 para preparar umbral"
+          },
+          {
+            "role": "main",
+            "text": "4x200Z4 r=20\" R=100Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Bloque 1: mantener ritmo CSS/T-pace, foco en ritmo y técnica"
+          },
+          {
+            "role": "main",
+            "text": "3x200Z4 r=20\"",
+            "stroke": "crol",
+            "mode": "brazada",
+            "equipment": [
+              "pull_buoy"
+            ],
+            "note": "Bloque 2 con pull_buoy para enfatizar la economía del brazo sin perder umbral"
+          },
+          {
+            "role": "cooldown",
+            "text": "300Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Suave, respiraciones largas y movilidad"
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Suave, enfocarse en extensión y respiración"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "send_off_s": 60,
+                  "stroke": "estilos",
+                  "mode": "nado"
+                }
+              ],
+              "note": "Alternar crol/espalda para movilidad articular"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ],
+              "note": "Drills de cadencia y entrada de mano (1:2/3)"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                }
+              ],
+              "note": "Activación: tocar Z4 en cada segundo 25 para preparar umbral"
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "Bloque 1: mantener ritmo CSS/T-pace, foco en ritmo y técnica"
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "brazada",
+                  "equipment": [
+                    "pull_buoy"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "Bloque 2 con pull_buoy para enfatizar la economía del brazo sin perder umbral"
+            },
+            {
+              "type": "interval",
+              "distance_m": 300,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Suave, respiraciones largas y movilidad"
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.691656555831477
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.62979270962125
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z6 — Capacidad Anaeróbica",
+            "quote": "Z6 — Capacidad Anaeróbica\n\nSeries de 1-3 minutos muy por encima del umbral. Desarrolla la capacidad del sistema anaeróbico láctico: buffer de lactato, tolerancia al ácido y potencia glucolítica.…",
+            "anchor": "z6-capacidad-anaerobica",
+            "similarity": 0.621328727776911
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · habilidad · N7 · 25m",
+      "coord": {
+        "label": "Umbral · habilidad · N7 · 25m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_habilidad",
+        "level_n": 7,
+        "pool_length_m": 25,
+        "total_volume_m": 3400,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1800 m EN Z4 (nivel N7). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Sostén el ritmo de umbral con técnica y variedad (parte la serie, alterna algo de pull), sin que el ritmo se caiga bajo fatiga."
+      },
+      "attempts": 1,
+      "checks": {
+        "z4Vol": 1950,
+        "z4Target": 1800,
+        "z4VolOk": true,
+        "totalVol": 3500,
+        "warmupM": 800,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 800,
+          "Z2": 500,
+          "Z3": 150,
+          "Z4": 1950
+        }
+      },
+      "proposal": {
+        "total_volume_m": 3500,
+        "main_zone_volume_m": 1950,
+        "main_signature": "6x200z4r=18\"r=100z1|crol|nado+6x100z4r=12\"|crol|nado",
+        "rationale": "Diseño para acumular ~1.800 m en Z4 en dos bloques (6x200 + 6x100) con pre-serie que toca Z4 y recuperación R=100Z1 entre bloques; la sesión completa suma 3.400 m. Se aplica la idea de desarrollar sostenimiento en umbral: según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral] \"Las series en Z4 desarrollan la capacidad de sostener el esfuerzo umbral\".",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "400Z1 + 4x50Z2 r=15\" + 4x50Z2 r=15\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Suave, mobilizar hombros y técnica de crol."
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "note": "Activación: tocar Z4 en los segundos 25m para preparar umbral."
+          },
+          {
+            "role": "kick",
+            "text": "4x25Z2 c/0'45\"",
+            "stroke": "crol",
+            "mode": "patada",
+            "equipment": [
+              "tabla"
+            ],
+            "note": "Patada estable, foco en batido de cadera y regreso suave."
+          },
+          {
+            "role": "main",
+            "text": "6x200Z4 r=18\" R=100Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Bloque largo de umbral, descanso corto para mantener estímulo."
+          },
+          {
+            "role": "main",
+            "text": "6x100Z4 r=12\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "equipment": [
+              "pull_buoy"
+            ],
+            "note": "Bloque más corto con pull para mantener técnica bajo fatiga."
+          },
+          {
+            "role": "cooldown",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Suave, liberar lactato y movilidad; centrarse en respiración."
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Suave, mobilizar hombros y técnica de crol."
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                }
+              ],
+              "note": "Activación: tocar Z4 en los segundos 25m para preparar umbral."
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "send_off_s": 45,
+                  "stroke": "crol",
+                  "mode": "patada",
+                  "equipment": [
+                    "tabla"
+                  ]
+                }
+              ],
+              "note": "Patada estable, foco en batido de cadera y regreso suave."
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 18
+                }
+              ],
+              "note": "Bloque largo de umbral, descanso corto para mantener estímulo."
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 100,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado",
+                  "equipment": [
+                    "pull_buoy"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 12
+                }
+              ],
+              "note": "Bloque más corto con pull para mantener técnica bajo fatiga."
+            },
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Suave, liberar lactato y movilidad; centrarse en respiración."
+            }
+          ],
+          "pool_length_m": 25
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.691662279915152
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.629831240289211
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z6 — Capacidad Anaeróbica",
+            "quote": "Z6 — Capacidad Anaeróbica\n\nSeries de 1-3 minutos muy por encima del umbral. Desarrolla la capacidad del sistema anaeróbico láctico: buffer de lactato, tolerancia al ácido y potencia glucolítica.…",
+            "anchor": "z6-capacidad-anaerobica",
+            "similarity": 0.62132866852079
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · progresión · N5 · 50m",
+      "coord": {
+        "label": "Umbral · progresión · N5 · 50m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_progresion",
+        "level_n": 5,
+        "pool_length_m": 50,
+        "total_volume_m": 2700,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1350 m EN Z4 (nivel N5). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Serie que CONSTRUYE: repes/volumen crecientes o ritmo negativo (p.ej. 6x200 progresivo, o escalera 400/300/200/100 bajando el ritmo), terminando al ritmo de umbral estricto."
+      },
+      "attempts": 2,
+      "checks": {
+        "z4Vol": 1500,
+        "z4Target": 1350,
+        "z4VolOk": true,
+        "totalVol": 2900,
+        "warmupM": 650,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 750,
+          "Z2": 300,
+          "Z3": 150,
+          "Z4": 1500
+        }
+      },
+      "proposal": {
+        "total_volume_m": 2900,
+        "main_zone_volume_m": 1500,
+        "main_signature": "2x200z4r=20\"r=100z1+3x300z4r=20\"r=100z1+50z4r=8\"|crol|nado",
+        "rationale": "He acumulado ~1350 m en Z4 en una serie que progresa por bloques y mantiene descansos cortos, siguiendo el principio de priming antes del umbral. Según [Z4 — Umbral] \"Zona de mayor impacto en el rendimiento para la mayoría de triatletas\", la serie busca maximizar tiempo en Z4 de forma controlada.",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "300Z1 + 6x50Z2 r=10\" + 50Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "entrada progresiva: piernas sueltas y técnica, últimas 6x50 más movidas"
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "note": "activación con toques de umbral (cada 2º 25 en Z4) para priming"
+          },
+          {
+            "role": "main",
+            "text": "2x200Z4 r=20\" R=100Z1 + 3x300Z4 r=20\" R=100Z1 + 50Z4 r=8\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "serie de umbral en bloques crecientes hacia volumen; descansos cortos y fijos"
+          },
+          {
+            "role": "cooldown",
+            "text": "200Z1 + 4x50Z1 r=15\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "suave, técnica relajada para eliminación de lactato"
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "interval",
+              "distance_m": 300,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "entrada progresiva: piernas sueltas y técnica, últimas 6x50 más movidas"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 10
+                }
+              ]
+            },
+            {
+              "type": "interval",
+              "distance_m": 50,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado"
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica"
+                }
+              ],
+              "note": "activación con toques de umbral (cada 2º 25 en Z4) para priming"
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 2,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "serie de umbral en bloques crecientes hacia volumen; descansos cortos y fijos"
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 300,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ]
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "interval",
+              "distance_m": 50,
+              "target": {
+                "zone": "Z4"
+              },
+              "stroke": "crol",
+              "mode": "nado"
+            },
+            {
+              "type": "rest",
+              "duration_s": 8
+            },
+            {
+              "type": "interval",
+              "distance_m": 200,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "suave, técnica relajada para eliminación de lactato"
+            },
+            {
+              "type": "repeat",
+              "reps": 4,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z1"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 15
+                }
+              ]
+            }
+          ],
+          "pool_length_m": 50
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.712074971848107
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Tabla de Zonas Z1-Z8",
+            "quote": "Tabla de Zonas Z1-Z8\n\n| Zona | Nombre | % FTP (ciclismo) | % FC máxima | % Ritmo umbral (carrera) | Adaptación fisiológica principal | Duración típica de serie…",
+            "anchor": "tabla-de-zonas-z1-z8",
+            "similarity": 0.660869843805643
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.648202406316093
+          }
+        ]
+      }
+    },
+    {
+      "label": "Umbral · habilidad · N7 · 50m",
+      "coord": {
+        "label": "Umbral · habilidad · N7 · 50m",
+        "zone_code": "Z4",
+        "objective_code": "desarrollo_habilidad",
+        "level_n": 7,
+        "pool_length_m": 50,
+        "total_volume_m": 3400,
+        "methodologyCode": "cejuela",
+        "notes": "SERIE DE UMBRAL (Z4 = umbral, ritmo CSS/T-pace, 94-105% del umbral). El MAIN debe acumular ~1800 m EN Z4 (nivel N7). Formas válidas de umbral: 3-5x400 r=20-30\", 6-8x200 r=15-20\", 8-12x100 r=10-15\", o 20-30x50 r=5-10\" (descanso mínimo). DESCANSO CORTO y fijo (10-25\" en 100-400; 5-10\" en 50s): es lo que mantiene el estímulo en umbral. TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1). Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20\", o 6x(25Z3+25Z4)) — NO escribas \"Nx50 progresivo\" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales. Vuelta a la calma >=300-400 m suave (Z1). Sostén el ritmo de umbral con técnica y variedad (parte la serie, alterna algo de pull), sin que el ritmo se caiga bajo fatiga."
+      },
+      "attempts": 1,
+      "checks": {
+        "z4Vol": 1950,
+        "z4Target": 1800,
+        "z4VolOk": true,
+        "totalVol": 3500,
+        "warmupM": 600,
+        "cooldownM": 400,
+        "warmupOk": true,
+        "cooldownOk": true,
+        "noDrift": true,
+        "drift": [],
+        "hist": {
+          "Z1": 1000,
+          "Z2": 300,
+          "Z3": 150,
+          "Z4": 1950
+        }
+      },
+      "proposal": {
+        "total_volume_m": 3500,
+        "main_zone_volume_m": 1950,
+        "main_signature": "3x400z4r=25\"r=100z1|crol|nado+3x200z4r=18\"|crol|nado",
+        "rationale": "La sesión acumula 1.800 m en Z4 con activación previa que toca Z4 y recuperación R=100Z1 entre bloques para conservar calidad; así se trabaja específicamente la capacidad de sostener umbral. Según [Zonas de Intensidad en Triatlón — Sistema Z1-Z8 · Z4 — Umbral], \"Las series en Z4 desarrollan la capacidad de sostener el esfuerzo umbral\" por lo que la estructura busca mantener ritmo y técnica durante la fatiga.",
+        "warnings": [],
+        "segments": [
+          {
+            "role": "warmup",
+            "text": "6x100Z1 c/1'30",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Progresar suavemente; respiración bilateral cada 3-5 brazadas."
+          },
+          {
+            "role": "drill",
+            "text": "6x50Z2 r=20\"",
+            "stroke": "crol",
+            "mode": "tecnica",
+            "equipment": [
+              "snorkel"
+            ],
+            "note": "Catch-up + trabajo de agarre con snorkel; foco en alineación y entrada de mano."
+          },
+          {
+            "role": "preset",
+            "text": "6x(25Z3+25Z4) r=20\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Primer 25 Z3 controlado, segundo 25 tocando ritmo umbral (Z4). Preparación específica para el main."
+          },
+          {
+            "role": "main",
+            "text": "3x400Z4 r=25\" R=100Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Mantener CSS/T-pace; concentración en limpieza de brazada y ritmo constante."
+          },
+          {
+            "role": "main",
+            "text": "3x200Z4 r=18\"",
+            "stroke": "crol",
+            "mode": "nado",
+            "equipment": [
+              "pull_buoy"
+            ],
+            "note": "Bloque con pull_buoy para enfatizar recorrido de brazo y estabilidad manteniendo Z4."
+          },
+          {
+            "role": "cooldown",
+            "text": "400Z1",
+            "stroke": "crol",
+            "mode": "nado",
+            "note": "Suave, foco en estirar la brazada y respiración relajada."
+          }
+        ],
+        "structure": {
+          "version": 1,
+          "steps": [
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 100,
+                  "target": {
+                    "zone": "Z1"
+                  },
+                  "send_off_s": 90,
+                  "stroke": "crol",
+                  "mode": "nado"
+                }
+              ],
+              "note": "Progresar suavemente; respiración bilateral cada 3-5 brazadas."
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 50,
+                  "target": {
+                    "zone": "Z2"
+                  },
+                  "stroke": "crol",
+                  "mode": "tecnica",
+                  "equipment": [
+                    "snorkel"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 20
+                }
+              ],
+              "note": "Catch-up + trabajo de agarre con snorkel; foco en alineación y entrada de mano."
+            },
+            {
+              "type": "repeat",
+              "reps": 6,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z3"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "interval",
+                  "distance_m": 25,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                }
+              ],
+              "note": "Primer 25 Z3 controlado, segundo 25 tocando ritmo umbral (Z4). Preparación específica para el main."
+            },
+            {
+              "type": "rest",
+              "duration_s": 20
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 400,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado"
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 25
+                }
+              ],
+              "note": "Mantener CSS/T-pace; concentración en limpieza de brazada y ritmo constante."
+            },
+            {
+              "type": "rest",
+              "distance_m": 100,
+              "target": {
+                "zone": "Z1"
+              }
+            },
+            {
+              "type": "repeat",
+              "reps": 3,
+              "children": [
+                {
+                  "type": "interval",
+                  "distance_m": 200,
+                  "target": {
+                    "zone": "Z4"
+                  },
+                  "stroke": "crol",
+                  "mode": "nado",
+                  "equipment": [
+                    "pull_buoy"
+                  ]
+                },
+                {
+                  "type": "rest",
+                  "duration_s": 18
+                }
+              ],
+              "note": "Bloque con pull_buoy para enfatizar recorrido de brazo y estabilidad manteniendo Z4."
+            },
+            {
+              "type": "interval",
+              "distance_m": 400,
+              "target": {
+                "zone": "Z1"
+              },
+              "stroke": "crol",
+              "mode": "nado",
+              "note": "Suave, foco en estirar la brazada y respiración relajada."
+            }
+          ],
+          "pool_length_m": 50
+        },
+        "citations": [
+          {
+            "documentId": "a688a010-e314-46db-b0a8-3cae791cf212",
+            "documentTitle": "Escaleras de Peldaños — Doctrina Fraccionado→Continuo",
+            "heading": "Natación — Z3 (tempo-resistencia)",
+            "quote": "Natación — Z3 (tempo-resistencia)\n\nVolumen objetivo: 1.600m en Z3\r\n\r\n| Peldaño | Descripción | Volumen Z3 | Descanso total |\r\n|---------|-------------|-----------|----------------|\r\n| P1 | `16x100m Z3 r=25\"` | 1.600m | 6'40\" |\r\n| P2 | `8x200m Z3 r=30\"` | 1.600m | 4'00\" |\r\n| P3 |…",
+            "anchor": "natacion-z3-tempo-resistencia",
+            "similarity": 0.691662279915152
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z4 — Umbral",
+            "quote": "Z4 — Umbral\n\nZona de mayor impacto en el rendimiento para la mayoría de triatletas. Corresponde al ritmo umbral de lactato: el punto donde la producción y eliminación de lactato se equilibran.…",
+            "anchor": "z4-umbral",
+            "similarity": 0.629831240289211
+          },
+          {
+            "documentId": "b501903e-ad78-49bc-ada6-27d6bf146b97",
+            "documentTitle": "Zonas de Intensidad en Triatlón — Sistema Z1-Z8",
+            "heading": "Z6 — Capacidad Anaeróbica",
+            "quote": "Z6 — Capacidad Anaeróbica\n\nSeries de 1-3 minutos muy por encima del umbral. Desarrolla la capacidad del sistema anaeróbico láctico: buffer de lactato, tolerancia al ácido y potencia glucolítica.…",
+            "anchor": "z6-capacidad-anaerobica",
+            "similarity": 0.62132866852079
+          }
+        ]
+      }
+    }
+  ]
+}
