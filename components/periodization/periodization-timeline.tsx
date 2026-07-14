@@ -25,6 +25,8 @@ import type {
   SuggestedWorkout,
   UserSessionSummary,
 } from "@/lib/periodization/queries";
+import { Badge } from "@/components/ui/badge";
+import type { BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
@@ -39,6 +41,19 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
 const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
+
+/**
+ * Increment 2 (modos de bloque): etiquetas cortas SOLO LECTURA para el badge
+ * del encabezado de cada mesociclo. La edicion vive en MesocycleModePanel
+ * (panel de individualizacion) -- este badge es puramente informativo, para
+ * que el modo de un bloque sea visible sin abrir el panel.
+ */
+const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
+  base: "Base",
+  calidad: "Calidad",
+  descarga: "Descarga",
+  afinamiento: "Afinamiento",
+};
 
 function usePanelOpen(): [boolean, (v: boolean) => void] {
   const [open, setOpenState] = React.useState<boolean>(true);
@@ -275,6 +290,15 @@ export function PeriodizationTimeline({
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                       {m.start_date} → {m.end_date}
                     </span>
+                    {m.coach_block_mode ? (
+                      <Badge
+                        variant="secondary"
+                        className="text-[10px] font-normal"
+                        title="Modo de bloque (editar en el panel de individualización)"
+                      >
+                        {BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode] ?? m.coach_block_mode}
+                      </Badge>
+                    ) : null}
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {m.microcycles.length} sem

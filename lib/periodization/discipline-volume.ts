@@ -465,6 +465,29 @@ export function computeGapNormalizado(
   return { gapNormalizado: clamp(rawGap, 0, 1), hasEnoughData: true };
 }
 
+/**
+ * Increment 2 de los MODOS DE BLOQUE (mesocycles.coach_limiter_discipline,
+ * migracion 20260714130000_mesocycle_block_mode.sql): resuelve que disciplina
+ * usar como "limitador" para el sesgo de zona de UN mesociclo concreto,
+ * dandole precedencia a un `override` por-bloque (el coach eligio priorizar
+ * una disciplina para ESTE mesociclo, via el toggle del panel) sobre el
+ * `declared` limitador del ATLETA (athletes.performance_limiter_swim/bike/run,
+ * resolveDeclaredLimiter en seed-plan-volume-core.ts). Sin override (NULL en
+ * BD = "sin prioridad para este bloque"), cae al declarado -- comportamiento
+ * identico al de antes de este incremento.
+ *
+ * Pura: no reimplementa computeGapNormalizado/computeLimiterZoneBias, solo
+ * decide QUE disciplina se les pasa. Devuelve siempre `Discipline | "none"`
+ * (nunca `null`/`undefined`) para poder pasarse tal cual a esas funciones.
+ */
+export function resolveEffectiveLimiterDiscipline(
+  override: Discipline | null | undefined,
+  declared: Discipline | "none" | null | undefined,
+): Discipline | "none" {
+  if (override) return override;
+  return declared && declared !== "none" ? declared : "none";
+}
+
 export function computeLimiterVolumeBonus(
   baseShare: DisciplineSessions,
   limiterDiscipline: Discipline | "none" | null | undefined,

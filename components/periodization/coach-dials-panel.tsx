@@ -12,6 +12,15 @@
  * "descartar ediciones manuales" (esa vive en la celda/editor de la foto, no
  * aqui): revertCoachDials borra coach_dial_overrides pero NUNCA toca
  * is_manual_override=true.
+ *
+ * Increment 2 de los MODOS DE BLOQUE (mesocycles.coach_block_mode +
+ * coach_limiter_discipline): este panel es "el panel de individualizacion"
+ * -- ahora TAMBIEN renderiza <MesocycleModePanel>, el selector de modo
+ * (base/calidad/descarga/afinamiento) + el toggle de limitador-por-bloque,
+ * PARA UN MESOCICLO elegido en un picker propio (los 3 diales de arriba
+ * siguen siendo de TODO EL PLAN -- granularidades distintas, ver el
+ * comentario de cabecera de mesocycle-mode-panel.tsx para la decision de
+ * "conviven, no reemplazan").
  */
 
 import * as React from "react";
@@ -39,6 +48,7 @@ import {
 } from "@/app/(app)/periodization/[id]/period-objective-actions";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { DIAL_NAMES, type DialName, type DialValues } from "@/lib/periodization/zone-emphasis";
+import { MesocycleModePanel } from "@/components/periodization/mesocycle-mode-panel";
 
 const DIAL_META: Record<DialName, { label: string; lowLabel: string; highLabel: string; hint: string }> = {
   volume_vs_intensity: {
@@ -350,6 +360,9 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           </div>
         ) : null}
       </div>
+
+      {/* --------------------------- Modo de bloque (increment 2, por mesociclo) --------------------------- */}
+      <MesocycleModePanel periodizationId={periodizationId} inverseActive={inverse} />
 
       {/* --------------------------- Periodización inversa --------------------------- */}
       <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-2">

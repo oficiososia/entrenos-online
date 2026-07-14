@@ -8,6 +8,7 @@ import {
   isRunningDistance,
   computeLimiterVolumeBonus,
   capSessionsByDays,
+  resolveEffectiveLimiterDiscipline,
   DEFAULT_LIMITER_K,
   type ResolveVolumeInput,
   type ResolveHoursInput,
@@ -709,5 +710,40 @@ describe("resolveLongSessionDuration — el largo escala con la distancia (it13)
     const b = resolveLongSessionDuration(longInput({ distance: "70.3", discipline: "ciclismo", weekly_discipline_hours: 10, weekly_sessions: 4 }));
     expect(a).toBe(b);
     expect(a % 60).toBe(0);
+  });
+});
+
+describe("resolveEffectiveLimiterDiscipline — increment 2: override por-mesociclo (BD) vs limitador declarado del atleta", () => {
+  it("sin override (null/undefined) -> usa el declarado del atleta", () => {
+    expect(resolveEffectiveLimiterDiscipline(null, "natacion")).toBe("natacion");
+    expect(resolveEffectiveLimiterDiscipline(undefined, "ciclismo")).toBe("ciclismo");
+  });
+
+  it("con override -> gana sobre el declarado (el coach prioriza OTRA disciplina para este bloque)", () => {
+    expect(resolveEffectiveLimiterDiscipline("carrera", "natacion")).toBe("carrera");
+  });
+
+  it("sin override y sin declarado (\"none\"/null) -> \"none\"", () => {
+    expect(resolveEffectiveLimiterDiscipline(null, "none")).toBe("none");
+    expect(resolveEffectiveLimiterDiscipline(undefined, null)).toBe("none");
+    expect(resolveEffectiveLimiterDiscipline(undefined, undefined)).toBe("none");
+  });
+
+  it("override presente incluso sin limitador declarado (el bloque puede priorizar sin que el atleta tenga limitador de perfil)", () => {
+    expect(resolveEffectiveLimiterDiscipline("natacion", "none")).toBe("natacion");
+    expect(resolveEffectiveLimiterDiscipline("natacion", null)).toBe("natacion");
+  });
+
+  it("nunca devuelve null/undefined -- siempre Discipline | \"none\" (contrato de computeGapNormalizado)", () => {
+    const cases: Array<[Parameters<typeof resolveEffectiveLimiterDiscipline>[0], Parameters<typeof resolveEffectiveLimiterDiscipline>[1]]> = [
+      [null, null],
+      [undefined, undefined],
+      [null, "none"],
+      ["ciclismo", "natacion"],
+    ];
+    for (const [override, declared] of cases) {
+      const result = resolveEffectiveLimiterDiscipline(override, declared);
+      expect(result === "none" || result === "natacion" || result === "ciclismo" || result === "carrera").toBe(true);
+    }
   });
 });

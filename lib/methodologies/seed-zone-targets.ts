@@ -34,7 +34,7 @@ import {
   computeLimiterZoneBias,
   type ZoneTargetRow,
 } from "@/lib/periodization/zone-emphasis";
-import { applyBlockMode, type BlockMode } from "@/lib/periodization/block-modes";
+import { applyBlockMode, resolveEffectiveBlockMode, type BlockMode } from "@/lib/periodization/block-modes";
 import { DEFAULT_LIMITER_K, type Discipline } from "@/lib/periodization/discipline-volume";
 
 export interface SeedZoneTargetsResult {
@@ -87,6 +87,14 @@ export interface ZoneEmphasisContext {
    * null = comportamiento identico a antes de it17 (via applyZoneEmphasis + dials).
    * Un plan declara O un modo O diales crudos, no ambos: con `blockMode` presente
    * los `dials` de este contexto NO se componen (el modo trae sus propios knobs).
+   *
+   * Increment 2 (mesocycles.coach_block_mode): este campo es ahora el
+   * FALLBACK plano — un unico modo para TODO el plan/escenario (usado por
+   * scripts/eval/build-plans.ts, que no tiene un mesociclo real por fila).
+   * Cuando el llamador SI conoce el modo por-mesociclo (creacion de plan real,
+   * ver createPeriodization en app/(app)/periodization/actions.ts), lo pasa
+   * en el nuevo parametro `mesoIdToBlockMode` de seedMicrocycleZoneTargets,
+   * que tiene PRECEDENCIA sobre este campo (resolveEffectiveBlockMode).
    */
   blockMode?: BlockMode | null;
 }
@@ -128,6 +136,13 @@ function isMethodologyPhaseCode(v: string): v is MethodologyPhaseCode {
  *                          declarado, para modular el % base antes de insertar.
  *                          Sin este parametro el comportamiento es identico al
  *                          de antes de Fase 3 (compatibilidad hacia atras).
+ * @param mesoIdToBlockMode Increment 2 (opcional): mesocycle_id → modo de
+ *                          bloque leido de mesocycles.coach_block_mode. Tiene
+ *                          PRECEDENCIA sobre emphasisContext.blockMode para
+ *                          ese mesociclo (resolveEffectiveBlockMode); solo se
+ *                          consulta cuando emphasisContext esta presente
+ *                          (mismo guard que el resto de Fase 3). Ausente =
+ *                          comportamiento identico a antes de este increment.
  */
 export async function seedMicrocycleZoneTargets(
   supabase: SupabaseClient,
@@ -135,6 +150,7 @@ export async function seedMicrocycleZoneTargets(
   micros: Array<{ id: string; mesocycle_id: string }>,
   mesoIdToPhaseCode: Map<string, string>,
   emphasisContext?: ZoneEmphasisContext | null,
+  mesoIdToBlockMode?: Map<string, BlockMode | null> | null,
 ): Promise<SeedZoneTargetsResult> {
   if (micros.length === 0) return { inserted: 0, error: null };
 
@@ -217,11 +233,21 @@ export async function seedMicrocycleZoneTargets(
       // distancia se aplique; el limiterBias externo se compone igual (applyBlockMode
       // lo reenvia tal cual). Sin modo, el camino de siempre (applyZoneEmphasis +
       // diales). El limitador y la fase se aplican en AMBOS caminos.
-      const emphasized = emphasisContext.blockMode
+      //
+      // Increment 2: el modo POR-MESOCICLO (mesoIdToBlockMode, leido de
+      // mesocycles.coach_block_mode por el llamador) tiene precedencia sobre
+      // el modo plano de emphasisContext.blockMode (increment 1, un unico
+      // modo para todo el plan/escenario) — ver resolveEffectiveBlockMode.
+      const effectiveBlockMode = resolveEffectiveBlockMode(
+        micro.mesocycle_id,
+        mesoIdToBlockMode,
+        emphasisContext.blockMode,
+      );
+      const emphasized = effectiveBlockMode
         ? applyBlockMode({
             baseZoneTargets: templates,
             phase: methodologyPhase,
-            mode: emphasisContext.blockMode,
+            mode: effectiveBlockMode,
             distanceBand: requestedBand,
             limiterBias,
           })

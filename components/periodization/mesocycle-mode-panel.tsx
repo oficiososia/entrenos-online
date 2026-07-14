@@ -1,0 +1,348 @@
+"use client";
+
+/**
+ * mesocycle-mode-panel.tsx - Increment 2 de los MODOS DE BLOQUE
+ * (lib/periodization/block-modes.ts): selector de modo
+ * (base/calidad/descarga/afinamiento) + toggle "prioriza
+ * natación/bici/carrera" (limitador-por-bloque), DENTRO del panel de
+ * individualización (coach-dials-panel.tsx, que renderiza este componente).
+ *
+ * CONVIVE con los 3 diales de arriba, no los reemplaza (decisión de diseño,
+ * documentada en seed-zone-targets.ts/coach-dial-recompute.ts): un mesociclo
+ * SIN modo declarado sigue heredando los diales del plan (comportamiento
+ * idéntico a antes de este incremento — "Sin modo (usa los diales)"); un
+ * mesociclo CON modo declarado ignora el dial de ZONA para sus semanas
+ * (applyBlockMode sustituye a applyZoneEmphasis) pero los diales siguen
+ * aplicando, sin cambios, a los demás mesociclos del plan que no tengan modo.
+ * El modo y los diales operan a granularidades distintas (mesociclo vs plan
+ * entero) — de ahí el picker de mesociclo aquí dentro.
+ *
+ * Mismo contrato Modo B que los diales (plan-implementacion.md §1.3, Fase 5
+ * punto 5): elegir un modo/prioridad dispara un PREVIEW
+ * (previewMesocycleBlockMode, sin escribir); el coach confirma con "Aplicar
+ * cambios" (saveMesocycleBlockMode, respeta is_manual_override) o descarta.
+ *
+ * Split en 2 componentes a proposito: <MesocycleModePanel> solo posee la
+ * LISTA + la seleccion; <MesocycleModeEditor> posee el BORRADOR (modo,
+ * limitador, preview) de UN mesociclo y se remonta via `key={mesocycle.id}`
+ * cada vez que cambia la seleccion -- asi el borrador arranca limpio SIN un
+ * efecto que sincronice estado (react-hooks/set-state-in-effect), que es el
+ * patron que React recomienda para "resetear estado cuando cambia el item
+ * seleccionado" (ver https://react.dev/learn/you-might-not-need-an-effect).
+ */
+
+import * as React from "react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import {
+  fetchMesocyclesForModePicker,
+  previewMesocycleBlockMode,
+  saveMesocycleBlockMode,
+  type MesocycleModeOption,
+  type MesocycleModePreviewResult,
+  type LimiterDisciplineOption,
+} from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import type { BlockMode } from "@/lib/periodization/block-modes";
+
+const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
+  base: {
+    label: "Base",
+    hint: "Más volumen (horas ↑), distribución hacia Z1/Z2 (base aeróbica).",
+  },
+  calidad: {
+    label: "Calidad",
+    hint: "Volumen normal; sube la calidad DE SU DISTANCIA (Z3-Z4 en larga, Z5+ en corta/general).",
+  },
+  descarga: {
+    label: "Descarga",
+    hint: "Volumen bajo (horas ↓↓) y distribución fácil (baja también la calidad).",
+  },
+  afinamiento: {
+    label: "Afinamiento",
+    hint: "Volumen bajo (horas ↓) pero MANTIENE la calidad de su distancia (taper clásico).",
+  },
+};
+
+const NO_MODE = "__none__";
+
+const LIMITER_OPTIONS: Array<{ code: LimiterDisciplineOption; label: string }> = [
+  { code: "natacion", label: "Natación" },
+  { code: "ciclismo", label: "Bici" },
+  { code: "carrera", label: "Carrera" },
+];
+
+function isZoneCode(code: string): code is ZoneCode {
+  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
+}
+
+function formatShort(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${d}/${m}`;
+}
+
+interface MesocycleModePanelProps {
+  periodizationId: string;
+  /** El panel padre ya sabe si la inversa está activa (fetchPeriodizationInverse); se reusa para deshabilitar este selector igual que los sliders de diales. */
+  inverseActive: boolean;
+}
+
+export function MesocycleModePanel({ periodizationId, inverseActive }: MesocycleModePanelProps) {
+  const [mesocycles, setMesocycles] = React.useState<MesocycleModeOption[]>([]);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+
+  const loadMesocycles = React.useCallback(() => {
+    void fetchMesocyclesForModePicker(periodizationId).then((rows) => {
+      setMesocycles(rows);
+      setSelectedId((current) => current ?? rows[0]?.id ?? null);
+    });
+  }, [periodizationId]);
+
+  React.useEffect(() => {
+    loadMesocycles();
+  }, [loadMesocycles]);
+
+  if (mesocycles.length === 0) return null;
+  const selected = mesocycles.find((m) => m.id === selectedId) ?? null;
+
+  return (
+    <div className="flex flex-col gap-3 border-t pt-3">
+      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Modo de bloque
+      </span>
+
+      {inverseActive ? (
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+          Periodización inversa activa: desactívala para poder fijar el modo de un bloque.
+        </p>
+      ) : null}
+
+      <Select value={selectedId} onValueChange={(v) => setSelectedId(v as string)} disabled={inverseActive}>
+        <SelectTrigger size="sm" className="w-full">
+          <SelectValue placeholder="Elige un mesociclo" />
+        </SelectTrigger>
+        <SelectContent>
+          {mesocycles.map((m) => (
+            <SelectItem key={m.id} value={m.id}>
+              <span
+                className="inline-block size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: m.phase_color_hex }}
+                aria-hidden="true"
+              />
+              {m.phase_name} · {formatShort(m.start_date)}–{formatShort(m.end_date)}
+              {m.coach_block_mode ? ` · ${MODE_META[m.coach_block_mode].label}` : ""}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {selected ? (
+        <MesocycleModeEditor
+          // Remonta el editor al cambiar de mesociclo -- el borrador arranca
+          // siempre desde `selected` sin necesitar un efecto de reset.
+          key={selected.id}
+          periodizationId={periodizationId}
+          mesocycle={selected}
+          inverseActive={inverseActive}
+          onSaved={loadMesocycles}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+interface MesocycleModeEditorProps {
+  periodizationId: string;
+  mesocycle: MesocycleModeOption;
+  inverseActive: boolean;
+  /** Refresca la lista del padre tras un apply exitoso (para que el picker muestre el modo nuevo). */
+  onSaved: () => void;
+}
+
+function MesocycleModeEditor({ periodizationId, mesocycle, inverseActive, onSaved }: MesocycleModeEditorProps) {
+  const [draftMode, setDraftMode] = React.useState<BlockMode | null>(mesocycle.coach_block_mode);
+  const [draftLimiter, setDraftLimiter] = React.useState<LimiterDisciplineOption | null>(
+    mesocycle.coach_limiter_discipline,
+  );
+  const [preview, setPreview] = React.useState<MesocycleModePreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  const isDirty = draftMode !== mesocycle.coach_block_mode || draftLimiter !== mesocycle.coach_limiter_discipline;
+
+  const runPreview = React.useCallback(
+    (mode: BlockMode | null, limiterDiscipline: LimiterDisciplineOption | null) => {
+      setPreviewLoading(true);
+      void previewMesocycleBlockMode({
+        periodizationId,
+        mesocycleId: mesocycle.id,
+        mode,
+        limiterDiscipline,
+      }).then((result) => {
+        setPreviewLoading(false);
+        if (result.ok) {
+          setPreview(result);
+        } else {
+          toast.error(result.error);
+        }
+      });
+    },
+    [periodizationId, mesocycle.id],
+  );
+
+  const onModeChange = React.useCallback(
+    (value: string) => {
+      const mode = value === NO_MODE ? null : (value as BlockMode);
+      setDraftMode(mode);
+      runPreview(mode, draftLimiter);
+    },
+    [draftLimiter, runPreview],
+  );
+
+  const onLimiterChange = React.useCallback(
+    (code: LimiterDisciplineOption) => {
+      const next = draftLimiter === code ? null : code; // pulsar el mismo botón = quitar la prioridad
+      setDraftLimiter(next);
+      runPreview(draftMode, next);
+    },
+    [draftMode, draftLimiter, runPreview],
+  );
+
+  const onApply = React.useCallback(() => {
+    setSaving(true);
+    void saveMesocycleBlockMode({
+      periodizationId,
+      mesocycleId: mesocycle.id,
+      mode: draftMode,
+      limiterDiscipline: draftLimiter,
+    }).then((result) => {
+      setSaving(false);
+      if (result.ok) {
+        toast.success("Modo de bloque aplicado. La foto se ha recalculado.");
+        setPreview(null);
+        onSaved();
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }, [periodizationId, mesocycle.id, draftMode, draftLimiter, onSaved]);
+
+  const onDiscardDraft = React.useCallback(() => {
+    setDraftMode(mesocycle.coach_block_mode);
+    setDraftLimiter(mesocycle.coach_limiter_discipline);
+    setPreview(null);
+  }, [mesocycle.coach_block_mode, mesocycle.coach_limiter_discipline]);
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-medium text-foreground">Modo</span>
+        <Select value={draftMode ?? NO_MODE} onValueChange={(v) => onModeChange(v as string)} disabled={inverseActive}>
+          <SelectTrigger size="sm" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_MODE}>Sin modo (usa los diales)</SelectItem>
+            {(Object.keys(MODE_META) as BlockMode[]).map((mode) => (
+              <SelectItem key={mode} value={mode}>
+                {MODE_META[mode].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-[10px] leading-snug text-muted-foreground">
+          {draftMode ? MODE_META[draftMode].hint : "Este bloque hereda los 3 diales del plan (arriba)."}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-medium text-foreground">Prioriza en este bloque</span>
+        <div className="flex gap-1.5">
+          {LIMITER_OPTIONS.map((opt) => (
+            <button
+              key={opt.code}
+              type="button"
+              disabled={inverseActive}
+              onClick={() => onLimiterChange(opt.code)}
+              aria-pressed={draftLimiter === opt.code}
+              className={cn(
+                "flex-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                draftLimiter === opt.code
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border/60 text-muted-foreground hover:bg-muted",
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] leading-snug text-muted-foreground">
+          {draftLimiter
+            ? "Sesgo de zona hacia esta disciplina SOLO en este bloque (vuelve a pulsarla para quitarla)."
+            : "Sin prioridad: hereda el limitador declarado del atleta (perfil)."}
+        </span>
+      </div>
+
+      {isDirty ? (
+        <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+          <span className="text-[11px] font-medium text-foreground">Previsualización del impacto</span>
+          {previewLoading ? (
+            <span className="text-[11px] text-muted-foreground">Calculando…</span>
+          ) : preview ? (
+            <>
+              <div className="flex flex-col gap-1">
+                {preview.deltas.map((d) => (
+                  <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                    {isZoneCode(d.zone_code) ? (
+                      <ZoneBadge code={d.zone_code} size="sm" />
+                    ) : (
+                      <span className="font-mono text-[10px]">{d.zone_code}</span>
+                    )}
+                    <span className="text-muted-foreground">{d.before}%</span>
+                    <span aria-hidden>→</span>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        d.after > d.before
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : d.after < d.before
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-foreground",
+                      )}
+                    >
+                      {d.after}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <span className="text-[10px] text-muted-foreground">
+                {preview.microcyclesRecomputed} semana(s) recalculadas
+                {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
+                {preview.microcyclesWithObjective > 0
+                  ? ` · ${preview.microcyclesWithObjective} con objetivo activo (sin tocar)`
+                  : ""}
+              </span>
+            </>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
+              Descartar
+            </Button>
+            <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
+              Aplicar cambios
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

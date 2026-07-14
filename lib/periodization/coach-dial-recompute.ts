@@ -19,6 +19,21 @@
  * seed-zone-targets.ts), un objetivo aceptado en CUALQUIER disciplina para una
  * semana excluye esa semana del recompute de diales (gana el escalon superior
  * de precedencia sin arriesgar sobreescribirlo).
+ *
+ * Increment 2 de los MODOS DE BLOQUE (mesocycles.coach_block_mode +
+ * mesocycles.coach_limiter_discipline, migracion
+ * 20260714130000_mesocycle_block_mode.sql): este recompute es tambien el
+ * motor de lectura-de-BD para el modo por mesociclo -- cada mesociclo del plan
+ * trae su propio `coach_block_mode`/`coach_limiter_discipline` en la MISMA
+ * consulta que ya traia `training_phases.code`, y el bucle por microciclo
+ * resuelve el modo/limitador EFECTIVOS de SU mesociclo (resolveEffectiveBlockMode
+ * / resolveEffectiveLimiterDiscipline) antes de componer con
+ * applyBlockMode/applyZoneEmphasis. Asi "mover un dial" (todo el plan) y
+ * "cambiar el modo de un bloque" (un mesociclo) comparten el MISMO calculo:
+ * no hay dos formulas de reparto de zona que puedan divergir. El parametro
+ * opcional `mesocycleOverride` deja previsualizar un modo/limitador
+ * HIPOTETICO para un mesociclo antes de persistirlo (Modo B, igual que el
+ * preview de diales), sin tocar BD.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -34,14 +49,16 @@ import {
 } from "@/lib/periodization/zone-emphasis";
 import {
   DEFAULT_LIMITER_K,
+  computeGapNormalizado,
+  resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "@/lib/periodization/discipline-volume";
 import {
   resolveDeclaredLimiter,
   resolveDisciplineLevels,
 } from "@/lib/periodization/seed-plan-volume-core";
-import { computeGapNormalizado } from "@/lib/periodization/discipline-volume";
 import { dialScaledLimiterK } from "@/lib/methodologies/seed-zone-targets";
+import { applyBlockMode, resolveEffectiveBlockMode, type BlockMode } from "@/lib/periodization/block-modes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SupabaseLike = SupabaseClient<any, any, any> | any;
@@ -53,6 +70,8 @@ function isMethodologyPhaseCode(v: string): v is MethodologyPhaseCode {
 
 export interface MicrocycleZoneTargetDiff {
   microcycleId: string;
+  /** Increment 2: mesociclo padre -- deja a los llamadores (p.ej. previewMesocycleBlockMode) filtrar el diff de TODO el plan a UN mesociclo sin una consulta aparte. */
+  mesocycleId: string;
   /** null si el microciclo esta bloqueado (override manual, objetivo aceptado o inversa activa) y no se toca. */
   before: ZoneTargetRow[];
   after: ZoneTargetRow[] | null;
@@ -74,21 +93,45 @@ export interface RecomputeDialsResult {
 export type RecomputeDialsError = { ok: false; error: string };
 
 /**
+ * Override HIPOTETICO de modo/limitador para UN mesociclo, usado solo por el
+ * preview del selector de modo (Modo B, antes de persistir en
+ * mesocycles.coach_block_mode/coach_limiter_discipline). No afecta a ningun
+ * otro mesociclo del plan, que sigue leyendo su modo/limitador de BD.
+ */
+export interface MesocycleModeOverride {
+  mesocycleId: string;
+  /** null = sin modo (el mesociclo cae de vuelta a los diales de zona de applyZoneEmphasis). */
+  blockMode: BlockMode | null;
+  /** null = sin prioridad de bloque (hereda el limitador declarado del atleta). */
+  limiterDiscipline: Discipline | null;
+}
+
+/**
  * Recalcula (sin escribir) el % de zona de TODOS los microciclos de un plan
  * bajo un conjunto hipotetico de diales. Usado tanto para el preview (Modo B,
  * antes de aceptar) como para el apply real (mismo calculo, luego se
  * persisten solo los `after` no-null).
+ *
+ * Increment 2: TAMBIEN resuelve el modo de bloque y el limitador-por-bloque
+ * de CADA mesociclo (leidos de BD -- coach_block_mode/coach_limiter_discipline),
+ * componiendo con applyBlockMode en vez de applyZoneEmphasis cuando el
+ * mesociclo declara un modo (mismo criterio que seedMicrocycleZoneTargets).
+ * `mesocycleOverride`, si se pasa, sustituye el modo/limitador leido de BD
+ * SOLO para ese mesociclo -- para previsualizar un cambio antes de guardarlo
+ * (ver previewMesocycleBlockMode en mesocycle-mode-actions.ts). Sin
+ * `mesocycleOverride`, el calculo es 100% el estado persistido.
  */
 export async function recomputeZoneTargetsForDials(
   supabase: SupabaseLike,
   periodizationId: string,
   dials: DialValues,
+  mesocycleOverride?: MesocycleModeOverride | null,
 ): Promise<RecomputeDialsResult | RecomputeDialsError> {
   const { data: perio, error: perioErr } = await supabase
     .from("periodizations")
     .select(
       `id, athlete_id, methodology_id, is_inverse_active,
-       mesocycles ( id, training_phases ( code ), microcycles ( id, week_start ) )`,
+       mesocycles ( id, training_phases ( code ), coach_block_mode, coach_limiter_discipline, microcycles ( id, week_start ) )`,
     )
     .eq("id", periodizationId)
     .maybeSingle();
@@ -115,15 +158,27 @@ export async function recomputeZoneTargetsForDials(
   type MesoRow = {
     id: string;
     training_phases: { code: string | null } | null;
+    /** Increment 2: modo de bloque persistido (lib/periodization/block-modes.ts). NULL = sin modo declarado. */
+    coach_block_mode: string | null;
+    /** Increment 2: override por-mesociclo de la disciplina a priorizar (limitador de zona). NULL = hereda el limitador declarado del atleta. */
+    coach_limiter_discipline: string | null;
     microcycles: Array<{ id: string; week_start: string }>;
   };
   const mesos = ((perio as unknown as { mesocycles: MesoRow[] }).mesocycles ?? []);
 
   const mesoIdToPhaseCode = new Map<string, string>();
+  // Increment 2: leidos de BD en la MISMA consulta que training_phases.code
+  // (arriba) -- ver resolveEffectiveBlockMode/resolveEffectiveLimiterDiscipline
+  // en el bucle principal, mas abajo, para como se componen con
+  // `mesocycleOverride` (preview hipotetico) y el limitador declarado.
+  const mesoIdToBlockMode = new Map<string, BlockMode | null>();
+  const mesoIdToLimiterDiscipline = new Map<string, Discipline | null>();
   const allMicroIds: string[] = [];
   const microToMeso = new Map<string, string>();
   for (const m of mesos) {
     mesoIdToPhaseCode.set(m.id, m.training_phases?.code ?? "base");
+    mesoIdToBlockMode.set(m.id, (m.coach_block_mode ?? null) as BlockMode | null);
+    mesoIdToLimiterDiscipline.set(m.id, (m.coach_limiter_discipline ?? null) as Discipline | null);
     for (const mc of m.microcycles ?? []) {
       allMicroIds.push(mc.id);
       microToMeso.set(mc.id, m.id);
@@ -149,7 +204,10 @@ export async function recomputeZoneTargetsForDials(
     declaredLimiter as Discipline | "none",
     disciplineLevels,
   );
-  const limiterActive = declaredLimiter !== "none";
+  // Increment 2: `limiterActive`/`gapNormalizado` de arriba son la base para
+  // el limitador DECLARADO del atleta; el bucle principal, mas abajo, los
+  // recalcula POR MESOCICLO cuando ese mesociclo tiene un
+  // coach_limiter_discipline propio (resolveEffectiveLimiterDiscipline).
   const scaledLimiterK = dialScaledLimiterK(DEFAULT_LIMITER_K, dials.limiter_emphasis);
 
   // --- plantillas de zona por fase, filtradas por banda (fallback 'all') ---
@@ -235,37 +293,74 @@ export async function recomputeZoneTargetsForDials(
     const isLocked = current.some((r) => r.is_manual_override);
     if (isLocked) {
       microcyclesLocked += 1;
-      diffs.push({ microcycleId: microId, before, after: null, skippedReason: "manual_override" });
+      diffs.push({ microcycleId: microId, mesocycleId: mesoId, before, after: null, skippedReason: "manual_override" });
       continue;
     }
     if (inverseActive) {
-      diffs.push({ microcycleId: microId, before, after: null, skippedReason: "inverse_active" });
+      diffs.push({ microcycleId: microId, mesocycleId: mesoId, before, after: null, skippedReason: "inverse_active" });
       continue;
     }
     if (hasAcceptedObjective(microId)) {
       microcyclesWithObjective += 1;
-      diffs.push({ microcycleId: microId, before, after: null, skippedReason: "period_objective" });
+      diffs.push({ microcycleId: microId, mesocycleId: mesoId, before, after: null, skippedReason: "period_objective" });
       continue;
     }
 
     const templates = templatesByPhase.get(methodologyPhase) ?? [];
     if (templates.length === 0) {
-      diffs.push({ microcycleId: microId, before, after: null, skippedReason: "no_template" });
+      diffs.push({ microcycleId: microId, mesocycleId: mesoId, before, after: null, skippedReason: "no_template" });
       continue;
     }
 
-    const limiterBias = limiterActive
-      ? computeLimiterZoneBias(templates, true, gapNormalizado, scaledLimiterK)
-      : null;
-    const emphasized = applyZoneEmphasis({
-      baseZoneTargets: templates,
-      phase: methodologyPhase,
-      limiterBias,
-      dials,
-      distanceBand,
-    });
+    // Increment 2: modo/limitador EFECTIVOS de ESTE mesociclo. `mesocycleOverride`
+    // (si su mesocycleId coincide con el de este microciclo) gana sobre lo
+    // persistido en BD -- es el preview hipotetico de un cambio aun no
+    // guardado; el resto de mesociclos del plan siguen leyendo BD tal cual.
+    const isOverrideTarget = mesocycleOverride?.mesocycleId === mesoId;
+    const effectiveBlockMode = isOverrideTarget
+      ? mesocycleOverride!.blockMode
+      : resolveEffectiveBlockMode(mesoId, mesoIdToBlockMode, null);
+    const limiterDisciplineOverride = isOverrideTarget
+      ? mesocycleOverride!.limiterDiscipline
+      : (mesoIdToLimiterDiscipline.get(mesoId) ?? null);
+    const effectiveLimiterDiscipline = resolveEffectiveLimiterDiscipline(
+      limiterDisciplineOverride,
+      declaredLimiter,
+    );
+    // El gap ya resuelto (gapNormalizado) es el del limitador DECLARADO del
+    // atleta; si este mesociclo prioriza una disciplina distinta, el gap se
+    // recalcula para ESA disciplina (misma formula D-A, computeGapNormalizado
+    // -- no se reimplementa, solo cambia que disciplina se le pasa).
+    const effectiveGapNormalizado =
+      effectiveLimiterDiscipline === declaredLimiter
+        ? gapNormalizado
+        : computeGapNormalizado(effectiveLimiterDiscipline, disciplineLevels).gapNormalizado;
+    const effectiveLimiterActive = effectiveLimiterDiscipline !== "none";
 
-    diffs.push({ microcycleId: microId, before, after: emphasized.zoneTargets });
+    const limiterBias = effectiveLimiterActive
+      ? computeLimiterZoneBias(templates, true, effectiveGapNormalizado, scaledLimiterK)
+      : null;
+    // Con un modo de bloque efectivo, componemos via applyBlockMode
+    // (qualityBias distance-aware + applyZoneEmphasis) en vez de
+    // applyZoneEmphasis a secas -- mismo criterio que seedMicrocycleZoneTargets
+    // (creacion de plan). Sin modo, el camino de siempre (diales del plan).
+    const emphasized = effectiveBlockMode
+      ? applyBlockMode({
+          baseZoneTargets: templates,
+          phase: methodologyPhase,
+          mode: effectiveBlockMode,
+          distanceBand,
+          limiterBias,
+        })
+      : applyZoneEmphasis({
+          baseZoneTargets: templates,
+          phase: methodologyPhase,
+          limiterBias,
+          dials,
+          distanceBand,
+        });
+
+    diffs.push({ microcycleId: microId, mesocycleId: mesoId, before, after: emphasized.zoneTargets });
   }
 
   return { ok: true, diffs, microcyclesLocked, microcyclesWithObjective, inverseActive };

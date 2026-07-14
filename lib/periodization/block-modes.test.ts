@@ -4,6 +4,7 @@ import {
   applyBlockMode,
   distanceQualityBand,
   qualityFactorForZone,
+  resolveEffectiveBlockMode,
   BLOCK_MODES,
   BASE_HOURS_MULTIPLIER,
   TAPER_HOURS_MULTIPLIER,
@@ -235,5 +236,36 @@ describe("applyBlockMode — invariantes heredados de applyZoneEmphasis (no se r
     const snapshot = JSON.stringify(input);
     applyBlockMode({ baseZoneTargets: input, phase: "peak", mode: "calidad", distanceBand: "long" });
     expect(JSON.stringify(input)).toBe(snapshot);
+  });
+});
+
+describe("resolveEffectiveBlockMode — increment 2: el modo por-mesociclo (BD) manda sobre el fallback plano", () => {
+  it("mapa ausente (undefined) -> usa el fallback plano", () => {
+    expect(resolveEffectiveBlockMode("meso-1", undefined, "calidad")).toBe("calidad");
+  });
+
+  it("mapa presente pero sin entrada para este mesociclo -> usa el fallback plano", () => {
+    const map = new Map<string, BlockMode | null>([["meso-2", "base"]]);
+    expect(resolveEffectiveBlockMode("meso-1", map, "calidad")).toBe("calidad");
+  });
+
+  it("mapa con modo propio para este mesociclo -> gana sobre el fallback (BD manda)", () => {
+    const map = new Map<string, BlockMode | null>([["meso-1", "afinamiento"]]);
+    expect(resolveEffectiveBlockMode("meso-1", map, "calidad")).toBe("afinamiento");
+  });
+
+  it("entrada explicita null en el mapa (mesociclo sin modo declarado en BD) -> cae al fallback, NO se bloquea en null", () => {
+    const map = new Map<string, BlockMode | null>([["meso-1", null]]);
+    expect(resolveEffectiveBlockMode("meso-1", map, "descarga")).toBe("descarga");
+  });
+
+  it("sin mapa Y sin fallback -> null (comportamiento identico a antes de it17)", () => {
+    expect(resolveEffectiveBlockMode("meso-1", undefined, undefined)).toBeNull();
+    expect(resolveEffectiveBlockMode("meso-1", null, null)).toBeNull();
+  });
+
+  it("mapa con null Y fallback ausente -> null", () => {
+    const map = new Map<string, BlockMode | null>([["meso-1", null]]);
+    expect(resolveEffectiveBlockMode("meso-1", map, undefined)).toBeNull();
   });
 });

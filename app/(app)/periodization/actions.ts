@@ -22,6 +22,7 @@ import {
 } from "@/lib/periodization/utils";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import type { BlockMode } from "@/lib/periodization/block-modes";
 import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
 import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
 
@@ -129,7 +130,7 @@ export async function createPeriodization(
   const { data: insertedMesos, error: mesoErr } = await supabase
     .from("mesocycles")
     .insert(validRows)
-    .select("id, start_date, end_date, order_index");
+    .select("id, start_date, end_date, order_index, coach_block_mode");
 
   if (mesoErr || !insertedMesos) {
     console.error("[createPeriodization] mesocycles", mesoErr);
@@ -149,9 +150,19 @@ export async function createPeriodization(
   }> = [];
   // Track which mesocycle_id maps to which phase_code (for auto-seed)
   const mesoIdToPhaseCode = new Map<string, string>();
+  // Increment 2 (modos de bloque, mesocycles.coach_block_mode): el seed lee el
+  // modo POR MESOCICLO de BD en vez de recibir un unico modo plano. Hoy la
+  // rejilla de creacion (mesocyclePlanSchema) no ofrece un selector de modo
+  // por bloque -- estas filas recien insertadas siempre traen
+  // coach_block_mode=NULL -- pero se lee igual (en vez de asumir null) para
+  // que el pathway sea el mismo que el de un plan existente y no quede
+  // "muerto" si algun dia la rejilla de creacion añade el selector. Ausencia
+  // total = comportamiento identico a antes de este incremento.
+  const mesoIdToBlockMode = new Map<string, BlockMode | null>();
   for (const m of insertedMesos) {
     const phaseCode = mesoPhaseCodeByIdx[m.order_index] ?? "base";
     mesoIdToPhaseCode.set(m.id, phaseCode);
+    mesoIdToBlockMode.set(m.id, (m.coach_block_mode ?? null) as BlockMode | null);
     const weeks = enumerateWeekStarts(parseDate(m.start_date), parseDate(m.end_date));
     for (const w of weeks) {
       microRows.push({
@@ -236,6 +247,7 @@ export async function createPeriodization(
       insertedMicroIds,
       mesoIdToPhaseCode,
       emphasisContext,
+      mesoIdToBlockMode,
     );
     if (seed.error) {
       console.error("[createPeriodization] seedMicrocycleZoneTargets", seed.error);

@@ -40,12 +40,19 @@
  *        renormaliza a 100 y aplica el floor, asi que subir una banda sube su
  *        share relativo. Es el UNICO mecanismo nuevo, y es minimo.
  *
- * INTEGRACION FUTURA (otro increment, NO en este): al cablear el modo por
- * mesociclo, el `hoursMultiplier` del modo es EL knob de horas del mesociclo y
- * SUSTITUYE (no se suma a) el acople volume_vs_intensity->horas de
- * seed-plan-volume-core.ts; el `volume_vs_intensity` que este modulo emite en
- * `dials` es SOLO para su efecto de ZONA (applyZoneEmphasis nunca lee horas). Asi
- * no hay doble conteo. La persistencia por mesociclo y la UI son otro increment.
+ * INTEGRACION (increment 2, mesocycles.coach_block_mode +
+ * mesocycles.coach_limiter_discipline, migracion
+ * 20260714130000_mesocycle_block_mode.sql): el modo ahora se persiste POR
+ * MESOCICLO y el motor lo lee de BD via `resolveEffectiveBlockMode` (abajo) --
+ * lib/methodologies/seed-zone-targets.ts (creacion de plan) y
+ * lib/periodization/coach-dial-recompute.ts (recompute de un plan existente,
+ * usado por el selector de UI en components/periodization/coach-dials-panel.tsx)
+ * lo consultan por-mesociclo en vez de recibir un unico modo plano para todo
+ * el plan/escenario. El `hoursMultiplier` del modo sigue sin vivir aqui: es EL
+ * knob de horas del mesociclo y SUSTITUYE (no se suma a) el acople
+ * volume_vs_intensity->horas de seed-plan-volume-core.ts; el
+ * `volume_vs_intensity` que este modulo emite en `dials` es SOLO para su
+ * efecto de ZONA (applyZoneEmphasis nunca lee horas). Asi no hay doble conteo.
  *
  * [heuristica] Las MAGNITUDES (multiplicadores de horas, strength) son de
  * ingenieria; la DIRECCION (base=mas Z1/Z2; calidad/afinamiento=calidad de su
@@ -260,4 +267,37 @@ export function applyBlockMode(input: ApplyBlockModeInput): ApplyBlockModeResult
   });
 
   return { ...emphasis, hoursMultiplier: params.hoursMultiplier, params };
+}
+
+// ---------------------------------------------------------------------------
+// resolveEffectiveBlockMode — increment 2: el modo por-mesociclo (BD) manda
+// sobre el modo plano (parametro, increment 1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Resuelve el modo de bloque EFECTIVO para un mesociclo concreto, dado un
+ * mapa por-mesociclo (increment 2: leido de `mesocycles.coach_block_mode`) y
+ * un `fallback` plano opcional (increment 1: `ZoneEmphasisContext.blockMode` /
+ * `Scenario.mode` de scripts/eval/build-plans.ts -- UN modo para TODO el
+ * plan/escenario, sin distinguir mesociclo).
+ *
+ * Precedencia (mismo criterio "ausente/null = hereda" que
+ * `weekly_hours_target`, ver components/periodization/mesocycle-bar.tsx):
+ *   1. `mesoIdToBlockMode.get(mesocycleId)` si el mapa existe Y trae un modo
+ *      no-null para ese id -- el mesociclo declaro su propio modo en BD.
+ *   2. `fallback` -- el mesociclo no tiene modo propio (mapa ausente, sin
+ *      entrada, o entrada `null` = "sin modo declarado" en BD): cae al modo
+ *      plano del llamador (o `null` si tampoco hay).
+ *
+ * Pura, sin BD -- unit-testeada directamente (block-modes.test.ts). Los
+ * llamadores (seedMicrocycleZoneTargets, recomputeZoneTargetsForDials) son
+ * quienes leen `coach_block_mode` de BD y construyen `mesoIdToBlockMode`;
+ * esta funcion solo resuelve la PRECEDENCIA, no toca la base de datos.
+ */
+export function resolveEffectiveBlockMode(
+  mesocycleId: string,
+  mesoIdToBlockMode: ReadonlyMap<string, BlockMode | null> | null | undefined,
+  fallback?: BlockMode | null,
+): BlockMode | null {
+  return mesoIdToBlockMode?.get(mesocycleId) ?? fallback ?? null;
 }

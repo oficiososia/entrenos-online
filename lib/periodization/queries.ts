@@ -114,6 +114,8 @@ export interface MesocycleRow {
   order_index: number;
   notes: string | null;
   weekly_hours_target: number | null;
+  /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModePanel. */
+  coach_block_mode: string | null;
   phase: TrainingPhaseRow;
   microcycles: MicrocycleRow[];
 }
@@ -286,6 +288,7 @@ interface RawPeriodMeta {
     order_index: number;
     notes: string | null;
     weekly_hours_target: number | null;
+    coach_block_mode: string | null;
     microcycles: RawMicro[];
   }>;
 }
@@ -350,6 +353,7 @@ export async function fetchPeriodizationById(
       order_index: number;
       notes: string | null;
       weekly_hours_target: number | null;
+      coach_block_mode: string | null;
       microcycles: Array<Omit<RawMicro, "workout_assignments">>;
     }>;
   };
@@ -365,7 +369,7 @@ export async function fetchPeriodizationById(
           athlete_discipline_levels ( discipline_id, level_id )
         ),
         mesocycles (
-          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target,
+          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target, coach_block_mode,
           microcycles (
             id, mesocycle_id, week_start, intensity_target, notes, target_tss
           )
@@ -596,6 +600,7 @@ export async function fetchPeriodizationById(
         order_index: m.order_index,
         notes: m.notes,
         weekly_hours_target: m.weekly_hours_target ?? null,
+        coach_block_mode: m.coach_block_mode ?? null,
         phase,
         microcycles,
       } satisfies MesocycleRow;

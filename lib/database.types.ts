@@ -1157,6 +1157,8 @@ export type Database = {
       }
       mesocycles: {
         Row: {
+          coach_block_mode: string | null
+          coach_limiter_discipline: string | null
           end_date: string
           id: string
           loading_pattern: string | null
@@ -1169,6 +1171,8 @@ export type Database = {
           weekly_hours_target: number | null
         }
         Insert: {
+          coach_block_mode?: string | null
+          coach_limiter_discipline?: string | null
           end_date: string
           id?: string
           loading_pattern?: string | null
@@ -1181,6 +1185,8 @@ export type Database = {
           weekly_hours_target?: number | null
         }
         Update: {
+          coach_block_mode?: string | null
+          coach_limiter_discipline?: string | null
           end_date?: string
           id?: string
           loading_pattern?: string | null
