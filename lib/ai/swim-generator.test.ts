@@ -22,6 +22,7 @@ import {
 import type { KnowledgeChunk } from "@/lib/knowledge/search"
 import {
   assembleSwimStructure,
+  normalizeNotation,
   assembleSwimVariation,
   assembleSwimBlock,
   dominantZone,
@@ -215,6 +216,24 @@ describe("normalizeNotation (hardening de la notación)", () => {
 
   it("sigue rechazando texto con PALABRAS dentro de text (deben ir en note/structured)", () => {
     expect(parsesClean("4x(25 derecha+25 izquierda)Z1 c/1'10")).toBe(false)
+  })
+
+  it("NATACIÓN: descansos r=/R= redondeados a MÚLTIPLO DE 5 s (reloj de pileta)", () => {
+    // Un coach jamás escribe r=12" — el reloj va de 5 en 5.
+    expect(normalizeNotation('8x100Z4 r=12"')).toContain('r=10"')
+    expect(normalizeNotation('4x50Z4 r=8"')).toContain('r=10"')
+    expect(normalizeNotation('6x200Z4 r=18"')).toContain('r=20"')
+    expect(normalizeNotation('3x400Z4 R=22"')).toContain('R=20"')
+    // Los ya múltiplos de 5 no cambian; el mínimo es 5.
+    expect(normalizeNotation('10x50Z4 r=15"')).toContain('r=15"')
+    expect(normalizeNotation('20x50Z4 r=3"')).toContain('r=5"')
+  })
+
+  it("NATACIÓN: send-off c/M'SS también a múltiplo de 5; R=100Z1 (distancia) intacto", () => {
+    expect(normalizeNotation("6x200Z4 c/1'12")).toContain("c/1'10")
+    expect(normalizeNotation("6x100Z4 c/1'43")).toContain("c/1'45")
+    // R=100Z1 es recuperación por DISTANCIA (sin comilla) → NO se toca.
+    expect(normalizeNotation('3x200Z4 r=20" R=100Z1')).toContain("R=100Z1")
   })
 })
 

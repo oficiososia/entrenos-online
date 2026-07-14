@@ -275,7 +275,7 @@ export function objectiveMainGuidance(objectiveCode: string): string | null {
  * de SERIE) frente a `r=` (recuperación INTRA) — son cláusulas distintas para
  * el parser; aquí solo se ajusta el espaciado, nunca el caso de la r/R.
  */
-function normalizeNotation(text: string): string {
+export function normalizeNotation(text: string): string {
   return text
     .replace(/\\(["'])/g, "$1") // r=20\" → r=20"
     .replace(/[‘’′]/g, "'") // ‘ ’ ′ → '
@@ -288,6 +288,15 @@ function normalizeNotation(text: string): string {
     .replace(/\s*\)\s*/g, ")") // 25 ) Z1 → 25)Z1
     .replace(/(\d)\s+(p?z\s*[1-8])\b/gi, "$1$2") // 100 Z3 / 50 PZ6 → 100Z3 (zona pegada)
     .replace(/(z\s*[1-8])\s+(?=c\/)/gi, "$1 ") // colapsa espacios múltiples antes de c/
+    // NATACIÓN: los DESCANSOS y send-offs van en MÚLTIPLOS DE 5 s (reloj de
+    // pileta; un coach jamás escribe r=12"). Redondea r=/R= en segundos y los
+    // send-offs c/M'SS al múltiplo de 5 más cercano (mínimo 5"). NO toca
+    // R=100Z1 (recuperación por DISTANCIA, sin comilla → no casa la regex).
+    .replace(/([rR]=)(\d+)"/g, (_m, p, n) => `${p}${Math.max(5, Math.round(Number(n) / 5) * 5)}"`)
+    .replace(/(c\/)(\d+)'(\d{1,2})/g, (_m, p, mm, ss) => {
+      const total = Math.max(5, Math.round((Number(mm) * 60 + Number(ss)) / 5) * 5);
+      return `${p}${Math.floor(total / 60)}'${String(total % 60).padStart(2, "0")}`;
+    })
     .replace(/\s{2,}/g, " ") // espacios duplicados restantes
     .trim();
 }
