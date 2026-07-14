@@ -92,6 +92,7 @@ validación del coach, **no** penalizando la estructura. Cobertura hoy: natació
 | 14 (re-juzga it13) | 2026-07-13 | 91.3 | 14.1 | 13.6 | 13.4 | 10.6 | 11.4 | 10.2 | 9.1 | 9.0 | 0 | 1 | 5 |
 | 15 | 2026-07-14 | 92.9 | 14.1 | 13.6 | 14.4 | 11.75 | 11.0 | 10.2 | 8.9 | 9.0 | 0 | 2 | 6 |
 | 16 | 2026-07-14 | 94.4 | 14.08 | 13.58 | 14.5 | 11.83 | 12.0 | 10.25 | 9.17 | 9.0 | 0 | 0 | 6 |
+| 17 | 2026-07-14 | 94.5 | 14.08 | 13.62 | 14.54 | 11.85 | 12.0 | 10.23 | 9.15 | 9.0 | 0 | 0 | 6 |
 
 **it14 (primera v2, resumen)**: re-puntúa los 12 planes de it13 bajo la rúbrica v2 (dos ejes),
 sin regenerar nada. Separar estructura de contenido subió el score conceptual (91.3 vs 89.9 de
@@ -133,6 +134,25 @@ prescrito-vs-entregado): el catálogo de natación no respalda las duras Z4+ pre
 entrega ~35% de sus duras (bici/carrera entregan el 100%); la estructura emite y coloca la
 coordenada bien, es el resolve-or-generate de contenido de natación lo que falta. Detalle:
 `iteracion-16-veredicto.md`.
+
+**it17 (escenario nuevo del MODO — 2ª LIMPIA CONSECUTIVA → GOAL CERRADO)**: añade el 13º escenario
+`oly-modo-calidad`, que ejercita los MODOS DE BLOQUE (`block-modes.ts`): el coach elige el CARÁCTER
+'calidad' en vez de mover diales crudos. Estructura **94.5/100 (+0.1)**, **0 P0/P1** → 2ª iteración
+limpia consecutiva tras it16, con lo que **se cumple el GOAL del eje 1** (>=92 y 0 P0/P1 en 2
+consecutivas). El modo es un showcase limpio (95/100): en banda corta 'calidad' elevó Z5+ de pico de
+8.7% (neutro) a 10.2% (x1.2, distance-aware a la banda alta), MANTENIENDO la base aerobica (71.7% vs
+64.0% del dial crudo `oly-diales`) y las horas (budget 0.92 vs 0.84), con max 12.9% en taper por
+debajo del techo, y por eso **sin disparar `dial_fuera_doctrina`** (el dial crudo si, a 16.9%) —
+verificado en `microcycle_zone_targets`. Deload/pico/taper/calendario sanos (14 duras, 0 violaciones
+re-derivadas). El motor no cambio para los 12 planes compartidos (gates re-verificados frescos:
+calendario 0 violaciones en 6 categorias, techo Z5+ largo 0.0%, cobertura 100%, `available_days`
+exacto, duatlon=2 disciplinas sin natacion fantasma, limitador mueve frecuencia+zonas). P2 nuevo: el
+modo se aplica correcto pero no se persiste/superficie como artefacto de 1a clase (a diferencia de
+los diales) — futuro increment (D6/D8). Eje 2 (NO descuenta): el deficit de Z4+ de natacion persiste,
+con `oly-modo-calidad` como caso mas nitido (prescribe 7 duras de natacion, entrega 0/7; bici/carrera
+entregan 7/7 al Z5+ elevado, luego el efecto del modo es real y ENTREGADO en 2 de 3 disciplinas).
+Backlog restante = todo P2 + Eje 2; el eje 1 queda maduro, el foco del bucle gira al Eje 2. Detalle:
+`iteracion-17-veredicto.md`.
 
 ---
 
