@@ -91,6 +91,7 @@ validación del coach, **no** penalizando la estructura. Cobertura hoy: natació
 |-----------|-------|-----------------|-------|-------|-------|-------|-------|-------|-------|-------|----|----|----|
 | 14 (re-juzga it13) | 2026-07-13 | 91.3 | 14.1 | 13.6 | 13.4 | 10.6 | 11.4 | 10.2 | 9.1 | 9.0 | 0 | 1 | 5 |
 | 15 | 2026-07-14 | 92.9 | 14.1 | 13.6 | 14.4 | 11.75 | 11.0 | 10.2 | 8.9 | 9.0 | 0 | 2 | 6 |
+| 16 | 2026-07-14 | 94.4 | 14.08 | 13.58 | 14.5 | 11.83 | 12.0 | 10.25 | 9.17 | 9.0 | 0 | 0 | 6 |
 
 **it14 (primera v2, resumen)**: re-puntúa los 12 planes de it13 bajo la rúbrica v2 (dos ejes),
 sin regenerar nada. Separar estructura de contenido subió el score conceptual (91.3 vs 89.9 de
@@ -117,6 +118,21 @@ la MISMA disciplina (ciclismo) en semanas IMPACTO de 3 planes (im-ancla, half-li
 — este último con 3 días seguidos Z4→Z5→Z6), hallado re-derivando desde cero un gate que it14
 solo había citado. D5 baja levemente (11.4→11.0) por esto, pese a que `sprint-novato` mejora en
 D5 propiamente (`schedUnplaced` 4→0, confirmado). Detalle: `iteracion-15-veredicto.md`.
+
+**it16 (2 fixes, resumen — 1ª LIMPIA)**: cierra los 2 P1 de it15 y cruza a **94.4** (+1.5), la 1ª
+iteración con **0 P0/P1** del eje 1 (1ª de las 2 consecutivas del GOAL). D5 sube fuerte (11.0→12.0):
+el fix del scheduler (duras por disciplina al stride mínimo ≥48h) deja **0 pares <48h de la misma
+disciplina en los 12 planes**, re-derivado fresco desde `workout_assignments`; y las otras 5
+categorías de calendario siguen en 0 (≤1 dura/día, cross-disc, largos mismo día, `available_days`,
+REC-sin-HIT). D3 sube leve (14.42→14.5): la rotación semanal de la disciplina sacrificada cuando
+`hardCap`<nº disciplinas devuelve a `carrera` a 3/4 semanas de pico en sprint-novato (era 0/4).
+D6/D7 suben poco por la misma rotación (cierra el sacrificio silencioso y la brecha latente del
+limitador). Techo Z5+ perfecto (0.0% en pico de larga distancia) y onda/deload/taper-por-tier
+re-confirmados. Hallazgo grande pero de **EJE 2** (no descuenta estructura, check adversarial
+prescrito-vs-entregado): el catálogo de natación no respalda las duras Z4+ prescritas → natación
+entrega ~35% de sus duras (bici/carrera entregan el 100%); la estructura emite y coloca la
+coordenada bien, es el resolve-or-generate de contenido de natación lo que falta. Detalle:
+`iteracion-16-veredicto.md`.
 
 ---
 
