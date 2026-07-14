@@ -78,7 +78,7 @@ function z4Notes(levelN: number, objectiveCode: string): string {
     `Formas válidas de umbral: 3-5x400 r=20-30", 6-8x200 r=15-20", 8-12x100 r=10-15", o 20-30x50 r=5-10" (descanso mínimo).`,
     `DESCANSO CORTO y fijo (10-25" en 100-400; 5-10" en 50s): es lo que mantiene el estímulo en umbral.`,
     `TODO el main en Z4: NO metas repes Z3 (tempo, más suave) ni Z5 (más rápido, más descanso) dentro del main. Solo se permite Z1 como recuperación entre bloques (R=100Z1).`,
-    `Pre-serie ascendente Z2->Z3->Z4 (p.ej. 4x50 progresivos) para no entrar al umbral en frío.`,
+    `Pre-serie de activación con reps EXPLÍCITAS que TOQUEN Z4 (p.ej. 4x(25Z3+25Z4) r=20", o 6x(25Z3+25Z4)) — NO escribas "Nx50 progresivo" en una sola zona: la estructura no codifica el progresivo, escribe las zonas reales.`,
     `Vuelta a la calma >=300-400 m suave (Z1).`,
     shape,
   ].join(" ");
@@ -205,6 +205,8 @@ async function generateWithRetries(
   avoid: string[],
 ): Promise<{ proposal?: SwimSessionProposal; error?: string; attempts: number }> {
   let lastErr = "";
+  let best: SwimSessionProposal | undefined;
+  let bestZ4 = -1;
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
     try {
       const proposal = await generateSwimSession(
@@ -212,18 +214,29 @@ async function generateWithRetries(
         { ...c, avoid_signatures: avoid },
         { timeoutMs: TIMEOUT_MS },
       );
-      return { proposal, attempts: attempt };
+      // Reintenta también por CALIDAD, no solo por excepción: si el modelo emitió
+      // notación mal formada, el parser deja el main sin volumen en Z4 (avisos +
+      // Z4=0). Nos quedamos con el MEJOR intento (más metros reales en Z4) y solo
+      // devolvemos temprano si la sesión es aceptable (Z4 en objetivo y sin deriva).
+      const checks = coachChecks(c, proposal);
+      if (checks.z4Vol > bestZ4) {
+        best = proposal;
+        bestZ4 = checks.z4Vol;
+      }
+      if (checks.z4VolOk && checks.noDrift) {
+        return { proposal, attempts: attempt };
+      }
+      console.log(
+        `    · intento ${attempt}/${RETRIES}: Z4 ${Math.round(checks.z4Vol)}m/${checks.z4Target} (ok=${checks.z4VolOk}, deriva=${!checks.noDrift}) → reintenta`,
+      );
     } catch (e) {
       lastErr = (e as Error).message;
-      const retryable = isAbort(e);
-      console.log(`    · intento ${attempt}/${RETRIES} falló${retryable ? " (abort/timeout)" : ""}: ${lastErr}`);
-      if (!retryable && attempt >= 1) {
-        // Error no transitorio: un reintento más por si acaso, luego rendirse.
-        if (attempt >= 2) break;
-      }
-      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      console.log(`    · intento ${attempt}/${RETRIES} falló${isAbort(e) ? " (abort/timeout)" : ""}: ${lastErr}`);
     }
+    await new Promise((r) => setTimeout(r, 1200 * attempt));
   }
+  // Sin intento perfecto: devuelve el MEJOR que haya salido; si ninguno, el error.
+  if (best) return { proposal: best, attempts: RETRIES };
   return { error: lastErr, attempts: RETRIES };
 }
 

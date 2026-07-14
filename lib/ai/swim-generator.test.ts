@@ -218,6 +218,33 @@ describe("normalizeNotation (hardening de la notación)", () => {
   })
 })
 
+describe("assembleSwimStructure — reparación de fallback (eje2 natación, P0/P1)", () => {
+  const parsesClean = (text: string): boolean =>
+    assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "main" as const, text }],
+    }).warnings.length === 0
+
+  it("REPARA material/modo dentro del text en vez de descartar el segmento entero", () => {
+    // "4x50Z2 tabla r=15\"" descartaba el segmento (y si era el main, sesión sin
+    // serie principal — P0 del veredicto). El fallback quita la palabra de material.
+    expect(parsesClean(`4x50Z2 tabla r=15"`)).toBe(true)
+    expect(parsesClean(`8x100Z4 pull_buoy r=15"`)).toBe(true)
+    expect(parsesClean(`6x50Z3 palas c/1'10`)).toBe(true)
+  })
+
+  it("REPARA sub-series concatenadas sin '+' (inserta el separador)", () => {
+    expect(parsesClean(`2x200Z4 r=15" R=100Z1 2x300Z4 r=20"`)).toBe(true)
+    expect(parsesClean(`4x25Z3 r=20" 4x50Z4 r=15"`)).toBe(true)
+  })
+
+  it("no altera la notación que YA parsea (la reparación solo actúa en fallo)", () => {
+    // Un texto limpio no debe cambiar de resultado por existir el fallback.
+    expect(parsesClean("6x200Z4 r=15\"")).toBe(true)
+    expect(parsesClean("3x(3x100Z4 r=12\")R=100Z1")).toBe(true)
+  })
+})
+
 /* -------------------------------------------------------------------------- */
 /* Veto de material (P1): kits imposibles que el A/B detectó (gpt-5)            */
 /* -------------------------------------------------------------------------- */

@@ -292,6 +292,32 @@ function normalizeNotation(text: string): string {
     .trim();
 }
 
+/**
+ * REPARA notación que el parser rechaza, SIN cambiar el entrenamiento. Cubre los
+ * dos fallos más comunes del LLM (A/B entrenador-juez, eje 2 natación) que hacían
+ * DESCARTAR el segmento entero (incl. el main → sesión sin serie principal):
+ *  (a) palabras de MATERIAL/MODO/técnica dentro del `text` ("4x50Z2 tabla r=20"",
+ *      "4x50Z2 pull_buoy c/1'05") — no son notación; se quitan del texto (el
+ *      material real ya viaja en el campo estructurado `equipment` del segmento).
+ *  (b) sub-series CONCATENADAS sin `+` ("R=100Z1 2x300Z4", "r=20" 4x50Z3") — se
+ *      inserta el `+` que separa una serie de la siguiente.
+ * SOLO se usa como FALLBACK cuando el parse normal falla (cero riesgo para la
+ * notación que ya parsea): un segmento que ya entra no pasa por aquí.
+ */
+const NON_NOTATION_WORDS =
+  /\b(pull[_\s-]?buoy|pullbuoy|tabla|kickboard|palas|paddles|aletas|fins|snorkel|tempo[_\s-]?trainer|bandas?|bands|nado|swim|pull|kick|patada|drill|tecnica|técnica|scull|catch[_\s-]?up|progresivos?|descendentes?|negativos?)\b/gi;
+
+function repairNotation(text: string): string {
+  return text
+    .replace(NON_NOTATION_WORDS, " ") // (a) fuera palabras que no son notación
+    // (b) `+` entre serie completa (fin en R=/rest/send-off) y la siguiente (Nx…):
+    .replace(/([Rr]=\d+\s*[Zz][1-8])\s+(?=\d+\s*[xX])/g, "$1 + ")
+    .replace(/(["”″])\s+(?=\d+\s*[xX])/g, "$1 + ")
+    .replace(/(c\/\s*[\d'"′″]+)\s+(?=\d+\s*[xX])/gi, "$1 + ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /** Camina el árbol e inyecta stroke/mode/equipment en los `interval` hoja. */
 function injectSwimMeta(
   steps: Step[],
@@ -375,17 +401,20 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
   const warnings: string[] = [];
   const accepted: SwimSegmentMeta[] = [];
 
+  const parsedOk = (x: ReturnType<typeof parseWorkoutDescription>) =>
+    x.status === "parsed" && !!x.structure && isValidStructure(x.structure) && x.structure.steps.length > 0;
+
   for (const seg of out.segments) {
-    const r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
-    // Exigimos parseo COMPLETO: la notación de cada segmento debe ser numérica
-    // limpia. "partial"/"unparsed" colapsa a un paso basura (distance_m:1 +
-    // note), que no queremos en la estructura final.
-    if (
-      r.status !== "parsed" ||
-      !r.structure ||
-      !isValidStructure(r.structure) ||
-      r.structure.steps.length === 0
-    ) {
+    // Exigimos parseo COMPLETO: la notación debe ser numérica limpia.
+    // "partial"/"unparsed" colapsa a un paso basura (distance_m:1 + note).
+    let r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
+    if (!parsedOk(r)) {
+      // FALLBACK: repara los dos fallos comunes del LLM (material inline, sub-series
+      // sin `+`) y reintenta. Solo aquí (el que ya parseó no se toca).
+      const repaired = parseWorkoutDescription(normalizeNotation(repairNotation(seg.text)), "natacion");
+      if (parsedOk(repaired)) r = repaired;
+    }
+    if (!parsedOk(r) || !r.structure) {
       warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
     }
@@ -774,7 +803,13 @@ export async function generateSwimSession(
       );
     }
     if (mainZone === 0) {
-      warnings.push(`No hay volumen en la zona principal ${params.zone_code}.`);
+      // BLOQUEANTE: sin volumen en la zona pedida NO hay serie principal (el main
+      // no parseó o derivó). Nunca la volcamos — lanzamos para que el llamador
+      // reintente/regenere (en el batch, generateWithRetries la caza).
+      throw new Error(
+        `Sesión inválida: 0 m en la zona principal ${params.zone_code} (el main no parseó).` +
+          (warnings.length ? ` Avisos: ${warnings.join(" | ")}` : ""),
+      );
     }
     // Cross-check de material: la estructura ensamblada no debe usar equipo
     // fuera del disponible que restringió el coach (hoy solo se confía en el prompt).
