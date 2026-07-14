@@ -90,6 +90,7 @@ validación del coach, **no** penalizando la estructura. Cobertura hoy: natació
 | Iteración | Fecha | Estructura /100 | D1/15 | D2/15 | D3/15 | D4/12 | D5/12 | D6/11 | D7/10 | D8/10 | P0 | P1 | P2 |
 |-----------|-------|-----------------|-------|-------|-------|-------|-------|-------|-------|-------|----|----|----|
 | 14 (re-juzga it13) | 2026-07-13 | 91.3 | 14.1 | 13.6 | 13.4 | 10.6 | 11.4 | 10.2 | 9.1 | 9.0 | 0 | 1 | 5 |
+| 15 | 2026-07-14 | 92.9 | 14.1 | 13.6 | 14.4 | 11.75 | 11.0 | 10.2 | 8.9 | 9.0 | 0 | 2 | 6 |
 
 **it14 (primera v2, resumen)**: re-puntúa los 12 planes de it13 bajo la rúbrica v2 (dos ejes),
 sin regenerar nada. Separar estructura de contenido subió el score conceptual (91.3 vs 89.9 de
@@ -101,6 +102,21 @@ objetivo de sesión sin `isLong`, coordenada latente hoy sin impacto porque `obj
 tiene códigos BASE). D5 sigue siendo la dimensión más fuerte (11.4/12, calendario verificado
 fresco: 0 violaciones de `available_days`, 1244 asignaciones exactas). Detalle:
 `iteracion-14-veredicto.md`.
+
+**it15 (4 fixes, resumen)**: cruza 92 por primera vez (+1.6 vs it14) gracias a D3 (+1.0: suelo de
+calidad por disciplina, 8/9 escenarios multi-disciplina cierran el P1 de carrera-sin-Z4, verificado
+vía `microcycle_zone_distribution`) y D4 (+1.17: el largo escala con la distancia, coincidencia
+EXACTA al minuto con la tabla doctrinal de `discipline-volume.ts` en 7/9 escenarios, vía
+`workout_assignments.planned_duration_s`). Pero el GOAL sigue sin cumplirse: **2 P1** — (1) el P1
+de it14 NO cierra del todo, se reduce a `sprint-novato` (agenda apretada, `hardCap` &lt; 3
+disciplinas): carrera sigue en 0 Z4+ las 4 semanas de pico porque `limiterDiscipline`
+(`d18673e`) nunca se cablea desde `foto-fill-core.ts`, y el desempate cae a un orden ESTÁTICO
+(`ENDURANCE_DISCIPLINES`) que siempre sacrifica a carrera, en silencio (sin `plan_warning`); (2)
+**regresión nueva**: la mayor densidad de duras que trae el fix de D3 crea &lt;48h entre duras de
+la MISMA disciplina (ciclismo) en semanas IMPACTO de 3 planes (im-ancla, half-limitador, duatlon
+— este último con 3 días seguidos Z4→Z5→Z6), hallado re-derivando desde cero un gate que it14
+solo había citado. D5 baja levemente (11.4→11.0) por esto, pese a que `sprint-novato` mejora en
+D5 propiamente (`schedUnplaced` 4→0, confirmado). Detalle: `iteracion-15-veredicto.md`.
 
 ---
 
