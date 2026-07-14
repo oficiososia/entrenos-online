@@ -18,7 +18,15 @@
  * eso el match es JERÁRQUICO: intenta objetivo exacto, y si no cae a
  * (disciplina, zona, nivel) — que basta para un entreno REAL de la intensidad
  * correcta. Nunca inventa: si no hay bloque para (disciplina, zona), devuelve null.
+ *
+ * PATH B (eje 2, on-demand): `resolveOrGenerateAsync` añade un HOOK opcional que,
+ * ante un hueco de Z4+ (p.ej. nado de umbral, del que el catálogo tiene 0 bloques),
+ * GENERA la coordenada en la zona CORRECTA en vez de degradar a la adyacente. El
+ * hook se INYECTA (este módulo sigue PURO, sin LLM ni DB); sin él, el comportamiento
+ * es idéntico al degradado de siempre. Ver `swim-generate-hook.ts`.
  */
+
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 export interface CatalogBlockRow {
   /** workouts.id (variación concreta, la que se asigna). */
@@ -41,6 +49,89 @@ export interface ResolvedWorkout {
    * la foto lo marca ≈. false = entreno real del catálogo para la coordenada.
    */
   generated: boolean;
+}
+
+/**
+ * Procedencia fina de un workout resuelto por el resolve ASÍNCRONO. Telemetría
+ * honesta para el coach y para decidir cómo materializar:
+ *  - `catalog`   entreno REAL del catálogo para la coordenada exacta.
+ *  - `adapted`   adaptado de la zona ADYACENTE (degradado) — provisional.
+ *  - `generated` GENERADO on-demand para la zona CORRECTA — provisional.
+ */
+export type ResolveSource = "catalog" | "adapted" | "generated";
+
+/**
+ * Sesión GENERADA on-demand para una coordenada que el catálogo no cubre (p.ej.
+ * nado Z4 de umbral, del que hay 0 bloques — ver docs/metodologias/
+ * umbral-natacion-z4.md). NO está en el catálogo: NO tiene `workoutId`. Es
+ * PROVISIONAL, pendiente de validación del coach antes de materializarse como un
+ * `workouts` real. Lleva la zona CORRECTA pedida, nunca una degradada.
+ */
+export interface GeneratedSession {
+  /** Estructura entrenable (lo que iría a `workouts.structure` al materializar). */
+  structure: WorkoutStructure;
+  /** Zona CORRECTA pedida (Z4…), NO la degradada. */
+  zoneCode: string;
+  /** Eco de la coordenada (para la cola de validación / materialización). */
+  objectiveId: number | null;
+  levelId: number | null;
+  /**
+   * Carga estimada best-effort; null si no se pudo estimar. Aguas abajo la carga
+   * por sesión se pondera por la zona ENTREGADA (que aquí es la CORRECTA), así
+   * que null es honesto: el número de carga no depende de un TSS inventado.
+   */
+  estimatedTss: number | null;
+  /** Telemetría opcional del generador (rationale, avisos, volúmenes). */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Coordenada del HUECO que se pasa al hook de generación. En espacio de IDs (lo
+ * que el resolver ya conoce) + el código de zona. La traducción id→código
+ * (disciplina/objetivo/nivel) y la llamada al generador REAL viven en el hook
+ * (swim-generate-hook.ts), NO aquí: así este módulo sigue PURO (sin LLM ni DB).
+ */
+export interface GenerateOnMissCoord {
+  disciplineId: number;
+  zoneId: number;
+  zoneCode: string;
+  levelId: number | null;
+  objectiveId: number | null;
+  variationSeed: number;
+}
+
+/**
+ * Hook de generación on-demand: recibe la coordenada del hueco y devuelve una
+ * sesión PROVISIONAL, o `null` para DECLINAR (→ el resolver degrada a la zona
+ * adyacente, comportamiento actual). ASÍNCRONO (el generador llama al LLM).
+ * Inyectado por dependencia: en producción envuelve a `generateSwimSession`; en
+ * test es un mock sin LLM.
+ */
+export type GenerateOnMissHook = (coord: GenerateOnMissCoord) => Promise<GeneratedSession | null>;
+
+/** Opciones del resolve asíncrono. Sin `generateOnMiss` ⇒ idéntico al degradado. */
+export interface ResolveOnMissOptions {
+  /** Hook de generación (EL "flag"): ausente ⇒ degrada como siempre (default OFF). */
+  generateOnMiss?: GenerateOnMissHook;
+  /**
+   * Zona mínima (número) para intentar GENERAR en vez de degradar. Default 4:
+   * solo Z4+ (umbral y arriba) se generan on-demand; Z1-Z3 siguen degradando.
+   */
+  minZone?: number;
+}
+
+/**
+ * Resultado del resolve ASÍNCRONO: superset de `ResolvedWorkout` con procedencia
+ * fina. Para 'catalog'/'adapted' trae el `block` del catálogo (con workoutId);
+ * para 'generated' trae `generatedSession` y `block` = null (no hay workoutId).
+ * `generated` se mantiene por compatibilidad: true para 'adapted' Y 'generated'
+ * (ambos provisionales), false solo para 'catalog'.
+ */
+export interface ResolvedWorkoutAsync {
+  block: CatalogBlockRow | null;
+  generated: boolean;
+  source: ResolveSource;
+  generatedSession?: GeneratedSession;
 }
 
 /**
@@ -99,6 +190,45 @@ function zoneNum(zoneCode: string): number {
 }
 
 /**
+ * Degrada a la ZONA ADYACENTE de la misma disciplina (la más cercana por
+ * distancia de zona) cuando no hay bloque para la coordenada exacta. Lógica de
+ * huecos determinista COMPARTIDA por resolveOrGenerate (síncrono) y
+ * resolveOrGenerateAsync (cuando NO genera). Devuelve el bloque adaptado o null
+ * si la disciplina no tiene NINGÚN workout.
+ *
+ * DESEMPATE CONSERVADOR (decisión it11, P1): cuando dos zonas están a la misma
+ * distancia de la prescrita (p.ej. Z3 y Z5 para un Z4 sin contenido), gana la
+ * MÁS FÁCIL (número menor). Es intencional: un stand-in GENERADO no vetado debe
+ * errar hacia MENOS intensidad (menos riesgo de lesión con una sesión dura sin
+ * revisar), va marcado provisional, y el coach lo reemplaza por contenido real
+ * desde el copiloto de biblioteca. La honestidad la da assign-catalog-workouts:
+ * el planned_tss se pondera por la zona ENTREGADA (Z3), no la prescrita (Z4),
+ * así el número de carga no miente. No es "hacia arriba" a propósito.
+ */
+function degradeToNeighbor(
+  index: CatalogBlockRow[],
+  disciplineId: number,
+  zoneCode: string,
+  levelId: number | null,
+  objectiveId: number | null,
+  variationSeed: number,
+): CatalogBlockRow | null {
+  const target = zoneNum(zoneCode);
+  const inDisc = index.filter((r) => r.disciplineId === disciplineId);
+  if (inDisc.length === 0) return null;
+  const zonesByDistance = [...new Set(inDisc.map((r) => r.zoneCode))]
+    .filter((zc) => zc !== zoneCode)
+    .sort((a, b) => Math.abs(zoneNum(a) - target) - Math.abs(zoneNum(b) - target) || zoneNum(a) - zoneNum(b));
+  for (const zc of zonesByDistance) {
+    const zId = inDisc.find((r) => r.zoneCode === zc)?.zoneId;
+    if (zId == null) continue;
+    const adapted = resolveCatalogWorkout(index, disciplineId, zId, levelId, objectiveId, variationSeed);
+    if (adapted) return adapted;
+  }
+  return null;
+}
+
+/**
  * Resuelve la coordenada con un entreno REAL del catálogo; si NO existe para esa
  * (disciplina, zona), GENERA uno adaptando el de la ZONA ADYACENTE de la misma
  * disciplina (la más cercana por distancia de zona: Z3 → Z4, Z2, Z5, Z1…). Es
@@ -107,8 +237,10 @@ function zoneNum(zoneCode: string): number {
  * COMPLETO adaptando el vecino más próximo, marcado `generated` (provisional
  * hasta que el coach lo valide). NUNCA inventa de cero — parte de contenido real.
  *
- * @param zoneNeighbors  zonaCode → lista de zonaCodes de la misma disciplina,
- *                        ordenada por cercanía a la zona objetivo (excluida ella).
+ * SÍNCRONO y determinista: es el contrato que usan la batería y el pipeline
+ * (assign-catalog-workouts). NO cambiar su firma. Para GENERAR on-demand en el
+ * hueco (en vez de degradar) usa la variante asíncrona resolveOrGenerateAsync.
+ *
  * Devuelve null solo si la disciplina no tiene NINGÚN workout.
  */
 export function resolveOrGenerate(
@@ -122,27 +254,64 @@ export function resolveOrGenerate(
 ): ResolvedWorkout | null {
   const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
   if (exact) return { block: exact, generated: false };
+  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
+  return adapted ? { block: adapted, generated: true } : null;
+}
 
-  // Hueco: adapta de la zona adyacente de la misma disciplina, por cercanía.
-  // DESEMPATE CONSERVADOR (decisión it11, P1): cuando dos zonas están a la misma
-  // distancia de la prescrita (p.ej. Z3 y Z5 para un Z4 sin contenido), gana la
-  // MÁS FÁCIL (número menor). Es intencional: un stand-in GENERADO no vetado debe
-  // errar hacia MENOS intensidad (menos riesgo de lesión con una sesión dura sin
-  // revisar), va marcado provisional, y el coach lo reemplaza por contenido real
-  // desde el copiloto de biblioteca. La honestidad la da assign-catalog-workouts:
-  // el planned_tss se pondera por la zona ENTREGADA (Z3), no la prescrita (Z4),
-  // así el número de carga no miente. No es "hacia arriba" a propósito.
-  const target = zoneNum(zoneCode);
-  const inDisc = index.filter((r) => r.disciplineId === disciplineId);
-  if (inDisc.length === 0) return null;
-  const zonesByDistance = [...new Set(inDisc.map((r) => r.zoneCode))]
-    .filter((zc) => zc !== zoneCode)
-    .sort((a, b) => Math.abs(zoneNum(a) - target) - Math.abs(zoneNum(b) - target) || zoneNum(a) - zoneNum(b));
-  for (const zc of zonesByDistance) {
-    const zId = inDisc.find((r) => r.zoneCode === zc)?.zoneId;
-    if (zId == null) continue;
-    const adapted = resolveCatalogWorkout(index, disciplineId, zId, levelId, objectiveId, variationSeed);
-    if (adapted) return { block: adapted, generated: true };
+/**
+ * Variante ASÍNCRONA de resolveOrGenerate con HOOK de GENERACIÓN on-demand
+ * (PATH B, eje 2). Prioridad:
+ *   1. Match EXACTO del catálogo (síncrono)              → source:'catalog'.
+ *   2. HUECO Z4+ y hook activo → GENERA la coordenada    → source:'generated'
+ *      (zona CORRECTA, provisional; NO degrada).
+ *   3. Resto de huecos (hook ausente, zona < minZone, o hook DECLINA con null)
+ *      → DEGRADA a la zona adyacente                     → source:'adapted'.
+ *
+ * DISEÑO (por qué async y separada — ver el reporte del task):
+ * - Generar es ASÍNCRONO (LLM) y la batería/pipeline dependen del contrato
+ *   SÍNCRONO de resolveOrGenerate; por eso esto es una función SEPARADA que NO
+ *   toca aquella. Sin `opts.generateOnMiss`, el resultado es EQUIVALENTE al
+ *   degradado (misma decisión de zona), solo que con `source` explícito — el
+ *   default es OFF, cero cambio de comportamiento en producción/batería.
+ * - El generador se INYECTA (`opts.generateOnMiss`). Este módulo sigue PURO: no
+ *   importa LLM ni Supabase. El hook (swim-generate-hook.ts) traduce id→código y
+ *   llama al generador real; en test es un mock sin LLM.
+ * - MATERIALIZACIÓN: convertir la GeneratedSession en un `workouts` real (para
+ *   escribir una workout_assignment con workout_id) es un PASO POSTERIOR que toca
+ *   BD y queda FUERA de esta función (que solo entrega el provisional). Ese es el
+ *   "paso separado de materializar generados" que plantea el task; aquí se
+ *   implementa la LÓGICA + tests, no la escritura en catálogo.
+ */
+export async function resolveOrGenerateAsync(
+  index: CatalogBlockRow[],
+  disciplineId: number,
+  zoneId: number,
+  zoneCode: string,
+  levelId: number | null,
+  objectiveId: number | null,
+  variationSeed = 0,
+  opts: ResolveOnMissOptions = {},
+): Promise<ResolvedWorkoutAsync | null> {
+  const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
+  if (exact) return { block: exact, generated: false, source: "catalog" };
+
+  // HUECO. Intenta GENERAR (solo Z4+ y con hook) ANTES de degradar.
+  const minZone = opts.minZone ?? 4;
+  const zn = zoneNum(zoneCode);
+  if (opts.generateOnMiss && Number.isFinite(zn) && zn >= minZone) {
+    const session = await opts.generateOnMiss({
+      disciplineId,
+      zoneId,
+      zoneCode,
+      levelId,
+      objectiveId,
+      variationSeed,
+    });
+    // El hook DECLINA con null (no es natación, falló el LLM, sesión vacía…):
+    // caemos al degradado — comportamiento seguro y actual.
+    if (session) return { block: null, generated: true, source: "generated", generatedSession: session };
   }
-  return null;
+
+  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
+  return adapted ? { block: adapted, generated: true, source: "adapted" } : null;
 }
