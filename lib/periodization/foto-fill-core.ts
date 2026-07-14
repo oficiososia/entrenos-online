@@ -14,7 +14,7 @@ import {
   getEnduranceDisciplines,
   type FotoFillWeekInput,
 } from "./foto-fill";
-import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike } from "./seed-plan-volume-core";
+import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike, type LongSessionTarget } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
@@ -294,11 +294,25 @@ export async function fillFotoGridCore(
   //     (fill-empty vs overwrite). Skipped when no coachId is supplied; non-fatal
   //     (a seed failure must not block the zone grid the coach asked for).
   let planVolumeRows = 0;
+  // LARGO por disciplina: seedPlanVolumeCore ya computa, junto con las horas,
+  // el objetivo de duración del rodaje/salida larga escalado a la DISTANCIA
+  // del objetivo (resolveLongSessionDuration, discipline-volume.ts) — se hila
+  // aquí hasta assignCatalogWorkouts (más abajo) para que la sesión LARGA real
+  // (isLong) se dimensione por esa distancia en vez de heredar la duración
+  // plana del catálogo indexada al NIVEL (raíz del veredicto de realismo it13:
+  // maratón/IM con el largo tope en 1h37/3h28 durante toda la prep). Vacío si
+  // no hay coachId (el seed de horas tampoco corre) → degrada al
+  // comportamiento anterior sin romper nada.
+  let longSessionTargets: LongSessionTarget[] = [];
   if (coachId) {
     try {
       const seed = await seedPlanVolumeCore(supabase, periodizationId, coachId, mode);
-      if (seed.ok) planVolumeRows = seed.rows;
-      else console.error("[fillFotoGridCore] seedPlanVolume", seed.error);
+      if (seed.ok) {
+        planVolumeRows = seed.rows;
+        longSessionTargets = seed.longSessionTargets ?? [];
+      } else {
+        console.error("[fillFotoGridCore] seedPlanVolume", seed.error);
+      }
     } catch (err) {
       console.error("[fillFotoGridCore] seedPlanVolume threw", err);
     }
@@ -424,7 +438,7 @@ export async function fillFotoGridCore(
   let assignmentsGenerated: number | undefined;
   let assignmentsUnresolved: number | undefined;
   try {
-    const assigned = await assignCatalogWorkouts(supabase, periodizationId);
+    const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets);
     if (assigned.ok) {
       assignmentsCreated = assigned.created;
       assignmentsGenerated = assigned.generated;

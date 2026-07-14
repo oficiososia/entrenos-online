@@ -22,6 +22,7 @@ import { deriveSessionObjective } from "./session-objective";
 import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
+import type { LongSessionTarget } from "./seed-plan-volume-core";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,6 +71,44 @@ export function assignDays(
   return out;
 }
 
+/**
+ * Índice (microciclo|disciplina) → duración objetivo del LARGO (segundos), de
+ * los `longSessionTargets` que sembró seedPlanVolumeCore (fuente única:
+ * discipline-volume.ts `resolveLongSessionDuration`, escalado a la DISTANCIA
+ * del objetivo — no al nivel del catálogo). Puro: aísla el lookup del resto de
+ * assignCatalogWorkouts para poder testearlo sin Supabase.
+ */
+export function buildLongTargetIndex(
+  targets: readonly LongSessionTarget[] | undefined,
+): Map<string, number> {
+  const index = new Map<string, number>();
+  for (const t of targets ?? []) {
+    index.set(`${t.microcycle_id}|${t.discipline}`, t.duration_s);
+  }
+  return index;
+}
+
+/**
+ * Duración PLANEADA (segundos) a escribir en la asignación. SOLO la sesión
+ * LARGA (isLong, marcada por buildWeekSchedule — una por disciplina-larga y
+ * semana) recibe el target; el resto de sesiones de esa disciplina esa semana
+ * no se tocan (siguen heredando `workout_blocks.target_duration_seconds`, el
+ * default del catálogo). null = sin override (usa el default del catálogo):
+ * o esta ocurrencia no es la larga, o no había target para (microciclo,
+ * disciplina) — p.ej. sin coachId aguas arriba, fillFotoGridCore no siembra
+ * horas y longSessionTargets llega vacío; el largo simplemente no escala, no
+ * rompe nada. Raíz del veredicto de realismo it13 (largo plano al nivel).
+ */
+export function resolveLongDurationOverride(
+  isLong: boolean,
+  microcycleId: string,
+  discipline: string,
+  longTargetIndex: ReadonlyMap<string, number>,
+): number | null {
+  if (!isLong) return null;
+  return longTargetIndex.get(`${microcycleId}|${discipline}`) ?? null;
+}
+
 /** Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta a 1000). */
 async function loadCatalogIndex(
   supabase: SupabaseLike,
@@ -113,6 +152,13 @@ export async function assignCatalogWorkouts(
   periodizationId: string,
   /** Override del nivel representativo; si se omite se lee del atleta (o 6). */
   levelOverride?: number,
+  /**
+   * Objetivos de duración del LARGO por (microciclo, disciplina), del mismo
+   * resultado de seedPlanVolumeCore que fillFotoGridCore ya invoca para
+   * sembrar horas (F2 · Capa 3 wiring). Ausente/vacío → ninguna asignación
+   * recibe override; el comportamiento es el de antes (duración = catálogo).
+   */
+  longSessionTargets?: LongSessionTarget[],
 ): Promise<AssignResult> {
   // Lookups.
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -154,6 +200,10 @@ export async function assignCatalogWorkouts(
 
   const index = await loadCatalogIndex(supabase, zoneCodeById);
   if (index.length === 0) return { ok: false, error: "Catálogo vacío (sin workouts)." };
+
+  // Lookup (microciclo|disciplina) → duración objetivo del largo, para aplicar
+  // a la sesión LARGA de cada disciplina más abajo (ver resolveLongDurationOverride).
+  const longTargetIndex = buildLongTargetIndex(longSessionTargets);
 
   // Estructura del plan.
   const { data: mesoRows } = await supabase.from("mesocycles").select("id, phase_id").eq("periodization_id", periodizationId);
@@ -201,7 +251,7 @@ export async function assignCatalogWorkouts(
     const iff = ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
     return Math.max(0.01, hPerSess * iff * iff);
   };
-  const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; custom_description: string | null }> = [];
+  const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; planned_duration_s: number | null; custom_description: string | null }> = [];
   let generated = 0;
   let unresolved = 0;
   let schedWarningWeeks = 0;
@@ -242,20 +292,37 @@ export async function assignCatalogWorkouts(
 
     // Orden canónico de sesiones (el mismo en que se crean) → coordenada + semilla.
     const weekIndex = weekIndexByMicro.get(microId) ?? 0;
-    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number }> = [];
+    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number; isLong: boolean }> = [];
+    // Contador plano alineado con built.sessions: buildWeekSchedule expande
+    // `zoneCounts` (que viene de este MISMO `cells`, mismo orden, mismo conteo
+    // por celda — ver zoneCounts arriba) en sesiones 1:1, así que el índice
+    // k-ésimo de esta expansión es EXACTAMENTE el k-ésimo de built.sessions.
+    // Ahí (y solo ahí) vive el marcador `isLong` (una sesión larga por
+    // disciplina-larga y semana) — se reusa aquí en vez de reimplementar la
+    // regla de "cuál es la larga".
+    let sessionIdx = 0;
     for (const c of cells) {
       const zoneCode = zoneCodeById.get(c.zone_id) ?? null;
       const discCode = discCodeById.get(c.discipline_id) ?? null;
       if (!zoneCode || !discCode) continue;
       const obj = deriveSessionObjective({ discipline: discCode, zone: zoneCode, phase, microcycleType: micro.microcycle_type, levelN: repLevelN });
       const objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
-      for (let i = 0; i < c.planned_sessions_count; i++) order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + i * 37 });
+      for (let i = 0; i < c.planned_sessions_count; i++) {
+        // Salvaguarda: solo confía en el flag si la ocurrencia de built.sessions
+        // coincide en (disciplina, zona) — si el alineamiento posicional se
+        // rompiera alguna vez (refactor futuro), esto falla a "no es la larga"
+        // en vez de aplicar el override a la sesión equivocada.
+        const bs = built.sessions[sessionIdx];
+        const isLong = bs?.isLong === true && bs.discipline === discCode && bs.zone === zoneCode;
+        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + i * 37, isLong });
+        sessionIdx++;
+      }
     }
     // Resolver cada sesión → zona ENTREGADA (generado o no) para ponderar la carga
     // por lo REAL, no lo prescrito. Se resuelve ANTES de repartir días para que una
     // sesión SIN resolver no "gaste" el día de otra de la misma clave (consumo lazy,
     // no eager — P2 it13; dormido hoy porque unresolved=0, pero correcto).
-    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number }> = [];
+    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number; isLong: boolean }> = [];
     for (const o of order) {
       const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelId, o.objectiveId, o.seed);
       if (!res) { unresolved += 1; continue; }
@@ -269,6 +336,7 @@ export async function assignCatalogWorkouts(
         estimatedTss: res.block.estimatedTss,
         generated: res.generated,
         day: 0,
+        isLong: o.isLong,
       });
     }
     // Días del scheduler repartidos SOLO sobre las sesiones RESUELTAS (assignDays: puro/testeable).
@@ -282,12 +350,20 @@ export async function assignCatalogWorkouts(
       const perSessionTss = micro.target_tss != null && totalW > 0
         ? Math.round((micro.target_tss * sessWeight(p.deliveredZone, microId, p.discId)) / totalW)
         : p.estimatedTss;
+      // Override de duración SOLO para la sesión LARGA de su disciplina esta
+      // semana (resolveLongDurationOverride) — el resto hereda la duración del
+      // catálogo (planned_duration_s null → target_duration_seconds manda,
+      // sin cambios). Así el rodaje/salida larga escala con la DISTANCIA del
+      // objetivo (raíz del veredicto de realismo it13) sin tocar el contenido
+      // compartido del catálogo (workout_blocks es multi-atleta).
+      const plannedDurationS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
       rows.push({
         microcycle_id: microId,
         workout_id: p.workoutId,
         scheduled_date: addDays(micro.week_start, p.day - 1),
         status: "planned",
         planned_tss: perSessionTss,
+        planned_duration_s: plannedDurationS,
         custom_description: p.generated
           ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
           : null,
