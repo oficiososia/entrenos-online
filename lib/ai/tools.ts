@@ -60,6 +60,10 @@ import {
 } from "@/lib/periodization/foto-copilot-helpers"
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
+import {
+  composeMesocycle,
+  resolveBlockMode,
+} from "@/lib/periodization/compose-mesocycle"
 
 const PLAN_RATE_MAX = 5;
 const PLAN_RATE_WINDOW_MS = 60_000;
@@ -3916,6 +3920,140 @@ const setInverse = tool({
 });
 
 /* -------------------------------------------------------------------------- */
+/* Tool: compose_mesocycle                                                     */
+/* -------------------------------------------------------------------------- */
+
+const MODE_LABEL_ES: Record<string, string> = {
+  base: "base (mas volumen aerobico)",
+  calidad: "calidad de la distancia",
+  descarga: "descarga (deload profundo)",
+  afinamiento: "afinamiento (taper)",
+};
+
+const MODE_SOURCE_LABEL_ES: Record<string, string> = {
+  objective_text: "inferido del objetivo",
+  explicit: "modo explicito",
+  default: "default",
+};
+
+/** Convierte ZoneTargetRow[] -> { Z1: n, ... } (misma forma que la card de la foto). */
+function zoneRowsToRecord(
+  rows: Array<{ zone_code: string; target_pct: number }>,
+): Record<string, number> {
+  const t: Record<string, number> = {};
+  for (const r of rows) t[r.zone_code] = Math.round(r.target_pct * 10) / 10;
+  return t;
+}
+
+const composeMesocycleTool = tool({
+  description:
+    "COMPONE la rejilla ENTERA de un mesociclo a partir de un BRIEF de alto nivel del coach (objetivo en lenguaje natural + nº de semanas + caracter/modo), en vez de editar celda a celda. Devuelve una PROPUESTA Modo-B (NO persiste): la ondulacion de carga semana a semana (CARGA/IMPACTO/REC/AJUSTE con su factor de volumen) MAS la distribucion de zonas por semana, derivadas del motor determinista (mesocycleWeekPlan + applyBlockMode) segun el modo y la banda de distancia. El coach la revisa y acepta. Si el objetivo de texto ya sugiere un modo (base|calidad|descarga|afinamiento) se usa ese; si no, el modo explicito; si tampoco, 'base'. La matematica es determinista; tu solo interpretas el brief y rellenas los parametros.",
+  inputSchema: z.object({
+    weeks: z
+      .number()
+      .int()
+      .min(2)
+      .max(16)
+      .describe("Nº de microciclos (semanas) del mesociclo. Un mesociclo tipico son 2-6 semanas; una base larga puede ser mas."),
+    objective: z
+      .string()
+      .min(1)
+      .describe(
+        "Objetivo/caracter del bloque en lenguaje natural del coach (p.ej. 'bloque de base aerobica', 'meter calidad de umbral', 'semana de descarga', 'afinar para el A'). Se usa para inferir el modo.",
+      ),
+    mode: z
+      .enum(["base", "calidad", "descarga", "afinamiento"])
+      .optional()
+      .describe(
+        "Modo/caracter explicito. base=mas volumen+aerobico; calidad=calidad de la distancia (Z3-Z4 en larga, Z5+ en corta); descarga=deload profundo; afinamiento=taper (recorta volumen, mantiene calidad). Si el objetivo de texto ya sugiere un modo, ESE tiene prioridad.",
+      ),
+    discipline: disciplineEnum
+      .optional()
+      .describe(
+        "Disciplina del bloque (natacion|ciclismo|carrera). Metadato del brief; la plantilla de zonas por disciplina se aplica al materializar.",
+      ),
+    distanceBand: z
+      .enum(["long", "short", "all"])
+      .optional()
+      .describe(
+        "Banda de distancia del objetivo: long (IM/70.3/maraton) -> la calidad es Z3-Z4 (ritmo/umbral); short (sprint/olimpico) o all (generico) -> la calidad es Z5+ (VO2). Default 'all'.",
+      ),
+    rationale: z
+      .string()
+      .optional()
+      .describe("Por que compones asi el mesociclo, para mostrar al coach en la propuesta."),
+  }),
+  execute: async ({ weeks, objective, mode, discipline, distanceBand, rationale }) => {
+    // Modo-B: sin persistencia y sin tocar la BD del plan. requireUser solo
+    // garantiza que la llamada viene de una sesion autenticada (mismo patron que
+    // el resto de tools de planificacion).
+    await requireUser();
+
+    const resolved = resolveBlockMode(objective, mode ?? null);
+    const band = distanceBand ?? "all";
+    const composition = composeMesocycle({
+      weeks,
+      mode: resolved.mode,
+      distanceBand: band,
+      discipline: discipline ?? null,
+    });
+
+    const proposed = composition.microcycles.map((w) => ({
+      week_index: w.weekIndex,
+      type: w.type,
+      is_deload: w.isDeload,
+      load_factor: w.loadFactor,
+      relative_volume: w.relativeVolume,
+      targets: zoneRowsToRecord(w.zoneTargets),
+    }));
+
+    const undulation = composition.microcycles
+      .map((w) => `S${w.weekIndex} ${w.type}x${w.loadFactor}`)
+      .join(", ");
+    const zoneChar = composition.blockZoneTargets
+      .slice()
+      .sort((a, b) => a.zone_code.localeCompare(b.zone_code))
+      .map((z) => `${z.zone_code} ${Math.round(z.target_pct)}`)
+      .join(", ");
+    const hoursPctStr = `${composition.hoursMultiplier >= 1 ? "+" : ""}${Math.round(
+      (composition.hoursMultiplier - 1) * 100,
+    )}%`;
+
+    return {
+      kind: "compose_mesocycle" as const,
+      weeks: composition.weeks,
+      objective,
+      mode: composition.mode,
+      mode_source: resolved.source,
+      discipline: discipline ?? null,
+      distance_band: band,
+      zones_phase: composition.zonesPhase,
+      undulation_phase: composition.undulationPhase,
+      hours_multiplier: composition.hoursMultiplier,
+      block_zone_targets: zoneRowsToRecord(composition.blockZoneTargets),
+      proposed,
+      microcycles_affected: composition.weeks,
+      summary:
+        `${composition.weeks} sem · modo ${MODE_LABEL_ES[composition.mode] ?? composition.mode} ` +
+        `(${MODE_SOURCE_LABEL_ES[resolved.source]}) · banda ${band} · horas del bloque ${hoursPctStr} · ` +
+        `ondulacion: ${undulation} · zonas ${zoneChar}`,
+      rationale:
+        rationale ??
+        `Mesociclo compuesto desde el objetivo "${objective}": modo ${composition.mode} ` +
+          `(${MODE_SOURCE_LABEL_ES[resolved.source]}), ${composition.weeks} semanas con ondulacion de carga ` +
+          `(media de semanas de trabajo = 1.0) y zonas ${
+            band === "long" ? "hacia Z3-Z4 (ritmo de competicion)" : "hacia Z5+ (VO2)"
+          } propias de la distancia.`,
+      caveats: [
+        "[heuristica] Las magnitudes (multiplicador de horas del modo, fuerza del sesgo de calidad, rampa de carga) son de ingenieria; la DIRECCION (base->Z1/Z2; calidad/afinamiento->calidad de la distancia con larga->Z3-Z4; descarga/afinamiento->menos volumen) esta anclada a la doctrina de especificidad por distancia (Cejuela/Esteve-Lanao; Munoz 2014; Selles-Perez 2019) y la teoria del taper (Bosquet/Mujika).",
+        "Los % de zona parten de una plantilla base generica y se renormalizan a 100 con suelo aerobico Z1/Z2; al materializar, la plantilla real de la metodologia/disciplina del atleta sustituye la base generica.",
+        "Modo B: es una PROPUESTA — el coach la acepta antes de crear el mesociclo. El cableado aceptar->materializar (crear meso + microciclos + sembrar targets) es del siguiente incremento.",
+      ],
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
 /* Tool set export                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -3938,6 +4076,7 @@ export const chatTools = {
   adjust_microcycle_load: adjustMicrocycleLoad,
   set_period_objective: setPeriodObjective,
   set_inverse: setInverse,
+  compose_mesocycle: composeMesocycleTool,
   explain_workout: explainWorkout,
   progress_workout: progressWorkout,
   generate_variation: generateVariation,

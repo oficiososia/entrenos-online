@@ -21,6 +21,7 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "adjust_microcycle_load",
   "set_period_objective",
   "set_inverse",
+  "compose_mesocycle",
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([
