@@ -236,6 +236,27 @@ export function cooldownRequirementForZone(zone: string | null | undefined): str
 }
 
 /**
+ * Guía de CALENTAMIENTO escalada al NIVEL del atleta, para el prompt por sesión.
+ * Un nadador de nivel bajo necesita un calentamiento CORTO y simple (soltar + un
+ * drill); uno de nivel alto, uno COMPLETO y progresivo (soltar → técnica →
+ * activación ascendente). Evita el "400Z1" plano y mantiene el calentamiento
+ * proporcional al volumen. Fundamento: warm-up general + drills + build-up
+ * progresivo antes de la serie principal (Maglischo, "Swimming Fastest"; el
+ * "build through the gears" de Swim Smooth). El detalle de las 3 fases vive en
+ * SWIM_SYSTEM; aquí solo se calibra el ALCANCE al nivel.
+ */
+export function warmupGuidanceForLevel(levelN: number): string {
+  const n = Math.max(1, Math.min(10, Math.round(levelN)));
+  if (n <= 3) {
+    return "CORTO y simple (~15% del volumen): soltar fácil Z1-Z2 + un bloque de técnica suave, con una pincelada de activación (p.ej. 4x25 algo más vivos). No lo alargues ni metas material de carga.";
+  }
+  if (n <= 6) {
+    return "COMPLETO (~15-20% del volumen), 3 fases: soltar Z1-Z2 → técnica/drills → activación ASCENDENTE (builds/progresivos por zonas intermedias) que prepare el cuerpo sin fatigarlo.";
+  }
+  return "COMPLETO y amplio (~20-25% del volumen), 3 fases: soltar Z1-Z2 (mezcla estilos) → técnica con material ligero → activación ASCENDENTE con varios builds/descendentes hasta Z3 y hacia la zona del main. VARÍA la forma respecto a otras sesiones.";
+}
+
+/**
  * Guía específica de la SERIE PRINCIPAL según el objetivo del catálogo. Cubre
  * dos nits P2: el objetivo de progresión debe progresar de verdad, y el de
  * mantenimiento no debe salir monótono. Devuelve null si el objetivo no aporta
@@ -694,14 +715,19 @@ NOTACIÓN ACEPTADA (emítela SIEMPRE así; el parser determinista la exige):
 - PROHIBIDO en "text" (rompe el parser, descarta el segmento): palabras ("derecha", "drill", "nado", "palas"), unidades raras, símbolos sueltos. Cualquier matiz va en stroke/mode/equipment/note, NUNCA en "text".
 
 REGLAS:
-- La ZONA principal de la serie "main" debe ser la pedida; NO la cambies. Calentamiento/vuelta a la calma van en Z1-Z2.
+- La ZONA principal de la serie "main" debe ser la pedida; NO la cambies. La vuelta a la calma va en Z1-Z2. El calentamiento ARRANCA suave (Z1-Z2) pero es PROGRESIVO (ver bloque CALENTAMIENTO).
 - VARIEDAD: no repitas siempre crol; alterna estilos, patada/brazada y material según el objetivo. EVITA reproducir las firmas de mains recientes que se te indiquen.
 - Respeta el MATERIAL DISPONIBLE: no uses material que no esté en la lista si se da una.
 - MATERIAL COHERENTE (máx. 2 equipos por serie, y con sentido): patada → tabla; brazada → pull_buoy. PROHIBIDO combinar palas+snorkel, palas+tabla, pull_buoy+tabla en el mismo set, y NUNCA ≥3 equipos en una serie. Si pones equipment, pon también el mode acorde (no dejes equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo. Nada de material de carga en el calentamiento.
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
 - Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás.
-- PRIMING: antes de un main en Z4+ incluye una pre-serie de activación ASCENDENTE (p.ej. 4×25 progresivos Z3→Z4, o 100 build) para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más acabar el calentamiento suave.
+- CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
+  · SOLTAR: nado continuo fácil Z1-Z2 para entrar en calor y sentir el agua (puedes mezclar estilos: crol/espalda). Ej.: "300Z1" o "200Z1 + 100Z2".
+  · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos".
+  · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text".
+  · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
+- PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
 - rationale en español, 1-2 frases. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
@@ -742,6 +768,11 @@ export function buildSwimPrompt(
   const objGuidance = objectiveMainGuidance(p.objective_code);
   if (objGuidance) {
     prompt += `\n\n## Enfoque de la serie principal\n${objGuidance}`;
+  }
+
+  // Calentamiento estructurado y proporcional al nivel (evita el "400Z1" plano).
+  if (p.include_warmup !== false) {
+    prompt += `\n\n## Calentamiento (estructúralo, no lo despaches)\n${warmupGuidanceForLevel(p.level_n)}`;
   }
 
   // Entreno semilla/plantilla PRIORITARIO (antes de los ejemplos del catálogo).

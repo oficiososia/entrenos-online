@@ -33,6 +33,7 @@ import {
   blockRoleLabel,
   isHighIntensityZone,
   cooldownRequirementForZone,
+  warmupGuidanceForLevel,
   objectiveMainGuidance,
   correctiveSessionTarget,
   isCorrectiveInflated,
@@ -470,6 +471,21 @@ describe("cooldownRequirementForZone", () => {
   })
 })
 
+describe("warmupGuidanceForLevel", () => {
+  it("escala el calentamiento al nivel: bajo corto, alto completo y ascendente", () => {
+    expect(warmupGuidanceForLevel(2)).toMatch(/CORTO/i)
+    expect(warmupGuidanceForLevel(5)).toMatch(/3 fases/i)
+    expect(warmupGuidanceForLevel(9)).toMatch(/ASCENDENTE/i)
+    // Todos piden estructura progresiva, nunca un calentamiento plano.
+    expect(warmupGuidanceForLevel(2)).toMatch(/activaci[oó]n|t[eé]cnica/i)
+  })
+
+  it("satura fuera de rango como el resto de helpers por nivel", () => {
+    expect(warmupGuidanceForLevel(0)).toBe(warmupGuidanceForLevel(1))
+    expect(warmupGuidanceForLevel(99)).toBe(warmupGuidanceForLevel(10))
+  })
+})
+
 describe("objectiveMainGuidance", () => {
   it("exige progresión real en desarrollo_progresion", () => {
     const g = objectiveMainGuidance("desarrollo_progresion")
@@ -510,6 +526,20 @@ describe("buildSwimPrompt (cableado de los nits)", () => {
   it("escala la vuelta a la calma al main Z4+ en la tarea", () => {
     const prompt = buildSwimPrompt({ ...base, zone_code: "Z6" }, 2500, 25, [], [])
     expect(prompt).toContain("300-400")
+  })
+
+  it("inyecta la guía de calentamiento estructurado escalada al nivel", () => {
+    const low = buildSwimPrompt({ ...base, level_n: 2 }, 1500, 25, [], [])
+    expect(low).toMatch(/## Calentamiento/i)
+    expect(low).toMatch(/CORTO/i)
+    const high = buildSwimPrompt({ ...base, level_n: 9 }, 4000, 25, [], [])
+    expect(high).toMatch(/## Calentamiento/i)
+    expect(high).toMatch(/ASCENDENTE/i)
+  })
+
+  it("no inyecta la sección de calentamiento si include_warmup es false", () => {
+    const prompt = buildSwimPrompt({ ...base, include_warmup: false }, 2500, 25, [], [])
+    expect(prompt).not.toMatch(/## Calentamiento/i)
   })
 
   it("no inyecta guía de objetivo para uno genérico", () => {
