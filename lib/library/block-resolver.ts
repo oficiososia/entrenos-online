@@ -127,9 +127,17 @@ export function resolveWithRule(
     computed = levelRule.base + (weekInMeso - 1) * levelRule.increment
   }
 
+  // DIMENSIÓN EFECTIVA: la natación se escala por METROS aunque la regla por
+  // defecto de la zona diga duration_s/reps. Si la regla pide una dimensión de
+  // MEDIDA (duration_s/distance_m) que la estructura NO tiene (p.ej. duration_s
+  // sobre una serie de nado en metros), se corrige a la que la estructura
+  // realmente lleva; así el escalado OCURRE en vez de devolver la estructura
+  // intacta (bug de propagación: N1-9 quedaban = N10 en familias de nado Z3+).
+  const dim = effectiveDimension(structure, rule.dimension)
+
   // Aplicar el valor a la estructura
   const resolvedStructure = structure
-    ? applyValueToStructure(structure, rule.dimension, computed)
+    ? applyValueToStructure(structure, dim, computed)
     : structure
 
   const result: ResolvedBlock = {
@@ -138,19 +146,59 @@ export function resolveWithRule(
     computed_value: computed,
   }
 
-  // Adjuntar métricas si la dimensión lo permite y hay estructura
+  // Adjuntar métricas según la dimensión EFECTIVA.
   if (resolvedStructure && typeof resolvedStructure === "object" && !Array.isArray(resolvedStructure)) {
     const ws = resolvedStructure as unknown as WorkoutStructure
     if (ws.version === 1 && Array.isArray(ws.steps)) {
-      if (rule.dimension === "distance_m") {
+      if (dim === "distance_m") {
         result.volume_meters = computeTotalDistance(ws.steps)
-      } else if (rule.dimension === "duration_s") {
+      } else if (dim === "duration_s") {
         result.duration_seconds = computeTotalDuration(ws.steps)
       }
     }
   }
 
   return result
+}
+
+/**
+ * Dimensión de MEDIDA que la estructura realmente lleva: escanea los `interval`
+ * (recursivo por los `repeat`) y devuelve "distance_m" si alguno tiene distancia,
+ * si no "duration_s" si alguno tiene tiempo, si no null. La natación va en metros;
+ * bici/carrera suelen ir en tiempo.
+ */
+function detectMeasureDimension(structure: Json | null): "duration_s" | "distance_m" | null {
+  if (!structure || typeof structure !== "object" || Array.isArray(structure)) return null
+  const ws = structure as { version?: unknown; steps?: unknown }
+  if (ws.version !== 1 || !Array.isArray(ws.steps)) return null
+  let hasDistance = false
+  let hasDuration = false
+  const visit = (steps: Step[]): void => {
+    for (const s of steps) {
+      if (s.type === "repeat" && s.children) visit(s.children)
+      else if (s.type === "interval") {
+        if (typeof s.distance_m === "number" && s.distance_m > 0) hasDistance = true
+        if (typeof s.duration_s === "number" && s.duration_s > 0) hasDuration = true
+      }
+    }
+  }
+  visit(ws.steps as Step[])
+  return hasDistance ? "distance_m" : hasDuration ? "duration_s" : null
+}
+
+/**
+ * Dimensión EFECTIVA para escalar: "reps" se respeta (escala el nº de repes,
+ * independiente de la medida); una dimensión de MEDIDA (duration_s/distance_m) se
+ * CORRIGE a la que la estructura realmente tiene (natación en metros aunque la
+ * regla diga duration_s), y solo se conserva la de la regla si la estructura no
+ * declara ninguna medida.
+ */
+function effectiveDimension(
+  structure: Json | null,
+  ruleDimension: "reps" | "duration_s" | "distance_m",
+): "reps" | "duration_s" | "distance_m" {
+  if (ruleDimension === "reps") return "reps"
+  return detectMeasureDimension(structure) ?? ruleDimension
 }
 
 /* -------------------------------------------------------------------------- */

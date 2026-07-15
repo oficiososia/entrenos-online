@@ -21,6 +21,7 @@
 import { describe, it, expect } from "vitest"
 import {
   resolveBlockFor,
+  resolveWithRule,
   type BlockToResolve,
   type ProgressionRules,
 } from "@/lib/library/block-resolver"
@@ -93,6 +94,50 @@ function makeBlock(
 ): BlockToResolve {
   return { id: 1, structure, progression_rules }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Dimensión EFECTIVA (bug natación: regla duration_s sobre estructura en metros) */
+/* -------------------------------------------------------------------------- */
+
+describe("resolveWithRule — dimensión efectiva de la estructura", () => {
+  // Las familias de nado Z3+ sin scaling_rule usan defaultScalingRule → dimension
+  // "duration_s", pero la estructura de nado va en METROS. Antes el escalado no
+  // ocurría (applyValueToStructure buscaba duration_s inexistente) → N1-9 = N10.
+  // Ahora se detecta que la estructura es distance_m y se escala por metros.
+  const DURATION_RULE: ProgressionRules = {
+    weeks: 4,
+    deload_week: 4,
+    deload_pct: 0.6,
+    dimension: "duration_s",
+    by_level: { N5: { base: 600, increment: 100 }, N10: { base: 1000, increment: 0 } },
+  }
+
+  it("estructura en METROS + regla duration_s → escala por DISTANCIA (no queda intacta)", () => {
+    // Clave: se setea volume_meters (escaló por distancia), NO duration_seconds.
+    // DISTANCE_STRUCTURE = repeat×4 de 1×1000m → interval pasa a computed (600),
+    // total = 600×4 = 2400 (canónico N10 sería 1000×4 = 4000).
+    const res = resolveWithRule(DISTANCE_STRUCTURE, 5, 1, DURATION_RULE)
+    expect(res.volume_meters).toBe(2400)
+    expect(res.duration_seconds).toBeUndefined()
+  })
+
+  it("N10 con la misma regla → escala por distancia (4000), no intacta ni por tiempo", () => {
+    const res = resolveWithRule(DISTANCE_STRUCTURE, 10, 1, DURATION_RULE)
+    expect(res.volume_meters).toBe(4000)
+    expect(res.duration_seconds).toBeUndefined()
+  })
+
+  it("la dimensión 'reps' se respeta (no depende de la medida de la estructura)", () => {
+    // Una regla de reps sobre una estructura en metros SÍ debe escalar el nº de
+    // repes (más/menos series), no la distancia por serie.
+    const res = resolveWithRule(DISTANCE_STRUCTURE, 5, 1, {
+      ...DURATION_RULE,
+      dimension: "reps",
+      by_level: { N5: { base: 6, increment: 0 } },
+    })
+    expect(res.computed_value).toBe(6)
+  })
+})
 
 /* -------------------------------------------------------------------------- */
 /* 1. Sin progression_rules                                                    */
