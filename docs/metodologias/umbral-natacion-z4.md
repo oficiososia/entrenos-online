@@ -128,25 +128,43 @@ se usa con mesura y con intención:
 
 ---
 
-## 4. Volumen objetivo en Z4 por nivel (N1–N10)
+## 4. Volumen objetivo en Z4 por nivel (N1–N10) — perfil TRIATLETA
 
 **Volumen EN LA ZONA Z4** (solo el *main* de umbral; no cuenta calentamiento, pre-serie
-ni vuelta a la calma). `[heuristica calibrada]` — dirección anclada en la literatura
-(sets de umbral de 1–2,5 km de trabajo son el "pan de cada día" del entrenamiento de
-resistencia de nado en Maglischo/Sweetenham/Swim Smooth), magnitudes conservadoras.
+ni vuelta a la calma). Recalibrado a **perfil triatleta** (capacidad de nado limitada,
+2–4 sesiones/sem) — que es el atleta objetivo de la app —, NO nadador de club/élite.
+Evidencia (ver §7): los *mains* canónicos de ~1800–2000 m (Swim Smooth/TrainingPeaks:
+`20x100`, `10x200`, `5x400`) son el **techo del triatleta FUERTE en nado**, no el punto de
+partida; el centro de gravedad del triatleta está en **1000–1600 m de Z4**, y >2000 m ya es
+territorio de nadador. Por eso el tope de la tabla es ~2000 m (antes 2600, magnitudes de
+nadador). `[evidencia moderada — consenso de coaching + Martin & Whyte 2000 en triatletas]`
 
 | Nivel | Z4 en zona (m) | Formas típicas del *main* | Sesión total ≈ |
 |---|---|---|---|
-| **N1** | 400–600 | `6–8x50`, `4x100 r=15"` | 1300–1600 |
-| **N2** | 500–700 | `8x50`, `6x100 r=15"` | 1500–1800 |
-| **N3** | **800–1000** | `8–10x100 r=15"`, `4x200 r=20"` | 1800–2100 |
-| **N4** | 1000–1200 | `10–12x100 r=12"`, `5–6x200 r=20"` | 2100–2500 |
-| **N5** | **1200–1500** | `6x200 r=15"`, `12–15x100 r=10"`, `3x400 r=25"` | 2500–2900 |
-| **N6** | 1400–1700 | `7–8x200 r=15"`, `4x400 r=25"` | 2800–3200 |
-| **N7** | **1600–2000** | `8–10x200 r=15"`, `4–5x400 r=20"`, `16–20x100 r=10"` | 3200–3700 |
-| **N8** | 1800–2200 | `5x400 r=20"`, `10x200 r=15"`, broken 3x(3x200) | 3500–4000 |
-| **N9** | 2000–2400 | `6x400 r=20"`, `20x100 r=10"` | 3800–4300 |
-| **N10** | 2200–2600 | `5–6x400`, `2–3x800` roto, `25–30x100` | 4100–4600 |
+| **N1** | 400–550 | `6–8x50`, `4x100 r=15"` | 1300–1500 |
+| **N2** | 500–700 | `8x50`, `6x100 r=15"` | 1500–1700 |
+| **N3** | **700–900** | `8x100 r=15"`, `4x200 r=20"` | 1700–2000 |
+| **N4** | 850–1100 | `10x100 r=15"`, `5x200 r=20"` | 2000–2300 |
+| **N5** | **1000–1300** | `6x200 r=20"`, `12x100 r=15"`, `3x400 r=30"` | 2200–2600 |
+| **N6** | 1200–1500 | `7x200 r=20"`, `4x300 r=25"` | 2400–2800 |
+| **N7** | **1400–1700** | `8x200 r=20"`, `4x400 r=30"`, broken `3x(3x200)` | 2700–3100 |
+| **N8** | 1500–1800 | `5x400 r=30"`, `10x200 r=20"` | 2900–3300 |
+| **N9** | 1600–1900 | `5–6x400 r=30"`, `20x100 r=15"` | 3000–3500 |
+| **N10** | **1800–2000** | `5x400 r=30"`, `3x600 r=45"`, `20x100 r=15"` | 3300–3700 |
+
+> **Máximo CONTINUO en umbral (constraint DURA del sistema).** El umbral se entrena
+> **FRACCIONADO** (Nikitakis 2019: `10x200 a CS r=35–45"` mantiene el lactato en estado
+> estable ≈ MLSS; el continuo a CS acumula más lactato y **30–40 % no completa 30 min**).
+> Reglas codificables: (a) un tramo **continuo** de Z4 en un *main* repetible **≤ ~800 m**;
+> (b) **por encima de ~600 m continuos → fraccionar** (`1x1600` ⇒ `4x400 r=30"` / `8x200
+> r=20"` / `2x800` roto); (c) el continuo largo (`T30` / `1x1500`) solo como **test/
+> referencia**, y a "ritmo de 30 min" (~3–5 % bajo el CSS estricto — el CSS sobreestima el
+> MLSS real **~3–6 %**, y en triatletas **~7 %**: Dekerle 2005, Martin & Whyte 2000). Un
+> `1x1600 continuo` de umbral NO se genera. `[evidencia alta para "fraccionado"; moderada para los cortes]`
+
+> **Descanso escala con la distancia de la repe** (matiz de Swim Smooth/TrainingPeaks):
+> `100 → 10–20"` · `200 → 15–25"` · `400 → 25–35"` · `600 → 40–45"`. El ritmo es siempre el
+> CSS (±2"/100); lo que se aprieta con el nivel es el descanso, no el ritmo.
 
 Notas de dosificación:
 - Los niveles en **negrita (N3/N5/N7)** son los que cubre el primer lote de generación.
@@ -219,8 +237,17 @@ Los objetivos válidos de natación son `desarrollo_progresion`, `desarrollo_hab
   natación piramidal por volumen). Anclan el umbral de nado en **LT2 (+1,0 mmol/L)** y la
   prescripción **por ritmo/CSS, no por metros brutos**.
 
-> **Cautelas.** (1) La tabla de volumen por nivel (§4) es ingeniería calibrada, no una
-> tabla validada — ajústese con feedback del coach. (2) La correspondencia exacta
+**Evidencia peer-reviewed (constraints §4, añadida 2026-07-17).**
+- **Wakayoshi K, Yoshida T, Udo M, et al. (1993).** Does critical swimming velocity represent exercise intensity at maximal lactate steady state? *Eur J Appl Physiol* 66(1):90–95. DOI 10.1007/BF00863406.
+- **Dekerle J, Pelayo P, Clipet B, et al. (2005).** Critical swimming speed does not represent the speed at maximal lactate steady state. *Int J Sports Med* 26(7):524–530. DOI 10.1055/s-2004-821227. — CSS ~5 % > MLSS.
+- **Martin L, Whyte GP (2000).** Comparison of critical swimming velocity and velocity at lactate threshold in elite triathletes. *Int J Sports Med* 21(5):366–368. DOI 10.1055/s-2000-3786. — en TRIATLETAS CSS ~7 % > V-LT (ancla del recorte de volumen triatleta de §4).
+- **Toubekis AG, Tokmakidis SP (2013).** Metabolic responses at various intensities relative to critical swimming velocity. *J Strength Cond Res* 27(6):1731–1741. DOI 10.1519/JSC.0b013e31828dde1e.
+- **Nikitakis IS, Paradisis GP, Bogdanis GC, Toubekis AG (2019).** Physiological responses of continuous and intermittent swimming at critical speed and MLSS. *Sports* 7(1):25. DOI 10.3390/sports7010025. — fraccionado mantiene estado estable ≈ MLSS; 30–40 % no completa 30 min continuos a CS (base del tope de continuo).
+
+> **Cautelas.** (1) La tabla de volumen por nivel (§4) se **recalibró a perfil triatleta**
+> con la evidencia peer-reviewed de arriba + validación del coach (techo ~2000 m, centro
+> 1000–1600 m anclados); cada peldaño exacto sigue siendo convención revisable — no existe
+> tabla validada N1–N10. (2) La correspondencia exacta
 > "% de CSS ↔ banda Z" (94–105 % para Z4) proviene de `zone_definitions` del propio motor,
 > no de un autor concreto; es el ancla operativa del sistema. (3) El umbral de natación
 > tiene menos literatura observacional fina que carrera/ciclismo (ver Huecos en
