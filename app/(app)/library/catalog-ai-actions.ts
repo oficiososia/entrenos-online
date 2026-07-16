@@ -14,6 +14,7 @@ import {
   type ColumnProposal,
   type LadderProposal,
 } from "@/lib/ai/catalog-generators";
+import { generateSwimLadder } from "@/lib/ai/swim-generator";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -96,6 +97,29 @@ export async function proposeCatalogLadder(
 
   const supabase = await createClient();
   try {
+    // Natación usa su generador ROBUSTO (redondeo a distancias de piscina +
+    // saneado tolerante), NO el genérico, que rompe en nado por distancias
+    // in-nadables (timeout / schema roto). Se mapea al mismo contrato
+    // LadderProposal para ser drop-in en la UI.
+    if (parsed.data.discipline_code === "natacion") {
+      const swim = await generateSwimLadder(supabase, {
+        zone_code: parsed.data.zone_code,
+        objective_code: parsed.data.objective_code,
+        level_n: parsed.data.level_n,
+        target_text: parsed.data.target_text,
+        count: parsed.data.count,
+      });
+      if (swim.warnings.length) {
+        console.warn("[proposeCatalogLadder] avisos natación:", swim.warnings);
+      }
+      const data: LadderProposal = {
+        peldanos: swim.peldanos.map((p) => ({ peldano: p.peldano, text: p.text })),
+        rationale: swim.rationale,
+        examples_used: swim.examples_used,
+        citations: swim.citations,
+      };
+      return { ok: true, data };
+    }
     const data = await generateLadderProposal(supabase, parsed.data);
     return { ok: true, data };
   } catch (err) {

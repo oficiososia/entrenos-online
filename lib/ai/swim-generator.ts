@@ -1509,6 +1509,230 @@ export async function generateSwimBlockVariation(
   }
 }
 
+/* ========================================================================== */
+/* ESCALERA de peldaños de NATACIÓN (fraccionado → continuo), robusta           */
+/* ========================================================================== */
+
+export interface SwimLadderParams {
+  /** Zona del esfuerzo principal ("Z1".."Z8"), fija en todos los peldaños. */
+  zone_code: string;
+  objective_code: string;
+  level_n: number;
+  /** Peldaño 1 de referencia (el MAIN más fraccionado). Define el volumen objetivo. */
+  target_text: string;
+  /** Nº de peldaños (por defecto 10). */
+  count?: number;
+  pool_length_m?: number;
+  /** Código de la metodología activa del atleta (ancla el RAG). */
+  methodologyCode?: string;
+}
+
+export interface SwimLadderStep {
+  peldano: number;
+  text: string;
+  /** Volumen (m) del peldaño tras normalizar y redondear a piscina. */
+  volume_m: number;
+}
+
+export interface SwimLadderProposal {
+  peldanos: SwimLadderStep[];
+  rationale: string;
+  /** Volumen objetivo (m) derivado del peldaño de referencia. */
+  target_volume_m: number;
+  examples_used: number;
+  citations: Citation[];
+  warnings: string[];
+}
+
+/**
+ * Redondea TODA distancia de la notación de nado a un múltiplo de piscina
+ * (25/50): un `20x115Z6` es IN-NADABLE (115 no cabe en pileta). Redondea solo
+ * los números que preceden a una zona `Z\d` (las distancias, incluida la
+ * recuperación por distancia `R=100Z1`); NO toca reps (antes de `x`), tiempos
+ * (`r=45"`, `c/1'30`) ni la zona. Es la salvaguarda que le FALTABA a la escalera
+ * de natación: el generador genérico colaba distancias no-nadables (115, 230,
+ * 571…), el parser las aceptaba a medias y la escalera reventaba.
+ */
+export function roundSwimDistancesToPool(text: string, poolLen = 25): string {
+  const unit = poolLen === 50 ? 50 : 25;
+  return text.replace(
+    /(\d+)(\s*[Zz][1-8])/g,
+    (_m, d, z) => `${Math.max(unit, Math.round(Number(d) / unit) * unit)}${z}`,
+  );
+}
+
+/** Normaliza + redondea a piscina + parsea un peldaño; devuelve texto saneado y volumen. */
+function sanitizeSwimPeldano(
+  raw: string,
+  poolLen: number,
+): { text: string; volume_m: number; parsed: boolean } {
+  const parsedOk = (x: ReturnType<typeof parseWorkoutDescription>) =>
+    x.status === "parsed" && !!x.structure && isValidStructure(x.structure) && x.structure.steps.length > 0;
+
+  let text = roundSwimDistancesToPool(normalizeNotation(raw), poolLen);
+  let r = parseWorkoutDescription(text, "natacion");
+  if (!parsedOk(r)) {
+    // FALLBACK: repara (material inline, sub-series sin `+`) y reintenta.
+    const repaired = roundSwimDistancesToPool(normalizeNotation(repairNotation(raw)), poolLen);
+    const r2 = parseWorkoutDescription(repaired, "natacion");
+    if (parsedOk(r2)) {
+      text = repaired;
+      r = r2;
+    }
+  }
+  const parsed = parsedOk(r);
+  const volume_m = parsed && r.structure ? summarizeWorkload(r.structure).total_distance_m : 0;
+  return { text, volume_m, parsed };
+}
+
+const SwimLadderStepSchema = z.object({
+  peldano: z.number().int(),
+  text: z.string().min(1).max(400),
+});
+const SwimLadderOutputSchema = z.object({
+  peldanos: z.array(SwimLadderStepSchema).min(1),
+  rationale: z.string().min(1),
+});
+
+const SWIM_LADDER_SYSTEM = `Eres un entrenador de NATACIÓN experto. Generas la ESCALERA de peldaños (1..N) de una SERIE PRINCIPAL de natación: N versiones del MISMO trabajo (mismo volumen total en la misma zona) ordenadas de FRACCIONADO (peldaño 1) a CONTINUO (peldaño N).
+
+REGLA 1 — DISTANCIAS DE PISCINA (lo más importante):
+- TODA distancia debe ser NADABLE: múltiplo del largo de piscina. Usa SOLO: 25, 50, 75, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 1500, 2000…
+- PROHIBIDO distancias que no caben en pileta (115, 230, 460, 571, 1150, 1600, 3200…). Un nadador no puede parar a mitad de pileta.
+
+REGLA 2 — MISMO VOLUMEN, MISMA ZONA:
+- Cada peldaño acumula ~el MISMO volumen total en la zona de esfuerzo (el del peldaño de referencia). Ajusta reps × distancia para cuadrarlo CON distancias nadables (una diferencia pequeña por redondeo de pileta es aceptable).
+- La ZONA del esfuerzo es FIJA (la de referencia). No la cambies.
+
+REGLA 3 — PROGRESIÓN FRACCIONADO → CONTINUO:
+- Peldaño 1 = MÁS fraccionado (muchas repes cortas, más descanso). Peldaño N = MÁS continuo (bloque(s) largo(s), menos descanso).
+- Al subir de peldaño: la distancia por repetición NO decrece y el nº de repes NO crece. Si dos peldaños comparten estructura, el posterior BAJA el descanso.
+- Usa formas de natación variadas (NO solo "Nx100"): sets compuestos "3x(200Z4 + 8x50Z4 c/1')", "2x(400Z4 r=20\" + 4x100Z4 r=15\")", pirámides "400+300+200+100", bloques con recuperación "R=100Z1" entre series.
+
+NOTACIÓN (natación):
+- SOLO notación numérica en "text" (PROHIBIDO palabras: rompe el parser). El estilo/material va aparte.
+- Descansos "r=NN\"" (intra) / "R=NNN" (serie), send-off "c/M'SS", zona pegada a la distancia ("200Z4"). Descansos y send-offs en MÚLTIPLOS DE 5 s.
+- SOLO la serie principal (bloque principal), sin calentamiento ni vuelta a la calma.
+
+Devuelve un rationale en español (1-2 frases) explicando la estrategia de progresión.`;
+
+function buildSwimLadderPrompt(
+  p: SwimLadderParams,
+  targetVol: number,
+  poolLen: number,
+  count: number,
+  examples: SwimExample[],
+  ragResults: RagReference[],
+): string {
+  const examplesSection =
+    examples.length === 0
+      ? "(sin ejemplos)"
+      : examples.map((e, i) => `${i + 1}. [${e.zone} ${e.obj}] ${e.text}`).join("\n");
+
+  let prompt = `## Serie principal objetivo
+- Zona: ${p.zone_code} (fija) · Objetivo: ${objectiveName(p.objective_code)} · Nivel: N${p.level_n} · Piscina: ${poolLen} m
+- Peldaño 1 (referencia, el más fraccionado): ${p.target_text}
+- Volumen objetivo en zona: ~${targetVol} m (cada peldaño debe acumular ~esto, con distancias nadables)
+
+## Sets reales del coach (imita su notación de natación)
+${examplesSection}`;
+
+  prompt += buildReferenceSection(ragResults, "CONOCIMIENTO METODOLÓGICO DE REFERENCIA");
+
+  prompt += `\n\n## Tarea
+Genera ${count} peldaños (1 = más fraccionado, ${count} = continuo) de la MISMA serie principal, mismo volumen (~${targetVol} m) en ${p.zone_code}, con distancias SIEMPRE nadables (múltiplos de ${poolLen === 50 ? "50" : "25"}). Progresión fraccionado→continuo. Añade un rationale de 1-2 frases.`;
+
+  return prompt;
+}
+
+/**
+ * Genera la ESCALERA de peldaños de una serie principal de NATACIÓN, reutilizando
+ * la maquinaria endurecida del generador de nado (normalización + reparación +
+ * parser de natación) y AÑADIENDO redondeo de distancias a piscina. A diferencia
+ * de `generateLadderProposal` genérico (que rechaza vía schema estricto y rompe
+ * en natación por las distancias in-nadables), aquí el schema es LAXO y la
+ * validación es POSTERIOR y TOLERANTE (sanea y avisa, no rechaza), evitando el
+ * timeout / "response did not match schema" que sufría el genérico con nado.
+ */
+export async function generateSwimLadder(
+  supabase: Db,
+  params: SwimLadderParams,
+  opts: { timeoutMs?: number; modelId?: string } = {},
+): Promise<SwimLadderProposal> {
+  const poolLen = params.pool_length_m ?? 25;
+  const count = params.count ?? 10;
+
+  // Volumen objetivo = volumen del peldaño de referencia (en su zona si la lleva).
+  const refParsed = parseWorkoutDescription(
+    roundSwimDistancesToPool(normalizeNotation(params.target_text), poolLen),
+    "natacion",
+  );
+  const refStructure =
+    refParsed.status === "parsed" && refParsed.structure ? refParsed.structure : null;
+  const refVol = refStructure
+    ? zoneVolume(refStructure, params.zone_code) || summarizeWorkload(refStructure).total_distance_m
+    : 0;
+  const targetVol = refVol > 0 ? refVol : defaultBlockVolume("main", params.level_n);
+
+  const [examples, ragChunks] = await Promise.all([
+    fetchSwimExamples(supabase, params.zone_code, params.objective_code),
+    searchKnowledge(
+      `natación escalera peldaños ${objectiveName(params.objective_code)} ${params.zone_code}`,
+      { matchCount: 3, sport: SWIM_SPORT_CODE, methodology: params.methodologyCode },
+    ),
+  ]);
+  const citations = buildCitations(ragChunks);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000);
+  try {
+    const { object } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      schema: SwimLadderOutputSchema,
+      system: SWIM_LADDER_SYSTEM,
+      prompt: buildSwimLadderPrompt(params, targetVol, poolLen, count, examples, ragChunks),
+      abortSignal: controller.signal,
+    });
+
+    const warnings: string[] = [];
+    const seen = new Set<number>();
+    const peldanos: SwimLadderStep[] = [];
+    for (const p of object.peldanos) {
+      if (p.peldano < 1 || p.peldano > count || seen.has(p.peldano)) continue;
+      const { text, volume_m, parsed } = sanitizeSwimPeldano(p.text, poolLen);
+      if (!parsed) {
+        warnings.push(`Peldaño ${p.peldano} no parseable tras saneado: "${p.text}".`);
+        continue;
+      }
+      seen.add(p.peldano);
+      peldanos.push({ peldano: p.peldano, text, volume_m });
+    }
+    peldanos.sort((a, b) => a.peldano - b.peldano);
+
+    // Aviso NO bloqueante si un peldaño se desvía del volumen objetivo (tras redondeo).
+    if (targetVol > 0) {
+      for (const p of peldanos) {
+        if (Math.abs(p.volume_m - targetVol) / targetVol > 0.15) {
+          warnings.push(
+            `Peldaño ${p.peldano}: ${p.volume_m} m se desvía >15% del objetivo (${targetVol} m).`,
+          );
+        }
+      }
+    }
+
+    return {
+      peldanos,
+      rationale: object.rationale,
+      target_volume_m: targetVol,
+      examples_used: examples.length,
+      citations,
+      warnings,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function generateSwimVariation(
   supabase: Db,
   params: SwimVariationParams,

@@ -23,6 +23,7 @@ import type { KnowledgeChunk } from "@/lib/knowledge/search"
 import {
   assembleSwimStructure,
   normalizeNotation,
+  roundSwimDistancesToPool,
   assembleSwimVariation,
   assembleSwimBlock,
   dominantZone,
@@ -1037,5 +1038,31 @@ describe("referenceLabel / buildReferenceSection (cita inline en la prosa)", () 
       "CONOCIMIENTO TÉCNICO DE REFERENCIA",
     )
     expect(section).toContain("=== CONOCIMIENTO TÉCNICO DE REFERENCIA ===")
+  })
+})
+
+describe("roundSwimDistancesToPool — distancias SIEMPRE nadables (múltiplos de piscina)", () => {
+  it("redondea distancias in-nadables al múltiplo de 25 (piscina 25)", () => {
+    expect(roundSwimDistancesToPool("20x115Z6", 25)).toBe("20x125Z6")
+    expect(roundSwimDistancesToPool('10x230Z6 r=45"', 25)).toBe('10x225Z6 r=45"')
+    expect(roundSwimDistancesToPool("5x460Z4", 25)).toBe("5x450Z4")
+  })
+
+  it("no toca distancias ya válidas, reps, tiempos ni la zona", () => {
+    expect(roundSwimDistancesToPool("16x1000Z4 r=1'30", 25)).toBe("16x1000Z4 r=1'30")
+    // reps (antes de x) y send-off/rest (sin zona detrás) intactos
+    expect(roundSwimDistancesToPool('8x50Z2 r=20" c/1\'10', 25)).toBe('8x50Z2 r=20" c/1\'10')
+  })
+
+  it("redondea recuperación por distancia (R=NNNZ1) y respeta sets compuestos", () => {
+    expect(roundSwimDistancesToPool("3x(200Z6 r=100Z1 + 8x50Z6)", 25)).toBe(
+      "3x(200Z6 r=100Z1 + 8x50Z6)",
+    )
+    expect(roundSwimDistancesToPool("R=115Z1", 25)).toBe("R=125Z1")
+  })
+
+  it("piscina de 50 m → redondea a múltiplos de 50", () => {
+    expect(roundSwimDistancesToPool("20x115Z6", 50)).toBe("20x100Z6")
+    expect(roundSwimDistancesToPool("10x75Z4", 50)).toBe("10x100Z4")
   })
 })

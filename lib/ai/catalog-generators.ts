@@ -145,12 +145,13 @@ REGLAS DE ESCALADO (deducidas del estilo real del coach):
 - Escala VARIAS dimensiones a la vez: nº de repeticiones, distancia/duración por rep, y el recupero.
 - El recupero suele atarse a la longitud de la rep; en natación el send-off puede apretarse arriba. NO asumas "el principiante descansa más": imita los ejemplos.
 - Escalado ESCALONADO y a menudo por PARES de nivel (N1=N2, N3=N4). Incrementos PEQUEÑOS entre escalones (p.ej. +1 repetición, o +1 escalón de distancia), nunca saltos bruscos.
-- N1 ≈ 30-40% del volumen de N10. Monotónico: cada nivel ≥ el anterior.
+- N1 ≈ 30-40% del volumen de N10. Monotónico en VOLUMEN: cada nivel ≥ el anterior.
+- FRACCIONACIÓN por nivel (así lo hace el coach): los niveles BAJOS pueden y SUELEN ser MÁS fraccionados que N10 — reps MÁS CORTAS, no solo menos repeticiones. Un principiante sostiene mejor el estímulo (umbral, etc.) en esfuerzos más cortos que uno avanzado. Si N10 es "16x1000Z4", un N1-N3 puede ser "8x500Z4" o "10x400Z4" (parte la rep) además de tener menos volumen. Mira los ejemplos del coach: si en niveles bajos usa reps más cortas, IMÍTALO.
 
 PROHIBICIONES (clave — el coach es la referencia de oro):
-- NO fusiones repeticiones ni cambies la ESTRUCTURA del patrón de N10. Si N10 es "10x400Z4", los niveles inferiores son "Nx400Z4" (cambia N), NO "1x4000Z4" ni otra forma.
-- CONSERVA EXACTAMENTE la notación y los recuperos del coach tal como aparecen (r=/R=, c/…, PZ, "cuesta 5-7%", "en llano"). No los cambies, reordenes ni omitas.
-- NO introduzcas distancias, duraciones ni zonas que no estén en el patrón del coach (si usa reps de 1000m, no metas de 1500m).
+- La fragmentación va en UNA sola dirección: al BAJAR de nivel, reps IGUALES o MÁS CORTAS (nunca más largas). PROHIBIDO colapsar a un bloque continuo en niveles bajos ("1x4000Z4" para un N1): eso es LO CONTRARIO de lo que necesita un principiante. La fusión a reps largas/continuas es cosa de la ESCALERA de peldaños, NO de la columna de niveles.
+- CONSERVA el estilo de notación y de recuperos del coach (r=/R=, c/…, PZ, "cuesta 5-7%", "en llano"). Al PARTIR una rep en niveles bajos, ata el recupero a la nueva longitud como haría el coach.
+- Al fraccionar, usa reps MÁS CORTAS del MISMO tipo (parte 1000 en 500 o 250); NO metas distancias arbitrarias ajenas al patrón (si el coach usa 1000, no introduzcas 1500).
 - El texto de cada nivel N1..N9 debe incluir ÚNICAMENTE el bloque principal ("bloque principal"). Excluye estrictamente calentamientos (warm-ups), vueltas a la calma (cool-downs) o series auxiliares para evitar confundir la lógica de escalado de la progresión.
 - Devuelve N1..N9 (N10 ya lo da el coach). Rationale en español.`;
 

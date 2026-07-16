@@ -17,6 +17,7 @@ import {
   generateSwimVariation,
   generateSwimBlock,
   generateSwimBlockVariation,
+  generateSwimLadder,
   type SwimGenParams,
   type SwimBlockParams,
 } from "@/lib/ai/swim-generator";
@@ -569,9 +570,85 @@ export const varySwimBlockTool = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* Tool: generate_swim_ladder                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Generador de la ESCALERA de peldaños de una serie principal de natación
+ * (fraccionado → continuo, mismo volumen y zona). ROBUSTO para nado: distancias
+ * SIEMPRE de piscina (múltiplos de 25/50) y notación de natación, a diferencia
+ * del generador genérico de escaleras (que rompe en nado). NO persiste.
+ */
+export const generateSwimLadderTool = tool({
+  description:
+    "Genera la ESCALERA de peldaños de una SERIE PRINCIPAL de natación: N versiones del MISMO trabajo (mismo volumen, misma zona) de FRACCIONADO (peldaño 1) a CONTINUO (peldaño N). Úsala cuando el coach quiere los peldaños/variaciones de dificultad de una serie de nado ('dame la escalera de esta serie', 'los peldaños de 16x100 umbral'). Garantiza distancias NADABLES (múltiplos de piscina) y notación de nado (c/, r=, sets compuestos). Pásale el peldaño de referencia (el más fraccionado) en target_text. NO persiste: es una propuesta.",
+  inputSchema: z.object({
+    zone_code: z
+      .string()
+      .regex(/^Z[1-8]$/)
+      .describe("Zona del esfuerzo principal (fija en todos los peldaños)."),
+    objective_code: objectiveEnum.describe("Objetivo/foco del catálogo."),
+    level_n: z.number().int().min(1).max(10).describe("Nivel del atleta N1..N10."),
+    target_text: z
+      .string()
+      .min(2)
+      .max(400)
+      .describe("Peldaño 1 de referencia (la serie más fraccionada), p.ej. '16x100Z4 r=15\"'."),
+    count: z.number().int().min(2).max(12).optional().describe("Nº de peldaños (default 10)."),
+    pool_length_m: z
+      .union([z.literal(25), z.literal(50)])
+      .optional()
+      .describe("Longitud de piscina (25 o 50). Default 25."),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe("Código de la metodología activa del atleta (ancla el RAG). Opcional."),
+  }),
+  execute: async (input) => {
+    const supabase = await createClient();
+    let proposal;
+    try {
+      proposal = await generateSwimLadder(supabase, {
+        zone_code: input.zone_code,
+        objective_code: input.objective_code,
+        level_n: input.level_n,
+        target_text: input.target_text,
+        count: input.count,
+        pool_length_m: input.pool_length_m,
+        methodologyCode: input.methodology_code,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido generar la escalera de natación: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: "ladder",
+      zone_code: input.zone_code,
+      objective_code: input.objective_code,
+      level_n: input.level_n,
+      pool_length_m: input.pool_length_m ?? 25,
+      // Peldaños ya saneados (distancias nadables): { peldano, text, volume_m }.
+      peldanos: proposal.peldanos,
+      target_volume_m: proposal.target_volume_m,
+      rationale: proposal.rationale,
+      examples_used: proposal.examples_used,
+      warnings: proposal.warnings,
+      citations: proposal.citations,
+    };
+  },
+});
+
 export const swimTools = {
   generate_swim_session: generateSwimSessionTool,
   vary_swim_session: varySwimSessionTool,
   generate_swim_block: generateSwimBlockTool,
   vary_swim_block: varySwimBlockTool,
+  generate_swim_ladder: generateSwimLadderTool,
 } as const;
