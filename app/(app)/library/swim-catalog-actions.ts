@@ -13,6 +13,7 @@ import {
 import {
   upsertCellWithStructureCore,
   applySwimVariationCore,
+  readableSupabaseError,
   type CellCoord,
   type ApplyVariationMode,
 } from "@/lib/library/catalog-cell-core";
@@ -221,6 +222,182 @@ export async function applySwimVariation(
   revalidatePath("/library", "page");
 
   return { ok: true, data: out.data };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Guardar SESIÓN COMPLETA generada en la biblioteca (F6)                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Mapeo rol de segmento de natación → `segment_kind` del modelo genérico de
+ * sesiones (`session_segments`, ver `lib/sessions/types.ts`). Varios roles de
+ * natación colapsan al mismo `segment_kind`: no hay "drill"/"preset"/"kick"/
+ * "pull" en el modelo genérico, así que se agrupan por función (calentamiento
+ * vs. cuerpo principal vs. vuelta a la calma).
+ */
+const SEGMENT_KIND_BY_SWIM_ROLE: Record<string, "warmup" | "main" | "cooldown"> = {
+  warmup: "warmup",
+  drill: "warmup",
+  preset: "warmup",
+  kick: "warmup",
+  main: "main",
+  pull: "main",
+  cooldown: "cooldown",
+};
+
+/**
+ * Un segmento del proposal que devuelven `generate_swim_session` /
+ * `vary_swim_session` (ver `SwimSegmentMeta` en `lib/ai/swim-generator.ts`).
+ * `role` se valida como string libre (no un enum cerrado) para no acoplar
+ * esta action a la lista exacta de roles del generador: un rol desconocido
+ * simplemente cae a `segment_kind='free'` (ver `SEGMENT_KIND_BY_SWIM_ROLE`).
+ */
+const saveSwimSessionSegmentSchema = z.object({
+  role: z.string().trim().min(1),
+  text: z.string().trim().min(1),
+  stroke: z.string().trim().nullish(),
+  mode: z.string().trim().nullish(),
+  equipment: z.array(z.string()).nullish(),
+  note: z.string().trim().nullish(),
+});
+
+/**
+ * Entrada de `saveSwimSessionToLibrary`: la SESIÓN COMPLETA propuesta por
+ * `generate_swim_session` (o `vary_swim_session` inline sin entreno
+ * referenciado), tal como la muestra `SwimSessionCard` — sin coordenada de
+ * catálogo (no es una pieza reutilizable, es una sesión con calentamiento +
+ * serie principal + vuelta a la calma).
+ */
+const saveSwimSessionSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  // Nota: `SwimSessionCardData.pool_length_m` es un `number` genérico (no un
+  // literal 25|50) porque puede venir de datos ya persistidos; no se usa para
+  // resolver ninguna coordenada aquí, así que basta con validarlo como
+  // longitud positiva.
+  pool_length_m: z.number().positive().nullish(),
+  total_volume_m: z.number().int().positive().nullish(),
+  rationale: z.string().trim().max(2000).nullish(),
+  segments: z
+    .array(saveSwimSessionSegmentSchema)
+    .min(1, "La sesión no tiene segmentos que guardar."),
+});
+
+export type SaveSwimSessionInput = z.input<typeof saveSwimSessionSchema>;
+
+/** Notas legibles a partir de los metadatos extra de un segmento (si los hay). */
+function formatSwimSegmentNotes(
+  seg: z.infer<typeof saveSwimSessionSegmentSchema>,
+): string | null {
+  const parts: string[] = [];
+  if (seg.stroke) parts.push(seg.stroke);
+  if (seg.mode && seg.mode !== "nado") parts.push(seg.mode);
+  if (seg.equipment && seg.equipment.length > 0) parts.push(seg.equipment.join(", "));
+  if (seg.note) parts.push(seg.note);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/** Nombre por defecto cuando el coach no da uno explícito. */
+function defaultSwimSessionName(totalVolumeM: number | null | undefined): string {
+  return totalVolumeM ? `Sesión de natación · ${totalVolumeM} m` : "Sesión de natación";
+}
+
+/**
+ * Guarda una SESIÓN COMPLETA de natación generada por el copiloto (bug F6: la
+ * card solo ofrecía "Copiar para TrainingPeaks" porque ni
+ * `parseSwimBlockSave` (exige `granularity==='block'`) ni
+ * `parseSwimApplyTarget` (exige `kind==='vary'` + `target_workout_id`)
+ * aceptan el output de `generate_swim_session`).
+ *
+ * Persiste como `workout_sessions` (kind='session') + un `session_segments`
+ * por cada segmento del proposal (posición = orden, `segment_kind` derivado
+ * del rol, `custom_description` = notación del segmento, sin `workout_id` —
+ * es contenido inline, no una referencia a un `workouts` existente).
+ *
+ * A diferencia de `saveSwimBlockToCatalog` (una PIEZA con coordenada
+ * zona/objetivo/nivel en el catálogo), esto persiste la SESIÓN ENTERA tal
+ * cual la propuso el copiloto, reutilizando el mismo modelo que el builder
+ * manual de `/sessions/new` (`app/(app)/sessions/actions.ts` →
+ * `createSession`): dos inserts (sesión, luego segmentos) con rollback
+ * best-effort de la sesión si el segundo falla.
+ */
+export async function saveSwimSessionToLibrary(
+  input: SaveSwimSessionInput,
+): Promise<ActionResult<{ session_id: string }>> {
+  const user = await requireUser();
+
+  const parsed = saveSwimSessionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+
+  const supabase = await createClient();
+
+  const { data: discRow, error: discErr } = await supabase
+    .from("disciplines")
+    .select("id")
+    .eq("code", "natacion")
+    .single();
+  if (discErr || !discRow) {
+    console.error("[saveSwimSessionToLibrary] discipline lookup:", discErr);
+    return { ok: false, error: "No se ha podido resolver la disciplina de natación." };
+  }
+
+  const name = parsed.data.name || defaultSwimSessionName(parsed.data.total_volume_m);
+
+  // `workout_sessions` no tiene columna de longitud de piscina: se conserva
+  // como una línea informativa en notes (junto al rationale) para que no se
+  // pierda al guardar.
+  const notesParts = [
+    parsed.data.rationale,
+    parsed.data.pool_length_m ? `Piscina: ${parsed.data.pool_length_m} m` : null,
+  ].filter((p): p is string => Boolean(p));
+  const notes = notesParts.length > 0 ? notesParts.join("\n\n") : null;
+
+  const { data: sessionRow, error: sessionErr } = await supabase
+    .from("workout_sessions")
+    .insert({
+      kind: "session",
+      owner_user_id: user.id,
+      discipline_id: discRow.id,
+      name,
+      notes,
+    })
+    .select("id")
+    .single();
+
+  if (sessionErr || !sessionRow) {
+    console.error("[saveSwimSessionToLibrary] session insert:", sessionErr);
+    return { ok: false, error: readableSupabaseError(sessionErr?.message) };
+  }
+
+  const segmentRows = parsed.data.segments.map((seg, idx) => ({
+    session_id: sessionRow.id,
+    position: idx + 1,
+    segment_kind: SEGMENT_KIND_BY_SWIM_ROLE[seg.role] ?? "free",
+    workout_id: null,
+    custom_description: seg.text,
+    duration_seconds: null,
+    volume_meters: null,
+    notes: formatSwimSegmentNotes(seg),
+  }));
+
+  const { error: segErr } = await supabase
+    .from("session_segments")
+    .insert(segmentRows);
+
+  if (segErr) {
+    console.error("[saveSwimSessionToLibrary] segments insert:", segErr);
+    // Rollback best-effort: borra la sesión huérfana (igual que createSession
+    // en app/(app)/sessions/actions.ts). ON DELETE CASCADE limpia cualquier
+    // segmento parcial que sí se hubiese llegado a insertar.
+    await supabase.from("workout_sessions").delete().eq("id", sessionRow.id);
+    return { ok: false, error: readableSupabaseError(segErr.message) };
+  }
+
+  revalidatePath("/library", "page");
+  revalidatePath("/sessions", "page");
+
+  return { ok: true, data: { session_id: sessionRow.id } };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -37,6 +37,7 @@ import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks"
 import {
   saveSwimBlockToCatalog,
   applySwimVariation,
+  saveSwimSessionToLibrary,
 } from "@/app/(app)/library/swim-catalog-actions";
 
 /* -------------------------------------------------------------------------- */
@@ -238,6 +239,74 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
         : state === "error"
           ? "Reintentar guardar"
           : "Guardar como pieza"}
+    </Button>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Guardar SESIÓN COMPLETA en la biblioteca (F6)                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Botón "Guardar sesión en biblioteca": persiste la SESIÓN COMPLETA generada
+ * (calentamiento + serie principal + vuelta a la calma) como `workout_sessions`
+ * + `session_segments`. Se renderiza para propuestas de sesión sin coordenada
+ * de catálogo (no son un `block`) y sin entreno referenciado (no son un
+ * `applyTarget`) — el caso `generate_swim_session` que antes solo ofrecía
+ * "Copiar para TrainingPeaks".
+ */
+function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
+  const [state, setState] = React.useState<SaveState>("idle");
+
+  const handleSave = async () => {
+    setState("saving");
+    try {
+      const res = await saveSwimSessionToLibrary({
+        pool_length_m: data.pool_length_m ?? null,
+        total_volume_m: data.total_volume_m ?? null,
+        rationale: data.rationale ?? null,
+        segments: data.segments,
+      });
+      if (res.ok) {
+        setState("saved");
+        toast.success("Sesión guardada en la biblioteca.");
+      } else {
+        setState("error");
+        toast.error(res.error);
+      }
+    } catch {
+      setState("error");
+      toast.error("No se ha podido guardar la sesión. Inténtalo de nuevo.");
+    }
+  };
+
+  if (state === "saved") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
+        <Check aria-hidden className="size-3.5" />
+        Guardada en la biblioteca
+      </span>
+    );
+  }
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      onClick={handleSave}
+      disabled={state === "saving"}
+    >
+      {state === "saving" ? (
+        <Loader2 aria-hidden className="animate-spin" />
+      ) : (
+        <Save aria-hidden />
+      )}
+      {state === "saving"
+        ? "Guardando…"
+        : state === "error"
+          ? "Reintentar guardar"
+          : "Guardar sesión en biblioteca"}
     </Button>
   );
 }
@@ -496,9 +565,15 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
           <SaveBlockButton block={data.block} />
         </div>
       ) : (
-        <p className="text-[10px] text-muted-foreground">
-          Propuesta — revísala y edítala antes de guardar.
-        </p>
+        // Sesión completa (generate_swim_session) sin coordenada de catálogo
+        // ni entreno referenciado: guardarla en biblioteca como workout_sessions
+        // + session_segments (bug F6 — antes solo ofrecía copiar a TP).
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+          <p className="text-[10px] text-muted-foreground">
+            Propuesta — revísala antes de guardarla en la biblioteca.
+          </p>
+          <SaveSessionButton data={data} />
+        </div>
       )}
     </div>
   );
