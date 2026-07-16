@@ -26,6 +26,7 @@ import {
   roundSwimDistancesToPool,
   assembleSwimVariation,
   assembleSwimBlock,
+  capContinuousUmbral,
   dominantZone,
   mainSignature,
   blockSignature,
@@ -75,6 +76,12 @@ describe("defaultVolumeForLevel", () => {
     expect(defaultVolumeForLevel(1)).toBeLessThan(defaultVolumeForLevel(10))
     expect(defaultVolumeForLevel(0)).toBe(defaultVolumeForLevel(1))
     expect(defaultVolumeForLevel(99)).toBe(defaultVolumeForLevel(10))
+  })
+
+  it("perfil TRIATLETA (docs/metodologias/umbral-natacion-z4.md §4): N1≈1400, N10≈3700", () => {
+    // Recorte de "sesión total" de nadador (N1 1200…N10 4350) a triatleta.
+    expect(defaultVolumeForLevel(1)).toBe(1400)
+    expect(defaultVolumeForLevel(10)).toBe(3704) // fórmula 1400+(n-1)*256, a <1% de los ~3700 de §4
   })
 })
 
@@ -171,6 +178,71 @@ describe("assembleSwimStructure", () => {
     }
     const { structure } = assembleSwimStructure(out)
     expect(JSON.stringify(structure)).toContain("puntos muertos")
+  })
+
+  it("redondea las distancias a múltiplo de piscina TAMBIÉN en sesiones/bloques (no solo en la escalera)", () => {
+    // 115 no cabe en una piscina de 25 m: debe redondearse a 125 ANTES de parsear.
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [{ role: "main" as const, text: '8x115Z4 r=15"' }],
+    }
+    const { structure, warnings } = assembleSwimStructure(out)
+    expect(warnings).toHaveLength(0)
+    expect(summarizeWorkload(structure).total_distance_m).toBe(1000) // 8*125, no 8*115=920
+  })
+
+  it("redondea a múltiplo de 50 cuando la piscina del coach es de 50 m", () => {
+    const out = {
+      pool_length_m: 50,
+      rationale: "t",
+      segments: [{ role: "main" as const, text: '4x115Z4 r=20"' }],
+    }
+    const { structure } = assembleSwimStructure(out)
+    expect(summarizeWorkload(structure).total_distance_m).toBe(400) // 115→100 (piscina 50m)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Guarda anti-degenerado (P0): nunca ensamblar/pintar basura ("crol" a secas)  */
+/* -------------------------------------------------------------------------- */
+
+describe("assembleSwimStructure — guarda anti-degenerado (interval <=10 m)", () => {
+  it("descarta un segmento que colapsa al placeholder basura del parser ('crol' a secas)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [{ role: "main" as const, text: "crol" }],
+    }
+    const { structure, warnings } = assembleSwimStructure(out)
+    expect(structure.steps).toHaveLength(0)
+    expect(warnings.some((w) => /no parseable/i.test(w))).toBe(true)
+  })
+
+  it("descarta un interval que 'parsea limpio' pero es degenerado (<=10 m no es nadable)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [
+        { role: "cooldown" as const, text: "5" }, // status "parsed" pero 5 m no es una distancia real
+        { role: "main" as const, text: '8x100Z4 r=15"' },
+      ],
+    }
+    const { structure, warnings } = assembleSwimStructure(out)
+    expect(warnings.some((w) => /no parseable/i.test(w))).toBe(true)
+    // Solo el main válido entra: 8*100 = 800 (el "5" degenerado no se ensambla).
+    expect(summarizeWorkload(structure).total_distance_m).toBe(800)
+  })
+
+  it("no confunde una distancia real pequeña (>10 m) con el marcador degenerado", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [{ role: "main" as const, text: '8x25Z4 r=10"' }],
+    }
+    const { structure, warnings } = assembleSwimStructure(out)
+    expect(warnings).toHaveLength(0)
+    expect(summarizeWorkload(structure).total_distance_m).toBe(200)
   })
 })
 
@@ -397,6 +469,18 @@ describe("assembleSwimVariation", () => {
     const { structure } = assembleSwimVariation(out, baseMain)
     // 200 (wu) + 800 (base main) = 1000; el 20x100 generado NO entra.
     expect(summarizeWorkload(structure).total_distance_m).toBe(1000)
+  })
+
+  it("redondea las distancias del correctivo a múltiplo de piscina antes de parsear", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [{ role: "kick" as const, text: '4x115Z2 r=20"', mode: "patada" as const }],
+    }
+    const { structure, warnings } = assembleSwimVariation(out, baseMain)
+    expect(warnings).toHaveLength(0)
+    // 115→125 (piscina 25m): 800 (main) + 4*125 = 1300, no 800+4*115=1260.
+    expect(summarizeWorkload(structure).total_distance_m).toBe(1300)
   })
 })
 
@@ -989,6 +1073,27 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
     expect(promptArg.system).toMatch(/C[IÍ]TALO/)
     expect(promptArg.system).toMatch(/NUNCA inventes fuentes/i)
   })
+
+  it("el SWIM_SYSTEM impone los límites de umbral Z4 validados en §4 (volumen, fraccionado, descanso)", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    const [callArgs] = generateObjectMock.mock.calls
+    const system = (callArgs[0] as { system: string }).system
+    // (a) tope de volumen EN Z4 (perfil triatleta, ~2000 m).
+    expect(system).toMatch(/2000 ?m/)
+    // (b) prohibido el continuo >800 m: se entrena fraccionado.
+    expect(system).toMatch(/FRACCIONADO/)
+    expect(system).toMatch(/800 ?m/)
+    // (c) el descanso escala con la distancia de la repe.
+    expect(system).toContain("100→10-20")
+    expect(system).toContain("200→15-25")
+    expect(system).toContain("400→25-35")
+    expect(system).toContain("600→40-45")
+  })
 })
 
 /* -------------------------------------------------------------------------- */
@@ -1064,5 +1169,140 @@ describe("roundSwimDistancesToPool — distancias SIEMPRE nadables (múltiplos d
   it("piscina de 50 m → redondea a múltiplos de 50", () => {
     expect(roundSwimDistancesToPool("20x115Z6", 50)).toBe("20x100Z6")
     expect(roundSwimDistancesToPool("10x75Z4", 50)).toBe("10x100Z4")
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Tope de CONTINUO en Z4+ (el umbral se entrena FRACCIONADO, doctrina §4)      */
+/* -------------------------------------------------------------------------- */
+
+describe("capContinuousUmbral (tope DURO de continuo en zona dura, §4)", () => {
+  // Construye la estructura de un único segmento "main" reutilizando el
+  // ensamblador real (así el test cubre la forma EXACTA que produce el parser,
+  // incluida la envoltura repeat{reps:1} de notación tipo "1xNNNZn").
+  const mainStructure = (text: string, poolLen = 25) =>
+    assembleSwimStructure({
+      pool_length_m: poolLen,
+      segments: [{ role: "main" as const, text }],
+    }).structure
+
+  it("1x1600Z4 → fraccionado (4x400 r=30\", el caso canónico del doc)", () => {
+    const structure = mainStructure("1x1600Z4")
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+
+    expect(warnings.length).toBeGreaterThan(0)
+    // Limpio: sin anidar un "1x(4x400…)" redundante alrededor.
+    expect(capped.steps).toHaveLength(1)
+    const top = capped.steps[0]
+    expect(top.type).toBe("repeat")
+    expect(top.reps).toBe(4)
+    const child = top.children?.[0]
+    expect(child?.type).toBe("interval")
+    expect(child?.distance_m).toBe(400)
+    expect(child?.target?.zone).toBe("Z4")
+    // El descanso del tramo de 400m es 30" (tabla §4).
+    const restStep = top.children?.[1]
+    expect(restStep?.type).toBe("rest")
+    expect(restStep?.duration_s).toBe(30)
+    // Volumen total en Z4 preservado (mismo estímulo, ahora fraccionado).
+    expect(summarizeWorkload(capped).total_distance_m).toBe(1600)
+  })
+
+  it("1x400Z4 se queda (≤800m, no hace falta fraccionar)", () => {
+    const structure = mainStructure("1x400Z4")
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+    expect(warnings).toHaveLength(0)
+    expect(capped).toEqual(structure)
+  })
+
+  it("1x1000Z1 (suave) NO se toca — el tope solo aplica a Z4+", () => {
+    const structure = mainStructure("1000Z1")
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+    expect(warnings).toHaveLength(0)
+    expect(capped).toEqual(structure)
+  })
+
+  it("2x800Z4 (ya fraccionado) NO se toca — las reps ya están dentro de un repeat real", () => {
+    const structure = mainStructure('2x800Z4 r=30"')
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+    expect(warnings).toHaveLength(0)
+    expect(capped).toEqual(structure)
+  })
+
+  it("2x900Z4 NO se toca aunque cada tramo supere 800m — reps>1 real protege el contenido", () => {
+    // Distingue el caso de arriba (reps=1, transparente) de un reps>1 real:
+    // aquí cada pierna es de 900m pero YA está repartida en 2 reps con descanso.
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 2,
+          children: [
+            { type: "interval", distance_m: 900, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 30 },
+          ],
+        },
+      ],
+    }
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+    expect(warnings).toHaveLength(0)
+    expect(capped).toEqual(structure)
+  })
+
+  it("redondea el fragmento resultante al múltiplo de la piscina del coach (50 m)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [{ type: "interval", distance_m: 1500, target: { zone: "Z5" } }],
+    }
+    const { structure: capped } = capContinuousUmbral(structure, 50)
+    const top = capped.steps[0]
+    expect(top.type).toBe("repeat")
+    const child = top.children?.[0]
+    expect(child?.distance_m).toBeGreaterThanOrEqual(200)
+    expect(child?.distance_m).toBeLessThanOrEqual(400)
+    expect((child?.distance_m ?? 0) % 50).toBe(0)
+  })
+
+  it("preserva stroke/mode/equipment/note del tramo original en cada fragmento", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "interval",
+          distance_m: 1200,
+          target: { zone: "Z4" },
+          stroke: "crol",
+          equipment: ["pull_buoy"],
+          note: "ritmo CSS",
+        },
+      ],
+    }
+    const { structure: capped } = capContinuousUmbral(structure, 25)
+    const child = capped.steps[0].children?.[0]
+    expect(child?.stroke).toBe("crol")
+    expect(child?.equipment).toEqual(["pull_buoy"])
+    expect(child?.note).toBe("ritmo CSS")
+  })
+
+  it("no toca una estructura con múltiples segmentos si ninguno es un continuo Z4+ (warmup+main+cooldown)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 400, target: { zone: "Z1" } },
+        {
+          type: "repeat",
+          reps: 8,
+          children: [
+            { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 15 },
+          ],
+        },
+        { type: "interval", distance_m: 200, target: { zone: "Z1" } },
+      ],
+    }
+    const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
+    expect(warnings).toHaveLength(0)
+    expect(capped).toEqual(structure)
   })
 })

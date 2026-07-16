@@ -204,10 +204,14 @@ interface SwimAssembleInput {
 /* Volumen derivado del nivel (cuando el coach no fija total_volume_m)          */
 /* ========================================================================== */
 
-/** Volumen total típico de sesión de natación por nivel (m). N1≈1500 → N10≈4500. */
+/**
+ * Volumen total típico de sesión de natación por nivel (m). Perfil TRIATLETA
+ * (docs/metodologias/umbral-natacion-z4.md §4: capacidad de nado limitada,
+ * 2-4 sesiones/sem — NO nadador de club/élite): N1≈1400 → N10≈3700.
+ */
 export function defaultVolumeForLevel(levelN: number): number {
   const n = Math.max(1, Math.min(10, Math.round(levelN)));
-  return 1200 + (n - 1) * 350; // N1 1200 … N10 4350
+  return 1400 + (n - 1) * 256; // N1 1400 … N10 3704
 }
 
 /* ========================================================================== */
@@ -424,6 +428,26 @@ function toSegmentMeta(seg: SwimAssembleInput["segments"][number]): SwimSegmentM
 }
 
 /**
+ * ¿La estructura contiene algún `interval` HOJA con `distance_m <= 10`? Es el
+ * marcador de colapso basura del parser (una palabra suelta sin notación
+ * numérica real, p.ej. "crol" a secas, cae a un placeholder de 1 m — ver
+ * `parser.ts`) o un residuo de parseo mal interpretado (p.ej. un "5" que el
+ * LLM quiso decir como nota y el parser lee como 5 metros). Ni 1 m ni 10 m son
+ * una distancia nadable real (el mínimo es 25 m de piscina): tratamos el
+ * segmento entero como NO parseable en vez de ensamblar/pintar basura.
+ */
+function hasDegenerateInterval(steps: Step[]): boolean {
+  for (const step of steps) {
+    if (step.type === "repeat" && step.children) {
+      if (hasDegenerateInterval(step.children)) return true;
+    } else if (step.type === "interval" && step.distance_m !== undefined && step.distance_m <= 10) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Convierte la salida del LLM en una `WorkoutStructure` válida: parsea la
  * notación de cada segmento, le inyecta los metadatos de natación y concatena
  * los pasos. Devuelve avisos por segmentos que no parsean (no bloquea) y la
@@ -433,18 +457,30 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
   const steps: Step[] = [];
   const warnings: string[] = [];
   const accepted: SwimSegmentMeta[] = [];
+  const poolLen = out.pool_length_m;
 
   const parsedOk = (x: ReturnType<typeof parseWorkoutDescription>) =>
-    x.status === "parsed" && !!x.structure && isValidStructure(x.structure) && x.structure.steps.length > 0;
+    x.status === "parsed" &&
+    !!x.structure &&
+    isValidStructure(x.structure) &&
+    x.structure.steps.length > 0 &&
+    !hasDegenerateInterval(x.structure.steps);
 
   for (const seg of out.segments) {
     // Exigimos parseo COMPLETO: la notación debe ser numérica limpia.
-    // "partial"/"unparsed" colapsa a un paso basura (distance_m:1 + note).
-    let r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
+    // "partial"/"unparsed" colapsa a un paso basura (distance_m:1 + note); un
+    // "parsed" con algún interval degenerado (<=10 m) se trata igual de mal
+    // (hasDegenerateInterval, arriba). roundSwimDistancesToPool ANTES de
+    // parsear: TODA sesión/bloque de nado debe tener distancias nadables
+    // (múltiplo de la piscina del coach), no solo la escalera de peldaños.
+    let r = parseWorkoutDescription(roundSwimDistancesToPool(normalizeNotation(seg.text), poolLen), "natacion");
     if (!parsedOk(r)) {
       // FALLBACK: repara los dos fallos comunes del LLM (material inline, sub-series
       // sin `+`) y reintenta. Solo aquí (el que ya parseó no se toca).
-      const repaired = parseWorkoutDescription(normalizeNotation(repairNotation(seg.text)), "natacion");
+      const repaired = parseWorkoutDescription(
+        roundSwimDistancesToPool(normalizeNotation(repairNotation(seg.text)), poolLen),
+        "natacion",
+      );
       if (parsedOk(repaired)) r = repaired;
     }
     if (!parsedOk(r) || !r.structure) {
@@ -542,7 +578,12 @@ export function assembleSwimVariation(
       // El main lo aporta el entreno base; ignoramos cualquier main generado.
       continue;
     }
-    const r = parseWorkoutDescription(normalizeNotation(seg.text), "natacion");
+    // roundSwimDistancesToPool ANTES de parsear (misma dureza que assembleSwimStructure):
+    // el trabajo correctivo también debe tener distancias nadables.
+    const r = parseWorkoutDescription(
+      roundSwimDistancesToPool(normalizeNotation(seg.text), out.pool_length_m),
+      "natacion",
+    );
     if (r.status !== "parsed" || !r.structure || !isValidStructure(r.structure) || r.structure.steps.length === 0) {
       warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
@@ -585,6 +626,132 @@ export function assembleSwimVariation(
     warnings,
     preserved_main: { zone: baseZone, volume_m: baseVol },
     accepted,
+  };
+}
+
+/* ========================================================================== */
+/* Tope de CONTINUO en Z4+ (el umbral se entrena FRACCIONADO, doctrina §4)      */
+/* ========================================================================== */
+
+/**
+ * Descanso (s) para un tramo fraccionado de umbral, según su distancia (m).
+ * Punto medio de los rangos de docs/metodologias/umbral-natacion-z4.md §4:
+ * 400→25-35"→30" · 300→20-30"(interpolado)→25" · 200→15-25"→20".
+ */
+function restForFragment(perRepM: number): number {
+  if (perRepM >= 400) return 30;
+  if (perRepM >= 300) return 25;
+  return 20;
+}
+
+/**
+ * Reparte una distancia CONTINUA (m) en repeticiones nadables de 200-400 m (el
+ * rango de §4), preservando el volumen total con la mayor fidelidad posible.
+ * Prioriza un divisor EXACTO de 400/300/200 (p.ej. 1600 → 4x400); si no existe,
+ * aproxima a tramos de ~400 m y reajusta reps hasta caer dentro de 200-400 m,
+ * redondeando cada tramo al múltiplo de piscina.
+ */
+function fractionContinuousDistance(
+  distanceM: number,
+  poolLen: number,
+): { reps: number; perRepM: number; restS: number } {
+  const unit = poolLen === 50 ? 50 : 25;
+  for (const perRep of [400, 300, 200]) {
+    if (distanceM % perRep === 0) {
+      const reps = distanceM / perRep;
+      if (reps >= 2) return { reps, perRepM: perRep, restS: restForFragment(perRep) };
+    }
+  }
+  // Sin divisor exacto: aproxima a tramos de ~400 m y reajusta a la piscina.
+  let reps = Math.max(2, Math.round(distanceM / 400));
+  let perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
+  while (perRepM > 400 && reps < 20) {
+    reps += 1;
+    perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
+  }
+  while (perRepM < 200 && reps > 2) {
+    reps -= 1;
+    perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
+  }
+  return { reps, perRepM, restS: restForFragment(perRepM) };
+}
+
+/**
+ * Tope DURO de continuo en zona de umbral+ (Z4 o superior): un `interval` HOJA
+ * que representa un tramo CONTINUO — no está dentro de un `repeat` con
+ * reps>1; un `repeat` con reps<=1 (p.ej. lo que genera parsear "1x1600Z4") NO
+ * fracciona nada, sigue siendo un tirón único — con `distance_m > 800` se
+ * REESCRIBE como un `repeat` fraccionado en tramos nadables de 200-400 m (con
+ * descanso según distancia). El coach validó que un continuo de Z4 >800 m es
+ * demasiado (docs/metodologias/umbral-natacion-z4.md §4; Nikitakis 2019: el
+ * fraccionado mantiene el lactato en estado estable ≈MLSS, el continuo largo
+ * acumula más y ~30-40% no completa 30 min). NO toca reps YA dentro de un
+ * repeat con reps>1 (2x800 está bien, ya fraccionado) ni zonas suaves (un
+ * continuo Z1-Z3 se deja intacto).
+ */
+export function capContinuousUmbral(
+  structure: WorkoutStructure,
+  poolLen = 25,
+): { structure: WorkoutStructure; warnings: string[] } {
+  const warnings: string[] = [];
+
+  // Devuelve los steps reescritos + si hubo ALGÚN cambio dentro. Solo tocamos
+  // (y aplanamos) un `repeat` con reps<=1 cuando de verdad envolvía un
+  // continuo que hubo que fraccionar; si no, se devuelve intacto (misma
+  // referencia) — así una rama sin problema NUNCA cambia de forma.
+  const rewrite = (steps: Step[], insideRepeat: boolean): { steps: Step[]; changed: boolean } => {
+    let changed = false;
+    const out: Step[] = [];
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        // reps<=1 (p.ej. "1x1600Z4") NO fracciona nada: sigue siendo un tirón
+        // único, así que es TRANSPARENTE para esta regla (se mira a través).
+        const transparent = !insideRepeat && (step.reps === undefined || step.reps <= 1);
+        const inner = rewrite(step.children, transparent ? false : true);
+        if (!inner.changed) {
+          out.push(step);
+          continue;
+        }
+        changed = true;
+        // Si era transparente, aplana en vez de anidar (evita un "1x(4x400…)"
+        // redundante: el resultado queda como "4x400Z4 r=30\"" limpio).
+        if (transparent) out.push(...inner.steps);
+        else out.push({ ...step, children: inner.steps });
+        continue;
+      }
+      if (
+        !insideRepeat &&
+        step.type === "interval" &&
+        typeof step.distance_m === "number" &&
+        step.distance_m > 800 &&
+        isHighIntensityZone(step.target?.zone)
+      ) {
+        const { reps, perRepM, restS } = fractionContinuousDistance(step.distance_m, poolLen);
+        const { distance_m: _drop, send_off_s: _dropSendOff, ...leafRest } = step;
+        warnings.push(
+          `Continuo de ${step.distance_m} m en ${step.target?.zone} fraccionado a ${reps}x${perRepM}m r=${restS}" ` +
+            `(el umbral se entrena fraccionado; no se genera un tirón >800 m).`,
+        );
+        out.push({
+          type: "repeat",
+          reps,
+          children: [
+            { ...leafRest, type: "interval", distance_m: perRepM },
+            { type: "rest", duration_s: restS },
+          ],
+        });
+        changed = true;
+        continue;
+      }
+      out.push(step);
+    }
+    return { steps: out, changed };
+  };
+
+  const result = rewrite(structure.steps, false);
+  return {
+    structure: result.changed ? { ...structure, steps: result.steps } : structure,
+    warnings,
   };
 }
 
@@ -728,6 +895,7 @@ REGLAS:
   · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text".
   · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
 - PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.
+- UMBRAL (Z4) — LÍMITES DEL SISTEMA (coach validado, docs/metodologias/umbral-natacion-z4.md §4): el volumen EN Z4 escala con el nivel en perfil TRIATLETA (de ~400-550 m en N1 a ~1800-2000 m en N10); TOPE ~2000 m en Z4, nunca lo superes. El umbral se entrena FRACCIONADO: PROHIBIDO un tramo CONTINUO en Z4 (o superior) de más de 800 m seguidos — si necesitas ese volumen, FRACCIÓNALO en repeticiones de 200-400 m (p.ej. "4x400Z4 r=30\"", nunca "1x1600Z4" continuo). El descanso escala con la distancia de cada repetición: 100→10-20" · 200→15-25" · 400→25-35" · 600→40-45".
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
 - rationale en español, 1-2 frases. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
@@ -834,7 +1002,12 @@ export async function generateSwimSession(
     // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
     object.pool_length_m = poolLen;
 
-    const { structure, warnings, accepted } = assembleSwimStructure(object);
+    const assembled = assembleSwimStructure(object);
+    // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
+    const capped = capContinuousUmbral(assembled.structure, poolLen);
+    const structure = capped.structure;
+    const warnings = [...assembled.warnings, ...capped.warnings];
+    const accepted = assembled.accepted;
     const summary = summarizeWorkload(structure);
     const total = summary.total_distance_m;
     const mainZone = zoneVolume(structure, params.zone_code);
@@ -1322,7 +1495,12 @@ export async function generateSwimBlock(
     });
     object.pool_length_m = poolLen;
 
-    const { structure, warnings, accepted } = assembleSwimBlock(object, params.role);
+    const assembled = assembleSwimBlock(object, params.role);
+    // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
+    const capped = capContinuousUmbral(assembled.structure, poolLen);
+    const structure = capped.structure;
+    const warnings = [...assembled.warnings, ...capped.warnings];
+    const accepted = assembled.accepted;
     const total = summarizeWorkload(structure).total_distance_m;
 
     if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.3) {
@@ -1768,10 +1946,13 @@ export async function generateSwimVariation(
     });
     object.pool_length_m = poolLen;
 
-    const { structure, warnings, preserved_main, accepted } = assembleSwimVariation(
-      object,
-      params.baseStructure,
-    );
+    const assembled = assembleSwimVariation(object, params.baseStructure);
+    // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
+    const capped = capContinuousUmbral(assembled.structure, poolLen);
+    const structure = capped.structure;
+    const warnings = [...assembled.warnings, ...capped.warnings];
+    const preserved_main = assembled.preserved_main;
+    const accepted = assembled.accepted;
     const total = totalDistance(structure);
     if (isCorrectiveInflated(total, preserved_main.volume_m)) {
       warnings.push(

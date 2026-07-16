@@ -119,7 +119,7 @@ describe("runExpertChecks", () => {
   it("volumen fuera de rango del nivel → issue P1 en realismo", () => {
     const { min } = volumeRangeForLevel(5);
     expect(min).toBeGreaterThan(0);
-    // Sesión muy corta para N5 (rango esperado ~2280-3420m aprox).
+    // Sesión muy corta para N5 (rango esperado ~1939-2909m aprox, perfil triatleta §4).
     const s = session([interval(100, "Z1"), interval(200, "Z3"), interval(100, "Z1")]);
     const issues = runExpertChecks(s, { declaredZone: "Z3", levelN: 5 });
     const issue = issues.find((i) => i.id === "volumen_fuera_de_rango");

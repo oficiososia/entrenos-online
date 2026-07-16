@@ -26,6 +26,7 @@ import {
   isHighIntensityZone,
   cooldownRequirementForZone,
   isCorrectiveInflated,
+  defaultVolumeForLevel,
   type SwimSessionProposal,
 } from "@/lib/ai/swim-generator";
 import type { ExpertReviewDimensionId } from "@/lib/ai/swim/expert-review-rubric";
@@ -175,7 +176,7 @@ function materialCoherenceIssues(structure: WorkoutStructure): string[] {
 
 /** Volumen mínimo/máximo (m) razonable para una sesión de este nivel (±20% del típico). */
 export function volumeRangeForLevel(levelN: number): { min: number; max: number } {
-  const typical = 1200 + (Math.max(1, Math.min(10, Math.round(levelN))) - 1) * 350;
+  const typical = defaultVolumeForLevel(levelN);
   return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
 }
 
