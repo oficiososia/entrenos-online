@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mockup-individualizacion",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-m", "http.server", "8753", "--directory", "docs/specs/copiloto-individualizacion/mockup"],
+      "port": 8753
+    },
+    {
+      "name": "nextjs-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000
+    }
+  ]
+}
