@@ -267,7 +267,10 @@ export function AthleteRosterTable({
           </TableHeader>
           <TableBody>
             {sorted.map((row) => (
-              <TableRow key={row.id}>
+              <TableRow
+                key={row.id}
+                className="transition-colors hover:bg-muted/40"
+              >
                 {/* Athlete name */}
                 <TableCell>
                   <Link
@@ -375,7 +378,11 @@ export function AthleteRosterTable({
       {/* Mobile cards */}
       <div className="flex flex-col gap-3 md:hidden">
         {sorted.map((row) => (
-          <Card key={row.id} size="sm">
+          <Card
+            key={row.id}
+            size="sm"
+            className="transition-colors hover:border-primary/40"
+          >
             <CardContent className="flex flex-col gap-3">
               {/* Header row */}
               <div className="flex items-center justify-between gap-2">
