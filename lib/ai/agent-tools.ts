@@ -42,6 +42,7 @@ export const NATACION_TOOLS = new Set([
   "vary_swim_session",
   "generate_swim_block",
   "vary_swim_block",
+  "generate_swim_ladder",
 ]);
 
 export const MODIFICATION_TOOLS = new Set([
