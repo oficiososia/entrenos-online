@@ -11,6 +11,7 @@ import type { PlanningChatContext } from "@/lib/ai/planning-context";
 import { openCommandPalette } from "@/components/layout/command-palette";
 import type { OpenPlanningCopilotDetail } from "@/lib/periodization/planning-copilot-bus";
 import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
+import { PlanningChatEmptyState } from "@/components/periodization/planning-chat-empty-state";
 
 interface PlanningCopilotPanelProps {
   conversationId: string;
@@ -19,6 +20,11 @@ interface PlanningCopilotPanelProps {
   athleteId: string;
   /** Nombre legible del atleta (evita tool call adicional). */
   athleteName: string;
+  /**
+   * `first_name` del atleta (F3: los starters del empty state citan al
+   * atleta del plan, no "Miguel" hardcodeado — ver planning-chat-empty-state.tsx).
+   */
+  athleteFirstName: string;
   /** UUID de la periodización. */
   periodizationId: string;
   /** Microciclo activo al momento de cargar la página (fallback antes del primer scroll). */
@@ -30,6 +36,12 @@ interface PlanningCopilotPanelProps {
    * siempre a lo que el coach está mirando, no a la semana del primer render.
    */
   activeMicrocycleId?: string;
+  /**
+   * Rango de fechas legible del microciclo activo (p.ej. "21 jul al 27 jul"),
+   * calculado en el Server Component padre. F3: alimenta los starters del
+   * empty state en vez del hardcode "1 al 7 de junio".
+   */
+  activeWeekRangeLabel?: string;
   /** Código de la fase del mesociclo activo (p.ej. "base"). */
   currentPhase?: string;
   /** Nº total de semanas del plan (Fase 5: acota el rango del formulario de objetivos). */
@@ -54,9 +66,11 @@ export function PlanningCopilotPanel({
   initialMessages,
   athleteId,
   athleteName,
+  athleteFirstName,
   periodizationId,
   initialMicrocycleId,
   activeMicrocycleId,
+  activeWeekRangeLabel,
   currentPhase,
   totalWeeks,
   onCollapse,
@@ -258,6 +272,13 @@ export function PlanningCopilotPanel({
           onApiReady={handleApiReady}
           voiceStartSignal={voiceStartSignal}
           voiceStopSignal={voiceStopSignal}
+          renderEmptyState={(onPick) => (
+            <PlanningChatEmptyState
+              athleteFirstName={athleteFirstName}
+              weekRangeLabel={activeWeekRangeLabel}
+              onPick={onPick}
+            />
+          )}
         />
       </div>
       <p className="shrink-0 border-t px-3 py-1 text-center text-[10px] text-muted-foreground">

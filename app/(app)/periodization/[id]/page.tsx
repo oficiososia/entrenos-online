@@ -16,6 +16,7 @@ import {
 } from "@/lib/periodization/queries";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
+  addDays,
   daysBetween,
   formatDate,
   formatLongDate,
@@ -297,6 +298,16 @@ export default async function PeriodizationDetailPage({
       .filter((mc) => mc.week_start >= today)
       .sort((a, b) => a.week_start.localeCompare(b.week_start))[0];
 
+  // F3 (docs/specs/review-interactiva-entrenador.md): rango de fechas legible
+  // del microciclo activo, para los starters del copiloto de planificación.
+  // `undefined` si el plan no tiene microciclos — el empty state cae a "esta
+  // semana" en ese caso, en vez de mostrar una fecha stale.
+  const activeWeekRangeLabel = activeMicrocycle
+    ? `${formatShortDate(activeMicrocycle.week_start)} al ${formatShortDate(
+        formatDate(addDays(parseDate(activeMicrocycle.week_start), 6)),
+      )}`
+    : undefined;
+
   // Conversación del copiloto de planificación (creada si no existe).
   const { conversationId: copilotConversationId, initialMessages: copilotMessages } =
     await getOrCreatePlanningConversation(id);
@@ -336,8 +347,10 @@ export default async function PeriodizationDetailPage({
           initialMessages={copilotMessages}
           athleteId={periodization.athlete.id}
           athleteName={athleteName}
+          athleteFirstName={periodization.athlete.first_name}
           periodizationId={periodization.id}
           initialMicrocycleId={activeMicrocycle?.id}
+          activeWeekRangeLabel={activeWeekRangeLabel}
           currentPhase={currentMeso?.phase.code}
           totalWeeks={totalWeeks}
         />
