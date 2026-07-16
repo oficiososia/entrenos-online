@@ -100,7 +100,7 @@ export async function judgePipelineOutput(
 
   try {
     const { object } = await generateObject({
-      model: openai("gpt-4o-mini"), // Using gpt-4o-mini as judge (available, cost-effective)
+      model: openai("gpt-5-mini"), // Juez alineado al tier mini del proyecto (sin gpt-4 legacy)
       schema: JudgeResultSchema,
       system: JUDGE_SYSTEM_PROMPT,
       prompt: userPrompt,
