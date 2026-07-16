@@ -24,7 +24,7 @@
  */
 
 import * as React from "react";
-import { RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -89,6 +89,29 @@ function isZoneCode(code: string): code is ZoneCode {
   return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
 }
 
+/**
+ * Traduce el valor crudo del dial (-1..1) a una posición CUALITATIVA legible
+ * para el coach, en vez del decimal de ingeniería `value.toFixed(2)` (P1.3
+ * revision-diseno-entrenador.md: "el coach ve un número sin unidad y sin
+ * explicación"). Índice discreto de 5 tramos (-2..+2, redondeando value*2):
+ * fuerte/leve a cada lado del cero + neutro central.
+ */
+function dialQualitativeLabel(value: number): string {
+  const idx = Math.max(-2, Math.min(2, Math.round(value * 2)));
+  switch (idx) {
+    case -2:
+      return "◀◀ Fuerte";
+    case -1:
+      return "◀ Leve";
+    case 1:
+      return "Leve ▶";
+    case 2:
+      return "Fuerte ▶▶";
+    default:
+      return "· Neutro ·";
+  }
+}
+
 interface CoachDialsPanelProps {
   periodizationId: string;
   /** Semana total del plan, para acotar el rango del formulario de objetivo. */
@@ -150,6 +173,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   }, [loadInverse]);
 
   const isDirty = DIAL_NAMES.some((name) => (draftDials[name] ?? 0) !== (savedDials[name] ?? 0));
+  // Diales activos = hay algo que "revertir" y el <details> de abajo arranca
+  // abierto (P1.3: los diales pasan a "avanzado", pero si el coach ya los
+  // tocó no deben esconderse por defecto).
+  const hasActiveDials = Boolean(
+    savedDials.volume_vs_intensity || savedDials.progresion_base_vs_especifico || savedDials.limiter_emphasis,
+  );
 
   const runPreview = React.useCallback(
     (dials: DialValues) => {
@@ -254,115 +283,132 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   );
 
   return (
-    <div className="flex flex-col gap-4 border-t px-3 py-3">
-      {/* --------------------------- Diales del coach --------------------------- */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Diales del coach
-          </span>
-          {(savedDials.volume_vs_intensity || savedDials.progresion_base_vs_especifico || savedDials.limiter_emphasis) ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-              disabled={reverting}
-              onClick={onRevert}
-            >
-              <RotateCcw className="size-3" aria-hidden />
-              Revertir diales
-            </Button>
+    <div className="flex flex-col gap-4 px-3 py-3">
+      {/* --------------------------- Modo de bloque (encabeza el panel: los MODOS
+          son el lenguaje del coach — P1.3 revision-diseno-entrenador.md — los
+          diales crudos quedan debajo como ajuste avanzado) --------------------------- */}
+      <MesocycleModePanel periodizationId={periodizationId} inverseActive={inverse} />
+
+      {/* --------------------------- Diales del coach (avanzado) --------------------------- */}
+      <details className="group/dials flex flex-col gap-3 border-t pt-3" open={hasActiveDials}>
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          <ChevronDown className="size-3 transition-transform group-open/dials:rotate-180" aria-hidden />
+          Ajuste avanzado · diales
+        </summary>
+
+        <div className="flex flex-col gap-3 pt-1">
+          {hasActiveDials ? (
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                disabled={reverting}
+                onClick={onRevert}
+              >
+                <RotateCcw className="size-3" aria-hidden />
+                Revertir diales
+              </Button>
+            </div>
+          ) : null}
+
+          {inverse ? (
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+              Periodización inversa activa: desactívala para poder mover los diales (ambos reponderan el mismo gradiente y no se combinan en V1).
+            </p>
+          ) : null}
+
+          {DIAL_NAMES.map((name) => {
+            const meta = DIAL_META[name];
+            const value = draftDials[name] ?? 0;
+            return (
+              <div key={name} className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-foreground">{meta.label}</span>
+                  <span className="font-medium tabular-nums text-muted-foreground">
+                    {dialQualitativeLabel(value)}
+                  </span>
+                </div>
+                <div className="relative">
+                  <Slider
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={value}
+                    disabled={inverse}
+                    onValueChange={(v) => onDialChange(name, typeof v === "number" ? v : (v[0] ?? 0))}
+                  />
+                  {/* Detén central visible: el rango es simétrico (-1..1) y 0 = neutro (P1.3). */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/40"
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>{meta.lowLabel}</span>
+                  <span>{meta.highLabel}</span>
+                </div>
+                {/* BUG P1.3: `meta.hint` se definía pero nunca se pintaba. */}
+                <p className="text-[10px] leading-snug text-muted-foreground">{meta.hint}</p>
+              </div>
+            );
+          })}
+
+          {isDirty ? (
+            <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+              <span className="text-[11px] font-medium text-foreground">
+                Previsualización del impacto
+              </span>
+              {previewLoading ? (
+                <span className="text-[11px] text-muted-foreground">Calculando…</span>
+              ) : preview ? (
+                <>
+                  <div className="flex flex-col gap-1">
+                    {preview.aggregateDelta.map((d) => (
+                      <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                        {isZoneCode(d.zone_code) ? (
+                          <ZoneBadge code={d.zone_code} size="sm" />
+                        ) : (
+                          <span className="font-mono text-[10px]">{d.zone_code}</span>
+                        )}
+                        <span className="text-muted-foreground">{d.before}%</span>
+                        <span aria-hidden>→</span>
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            d.after > d.before
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : d.after < d.before
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-foreground",
+                          )}
+                        >
+                          {d.after}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <span className="text-[10px] text-muted-foreground">
+                    {preview.microcyclesRecomputed} semana(s) recalculadas
+                    {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
+                    {preview.microcyclesWithObjective > 0
+                      ? ` · ${preview.microcyclesWithObjective} con objetivo activo (sin tocar)`
+                      : ""}
+                  </span>
+                </>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
+                  Descartar
+                </Button>
+                <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
+                  Aplicar cambios
+                </Button>
+              </div>
+            </div>
           ) : null}
         </div>
-
-        {inverse ? (
-          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
-            Periodización inversa activa: desactívala para poder mover los diales (ambos reponderan el mismo gradiente y no se combinan en V1).
-          </p>
-        ) : null}
-
-        {DIAL_NAMES.map((name) => {
-          const meta = DIAL_META[name];
-          const value = draftDials[name] ?? 0;
-          return (
-            <div key={name} className="flex flex-col gap-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-foreground">{meta.label}</span>
-                <span className="font-mono tabular-nums text-muted-foreground">{value.toFixed(2)}</span>
-              </div>
-              <Slider
-                min={-1}
-                max={1}
-                step={0.05}
-                value={value}
-                disabled={inverse}
-                onValueChange={(v) => onDialChange(name, typeof v === "number" ? v : (v[0] ?? 0))}
-              />
-              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                <span>{meta.lowLabel}</span>
-                <span>{meta.highLabel}</span>
-              </div>
-            </div>
-          );
-        })}
-
-        {isDirty ? (
-          <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
-            <span className="text-[11px] font-medium text-foreground">
-              Previsualización del impacto
-            </span>
-            {previewLoading ? (
-              <span className="text-[11px] text-muted-foreground">Calculando…</span>
-            ) : preview ? (
-              <>
-                <div className="flex flex-col gap-1">
-                  {preview.aggregateDelta.map((d) => (
-                    <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
-                      {isZoneCode(d.zone_code) ? (
-                        <ZoneBadge code={d.zone_code} size="sm" />
-                      ) : (
-                        <span className="font-mono text-[10px]">{d.zone_code}</span>
-                      )}
-                      <span className="text-muted-foreground">{d.before}%</span>
-                      <span aria-hidden>→</span>
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          d.after > d.before
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : d.after < d.before
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-foreground",
-                        )}
-                      >
-                        {d.after}%
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <span className="text-[10px] text-muted-foreground">
-                  {preview.microcyclesRecomputed} semana(s) recalculadas
-                  {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
-                  {preview.microcyclesWithObjective > 0
-                    ? ` · ${preview.microcyclesWithObjective} con objetivo activo (sin tocar)`
-                    : ""}
-                </span>
-              </>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
-                Descartar
-              </Button>
-              <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
-                Aplicar cambios
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {/* --------------------------- Modo de bloque (increment 2, por mesociclo) --------------------------- */}
-      <MesocycleModePanel periodizationId={periodizationId} inverseActive={inverse} />
+      </details>
 
       {/* --------------------------- Periodización inversa --------------------------- */}
       <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-2">

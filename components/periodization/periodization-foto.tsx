@@ -283,7 +283,7 @@ function MicrocycleTypeCell({
             type="button"
             disabled={isPending}
             className={cn(
-              "h-6 w-full rounded px-1 text-center text-[11px] font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
+              "h-6 w-full rounded px-1 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
               cls,
             )}
           >
@@ -410,7 +410,7 @@ function PlanVolumeCell({
         placeholder="—"
         title={isOverride ? "Editado a mano: el motor no recalcula esta celda." : undefined}
         className={cn(
-          "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-[11px] tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
+          "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
           isOverride && CELL_OVERRIDE_CLS,
         )}
       />
@@ -510,12 +510,12 @@ function ZoneDistributionCell({
                 : undefined
             }
             className={cn(
-              "relative h-6 w-full rounded border border-transparent px-1 text-center font-mono text-[10px] tabular-nums hover:border-border disabled:opacity-50",
-              hasAny ? "text-foreground" : "text-muted-foreground",
+              "relative h-6 w-full rounded border border-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border disabled:opacity-50",
+              hasAny ? "font-medium text-foreground" : EMPTY_CELL_CLS,
               isOverride && CELL_OVERRIDE_CLS,
             )}
           >
-            {display || "—"}
+            {display || "·"}
             {isOverride ? (
               <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} />
             ) : null}
@@ -609,11 +609,11 @@ function TestCell({
             type="button"
             disabled={isPending}
             className={cn(
-              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-[10px] hover:border-border disabled:opacity-50",
-              current ? "text-foreground" : "text-muted-foreground",
+              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
+              current ? "font-medium text-foreground" : EMPTY_CELL_CLS,
             )}
           >
-            {current ?? "—"}
+            {current ?? "·"}
           </button>
         }
       />
@@ -836,8 +836,14 @@ export function PeriodizationFotoView({
 /* ---------- Table ---------- */
 
 const ROW_LABEL_CLS =
-  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-[10px] font-medium uppercase tracking-wider text-foreground/70";
 const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
+/** Vacío: casi invisible, un único glifo (P0.2). Nunca "—" en celdas de datos. */
+const EMPTY_CELL_CLS = "text-muted-foreground/25";
+/** Regla vertical más marcada en la primera columna de cada bloque de mesociclo/fase (P1.1). */
+const BLOCK_START_CLS = "border-l-2 border-l-border";
+/** Zebra para las filas de métrica "planas" (sin color semántico propio) (P1.1). */
+const ZEBRA_ROW_CLS = "even:bg-muted/20";
 
 /**
  * Fase 4: contrato de "tres estados de celda" (P0.1/P0.2 de revision-mockup.md).
@@ -874,6 +880,14 @@ function FotoTable({
 
   // Zones top→bottom in DESCENDING order so Excel matches: Z8..Z1
   const zonesDesc = [...data.zones].sort((a, b) => b.order_index - a.order_index);
+
+  // P1.1: primera semana de cada bloque de mesociclo (== cambio de fase,
+  // porque un mesociclo nunca cruza dos fases) → regla vertical más marcada
+  // para que el ojo agrupe columnas por bloque en vez de leer un muro plano.
+  const isBlockStart = React.useCallback(
+    (idx: number) => idx === 0 || weeks[idx]?.mesocycle_id !== weeks[idx - 1]?.mesocycle_id,
+    [weeks],
+  );
 
   /* ---------------- IntersectionObserver → microciclo visible ---------------- */
   // La tabla es transpuesta (semanas = columnas, no filas) y navega con scroll
@@ -945,14 +959,15 @@ function FotoTable({
         <thead className="sticky top-0 z-10 bg-background/95 backdrop-blur">
           <tr>
             <th className={cn(ROW_LABEL_CLS, "z-30")}>Semana</th>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <th
                 key={w.microcycle_id}
                 ref={setThRef(w.microcycle_id)}
                 data-microcycle-id={w.microcycle_id}
                 className={cn(
                   CELL_CLS,
-                  "min-w-[68px] text-center font-mono text-[11px] tabular-nums text-foreground",
+                  "min-w-[68px] text-center font-mono text-xs tabular-nums text-foreground",
+                  isBlockStart(idx) && BLOCK_START_CLS,
                 )}
               >
                 {w.week_number}
@@ -962,29 +977,38 @@ function FotoTable({
         </thead>
         <tbody>
           {/* Periodo */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Periodo</td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const lbl = w.phase_label ?? "";
               const bg = lbl ? PHASE_BG[lbl] ?? "" : "";
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, bg, "text-center text-[10px] font-medium uppercase")}
+                  className={cn(
+                    CELL_CLS,
+                    bg,
+                    "text-center text-[11px] font-medium uppercase",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  {lbl || "—"}
+                  {lbl || <span className={EMPTY_CELL_CLS}>·</span>}
                 </td>
               );
             })}
           </tr>
 
           {/* Mesociclo */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Mesociclo</td>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                className={cn(
+                  CELL_CLS,
+                  "text-center font-mono text-xs tabular-nums",
+                  isBlockStart(idx) && BLOCK_START_CLS,
+                )}
               >
                 {w.mesocycle_label}
               </td>
@@ -992,12 +1016,16 @@ function FotoTable({
           </tr>
 
           {/* Microciclo nº */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Microciclo Nº</td>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                className={cn(
+                  CELL_CLS,
+                  "text-center font-mono text-xs tabular-nums",
+                  isBlockStart(idx) && BLOCK_START_CLS,
+                )}
               >
                 {w.week_number}
               </td>
@@ -1005,10 +1033,10 @@ function FotoTable({
           </tr>
 
           {/* Microciclo tipo */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Tipo</td>
-            {weeks.map((w) => (
-              <td key={w.microcycle_id} className={CELL_CLS}>
+            {weeks.map((w, idx) => (
+              <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                 <MicrocycleTypeCell
                   microcycleId={w.microcycle_id}
                   currentType={w.microcycle_type}
@@ -1020,12 +1048,16 @@ function FotoTable({
           </tr>
 
           {/* Fechas */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Fechas</td>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center font-mono text-[10px] tabular-nums text-muted-foreground")}
+                className={cn(
+                  CELL_CLS,
+                  "text-center font-mono text-xs tabular-nums text-muted-foreground",
+                  isBlockStart(idx) && BLOCK_START_CLS,
+                )}
               >
                 {formatShortDateEs(w.week_start)}
               </td>
@@ -1033,12 +1065,12 @@ function FotoTable({
           </tr>
 
           {/* Competición */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Competición</td>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center")}
+                className={cn(CELL_CLS, "text-center", isBlockStart(idx) && BLOCK_START_CLS)}
               >
                 {w.competition ? (
                   <div className="flex flex-col items-center gap-0.5">
@@ -1046,28 +1078,28 @@ function FotoTable({
                       className="size-3 text-amber-600"
                       aria-hidden="true"
                     />
-                    <span className="truncate text-[10px] font-medium">
+                    <span className="truncate text-[11px] font-medium">
                       {w.competition.name}
                     </span>
                     <Badge
                       variant="secondary"
-                      className="h-4 px-1 text-[9px]"
+                      className="h-4 px-1 text-[10px]"
                     >
                       {w.competition.priority}
                     </Badge>
                   </div>
                 ) : (
-                  <span className="text-[10px] text-muted-foreground">—</span>
+                  <span className={cn("text-[11px]", EMPTY_CELL_CLS)}>·</span>
                 )}
               </td>
             ))}
           </tr>
 
           {/* Test */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Test</td>
-            {weeks.map((w) => (
-              <td key={w.microcycle_id} className={CELL_CLS}>
+            {weeks.map((w, idx) => (
+              <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                 <TestCell
                   microcycleId={w.microcycle_id}
                   current={w.test}
@@ -1079,15 +1111,18 @@ function FotoTable({
           </tr>
 
           {/* Personal (notes) — read-only for now */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Personal</td>
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center text-[10px] text-muted-foreground")}
+                className={cn(CELL_CLS, "text-center text-[11px]", isBlockStart(idx) && BLOCK_START_CLS)}
               >
-                <span className="truncate" title={w.notes ?? undefined}>
-                  {w.notes ? "·" : "—"}
+                <span
+                  className={cn("truncate", w.notes ? "font-semibold text-foreground" : EMPTY_CELL_CLS)}
+                  title={w.notes ?? undefined}
+                >
+                  ·
                 </span>
               </td>
             ))}
@@ -1100,8 +1135,8 @@ function FotoTable({
                 <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
                   PLAN {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name} (km)
                 </td>
-                {weeks.map((w) => (
-                  <td key={w.microcycle_id} className={CELL_CLS}>
+                {weeks.map((w, idx) => (
+                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                     <PlanVolumeCell
                       microcycleId={w.microcycle_id}
                       disciplineCode={disc.code}
@@ -1124,8 +1159,8 @@ function FotoTable({
                 <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
                   PLAN {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name} (h:mm)
                 </td>
-                {weeks.map((w) => (
-                  <td key={w.microcycle_id} className={CELL_CLS}>
+                {weeks.map((w, idx) => (
+                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                     <PlanVolumeCell
                       microcycleId={w.microcycle_id}
                       disciplineCode={disc.code}
@@ -1148,8 +1183,8 @@ function FotoTable({
                 <td className={cn(ROW_LABEL_CLS, "bg-muted/30")}>
                   Nº ses {DISCIPLINE_LABEL_SHORT[disc.code] ?? disc.name}
                 </td>
-                {weeks.map((w) => (
-                  <td key={w.microcycle_id} className={CELL_CLS}>
+                {weeks.map((w, idx) => (
+                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                     <PlanVolumeCell
                       microcycleId={w.microcycle_id}
                       disciplineCode={disc.code}
@@ -1183,8 +1218,8 @@ function FotoTable({
                 >
                   GYM Nº ses
                 </td>
-                {weeks.map((w) => (
-                  <td key={w.microcycle_id} className={CELL_CLS}>
+                {weeks.map((w, idx) => (
+                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                     <PlanVolumeCell
                       microcycleId={w.microcycle_id}
                       disciplineCode={gymDiscipline.code}
@@ -1207,14 +1242,18 @@ function FotoTable({
           ) : null}
 
           {/* Horas planeadas (computed) */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Horas planeadas</td>
             {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                className={cn(
+                  CELL_CLS,
+                  "text-center font-mono text-xs tabular-nums",
+                  isBlockStart(idx) && BLOCK_START_CLS,
+                )}
               >
-                {plannedHours(idx) || "·"}
+                {plannedHours(idx) || <span className={EMPTY_CELL_CLS}>·</span>}
               </td>
             ))}
           </tr>
@@ -1230,20 +1269,20 @@ function FotoTable({
               <LoadMetricToggle value={loadMetric} onChange={setLoadMetric} />
             </td>
             {/* fila vacía — solo sirve como separador visual */}
-            {weeks.map((w) => (
+            {weeks.map((w, idx) => (
               <td
                 key={w.microcycle_id}
-                className={cn(CELL_CLS, "bg-muted/20")}
+                className={cn(CELL_CLS, "bg-muted/20", isBlockStart(idx) && BLOCK_START_CLS)}
               />
             ))}
           </tr>
 
           {/* Carga planeada */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>
               {loadMetric} PLANEADO
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const val =
                 loadMetric === "ECO"
                   ? w.eco_planned != null
@@ -1255,7 +1294,11 @@ function FotoTable({
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
                   {val != null ? (
                     w.planned_load_is_estimate ? (
@@ -1263,10 +1306,10 @@ function FotoTable({
                         <span className="text-muted-foreground/60">≈</span> {val}
                       </span>
                     ) : (
-                      val
+                      <span className="font-medium text-foreground">{val}</span>
                     )
                   ) : (
-                    <span className="text-muted-foreground/50">·</span>
+                    <span className={EMPTY_CELL_CLS}>·</span>
                   )}
                 </td>
               );
@@ -1274,11 +1317,11 @@ function FotoTable({
           </tr>
 
           {/* Carga real */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={cn(ROW_LABEL_CLS, "text-muted-foreground/70")}>
               {loadMetric} REAL
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const val =
                 loadMetric === "ECO"
                   ? w.eco_real != null
@@ -1290,9 +1333,13 @@ function FotoTable({
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums text-muted-foreground")}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums text-muted-foreground",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  {val != null ? val : <span className="text-muted-foreground/40">·</span>}
+                  {val != null ? val : <span className={EMPTY_CELL_CLS}>·</span>}
                 </td>
               );
             })}
@@ -1304,20 +1351,25 @@ function FotoTable({
           {/* ------------------------------------------------------------ */}
 
           {/* TSB / forma proyectada */}
-          <tr className="border-t-2 border-t-border">
+          <tr className={cn("border-t-2 border-t-border", ZEBRA_ROW_CLS)}>
             <td
               className={ROW_LABEL_CLS}
               title="Proyección PMC simple (CTL EWMA 42d, ATL 7d) desde el CTL actual del atleta + la carga planeada de cada semana. No sustituye el PMC real diario."
             >
               TSB proyectado
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const m = w.coach_metrics;
-              const cls = m.tsb_status ? TSB_STATUS_CLS[m.tsb_status] : "text-muted-foreground/50";
+              const cls = m.tsb_status ? TSB_STATUS_CLS[m.tsb_status] : EMPTY_CELL_CLS;
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums", cls)}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    cls,
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                   title={
                     m.ctl_projected != null
                       ? `CTL proyectado ${m.ctl_projected} · ${m.tsb_status ?? "sin dato"}`
@@ -1331,56 +1383,72 @@ function FotoTable({
           </tr>
 
           {/* Tirada larga (carrera) */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
               title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de carrera planeadas esa semana. No hay dato de sesión individual persistido."
             >
               Tirada larga (h)
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const v = w.coach_metrics.long_run_hours;
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  {v != null ? v.toFixed(1) : <span className="text-muted-foreground/50">·</span>}
+                  {v != null ? (
+                    <span className="font-medium text-foreground">{v.toFixed(1)}</span>
+                  ) : (
+                    <span className={EMPTY_CELL_CLS}>·</span>
+                  )}
                 </td>
               );
             })}
           </tr>
 
           {/* Rodaje largo (ciclismo) */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
               title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de ciclismo planeadas esa semana. No hay dato de sesión individual persistido."
             >
               Rodaje largo (h)
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const v = w.coach_metrics.long_ride_hours;
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  {v != null ? v.toFixed(1) : <span className="text-muted-foreground/50">·</span>}
+                  {v != null ? (
+                    <span className="font-medium text-foreground">{v.toFixed(1)}</span>
+                  ) : (
+                    <span className={EMPTY_CELL_CLS}>·</span>
+                  )}
                 </td>
               );
             })}
           </tr>
 
           {/* Ramp (delta CTL) */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
               title="Delta CTL vs. la semana anterior. Aviso (ámbar) si supera el cap híbrido D-B: min(0.30×CTL, 8), sub-cap 5 para impacto de carrera."
             >
               Ramp (ΔCTL)
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const m = w.coach_metrics;
               const exceeds = m.ramp_exceeds_cap;
               return (
@@ -1388,7 +1456,8 @@ function FotoTable({
                   key={w.microcycle_id}
                   className={cn(
                     CELL_CLS,
-                    "text-center font-mono text-[11px] tabular-nums",
+                    "text-center font-mono text-xs tabular-nums font-medium text-foreground",
+                    isBlockStart(idx) && BLOCK_START_CLS,
                     exceeds && "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200 font-semibold",
                   )}
                   title={
@@ -1403,7 +1472,7 @@ function FotoTable({
                       {exceeds ? " ⚠" : ""}
                     </>
                   ) : (
-                    <span className="text-muted-foreground/50">·</span>
+                    <span className={cn("font-normal", EMPTY_CELL_CLS)}>·</span>
                   )}
                 </td>
               );
@@ -1412,21 +1481,24 @@ function FotoTable({
 
           {/* ACWR: SEPARADO de Cumplimiento (P0.4), esto es agudo/crónico sobre
               la carga PLANEADA, no real/plan (eso vive en la pestaña Cumplimiento). */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
               title="ACWR = carga planeada de esta semana / media de las hasta 4 semanas previas planeadas. Semáforo: verde 0.8-1.3, ámbar >1.3, gris <0.8 o sin historial. SEPARADO del Cumplimiento (real/plan), ver pestaña Cumplimiento."
             >
               ACWR
             </td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const m = w.coach_metrics;
               const cls = m.acwr_status ? ACWR_STATUS_CLS[m.acwr_status] : "bg-muted text-muted-foreground";
               return (
-                <td key={w.microcycle_id} className={CELL_CLS}>
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
+                >
                   <span
                     className={cn(
-                      "flex h-6 w-full items-center justify-center rounded font-mono text-[11px] tabular-nums",
+                      "flex h-6 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
                       cls,
                     )}
                   >
@@ -1438,16 +1510,24 @@ function FotoTable({
           </tr>
 
           {/* Sesiones totales */}
-          <tr>
+          <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Sesiones totales</td>
-            {weeks.map((w) => {
+            {weeks.map((w, idx) => {
               const v = w.coach_metrics.sessions_total;
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, "text-center font-mono text-[11px] tabular-nums")}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  {v != null ? v : <span className="text-muted-foreground/50">·</span>}
+                  {v != null ? (
+                    <span className="font-medium text-foreground">{v}</span>
+                  ) : (
+                    <span className={EMPTY_CELL_CLS}>·</span>
+                  )}
                 </td>
               );
             })}
@@ -1464,13 +1544,13 @@ function FotoTable({
               >
                 {z.code}
               </td>
-              {weeks.map((w) => {
+              {weeks.map((w, idx) => {
                 const zd = w.zone_distribution.find(
                   (x) => x.zone_code === z.code,
                 );
                 const zt = w.zone_targets.find((x) => x.zone_code === z.code);
                 return (
-                  <td key={w.microcycle_id} className={CELL_CLS}>
+                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
                     <ZoneDistributionCell
                       microcycleId={w.microcycle_id}
                       zoneCode={z.code}

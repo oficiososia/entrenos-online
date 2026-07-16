@@ -98,14 +98,14 @@ const DISC_LABELS: Record<string, string> = {
  * separated even at a glance. Subtle in both light and dark themes.
  */
 const ZONE_BAND_TINT: Record<ZoneCode, string> = {
-  Z1: "bg-zone-z1/8 dark:bg-zone-z1/12",
-  Z2: "bg-zone-z2/8 dark:bg-zone-z2/12",
-  Z3: "bg-zone-z3/8 dark:bg-zone-z3/12",
-  Z4: "bg-zone-z4/8 dark:bg-zone-z4/12",
-  Z5: "bg-zone-z5/8 dark:bg-zone-z5/12",
-  Z6: "bg-zone-z6/8 dark:bg-zone-z6/12",
-  Z7: "bg-zone-z7/8 dark:bg-zone-z7/12",
-  Z8: "bg-zone-z8/8 dark:bg-zone-z8/12",
+  Z1: "bg-zone-z1/15 dark:bg-zone-z1/20",
+  Z2: "bg-zone-z2/15 dark:bg-zone-z2/20",
+  Z3: "bg-zone-z3/15 dark:bg-zone-z3/20",
+  Z4: "bg-zone-z4/15 dark:bg-zone-z4/20",
+  Z5: "bg-zone-z5/15 dark:bg-zone-z5/20",
+  Z6: "bg-zone-z6/15 dark:bg-zone-z6/20",
+  Z7: "bg-zone-z7/15 dark:bg-zone-z7/20",
+  Z8: "bg-zone-z8/15 dark:bg-zone-z8/20",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -767,7 +767,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
               {/* Esquina superior izquierda */}
               <th
                 scope="col"
-                className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-[10px] font-medium text-muted-foreground"
+                className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-[10px] font-medium text-foreground/70"
               >
                 Zona / Objetivo
               </th>
@@ -826,10 +826,10 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                             "tabular-nums text-[10px]",
                             zoneCount > 0
                               ? "font-semibold text-foreground"
-                              : "text-muted-foreground/50",
+                              : "text-muted-foreground/25",
                           )}
                         >
-                          {zoneCount > 0 ? zoneCount : "—"}
+                          {zoneCount > 0 ? zoneCount : "·"}
                         </span>
                         {zoneCount > 0 && (
                           <span className="text-muted-foreground/50">
@@ -851,18 +851,29 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                           key={col.key}
                           className={cn("group/row", ZONE_BAND_TINT[zone])}
                         >
-                          {/* Etiqueta de objetivo — sticky izquierda */}
+                          {/* Etiqueta de objetivo — sticky izquierda. Ancla un ZoneBadge
+                              sólido por fila (P1.2): la banda de zona ya no es la única
+                              señal de color al hacer scroll vertical dentro del grupo. */}
                           <td
                             className={cn(
-                              "sticky left-0 z-10 border-r px-2 py-0 text-[10px]",
+                              "sticky left-0 z-10 border-r px-2 py-0",
                               isLastObj ? "border-b-2 border-b-border" : "border-b",
                               "bg-background transition-colors duration-150 group-hover/row:bg-accent/30",
-                              col.objective.parent === "mantenimiento"
-                                ? "text-amber-700 dark:text-amber-400"
-                                : "text-muted-foreground",
                             )}
                           >
-                            {col.objective.short}
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <ZoneBadge code={zone} size="sm" />
+                              <span
+                                className={cn(
+                                  "truncate text-[11px]",
+                                  col.objective.parent === "mantenimiento"
+                                    ? "text-amber-700 dark:text-amber-400"
+                                    : "text-foreground/80",
+                                )}
+                              >
+                                {col.objective.short}
+                              </span>
+                            </div>
                           </td>
 
                           {/* 10 celdas de nivel */}
@@ -1105,26 +1116,26 @@ function CatalogCell({
       aria-label={`Editar ${coord.zone} ${coord.objCode} N${coord.level} — ${getCellVolume(row)}`}
     >
       <span className="text-sm font-bold tabular-nums leading-none text-foreground">
-        {getCellVolume(row) || "—"}
+        {getCellVolume(row) || "·"}
       </span>
       <div className="flex items-center gap-0.5">
-        <span className="text-[10px] tabular-nums leading-none text-muted-foreground">
+        <span className="text-[11px] tabular-nums leading-none text-muted-foreground">
           {row.ladder_count} pelda{row.ladder_count === 1 ? "ño" : "ños"}
         </span>
         {/* F4 derivation badges */}
         {state === "auto" && (
-          <span className="rounded bg-muted px-0.5 py-px text-[9px] font-medium leading-none text-muted-foreground">
+          <span className="rounded bg-muted px-0.5 py-px text-[10px] font-medium leading-none text-muted-foreground">
             auto
           </span>
         )}
         {state === "locked" && (
-          <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-0.5 py-px text-[9px] font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+          <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-0.5 py-px text-[10px] font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
             <Lock className="size-2.5" />
             fijado
           </span>
         )}
         {state === "canonical" && (
-          <span className="rounded bg-primary/10 px-0.5 py-px text-[9px] font-medium leading-none text-primary">
+          <span className="rounded bg-primary/10 px-0.5 py-px text-[10px] font-medium leading-none text-primary">
             N10
           </span>
         )}

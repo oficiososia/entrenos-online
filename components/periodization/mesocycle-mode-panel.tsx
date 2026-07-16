@@ -7,7 +7,9 @@
  * natación/bici/carrera" (limitador-por-bloque), DENTRO del panel de
  * individualización (coach-dials-panel.tsx, que renderiza este componente).
  *
- * CONVIVE con los 3 diales de arriba, no los reemplaza (decisión de diseño,
+ * CONVIVE con los 3 diales (P1.3 revision-diseno-entrenador.md: ahora vive
+ * debajo, en el <details> "Ajuste avanzado" de coach-dials-panel.tsx), no los
+ * reemplaza (decisión de diseño,
  * documentada en seed-zone-targets.ts/coach-dial-recompute.ts): un mesociclo
  * SIN modo declarado sigue heredando los diales del plan (comportamiento
  * idéntico a antes de este incremento — "Sin modo (usa los diales)"); un
@@ -260,7 +262,9 @@ function MesocycleModeEditor({ periodizationId, mesocycle, inverseActive, onSave
           </SelectContent>
         </Select>
         <span className="text-[10px] leading-snug text-muted-foreground">
-          {draftMode ? MODE_META[draftMode].hint : "Este bloque hereda los 3 diales del plan (arriba)."}
+          {draftMode
+            ? MODE_META[draftMode].hint
+            : "Este bloque hereda los 3 diales del plan (abajo, en «Ajuste avanzado»)."}
         </span>
       </div>
 
