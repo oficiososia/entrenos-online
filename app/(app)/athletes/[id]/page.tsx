@@ -185,6 +185,7 @@ export default async function AthleteProfilePage({
         code: d.code as DisciplineCode,
         thresholdPaceSeconds: z?.thresholdPaceSeconds ?? null,
         thresholdCyclingDecimal: z?.thresholdCyclingDecimal ?? null,
+        updatedAt: z?.thresholdUpdatedAt ?? null,
       };
     },
   );

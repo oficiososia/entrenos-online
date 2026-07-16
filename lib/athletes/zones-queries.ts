@@ -27,6 +27,14 @@ export interface AthleteDisciplineZones {
    * (p.ej. TP-export). `getAthleteZones` siempre lo rellena.
    */
   thresholdSource?: ThresholdSource;
+  /**
+   * Cuándo se actualizó por última vez el umbral MANUAL del atleta
+   * (`athlete_thresholds.updated_at`). `null` si el umbral efectivo viene del
+   * nivel (no hay medición propia que fechar) o si no hay umbral. Opcional
+   * por el mismo motivo que `thresholdSource` arriba (no romper consumidores
+   * existentes que solo leen zones/threshold).
+   */
+  thresholdUpdatedAt?: string | null;
   /** Los 8 ZoneRange ya calculados ([] si no hay umbral para la disciplina). */
   zones: ZoneRange[];
 }
@@ -35,6 +43,7 @@ interface ThresholdRow {
   discipline_id: number;
   threshold_pace_seconds: number | null;
   threshold_cycling_decimal: number | null;
+  updated_at: string;
 }
 
 interface LevelRow {
@@ -70,6 +79,8 @@ interface EffectiveThreshold {
   paceSeconds: number | null;
   cyclingDecimal: number | null;
   source: ThresholdSource;
+  /** `athlete_thresholds.updated_at` cuando `source === "athlete"`; si no, `null`. */
+  updatedAt: string | null;
 }
 
 /**
@@ -107,7 +118,7 @@ export async function getAthleteZones(
     supabase
       .from("athlete_thresholds")
       .select(
-        "discipline_id, threshold_pace_seconds, threshold_cycling_decimal",
+        "discipline_id, threshold_pace_seconds, threshold_cycling_decimal, updated_at",
       )
       .eq("athlete_id", athleteId),
     supabase
@@ -201,6 +212,7 @@ export async function getAthleteZones(
           paceSeconds: pace,
           cyclingDecimal: cycling,
           source: "athlete",
+          updatedAt: athleteRow.updated_at,
         };
       }
     }
@@ -221,12 +233,18 @@ export async function getAthleteZones(
             paceSeconds: pace,
             cyclingDecimal: cycling,
             source: "level",
+            updatedAt: null,
           };
         }
       }
     }
 
-    return { paceSeconds: null, cyclingDecimal: null, source: "none" };
+    return {
+      paceSeconds: null,
+      cyclingDecimal: null,
+      source: "none",
+      updatedAt: null,
+    };
   }
 
   const result: AthleteDisciplineZones[] = [];
@@ -271,6 +289,7 @@ export async function getAthleteZones(
       thresholdPaceSeconds: effective.paceSeconds,
       thresholdCyclingDecimal: effective.cyclingDecimal,
       thresholdSource: effective.source,
+      thresholdUpdatedAt: effective.updatedAt,
       zones,
     });
   }

@@ -13,6 +13,7 @@ import {
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { upsertAthleteThreshold } from "@/app/(app)/athletes/actions";
+import { formatRelative } from "@/components/athletes/field-origin-badge";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -25,6 +26,8 @@ export interface ThresholdDisciplineInput {
   thresholdPaceSeconds: number | null;
   /** Umbral actual en W/kg (ciclismo) o null. */
   thresholdCyclingDecimal: number | null;
+  /** `athlete_thresholds.updated_at` del umbral efectivo, o null si viene del nivel / no existe. */
+  updatedAt: string | null;
 }
 
 interface AthleteThresholdsCardProps {
@@ -37,6 +40,9 @@ const PACE_UNIT_LABEL: Record<DisciplineCode, string> = {
   carrera: "min:seg / km",
   ciclismo: "W/kg",
 };
+
+/** Días sin remedir el umbral a partir de los cuales avisamos que está antiguo (8 semanas). */
+const STALE_THRESHOLD_DAYS = 56;
 
 /* -------------------------------------------------------------------------- */
 /* mm:ss helpers                                                               */
@@ -123,6 +129,14 @@ function ThresholdRow({
 
   const dirty = value.trim() !== initialValue.trim();
 
+  const updatedLabel = discipline.updatedAt
+    ? formatRelative(discipline.updatedAt)
+    : null;
+  const isStale =
+    discipline.updatedAt != null &&
+    (Date.now() - new Date(discipline.updatedAt).getTime()) / 86_400_000 >
+      STALE_THRESHOLD_DAYS;
+
   async function handleSave() {
     if (saving) return;
 
@@ -203,6 +217,18 @@ function ThresholdRow({
             }
           }}
         />
+        {updatedLabel ? (
+          <span
+            className={
+              isStale
+                ? "text-[10px] text-amber-600 dark:text-amber-400"
+                : "text-[10px] text-muted-foreground"
+            }
+          >
+            Actualizado {updatedLabel}
+            {isStale ? " · revisa si sigue vigente" : ""}
+          </span>
+        ) : null}
       </div>
 
       <Button
