@@ -84,24 +84,33 @@ function isIsoDate(v: unknown): v is string {
 // validaremos contra los enums DESPUÉS (descartando lo inválido) en vez de
 // confiar ciegamente en el LLM.
 
+// TODOS los campos .nullable() (NO .nullish()/.optional()): con @ai-sdk/openai en
+// STRICT mode (Structured Outputs, por defecto), un campo .optional()/.nullish() se
+// EXCLUYE del `required` del JSON Schema. Si NINGÚN campo es required, OpenAI RECHAZA
+// la petición con 400 ("required must include every key in properties") en CADA
+// llamada no-apertura; el try/catch de extractDraftPatch la traga y el copiloto
+// devuelve el fallbackReply enlatado SIN rellenar el borrador (bug de producción:
+// "Tomo nota. ¿Me confirmas la prueba objetivo y la fecha?" en bucle). Con .nullable()
+// el campo queda en `required` pero admite null = "no lo he entendido"; sanitizePatch
+// ya trata null igual que vacío. NO volver a .nullish()/.optional() aquí.
 const PatchSchema = z.object({
-  athlete_name: z.string().nullish(),
-  periodization_name: z.string().nullish(),
-  event_name: z.string().nullish(),
-  event_date: z.string().nullish(),
-  sport: z.string().nullish(),
-  distance: z.string().nullish(),
-  priority: z.string().nullish(),
-  start_date: z.string().nullish(),
-  end_date: z.string().nullish(),
-  weekly_hours: z.number().nullish(),
+  athlete_name: z.string().nullable(),
+  periodization_name: z.string().nullable(),
+  event_name: z.string().nullable(),
+  event_date: z.string().nullable(),
+  sport: z.string().nullable(),
+  distance: z.string().nullable(),
+  priority: z.string().nullable(),
+  start_date: z.string().nullable(),
+  end_date: z.string().nullable(),
+  weekly_hours: z.number().nullable(),
   /**
    * code de metodología o el literal "none" para "sin metodología". null/""
    * => no se toca. Se valida contra el catálogo recibido.
    */
-  methodology_code: z.string().nullish(),
-  preferences_text: z.string().nullish(),
-  ambiguities: z.array(z.string()).nullish(),
+  methodology_code: z.string().nullable(),
+  preferences_text: z.string().nullable(),
+  ambiguities: z.array(z.string()).nullable(),
 });
 
 const ExtractSchema = z.object({
