@@ -114,6 +114,11 @@ export default async function ChatConversationPage({ params }: PageProps) {
           <ChatLoadError description="Ha ocurrido un error al leer los mensajes de esta conversación. No se ha perdido nada; vuelve a intentarlo." />
         ) : (
           <ChatThread
+            // key fuerza REMONTAR al cambiar de conversación: sin esto, el estado
+            // interno del hilo (historial) persiste y se envía como contexto del
+            // modelo en el 1er turno de la conversación "nueva" (F8). Mismo patrón
+            // que library-copilot-panel.
+            key={conversation.id}
             conversationId={conversation.id}
             initialMessages={initialMessages}
           />

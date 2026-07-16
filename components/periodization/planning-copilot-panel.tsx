@@ -266,6 +266,9 @@ export function PlanningCopilotPanel({
           en ChatComposer (superficie única, Fase 4 §3.2 diseno.md). */}
       <div className="flex min-h-0 flex-1 flex-col">
         <ChatThread
+          // Remonta al cambiar de conversación para no arrastrar historial stale
+          // como contexto del modelo (F8; paridad con library-copilot-panel).
+          key={conversationId}
           conversationId={conversationId}
           initialMessages={initialMessages}
           getExtraBody={getExtraBody}
