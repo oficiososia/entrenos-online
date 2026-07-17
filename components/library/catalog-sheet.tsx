@@ -753,6 +753,31 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           (batching || generating) && "opacity-70",
         )}
       >
+        {/* Empty-state guiado (P2.3): con la disciplina totalmente vacía, antepone
+            orientación en vez de dejar que el coach adivine por dónde empezar.
+            Las zonas vacías ya se pliegan por defecto (isZoneCollapsed), así que
+            esto NO compite con una rejilla de 400 "+" — solo faltaba el mensaje.
+            No sustituye la rejilla: sigue accesible justo debajo. */}
+        {filledCount === 0 && (
+          <div className="flex justify-center border-b bg-muted/30 px-3 py-3">
+            <div className="flex max-w-md items-start gap-2.5 text-left">
+              <Sparkles
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-foreground">
+                  Empieza por el nivel N10 de una zona
+                </p>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Abre una zona (clic en su banda), define el entreno máximo en
+                  la columna N10 —la de la derecha— y deja que la IA genere la
+                  escalera N1–N9.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
         <table className="table-fixed w-full border-separate border-spacing-0 text-xs">
           <colgroup>
             {/* Columna etiqueta — ancho fijo */}

@@ -6,6 +6,8 @@ import { Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { ZoneBadge } from "@/components/domain/zone-badge";
+import type { ZoneCode } from "@/components/domain/zone-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +60,30 @@ const PHASE_BG: Record<string, string> = {
   TRANSICION:
     "bg-stone-50 text-stone-900 dark:bg-stone-800/40 dark:text-stone-200",
 };
+
+/**
+ * Tinte de fila por zona (P1.4): mismo idioma de color que el catálogo — las
+ * filas de zona dejan de compartir un `bg-amber-50/30` genérico (Z5 se leía
+ * igual que Z1) y usan el token `--zone-*` correspondiente. Mismas
+ * intensidades que ZONE_BAND_TINT en catalog-sheet.tsx (/15 claro, /20
+ * oscuro) para que "color = zona" lea igual en las dos pantallas.
+ */
+const ZONE_ROW_TINT: Record<ZoneCode, string> = {
+  Z1: "bg-zone-z1/15 dark:bg-zone-z1/20",
+  Z2: "bg-zone-z2/15 dark:bg-zone-z2/20",
+  Z3: "bg-zone-z3/15 dark:bg-zone-z3/20",
+  Z4: "bg-zone-z4/15 dark:bg-zone-z4/20",
+  Z5: "bg-zone-z5/15 dark:bg-zone-z5/20",
+  Z6: "bg-zone-z6/15 dark:bg-zone-z6/20",
+  Z7: "bg-zone-z7/15 dark:bg-zone-z7/20",
+  Z8: "bg-zone-z8/15 dark:bg-zone-z8/20",
+};
+
+/** `zones.code` llega de BD como `string`; los datos reales son siempre
+ * Z1..Z8 pero esto evita un cast ciego si algún día no lo son. */
+function isZoneCode(code: string): code is ZoneCode {
+  return Object.prototype.hasOwnProperty.call(ZONE_ROW_TINT, code);
+}
 
 const DISCIPLINE_LETTER: Record<string, string> = {
   natacion: "N",
@@ -1533,38 +1559,55 @@ function FotoTable({
             })}
           </tr>
 
-          {/* Zones — Z8 .. Z1 (desc) */}
-          {zonesDesc.map((z) => (
-            <tr key={z.code} className="bg-amber-50/30 dark:bg-amber-900/10">
-              <td
-                className={cn(
-                  ROW_LABEL_CLS,
-                  "bg-amber-50/30 dark:bg-amber-900/10",
-                )}
+          {/* Zones — Z8 .. Z1 (desc). Mismo idioma de color que el catálogo
+              (P1.4): ZoneBadge ancla el color en la etiqueta sticky y el
+              tinte --zone-* marca la fila, en vez del ámbar genérico que
+              igualaba todas las zonas. */}
+          {zonesDesc.map((z) => {
+            const zoneCode = isZoneCode(z.code) ? z.code : null;
+            return (
+              <tr
+                key={z.code}
+                className={
+                  zoneCode
+                    ? ZONE_ROW_TINT[zoneCode]
+                    : "bg-amber-50/30 dark:bg-amber-900/10"
+                }
               >
-                {z.code}
-              </td>
-              {weeks.map((w, idx) => {
-                const zd = w.zone_distribution.find(
-                  (x) => x.zone_code === z.code,
-                );
-                const zt = w.zone_targets.find((x) => x.zone_code === z.code);
-                return (
-                  <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    <ZoneDistributionCell
-                      microcycleId={w.microcycle_id}
-                      zoneCode={z.code}
-                      sessionsByDiscipline={zd?.sessions_by_discipline ?? {}}
-                      disciplines={disciplines}
-                      isPending={isPending}
-                      startAction={startAction}
-                      isOverride={zt?.is_manual_override === true}
-                    />
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+                <td className={ROW_LABEL_CLS}>
+                  {zoneCode ? (
+                    <ZoneBadge code={zoneCode} size="sm" />
+                  ) : (
+                    z.code
+                  )}
+                </td>
+                {weeks.map((w, idx) => {
+                  const zd = w.zone_distribution.find(
+                    (x) => x.zone_code === z.code,
+                  );
+                  const zt = w.zone_targets.find(
+                    (x) => x.zone_code === z.code,
+                  );
+                  return (
+                    <td
+                      key={w.microcycle_id}
+                      className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
+                    >
+                      <ZoneDistributionCell
+                        microcycleId={w.microcycle_id}
+                        zoneCode={z.code}
+                        sessionsByDiscipline={zd?.sessions_by_discipline ?? {}}
+                        disciplines={disciplines}
+                        isPending={isPending}
+                        startAction={startAction}
+                        isOverride={zt?.is_manual_override === true}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
