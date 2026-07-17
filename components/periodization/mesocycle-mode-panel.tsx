@@ -96,18 +96,38 @@ interface MesocycleModePanelProps {
   periodizationId: string;
   /** El panel padre ya sabe si la inversa está activa (fetchPeriodizationInverse); se reusa para deshabilitar este selector igual que los sliders de diales. */
   inverseActive: boolean;
+  /**
+   * Mesociclo a preseleccionar en el picker (p.ej. el badge que pulsó el
+   * coach en mesocycle-bar.tsx). Solo actúa en la carga INICIAL -- `selectedId`
+   * arranca en null, así que `current` gana en cualquier recarga posterior
+   * (onSaved) y respeta lo que el coach ya haya elegido con el picker. Si el
+   * id no aparece entre los mesociclos devueltos por
+   * fetchMesocyclesForModePicker, cae al primero (mismo comportamiento que
+   * sin este prop).
+   */
+  initialMesocycleId?: string | null;
 }
 
-export function MesocycleModePanel({ periodizationId, inverseActive }: MesocycleModePanelProps) {
+export function MesocycleModePanel({
+  periodizationId,
+  inverseActive,
+  initialMesocycleId,
+}: MesocycleModePanelProps) {
   const [mesocycles, setMesocycles] = React.useState<MesocycleModeOption[]>([]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   const loadMesocycles = React.useCallback(() => {
     void fetchMesocyclesForModePicker(periodizationId).then((rows) => {
       setMesocycles(rows);
-      setSelectedId((current) => current ?? rows[0]?.id ?? null);
+      setSelectedId((current) => {
+        if (current) return current;
+        if (initialMesocycleId && rows.some((r) => r.id === initialMesocycleId)) {
+          return initialMesocycleId;
+        }
+        return rows[0]?.id ?? null;
+      });
     });
-  }, [periodizationId]);
+  }, [periodizationId, initialMesocycleId]);
 
   React.useEffect(() => {
     loadMesocycles();

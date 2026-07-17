@@ -25,11 +25,10 @@ interface MesocycleBarProps {
    * mesocycles.coach_block_mode — ver lib/periodization/block-modes.ts).
    * Objetivo 3 (revision-diseno-entrenador.md): el modo deja de estar
    * enterrado en Individualización y se hace visible aquí, en la barra.
-   * Opcional/nullable a propósito: el llamador (periodization-timeline.tsx)
-   * ya trae `coach_block_mode` en su `MesocycleRow` (lib/periodization/queries.ts)
-   * pero HOY todavía no lo pasa a este componente — sin este prop el badge
-   * simplemente no se pinta (no rompe nada). Ver informe del commit para el
-   * diff de una línea que falta en la llamada a <MesocycleBar>.
+   * Opcional/nullable porque el badge es puramente informativo cuando no hay
+   * modo declarado (NULL = hereda los diales del plan) — periodization-timeline.tsx
+   * pasa `m.coach_block_mode as BlockMode | null` desde su `MesocycleRow`
+   * (lib/periodization/queries.ts).
    */
   coachBlockMode?: BlockMode | null;
   /**
@@ -37,13 +36,17 @@ interface MesocycleBarProps {
    * el control "Sin modo" cuando el mesociclo no tiene ninguno declarado)
    * abre <MesocycleModePanel> — el MISMO selector que ya vive en
    * Individualización (coach-dials-panel.tsx), sin duplicar su lógica.
-   * MesocycleModePanel hace su propio fetch de la lista de mesociclos y NO
-   * acepta una selección inicial, así que el popover siempre abre en el
-   * primer mesociclo del plan; el coach lo cambia con el picker interno si
-   * no es el que pulsó (limitación conocida, documentada en el informe).
    * Sin este prop, el badge queda de solo lectura.
    */
   periodizationId?: string;
+  /**
+   * UUID de ESTE mesociclo (mesocycles.id). Se reenvía a MesocycleModePanel
+   * como `initialMesocycleId` para que el popover abra directamente en el
+   * mesociclo cuyo badge pulsó el coach, en vez de siempre el primero del
+   * plan. Opcional: sin este prop, MesocycleModePanel cae a su comportamiento
+   * previo (primer mesociclo del plan que devuelva fetchMesocyclesForModePicker).
+   */
+  mesocycleId?: string;
 }
 
 /** Etiqueta + acento de color por modo, para el badge de esta barra. Copia
@@ -82,6 +85,7 @@ export function MesocycleBar({
   athleteWeeklyHoursTarget,
   coachBlockMode,
   periodizationId,
+  mesocycleId,
 }: MesocycleBarProps) {
   // Valor efectivo: override del mesociclo o herencia del atleta.
   const effectiveHours =
@@ -129,7 +133,11 @@ export function MesocycleBar({
           }
         />
         <PopoverContent className="w-80 max-h-[70vh] overflow-y-auto p-3" align="start">
-          <MesocycleModePanel periodizationId={periodizationId} inverseActive={inverseActive} />
+          <MesocycleModePanel
+            periodizationId={periodizationId}
+            inverseActive={inverseActive}
+            initialMesocycleId={mesocycleId}
+          />
         </PopoverContent>
       </Popover>
     );
