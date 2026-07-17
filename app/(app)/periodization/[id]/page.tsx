@@ -52,10 +52,8 @@ import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation"
 import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
-import {
-  ValidationQueuePanel,
-  countGeneratedPending,
-} from "@/components/periodization/validation-queue-panel";
+import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
+import { countGeneratedPending } from "@/lib/periodization/validation-queue";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;

@@ -21,6 +21,7 @@ import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
+import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
 import { deleteAssignment } from "@/app/(app)/periodization/actions";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
@@ -29,53 +30,15 @@ import type { WarmupCooldownOption } from "@/components/library/block-warmup-coo
 /* -------------------------------------------------------------------------- */
 /* Detección del estado "generado, pendiente de validar"                      */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de
- * docs/specs/planificacion-3-capas/arquitectura.md ("Cola de validación del
- * coach"). HOY no existe ninguna columna estructurada para "generado
- * pendiente de validar": `validation_status`/`is_generated` solo existen como
- * PROPUESTA en el propio doc de arquitectura (§ "Modelo de datos propuesto"),
- * nunca migrados (confirmado por grep en todo el repo). La ÚNICA señal
- * persistida hoy es este marcador de texto que
- * `lib/periodization/assign-catalog-workouts.ts` escribe en
- * `custom_description` cuando `resolveOrGenerate` (`resolve-catalog-workout.ts`)
- * no encuentra un bloque para la coordenada exacta y adapta el vecino de zona
- * más cercano de la MISMA disciplina — el `workout_id` asignado sigue siendo
- * un workout REAL del catálogo (el del vecino), reutilizado; "generado" es
- * una propiedad de esta OCURRENCIA (la asignación), no del workout en sí, que
- * en su zona propia no es generado.
- *
- * Ver el informe de esta tarea (commit) para la columna que haría falta para
- * una "Aceptar" real (promoción a biblioteca).
- */
-const GENERATED_MARKER = "⚙ GENERADO:";
-
-export function isGeneratedPendingAssignment(
-  a: Pick<AssignmentRow, "custom_description">,
-): boolean {
-  return (
-    typeof a.custom_description === "string" &&
-    a.custom_description.startsWith(GENERATED_MARKER)
-  );
-}
-
-/**
- * Cuenta total de asignaciones generadas-pendientes en toda la periodización.
- * Exportado para que `page.tsx` pueda mostrar el badge de conteo en la
- * pestaña sin duplicar el filtro (única fuente de verdad).
- */
-export function countGeneratedPending(mesocycles: MesocycleRow[]): number {
-  let count = 0;
-  for (const meso of mesocycles) {
-    for (const mc of meso.microcycles) {
-      for (const a of mc.assignments) {
-        if (isGeneratedPendingAssignment(a)) count += 1;
-      }
-    }
-  }
-  return count;
-}
+//
+// P0 (commit de este fix): `isGeneratedPendingAssignment` y
+// `countGeneratedPending` vivían aquí, pero este módulo lleva `"use client"`
+// en cabecera — Next.js trata TODOS sus exports como client references, así
+// que el Server Component `page.tsx` crasheaba al llamar a
+// `countGeneratedPending()`. Ambas son ahora lógica pura en
+// `lib/periodization/validation-queue.ts` (sin "use client"/"server-only",
+// importable desde ambos lados); este módulo solo re-usa
+// `isGeneratedPendingAssignment` para el filtro de `groups` de abajo.
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";

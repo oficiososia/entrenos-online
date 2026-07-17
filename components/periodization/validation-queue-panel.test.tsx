@@ -13,11 +13,14 @@
  *    jsdom; el botón "Aceptar" solo necesita quedar deshabilitado)
  *
  * Covers:
- *  1. isGeneratedPendingAssignment / countGeneratedPending (lógica pura)
- *  2. Empty state cuando no hay generados
- *  3. Agrupa por mesociclo y muestra el conteo
- *  4. "Descartar" llama a deleteAssignment(id) y retira la fila (optimista)
- *  5. "Aceptar" está deshabilitado (no existe columna de BD para persistirlo)
+ *  1. Empty state cuando no hay generados
+ *  2. Agrupa por mesociclo y muestra el conteo
+ *  3. "Descartar" llama a deleteAssignment(id) y retira la fila (optimista)
+ *  4. "Aceptar" está deshabilitado (no existe columna de BD para persistirlo)
+ *
+ * isGeneratedPendingAssignment / countGeneratedPending (lógica pura) se
+ * movieron a lib/periodization/validation-queue.test.ts junto con el módulo
+ * plano que las define ahora (P0: ver lib/periodization/validation-queue.ts).
  */
 
 import * as React from "react";
@@ -54,11 +57,7 @@ vi.mock("@/components/ui/tooltip", () => ({
 
 import { toast } from "sonner";
 import { deleteAssignment } from "@/app/(app)/periodization/actions";
-import {
-  ValidationQueuePanel,
-  isGeneratedPendingAssignment,
-  countGeneratedPending,
-} from "./validation-queue-panel";
+import { ValidationQueuePanel } from "./validation-queue-panel";
 import type {
   AssignmentRow,
   MesocycleRow,
@@ -142,39 +141,6 @@ const baseProps = {
   athleteZones: [],
   athleteLevels: {},
 };
-
-describe("isGeneratedPendingAssignment / countGeneratedPending", () => {
-  it("detecta el marcador ⚙ GENERADO: en custom_description", () => {
-    expect(
-      isGeneratedPendingAssignment({ custom_description: GENERATED_NOTE }),
-    ).toBe(true);
-  });
-
-  it("false para null, vacío, o texto sin el marcador", () => {
-    expect(isGeneratedPendingAssignment({ custom_description: null })).toBe(
-      false,
-    );
-    expect(isGeneratedPendingAssignment({ custom_description: "" })).toBe(
-      false,
-    );
-    expect(
-      isGeneratedPendingAssignment({
-        custom_description: "nota normal del coach",
-      }),
-    ).toBe(false);
-  });
-
-  it("countGeneratedPending cuenta a través de meso/micro/assignments anidados", () => {
-    const generated = makeAssignment({
-      id: "a1",
-      custom_description: GENERATED_NOTE,
-    });
-    const normal = makeAssignment({ id: "a2", custom_description: null });
-    expect(countGeneratedPending(makeMesocycles([generated, normal]))).toBe(
-      1,
-    );
-  });
-});
 
 describe("ValidationQueuePanel", () => {
   beforeEach(() => {
