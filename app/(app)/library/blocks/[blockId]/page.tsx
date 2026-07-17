@@ -46,6 +46,7 @@ import type { DisciplineCode as CopyDisciplineCode } from "@/lib/workouts/traini
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
+import { FamilyScalingRuleTrigger } from "@/components/library/family-scaling-rule-trigger";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
@@ -120,6 +121,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         "target_volume_meters",
         "default_warmup_session_id",
         "default_cooldown_session_id",
+        "family_id",
         "disciplines(code, name)",
         "zones(code)",
         "athlete_levels(n)",
@@ -151,6 +153,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     target_volume_meters: number | null;
     default_warmup_session_id: string | null;
     default_cooldown_session_id: string | null;
+    family_id: string | null;
     disciplines: Embed<{ code: string; name: string }>;
     zones: Embed<{ code: string }>;
     athlete_levels: Embed<{ n: number }>;
@@ -237,6 +240,63 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   const duration = formatDuration(b.target_duration_seconds);
   const volume = formatVolume(b.target_volume_meters);
+
+  // 3. Familia (Obj4/F10): si este bloque pertenece a una familia, cargar su
+  // scaling_rule + el estado "pending review" del bloque canónico (N10), para
+  // alimentar el disparador "Editar escalado de la familia"
+  // (components/library/family-scaling-rule-trigger.tsx → FamilyScalingRulePane).
+  // Antes: FamilyScalingRulePane existía pero era 100% huérfano (0 puntos de
+  // entrada en la UI) — ver docs/specs/gaps-ui-objetivos.md "Objetivo 4".
+  let family: {
+    id: string;
+    name: string | null;
+    scaling_rule: ProgressionRules | null;
+    canonical_block_id: number | null;
+    owner_user_id: string | null;
+  } | null = null;
+  let familyPendingReview = false;
+
+  if (b.family_id) {
+    const { data: familyRow } = await supabase
+      .from("workout_families")
+      .select("id, name, scaling_rule, canonical_block_id, owner_user_id")
+      .eq("id", b.family_id)
+      .maybeSingle();
+
+    if (familyRow) {
+      family = {
+        id: familyRow.id,
+        name: familyRow.name,
+        scaling_rule:
+          (familyRow.scaling_rule as ProgressionRules | null) ?? null,
+        canonical_block_id: familyRow.canonical_block_id,
+        owner_user_id: familyRow.owner_user_id,
+      };
+
+      // pendingReview se rastrea en el bloque CANÓNICO (N10) de la familia,
+      // no en el bloque que se esté viendo (mismo criterio que
+      // loadOwnedFamily en families/[familyId]/actions.ts).
+      if (family.scaling_rule !== null && family.canonical_block_id) {
+        if (family.canonical_block_id === b.id) {
+          // Viendo el propio canónico: reusar sus columnas ya cargadas.
+          familyPendingReview = source === "ai" && acceptedAt === null;
+        } else {
+          const { data: canonicalRow } = await supabase
+            .from("workout_blocks")
+            .select("progression_proposal_source, progression_rules_accepted_at")
+            .eq("id", family.canonical_block_id)
+            .maybeSingle();
+          familyPendingReview =
+            canonicalRow?.progression_proposal_source === "ai" &&
+            canonicalRow?.progression_rules_accepted_at === null;
+        }
+      }
+    }
+  }
+
+  // Editable solo si la familia tiene dueño (las familias seed/canónicas,
+  // owner_user_id NULL, son de solo lectura — mismo gate que loadOwnedFamily).
+  const familyIsEditable = family !== null && family.owner_user_id !== null;
 
   // Map warmup/cooldown catalog rows to picker options.
   type WcRaw = {
@@ -361,6 +421,43 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         />
       </section>
 
+      {/* ── ESCALADO ENTRE NIVELES (familia N1→N10) ───────────────────────
+          Eje DISTINTO de la escalera de arriba (peldaños/variantes DENTRO de
+          este mismo nivel, vía workouts.variation_index) y de la progresión
+          semanal de abajo (DENTRO del nivel, a lo largo de las semanas del
+          meso, vía workout_blocks.progression_rules — deprecado). Este es el
+          escalado que usa propagateFamily (lib/library/propagate-family.ts)
+          para derivar N1-N9 desde el bloque canónico N10:
+          workout_families.scaling_rule. Antes solo existía en BD/IA, sin
+          ningún punto de entrada en la UI — FamilyScalingRulePane (F6) era
+          100% huérfano (ver docs/specs/gaps-ui-objetivos.md "Objetivo 4"). ── */}
+      {family ? (
+        <section className="mb-8">
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Escalado entre niveles (familia N1→N10)
+          </h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Regla que usa la propagación para derivar los niveles N1–N9 a
+            partir del bloque canónico (N10) de esta familia. Distinto de la
+            escalera de peldaños de arriba (variantes dentro de este nivel) y
+            de la progresión semanal de abajo (dentro del nivel, semana a
+            semana).
+          </p>
+          {familyIsEditable ? (
+            <FamilyScalingRuleTrigger
+              familyId={family.id}
+              familyName={family.name}
+              scalingRule={family.scaling_rule}
+              pendingReview={familyPendingReview}
+            />
+          ) : (
+            <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+              Familia canónica (seed) — el escalado no se puede editar.
+            </p>
+          )}
+        </section>
+      ) : null}
+
       {/* ── VERSIONES (linaje: origen + derivado-de) ─────────────────── */}
       <BlockVersionsPanel
         rungs={ladderRungs.map((r) => ({
@@ -395,11 +492,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       )}
 
       {/* ── PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working) ──
-          Distinto del escalado ENTRE niveles (la familia N1→N10): ese es
-          otro concepto, visible arriba en "Escalera de progresión" (solo
-          lectura). Ver F10 en docs/specs/review-interactiva-entrenador.md:
-          su editor (FamilyScalingRulePane) existe pero hoy no está montado
-          en ninguna ruta — no prometer aquí una pantalla que no existe. ── */}
+          Distinto del escalado ENTRE niveles (la familia N1→N10): esa es la
+          sección "Escalado entre niveles (familia N1→N10)" de más arriba
+          (editable vía FamilyScalingRuleTrigger → FamilyScalingRulePane,
+          Obj4/F10 — antes huérfana, ahora montada aquí). Ojo: la "Escalera
+          de progresión" (más arriba aún) es un tercer eje distinto: peldaños/
+          variantes DENTRO de este mismo nivel, no relacionado con niveles. ── */}
       {!isCanonical && (
         <section className="mb-8">
           <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -408,8 +506,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           <p className="mb-3 text-xs text-muted-foreground">
             Cómo crece el objetivo semana a semana quedándote en este mismo
             nivel (mesociclo con descarga incluida). Es distinto del
-            escalado ENTRE niveles (N1→N10, la "Escalera de progresión" de
-            arriba) — ese paso no se edita desde aquí.
+            escalado ENTRE niveles (N1→N10, la sección de arriba) — ese paso
+            no se edita desde aquí.
           </p>
           <BlockDetailProgressionPane
             blockId={blockId}

@@ -8,6 +8,7 @@ import {
   Waves,
   Bike,
   Activity,
+  Wrench,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -115,6 +116,23 @@ export function LibrarySidebar({
           </div>
         );
       })}
+
+      {/* Herramienta de uso puntual (no de flujo diario) — separada del resto
+          de la nav con un borde. Antes solo alcanzable escribiendo la URL a
+          mano (docs/specs/gaps-ui-objetivos.md "Objetivo 4", punto 4). */}
+      <div className="mt-2 border-t pt-2">
+        <Link
+          href="/library/admin/migrate-families"
+          className={cn(
+            "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors duration-100",
+            "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+            "hover:bg-muted hover:text-foreground",
+          )}
+        >
+          <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Migrar familias</span>
+        </Link>
+      </div>
     </nav>
   );
 }
