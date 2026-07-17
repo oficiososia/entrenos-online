@@ -11,6 +11,7 @@ import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
+import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 
 import type { SessionsByDiscipline, SessionCardData } from "@/lib/library/types";
 
@@ -68,6 +69,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
           {card.notes}
         </p>
       ) : null}
+      <SessionBlocksSummary segments={card.segments} maxVisible={4} />
       <div className="mt-auto flex items-center gap-3 border-t border-border/60 pt-2 text-xs">
         {duration !== "—" ? (
           <span className="inline-flex items-center gap-1 font-mono tabular-nums text-foreground">

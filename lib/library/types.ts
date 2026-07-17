@@ -8,8 +8,17 @@
  */
 
 import type { StructureStatus } from "@/lib/workouts/structure";
+/**
+ * Reusado desde lib/periodization/queries.ts (server-only) para alimentar
+ * `SessionBlocksSummary` (components/sessions/session-blocks-summary.tsx)
+ * en la card de la biblioteca. `import type` se borra en compilación
+ * (tsconfig "isolatedModules"): no arrastra código server-only al bundle de
+ * cliente. Mismo patrón que ya usa session-blocks-summary.tsx, consumido a
+ * su vez desde árboles "use client" (components/periodization/assignment-card.tsx).
+ */
+import type { SessionSegmentSummary } from "@/lib/periodization/queries";
 
-export type { StructureStatus };
+export type { StructureStatus, SessionSegmentSummary };
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
@@ -43,6 +52,13 @@ export interface SessionCardData {
   total_duration_estimate_s: number | null;
   segment_count: number;
   notes: string | null;
+  /**
+   * Segmentos de la sesión, ordenados por `position` — alimenta
+   * `SessionBlocksSummary` en la card de la grilla (reuso del componente ya
+   * usado en la celda de periodización). Ver `getUserSessionsRaw` en
+   * lib/library/queries.ts para el nested select acotado que los produce.
+   */
+  segments: SessionSegmentSummary[];
 }
 
 /** Plantillas / sesiones agrupadas por disciplina, mismo shape que workouts. */

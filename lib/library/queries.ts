@@ -26,6 +26,7 @@ import {
   type BlockAxisFilters,
   type ObjectiveCode,
   type StructureStatus,
+  type SessionSegmentSummary,
 } from "@/lib/library/types";
 
 export type {
@@ -42,6 +43,7 @@ export type {
   BlockAxisFilters,
   ObjectiveCode,
   StructureStatus,
+  SessionSegmentSummary,
 };
 export {
   VALID_ZONE_CODES,
@@ -386,6 +388,83 @@ interface SessionQueryArgs {
 }
 
 /**
+ * Fila cruda del nested select session_segments -> workouts -> workout_blocks
+ * -> zones (ver el comentario dentro de `getUserSessionsRaw` sobre por qué
+ * está acotado a estos campos y no al resto del bloque).
+ */
+interface RawSegmentJoinRow {
+  id: string;
+  session_id: string;
+  position: number;
+  segment_kind: string;
+  custom_description: string | null;
+  duration_seconds: number | null;
+  volume_meters: number | null;
+  notes: string | null;
+  workouts: {
+    id: number;
+    description: string;
+    variation_index: number;
+    workout_blocks: {
+      id: number;
+      target_duration_seconds: number | null;
+      target_volume_meters: number | null;
+      zones: { code: string } | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * Adapta la fila cruda al contrato `SessionSegmentSummary` (definido en
+ * lib/periodization/queries.ts, reusado vía lib/library/types.ts) que
+ * consume `SessionBlocksSummary` sin modificarlo. Los campos del bloque que
+ * ese componente no pinta (objetivo/nivel/disciplina/progression_rules/
+ * default_warmup|cooldown_session_id) se rellenan con placeholders inertes
+ * (null/""/0): NO son datos reales, solo satisfacen el tipo compartido sin
+ * pagar los 3 joins extra (disciplines/objectives/athlete_levels) que esta
+ * card no necesita.
+ */
+function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
+  const workout = row.workouts;
+  const block = workout?.workout_blocks ?? null;
+  return {
+    id: row.id,
+    position: row.position,
+    segment_kind:
+      (row.segment_kind as SessionSegmentSummary["segment_kind"]) ?? "free",
+    custom_description: row.custom_description,
+    duration_seconds: row.duration_seconds,
+    volume_meters: row.volume_meters,
+    notes: row.notes,
+    workout: workout
+      ? {
+          id: workout.id,
+          description: workout.description,
+          variation_index: workout.variation_index,
+          structure: null, // no seleccionado: jsonb pesado, sin uso en esta vista
+          block: block
+            ? {
+                id: block.id,
+                target_duration_seconds: block.target_duration_seconds,
+                target_volume_meters: block.target_volume_meters,
+                zone_code: block.zones?.code ?? "",
+                // Placeholders (no seleccionados de BD): SessionBlocksSummary
+                // no los lee, solo existen para satisfacer WorkoutSummary.
+                progression_rules: null,
+                default_warmup_session_id: null,
+                default_cooldown_session_id: null,
+                disc_code: "",
+                obj_code: "",
+                obj_name: "",
+                level_n: 0,
+              }
+            : null,
+        }
+      : null,
+  };
+}
+
+/**
  * Lista las sesiones compuestas (`kind='session'`) del usuario actual. Excluye
  * las sesiones que el dialog crea como "calentamiento/suave personalizado"
  * (heurística: sesión con 1 único segmento warmup|cooldown) — esas aparecen en
@@ -439,24 +518,41 @@ export async function getUserSessionsRaw(
 
   const sessionIds = sessionRows.map((s) => s.id);
 
-  // Cuenta de segmentos y detección de "calentamiento/suave personalizado".
-  const { data: segRows } = await supabase
+  // Segmentos de cada sesión: alimentan el conteo, la detección de
+  // "calentamiento/suave personalizado" Y el resumen de bloques de la card
+  // (`SessionBlocksSummary`). Una sola query batched por `.in(session_id)`
+  // para TODAS las sesiones de la página — nunca N+1 (no se itera sesión a
+  // sesión; ver `mapSegmentSummary` arriba para el porqué del select acotado).
+  const { data: segRows, error: segErr } = await supabase
     .from("session_segments")
-    .select("session_id, segment_kind")
+    .select(
+      `id, session_id, position, segment_kind, custom_description,
+       duration_seconds, volume_meters, notes,
+       workouts (
+         id, description, variation_index,
+         workout_blocks (
+           id, target_duration_seconds, target_volume_meters,
+           zones ( code )
+         )
+       )`,
+    )
     .in("session_id", sessionIds);
 
-  const segmentsBySession = new Map<
-    string,
-    { count: number; kinds: Set<string> }
-  >();
-  for (const seg of segRows ?? []) {
-    let entry = segmentsBySession.get(seg.session_id);
-    if (!entry) {
-      entry = { count: 0, kinds: new Set() };
-      segmentsBySession.set(seg.session_id, entry);
+  if (segErr) {
+    console.error("[getUserSessions] segments error:", segErr);
+  }
+
+  const segmentsBySession = new Map<string, SessionSegmentSummary[]>();
+  for (const raw of (segRows ?? []) as unknown as RawSegmentJoinRow[]) {
+    const list = segmentsBySession.get(raw.session_id);
+    if (list) {
+      list.push(mapSegmentSummary(raw));
+    } else {
+      segmentsBySession.set(raw.session_id, [mapSegmentSummary(raw)]);
     }
-    entry.count += 1;
-    entry.kinds.add(seg.segment_kind);
+  }
+  for (const list of segmentsBySession.values()) {
+    list.sort((a, b) => a.position - b.position);
   }
 
   // Catálogo de disciplinas.
@@ -474,12 +570,12 @@ export async function getUserSessionsRaw(
   const byDiscMap = new Map<string, SessionsByDiscipline>();
   let total = 0;
   for (const s of sessionRows) {
-    const seg = segmentsBySession.get(s.id);
+    const segments = segmentsBySession.get(s.id) ?? [];
     // Excluye sesiones-de-1-segmento warmup|cooldown (son los "personalizados").
     if (
-      seg &&
-      seg.count === 1 &&
-      (seg.kinds.has("warmup") || seg.kinds.has("cooldown"))
+      segments.length === 1 &&
+      (segments[0].segment_kind === "warmup" ||
+        segments[0].segment_kind === "cooldown")
     ) {
       continue;
     }
@@ -491,8 +587,9 @@ export async function getUserSessionsRaw(
       disc_code: disc.code,
       disc_name: disc.name,
       total_duration_estimate_s: s.total_duration_estimate_s,
-      segment_count: seg?.count ?? 0,
+      segment_count: segments.length,
       notes: s.notes,
+      segments,
     };
     let bucket = byDiscMap.get(disc.code);
     if (!bucket) {
