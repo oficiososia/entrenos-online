@@ -52,6 +52,10 @@ import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation"
 import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
+import {
+  ValidationQueuePanel,
+  countGeneratedPending,
+} from "@/components/periodization/validation-queue-panel";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -339,6 +343,13 @@ export default async function PeriodizationDetailPage({
     }
   }
 
+  // Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de planificacion-3-capas:
+  // conteo de entrenos GENERADOS (adaptados de zona adyacente) pendientes de
+  // validar, para el badge de la pestaña "Por validar".
+  const pendingValidationCount = countGeneratedPending(
+    periodization.mesocycles,
+  );
+
   return (
     <PlanningPageShell
       copilotPanel={
@@ -617,6 +628,17 @@ export default async function PeriodizationDetailPage({
             )}
           </>
         }
+        porValidar={
+          <ValidationQueuePanel
+            mesocycles={periodization.mesocycles}
+            periodizationId={periodization.id}
+            athleteZones={athleteZones}
+            athleteLevels={periodization.athlete.levels}
+            warmupOptions={warmupOptions}
+            cooldownOptions={cooldownOptions}
+          />
+        }
+        porValidarCount={pendingValidationCount}
         cumplimiento={
           periodization.mesocycles.length > 0 &&
           periodization.methodology_id ? (
