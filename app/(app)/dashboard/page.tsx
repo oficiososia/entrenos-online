@@ -103,7 +103,7 @@ function StatsSkeleton() {
 function LibrarySkeleton() {
   return (
     <div className="mt-4 flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Card key={i} size="sm">
             <CardContent className="flex flex-col gap-1">
@@ -323,7 +323,7 @@ async function LibrarySection({ userId }: { userId: string }) {
 
       <div className="mt-4 flex flex-col gap-6">
         {/* KPI row */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi
             label="Atletas"
             value={totalAthletes}

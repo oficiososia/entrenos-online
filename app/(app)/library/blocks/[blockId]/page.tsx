@@ -394,12 +394,21 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         </section>
       )}
 
-      {/* ── PROGRESIÓN SEMANAL POR NIVEL (demoted, kept working) ────── */}
+      {/* ── PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working) ──
+          Distinto del escalado ENTRE niveles (la familia N1→N10): eso es
+          la "Escalera de progresión" de arriba, con su regla de escalado
+          gestionada en la ficha de familia del bloque. ──────────────── */}
       {!isCanonical && (
         <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Reglas de progresión automática
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Progresión semanal dentro del nivel
           </h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Cómo crece el objetivo semana a semana quedándote en este mismo
+            nivel (mesociclo con descarga incluida). El paso ENTRE niveles
+            (N1→N10) es la regla de escalado de la familia y se gestiona en
+            su propia ficha, no aquí.
+          </p>
           <BlockDetailProgressionPane
             blockId={blockId}
             initialRules={rules}

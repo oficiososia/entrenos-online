@@ -48,7 +48,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       {/* Header — título */}
       <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {isSheet ? "Hoja del catálogo" : "Biblioteca"}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
