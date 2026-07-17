@@ -23,6 +23,7 @@ import type { KnowledgeChunk } from "@/lib/knowledge/search"
 import {
   assembleSwimStructure,
   normalizeNotation,
+  repairBrokenGroupNotation,
   roundSwimDistancesToPool,
   assembleSwimVariation,
   assembleSwimBlock,
@@ -342,6 +343,122 @@ describe("assembleSwimStructure — reparación de fallback (eje2 natación, P0/
     // Un texto limpio no debe cambiar de resultado por existir el fallback.
     expect(parsesClean("6x200Z4 r=15\"")).toBe(true)
     expect(parsesClean("3x(3x100Z4 r=12\")R=100Z1")).toBe(true)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* repairBrokenGroupNotation (P0 bloqueante): Nx(A+B)Zn r=R con zona+descanso  */
+/* compartiendo la cola del grupo — 3/5 sesiones reales juzgadas se bloqueaban */
+/* por esta MISMA causa en bloques libres (calentamiento/técnica/pre-serie).   */
+/* -------------------------------------------------------------------------- */
+
+describe("repairBrokenGroupNotation (reescribe Nx(A+B)Zn r=R a la forma segura)", () => {
+  it("reescribe los 3 casos REALES que bloqueaban sesiones (P0 segmento_no_parseable)", () => {
+    // Zona pegada a cada tramo + micro-descanso interno sintetizado
+    // (restSecondsForRep del PRIMER tramo) + R= de cola con el valor
+    // ORIGINAL preservado tal cual (descanso de RONDA).
+    expect(repairBrokenGroupNotation('4x(25+25)Z2 r=10"')).toBe('4x(25Z2 r=10"+25Z2)R=10"')
+    expect(repairBrokenGroupNotation('4x(25+25)Z5 r=20"')).toBe('4x(25Z5 r=20"+25Z5)R=20"')
+    expect(repairBrokenGroupNotation('4x(25+25)Z2 r=15"')).toBe('4x(25Z2 r=10"+25Z2)R=15"')
+  })
+
+  it("los 3 casos REALES parsean limpio tras la reparación: zona conservada, distancias correctas", () => {
+    const cases: Array<{ text: string; zone: string }> = [
+      { text: '4x(25+25)Z2 r=10"', zone: "Z2" },
+      { text: '4x(25+25)Z5 r=20"', zone: "Z5" },
+      { text: '4x(25+25)Z2 r=15"', zone: "Z2" },
+    ]
+    for (const { text, zone } of cases) {
+      const { structure, warnings } = assembleSwimStructure({
+        pool_length_m: 25,
+        segments: [{ role: "main" as const, text }],
+      })
+      expect(warnings).toHaveLength(0) // ya no "segmento no parseable"
+      expect(isValidStructure(structure)).toBe(true)
+      // 4 rondas de (25+25) = 200 m, todo en la zona pedida (no se pierde).
+      expect(summarizeWorkload(structure).total_distance_m).toBe(200)
+      const all = intervals(structure.steps)
+      expect(all.length).toBeGreaterThan(0)
+      expect(all.every((s) => s.target?.zone === zone)).toBe(true)
+    }
+  })
+
+  it("aplica el arreglo a CUALQUIER rol, no solo al main (el bug real era en warmup/drill/preset)", () => {
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [
+        { role: "warmup" as const, text: "300Z1" },
+        { role: "drill" as const, text: '4x(25+25)Z2 r=10"', mode: "tecnica" as const },
+        { role: "main" as const, text: '8x100Z4 r=15"' },
+        { role: "preset" as const, text: '4x(25+25)Z2 r=15"' },
+      ],
+    }
+    const { structure, warnings } = assembleSwimStructure(out)
+    expect(warnings).toHaveLength(0)
+    // 300 (wu) + 200 (drill roto) + 800 (main) + 200 (preset roto) = 1500
+    expect(summarizeWorkload(structure).total_distance_m).toBe(1500)
+  })
+
+  it("repara el patrón roto también dentro de assembleSwimVariation (trabajo correctivo)", () => {
+    const baseMain: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 8,
+          children: [
+            { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 15 },
+          ],
+        },
+      ],
+    }
+    const out = {
+      pool_length_m: 25,
+      rationale: "t",
+      segments: [{ role: "kick" as const, text: '4x(25+25)Z2 r=10"', mode: "patada" as const }],
+    }
+    const { structure, warnings } = assembleSwimVariation(out, baseMain)
+    expect(warnings).toHaveLength(0)
+    // 800 (main preservado) + 200 (kick roto reparado) = 1000
+    expect(summarizeWorkload(structure).total_distance_m).toBe(1000)
+  })
+
+  it("generaliza a 3+ tramos y a R= mayúscula en la cola rota", () => {
+    expect(repairBrokenGroupNotation('4x(50+50+25)Z4 R=30"')).toBe(
+      '4x(50Z4 r=10"+50Z4 r=10"+25Z4)R=30"',
+    )
+    const { warnings } = assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "main" as const, text: '4x(50+50+25)Z4 R=30"' }],
+    })
+    expect(warnings).toHaveLength(0)
+  })
+
+  it("repara varias apariciones del patrón roto dentro del mismo texto de segmento", () => {
+    const text = '300Z1 + 4x(25+25)Z2 r=10" + 4x(50+25)Z4 R=30"'
+    const repaired = repairBrokenGroupNotation(text)
+    expect(repaired).toContain('4x(25Z2 r=10"+25Z2)R=10"')
+    expect(repaired).toContain('4x(50Z4 r=10"+25Z4)R=30"')
+    const { warnings } = assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "warmup" as const, text }],
+    })
+    expect(warnings).toHaveLength(0)
+  })
+
+  it("NO toca notación que ya es segura o que no matchea la firma exacta del bug", () => {
+    // Ya seguro (c/ tras el grupo, no r=/R=): intacto.
+    expect(repairBrokenGroupNotation("4x(25+25)Z1 c/1'10")).toBe("4x(25+25)Z1 c/1'10")
+    // Zona sola tras el grupo, sin r=/R=: intacto (bareZoneM ya funciona).
+    expect(repairBrokenGroupNotation("4x(25+25)Z1")).toBe("4x(25+25)Z1")
+    // Ya trae zona POR TRAMO (no es la firma del bug): intacto.
+    expect(repairBrokenGroupNotation('4x(25Z2+25Z2)R=10"')).toBe('4x(25Z2+25Z2)R=10"')
+    // Grupo anidado (no es una suma de números desnudos): intacto.
+    expect(repairBrokenGroupNotation('3x(4x50Z6 c/50")R=100Z1')).toBe('3x(4x50Z6 c/50")R=100Z1')
+    // Texto sin ningún grupo: intacto.
+    expect(repairBrokenGroupNotation('8x100Z3 c/1\'45"')).toBe('8x100Z3 c/1\'45"')
   })
 })
 

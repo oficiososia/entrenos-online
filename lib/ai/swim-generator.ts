@@ -35,6 +35,7 @@ import {
   WARMUP_VOLUME_SHARE_CEILING,
   COOLDOWN_RATIONALE_HONEST,
   TRIATHLETE_TECHNICAL_EMPHASIS,
+  restSecondsForRep,
 } from "@/lib/ai/swim/session-validity";
 import {
   isValidStructure,
@@ -376,6 +377,84 @@ function repairNotation(text: string): string {
     .trim();
 }
 
+/**
+ * Detecta la cola rota `Zn r=R` / `Zn R=R` tras un grupo `Nx(A+B[+...])`: zona
+ * del grupo y descanso COMPARTIENDO la cola tras el paréntesis. Solo dispara
+ * cuando el contenido de los paréntesis es una suma de NÚMEROS DESNUDOS (sin
+ * zona/r=/paréntesis propios) — la firma exacta del bug (ver
+ * `repairBrokenGroupNotation`, debajo). No asume que `normalizeNotation` ya
+ * corrió: tolera espacios sueltos alrededor de x/paréntesis/zona/r=/=.
+ */
+const BROKEN_GROUP_TAIL_RE =
+  /(\d+)\s*[xX]\s*\(\s*(\d+(?:\s*\+\s*\d+)+)\s*\)\s*([Zz][1-8])\s*([rR])\s*=\s*([^\s+;()]+)/g;
+
+/**
+ * REPARA el patrón de set ROTO mal formado que emite el LLM: `Nx(A+B[+C...])Zn
+ * r=R` (o `R=R`) — zona del grupo y descanso COMPARTIENDO la cola tras el
+ * paréntesis. Bug real (P0 `segmento_no_parseable`, confirmado en 3/5
+ * sesiones de nado juzgadas por la misma causa: `4x(25+25)Z2 r=10"`,
+ * `4x(25+25)Z5 r=20"`, `4x(25+25)Z2 r=15"`) que aparece en los bloques que el
+ * LLM redacta LIBRE (calentamiento/técnica/pre-serie) — el "main" no lo sufre
+ * porque `main-patterns.ts` lo CONSTRUYE ya en forma segura.
+ *
+ * Por qué rompe (mismo gotcha ya documentado en la cabecera de
+ * `main-patterns.ts`, aquí generalizado a CUALQUIER segmento, no solo el
+ * main): `parser.ts::parseSegment` solo propaga la zona del grupo a sus hojas
+ * cuando la cola tras el paréntesis es EXCLUSIVAMENTE la zona (`bareZoneM`,
+ * anclado con `^...$`). `extractSendOff` desnuda un `c/…` de esa cola ANTES
+ * de ese chequeo (por eso `Nx(A+B)Zn c/T` SÍ parsea limpio), pero NO desnuda
+ * `r=…`/`R=…` — así que "Zn r=R" nunca es `bareZoneM`: el grupo se queda SIN
+ * zona, y lo que sobra de la cola tras extraer el r=/R= (la zona sola, "Z2")
+ * no es un leaf válido → degrada a `status:"partial"` (y si el fallback
+ * tampoco la recupera, el segmento entero se descarta como no parseable).
+ *
+ * Semántica asumida (validada con el coach): `4x(25+25)Z2 r=10"` = 4 RONDAS
+ * de (25+25) en Z2 con 10" de descanso ENTRE RONDAS — el r=/R= de la cola
+ * rota es descanso DE RONDA (recuperación de serie), el mismo rol que el
+ * `R=` de cola que ya emite `buildBrokenSet`; nunca una micro-pausa
+ * intra-bloque (esa NO estaba en el texto original — ver INNER debajo).
+ *
+ * Reescritura a la forma SEGURA (misma forma que `buildBrokenSet`: zona
+ * pegada a CADA tramo, cola solo para `R=`):
+ *   `Nx(A+B[+C...])Zn [rR]=VALOR`
+ *   → `Nx(AZn r=INNER"+BZn r=INNER"+...+ÚLTIMOZn)R=VALOR`
+ * - VALOR (el r=/R= original) se preserva TAL CUAL y pasa a ser el `R=`
+ *   (mayúscula, cola): el dato del coach nunca se pierde ni se reinventa.
+ * - INNER (micro-descanso DENTRO de cada tramo) NO estaba en el texto
+ *   original — por eso rompía. Se sintetiza reutilizando
+ *   `restSecondsForRep(primerTramoM, zona)` — LA MISMA función que usa
+ *   `buildBrokenSet` para su propio `innerRest` (ver `main-patterns.ts`) —
+ *   así el valor sintetizado es "de coach" (escala con zona/distancia,
+ *   redondeado a múltiplo de 5 s) en vez de un número inventado a mano. Para
+ *   los tramos de 25-50 m típicos del LLM esto da 8-20 s. Se usa SIEMPRE el
+ *   PRIMER tramo (orden tal cual lo escribió el LLM) como referencia de
+ *   distancia — elección simple y determinista; para los 3 casos reales del
+ *   bug (simétricos, "25+25") es irrelevante cuál tramo se use.
+ *
+ * Solo dispara sobre la firma EXACTA del bug (paréntesis = suma de números
+ * desnudos, sin zona/r=/anidado propios): un grupo que YA trae zona por
+ * tramo, o paréntesis anidados, se deja intacto (no es este patrón) — y es
+ * un no-op para cualquier texto que no matchee. Seguro de aplicar SIEMPRE
+ * (no solo como fallback tras un fallo de parseo): no existe una notación
+ * "que ya funcionaba" con esta firma exacta — "Zn r=R" en la cola de un
+ * grupo rompe HOY con certeza (ver arriba), así que reescribirla nunca
+ * cambia un resultado que antes fuera válido.
+ */
+export function repairBrokenGroupNotation(text: string): string {
+  return text.replace(
+    BROKEN_GROUP_TAIL_RE,
+    (_match: string, reps: string, sumBody: string, zoneRaw: string, _rOrR: string, tailValue: string) => {
+      const zone = `Z${zoneRaw.slice(-1)}`;
+      const legs = sumBody.split("+").map((leg) => leg.trim());
+      const innerRestS = restSecondsForRep(Number(legs[0]), zone);
+      const legsText = legs
+        .map((leg, i) => (i < legs.length - 1 ? `${leg}${zone} r=${innerRestS}"` : `${leg}${zone}`))
+        .join("+");
+      return `${reps}x(${legsText})R=${tailValue}`;
+    },
+  );
+}
+
 /** Camina el árbol e inyecta stroke/mode/equipment en los `interval` hoja. */
 function injectSwimMeta(
   steps: Step[],
@@ -494,12 +573,19 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
     // (hasDegenerateInterval, arriba). roundSwimDistancesToPool ANTES de
     // parsear: TODA sesión/bloque de nado debe tener distancias nadables
     // (múltiplo de la piscina del coach), no solo la escalera de peldaños.
-    let r = parseWorkoutDescription(roundSwimDistancesToPool(normalizeNotation(seg.text), poolLen), "natacion");
+    // repairBrokenGroupNotation ANTES de normalizar: arregla el Nx(A+B)Zn
+    // r=R roto (zona+descanso compartiendo cola, ver su cabecera) — se aplica
+    // a TODOS los roles, no solo al main (P0 confirmado en calentamiento/
+    // técnica/pre-serie generados libres por el LLM). No-op si no matchea.
+    let r = parseWorkoutDescription(
+      roundSwimDistancesToPool(normalizeNotation(repairBrokenGroupNotation(seg.text)), poolLen),
+      "natacion",
+    );
     if (!parsedOk(r)) {
       // FALLBACK: repara los dos fallos comunes del LLM (material inline, sub-series
       // sin `+`) y reintenta. Solo aquí (el que ya parseó no se toca).
       const repaired = parseWorkoutDescription(
-        roundSwimDistancesToPool(normalizeNotation(repairNotation(seg.text)), poolLen),
+        roundSwimDistancesToPool(normalizeNotation(repairNotation(repairBrokenGroupNotation(seg.text))), poolLen),
         "natacion",
       );
       if (parsedOk(repaired)) r = repaired;
@@ -601,8 +687,11 @@ export function assembleSwimVariation(
     }
     // roundSwimDistancesToPool ANTES de parsear (misma dureza que assembleSwimStructure):
     // el trabajo correctivo también debe tener distancias nadables.
+    // repairBrokenGroupNotation ANTES de normalizar: mismo Nx(A+B)Zn r=R roto
+    // que puede emitir el LLM en el trabajo correctivo (warmup/drill/preset/
+    // pull/kick/cooldown) — ver cabecera de la función. No-op si no matchea.
     const r = parseWorkoutDescription(
-      roundSwimDistancesToPool(normalizeNotation(seg.text), out.pool_length_m),
+      roundSwimDistancesToPool(normalizeNotation(repairBrokenGroupNotation(seg.text)), out.pool_length_m),
       "natacion",
     );
     if (r.status !== "parsed" || !r.structure || !isValidStructure(r.structure) || r.structure.steps.length === 0) {
@@ -1844,11 +1933,17 @@ function sanitizeSwimPeldano(
   const parsedOk = (x: ReturnType<typeof parseWorkoutDescription>) =>
     x.status === "parsed" && !!x.structure && isValidStructure(x.structure) && x.structure.steps.length > 0;
 
-  let text = roundSwimDistancesToPool(normalizeNotation(raw), poolLen);
+  // repairBrokenGroupNotation ANTES de normalizar: un peldaño es notación LLM
+  // libre igual que un segmento de sesión — misma vulnerabilidad al Nx(A+B)Zn
+  // r=R roto (ver cabecera de la función). No-op si no matchea.
+  let text = roundSwimDistancesToPool(normalizeNotation(repairBrokenGroupNotation(raw)), poolLen);
   let r = parseWorkoutDescription(text, "natacion");
   if (!parsedOk(r)) {
     // FALLBACK: repara (material inline, sub-series sin `+`) y reintenta.
-    const repaired = roundSwimDistancesToPool(normalizeNotation(repairNotation(raw)), poolLen);
+    const repaired = roundSwimDistancesToPool(
+      normalizeNotation(repairNotation(repairBrokenGroupNotation(raw))),
+      poolLen,
+    );
     const r2 = parseWorkoutDescription(repaired, "natacion");
     if (parsedOk(r2)) {
       text = repaired;
