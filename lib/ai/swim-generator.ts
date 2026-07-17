@@ -32,6 +32,11 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
+  WARMUP_VOLUME_SHARE_CEILING,
+  COOLDOWN_RATIONALE_HONEST,
+  TRIATHLETE_TECHNICAL_EMPHASIS,
+} from "@/lib/ai/swim/session-validity";
+import {
   isValidStructure,
   SWIM_STROKES,
   SWIM_MODES,
@@ -233,11 +238,17 @@ export function isHighIntensityZone(zone: string | null | undefined): boolean {
  * Requisito de vuelta a la calma ESCALADO a la intensidad de la serie principal.
  * En `vary` el main es intocable y puede ser Z4+: el cooldown debe escalar al
  * pico, no quedarse en un fijo de 150-200 m. (Nit P2 del entrenador-juez.)
+ *
+ * Rationale HONESTO (`estructura-sesion-validez.md` §1.3, Van Hooren & Peake
+ * 2018): el único beneficio con soporte consistente es el aclarado de
+ * lactato — NUNCA vender esto como "previene lesiones" o "evita agujetas"
+ * (evidencia baja/muy baja para eso). Texto compartido con `SWIM_SYSTEM` vía
+ * `COOLDOWN_RATIONALE_HONEST` (`session-validity.ts`) para no divergir.
  */
 export function cooldownRequirementForZone(zone: string | null | undefined): string {
   return isHighIntensityZone(zone)
-    ? "≥300-400 m muy suave (Z1), porque la serie principal es de alta intensidad (Z4+) y hay que limpiar lactato"
-    : "≥150-200 m suave (Z1)";
+    ? `≥300-400 m muy suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}; la serie principal es de alta intensidad (Z4+)`
+    : `≥150-200 m suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}`;
 }
 
 /**
@@ -249,16 +260,25 @@ export function cooldownRequirementForZone(zone: string | null | undefined): str
  * progresivo antes de la serie principal (Maglischo, "Swimming Fastest"; el
  * "build through the gears" de Swim Smooth). El detalle de las 3 fases vive en
  * SWIM_SYSTEM; aquí solo se calibra el ALCANCE al nivel.
+ *
+ * TECHO (nuevo, `estructura-sesion-validez.md` §1.1/§7.2, Neiva et al. 2015):
+ * calentar de MÁS también perjudica, no solo de menos — antes solo había piso
+ * (`≥400-700 m`, doctrina Z4 §5). `WARMUP_VOLUME_SHARE_CEILING`
+ * (`session-validity.ts`) formaliza el 25% como techo DURO para todos los
+ * niveles; se lo recuerda al LLM explícitamente en cada banda para que no lo
+ * trate como "más seguridad".
  */
 export function warmupGuidanceForLevel(levelN: number): string {
   const n = Math.max(1, Math.min(10, Math.round(levelN)));
+  const ceilingPct = Math.round(WARMUP_VOLUME_SHARE_CEILING * 100);
+  const ceilingNote = `TECHO DURO: nunca superes el ${ceilingPct}% del volumen TOTAL de la sesión — calentar de MÁS también perjudica el rendimiento (Neiva et al. 2015: 1800 m de calentamiento rindió peor que 600-1200 m antes de un 100 libre); no te pases "por seguridad".`;
   if (n <= 3) {
-    return "CORTO y simple (~15% del volumen): soltar fácil Z1-Z2 + un bloque de técnica suave, con una pincelada de activación (p.ej. 4x25 algo más vivos). No lo alargues ni metas material de carga.";
+    return `CORTO y simple (~15% del volumen): soltar fácil Z1-Z2 + un bloque de técnica suave, con una pincelada de activación (p.ej. 4x25 algo más vivos). No lo alargues ni metas material de carga. ${ceilingNote}`;
   }
   if (n <= 6) {
-    return "COMPLETO (~15-20% del volumen), 3 fases: soltar Z1-Z2 → técnica/drills → activación ASCENDENTE (builds/progresivos por zonas intermedias) que prepare el cuerpo sin fatigarlo.";
+    return `COMPLETO (~15-20% del volumen), 3 fases: soltar Z1-Z2 → técnica/drills → activación ASCENDENTE (builds/progresivos por zonas intermedias) que prepare el cuerpo sin fatigarlo. ${ceilingNote}`;
   }
-  return "COMPLETO y amplio (~20-25% del volumen), 3 fases: soltar Z1-Z2 (mezcla estilos) → técnica con material ligero → activación ASCENDENTE con varios builds/descendentes hasta Z3 y hacia la zona del main. VARÍA la forma respecto a otras sesiones.";
+  return `COMPLETO y amplio (~20-25% del volumen), 3 fases: soltar Z1-Z2 (mezcla estilos) → técnica con material ligero → activación ASCENDENTE con varios builds/descendentes hasta Z3 y hacia la zona del main. VARÍA la forma respecto a otras sesiones. ${ceilingNote}`;
 }
 
 /**
@@ -889,10 +909,10 @@ REGLAS:
 - MATERIAL COHERENTE (máx. 2 equipos por serie, y con sentido): patada → tabla; brazada → pull_buoy. PROHIBIDO combinar palas+snorkel, palas+tabla, pull_buoy+tabla en el mismo set, y NUNCA ≥3 equipos en una serie. Si pones equipment, pon también el mode acorde (no dejes equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo. Nada de material de carga en el calentamiento.
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
-- Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás.
+- Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás — ${COOLDOWN_RATIONALE_HONEST}. NUNCA la vendas en el rationale/note como si "previniera lesiones" o "evitara agujetas"/DOMS (esa evidencia es muy baja-baja, Van Hooren & Peake 2018): la razón real es aclarar lactato, no "recuperación".
 - CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
   · SOLTAR: nado continuo fácil Z1-Z2 para entrar en calor y sentir el agua (puedes mezclar estilos: crol/espalda). Ej.: "300Z1" o "200Z1 + 100Z2".
-  · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos".
+  · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos". ${TRIATHLETE_TECHNICAL_EMPHASIS}
   · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text".
   · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
 - PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.

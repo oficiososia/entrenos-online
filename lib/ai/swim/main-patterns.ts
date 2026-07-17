@@ -53,8 +53,15 @@ import {
   isHighIntensityZone,
   defaultVolumeForLevel,
 } from "@/lib/ai/swim-generator";
+import { restSecondsForRep } from "@/lib/ai/swim/session-validity";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
+
+// Re-exportado para compatibilidad: `restSecondsForRep` vive ahora en
+// `session-validity.ts` (fuente de verdad compartida con el futuro juez
+// F1b), pero los builders de este fichero y los tests existentes lo siguen
+// consumiendo desde aquí.
+export { restSecondsForRep } from "@/lib/ai/swim/session-validity";
 
 /* ========================================================================== */
 /* Tipos                                                                      */
@@ -174,64 +181,11 @@ export function pickRepDistance(zone: string, targetVolumeM: number, poolLenM = 
 /* Descanso "de coach" por distancia + zona                                    */
 /* ========================================================================== */
 
-/**
- * Puntos de anclaje del descanso (s) por distancia de repe — ANCLADOS en la
- * tabla de Z4/umbral (`docs/metodologias/umbral-natacion-z4.md` §4 y §5):
- * 100→10-20"(15) · 200→15-25"(20) · 400→25-35"(30) · 600→40-45"(42). El resto de
- * puntos (25/50/150/300/800) son interpolación/extrapolación de ingeniería.
- * Interpolación lineal entre puntos para distancias intermedias.
- */
-const REST_ANCHOR_POINTS_S: ReadonlyArray<readonly [number, number]> = [
-  [25, 8],
-  [50, 10],
-  [100, 15],
-  [150, 18],
-  [200, 20],
-  [300, 25],
-  [400, 30],
-  [600, 42],
-  [800, 50],
-];
-
-function interpolateAnchorRest(distanceM: number): number {
-  const pts = REST_ANCHOR_POINTS_S;
-  if (distanceM <= pts[0][0]) return pts[0][1];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [d0, r0] = pts[i];
-    const [d1, r1] = pts[i + 1];
-    if (distanceM >= d0 && distanceM <= d1) {
-      const t = (distanceM - d0) / (d1 - d0);
-      return r0 + t * (r1 - r0);
-    }
-  }
-  return pts[pts.length - 1][1];
-}
-
-/**
- * Multiplicador de descanso por BANDA de zona relativo al ancla Z4 (doctrina
- * §2: Z3 "corto-medio", Z4 "corto 10-25\"", Z5 "medio-largo 20-45\"" — Z4 es la
- * banda MÁS densa). Z1/Z2 (aeróbico, sin doctrina de densidad estricta) y
- * Z6-Z8 (VO2/velocidad, más recuperación relativa) son CONVENCIÓN DE INGENIERÍA
- * `[heuristica]` — ajustar cuando llegue `estructura-sesion-validez.md`.
- */
-const ZONE_REST_MULTIPLIER: Record<string, number> = {
-  Z1: 1.3,
-  Z2: 1.2,
-  Z3: 1.1,
-  Z4: 1.0,
-  Z5: 1.35,
-  Z6: 1.7,
-  Z7: 2.1,
-  Z8: 2.5,
-};
-
-/** Descanso (s) "de coach" para una repe de `distanceM` en `zone`, redondeado
- *  a múltiplos de 5 s (reloj de piscina, mismo criterio que `normalizeNotation`). */
-export function restSecondsForRep(distanceM: number, zone: string): number {
-  const mult = ZONE_REST_MULTIPLIER[zone] ?? 1.0;
-  const raw = interpolateAnchorRest(distanceM) * mult;
-  return Math.max(5, Math.round(raw / 5) * 5);
-}
+// `restSecondsForRep` (y su tabla `ZONE_REST_MULTIPLIER`/`REST_ANCHOR_POINTS_S`)
+// vive en `session-validity.ts` — fuente de verdad compartida con el juez F1b.
+// Re-exportado arriba para que este módulo siga siendo el punto de entrada de
+// los builders (`buildStraightSet`, `buildBrokenSet`, `buildCompoundSet`,
+// `buildPyramid` lo usan todos, ver abajo).
 
 /* ========================================================================== */
 /* Volumen del MAIN por nivel + zona                                           */

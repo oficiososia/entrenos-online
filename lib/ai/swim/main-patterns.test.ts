@@ -333,6 +333,36 @@ describe("restSecondsForRep", () => {
   it("crece con la distancia dentro de la misma zona", () => {
     expect(restSecondsForRep(100, "Z4")).toBeLessThan(restSecondsForRep(400, "Z4"))
   })
+
+  it("Z5-Z8 (NUEVO, estructura-sesion-validez.md §3.1): descanso claramente mayor que Z4, no heurística plana", () => {
+    // F1a dejaba esto anclado solo en Z4 (Z5 salía en 20" para un 100, muy
+    // corto para VO2max/sobre-umbral). Ahora escala con el sistema
+    // energético (Buchheit & Laursen 2013, Bogdanis 1995/1996).
+    expect(restSecondsForRep(100, "Z5")).toBeGreaterThan(restSecondsForRep(100, "Z4") * 2)
+    expect(restSecondsForRep(100, "Z6")).toBeGreaterThan(restSecondsForRep(100, "Z5"))
+    expect(restSecondsForRep(25, "Z8")).toBeGreaterThan(restSecondsForRep(25, "Z7"))
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Efecto end-to-end en la notación construida: "4x100Z5" vs "4x100Z4"        */
+/* -------------------------------------------------------------------------- */
+
+describe("buildStraightSet — descanso Z5 vs Z4 en la notación real emitida", () => {
+  it('un "4x100Z5" construido sale con descanso CLARAMENTE mayor que un "4x100Z4" (mismo repDistanceM=100, mismo volumen objetivo)', () => {
+    const z4 = buildStraightSet(400, "Z4", 25, 100)
+    const z5 = buildStraightSet(400, "Z5", 25, 100)
+    expectValidMainPattern(z4, "Z4", 25)
+    expectValidMainPattern(z5, "Z5", 25)
+
+    expect(z4.text).toMatch(/^4x100Z4 r=\d+"$/)
+    expect(z5.text).toMatch(/^4x100Z5 r=\d+"$/)
+
+    const restZ4 = Number(/r=(\d+)"/.exec(z4.text)![1])
+    const restZ5 = Number(/r=(\d+)"/.exec(z5.text)![1])
+    expect(restZ4).toBe(15) // ancla doctrina §4/§5
+    expect(restZ5).toBeGreaterThan(restZ4 * 2) // antes salía 20" (insuficiente); ahora 35"
+  })
 })
 
 /* -------------------------------------------------------------------------- */

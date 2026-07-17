@@ -57,6 +57,11 @@ import {
   type WorkoutStructure,
 } from "@/lib/workouts/structure"
 import { summarizeWorkload } from "@/lib/workouts/progression"
+import {
+  WARMUP_VOLUME_SHARE_CEILING,
+  TRIATHLETE_TECHNICAL_EMPHASIS,
+  containsCooldownOversell,
+} from "@/lib/ai/swim/session-validity"
 
 /* Helper: recoge todos los pasos interval (recursivo). */
 function intervals(steps: Step[]): Step[] {
@@ -554,6 +559,12 @@ describe("cooldownRequirementForZone", () => {
     expect(cooldownRequirementForZone("Z2")).toContain("150-200")
     expect(cooldownRequirementForZone(null)).toContain("150-200")
   })
+
+  it("el rationale es HONESTO (aclarado de lactato), nunca sobrevende lesión/agujetas (Van Hooren & Peake 2018)", () => {
+    expect(cooldownRequirementForZone("Z6")).toMatch(/lactato/i)
+    expect(containsCooldownOversell(cooldownRequirementForZone("Z6"))).toBe(false)
+    expect(containsCooldownOversell(cooldownRequirementForZone("Z2"))).toBe(false)
+  })
 })
 
 describe("warmupGuidanceForLevel", () => {
@@ -568,6 +579,14 @@ describe("warmupGuidanceForLevel", () => {
   it("satura fuera de rango como el resto de helpers por nivel", () => {
     expect(warmupGuidanceForLevel(0)).toBe(warmupGuidanceForLevel(1))
     expect(warmupGuidanceForLevel(99)).toBe(warmupGuidanceForLevel(10))
+  })
+
+  it("impone el TECHO de calentamiento (NUEVO, Neiva 2015 — antes solo había piso) en las 3 bandas de nivel", () => {
+    for (const level of [2, 5, 9]) {
+      const guidance = warmupGuidanceForLevel(level)
+      expect(guidance).toMatch(/TECHO/i)
+      expect(guidance).toContain(`${Math.round(WARMUP_VOLUME_SHARE_CEILING * 100)}%`)
+    }
   })
 })
 
@@ -1093,6 +1112,26 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
     expect(system).toContain("200→15-25")
     expect(system).toContain("400→25-35")
     expect(system).toContain("600→40-45")
+  })
+
+  it("el SWIM_SYSTEM empuja hacia MÁS técnica para el triatleta (Assíria-Costa 2025) y no sobrevende la vuelta a la calma (Van Hooren & Peake 2018)", async () => {
+    searchKnowledgeMock.mockResolvedValue([])
+    await generateSwimSession(fakeSupabase(), {
+      objective_code: "desarrollo_generico",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    const [callArgs] = generateObjectMock.mock.calls
+    const system = (callArgs[0] as { system: string }).system
+    // (a) foco técnico del triatleta, verbatim (fuente de verdad session-validity.ts).
+    expect(system).toContain(TRIATHLETE_TECHNICAL_EMPHASIS)
+    // (b) instrucción explícita de NO sobrevender la vuelta a la calma.
+    expect(system).toMatch(/NUNCA la vendas.*lesion|previniera lesiones/i)
+    expect(system).toMatch(/Van Hooren/i)
+    // El propio SWIM_SYSTEM (instrucción, no ejemplo generado) menciona
+    // "lesiones"/"agujetas" solo para PROHIBIRLO — containsCooldownOversell
+    // haría falso positivo aquí a propósito (matching de subcadena, no
+    // negación), así que no se usa ese helper sobre el system prompt entero.
   })
 })
 

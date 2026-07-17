@@ -166,6 +166,23 @@ nadador). `[evidencia moderada — consenso de coaching + Martin & Whyte 2000 en
 > `100 → 10–20"` · `200 → 15–25"` · `400 → 25–35"` · `600 → 40–45"`. El ritmo es siempre el
 > CSS (±2"/100); lo que se aprieta con el nivel es el descanso, no el ritmo.
 
+> **Foco técnico del triatleta — MÁS técnica, no sesiones "más simples" (nuevo, añadido
+> 2026-07-17 vía `estructura-sesion-validez.md` §4.2).** El triatleta no transfiere condición
+> física de bici/carrera a la natación (Millet et al. 2002, n=4 élite, `[evidencia, certeza
+> baja — n muy pequeño]`) y tiene un perfil técnico PEOR que un nadador especializado: nada
+> más lento (1,38 vs 1,75 m/s), con menor fuerza/potencia propulsiva y más arrastre pasivo
+> (Assíria-Costa et al. 2025, n=18: 10 nadadores + 8 triatletas, `[evidencia, certeza
+> moderada, n pequeño]`). Los propios autores concluyen que el triatleta necesita
+> intervención técnica centrada en reducir el arrastre y ganar potencia propulsiva. La
+> implicación NO es simplificar la sesión "porque es triatleta": es meter MÁS trabajo
+> técnico dedicado. Simplificar por NIVEL de nado bajo sigue siendo razonable (N1-N3 =
+> calentamiento corto con un solo drill, `warmupGuidanceForLevel`); simplificar u omitir la
+> técnica solo por tratarse de un triatleta, no — un triatleta N9 de nado fuerte no necesita
+> menos técnica que un nadador de club N9. Codificado en `SWIM_SYSTEM`
+> (`lib/ai/swim-generator.ts`) vía `TRIATHLETE_TECHNICAL_EMPHASIS`
+> (`lib/ai/swim/session-validity.ts`): el bloque de técnica/drill del calentamiento nunca se
+> omite, en ningún nivel.
+
 Notas de dosificación:
 - Los niveles en **negrita (N3/N5/N7)** son los que cubre el primer lote de generación.
 - El **send-off** se aprieta con el nivel (menos descanso disponible a más nivel), no el
@@ -184,13 +201,51 @@ Notas de dosificación:
 - **Send-off (c/):** debe dejar ese resto corto → siempre **mayor que el tiempo de nado**.
   Regla de seguridad del parser/motor: un 50 nunca sale `c/0'20`. Para descansos fijos
   cortos es más limpio usar `r=` que `c/`.
+- **Descanso por zona más allá de Z4 (Z5-Z8) — nuevo, añadido 2026-07-17 vía
+  `estructura-sesion-validez.md` §3.1-§3.3.** F1a (`lib/ai/swim/main-patterns.ts`) dejó
+  Z5-Z8 como heurística plana anclada solo en Z4 (multiplicadores 1.35/1.7/2.1/2.5); su
+  propio resultado para un `4x100 Z5` (20" de descanso) salía DEMASIADO CORTO para esa
+  banda. El descanso debe escalar con el SISTEMA ENERGÉTICO, no solo "más rápido = algo
+  más de descanso". Tabla consolidada (fuente de verdad en código:
+  `ZONE_REST_MULTIPLIER`, `lib/ai/swim/session-validity.ts`):
+
+  | Zona | Sistema | Descanso 100m (aprox.) | Fuente |
+  |---|---|---|---|
+  | Z4 | Umbral (MLSS) | 15" | Nikitakis 2019, Dekerle 2005 (doctrina §4 arriba) |
+  | Z5 | Sobre-umbral / VO2 bajo | 35" | Buchheit & Laursen 2013 Parte I |
+  | Z6 | VO2max | 40" | Buchheit & Laursen 2013 Parte I |
+  | Z7 | Velocidad / aláctico | 35" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
+  | Z8 | Sprint puro / aláctico | 50" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
+
+  Razón Z5-Z6 (Buchheit & Laursen 2013, *Sports Med* 43(5):313-338, Parte I): el descanso
+  debe ser PROPORCIONAL al tiempo de esfuerzo, no arbitrariamente corto — un intervalo largo
+  (≥1-2 min) de VO2max necesita un formato cercano a 1:1 (2min/2min sí alcanza VO2max,
+  1min/1min no). Razón Z7-Z8 (Bogdanis et al. 1995, *J Physiol* 482:467-480; 1996, *J Appl
+  Physiol* 80:876-884): la resíntesis de fosfocreatina sigue INCOMPLETA incluso a 6 min
+  (~85,5 %, no el 100 %) — para calidad máxima por repetición, ratios trabajo:descanso de
+  1:4 a 1:10 (Buchheit & Laursen 2013, Parte II, 43(10):927-954) están mejor fundamentados
+  que formatos densos. `[evidencia, certeza MODERADA — dirección alta, magnitud exacta
+  moderada; Bogdanis es extrapolación cross-modalidad, ciclismo no natación]`.
 - **Calentamiento:** **≥400–700 m** progresivos (Z1→Z2), con algo de técnica/drill; sin
-  material de carga.
+  material de carga. **TECHO (nuevo, añadido 2026-07-17):** no debe superar el **25 % del
+  volumen TOTAL de la sesión** en ningún nivel — calentar de MÁS también perjudica, no solo
+  de menos (Neiva et al. 2015, *J Strength Cond Res*, n=11: calentamientos de 1800 m
+  rindieron peor, 60,18 s, que 600-1200 m, ~59,3 s, antes de un 100 libre
+  `[evidencia, certeza baja-moderada, n pequeño]`). Antes la doctrina solo fijaba un piso;
+  ver `WARMUP_VOLUME_SHARE_CEILING` / `WARMUP_VOLUME_FLOOR_M` en `session-validity.ts`.
 - **Pre-serie / priming (obligatoria antes de Z4):** una activación **ascendente** que
   toque el ritmo objetivo sin fatigar, p.ej. `4x50 Z2→Z3→Z4` progresivos o `100 build`.
   No se entra al umbral en frío desde el calentamiento suave.
 - **Vuelta a la calma:** **≥300–400 m** muy suave (Z1) tras un *main* de alta intensidad
   (Z4+), para aclarar lactato (regla ya codificada en `cooldownRequirementForZone`).
+  **Honestidad del motivo (nuevo, añadido 2026-07-17 — Van Hooren & Peake 2018, *Sports Med*
+  48(7):1575-1595, revisión verificada a TEXTO COMPLETO):** el ÚNICO beneficio con soporte
+  CONSISTENTE es el aclarado de lactato `[evidencia, certeza moderada]`; el rendimiento al
+  día siguiente y el DOMS tienen evidencia BAJA, y la lesión evidencia MUY BAJA (cero
+  ensayos aleatorizados, solo cohortes). NO vender la vuelta a la calma como si "previniera
+  lesiones" o "evitara agujetas" — es higiene post-esfuerzo estándar, no recuperación
+  milagrosa. Codificado en `COOLDOWN_RATIONALE_HONEST` (`session-validity.ts`), usado tanto
+  por `cooldownRequirementForZone` como por `SWIM_SYSTEM`.
 
 Estructura recomendada: `calentamiento (Z1–Z2) → drill/pre-serie ascendente (→Z4) →
 MAIN de umbral (Z4) → [opcional pull/kick suave] → vuelta a la calma (Z1)`.
@@ -243,6 +298,19 @@ Los objetivos válidos de natación son `desarrollo_progresion`, `desarrollo_hab
 - **Martin L, Whyte GP (2000).** Comparison of critical swimming velocity and velocity at lactate threshold in elite triathletes. *Int J Sports Med* 21(5):366–368. DOI 10.1055/s-2000-3786. — en TRIATLETAS CSS ~7 % > V-LT (ancla del recorte de volumen triatleta de §4).
 - **Toubekis AG, Tokmakidis SP (2013).** Metabolic responses at various intensities relative to critical swimming velocity. *J Strength Cond Res* 27(6):1731–1741. DOI 10.1519/JSC.0b013e31828dde1e.
 - **Nikitakis IS, Paradisis GP, Bogdanis GC, Toubekis AG (2019).** Physiological responses of continuous and intermittent swimming at critical speed and MLSS. *Sports* 7(1):25. DOI 10.3390/sports7010025. — fraccionado mantiene estado estable ≈ MLSS; 30–40 % no completa 30 min continuos a CS (base del tope de continuo).
+
+**Evidencia peer-reviewed (estructura de sesión — descansos Z5-Z8, techo de calentamiento,
+honestidad de la vuelta a la calma, foco técnico del triatleta; añadida 2026-07-17 vía
+`estructura-sesion-validez.md`, no re-verificada de nuevo aquí — ver ese documento para el
+detalle de certeza/verificación de cada cita).**
+- **Buchheit M, Laursen PB (2013).** High-Intensity Interval Training, Solutions to the Programming Puzzle. Part I: Cardiopulmonary Emphasis. *Sports Med* 43(5):313–338. DOI 10.1007/s40279-013-0029-x. — descanso proporcional al tiempo de esfuerzo en VO2max (Z5-Z6); base de la tabla de descansos §5.
+- **Buchheit M, Laursen PB (2013).** High-Intensity Interval Training, Solutions to the Programming Puzzle. Part II: Anaerobic Energy, Neuromuscular Load and Practical Applications. *Sports Med* 43(10):927–954. DOI 10.1007/s40279-013-0066-5. — ratios 1:4 a 1:10 para calidad máxima en trabajo aláctico (Z7-Z8).
+- **Bogdanis GC, Nevill ME, Boobis LH, Lakomy HK, Nevill AM (1995).** Recovery of power output and muscle metabolites following 30 s of maximal sprint cycling. *J Physiol* 482(Pt2):467–480. DOI 10.1113/jphysiol.1995.sp020533. — resíntesis de PCr incompleta (~85,5 %) incluso a 6 min; extrapolación cross-modalidad (ciclismo) a Z7-Z8 de natación.
+- **Bogdanis GC, Nevill ME, Boobis LH, Lakomy HK (1996).** Contribution of phosphocreatine and aerobic metabolism to energy supply during repeated sprint exercise. *J Appl Physiol* 80(3):876–884. DOI 10.1152/jappl.1996.80.3.876.
+- **Neiva HP, Marques MC, Barbosa TM, Izquierdo M, Marinho DA (2015).** Warm-up for sprint swimming: race-pace or aerobic timing? *J Strength Cond Res*. DOI 10.1519/JSC.0000000000001141. — calentamientos de 1800 m rindieron peor que 600-1200 m antes de un 100 libre; base del techo de calentamiento §5.
+- **Van Hooren B, Peake JM (2018).** Do We Need a Cool-Down After Exercise? A Narrative Review. *Sports Med* 48(7):1575–1595. DOI 10.1007/s40279-018-0916-2 (texto completo: PMC5999142). — único beneficio consistente de la vuelta a la calma es el aclarado de lactato; rendimiento/DOMS/lesión con evidencia baja-muy baja.
+- **Millet GP, Candau RB, Barbier B, Busso T, Rouillon JD, Chatard JC (2002).** Modelling the transfers of training effects on performance in elite triathletes. *Int J Sports Med* 23(1):55–63. DOI 10.1055/s-2002-19276. — la natación no transfiere con bici/carrera en triatletas.
+- **Assíria-Costa L, et al. (2025).** Comparison of the Hydrodynamic Profile Between Competitive Triathletes and Swimmers. *J Funct Morphol Kinesiol* 11(1):10. DOI 10.3390/jfmk11010010. — perfil técnico peor del triatleta (velocidad, fuerza propulsiva, arrastre); base del foco técnico §4.
 
 > **Cautelas.** (1) La tabla de volumen por nivel (§4) se **recalibró a perfil triatleta**
 > con la evidencia peer-reviewed de arriba + validación del coach (techo ~2000 m, centro
