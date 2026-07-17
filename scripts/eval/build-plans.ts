@@ -11,6 +11,10 @@
  *
  * Limpia los atletas de baterías anteriores (last_name marcador) antes de
  * generar. Mantiene los planes nuevos para verlos en la app y para el juez.
+ * Los atletas nuevos se marcan `is_test=true` (F1 review-interactiva-
+ * entrenador.md, migración 20260717120000_athletes_is_test.sql) para quedar
+ * ocultos del roster/dashboard reales por defecto — requiere esa migración
+ * ya aplicada.
  *
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/build-plans.ts
  *   (ITER=02 para etiquetar otra iteración; default 01)
@@ -606,6 +610,12 @@ async function main() {
         modality: sc.modality,
         includes_gym: false,
         is_active: true,
+        // F1 review-interactiva-entrenador.md: flag de visibilidad (migración
+        // 20260717120000_athletes_is_test.sql) — oculta este atleta sintético
+        // del roster/dashboard reales por defecto. Requiere esa migración
+        // aplicada; si no, el insert falla con "column is_test does not
+        // exist" (falla el escenario, no rompe el resto de la batería).
+        is_test: true,
         menstrual_cycle_tracking: false,
       };
       if (sc.maxHours != null) athletePayload.max_weekly_hours = sc.maxHours;

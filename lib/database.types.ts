@@ -893,6 +893,7 @@ export type Database = {
           id: string
           includes_gym: boolean
           is_active: boolean
+          is_test: boolean
           last_name: string
           max_weekly_hours: number | null
           menstrual_cycle_tracking: boolean
@@ -924,6 +925,7 @@ export type Database = {
           id?: string
           includes_gym?: boolean
           is_active?: boolean
+          is_test?: boolean
           last_name: string
           max_weekly_hours?: number | null
           menstrual_cycle_tracking?: boolean
@@ -955,6 +957,7 @@ export type Database = {
           id?: string
           includes_gym?: boolean
           is_active?: boolean
+          is_test?: boolean
           last_name?: string
           max_weekly_hours?: number | null
           menstrual_cycle_tracking?: boolean

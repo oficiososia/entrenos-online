@@ -18,9 +18,30 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { EmptyLibrary } from "@/components/empty-states/empty-library";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 import { RosterSectionClient } from "@/components/dashboard/roster-section-client";
-import { fetchCoachRoster } from "@/lib/athletes/roster-queries";
+import {
+  countCoachAthletes,
+  countTestAthletes,
+  fetchCoachRoster,
+} from "@/lib/athletes/roster-queries";
 
 /* ----------------------------------------------------------------- helpers */
+
+type RawSearchParams = Record<string, string | string[] | undefined>;
+
+interface DashboardPageProps {
+  searchParams: Promise<RawSearchParams>;
+}
+
+/**
+ * `?testAthletes=1` reveals `is_test` athletes (the eval battery's scenario
+ * athletes, F1 review-interactiva-entrenador.md) across the whole dashboard
+ * — roster table, greeting counter, and library KPI — instead of just the
+ * table. Default (no param / any other value) = hidden.
+ */
+function parseIncludeTest(raw: RawSearchParams): boolean {
+  const v = Array.isArray(raw.testAthletes) ? raw.testAthletes[0] : raw.testAthletes;
+  return v === "1";
+}
 
 interface KpiProps {
   label: string;
@@ -134,41 +155,39 @@ function LibrarySkeleton() {
 
 /* ------------------------------------------------------ async data sections */
 
-async function StatsAndGreeting({ userId }: { userId: string }) {
+async function StatsAndGreeting({
+  userId,
+  includeTest,
+}: {
+  userId: string;
+  includeTest: boolean;
+}) {
   const supabase = await createClient();
   const profile = await getCurrentProfile();
   const displayName = profile?.display_name?.trim() || "coach";
   const hour = new Date().getHours();
 
-  const [
-    { count: athletesCount },
-    { count: periodizationsCount },
-    upcomingCount,
-  ] = await Promise.all([
-    supabase
-      .from("athletes")
-      .select("id", { count: "exact", head: true })
-      .eq("coach_id", userId)
-      .eq("is_active", true),
-    supabase
-      .from("periodizations")
-      .select("id", { count: "exact", head: true }),
-    (async () => {
-      const today = new Date().toISOString().slice(0, 10);
-      const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-      const { count } = await supabase
-        .from("workout_assignments")
-        .select(
-          "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
-          { count: "exact", head: true },
-        )
-        .gte("scheduled_date", today)
-        .lte("scheduled_date", plus7);
-      return count ?? 0;
-    })(),
-  ]);
+  const [totalAthletes, { count: periodizationsCount }, upcomingCount] =
+    await Promise.all([
+      countCoachAthletes(supabase, userId, { includeTest }),
+      supabase
+        .from("periodizations")
+        .select("id", { count: "exact", head: true }),
+      (async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const { count } = await supabase
+          .from("workout_assignments")
+          .select(
+            "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
+            { count: "exact", head: true },
+          )
+          .gte("scheduled_date", today)
+          .lte("scheduled_date", plus7);
+        return count ?? 0;
+      })(),
+    ]);
 
-  const totalAthletes = athletesCount ?? 0;
   const totalPeriodizations = periodizationsCount ?? 0;
 
   return (
@@ -191,31 +210,47 @@ async function StatsAndGreeting({ userId }: { userId: string }) {
   );
 }
 
-async function RosterSection({ userId }: { userId: string }) {
+async function RosterSection({
+  userId,
+  includeTest,
+}: {
+  userId: string;
+  includeTest: boolean;
+}) {
   const supabase = await createClient();
 
-  const [rosterRows, { count: athletesCount }] = await Promise.all([
-    fetchCoachRoster(supabase, userId),
-    supabase
-      .from("athletes")
-      .select("id", { count: "exact", head: true })
-      .eq("coach_id", userId)
-      .eq("is_active", true),
+  // `totalAny` ignores the toggle on purpose: it decides whether the section
+  // renders AT ALL, so a coach whose only athletes are `is_test` still sees
+  // the card (and the toggle to reveal them) instead of it vanishing.
+  const [rosterRows, totalAny, testAthleteCount] = await Promise.all([
+    fetchCoachRoster(supabase, userId, { includeTest }),
+    countCoachAthletes(supabase, userId, { includeTest: true }),
+    countTestAthletes(supabase, userId),
   ]);
 
-  const totalAthletes = athletesCount ?? 0;
+  if (totalAny === 0) return null;
 
-  if (totalAthletes === 0) return null;
-
-  return <RosterSectionClient rows={rosterRows} />;
+  return (
+    <RosterSectionClient
+      rows={rosterRows}
+      includeTest={includeTest}
+      testAthleteCount={testAthleteCount}
+    />
+  );
 }
 
-async function LibrarySection({ userId }: { userId: string }) {
+async function LibrarySection({
+  userId,
+  includeTest,
+}: {
+  userId: string;
+  includeTest: boolean;
+}) {
   const supabase = await createClient();
 
   const [
     { count: workoutsCount },
-    { count: athletesCount },
+    totalAthletes,
     { count: periodizationsCount },
     { data: disciplinesData },
     { data: objectivesData },
@@ -223,11 +258,7 @@ async function LibrarySection({ userId }: { userId: string }) {
     upcomingCount,
   ] = await Promise.all([
     supabase.from("workouts").select("id", { count: "exact", head: true }),
-    supabase
-      .from("athletes")
-      .select("id", { count: "exact", head: true })
-      .eq("coach_id", userId)
-      .eq("is_active", true),
+    countCoachAthletes(supabase, userId, { includeTest }),
     supabase.from("periodizations").select("id", { count: "exact", head: true }),
     supabase
       .from("disciplines")
@@ -255,7 +286,6 @@ async function LibrarySection({ userId }: { userId: string }) {
   ]);
 
   const totalWorkouts = workoutsCount ?? 0;
-  const totalAthletes = athletesCount ?? 0;
   const totalPeriodizations = periodizationsCount ?? 0;
   const disciplines = disciplinesData ?? [];
   const objectives = objectivesData ?? [];
@@ -509,7 +539,9 @@ async function LibrarySection({ userId }: { userId: string }) {
 
 /* ----------------------------------------------------------- page component */
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: DashboardPageProps) {
   await requireUser();
   const user = await getCurrentUser();
 
@@ -517,18 +549,20 @@ export default async function DashboardPage() {
     return null;
   }
 
+  const includeTest = parseIncludeTest(await searchParams);
+
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       <Suspense fallback={<StatsSkeleton />}>
-        <StatsAndGreeting userId={user.id} />
+        <StatsAndGreeting userId={user.id} includeTest={includeTest} />
       </Suspense>
 
       <Suspense fallback={<RosterSkeleton />}>
-        <RosterSection userId={user.id} />
+        <RosterSection userId={user.id} includeTest={includeTest} />
       </Suspense>
 
       <Suspense fallback={<LibrarySkeleton />}>
-        <LibrarySection userId={user.id} />
+        <LibrarySection userId={user.id} includeTest={includeTest} />
       </Suspense>
     </div>
   );

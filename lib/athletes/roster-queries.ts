@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { computePMC } from "@/lib/strava/metrics";
@@ -13,6 +13,23 @@ type SC = SupabaseClient<Database>;
 
 /** Max roster size loaded in one shot. */
 const ROSTER_CAP = 30;
+
+/**
+ * True if a PostgREST/Postgres error means a referenced column doesn't exist
+ * (yet) — SQLSTATE 42703 `undefined_column`, surfaced by PostgREST as-is.
+ *
+ * Used to keep every `athletes.is_test` query in this module forward-
+ * compatible with a pre-deploy database: `supabase/migrations/
+ * 20260717120000_athletes_is_test.sql` adds the column, but until that
+ * migration is actually applied, selecting/filtering on `is_test` fails.
+ * Falling back (instead of throwing) means the roster/dashboard degrade
+ * gracefully to "unfiltered" rather than breaking.
+ */
+function isMissingColumnError(error: Pick<PostgrestError, "code" | "message"> | null): boolean {
+  if (!error) return false;
+  if (error.code === "42703") return true;
+  return /column .*does not exist/i.test(error.message ?? "");
+}
 
 /** Days of activity history to fetch for PMC/EWMA computation. */
 const PMC_DAYS = 7;
@@ -336,34 +353,143 @@ function coerceSport(
     : null;
 }
 
-/* ---------- Main roster fetch (4 queries total instead of 4×N) ---------- */
+/* ---------- Test-athlete visibility (F1, review-interactiva-entrenador.md) ---------- */
 
-export async function fetchCoachRoster(
+export interface RosterVisibilityOptions {
+  /** false (default) = hide `is_test` athletes — the eval battery's scenario athletes. */
+  includeTest?: boolean;
+}
+
+type RawAthleteBase = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  photo_path: string | null;
+  is_active: boolean;
+};
+
+const ROSTER_SELECT_BASE = "id, first_name, last_name, photo_path, is_active";
+
+/**
+ * One query: active athletes for a coach, honoring the `is_test` visibility
+ * toggle — DEFENSIVE against the column not existing yet (see
+ * `isMissingColumnError`). On fallback, the roster is served unfiltered
+ * (pre-deploy behavior is unchanged: no `is_test` column means nothing CAN be
+ * hidden yet).
+ */
+async function fetchAthletesRaw(
   supabase: SC,
   coachId: string,
-): Promise<AthleteRosterRow[]> {
-  const { data, error } = await supabase
+  includeTest: boolean,
+): Promise<RawAthleteBase[]> {
+  // `is_test` is only ever used as a filter below, never returned to the
+  // caller — no need to include it in the select list either way.
+  let query = supabase
     .from("athletes")
-    .select("id, first_name, last_name, photo_path, is_active")
+    .select(ROSTER_SELECT_BASE)
     .eq("coach_id", coachId)
     .eq("is_active", true)
     .order("first_name", { ascending: true })
     .limit(ROSTER_CAP);
 
-  if (error || !data) {
-    if (error) console.error("[fetchCoachRoster] athletes", error);
-    return [];
+  if (!includeTest) {
+    query = query.eq("is_test", false);
   }
 
-  type RawAthlete = {
-    id: string;
-    first_name: string;
-    last_name: string;
-    photo_path: string | null;
-    is_active: boolean;
-  };
+  let { data, error } = await query;
 
-  const athletes = data as RawAthlete[];
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[fetchAthletesRaw] columna athletes.is_test no existe todavía (migración sin aplicar) — sirviendo roster sin filtrar",
+    );
+    ({ data, error } = await supabase
+      .from("athletes")
+      .select(ROSTER_SELECT_BASE)
+      .eq("coach_id", coachId)
+      .eq("is_active", true)
+      .order("first_name", { ascending: true })
+      .limit(ROSTER_CAP));
+  }
+
+  if (error || !data) {
+    if (error) console.error("[fetchAthletesRaw] athletes", error);
+    return [];
+  }
+  return data as RawAthleteBase[];
+}
+
+/**
+ * Count of a coach's active athletes, honoring the same `is_test` visibility
+ * toggle as `fetchCoachRoster` (and the same defensive fallback). Used for
+ * the dashboard's athlete counters (greeting, KPI card) so they stay
+ * consistent with what the roster table actually shows.
+ */
+export async function countCoachAthletes(
+  supabase: SC,
+  coachId: string,
+  options: RosterVisibilityOptions = {},
+): Promise<number> {
+  const includeTest = options.includeTest ?? false;
+
+  let query = supabase
+    .from("athletes")
+    .select("id", { count: "exact", head: true })
+    .eq("coach_id", coachId)
+    .eq("is_active", true);
+  if (!includeTest) query = query.eq("is_test", false);
+
+  let { count, error } = await query;
+
+  if (error && isMissingColumnError(error)) {
+    ({ count, error } = await supabase
+      .from("athletes")
+      .select("id", { count: "exact", head: true })
+      .eq("coach_id", coachId)
+      .eq("is_active", true));
+  }
+
+  if (error) {
+    console.error("[countCoachAthletes]", error);
+    return 0;
+  }
+  return count ?? 0;
+}
+
+/**
+ * How many of a coach's active athletes are flagged `is_test` (hidden by
+ * default). Drives whether the roster shows the "Mostrar atletas de prueba"
+ * toggle at all — no point offering it when there's nothing to reveal.
+ * Defensive: returns 0 (not an error) when the column doesn't exist yet,
+ * which is the correct answer pre-deploy (nothing is flagged, because
+ * nothing CAN be flagged).
+ */
+export async function countTestAthletes(
+  supabase: SC,
+  coachId: string,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from("athletes")
+    .select("id", { count: "exact", head: true })
+    .eq("coach_id", coachId)
+    .eq("is_active", true)
+    .eq("is_test", true);
+
+  if (error) {
+    if (!isMissingColumnError(error)) console.error("[countTestAthletes]", error);
+    return 0;
+  }
+  return count ?? 0;
+}
+
+/* ---------- Main roster fetch (4 queries total instead of 4×N) ---------- */
+
+export async function fetchCoachRoster(
+  supabase: SC,
+  coachId: string,
+  options: RosterVisibilityOptions = {},
+): Promise<AthleteRosterRow[]> {
+  const includeTest = options.includeTest ?? false;
+  const athletes = await fetchAthletesRaw(supabase, coachId, includeTest);
   if (athletes.length === 0) return [];
 
   const athleteIds = athletes.map((a) => a.id);
