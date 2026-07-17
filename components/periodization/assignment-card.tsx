@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, CircleSlash, Flame, Snowflake, Target, Trash2 } from "lucide-react";
+import { Check, CircleSlash, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -10,10 +10,8 @@ import {
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
-import type {
-  AssignmentRow,
-  SessionSegmentSummary,
-} from "@/lib/periodization/queries";
+import type { AssignmentRow } from "@/lib/periodization/queries";
+import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 import {
   deleteAssignment,
   updateAssignment,
@@ -27,13 +25,6 @@ interface AssignmentCardProps {
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-
-function findSegment(
-  segments: SessionSegmentSummary[],
-  kind: "warmup" | "main" | "cooldown",
-): SessionSegmentSummary | null {
-  return segments.find((s) => s.segment_kind === kind) ?? null;
 }
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
@@ -210,11 +201,9 @@ function WorkoutCardBody({
 
 function SessionCardBody({ assignment }: { assignment: AssignmentRow }) {
   const session = assignment.session!;
-  const warmup = findSegment(session.segments, "warmup");
-  const main = findSegment(session.segments, "main");
-  const cooldown = findSegment(session.segments, "cooldown");
-
-  const mainBlock = main?.workout?.block ?? null;
+  const mainSegment =
+    session.segments.find((s) => s.segment_kind === "main") ?? null;
+  const mainBlock = mainSegment?.workout?.block ?? null;
   const discCode = mainBlock?.disc_code ?? session.discipline.code;
   const totalDuration =
     session.total_duration_estimate_s ??
@@ -229,71 +218,16 @@ function SessionCardBody({ assignment }: { assignment: AssignmentRow }) {
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
-        <span className="truncate text-[10px] font-medium text-foreground">
+        <span className="truncate text-[11px] font-medium text-foreground">
           {session.name}
         </span>
         {totalDuration > 0 ? (
-          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+          <span className="ml-auto font-mono tabular-nums text-[11px] text-muted-foreground">
             {formatDuration(totalDuration)}
           </span>
         ) : null}
       </div>
-      <div className="flex items-center gap-1">
-        <SegmentChip
-          kind="warmup"
-          segment={warmup}
-          icon={<Flame className="size-3" aria-hidden="true" />}
-        />
-        <SegmentChip
-          kind="main"
-          segment={main}
-          icon={<Target className="size-3" aria-hidden="true" />}
-          highlight
-        />
-        <SegmentChip
-          kind="cooldown"
-          segment={cooldown}
-          icon={<Snowflake className="size-3" aria-hidden="true" />}
-        />
-      </div>
+      <SessionBlocksSummary segments={session.segments} />
     </>
-  );
-}
-
-interface SegmentChipProps {
-  kind: "warmup" | "main" | "cooldown";
-  segment: SessionSegmentSummary | null;
-  icon: React.ReactNode;
-  highlight?: boolean;
-}
-
-function SegmentChip({ segment, icon, highlight }: SegmentChipProps) {
-  const present = segment != null;
-  const block = segment?.workout?.block ?? null;
-  const detail = block?.zone_code
-    ? block.zone_code
-    : segment?.duration_seconds
-      ? formatDuration(segment.duration_seconds)
-      : null;
-
-  return (
-    <span
-      className={cn(
-        "inline-flex flex-1 items-center gap-1 truncate rounded border px-1 py-0.5 font-mono text-[9px] tabular-nums",
-        present
-          ? highlight
-            ? "border-foreground/30 bg-muted/60 text-foreground"
-            : "border-border bg-card text-muted-foreground"
-          : "border-dashed border-border/40 bg-transparent text-muted-foreground/40",
-      )}
-      aria-hidden={!present}
-    >
-      {icon}
-      {present ? (
-        <span className="truncate">{detail ?? "·"}</span>
-      ) : (
-        <span className="truncate">—</span>
-      )}
-    </span>
   );
 }
