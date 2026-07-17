@@ -26,7 +26,7 @@
  * constraint (Z1-Z5 zone_code check vs. Z6/Z7/Z8 in templates).
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { authSetupAvailable } from "../helpers/auth";
 
@@ -137,6 +137,32 @@ function buildServiceClient(): AnySupabase {
   });
 }
 
+/**
+ * (F9) El detalle /periodization/[id] dispara ~12 queries en paralelo bajo el
+ * rol `authenticated`; en frío puede pisar el statement_timeout de Postgres y
+ * caer al error boundary genérico de Next ("Algo fue mal" — Postgres 57014,
+ * ver commit 656f096). No es el bug RSC onCollapse (arreglado, ver
+ * PlanningPageShell) ni un bug de esta pantalla: reintenta con recarga hasta
+ * que el contenido real aparece (mismo patrón que ya usa el paso 8 de este
+ * mismo test para la foto).
+ */
+async function waitReadyOrRetry(
+  page: Page,
+  url: string,
+  ready: () => Promise<void>,
+): Promise<void> {
+  await expect(async () => {
+    const errored = await page
+      .getByText(/algo fue mal/i)
+      .isVisible({ timeout: 1_000 })
+      .catch(() => false);
+    if (errored) {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    }
+    await ready();
+  }).toPass({ timeout: 90_000, intervals: [2_000, 4_000, 8_000] });
+}
+
 // ── Test suite ────────────────────────────────────────────────────────────────
 
 test.describe("Periodization AI Wizard — accept → materialize @auth-required", () => {
@@ -232,16 +258,37 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       // reload + assertions) room beyond the 60s default.
       test.setTimeout(240_000);
 
-      // TODO bug: /periodization/[id] crashea (error boundary "Algo fue mal")
-      // por un fallo de React Server Components: el page (server component) pasa
-      // `onCollapse={() => {...}}` (event handler) a <PlanningCopilotPanel>
-      // (client component). Ver app/(app)/periodization/[id]/page.tsx:305.
-      // Reproducible al 100%; el wizard "Plan IA — fases" nunca llega a montar,
-      // así que este flujo (revisar → aceptar → materializar → foto) no se puede
-      // ejercitar hasta arreglar el bug. Severidad ALTA.
+      // (F9) El bug ORIGINAL por el que este test se saltó (server component
+      // pasando `onCollapse={() => {...}}` directo a la client component
+      // <PlanningCopilotPanel>) está ARREGLADO: el page ahora envuelve el
+      // panel en <PlanningPageShell> (Client Component), que inyecta
+      // `onCollapse` vía React.cloneElement en el cliente. Ver commit ed71ef6
+      // y periodization.spec.ts.
+      //
+      // PERO hay un bug NUEVO y distinto, ya en main (commit f435731 "Obj6 —
+      // pestaña 'Por validar'"), que rompe /periodization/[id] para CUALQUIER
+      // periodización de forma determinista: page.tsx llama a
+      // `countGeneratedPending(...)` (línea ~349), importada de components/
+      // periodization/validation-queue-panel.tsx ("use client" en cabecera),
+      // desde el Server Component → "Attempted to call countGeneratedPending()
+      // from the server but countGeneratedPending is on the client." → cae al
+      // error boundary ("Algo fue mal") SIEMPRE, incluso para la periodización
+      // recién sembrada de este test. Confirmado en los logs del dev server.
+      // Fix (fuera de mis 2 ficheros, NO tocar aquí): mover
+      // countGeneratedPending/isGeneratedPendingAssignment (lógica pura) a un
+      // módulo sin "use client" (p.ej. lib/periodization/validation-queue.ts).
+      // Reactivar (quitar el skip de abajo) en cuanto ese fix aterrice — el
+      // resto de este test ya está actualizado al UI actual (pestañas +
+      // hours-check que excluye "gimnasio") y llegó hasta el final del flujo
+      // real (accept → materialize → Z6/Z7/Z8 → horas por disciplina) en una
+      // corrida aislada antes de esta regresión.
       test.skip(
         true,
-        "TODO bug: /periodization/[id] crashea (onCollapse server→client RSC); el wizard no monta. Ver app/(app)/periodization/[id]/page.tsx:305",
+        "Bloqueado por bug real en main (commit f435731): page.tsx llama a " +
+          "countGeneratedPending() (\"use client\") desde el Server Component " +
+          "→ crashea /periodization/[id] para toda periodización, incluida la " +
+          "sembrada aquí. Ver comentario arriba. El bug RSC original " +
+          "(onCollapse) SÍ está arreglado.",
       );
 
       // Guard: seeding must have succeeded
@@ -253,10 +300,22 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       // ── 1. Navigate to the seeded periodization detail page ─────────────────
       //      Generous timeout: the dev server compiles this heavy route on the
       //      first hit (>15s) and runs several queries, so 30s can be too tight.
-      await page.goto(`/periodization/${seededPeriodizationId}`, {
+      const detailUrl = `/periodization/${seededPeriodizationId}`;
+      await page.goto(detailUrl, {
         waitUntil: "domcontentloaded",
         timeout: 90_000,
       });
+
+      // El detalle organiza el contenido en pestañas (Resumen es la pestaña
+      // por defecto — ver PeriodizationDetailTabs); el wizard "Plan IA —
+      // fases" vive bajo "Calendario", así que hay que cambiar de pestaña
+      // antes de buscar el heading. Reintenta si cae al error boundary por
+      // statement_timeout en frío (ver waitReadyOrRetry arriba).
+      const calendarioTab = page.getByRole("tab", { name: /calendario/i });
+      await waitReadyOrRetry(page, detailUrl, () =>
+        expect(calendarioTab).toBeVisible({ timeout: 15_000 }),
+      );
+      await calendarioTab.click();
 
       // ── 2. Find the "Plan IA — fases" wizard heading ────────────────────────
       //      Use the heading role: the text also appears in a step-indicator
@@ -371,13 +430,32 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
           "expected microcycle_plan_volume rows after accept",
         ).toBeGreaterThan(0);
 
-        // Every seeded row must carry a positive hours budget.
-        const missingHours = pv.filter(
+        // Discipline codes — resolved up front so the hours checks below can
+        // scope themselves to the 3 ENDURANCE disciplines.
+        const { data: discRows } = await (supabase as AnySupabase)
+          .from("disciplines")
+          .select("id, code");
+        const codeById = new Map<number, string>(
+          (discRows ?? []).map((d: { id: number; code: string }) => [d.id, d.code]),
+        );
+
+        // Every seeded ENDURANCE row must carry a positive hours budget.
+        // "gimnasio" is intentionally excluded: seedPlanVolumeCore only ever
+        // seeds planned_sessions_count (never planned_duration_s) for gym —
+        // "v1 la fila solo muestra nº de sesiones" (lib/periodization/
+        // seed-plan-volume-core.ts, GYM block). Confirmed via a direct
+        // seedPlanVolumeCore run against this same athlete/methodology: 36/36
+        // natacion/ciclismo/carrera rows had positive hours, and exactly the
+        // 12 gimnasio rows (1/microcycle) were null — expected, not a bug.
+        const endurancePv = pv.filter(
+          (r) => codeById.get(r.discipline_id) !== "gimnasio",
+        );
+        const missingHours = endurancePv.filter(
           (r) => !(typeof r.planned_duration_s === "number" && r.planned_duration_s > 0),
         );
         expect(
           missingHours.length,
-          `${missingHours.length} plan_volume rows missing planned_duration_s`,
+          `${missingHours.length} endurance plan_volume rows missing planned_duration_s`,
         ).toBe(0);
 
         // Per-microcycle weekly hours must be physically sane (0 < h ≤ 30).
@@ -396,12 +474,6 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
         expect(maxWeeklyHours).toBeLessThanOrEqual(30);
 
         // All three endurance disciplines get a slice of the hours budget.
-        const { data: discRows } = await (supabase as AnySupabase)
-          .from("disciplines")
-          .select("id, code");
-        const codeById = new Map<number, string>(
-          (discRows ?? []).map((d: { id: number; code: string }) => [d.id, d.code]),
-        );
         const disciplinesWithHours = new Set(
           pv
             .filter((r) => (r.planned_duration_s ?? 0) > 0)
@@ -438,6 +510,10 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
           waitUntil: "domcontentloaded",
           timeout: 60_000,
         });
+        // Cada reload vuelve a caer en la pestaña "Resumen" (default); la foto
+        // vive bajo "Foto" (PeriodizationDetailTabs), hay que cambiar de
+        // pestaña en cada intento del retry.
+        await page.getByRole("tab", { name: /^foto$/i }).click();
         await expect(page.getByText(/foto del plan/i)).toBeVisible({ timeout: 15_000 });
         // (a) The computed "Horas planeadas" total row shows a non-empty HH:MM.
         await expect(horasRow.getByText(/^\d{1,2}:\d{2}$/).first()).toBeVisible({
