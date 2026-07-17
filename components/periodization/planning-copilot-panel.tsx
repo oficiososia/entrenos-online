@@ -244,14 +244,24 @@ export function PlanningCopilotPanel({
       </div>
 
       {/* Fase 5: diales + objetivos activos + toggle inversa (colapsable para
-          no restar espacio permanente al chat). */}
+          no restar espacio permanente al chat).
+          Objetivo 3 (revision-diseno-entrenador.md): el acceso PRIMARIO al
+          modo de bloque (base/calidad/descarga/afinamiento) pasa a ser el
+          badge de la barra de mesociclos (mesocycle-bar.tsx, sobre la
+          tabla-foto) — clic directo, sin bucear aquí. Este <details> se
+          queda como acceso SECUNDARIO a propósito (mismo selector,
+          MesocycleModePanel, embebido en CoachDialsPanel más abajo); la
+          etiqueta ahora lo deja explícito para quien sí entra a buscarlo. */}
       <details className="group shrink-0 border-b">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-foreground">
-          <span className="flex items-center gap-1.5">
-            <Sliders className="size-3.5 text-primary" aria-hidden />
-            Individualización
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Sliders className="size-3.5 shrink-0 text-primary" aria-hidden />
+            <span className="truncate">Individualización</span>
+            <span className="hidden shrink-0 font-normal text-muted-foreground sm:inline">
+              · modo de bloque y diales
+            </span>
           </span>
-          <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <div className="max-h-[50vh] overflow-y-auto">
           <CoachDialsPanel
