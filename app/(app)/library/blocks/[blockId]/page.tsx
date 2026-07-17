@@ -395,9 +395,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       )}
 
       {/* ── PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working) ──
-          Distinto del escalado ENTRE niveles (la familia N1→N10): eso es
-          la "Escalera de progresión" de arriba, con su regla de escalado
-          gestionada en la ficha de familia del bloque. ──────────────── */}
+          Distinto del escalado ENTRE niveles (la familia N1→N10): ese es
+          otro concepto, visible arriba en "Escalera de progresión" (solo
+          lectura). Ver F10 en docs/specs/review-interactiva-entrenador.md:
+          su editor (FamilyScalingRulePane) existe pero hoy no está montado
+          en ninguna ruta — no prometer aquí una pantalla que no existe. ── */}
       {!isCanonical && (
         <section className="mb-8">
           <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -405,9 +407,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           </h2>
           <p className="mb-3 text-xs text-muted-foreground">
             Cómo crece el objetivo semana a semana quedándote en este mismo
-            nivel (mesociclo con descarga incluida). El paso ENTRE niveles
-            (N1→N10) es la regla de escalado de la familia y se gestiona en
-            su propia ficha, no aquí.
+            nivel (mesociclo con descarga incluida). Es distinto del
+            escalado ENTRE niveles (N1→N10, la "Escalera de progresión" de
+            arriba) — ese paso no se edita desde aquí.
           </p>
           <BlockDetailProgressionPane
             blockId={blockId}
