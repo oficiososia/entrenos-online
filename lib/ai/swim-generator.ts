@@ -30,6 +30,7 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
+import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
   isValidStructure,
   SWIM_STROKES,
@@ -895,6 +896,13 @@ REGLAS:
   · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text".
   · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
 - PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.
+- VOCABULARIO DE FORMAS DEL MAIN (evita el "Nx100" plano en niveles altos; aplica también a pull/kick/preset cuando aporte variedad):
+  · RECTO — "Nx D Zn r=R": serie plana de repeticiones iguales. Default en N1-N3.
+  · ROTO (broken) — "Nx(A+B)Zn": el bloque partido por una micro-pausa; sostiene el ritmo con más calidad. Habitual N4-N6 y en objetivo desarrollo_habilidad.
+  · PROGRESIVO — misma forma que recto, pero el ritmo APRIETA repe a repe (nota "progresivo"/negative split). Encaja con desarrollo_progresion en cualquier nivel.
+  · COMPUESTO (anidado) — "Nx(Mx D Zn)": series dentro de series. Nivel N7-N10.
+  · PIRÁMIDE — "D1+D2+...+Dn Zn R=r" ascendente/descendente/diamante. Nivel N7-N10, o desarrollo_progresion (ascendente).
+  El sistema puede sustituir tu serie principal por una ya CONSTRUIDA siguiendo este vocabulario (no la reescribas si llega así); si no llega construida, escribe tú una serie principal con una de estas formas — nunca un recto plano en niveles N7+.
 - UMBRAL (Z4) — LÍMITES DEL SISTEMA (coach validado, docs/metodologias/umbral-natacion-z4.md §4): el volumen EN Z4 escala con el nivel en perfil TRIATLETA (de ~400-550 m en N1 a ~1800-2000 m en N10); TOPE ~2000 m en Z4, nunca lo superes. El umbral se entrena FRACCIONADO: PROHIBIDO un tramo CONTINUO en Z4 (o superior) de más de 800 m seguidos — si necesitas ese volumen, FRACCIÓNALO en repeticiones de 200-400 m (p.ej. "4x400Z4 r=30\"", nunca "1x1600Z4" continuo). El descanso escala con la distancia de cada repetición: 100→10-20" · 200→15-25" · 400→25-35" · 600→40-45".
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
@@ -961,6 +969,54 @@ Genera la sesión completa como segmentos (warmup → drill/preset → main → 
 }
 
 /* ========================================================================== */
+/* F1 (entrenos-complejos) — el MAIN se CONSTRUYE, no se le pide al LLM         */
+/* ========================================================================== */
+
+/**
+ * Flag de reversión rápida. `lib/ai/swim/main-patterns.ts` (F1 del arco
+ * "entrenos complejos") construye la notación del "main" de forma determinista
+ * (roto/pirámide/compuesto/progresivo según nivel+objetivo) en vez de confiar
+ * en que el LLM la escriba a mano — mismo patrón que `capContinuousUmbral`. Si
+ * algo va mal con la capa nueva, pon esto a `false` para volver al 100% al main
+ * compuesto por el LLM (comportamiento anterior a este cableado) sin tocar
+ * nada más del pipeline.
+ */
+const SWIM_USE_MAIN_PATTERNS = true;
+
+/**
+ * Sustituye el TEXTO del primer segmento "main" de la salida del LLM por la
+ * notación CONSTRUIDA por `mainPatternForLevel`. El LLM sigue decidiendo
+ * stroke/mode/equipment/note de ese segmento (y compone el resto de bloques:
+ * calentamiento/técnica/pre-serie/pull/kick/vuelta a la calma) — solo el
+ * "text" (la notación numérica del main) cambia. La nota de coaching del
+ * patrón (p.ej. "progresivo: aprieta el ritmo…") se fusiona con la que haya
+ * puesto el LLM. Si el LLM no emitió ningún segmento "main" (no debería pasar:
+ * el prompt siempre lo pide), no hace nada — fallback silencioso al pipeline
+ * anterior para esa llamada.
+ */
+function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?: string | null }>(
+  segments: T[],
+  ctx: { levelN: number; objectiveCode: string; zone: string; poolLenM: number },
+): T[] {
+  if (!SWIM_USE_MAIN_PATTERNS) return segments;
+  const idx = segments.findIndex((s) => s.role === "main");
+  if (idx === -1) return segments;
+
+  const built = mainPatternForLevel({
+    levelN: ctx.levelN,
+    objective: ctx.objectiveCode,
+    zone: ctx.zone,
+    poolLenM: ctx.poolLenM,
+  });
+
+  const original = segments[idx];
+  const nextNote = built.note ? (original.note ? `${original.note} · ${built.note}` : built.note) : original.note;
+  const next = [...segments];
+  next[idx] = { ...original, text: built.text, note: nextNote } as T;
+  return next;
+}
+
+/* ========================================================================== */
 /* Generación                                                                  */
 /* ========================================================================== */
 
@@ -1001,6 +1057,15 @@ export async function generateSwimSession(
 
     // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
     object.pool_length_m = poolLen;
+
+    // F1 (entrenos-complejos): el main se CONSTRUYE (roto/pirámide/compuesto/
+    // progresivo por nivel+objetivo), no se le pide en prosa al LLM.
+    object.segments = applyMainPattern(object.segments, {
+      levelN: params.level_n,
+      objectiveCode: params.objective_code,
+      zone: params.zone_code,
+      poolLenM: poolLen,
+    });
 
     const assembled = assembleSwimStructure(object);
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
@@ -1494,6 +1559,18 @@ export async function generateSwimBlock(
       abortSignal: controller.signal,
     });
     object.pool_length_m = poolLen;
+
+    // F1 (entrenos-complejos): si el bloque pedido ES la serie principal, se
+    // CONSTRUYE (roto/pirámide/compuesto/progresivo por nivel+objetivo) en vez
+    // de dejarla en prosa libre del LLM. Para el resto de roles no aplica.
+    if (params.role === "main") {
+      object.segments = applyMainPattern(object.segments, {
+        levelN: params.level_n,
+        objectiveCode: params.objective_code,
+        zone: params.zone_code,
+        poolLenM: poolLen,
+      });
+    }
 
     const assembled = assembleSwimBlock(object, params.role);
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
