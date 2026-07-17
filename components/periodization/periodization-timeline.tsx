@@ -55,33 +55,52 @@ const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
   afinamiento: "Afinamiento",
 };
 
+/**
+ * Store externo mínimo para sincronizar el estado abierto/cerrado del panel
+ * con localStorage sin useEffect+setState: useSyncExternalStore lee el
+ * snapshot directamente de localStorage (booleano, comparación por valor —
+ * no hace falta cachear la referencia) y los suscriptores solo se notifican
+ * cuando `setPanelOpen` escribe un valor nuevo. Mismo patrón que
+ * `useMountedPortal` en components/workouts/step-editor.tsx.
+ */
+const panelOpenListeners = new Set<() => void>();
+
+function getPanelOpenSnapshot(): boolean {
+  try {
+    const stored = localStorage.getItem(PANEL_STORAGE_KEY);
+    return stored === null ? true : stored !== "false";
+  } catch {
+    // localStorage may be unavailable (SSR, private mode) — keep default true
+    return true;
+  }
+}
+
+/** Mismo valor por defecto que el render inicial en cliente, para no generar mismatch de hidratación. */
+function getPanelOpenServerSnapshot(): boolean {
+  return true;
+}
+
+function subscribePanelOpen(onStoreChange: () => void): () => void {
+  panelOpenListeners.add(onStoreChange);
+  return () => panelOpenListeners.delete(onStoreChange);
+}
+
+function setPanelOpen(v: boolean): void {
+  try {
+    localStorage.setItem(PANEL_STORAGE_KEY, String(v));
+  } catch {
+    // ignore
+  }
+  for (const listener of panelOpenListeners) listener();
+}
+
 function usePanelOpen(): [boolean, (v: boolean) => void] {
-  const [open, setOpenState] = React.useState<boolean>(true);
-  const initialized = React.useRef(false);
-
-  React.useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    try {
-      const stored = localStorage.getItem(PANEL_STORAGE_KEY);
-      if (stored !== null) {
-        setOpenState(stored !== "false");
-      }
-    } catch {
-      // localStorage may be unavailable (SSR, private mode) — keep default true
-    }
-  }, []);
-
-  const setOpen = React.useCallback((v: boolean) => {
-    setOpenState(v);
-    try {
-      localStorage.setItem(PANEL_STORAGE_KEY, String(v));
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  return [open, setOpen];
+  const open = React.useSyncExternalStore(
+    subscribePanelOpen,
+    getPanelOpenSnapshot,
+    getPanelOpenServerSnapshot,
+  );
+  return [open, setPanelOpen];
 }
 
 interface PeriodizationTimelineProps {

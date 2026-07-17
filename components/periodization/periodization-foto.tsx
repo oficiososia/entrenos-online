@@ -379,7 +379,15 @@ function PlanVolumeCell({
           ? String(current.planned_sessions_count)
           : "";
   const [value, setValue] = React.useState(initial);
-  React.useEffect(() => setValue(initial), [initial]);
+  // Ajuste de estado durante el render (en vez de useEffect+setState): si
+  // `initial` cambió desde el último render (p.ej. tras revalidar del
+  // servidor), sincroniza `value` inmediatamente, sin el paso extra de
+  // efecto. Ver https://react.dev/learn/you-might-not-need-an-effect
+  const [prevInitial, setPrevInitial] = React.useState(initial);
+  if (initial !== prevInitial) {
+    setPrevInitial(initial);
+    setValue(initial);
+  }
   const isOverride = current.is_manual_override === true;
 
   const commit = () => {
@@ -474,9 +482,11 @@ function ZoneDistributionCell({
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<Record<string, string>>({});
 
-  // Seed draft when opening.
-  React.useEffect(() => {
-    if (open) {
+  // Seed draft when opening — evento (onOpenChange del Popover), no efecto:
+  // `open` solo pasa a true a través de este handler, así que sembrar aquí
+  // es equivalente a la sincronización previa pero sin el render extra.
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
       const seed: Record<string, string> = {};
       for (const d of disciplines) {
         if (d.code === "gimnasio") continue;
@@ -484,7 +494,8 @@ function ZoneDistributionCell({
       }
       setDraft(seed);
     }
-  }, [open, disciplines, sessionsByDiscipline]);
+    setOpen(next);
+  };
 
   const handleSave = () => {
     setOpen(false);
@@ -524,7 +535,7 @@ function ZoneDistributionCell({
   const hasAny = Object.values(sessionsByDiscipline).some((v) => v > 0);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         render={
           <button
@@ -605,8 +616,15 @@ function TestCell({
   startAction: (fn: () => Promise<void>) => void;
 }) {
   const [open, setOpen] = React.useState(false);
-  const [text, setText] = React.useState(current ?? "");
-  React.useEffect(() => setText(current ?? ""), [current]);
+  const initialText = current ?? "";
+  const [text, setText] = React.useState(initialText);
+  // Ajuste de estado durante el render (en vez de useEffect+setState): ver
+  // el mismo patrón en PlanVolumeCell más arriba.
+  const [prevText, setPrevText] = React.useState(initialText);
+  if (initialText !== prevText) {
+    setPrevText(initialText);
+    setText(initialText);
+  }
 
   const handleSave = () => {
     setOpen(false);
