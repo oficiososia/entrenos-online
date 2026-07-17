@@ -32,6 +32,7 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
+  WARMUP_VOLUME_FLOOR_M,
   WARMUP_VOLUME_SHARE_CEILING,
   COOLDOWN_RATIONALE_HONEST,
   TRIATHLETE_TECHNICAL_EMPHASIS,
@@ -866,6 +867,259 @@ export function capContinuousUmbral(
 }
 
 /* ========================================================================== */
+/* Imponer volumen-en-rango y piso de calentamiento (post-ensamblado, IGUAL    */
+/* que `capContinuousUmbral`: guardas deterministas, no sugerencias de prompt) */
+/* ========================================================================== */
+
+/**
+ * Redondea UNA distancia (m) al múltiplo de piscina más cercano — REUSA
+ * `roundSwimDistancesToPool` en vez de duplicar su aritmética: sintetiza el
+ * token mínimo que esa función reconoce (`"{d}Z1"`; la zona es irrelevante
+ * para su regex de redondeo, solo hace falta UNA zona `Z1-8` detrás del
+ * número) y lee el número redondeado de vuelta. Mismo suelo de 1 unidad de
+ * piscina que la función que envuelve.
+ */
+function roundDistanceToPool(distanceM: number, poolLen: number): number {
+  const token = roundSwimDistancesToPool(`${Math.max(0, Math.round(distanceM))}Z1`, poolLen);
+  const match = /^(\d+)/.exec(token);
+  return match ? Number(match[1]) : Math.round(distanceM);
+}
+
+/**
+ * Volumen (m) previo a la primera aparición de `zone` en la estructura —
+ * MISMO criterio/denominador que `leadingWarmupVolume` de
+ * `lib/ai/swim/expert-checks.ts` (F1b §1.1/§1.4: calentamiento = soltar +
+ * técnica + priming combinados, "mismo denominador que warmupGuidanceForLevel"
+ * según el encargo): solo cuentan los `interval` (los `rest` son invisibles a
+ * este recorrido — ni suman ni interrumpen la cuenta), hasta el primer
+ * `interval` cuya `target.zone === zone`. NO se puede importar esa función
+ * aquí (dependencia circular: `expert-checks.ts` YA importa de este fichero,
+ * ver su cabecera) — se replica, documentado, para que ambas copias no
+ * diverjan si una cambia.
+ */
+function volumeBeforeZone(structure: WorkoutStructure, zone: string): number {
+  const leaves: Array<{ zone: string | null; dist: number }> = [];
+  const visit = (steps: Step[], mult: number) => {
+    for (const s of steps) {
+      if (s.type === "repeat" && s.children) visit(s.children, mult * (s.reps ?? 1));
+      else if (s.type === "interval" && s.distance_m) {
+        leaves.push({ zone: s.target?.zone ?? null, dist: s.distance_m * mult });
+      }
+    }
+  };
+  visit(structure.steps, 1);
+  let vol = 0;
+  for (const leaf of leaves) {
+    if (leaf.zone === zone) break;
+    vol += leaf.dist;
+  }
+  return vol;
+}
+
+/** ¿`step` (o algún descendiente) toca `zone`? Mismo criterio que `stepTouchesZone` de `swim-quality-battery.ts` (no importable aquí por la misma razón de capas). */
+function stepTouchesZone(step: Step, zone: string): boolean {
+  if (step.type === "interval") return step.target?.zone === zone;
+  if (step.type === "repeat" && step.children) return step.children.some((c) => stepTouchesZone(c, zone));
+  return false;
+}
+
+/** Un leaf escalable + su multiplicador EFECTIVO (producto de `reps` de todos los `repeat` que lo contienen) — un ajuste de 1 unidad de piscina sobre `step.distance_m` mueve el TOTAL en `unit * mult`, no en `unit`. */
+interface ScalableLeaf {
+  step: Step;
+  mult: number;
+}
+
+/**
+ * De entre los leaves candidatos con `distance_m > minDistance`, elige el de
+ * multiplicador MÁS PEQUEÑO (el ajuste más fino posible: mover su
+ * `distance_m` en 1 unidad de piscina desplaza el total lo MENOS posible) —
+ * evita que el ajuste fino de `enforceVolumeRange` se pase de largo por
+ * ajustar un leaf que vive dentro de un `repeat` con reps altas (un solo
+ * "-1 unidad" ahí mueve el total en `unit*reps`, pudiendo saltar de "por
+ * encima del techo" a "por debajo del piso" de un solo golpe). Empate de
+ * multiplicador → el de mayor `distance_m` actual (más margen antes de tocar
+ * el suelo de 1 unidad). Determinista.
+ */
+function pickFinestLeaf(leaves: ScalableLeaf[], minDistance: number): ScalableLeaf | undefined {
+  const candidates = leaves.filter((l) => (l.step.distance_m ?? 0) > minDistance);
+  if (candidates.length === 0) return undefined;
+  return candidates.reduce((a, b) => {
+    if (b.mult !== a.mult) return b.mult < a.mult ? b : a;
+    return (b.step.distance_m ?? 0) > (a.step.distance_m ?? 0) ? b : a;
+  });
+}
+
+/**
+ * Rango de volumen ESPERADO (m) para `levelN` — MISMO criterio que el juez
+ * (`volumeRangeForLevel` en `lib/ai/swim/expert-checks.ts`: ±20% sobre
+ * `defaultVolumeForLevel`, redondeado). Duplicado a propósito, no importable
+ * (`expert-checks.ts` ya importa de este fichero) — se duplican los NÚMEROS
+ * (0.8/1.2), no se inventa un modelo de volumen nuevo (encargo). Exportado
+ * para poder testear el mismo criterio desde ambos lados sin reinventar el
+ * cálculo en el test.
+ */
+export function sessionVolumeRangeForLevel(levelN: number): { min: number; max: number } {
+  const typical = defaultVolumeForLevel(levelN);
+  return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
+}
+
+/**
+ * PISO de calentamiento (encargo §2; doctrina Z4 §5 + F1b §1.1). Si el
+ * calentamiento (todo lo previo a la primera aparición de `mainZone` — soltar
+ * + técnica + priming combinados, MISMO denominador que
+ * `warmupGuidanceForLevel`/`leadingWarmupVolume`) queda por debajo de
+ * `WARMUP_VOLUME_FLOOR_M`, se EXTIENDE con el volumen suave (Z1) MÍNIMO
+ * necesario para tocar el piso —nunca de más— insertado justo antes del
+ * primer paso que toca `mainZone`. Nunca reescribe lo ya generado, solo añade
+ * (no rompe estructura ni formas: el resto de la sesión queda intacto).
+ *
+ * Sobre "respeta el techo del 25%" (`WARMUP_VOLUME_SHARE_CEILING`): el techo
+ * es una PROPORCIÓN del volumen total, mientras que el piso es un metraje
+ * ABSOLUTO — para niveles bajos (N1-N3, volumen típico de sesión ~1400-1900m)
+ * 400 m absolutos ya rondan o superan ese 25% por sí solos, incluso en una
+ * sesión perfectamente dimensionada (tensión YA presente en la doctrina entre
+ * el piso absoluto de `umbral-natacion-z4.md` §5 y el techo relativo de Neiva
+ * et al. 2015 — ninguno de los dos se introduce aquí, ni se resuelve aquí: es
+ * un problema de las DOS constantes, no de esta función). Se "respeta" el
+ * techo añadiendo SIEMPRE el mínimo estrictamente necesario para tocar el
+ * piso (nunca un buffer de más): este ticket elimina `calentamiento_insuficiente`
+ * (el piso), no `calentamiento_excesivo` (el techo) — no se sacrifica el
+ * primero por el segundo cuando son matemáticamente incompatibles.
+ */
+export function enforceWarmupFloor(
+  structure: WorkoutStructure,
+  mainZone: string | null | undefined,
+  poolLen: number,
+): { structure: WorkoutStructure; warnings: string[] } {
+  const warnings: string[] = [];
+  if (!mainZone) return { structure, warnings };
+
+  const current = volumeBeforeZone(structure, mainZone);
+  if (current >= WARMUP_VOLUME_FLOOR_M) return { structure, warnings };
+
+  const missing = roundDistanceToPool(WARMUP_VOLUME_FLOOR_M - current, poolLen);
+  const extraLeg: Step = { type: "interval", distance_m: missing, target: { zone: "Z1" }, stroke: "crol" };
+
+  const nextSteps = [...structure.steps];
+  const idx = nextSteps.findIndex((s) => stepTouchesZone(s, mainZone));
+  if (idx === -1) nextSteps.push(extraLeg);
+  else nextSteps.splice(idx, 0, extraLeg);
+
+  warnings.push(
+    `Calentamiento de ${current} m por debajo del piso de ${WARMUP_VOLUME_FLOOR_M} m: extendido +${missing} m suaves (Z1) antes del main.`,
+  );
+  return { structure: { ...structure, steps: nextSteps }, warnings };
+}
+
+/**
+ * VOLUMEN-EN-RANGO (encargo §1). MISMO criterio que el juez —
+ * `sessionVolumeRangeForLevel`/`defaultVolumeForLevel` (±20% sobre el típico
+ * del nivel; no se inventa un modelo nuevo). Si el volumen total ensamblado
+ * (mismo `summarizeWorkload` que usa el juez) cae fuera de [min, max],
+ * reescala TODAS las distancias hoja (`interval` y `rest` con `distance_m`)
+ * por el MISMO factor, redondeando cada una a piscina
+ * (`roundSwimDistancesToPool`) — nunca toca reps ni anidamiento, solo
+ * magnitudes: nunca rompe la forma recto/roto/pirámide/compuesto del main
+ * (`main-patterns.ts`) ni la de ningún otro bloque.
+ *
+ * Prioriza NO exceder el techo (encargo): al recortar, el objetivo es `max`
+ * (el límite, no el típico); al faltar volumen, el objetivo es `min`. En
+ * ambos casos es el ajuste MÍNIMO necesario para entrar en rango (no se
+ * "recentra" al típico).
+ *
+ * `mainZone` (opcional) PROTEGE el calentamiento (todo lo previo a su primera
+ * aparición, mismo corte que `enforceWarmupFloor`) SOLO al recortar. Pensado
+ * para correr DESPUÉS de `enforceWarmupFloor` en el pipeline real
+ * (`generateSwimSession`) sin deshacer lo que esa función acaba de arreglar:
+ * un recorte proporcional ciego repartiría la reducción también sobre el
+ * calentamiento recién llevado al piso (una sesión con +40% de sobra reparte
+ * ese recorte por TODA la sesión por igual si no se protege nada, incluido un
+ * calentamiento que ya estaba bien). Sin `mainZone` no hay nada que proteger:
+ * se escala la estructura entera.
+ */
+export function enforceVolumeRange(
+  structure: WorkoutStructure,
+  levelN: number,
+  poolLen: number,
+  mainZone?: string | null,
+): { structure: WorkoutStructure; warnings: string[] } {
+  const warnings: string[] = [];
+  const total = summarizeWorkload(structure).total_distance_m;
+  if (total <= 0) return { structure, warnings };
+
+  const { min, max } = sessionVolumeRangeForLevel(levelN);
+  if (total >= min && total <= max) return { structure, warnings };
+
+  const scalingDown = total > max;
+  const target = scalingDown ? max : min;
+
+  const protectedVol = scalingDown && mainZone ? volumeBeforeZone(structure, mainZone) : 0;
+  const scalableVol = total - protectedVol;
+  if (scalableVol <= 0) {
+    // Todo el volumen vive en el calentamiento protegido: no hay nada fuera
+    // de él que recortar (caso extremo) — no se rompe el piso para lograrlo.
+    return { structure, warnings };
+  }
+  const scalableTarget = Math.max(0, target - protectedVol);
+  const factor = scalableTarget / scalableVol;
+
+  const working: WorkoutStructure = JSON.parse(JSON.stringify(structure));
+  let seenMainZone = false;
+  const scalableLeaves: ScalableLeaf[] = [];
+  const visit = (steps: Step[], mult: number) => {
+    for (const step of steps) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children, mult * (step.reps ?? 1));
+        continue;
+      }
+      if (step.type === "interval" && mainZone && step.target?.zone === mainZone) seenMainZone = true;
+      if ((step.type === "interval" || step.type === "rest") && typeof step.distance_m === "number") {
+        const isProtected = scalingDown && !!mainZone && !seenMainZone;
+        if (isProtected) continue;
+        step.distance_m = roundDistanceToPool(step.distance_m * factor, poolLen);
+        scalableLeaves.push({ step, mult });
+      }
+    }
+  };
+  visit(working.steps, 1);
+
+  // Ajuste fino determinista: el redondeo por pierna puede dejar el total un
+  // poco fuera del objetivo — reparte el residuo de 1 unidad de piscina sobre
+  // el leaf escalable de multiplicador MÁS PEQUEÑO (`pickFinestLeaf`: el
+  // ajuste más fino disponible, ver su cabecera — evita saltar de "por
+  // encima del techo" a "por debajo del piso" de un plumazo al tocar un leaf
+  // que vive dentro de un `repeat` con reps altas). Prioriza SIEMPRE no
+  // superar `max` (encargo). Acotado (guard) para nunca bucle infinito.
+  const unit = poolLen === 50 ? 50 : 25;
+  const currentTotal = () => summarizeWorkload(working).total_distance_m;
+  let guard = 0;
+  while (currentTotal() > max && guard < 1000) {
+    const pick = pickFinestLeaf(scalableLeaves, unit);
+    if (!pick) break;
+    pick.step.distance_m = (pick.step.distance_m ?? 0) - unit;
+    guard++;
+  }
+  guard = 0;
+  while (currentTotal() < min && guard < 1000) {
+    const pick = pickFinestLeaf(scalableLeaves, 0);
+    if (!pick) break;
+    const prev = pick.step.distance_m ?? 0;
+    pick.step.distance_m = prev + unit;
+    guard++;
+    if (currentTotal() > max) {
+      pick.step.distance_m = prev; // nunca superar el techo por rellenar de más
+      break;
+    }
+  }
+
+  const newTotal = currentTotal();
+  warnings.push(
+    `Volumen ${total} m fuera del rango N${levelN} (${min}-${max} m): reescalado a ${newTotal} m.`,
+  );
+  return { structure: working, warnings };
+}
+
+/* ========================================================================== */
 /* Ejemplos reales del catálogo (variedad) + RAG                               */
 /* ========================================================================== */
 
@@ -1179,8 +1433,29 @@ export async function generateSwimSession(
     const assembled = assembleSwimStructure(object);
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
     const capped = capContinuousUmbral(assembled.structure, poolLen);
-    const structure = capped.structure;
-    const warnings = [...assembled.warnings, ...capped.warnings];
+    // Piso de calentamiento (§2 del encargo, doctrina Z4 §5 + F1b §1.1) ANTES
+    // de encajar el volumen en rango (§1): el orden importa (ver cabecera de
+    // `enforceVolumeRange`) — así el recorte de volumen, si hace falta,
+    // PROTEGE el calentamiento recién llevado al piso en vez de deshacerlo.
+    const warmupFixed = enforceWarmupFloor(capped.structure, params.zone_code, poolLen);
+    // Volumen-en-rango (§1, MISMO criterio que el juez): reescala hacia
+    // [min,max] del nivel, protegiendo el calentamiento de arriba al recortar.
+    const volumeFixed = enforceVolumeRange(warmupFixed.structure, params.level_n, poolLen, params.zone_code);
+    // Defensa en profundidad final: el reescalado de arriba, en teoría, podría
+    // alargar un tramo suelto en zona dura por encima de 800 m (caso extremo —
+    // no observado en la práctica porque el main real siempre vive dentro de
+    // un `repeat` con reps>1, invisible a este tope; ver cabecera de
+    // `capContinuousUmbral`). Se recomprueba el mismo tope que ya se aplicó
+    // tras ensamblar, igual que hace `main-patterns.ts` en `finalizePattern`.
+    const recapped = capContinuousUmbral(volumeFixed.structure, poolLen);
+    const structure = recapped.structure;
+    const warnings = [
+      ...assembled.warnings,
+      ...capped.warnings,
+      ...warmupFixed.warnings,
+      ...volumeFixed.warnings,
+      ...recapped.warnings,
+    ];
     const accepted = assembled.accepted;
     const summary = summarizeWorkload(structure);
     const total = summary.total_distance_m;

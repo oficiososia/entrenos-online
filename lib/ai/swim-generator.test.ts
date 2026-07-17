@@ -49,6 +49,9 @@ import {
   buildSeedSection,
   buildReferenceSection,
   referenceLabel,
+  sessionVolumeRangeForLevel,
+  enforceWarmupFloor,
+  enforceVolumeRange,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import {
@@ -59,10 +62,14 @@ import {
 } from "@/lib/workouts/structure"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import {
+  WARMUP_VOLUME_FLOOR_M,
   WARMUP_VOLUME_SHARE_CEILING,
   TRIATHLETE_TECHNICAL_EMPHASIS,
   containsCooldownOversell,
 } from "@/lib/ai/swim/session-validity"
+import { buildBrokenSet, mainPatternForLevel } from "@/lib/ai/swim/main-patterns"
+import { buildSessionQualityReport } from "@/lib/ai/swim/swim-quality-battery"
+import { volumeRangeForLevel } from "@/lib/ai/swim/expert-checks"
 
 /* Helper: recoge todos los pasos interval (recursivo). */
 function intervals(steps: Step[]): Step[] {
@@ -1460,5 +1467,364 @@ describe("capContinuousUmbral (tope DURO de continuo en zona dura, §4)", () => 
     const { structure: capped, warnings } = capContinuousUmbral(structure, 25)
     expect(warnings).toHaveLength(0)
     expect(capped).toEqual(structure)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Imponer volumen-en-rango y piso de calentamiento (post-ensamblado)          */
+/* -------------------------------------------------------------------------- */
+
+describe("sessionVolumeRangeForLevel — MISMO criterio que el juez (expert-checks.volumeRangeForLevel)", () => {
+  it("coincide EXACTO con volumeRangeForLevel para varios niveles (no se inventa un modelo nuevo)", () => {
+    for (const n of [1, 3, 5, 8, 10]) {
+      expect(sessionVolumeRangeForLevel(n)).toEqual(volumeRangeForLevel(n))
+    }
+  })
+})
+
+describe("enforceWarmupFloor (piso de calentamiento, §2)", () => {
+  it("calentamiento corto (200m < 400m) se extiende con el mínimo necesario en Z1 justo antes del main", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 200, target: { zone: "Z1" }, stroke: "crol" },
+        {
+          type: "repeat",
+          reps: 8,
+          children: [
+            { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 15 },
+          ],
+        },
+        { type: "interval", distance_m: 300, target: { zone: "Z1" } },
+      ],
+    }
+    const beforeTotal = summarizeWorkload(structure).total_distance_m
+    const { structure: fixed, warnings } = enforceWarmupFloor(structure, "Z4", 25)
+
+    expect(warnings.length).toBeGreaterThan(0)
+    // Se inserta UN nuevo leg (400-200=200m) justo antes del main (índice 1);
+    // el resto de la sesión (warmup original, main, cooldown) queda intacto.
+    expect(fixed.steps).toHaveLength(4)
+    expect(fixed.steps[0]).toMatchObject({ distance_m: 200, target: { zone: "Z1" } })
+    expect(fixed.steps[1]).toMatchObject({ type: "interval", distance_m: 200, target: { zone: "Z1" } })
+    expect(fixed.steps[2]).toMatchObject({ type: "repeat", reps: 8 })
+    expect(fixed.steps[3]).toMatchObject({ distance_m: 300, target: { zone: "Z1" } })
+
+    // El calentamiento (todo lo previo al main) ahora toca el piso EXACTO.
+    const warmupOnly: WorkoutStructure = { version: 1, steps: fixed.steps.slice(0, 2) }
+    expect(summarizeWorkload(warmupOnly).total_distance_m).toBe(WARMUP_VOLUME_FLOOR_M)
+
+    // El volumen total de la sesión creció EXACTAMENTE lo añadido (+200) — no se tocó nada más.
+    expect(summarizeWorkload(fixed).total_distance_m).toBe(beforeTotal + 200)
+  })
+
+  it("redondea lo añadido a múltiplo de piscina (25m) cuando el hueco no cae exacto", () => {
+    // Falta 400-180=220m, que NO es múltiplo de 25 → redondea a 225m (roundSwimDistancesToPool).
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 180, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 300, target: { zone: "Z4" } },
+      ],
+    }
+    const { structure: fixed } = enforceWarmupFloor(structure, "Z4", 25)
+    expect(fixed.steps[1]).toMatchObject({ distance_m: 225, target: { zone: "Z1" } })
+  })
+
+  it("redondea a múltiplo de 50 cuando la piscina del coach es de 50m", () => {
+    // Falta 400-130=270m → redondea a 250m (múltiplo de 50 más cercano).
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 130, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 400, target: { zone: "Z5" } },
+      ],
+    }
+    const { structure: fixed } = enforceWarmupFloor(structure, "Z5", 50)
+    expect(fixed.steps[1]).toMatchObject({ distance_m: 250 })
+  })
+
+  it("calentamiento YA en el piso o por encima → no-op", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 450, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 300, target: { zone: "Z4" } },
+      ],
+    }
+    const { structure: fixed, warnings } = enforceWarmupFloor(structure, "Z4", 25)
+    expect(warnings).toHaveLength(0)
+    expect(fixed).toEqual(structure)
+  })
+
+  it("exactamente en el piso (400m) → no-op (no se pasa de largo)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 400, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 300, target: { zone: "Z4" } },
+      ],
+    }
+    const { warnings } = enforceWarmupFloor(structure, "Z4", 25)
+    expect(warnings).toHaveLength(0)
+  })
+
+  it("sin mainZone → no-op (no hay denominador contra el que medir el piso)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [{ type: "interval", distance_m: 100, target: { zone: "Z1" } }],
+    }
+    const { structure: fixed, warnings } = enforceWarmupFloor(structure, undefined, 25)
+    expect(warnings).toHaveLength(0)
+    expect(fixed).toEqual(structure)
+  })
+})
+
+describe("enforceVolumeRange (volumen dentro de rango, §1)", () => {
+  it("dentro de rango → no-op (sesión sana de N5, mismo fixture que el juez)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 600, target: { zone: "Z1" }, stroke: "crol" },
+        {
+          type: "repeat",
+          reps: 12,
+          children: [
+            { type: "interval", distance_m: 100, target: { zone: "Z4" }, stroke: "crol" },
+            { type: "rest", duration_s: 15 },
+          ],
+        },
+        { type: "interval", distance_m: 400, target: { zone: "Z2" }, stroke: "espalda" },
+        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
+      ],
+    } // total 2600m — N5 rango [1939, 2909]
+    const { structure: fixed, warnings } = enforceVolumeRange(structure, 5, 25, "Z4")
+    expect(warnings).toHaveLength(0)
+    expect(fixed).toEqual(structure)
+  })
+
+  it("por ENCIMA del techo (N3, +sobra ~2x): recorta hacia max PROTEGIENDO el calentamiento", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
+        {
+          type: "repeat",
+          reps: 8,
+          children: [
+            { type: "interval", distance_m: 400, target: { zone: "Z4" }, stroke: "crol" },
+            { type: "rest", duration_s: 30 },
+          ],
+        },
+        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
+      ],
+    } // total 4000m (400 + 8*400 + 400) — N3 rango [1530, 2294]
+    const before = summarizeWorkload(structure).total_distance_m
+    expect(before).toBe(4000)
+    const { min, max } = sessionVolumeRangeForLevel(3)
+
+    const { structure: fixed, warnings } = enforceVolumeRange(structure, 3, 25, "Z4")
+    expect(warnings.length).toBeGreaterThan(0)
+
+    const after = summarizeWorkload(fixed).total_distance_m
+    expect(after).toBeLessThanOrEqual(max) // NUNCA excede el techo (prioridad del encargo)
+    expect(after).toBeGreaterThanOrEqual(min)
+
+    // El calentamiento (protegido: todo lo previo al main) queda INTACTO.
+    expect(fixed.steps[0]).toMatchObject({ distance_m: 400, target: { zone: "Z1" } })
+
+    // Forma preservada: warmup + repeat(8) + cooldown, nada anidado nuevo ni reps distintas.
+    expect(fixed.steps).toHaveLength(3)
+    expect(fixed.steps[1].type).toBe("repeat")
+    expect(fixed.steps[1].reps).toBe(8)
+    expect(fixed.steps[1].children).toHaveLength(2)
+
+    // Todas las distancias resultantes son múltiplos de piscina (25 m) — nunca in-nadables.
+    const dists = intervals(fixed.steps).map((s) => s.distance_m ?? 0)
+    expect(dists.every((d) => d % 25 === 0)).toBe(true)
+
+    // Caso limpio (factor exacto, sin necesitar el ajuste fino de redondeo):
+    // 400 protegido + 8×200 main + 200 cooldown = 2200.
+    expect(after).toBe(2200)
+    expect(fixed.steps[1].children?.[0]).toMatchObject({ distance_m: 200 })
+    expect(fixed.steps[2]).toMatchObject({ distance_m: 200 })
+  })
+
+  it("por DEBAJO del piso (N8): amplía hacia min, escalando también el calentamiento (no hay nada que proteger al crecer)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 300, target: { zone: "Z1" } },
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", distance_m: 200, target: { zone: "Z6" } },
+            { type: "rest", duration_s: 60 },
+          ],
+        },
+        { type: "interval", distance_m: 200, target: { zone: "Z1" } },
+      ],
+    } // total 1300m — N8 rango [2554, 3830]
+    const { min, max } = sessionVolumeRangeForLevel(8)
+    const { structure: fixed, warnings } = enforceVolumeRange(structure, 8, 25, "Z6")
+    expect(warnings.length).toBeGreaterThan(0)
+
+    const after = summarizeWorkload(fixed).total_distance_m
+    expect(after).toBeGreaterThanOrEqual(min)
+    expect(after).toBeLessThanOrEqual(max)
+
+    // Al FALTAR volumen (no al recortar) el calentamiento SÍ puede crecer.
+    expect(fixed.steps[0].distance_m ?? 0).toBeGreaterThan(300)
+
+    // Caso limpio: factor 2554/1300 escala y redondea sin necesitar ajuste fino.
+    expect(after).toBe(2600)
+  })
+
+  it("no rompe la FORMA del main (roto Nx(A+B), main-patterns.ts) al recortar — solo cambian magnitudes", () => {
+    // Main real "roto" construido por el generador determinista (misma forma
+    // que produce mainPatternForLevel en producción), NO un fixture inventado.
+    const built = buildBrokenSet(2000, "Z4", 25)
+    const { structure } = assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [{ role: "main", text: built.text }],
+    })
+    const before = summarizeWorkload(structure).total_distance_m
+    const { max } = sessionVolumeRangeForLevel(2) // N2: rango pequeño, fuerza el recorte
+
+    const { structure: fixed } = enforceVolumeRange(structure, 2, 25, "Z4")
+    const after = summarizeWorkload(fixed).total_distance_m
+    expect(after).toBeLessThan(before)
+    expect(after).toBeLessThanOrEqual(max)
+
+    // Sigue siendo UN repeat con 2 intervals hijos (roto) — mismo criterio
+    // estructural que usa `detectMainShape` de swim-quality-battery.ts.
+    const top = fixed.steps.find((s) => s.type === "repeat")
+    expect(top).toBeDefined()
+    const intervalChildren = (top?.children ?? []).filter((c) => c.type === "interval")
+    expect(intervalChildren).toHaveLength(2)
+  })
+
+  it("total 0 (estructura vacía) → no-op, nunca divide por cero", () => {
+    const structure: WorkoutStructure = { version: 1, steps: [] }
+    const { structure: fixed, warnings } = enforceVolumeRange(structure, 5, 25, "Z4")
+    expect(warnings).toHaveLength(0)
+    expect(fixed).toEqual(structure)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* generateSwimSession — el juez queda LIMPIO tras el ensamblado (F: volumen   */
+/* dentro de rango + piso de calentamiento, impuesto de forma determinista)    */
+/* -------------------------------------------------------------------------- */
+
+describe("generateSwimSession — impone volumen-en-rango y piso de calentamiento", () => {
+  beforeEach(() => {
+    generateObjectMock.mockReset()
+    searchKnowledgeMock.mockReset()
+    searchKnowledgeMock.mockResolvedValue([])
+  })
+
+  it("calentamiento corto (200m) + trabajo accesorio excesivo → la propuesta REAL ya no dispara volumen_fuera_de_rango ni calentamiento_insuficiente en el juez", async () => {
+    // El LLM propone un calentamiento corto y un bloque "pull" desproporcionado;
+    // el main se sobrescribe por applyMainPattern (F1, determinista) así que el
+    // texto que se mockea aquí para "main" es irrelevante.
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "sesión con calentamiento corto y exceso de volumen accesorio",
+        segments: [
+          { role: "warmup", text: "200Z1", stroke: "crol", mode: null, equipment: null, note: null },
+          { role: "main", text: "placeholder (se sobrescribe)", stroke: "crol", mode: "nado", equipment: null, note: null },
+          {
+            role: "pull",
+            text: '20x100Z2 r=15"',
+            stroke: "crol",
+            mode: "brazada",
+            equipment: ["pull_buoy"],
+            note: null,
+          },
+          { role: "cooldown", text: "200Z1", stroke: "crol", mode: null, equipment: null, note: null },
+        ],
+      },
+    })
+
+    const params: SwimGenParams = {
+      objective_code: "mantenimiento",
+      zone_code: "Z4",
+      level_n: 3,
+    }
+
+    const proposal = await generateSwimSession(fakeSupabase(), params)
+
+    // --- Sanity del escenario: SIN los dos guardas nuevos, el juez SÍ marcaría
+    // ambos issues (si esto fallara, el test de arriba sería vacuo). Se
+    // reconstruye la sesión "cruda" con el MISMO main determinista real
+    // (mainPatternForLevel) que usa el pipeline, para no adivinar el texto.
+    const realMain = mainPatternForLevel({ levelN: 3, objective: "mantenimiento", zone: "Z4", poolLenM: 25 })
+    const rawAssembled = assembleSwimStructure({
+      pool_length_m: 25,
+      segments: [
+        { role: "warmup", text: "200Z1" },
+        { role: "main", text: realMain.text },
+        { role: "pull", text: '20x100Z2 r=15"' },
+        { role: "cooldown", text: "200Z1" },
+      ],
+    })
+    const rawCapped = capContinuousUmbral(rawAssembled.structure, 25)
+    const rawReport = buildSessionQualityReport(
+      { structure: rawCapped.structure, warnings: [] },
+      { declaredZone: "Z4", levelN: 3 },
+    )
+    expect(rawReport.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(true)
+    expect(rawReport.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(true)
+
+    // --- La propuesta REAL (post-fix, generateSwimSession completo) ya no
+    // dispara NINGUNO de los dos issues en el juez.
+    const report = buildSessionQualityReport(
+      { structure: proposal.structure, warnings: [] },
+      { declaredZone: "Z4", levelN: 3 },
+    )
+    expect(report.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
+    expect(report.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
+
+    // El volumen final cae DENTRO del rango del nivel (mismo criterio que el juez).
+    const { min, max } = sessionVolumeRangeForLevel(3)
+    expect(proposal.total_volume_m).toBeGreaterThanOrEqual(min)
+    expect(proposal.total_volume_m).toBeLessThanOrEqual(max)
+
+    // Trazabilidad: la corrección determinista queda anotada en los avisos
+    // (visible para el coach), no es un cambio silencioso.
+    expect(proposal.warnings.some((w) => /Calentamiento de \d+ m por debajo del piso/.test(w))).toBe(true)
+    expect(proposal.warnings.some((w) => /Volumen \d+ m fuera del rango/.test(w))).toBe(true)
+  })
+
+  it("sesión ya sana (calentamiento y volumen ya en rango) → no añade avisos de corrección", async () => {
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "sesión ya bien dimensionada",
+        segments: [
+          { role: "warmup", text: "600Z1", stroke: "crol", mode: null, equipment: null, note: null },
+          { role: "main", text: "placeholder (se sobrescribe)", stroke: "crol", mode: "nado", equipment: null, note: null },
+          { role: "cooldown", text: "400Z1", stroke: "crol", mode: null, equipment: null, note: null },
+        ],
+      },
+    })
+    const proposal = await generateSwimSession(fakeSupabase(), {
+      objective_code: "mantenimiento",
+      zone_code: "Z4",
+      level_n: 5,
+    })
+    expect(proposal.warnings.some((w) => /Calentamiento de \d+ m por debajo del piso/.test(w))).toBe(false)
+    expect(proposal.warnings.some((w) => /fuera del rango N\d+/.test(w))).toBe(false)
+
+    const report = buildSessionQualityReport(
+      { structure: proposal.structure, warnings: [] },
+      { declaredZone: "Z4", levelN: 5 },
+    )
+    expect(report.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
+    expect(report.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
   })
 })
