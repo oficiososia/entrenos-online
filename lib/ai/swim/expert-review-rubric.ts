@@ -55,6 +55,12 @@ export type ExpertReviewDimensionId = (typeof EXPERT_REVIEW_DIMENSIONS)[number][
  *   entrenador sin RCT que lo mida con esa precisión).
  *
  * NUNCA inventar fuentes ni citar fuera de este allow-list como `[evidencia]`.
+ *
+ * Ampliado (F1b, `docs/metodologias/estructura-sesion-validez.md` §7.4 punto 4)
+ * con los autores del brief de validez estructural que respaldan los checks
+ * NUEVOS de `expert-checks.ts` (techo de calentamiento, descansos Z5-Z8,
+ * honestidad de la vuelta a la calma): Van Hooren, McGowan, Zochowski, Neiva,
+ * Cuenca-Fernández, Buchheit, Laursen, Bogdanis.
  */
 export const EVIDENCE_ALLOW_LIST = [
   "Bosquet",
@@ -66,6 +72,14 @@ export const EVIDENCE_ALLOW_LIST = [
   "Filipas", // solo dirección, no magnitudes exactas
   "Karsten",
   "Joyner", // solo dirección, no magnitudes exactas
+  "Van Hooren", // vuelta a la calma / aclarado de lactato (única certeza consistente)
+  "McGowan", // decaimiento del calentamiento — dirección alta, magnitudes triangulizadas
+  "Zochowski", // réplica en natación del decaimiento del calentamiento
+  "Neiva", // techo de calentamiento (calentar de más también perjudica)
+  "Cuenca-Fernández", // techo de transición pasiva tras el calentamiento
+  "Buchheit", // descansos Z5-Z8 (VO2max/anaeróbico), solo dirección + magnitud moderada
+  "Laursen", // co-autor de Buchheit & Laursen 2013 (descansos Z5-Z8)
+  "Bogdanis", // resíntesis de PCr — descansos Z7-Z8, extrapolación ciclismo→natación
 ] as const;
 
 export type EvidenceAllowListAuthor = (typeof EVIDENCE_ALLOW_LIST)[number];

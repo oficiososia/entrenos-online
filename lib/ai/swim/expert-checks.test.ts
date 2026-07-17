@@ -176,3 +176,210 @@ describe("runExpertChecks", () => {
     expect(issue?.dimension).toBe("variedad");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* F1b — Eje A NUEVO: calentamiento piso/techo, descanso Z5-Z8, cooldown       */
+/* oversell, tope de continuo (estructura-sesion-validez.md §7.2)             */
+/* -------------------------------------------------------------------------- */
+
+describe("runExpertChecks — F1b calentamiento fuera de [piso, techo]", () => {
+  it("calentamiento insuficiente (<400m) → issue P1 en progresion_intensidad", () => {
+    const s = session([
+      interval(200, "Z1", { stroke: "crol" }), // calentamiento corto: 200m < 400m piso
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z1", { stroke: "crol" }),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4", levelN: 5 });
+    const issue = issues.find((i) => i.id === "calentamiento_insuficiente");
+    expect(issue).toBeDefined();
+    expect(issue?.severity).toBe("P1");
+    expect(issue?.dimension).toBe("progresion_intensidad");
+    expect(issue?.suggestedFix).toBeTruthy();
+  });
+
+  it("calentamiento excesivo (>25% del volumen total) → issue P1 en progresion_intensidad (Neiva et al. 2015)", () => {
+    // Calentamiento 1200m sobre un total de 2600m (~46%), muy por encima del 25%.
+    const s = session([
+      interval(1200, "Z1", { stroke: "crol" }),
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(200, "Z1", { stroke: "crol" }),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4", levelN: 8 });
+    const issue = issues.find((i) => i.id === "calentamiento_excesivo");
+    expect(issue).toBeDefined();
+    expect(issue?.severity).toBe("P1");
+    expect(issue?.dimension).toBe("progresion_intensidad");
+    expect(issue?.message).toMatch(/Neiva/);
+  });
+
+  it("calentamiento dentro de [piso, techo] → sin issue de calentamiento", () => {
+    const s = session([
+      interval(600, "Z1", { stroke: "crol" }), // 600/2600 ≈ 23%, dentro de [400m, 25%]
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z2", { stroke: "espalda", mode: "patada", equipment: ["tabla"] }),
+      interval(400, "Z1", { stroke: "crol" }),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4", levelN: 5 });
+    expect(issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false);
+    expect(issues.some((i) => i.id === "calentamiento_excesivo")).toBe(false);
+  });
+
+  it("sin zona declarada o sin volumen en la zona declarada → no evalúa calentamiento (evita falsos positivos)", () => {
+    const s = session([interval(100, "Z1"), interval(200, "Z3"), interval(100, "Z1")]);
+    const issues = runExpertChecks(s, { levelN: 5 }); // sin declaredZone
+    expect(issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false);
+    expect(issues.some((i) => i.id === "calentamiento_excesivo")).toBe(false);
+  });
+});
+
+describe("runExpertChecks — F1b descanso corto en zonas Z5-Z8 (VO2max/velocidad)", () => {
+  it("Z5 con descanso claramente por debajo de la tabla (tolerancia 70%) → issue P1 en realismo", () => {
+    const s = session([
+      interval(400, "Z1"),
+      {
+        type: "repeat",
+        reps: 4,
+        // restSecondsForRep(100,"Z5") = 35s (session-validity.test.ts); 15s está muy por debajo.
+        children: [interval(100, "Z5", { stroke: "crol" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z1"),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z5", levelN: 6 });
+    const issue = issues.find((i) => i.id === "descanso_corto_zona_alta");
+    expect(issue).toBeDefined();
+    expect(issue?.severity).toBe("P1");
+    expect(issue?.dimension).toBe("realismo");
+    expect(issue?.message).toMatch(/Z5/);
+    expect(issue?.suggestedFix).toBeTruthy();
+  });
+
+  it("Z5 con descanso coherente con la tabla → sin issue", () => {
+    const s = session([
+      interval(400, "Z1"),
+      {
+        type: "repeat",
+        reps: 4,
+        children: [interval(100, "Z5", { stroke: "crol" }), { type: "rest", duration_s: 35 }],
+      },
+      interval(400, "Z1"),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z5", levelN: 6 });
+    expect(issues.some((i) => i.id === "descanso_corto_zona_alta")).toBe(false);
+  });
+
+  it("Z4 con descanso corto NO dispara este check (fuera de alcance — Z4 ya tiene su propia doctrina vigente)", () => {
+    const s = session([
+      interval(400, "Z1"),
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol" }), { type: "rest", duration_s: 5 }], // muy corto para Z4 también
+      },
+      interval(400, "Z1"),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4", levelN: 5 });
+    expect(issues.some((i) => i.id === "descanso_corto_zona_alta")).toBe(false);
+  });
+});
+
+describe("runExpertChecks — F1b aviso suave de sobreventa de la vuelta a la calma", () => {
+  it('rationale que sobre-vende ("previene lesiones") → issue P2 en realismo (aviso suave, no bloquea)', () => {
+    const s = session([
+      interval(600, "Z1", { stroke: "crol" }),
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z1", { stroke: "crol" }),
+    ]);
+    const withRationale = { ...s, rationale: "Vuelta a la calma suave que previene lesiones y agujetas." };
+    const issues = runExpertChecks(withRationale, { declaredZone: "Z4", levelN: 5 });
+    const issue = issues.find((i) => i.id === "cooldown_oversell");
+    expect(issue).toBeDefined();
+    expect(issue?.severity).toBe("P2");
+    expect(issue?.dimension).toBe("realismo");
+    expect(issue?.message).toMatch(/Van Hooren/);
+  });
+
+  it("nota del segmento de cooldown que sobre-vende → issue P2", () => {
+    const s = session([
+      interval(600, "Z1", { stroke: "crol" }),
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z1", { stroke: "crol" }),
+    ]);
+    const withSegments = {
+      ...s,
+      segments: [{ role: "cooldown" as const, text: "400Z1", note: "Esto evita agujetas del todo." }],
+    };
+    const issues = runExpertChecks(withSegments, { declaredZone: "Z4", levelN: 5 });
+    expect(issues.some((i) => i.id === "cooldown_oversell")).toBe(true);
+  });
+
+  it("rationale honesto (aclarado de lactato) → sin issue de sobreventa", () => {
+    const s = session([
+      interval(600, "Z1", { stroke: "crol" }),
+      {
+        type: "repeat",
+        reps: 12,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(400, "Z1", { stroke: "crol" }),
+    ]);
+    const withRationale = {
+      ...s,
+      rationale: "Vuelta a la calma de 400m Z1 para acelerar el aclarado de lactato.",
+    };
+    const issues = runExpertChecks(withRationale, { declaredZone: "Z4", levelN: 5 });
+    expect(issues.some((i) => i.id === "cooldown_oversell")).toBe(false);
+  });
+
+  it("sin rationale ni segments (llamador antiguo que solo pasa structure/warnings) → sigue compilando y sin issue", () => {
+    const s = session([interval(400, "Z1"), interval(300, "Z4"), interval(400, "Z1")]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4" });
+    expect(issues.some((i) => i.id === "cooldown_oversell")).toBe(false);
+  });
+});
+
+describe("runExpertChecks — F1b tope de continuo >800m en Z4+ (verificación, ya vigente en generación)", () => {
+  it("tramo continuo de 1200m en Z4 (sin fraccionar) → issue P1 en realismo", () => {
+    const s = session([
+      interval(400, "Z1"),
+      interval(1200, "Z4", { stroke: "crol" }),
+      interval(400, "Z1"),
+    ]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4" });
+    const issue = issues.find((i) => i.id === "continuo_excesivo_zona_alta");
+    expect(issue).toBeDefined();
+    expect(issue?.severity).toBe("P1");
+    expect(issue?.dimension).toBe("realismo");
+  });
+
+  it("800m exactos en Z4 (el tope, no lo supera) → sin issue", () => {
+    const s = session([interval(400, "Z1"), interval(800, "Z4"), interval(400, "Z1")]);
+    const issues = runExpertChecks(s, { declaredZone: "Z4" });
+    expect(issues.some((i) => i.id === "continuo_excesivo_zona_alta")).toBe(false);
+  });
+
+  it("1200m continuo en Z2 (zona suave) → sin issue (el tope solo aplica a Z4+)", () => {
+    const s = session([interval(400, "Z1"), interval(1200, "Z2"), interval(400, "Z1")]);
+    const issues = runExpertChecks(s, { declaredZone: "Z2" });
+    expect(issues.some((i) => i.id === "continuo_excesivo_zona_alta")).toBe(false);
+  });
+});
