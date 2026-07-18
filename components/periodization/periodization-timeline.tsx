@@ -398,6 +398,7 @@ export function PeriodizationTimeline({
                       periodizationId={periodizationId}
                       methodologyId={methodologyId}
                       allMicrocycles={allMicrocyclesFlat}
+                      athleteLevels={athleteLevels}
                     />
                   ))}
                 </div>

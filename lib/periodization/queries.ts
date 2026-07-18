@@ -6,6 +6,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
 import { isMissingColumnError } from "./validation-queue";
+import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 
 export interface TrainingPhaseRow {
   id: number;
@@ -841,6 +842,50 @@ export interface SuggestedWorkout {
 }
 
 /**
+ * Forma cruda que devuelve Supabase para `workouts` embebido con su
+ * `workout_blocks` (mismo `select` que usan tanto `fetchSuggestedWorkouts`
+ * como `fetchRecentAssignedWorkouts` — hoisted aquí para no duplicar la
+ * interfaz ni el mapeo en dos sitios).
+ */
+interface WorkoutBlockJoinRow {
+  id: number;
+  variation_index: number;
+  description: string;
+  workout_blocks: {
+    id: number;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    progression_rules: any | null;
+    disciplines: { code: string } | null;
+    zones: { code: string } | null;
+    objectives: { code: string; name: string } | null;
+    athlete_levels: { n: number } | null;
+  } | null;
+}
+
+/** Mapea una fila cruda `workouts + workout_blocks` a `SuggestedWorkout`. `null` si falta algún join requerido (`!inner` debería garantizarlo, pero el tipado de Supabase no lo refleja). */
+function mapWorkoutBlockJoinRow(r: WorkoutBlockJoinRow): SuggestedWorkout | null {
+  const b = r.workout_blocks;
+  if (!b || !b.disciplines || !b.zones || !b.objectives || !b.athlete_levels) {
+    return null;
+  }
+  return {
+    id: r.id,
+    variation_index: r.variation_index,
+    description: r.description,
+    disc_code: b.disciplines.code,
+    zone_code: b.zones.code,
+    obj_code: b.objectives.code,
+    obj_name: b.objectives.name,
+    level_n: b.athlete_levels.n,
+    target_duration_seconds: b.target_duration_seconds,
+    target_volume_meters: b.target_volume_meters,
+    has_auto_progression: b.progression_rules != null,
+  };
+}
+
+/**
  * Suggest workouts for the side panel. Filters by athlete level per
  * discipline if available, otherwise unfiltered. Capped at `limit`.
  * Optionally filters by tag codes (blocks must have ALL specified tags).
@@ -880,23 +925,6 @@ export async function fetchSuggestedWorkouts(args: {
     return [];
   }
 
-  interface Row {
-    id: number;
-    variation_index: number;
-    description: string;
-    workout_blocks: {
-      id: number;
-      target_duration_seconds: number | null;
-      target_volume_meters: number | null;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      progression_rules: any | null;
-      disciplines: { code: string } | null;
-      zones: { code: string } | null;
-      objectives: { code: string; name: string } | null;
-      athlete_levels: { n: number } | null;
-    } | null;
-  }
-
   let q = supabase
     .from("workouts")
     .select(
@@ -931,27 +959,86 @@ export async function fetchSuggestedWorkouts(args: {
     return [];
   }
 
-  return (data as unknown as Row[])
-    .map<SuggestedWorkout | null>((r) => {
-      const b = r.workout_blocks;
-      if (!b || !b.disciplines || !b.zones || !b.objectives || !b.athlete_levels) {
-        return null;
-      }
-      return {
-        id: r.id,
-        variation_index: r.variation_index,
-        description: r.description,
-        disc_code: b.disciplines.code,
-        zone_code: b.zones.code,
-        obj_code: b.objectives.code,
-        obj_name: b.objectives.name,
-        level_n: b.athlete_levels.n,
-        target_duration_seconds: b.target_duration_seconds,
-        target_volume_meters: b.target_volume_meters,
-        has_auto_progression: b.progression_rules != null,
-      };
-    })
+  return (data as unknown as WorkoutBlockJoinRow[])
+    .map(mapWorkoutBlockJoinRow)
     .filter((r): r is SuggestedWorkout => r !== null);
+}
+
+/**
+ * "Recientes" del quick-add (Fase 2 autoría directa,
+ * docs/specs/autoria-directa-entrenador/diagnostico.md fricción #5): últimos
+ * workouts de CATÁLOGO distintos asignados en ESTE plan
+ * (`workout_assignments.created_at` desc). Solo cuenta asignaciones con
+ * `workout_id` — sesiones completas y descripciones libres no tienen ficha
+ * de catálogo que reabrir desde "Recientes".
+ *
+ * Query ACOTADA a propósito (a diferencia de `fetchSuggestedWorkouts`, que
+ * trae el catálogo entero filtrado): primero trae solo `workout_id,
+ * created_at` — barata, sin joins de catálogo — para deduplicar en memoria
+ * (`selectRecentDistinctWorkoutIds`, lib/periodization/recent-workouts.ts), y
+ * solo entonces pide la metadata completa de los `<= limit` ids resultantes.
+ */
+export async function fetchRecentAssignedWorkouts(args: {
+  periodizationId: string;
+  limit?: number;
+}): Promise<SuggestedWorkout[]> {
+  const limit = args.limit ?? 6;
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select(
+      "workout_id, created_at, microcycles!inner ( mesocycle_id, mesocycles!inner ( periodization_id ) )",
+    )
+    .eq("microcycles.mesocycles.periodization_id", args.periodizationId)
+    .not("workout_id", "is", null)
+    .order("created_at", { ascending: false })
+    // Buffer generoso: varias asignaciones pueden repetir el mismo workout_id,
+    // así que traemos más filas de las que hacen falta para poder deduplicar
+    // y aun así llegar a `limit` distintos.
+    .limit(limit * 5);
+
+  if (error || !data) {
+    if (error) console.error("[fetchRecentAssignedWorkouts]", error);
+    return [];
+  }
+
+  const ids = selectRecentDistinctWorkoutIds(
+    data as unknown as Array<{ workout_id: number | null; created_at: string }>,
+    limit,
+  );
+  if (ids.length === 0) return [];
+
+  const { data: workoutRows, error: workoutError } = await supabase
+    .from("workouts")
+    .select(
+      `
+      id, variation_index, description,
+      workout_blocks!inner (
+        id, target_duration_seconds, target_volume_meters, progression_rules,
+        disciplines!inner ( code ),
+        zones!inner ( code ),
+        objectives!inner ( code, name ),
+        athlete_levels!inner ( n )
+      )
+    `,
+    )
+    .in("id", ids);
+
+  if (workoutError || !workoutRows) {
+    if (workoutError) {
+      console.error("[fetchRecentAssignedWorkouts] metadata", workoutError);
+    }
+    return [];
+  }
+
+  // `.in()` no garantiza el orden — reordenamos según `ids` (ya en orden de
+  // "más reciente primero" por `selectRecentDistinctWorkoutIds`).
+  const orderIndex = new Map(ids.map((id, i) => [id, i]));
+  return (workoutRows as unknown as WorkoutBlockJoinRow[])
+    .map(mapWorkoutBlockJoinRow)
+    .filter((r): r is SuggestedWorkout => r !== null)
+    .sort((a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0));
 }
 
 export interface UserSessionSummary {

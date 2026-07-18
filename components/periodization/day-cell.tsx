@@ -2,19 +2,22 @@
 
 import * as React from "react";
 import { useDroppable } from "@dnd-kit/core";
-import { Plus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { dayInitial, parseDate, todayIso } from "@/lib/periodization/utils";
 import { AssignmentCard } from "./assignment-card";
+import { QuickAddPopover } from "./quick-add-popover";
 import type { AssignmentRow } from "@/lib/periodization/queries";
-import { useTimeline } from "./timeline-context";
 
 interface DayCellProps {
   microcycleId: string;
   date: string; // YYYY-MM-DD
   assignments: AssignmentRow[];
   withinPeriodization: boolean;
+  /** Id de la periodización — acota "Recientes" del quick-add a este plan. */
+  periodizationId: string;
+  /** Niveles del atleta por disciplina — para el filtro de catálogo del quick-add. */
+  athleteLevels: Record<string, number>;
 }
 
 export function DayCell({
@@ -22,6 +25,8 @@ export function DayCell({
   date,
   assignments,
   withinPeriodization,
+  periodizationId,
+  athleteLevels,
 }: DayCellProps) {
   const droppableId = `day:${microcycleId}:${date}`;
   const { setNodeRef, isOver } = useDroppable({
@@ -34,7 +39,6 @@ export function DayCell({
   const d = parseDate(date);
   const initial = dayInitial(d);
   const dayNum = d.getUTCDate();
-  const { openAddSheet } = useTimeline();
 
   return (
     <div
@@ -68,15 +72,12 @@ export function DayCell({
         ))}
       </div>
       {withinPeriodization ? (
-        <button
-          type="button"
-          onClick={() => openAddSheet(microcycleId, date)}
-          className="mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border bg-transparent py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-accent hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:opacity-0 md:group-hover/day:opacity-100"
-          aria-label={`Añadir entrenamiento al ${date}`}
-        >
-          <Plus className="size-3" aria-hidden="true" />
-          <span className="sr-only md:not-sr-only">Añadir</span>
-        </button>
+        <QuickAddPopover
+          microcycleId={microcycleId}
+          date={date}
+          periodizationId={periodizationId}
+          athleteLevels={athleteLevels}
+        />
       ) : null}
     </div>
   );

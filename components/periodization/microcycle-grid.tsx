@@ -49,6 +49,13 @@ interface MicrocycleGridProps {
    * componente solo conoce SU PROPIO microciclo.
    */
   allMicrocycles: DuplicateWeekTargetOption[];
+  /**
+   * Niveles del atleta por disciplina — Fase 2 autoría directa: reenviado a
+   * cada `<DayCell>` para su `<QuickAddPopover>` (mismo prop que ya recibía
+   * `<AddAssignmentSheet>` desde periodization-timeline.tsx, ahora también
+   * necesario aquí porque el quick-add vive anclado a la celda del día).
+   */
+  athleteLevels: Record<string, number>;
 }
 
 export function MicrocycleGrid({
@@ -58,6 +65,7 @@ export function MicrocycleGrid({
   periodizationId,
   methodologyId,
   allMicrocycles,
+  athleteLevels,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
@@ -124,6 +132,8 @@ export function MicrocycleGrid({
             date={day.iso}
             assignments={day.assignments}
             withinPeriodization={day.within}
+            periodizationId={periodizationId}
+            athleteLevels={athleteLevels}
           />
         ))}
       </div>
