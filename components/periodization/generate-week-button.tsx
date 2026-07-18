@@ -13,6 +13,19 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+/**
+ * Threshold above which "Generar semana" is disabled (week already full).
+ * Triathlon athletes can have 2 sessions/day (AM swim + PM bike), so a full
+ * week can legitimately have 10-14 sessions. We use 14 as the ceiling so the
+ * button stays enabled until the week is truly saturated.
+ *
+ * Exported so every caller of GenerateWeekButton (microcycle-grid.tsx row,
+ * ai-plan-trigger.tsx header — Fase 3 autoría directa) computes
+ * "alreadyFull" from the same single source of truth instead of duplicating
+ * the magic number.
+ */
+export const FULL_WEEK_THRESHOLD = 14;
+
 interface GenerateWeekButtonProps {
   microcycleId: string;
   /** True when the parent periodization has no methodology assigned. */
@@ -21,18 +34,32 @@ interface GenerateWeekButtonProps {
   alreadyFull?: boolean;
   /** Methodology name shown in the loading message. */
   methodologyName?: string;
+  /**
+   * false = normal-sized button (used by ai-plan-trigger.tsx in the page
+   * header, next to "Exportar"/"Editar"). true (default) = the compact
+   * row-height style used inline in microcycle-grid.tsx. Same mechanism,
+   * same label — only the chrome adapts to where it's placed.
+   */
+  compact?: boolean;
 }
 
 /**
  * Client component that calls POST /api/ai/generate-week and shows the
  * result via Sonner toasts. After success it does router.refresh() so the
  * AI proposals panel picks up the new pending proposals.
+ *
+ * This is the CANONICAL "generar semana con IA" mechanism (Fase 3 autoría
+ * directa, docs/specs/autoria-directa-entrenador/diagnostico.md §2D): both
+ * the per-row button (microcycle-grid.tsx) and the header trigger
+ * (ai-plan-trigger.tsx) render this same component so they generate and get
+ * reviewed identically, via periodization-proposals-panel.tsx.
  */
 export function GenerateWeekButton({
   microcycleId,
   noMethodology = false,
   alreadyFull = false,
   methodologyName,
+  compact = true,
 }: GenerateWeekButtonProps) {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
@@ -122,13 +149,16 @@ export function GenerateWeekButton({
       size="sm"
       disabled={disabled}
       onClick={handleClick}
-      className="h-6 gap-1 px-1.5 text-[10px]"
+      className={compact ? "h-6 gap-1 px-1.5 text-[10px]" : "gap-1.5"}
       aria-label="Generar semana con IA"
     >
       {loading ? (
-        <Loader2 className="size-3 animate-spin" aria-hidden />
+        <Loader2
+          className={compact ? "size-3 animate-spin" : "size-3.5 animate-spin"}
+          aria-hidden
+        />
       ) : (
-        <Sparkles className="size-3" aria-hidden />
+        <Sparkles className={compact ? "size-3" : "size-3.5"} aria-hidden />
       )}
       {loading ? loadingText : "Generar semana"}
     </Button>

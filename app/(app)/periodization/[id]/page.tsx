@@ -427,10 +427,9 @@ export default async function PeriodizationDetailPage({
         <div className="flex items-center gap-2">
           {currentMeso && currentMicrocycle && (
             <AiPlanTrigger
-              mesocycleId={currentMeso.id}
               microcycleId={currentMicrocycle.id}
-              athleteId={periodization.athlete.id}
-              periodizationId={periodization.id}
+              methodologyId={periodization.methodology_id}
+              assignmentsCount={currentMicrocycle.assignments.length}
             />
           )}
           <CsvExportButton
