@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useDraggable } from "@dnd-kit/core";
 import { Check, CircleSlash, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,6 +12,10 @@ import {
 } from "@/components/domain/discipline-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import {
+  assignmentDragId,
+  type AssignmentDragData,
+} from "@/lib/periodization/drag-drop";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 import {
   deleteAssignment,
@@ -29,7 +34,7 @@ function isDisciplineCode(s: string | undefined): s is DisciplineCode {
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const [pending, setPending] = React.useState(false);
-  const { openDetailSheet } = useTimeline();
+  const { openDetailSheet, movingAssignmentId } = useTimeline();
 
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
@@ -40,6 +45,26 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
       ? formatVolume(block.target_volume_meters)
       : formatDuration(block.target_duration_seconds)
     : null;
+
+  // Fase 0 drag&drop (docs/specs/autoria-directa-entrenador/diagnostico.md § 2C):
+  // mover una asignación ya colocada a otro día. `disabled: !draggable` keeps
+  // cards outside the periodization's date range (day-cell.tsx passes
+  // `draggable={withinPeriodization}`) inert, mirroring their disabled
+  // droppable. The full `assignment` rides along in `data` purely so
+  // `<DragOverlay>` (periodization-timeline.tsx) can paint a compact ghost —
+  // it never gets parsed back out of the id string (same convention as the
+  // `wk:<id>` workout draggables, which key off `data.current`, not `id`).
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: assignmentDragId(assignment.id),
+    data: {
+      assignmentId: assignment.id,
+      sourceDate: assignment.scheduled_date,
+      sourceMicrocycleId: assignment.microcycle_id,
+      assignment,
+    } satisfies AssignmentDragData,
+    disabled: !draggable,
+  });
+  const isMoving = movingAssignmentId === assignment.id;
 
   async function toggleStatus(
     e: React.MouseEvent,
@@ -93,6 +118,9 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
 
   return (
     <div
+      ref={setNodeRef}
+      {...(draggable ? attributes : undefined)}
+      {...(draggable ? listeners : undefined)}
       role="button"
       tabIndex={0}
       onClick={handleOpen}
@@ -103,6 +131,8 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
         assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
         draggable && "cursor-grab active:cursor-grabbing",
+        isDragging && "opacity-30",
+        isMoving && "pointer-events-none opacity-50",
       )}
     >
       {hasSession ? (
@@ -158,6 +188,41 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           <Trash2 className="size-3" aria-hidden="true" />
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Compact, non-interactive ghost rendered inside `<DragOverlay>`
+ * (`periodization-timeline.tsx`) while an already-placed assignment is being
+ * dragged to a new day. Mirrors `AssignmentCard`'s body markup (same
+ * `SessionCardBody`/`WorkoutCardBody`) but drops the click/keyboard/status
+ * buttons — none of that makes sense on a floating drag preview. Same split
+ * as `WorkoutItemPreview` for the side-panel's draggable workouts.
+ */
+export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow }) {
+  const hasSession = assignment.session != null;
+  const block = assignment.workout?.block ?? null;
+  const desc =
+    assignment.workout?.description ?? assignment.custom_description ?? "—";
+  const target = block
+    ? block.target_volume_meters
+      ? formatVolume(block.target_volume_meters)
+      : formatDuration(block.target_duration_seconds)
+    : null;
+
+  return (
+    <div className="flex cursor-grabbing flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-lg ring-2 ring-accent">
+      {hasSession ? (
+        <SessionCardBody assignment={assignment} />
+      ) : (
+        <WorkoutCardBody
+          discCode={block?.disc_code}
+          zoneCode={block?.zone_code}
+          target={target}
+          desc={desc}
+        />
+      )}
     </div>
   );
 }

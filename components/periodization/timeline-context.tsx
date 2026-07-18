@@ -7,6 +7,14 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 interface TimelineContextValue {
   openAddSheet: (microcycleId: string, date: string) => void;
   openDetailSheet: (assignment: AssignmentRow) => void;
+  /**
+   * Id of the assignment currently mid-move (dropped on a new day, awaiting
+   * the `moveAssignment` server round-trip) — `null` when nothing is moving.
+   * `AssignmentCard` reads this to render itself semi-transparent/pending
+   * without needing the id threaded as a prop through `MicrocycleGrid` →
+   * `DayCell` (Fase 0 drag&drop, docs/specs/autoria-directa-entrenador/diagnostico.md § 2C).
+   */
+  movingAssignmentId: string | null;
 }
 
 const TimelineContext = React.createContext<TimelineContextValue | null>(null);

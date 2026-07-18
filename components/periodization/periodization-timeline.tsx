@@ -31,14 +31,21 @@ import type { WarmupCooldownOption } from "@/components/library/block-warmup-coo
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
+import { AssignmentCardGhost } from "./assignment-card";
 import { WeeklyTotals } from "./weekly-totals";
-import { assignWorkout } from "@/app/(app)/periodization/actions";
+import { assignWorkout, moveAssignment } from "@/app/(app)/periodization/actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
 import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import { TimelineProvider } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import {
+  isAssignmentDragData,
+  resolveAssignmentMove,
+  type AssignmentDragData,
+  type WorkoutDragData,
+} from "@/lib/periodization/drag-drop";
 
 const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
 
@@ -172,11 +179,23 @@ export function PeriodizationTimeline({
     return map;
   }, [mesocycles]);
 
-  // Active workout being dragged — rendered inside <DragOverlay> at body root
-  // so the ghost is not clipped by the side panel's `overflow-y-auto`.
-  const [activeWorkout, setActiveWorkout] = React.useState<SuggestedWorkout | null>(
-    null,
-  );
+  // Active drag being dragged — rendered inside <DragOverlay> at body root so
+  // the ghost is not clipped by the side panel's `overflow-y-auto`. Two kinds
+  // share the same overlay: a catalog workout (new assignment) or an
+  // already-placed assignment (move — Fase 0 drag&drop,
+  // docs/specs/autoria-directa-entrenador/diagnostico.md § 2C).
+  const [activeDrag, setActiveDrag] = React.useState<
+    | { kind: "workout"; workout: SuggestedWorkout }
+    | { kind: "assignment"; assignment: AssignmentRow }
+    | null
+  >(null);
+
+  // Id of the assignment currently awaiting its moveAssignment round-trip —
+  // surfaced through TimelineContext so AssignmentCard can render itself
+  // semi-transparent without prop-drilling through MicrocycleGrid/DayCell.
+  const [movingAssignmentId, setMovingAssignmentId] = React.useState<
+    string | null
+  >(null);
 
   const timelineCtx = React.useMemo(
     () => ({
@@ -184,8 +203,9 @@ export function PeriodizationTimeline({
         setAddTarget({ microcycleId, date }),
       openDetailSheet: (assignment: AssignmentRow) =>
         setDetailTarget(assignment),
+      movingAssignmentId,
     }),
-    [],
+    [movingAssignmentId],
   );
 
   const sensors = useSensors(
@@ -202,25 +222,52 @@ export function PeriodizationTimeline({
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.active.data.current as
-      | { workoutId: number; workout: SuggestedWorkout }
+      | WorkoutDragData
+      | AssignmentDragData
       | undefined;
-    setActiveWorkout(data?.workout ?? null);
+    if (isAssignmentDragData(data)) {
+      setActiveDrag({ kind: "assignment", assignment: data.assignment });
+    } else if (data) {
+      setActiveDrag({ kind: "workout", workout: data.workout });
+    } else {
+      setActiveDrag(null);
+    }
   }
 
   async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
-    setActiveWorkout(null);
+    setActiveDrag(null);
     if (!over) return;
 
     const overData = over.data.current as
       | { microcycleId: string; date: string }
       | undefined;
     const activeData = active.data.current as
-      | { workoutId: number; workout: SuggestedWorkout }
+      | WorkoutDragData
+      | AssignmentDragData
       | undefined;
 
     if (!overData || !activeData) return;
 
+    // Moving an already-placed assignment to a new day.
+    if (isAssignmentDragData(activeData)) {
+      const plan = resolveAssignmentMove(activeData, overData);
+      if (!plan) return; // dropped back on its own day → silent no-op
+
+      setMovingAssignmentId(plan.assignmentId);
+      const res = await moveAssignment(plan.assignmentId, plan.newDate);
+      setMovingAssignmentId(null);
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return; // card never left its cell (no optimistic move) — it just reverts to full opacity
+      }
+      toast.success("Entrenamiento movido.");
+      router.refresh();
+      return;
+    }
+
+    // Assigning a brand-new workout dragged from the side panel.
     const res = await assignWorkout({
       microcycle_id: overData.microcycleId,
       scheduled_date: overData.date,
@@ -236,7 +283,7 @@ export function PeriodizationTimeline({
   }
 
   function handleDragCancel() {
-    setActiveWorkout(null);
+    setActiveDrag(null);
   }
 
   return (
@@ -422,9 +469,13 @@ export function PeriodizationTimeline({
         and floats above sticky headers/sidebars.
       */}
       <DragOverlay dropAnimation={null} zIndex={9999}>
-        {activeWorkout ? (
+        {activeDrag?.kind === "workout" ? (
           <div className="w-64 max-w-xs">
-            <WorkoutItemPreview workout={activeWorkout} isOverlay />
+            <WorkoutItemPreview workout={activeDrag.workout} isOverlay />
+          </div>
+        ) : activeDrag?.kind === "assignment" ? (
+          <div className="w-36">
+            <AssignmentCardGhost assignment={activeDrag.assignment} />
           </div>
         ) : null}
       </DragOverlay>

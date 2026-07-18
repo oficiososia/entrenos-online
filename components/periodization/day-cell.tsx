@@ -60,7 +60,11 @@ export function DayCell({
       </div>
       <div className="flex flex-col gap-1">
         {assignments.map((a) => (
-          <AssignmentCard key={a.id} assignment={a} />
+          <AssignmentCard
+            key={a.id}
+            assignment={a}
+            draggable={withinPeriodization}
+          />
         ))}
       </div>
       {withinPeriodization ? (
