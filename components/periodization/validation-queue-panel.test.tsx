@@ -2,25 +2,31 @@
 
 /**
  * Tests for ValidationQueuePanel (Obj6, docs/specs/gaps-ui-objetivos.md · F3
- * de docs/specs/planificacion-3-capas/arquitectura.md).
+ * de docs/specs/planificacion-3-capas/arquitectura.md; Obj6 completo —
+ * generated_status — para el flujo de "Aceptar").
  *
  * Mocks:
- *  - deleteAssignment → vi.fn()
+ *  - deleteAssignment / acceptGeneratedAssignment → vi.fn()
  *  - sonner toast → vi.fn()
  *  - AssignmentDetailSheet → stub (sus propios internals ya son
  *    responsabilidad de ese componente, no de esta cola)
  *  - components/ui/tooltip → stub inline (evita floating-ui/portales en
- *    jsdom; el botón "Aceptar" solo necesita quedar deshabilitado)
+ *    jsdom; solo necesitamos comprobar que el botón queda deshabilitado y que
+ *    el contenido del tooltip está presente)
  *
  * Covers:
  *  1. Empty state cuando no hay generados
  *  2. Agrupa por mesociclo y muestra el conteo
  *  3. "Descartar" llama a deleteAssignment(id) y retira la fila (optimista)
- *  4. "Aceptar" está deshabilitado (no existe columna de BD para persistirlo)
+ *  4. "Aceptar" llama a acceptGeneratedAssignment(id) y retira la fila (optimista)
+ *  5. "Aceptar" con el error defensivo `code:"missing_column"` (columna sin
+ *     desplegar todavía): toast + deshabilita "Aceptar" para TODAS las cards
+ *     de la cola (no solo la que falló)
  *
- * isGeneratedPendingAssignment / countGeneratedPending (lógica pura) se
- * movieron a lib/periodization/validation-queue.test.ts junto con el módulo
- * plano que las define ahora (P0: ver lib/periodization/validation-queue.ts).
+ * isGeneratedPendingAssignment / countGeneratedPending / isMissingColumnError
+ * (lógica pura) se movieron a lib/periodization/validation-queue.test.ts junto
+ * con el módulo plano que las define ahora (P0: ver
+ * lib/periodization/validation-queue.ts).
  */
 
 import * as React from "react";
@@ -36,6 +42,7 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/app/(app)/periodization/actions", () => ({
   deleteAssignment: vi.fn().mockResolvedValue({ ok: true }),
+  acceptGeneratedAssignment: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
 vi.mock("./assignment-detail-sheet", () => ({
@@ -56,7 +63,10 @@ vi.mock("@/components/ui/tooltip", () => ({
 }));
 
 import { toast } from "sonner";
-import { deleteAssignment } from "@/app/(app)/periodization/actions";
+import {
+  deleteAssignment,
+  acceptGeneratedAssignment,
+} from "@/app/(app)/periodization/actions";
 import { ValidationQueuePanel } from "./validation-queue-panel";
 import type {
   AssignmentRow,
@@ -201,7 +211,7 @@ describe("ValidationQueuePanel", () => {
     });
   });
 
-  it('"Aceptar" está deshabilitado (sin columna de BD para persistirlo)', () => {
+  it('"Aceptar" llama a acceptGeneratedAssignment con el id y retira la fila', async () => {
     const generated = makeAssignment({
       id: "a1",
       custom_description: GENERATED_NOTE,
@@ -212,15 +222,70 @@ describe("ValidationQueuePanel", () => {
         {...baseProps}
       />,
     );
-    const acceptBtn = screen.getByRole("button", {
-      name: /aceptar/i,
-    }) as HTMLButtonElement;
-    // Sin jest-dom: comprueba tanto el atributo nativo `disabled` como
-    // `aria-disabled` (base-ui puede usar cualquiera de los dos según el
-    // primitivo) para no acoplar el test a un detalle de implementación.
-    const isDisabled =
-      acceptBtn.disabled === true ||
-      acceptBtn.getAttribute("aria-disabled") === "true";
-    expect(isDisabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /^aceptar$/i }));
+
+    await waitFor(() => {
+      expect(acceptGeneratedAssignment).toHaveBeenCalledWith("a1");
+    });
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByText(/no hay entrenos generados pendientes/i),
+      ).toBeTruthy();
+    });
+  });
+
+  it('"Aceptar" con el error defensivo code:"missing_column" muestra el toast y deshabilita "Aceptar" en TODAS las cards', async () => {
+    // Dos entrenos generados en la cola (misma semana) para probar que el
+    // disable, tras UN fallo, es GLOBAL — afecta a la card que falló Y a la
+    // otra, no solo a la primera.
+    const generatedA = makeAssignment({
+      id: "a1",
+      custom_description: GENERATED_NOTE,
+    });
+    const generatedB = makeAssignment({
+      id: "a2",
+      custom_description: GENERATED_NOTE,
+      scheduled_date: "2026-07-21",
+    });
+    const mesocycles = makeMesocycles([generatedA, generatedB]);
+
+    vi.mocked(acceptGeneratedAssignment).mockResolvedValueOnce({
+      ok: false,
+      error: "Esta función estará disponible tras la próxima actualización.",
+      code: "missing_column",
+    });
+
+    render(<ValidationQueuePanel mesocycles={mesocycles} {...baseProps} />);
+
+    const acceptButtons = () =>
+      screen.getAllByRole("button", { name: /aceptar/i }) as HTMLButtonElement[];
+    expect(acceptButtons()).toHaveLength(2);
+
+    fireEvent.click(acceptButtons()[0]!);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Esta función estará disponible tras la próxima actualización.",
+      );
+    });
+
+    // Ninguna card se oculta (el fallo NO fue un éxito) y AMBOS botones
+    // "Aceptar" quedan deshabilitados — hecho de esquema, no de esta fila.
+    await waitFor(() => {
+      for (const btn of acceptButtons()) {
+        const isDisabled =
+          btn.disabled === true || btn.getAttribute("aria-disabled") === "true";
+        expect(isDisabled).toBe(true);
+      }
+    });
+    // El tooltip (stub: renderiza su contenido siempre, no solo al hover)
+    // aparece en AMBAS cards ahora que las dos quedaron deshabilitadas.
+    expect(
+      screen.getAllByText(/disponible tras la próxima actualización/i).length,
+    ).toBe(2);
   });
 });

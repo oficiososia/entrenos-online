@@ -2055,6 +2055,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           custom_description: string | null
+          generated_status: string | null
           id: string
           microcycle_id: string
           override_cooldown_session_id: string | null
@@ -2075,6 +2076,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           custom_description?: string | null
+          generated_status?: string | null
           id?: string
           microcycle_id: string
           override_cooldown_session_id?: string | null
@@ -2095,6 +2097,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           custom_description?: string | null
+          generated_status?: string | null
           id?: string
           microcycle_id?: string
           override_cooldown_session_id?: string | null

@@ -25,10 +25,26 @@ import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
 import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * Obj6 completo: presente y `"missing_column"` SOLO cuando el fallo es
+       * el caso defensivo pre-deploy (supabase/migrations/
+       * 20260718090000_workout_assignments_generated_status.sql sin aplicar
+       * todavía). Discriminante opcional y aditivo — ninguna action existente
+       * lo fija ni lo lee, así que no cambia su comportamiento. El panel
+       * (ValidationQueuePanel) lo usa para distinguir "columna no
+       * desplegada todavía" (deshabilitar Aceptar de forma permanente en
+       * esta sesión) de cualquier otro error (transitorio, se puede
+       * reintentar).
+       */
+      code?: "missing_column";
+    };
 
 function firstZodMessage(err: { issues: { message: string }[] }): string {
   return err.issues[0]?.message ?? "Datos del formulario no válidos.";
@@ -633,6 +649,93 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
   if (pid) revalidatePath(`/periodization/${pid}`, "page");
 
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// acceptGeneratedAssignment / rejectGeneratedAssignment — Obj6 completo
+// ---------------------------------------------------------------------------
+//
+// La pestaña "Por validar" (components/periodization/validation-queue-panel.tsx,
+// commit f435731 + fix P0 6c3e2a8) lista las asignaciones que
+// lib/periodization/assign-catalog-workouts.ts GENERÓ adaptando la zona
+// adyacente. Hasta ahora "Aceptar" quedaba deshabilitado: no existía columna
+// donde persistir la decisión del coach. supabase/migrations/
+// 20260718090000_workout_assignments_generated_status.sql añade
+// `workout_assignments.generated_status` ('pending'|'accepted'|'rejected'|
+// null) — estas dos actions son el UPDATE de esa columna.
+//
+// "Descartar" (deleteAssignment, arriba) sigue siendo un DELETE real y no
+// cambia. `rejectGeneratedAssignment` es una alternativa MÁS SUAVE (marca en
+// vez de borrar) que existe para el futuro; hoy NO está cableada en la UI
+// (ver el informe de esta tarea) — solo `acceptGeneratedAssignment` lo está.
+
+/** Copia local de la nota "columna no desplegada todavía" — texto exacto que ve el coach en el toast de error. */
+const GENERATED_STATUS_UNAVAILABLE_MESSAGE =
+  "Esta función estará disponible tras la próxima actualización.";
+
+/**
+ * UPDATE compartido por accept/reject: mismo shape de fila, mismo error
+ * mapping, solo cambia el valor escrito. DEFENSIVO pre-deploy — si
+ * `generated_status` no existe todavía en BD (42703 / "column ... does not
+ * exist"), devuelve `{ok:false, code:"missing_column"}` en vez de un 500
+ * crudo (patrón `isMissingColumnError` de lib/athletes/roster-queries.ts,
+ * centralizado en lib/periodization/validation-queue.ts — ver ese módulo
+ * para por qué es seguro importarlo desde aquí).
+ */
+async function setGeneratedStatus(
+  id: string,
+  status: "accepted" | "rejected",
+): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  const { data: updated, error } = await supabase
+    .from("workout_assignments")
+    .update({ generated_status: status })
+    .eq("id", id)
+    .select("microcycle_id, microcycles ( mesocycles ( periodization_id ) )")
+    .single();
+
+  if (error && isMissingColumnError(error)) {
+    return {
+      ok: false,
+      error: GENERATED_STATUS_UNAVAILABLE_MESSAGE,
+      code: "missing_column",
+    };
+  }
+
+  if (error || !updated) {
+    console.error(`[setGeneratedStatus:${status}]`, error);
+    return {
+      ok: false,
+      error:
+        status === "accepted"
+          ? "No hemos podido aceptar el entreno generado."
+          : "No hemos podido rechazar el entreno generado.",
+    };
+  }
+
+  const nested = updated as unknown as {
+    microcycles: { mesocycles: { periodization_id: string } | null } | null;
+  };
+  const pid = nested.microcycles?.mesocycles?.periodization_id;
+  if (pid) revalidatePath(`/periodization/${pid}`, "page");
+
+  return { ok: true };
+}
+
+/** El coach valida el contenido ADAPTADO tal cual está — lo saca de la cola de "Por validar" sin borrarlo. */
+export async function acceptGeneratedAssignment(id: string): Promise<ActionResult> {
+  return setGeneratedStatus(id, "accepted");
+}
+
+/**
+ * Alternativa SUAVE a `deleteAssignment` para una asignación generada: marca
+ * `generated_status='rejected'` en vez de borrar la fila. No expuesta en la
+ * UI todavía (ver el informe de la tarea Obj6 completo) — el flujo real de
+ * "descartar" sigue siendo deleteAssignment.
+ */
+export async function rejectGeneratedAssignment(id: string): Promise<ActionResult> {
+  return setGeneratedStatus(id, "rejected");
 }
 
 // ---------------------------------------------------------------------------

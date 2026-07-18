@@ -1,3 +1,5 @@
+import type { PostgrestError } from "@supabase/supabase-js";
+
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 
 /**
@@ -5,7 +7,7 @@ import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
  * (Obj6, docs/specs/gaps-ui-objetivos.md · F3 de
  * docs/specs/planificacion-3-capas/arquitectura.md).
  *
- * P0 (commit de este fix): estas funciones vivían en
+ * P0 (commit 6c3e2a8): estas funciones vivían en
  * `components/periodization/validation-queue-panel.tsx`, un módulo con
  * `"use client"` en cabecera. Next.js trata TODOS los exports de un módulo
  * `"use client"` como client references (proxies), incluso funciones puras
@@ -17,33 +19,74 @@ import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
  * `tsc --noEmit` no lo detecta (el import es válido de tipos); solo el
  * runtime. Este módulo NO lleva `"use client"` ni `"server-only"` — es
  * plano, importable tanto desde Server Components como desde Client
- * Components.
+ * Components (y, vía `isMissingColumnError`, también desde
+ * `lib/periodization/assign-catalog-workouts.ts`, que evita `server-only`
+ * a propósito para poder correr desde `scripts/eval`).
  *
- * Detección del estado "generado, pendiente de validar": HOY no existe
- * ninguna columna estructurada para ello — `validation_status`/`is_generated`
- * solo existen como PROPUESTA en el propio doc de arquitectura (§ "Modelo de
- * datos propuesto"), nunca migrados (confirmado por grep en todo el repo). La
- * ÚNICA señal persistida hoy es este marcador de texto que
- * `lib/periodization/assign-catalog-workouts.ts` escribe en
- * `custom_description` cuando `resolveOrGenerate` (`resolve-catalog-workout.ts`)
- * no encuentra un bloque para la coordenada exacta y adapta el vecino de zona
- * más cercano de la MISMA disciplina — el `workout_id` asignado sigue siendo
- * un workout REAL del catálogo (el del vecino), reutilizado; "generado" es
- * una propiedad de esta OCURRENCIA (la asignación), no del workout en sí, que
- * en su zona propia no es generado.
- *
- * Ver el informe de la tarea Obj6 (commit f435731) para la columna que haría
- * falta para una "Aceptar" real (promoción a biblioteca).
+ * Detección del estado "generado, pendiente de validar" (Obj6 completo,
+ * supabase/migrations/20260718090000_workout_assignments_generated_status.sql):
+ * ahora existe la columna `workout_assignments.generated_status`
+ * ('pending'|'accepted'|'rejected'|null), escrita por
+ * `lib/periodization/assign-catalog-workouts.ts` al crear la asignación y
+ * actualizada por las server actions `acceptGeneratedAssignment`/
+ * `rejectGeneratedAssignment` (app/(app)/periodization/actions.ts). Antes de
+ * esta columna, la ÚNICA señal era el marcador de texto que
+ * `assign-catalog-workouts.ts` escribe en `custom_description` cuando
+ * `resolveOrGenerate` (`resolve-catalog-workout.ts`) no encuentra un bloque
+ * para la coordenada exacta y adapta el vecino de zona más cercano de la
+ * MISMA disciplina — el `workout_id` asignado sigue siendo un workout REAL
+ * del catálogo (el del vecino), reutilizado; "generado" es una propiedad de
+ * esta OCURRENCIA (la asignación), no del workout en sí, que en su zona
+ * propia no es generado. Ese marcador SIGUE siendo el fallback: una consulta
+ * hecha contra una BD donde la migración de arriba no se ha aplicado todavía
+ * no puede seleccionar `generated_status` (columna inexistente) y deja el
+ * campo `undefined` en vez de `null` — ver `AssignmentRow.generated_status`
+ * en `lib/periodization/queries.ts` para la distinción exacta entre "columna
+ * ausente" (undefined) y "columna presente, fila normal" (null).
  */
 const GENERATED_MARKER = "⚙ GENERADO:";
 
 export function isGeneratedPendingAssignment(
-  a: Pick<AssignmentRow, "custom_description">,
+  a: Pick<AssignmentRow, "custom_description" | "generated_status">,
 ): boolean {
+  // Columna PRESENTE en esta fila (consulta post-deploy, tanto si viene con
+  // valor real como si viene `null`): es la fuente de verdad — 'accepted'/
+  // 'rejected' NO cuentan como pendientes aunque el texto conserve el
+  // marcador histórico (custom_description no se reescribe al aceptar).
+  if (a.generated_status !== undefined) {
+    return a.generated_status === "pending";
+  }
+  // Columna AUSENTE (fila de una consulta pre-deploy, `undefined` explícito
+  // — ver el contrato en el docblock de arriba): único caso que cae al
+  // marcador de texto.
   return (
     typeof a.custom_description === "string" &&
     a.custom_description.startsWith(GENERATED_MARKER)
   );
+}
+
+/**
+ * true si el error de Postgres/PostgREST significa "columna inexistente"
+ * (SQLSTATE 42703 `undefined_column`). Patrón copiado de
+ * `isMissingColumnError` en `lib/athletes/roster-queries.ts` (añadido para
+ * `athletes.is_test`, supabase/migrations/20260717120000_athletes_is_test.sql)
+ * — se centraliza aquí (en vez de triplicarse) porque los 3 puntos que lo
+ * necesitan para `generated_status` (el SELECT de
+ * `lib/periodization/queries.ts`, el UPDATE de las server actions en
+ * `app/(app)/periodization/actions.ts`, y el INSERT de
+ * `lib/periodization/assign-catalog-workouts.ts`) pueden importar este
+ * módulo sin problema: no tiene `"use client"` ni `"server-only"`, y su único
+ * import (`AssignmentRow`/`MesocycleRow`) es `import type`, borrado en
+ * compilación — no arrastra el runtime de `queries.ts` (que sí lleva
+ * `server-only`) a `assign-catalog-workouts.ts` (que debe seguir corriendo
+ * fuera de Next, desde `scripts/eval`).
+ */
+export function isMissingColumnError(
+  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (error.code === "42703") return true;
+  return /column .*does not exist/i.test(error.message ?? "");
 }
 
 /**

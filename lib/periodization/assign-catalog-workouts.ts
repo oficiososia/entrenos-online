@@ -15,6 +15,13 @@
  * del coach (docs/specs/planificacion-3-capas). Idempotente: borra las
  * asignaciones del plan antes de recrear. No-fatal por contrato del caller.
  *
+ * Obj6 completo: además del texto, cada fila GENERADA escribe
+ * `generated_status: 'pending'` (columna nueva, supabase/migrations/
+ * 20260718090000_workout_assignments_generated_status.sql) — DEFENSIVO: si esa
+ * migración no se ha aplicado todavía (42703), el INSERT reintenta sin el
+ * campo (`toInsertRow`, más abajo). La generación de un plan NUNCA debe
+ * romperse por esta columna nueva.
+ *
  * Sin `server-only`: SupabaseLike para SSR (acción) y service-role (harness).
  */
 
@@ -23,6 +30,7 @@ import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-worko
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
+import { isMissingColumnError } from "./validation-queue";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -251,7 +259,22 @@ export async function assignCatalogWorkouts(
     const iff = ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
     return Math.max(0.01, hPerSess * iff * iff);
   };
-  const rows: Array<{ microcycle_id: string; workout_id: number; scheduled_date: string; status: string; planned_tss: number | null; planned_duration_s: number | null; custom_description: string | null }> = [];
+  const rows: Array<{
+    microcycle_id: string;
+    workout_id: number;
+    scheduled_date: string;
+    status: string;
+    planned_tss: number | null;
+    planned_duration_s: number | null;
+    custom_description: string | null;
+    /**
+     * Obj6 completo: true si esta fila viene de una zona ADAPTADA
+     * (resolveOrGenerate.generated) — se traduce a `generated_status:'pending'`
+     * SOLO al construir cada INSERT (ver `toInsertRow` más abajo). No es, en
+     * sí, una columna real de `workout_assignments`.
+     */
+    isGeneratedRow: boolean;
+  }> = [];
   let generated = 0;
   let unresolved = 0;
   let schedWarningWeeks = 0;
@@ -367,6 +390,7 @@ export async function assignCatalogWorkouts(
         custom_description: p.generated
           ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
           : null,
+        isGeneratedRow: p.generated,
       });
     }
   }
@@ -379,9 +403,44 @@ export async function assignCatalogWorkouts(
     .in("microcycle_id", microIds)
     .eq("status", "planned");
   if (delErr) return { ok: false, error: delErr.message };
+
+  /**
+   * Fila lista para el INSERT real. `includeGeneratedStatus=false` omite el
+   * campo por completo — usado tras detectar 42703 (columna aún no
+   * desplegada), para que el insert quede indistinguible del comportamiento
+   * previo a este incremento (Obj6 completo).
+   */
+  function toInsertRow(row: (typeof rows)[number], includeGeneratedStatus: boolean) {
+    const { isGeneratedRow, ...base } = row;
+    return includeGeneratedStatus
+      ? { ...base, generated_status: isGeneratedRow ? "pending" : null }
+      : base;
+  }
+
   let created = 0;
+  // Obj6 completo: aprendido tras el PRIMER 42703 (columna
+  // workout_assignments.generated_status sin desplegar todavía) — evita
+  // reintentar (y volver a fallar) en cada chunk siguiente de un plan grande.
+  let generatedStatusColumnMissing = false;
   for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await supabase.from("workout_assignments").insert(rows.slice(i, i + 500));
+    const batch = rows.slice(i, i + 500);
+    const { error } = await supabase
+      .from("workout_assignments")
+      .insert(batch.map((r) => toInsertRow(r, !generatedStatusColumnMissing)));
+
+    if (error && !generatedStatusColumnMissing && isMissingColumnError(error)) {
+      console.warn(
+        "[assignCatalogWorkouts] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — reintentando el insert sin ese campo",
+      );
+      generatedStatusColumnMissing = true;
+      const { error: retryError } = await supabase
+        .from("workout_assignments")
+        .insert(batch.map((r) => toInsertRow(r, false)));
+      if (retryError) return { ok: false, error: retryError.message };
+      created += Math.min(500, rows.length - i);
+      continue;
+    }
+
     if (error) return { ok: false, error: error.message };
     created += Math.min(500, rows.length - i);
   }

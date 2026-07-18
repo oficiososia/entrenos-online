@@ -119,6 +119,8 @@ interface FakeAssignmentRow {
   planned_tss: number | null;
   planned_duration_s: number | null;
   custom_description: string | null;
+  /** Obj6 completo — ausente del todo (no solo `undefined`) cuando el insert cayó al fallback defensivo sin la columna. */
+  generated_status?: "pending" | null;
 }
 
 /** Chain fluent mínima: cualquier método pass-through devuelve la misma chain;
@@ -144,13 +146,36 @@ const PHASE_ID = 2;
 const DISC_CARRERA = 3;
 const ZONE_Z2 = 20;
 const ZONE_Z4 = 40;
+/** Obj6 completo: SOLO se añade al catálogo de zonas cuando `includeZ3Gap` —
+ * NINGÚN workout se registra para esta zona (ver `workouts` más abajo), así
+ * que resolveOrGenerate SIEMPRE degrada (generated:true) para esta zona. */
+const ZONE_Z3 = 30;
 const LEVEL_ID = 100;
 /** workout del catálogo para la zona Z2 — candidato a LARGA (aeróbica). */
 const WORKOUT_Z2 = 501;
 /** workout del catálogo para la zona Z4 — dura, nunca larga. */
 const WORKOUT_Z4 = 502;
 
-function makeFakeSupabase(): { supabase: SupabaseLike; insertedRows: FakeAssignmentRow[] } {
+interface FakeSupabaseOptions {
+  /**
+   * Obj6 completo: añade una TERCERA celda (carrera, Z3) sin workout en el
+   * catálogo — resolveOrGenerate no puede resolver un match exacto y degrada
+   * a la zona vecina (Z2 o Z4, empate a favor de la más baja), produciendo
+   * una fila con `custom_description` marcado y `isGeneratedRow:true`.
+   */
+  includeZ3Gap?: boolean;
+  /**
+   * Obj6 completo: simula que `workout_assignments.generated_status` NO
+   * existe todavía en BD — el insert.mock devuelve 42703 la PRIMERA vez que
+   * ve la columna en las filas, para ejercitar el reintento defensivo de
+   * `assignCatalogWorkouts` (`toInsertRow`/`generatedStatusColumnMissing`).
+   */
+  forceMissingGeneratedStatusColumn?: boolean;
+}
+
+function makeFakeSupabase(
+  opts: FakeSupabaseOptions = {},
+): { supabase: SupabaseLike; insertedRows: FakeAssignmentRow[] } {
   const insertedRows: FakeAssignmentRow[] = [];
   const supabase: SupabaseLike = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -163,6 +188,7 @@ function makeFakeSupabase(): { supabase: SupabaseLike; insertedRows: FakeAssignm
             data: [
               { id: ZONE_Z2, code: "Z2" },
               { id: ZONE_Z4, code: "Z4" },
+              ...(opts.includeZ3Gap ? [{ id: ZONE_Z3, code: "Z3" }] : []),
             ],
             error: null,
           });
@@ -185,6 +211,7 @@ function makeFakeSupabase(): { supabase: SupabaseLike; insertedRows: FakeAssignm
                 id: WORKOUT_Z4,
                 workout_blocks: { discipline_id: DISC_CARRERA, zone_id: ZONE_Z4, objective_id: 1, level_id: LEVEL_ID, estimated_tss: 70 },
               },
+              // Deliberadamente SIN workout para ZONE_Z3 — es el hueco del catálogo.
             ],
             error: null,
           });
@@ -205,6 +232,9 @@ function makeFakeSupabase(): { supabase: SupabaseLike; insertedRows: FakeAssignm
             data: [
               { microcycle_id: MICRO_ID, zone_id: ZONE_Z2, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
               { microcycle_id: MICRO_ID, zone_id: ZONE_Z4, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+              ...(opts.includeZ3Gap
+                ? [{ microcycle_id: MICRO_ID, zone_id: ZONE_Z3, discipline_id: DISC_CARRERA, planned_sessions_count: 1 }]
+                : []),
             ],
             error: null,
           });
@@ -219,6 +249,18 @@ function makeFakeSupabase(): { supabase: SupabaseLike; insertedRows: FakeAssignm
           return {
             delete: () => makeChain({ error: null }),
             insert: (rows: FakeAssignmentRow[]) => {
+              if (
+                opts.forceMissingGeneratedStatusColumn &&
+                rows.some((r) => Object.prototype.hasOwnProperty.call(r, "generated_status"))
+              ) {
+                return Promise.resolve({
+                  error: {
+                    code: "42703",
+                    message:
+                      'column "generated_status" of relation "workout_assignments" does not exist',
+                  },
+                });
+              }
               insertedRows.push(...rows);
               return Promise.resolve({ error: null });
             },
@@ -295,5 +337,66 @@ describe("assignCatalogWorkouts — el LARGO se dimensiona por longSessionTarget
     expect(marathonLong?.planned_duration_s).toBe(marathonS);
     expect(olympicLong?.planned_duration_s).toBe(olympicS);
     expect(marathonLong!.planned_duration_s!).toBeGreaterThan(olympicLong!.planned_duration_s!);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// assignCatalogWorkouts — generated_status (Obj6 completo)
+// ---------------------------------------------------------------------------
+
+describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
+  it("filas GENERADAS (zona adaptada) llevan generated_status='pending'; las resueltas del catálogo llevan null", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({ includeZ3Gap: true });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.generated).toBe(1);
+    expect(insertedRows).toHaveLength(3);
+
+    const generatedRows = insertedRows.filter((r) =>
+      r.custom_description?.startsWith("⚙ GENERADO:"),
+    );
+    const normalRows = insertedRows.filter((r) => !r.custom_description);
+
+    expect(generatedRows).toHaveLength(1);
+    expect(normalRows).toHaveLength(2);
+    expect(generatedRows[0]!.generated_status).toBe("pending");
+    for (const r of normalRows) expect(r.generated_status).toBeNull();
+  });
+
+  it("DEFENSIVO: columna generated_status ausente (42703) — reintenta el insert sin el campo, la generación no se rompe", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({
+      includeZ3Gap: true,
+      forceMissingGeneratedStatusColumn: true,
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows.length).toBeGreaterThan(0);
+    // El fallback quitó el campo POR COMPLETO (no solo lo dejó null/undefined)
+    // — el insert queda indistinguible del comportamiento previo a Obj6.
+    for (const r of insertedRows) {
+      expect(Object.prototype.hasOwnProperty.call(r, "generated_status")).toBe(
+        false,
+      );
+    }
+    // Y el contenido (marcador de texto) sigue intacto — la columna que falta
+    // no degrada la detección por el fallback de texto en isGeneratedPendingAssignment.
+    expect(
+      insertedRows.some((r) => r.custom_description?.startsWith("⚙ GENERADO:")),
+    ).toBe(true);
+  });
+
+  it("sin el hueco de Z3 (comportamiento por defecto de este fichero de test) todas las filas llevan generated_status=null", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows.length).toBeGreaterThan(0);
+    expect(insertedRows.every((r) => r.generated_status === null)).toBe(true);
   });
 });

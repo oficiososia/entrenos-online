@@ -22,7 +22,10 @@ import { formatDuration, formatVolume } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
-import { deleteAssignment } from "@/app/(app)/periodization/actions";
+import {
+  deleteAssignment,
+  acceptGeneratedAssignment,
+} from "@/app/(app)/periodization/actions";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
@@ -63,15 +66,29 @@ function isZoneCode(s: string | undefined): s is ZoneCode {
 interface GeneratedItemCardProps {
   assignment: AssignmentRow;
   busy: boolean;
+  /** Qué acción está en vuelo para ESTA fila (solo tiene sentido cuando busy=true) — decide qué botón muestra el spinner. */
+  busyAction: "accept" | "discard" | null;
+  /**
+   * Obj6 completo: true cuando una respuesta anterior de
+   * `acceptGeneratedAssignment` reveló que `generated_status` no existe
+   * todavía en BD (pre-deploy) — hecho de ESQUEMA, no de esta fila, así que
+   * lo decide `ValidationQueuePanel` una vez para TODAS las cards en vez de
+   * dejar que el coach repita el mismo error tarjeta a tarjeta.
+   */
+  acceptDisabled: boolean;
   onEdit: () => void;
   onDiscard: () => void;
+  onAccept: () => void;
 }
 
 function GeneratedItemCard({
   assignment,
   busy,
+  busyAction,
+  acceptDisabled,
   onEdit,
   onDiscard,
+  onAccept,
 }: GeneratedItemCardProps) {
   const block = assignment.workout?.block ?? null;
   const discCode = block?.disc_code ?? assignment.session?.discipline.code;
@@ -92,11 +109,20 @@ function GeneratedItemCard({
     <Button
       variant="secondary"
       size="sm"
-      disabled
+      onClick={onAccept}
+      disabled={busy || acceptDisabled}
       className="gap-1 text-[11px]"
-      aria-label="Aceptar — pendiente de una columna de estado en BD"
+      aria-label={
+        acceptDisabled
+          ? "Aceptar — disponible tras la próxima actualización"
+          : "Aceptar"
+      }
     >
-      <Check className="size-3" aria-hidden="true" />
+      {busy && busyAction === "accept" ? (
+        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+      ) : (
+        <Check className="size-3" aria-hidden="true" />
+      )}
       Aceptar
     </Button>
   );
@@ -139,19 +165,22 @@ function GeneratedItemCard({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
-        <TooltipProvider>
-          <Tooltip>
-            {/* base-ui TooltipTrigger renders its children inline — no asChild needed */}
-            <TooltipTrigger render={aceptarButton} />
-            <TooltipContent>
-              <p className="max-w-56">
-                Promover a biblioteca real requiere una columna de estado
-                nueva en BD (no implementada en este V1). Usa Editar o
-                Descartar mientras tanto.
-              </p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        {acceptDisabled ? (
+          <TooltipProvider>
+            <Tooltip>
+              {/* base-ui TooltipTrigger renders its children inline — no asChild needed */}
+              <TooltipTrigger render={aceptarButton} />
+              <TooltipContent>
+                <p className="max-w-56">
+                  Disponible tras la próxima actualización — usa Editar o
+                  Descartar mientras tanto.
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        ) : (
+          aceptarButton
+        )}
 
         <Button
           variant="outline"
@@ -171,7 +200,7 @@ function GeneratedItemCard({
           disabled={busy}
           className="gap-1 text-[11px]"
         >
-          {busy ? (
+          {busy && busyAction === "discard" ? (
             <Loader2 className="size-3 animate-spin" aria-hidden="true" />
           ) : (
             <Trash2 className="size-3" aria-hidden="true" />
@@ -212,12 +241,15 @@ interface MesoGroup {
  * primero según el orden ya materializado en `mesocycles`.
  *
  * "Editar" abre el sheet de detalle EXISTENTE (`AssignmentDetailSheet`, el
- * mismo que usa el Calendario) y "Descartar" llama a la server action
- * EXISTENTE `deleteAssignment` — ambos reales. "Aceptar" (promover el
- * contenido adaptado a biblioteca real) queda deshabilitado con tooltip: no
- * existe hoy ninguna columna de BD donde persistir ese "validado" sin
- * inventar schema — ver el informe de esta tarea para la columna exacta que
- * lo desbloquearía.
+ * mismo que usa el Calendario), "Descartar" llama a la server action
+ * EXISTENTE `deleteAssignment` (borra la asignación) y "Aceptar" llama a
+ * `acceptGeneratedAssignment` (Obj6 completo: marca
+ * `generated_status='accepted'`, no borra nada) — las tres sacan la fila de
+ * la cola. Si `acceptGeneratedAssignment` devuelve el error defensivo
+ * `code:"missing_column"` (la migración de `generated_status` no se ha
+ * desplegado todavía en este entorno), el toast lo explica y "Aceptar" queda
+ * deshabilitado con tooltip para TODAS las cards de la sesión — evita que el
+ * coach repita el mismo error tarjeta a tarjeta.
  */
 export function ValidationQueuePanel({
   mesocycles,
@@ -227,20 +259,35 @@ export function ValidationQueuePanel({
   warmupOptions = [],
   cooldownOptions = [],
 }: ValidationQueuePanelProps) {
-  // Ocultado optimista tras "Descartar" (deleteAssignment ya revalida la
-  // página vía revalidatePath, pero esto evita el parpadeo mientras llega).
+  // Ocultado optimista tras "Descartar"/"Aceptar" (ambas actions ya revalidan
+  // la página vía revalidatePath, pero esto evita el parpadeo mientras llega).
   const [discardedIds, setDiscardedIds] = React.useState<Set<string>>(
+    () => new Set(),
+  );
+  const [acceptedIds, setAcceptedIds] = React.useState<Set<string>>(
     () => new Set(),
   );
   const [detailTarget, setDetailTarget] = React.useState<AssignmentRow | null>(
     null,
   );
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  // Qué acción está en vuelo para `pendingId` — decide qué botón de ESA fila
+  // muestra el spinner (Aceptar y Descartar comparten el mismo `pendingId`
+  // porque ambos deshabilitan la card entera mientras hay una petición viva).
+  const [pendingAction, setPendingAction] = React.useState<
+    "accept" | "discard" | null
+  >(null);
+  // Obj6 completo: true en cuanto UNA respuesta de acceptGeneratedAssignment
+  // revela `code:"missing_column"` (la migración de generated_status no está
+  // desplegada en este entorno todavía) — hecho de ESQUEMA, no de esa fila en
+  // particular, así que deshabilita "Aceptar" en TODA la cola del resto de la
+  // sesión en vez de dejar que cada card falle por su cuenta.
+  const [acceptUnavailable, setAcceptUnavailable] = React.useState(false);
 
   // Semana dentro del mesociclo (1-indexed), por assignment_id — la necesita
   // AssignmentDetailSheet para resolver la progresión. Independiente de
-  // `groups` (que sí filtra por descartados) para no perder el dato si el
-  // sheet sigue abierto justo cuando se descarta otra fila.
+  // `groups` (que sí filtra por descartados/aceptados) para no perder el dato
+  // si el sheet sigue abierto justo cuando se resuelve otra fila.
   const weekInMesoById = React.useMemo(() => {
     const map = new Map<string, number>();
     for (const meso of mesocycles) {
@@ -257,7 +304,11 @@ export function ValidationQueuePanel({
       const items: AssignmentRow[] = [];
       for (const mc of meso.microcycles) {
         for (const a of mc.assignments) {
-          if (isGeneratedPendingAssignment(a) && !discardedIds.has(a.id)) {
+          if (
+            isGeneratedPendingAssignment(a) &&
+            !discardedIds.has(a.id) &&
+            !acceptedIds.has(a.id)
+          ) {
             items.push(a);
           }
         }
@@ -272,13 +323,14 @@ export function ValidationQueuePanel({
       }
     }
     return out;
-  }, [mesocycles, discardedIds]);
+  }, [mesocycles, discardedIds, acceptedIds]);
 
   const totalCount = groups.reduce((sum, g) => sum + g.items.length, 0);
 
   async function handleDiscard(id: string) {
     if (pendingId) return;
     setPendingId(id);
+    setPendingAction("discard");
     try {
       const res = await deleteAssignment(id);
       if (!res.ok) {
@@ -293,6 +345,30 @@ export function ValidationQueuePanel({
       }
     } finally {
       setPendingId(null);
+      setPendingAction(null);
+    }
+  }
+
+  async function handleAccept(id: string) {
+    if (pendingId) return;
+    setPendingId(id);
+    setPendingAction("accept");
+    try {
+      const res = await acceptGeneratedAssignment(id);
+      if (!res.ok) {
+        toast.error(res.error);
+        if (res.code === "missing_column") setAcceptUnavailable(true);
+      } else {
+        toast.success("Entreno generado aceptado.");
+        setAcceptedIds((prev) => {
+          const next = new Set(prev);
+          next.add(id);
+          return next;
+        });
+      }
+    } finally {
+      setPendingId(null);
+      setPendingAction(null);
     }
   }
 
@@ -349,8 +425,11 @@ export function ValidationQueuePanel({
                     key={assignment.id}
                     assignment={assignment}
                     busy={pendingId === assignment.id}
+                    busyAction={pendingId === assignment.id ? pendingAction : null}
+                    acceptDisabled={acceptUnavailable}
                     onEdit={() => setDetailTarget(assignment)}
                     onDiscard={() => handleDiscard(assignment.id)}
+                    onAccept={() => handleAccept(assignment.id)}
                   />
                 ))}
               </div>

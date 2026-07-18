@@ -1,8 +1,11 @@
 import "server-only";
 
+import type { PostgrestError } from "@supabase/supabase-js";
+
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
+import { isMissingColumnError } from "./validation-queue";
 
 export interface TrainingPhaseRow {
   id: number;
@@ -81,6 +84,9 @@ export interface SessionSummary {
   segments: SessionSegmentSummary[];
 }
 
+/** Obj6 completo — estado de validación de una asignación GENERADA. Ver lib/periodization/validation-queue.ts. */
+export type GeneratedStatus = "pending" | "accepted" | "rejected";
+
 export interface AssignmentRow {
   id: string;
   microcycle_id: string;
@@ -93,6 +99,17 @@ export interface AssignmentRow {
   athlete_feedback: string | null;
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
+  /**
+   * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
+   * 20260718090000_workout_assignments_generated_status.sql):
+   *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.
+   *  - `null` — columna presente, fila NORMAL (no generada).
+   *  - `undefined` — la consulta que produjo esta fila NO pudo seleccionar la
+   *    columna (todavía no existe en BD, pre-deploy). SOLO en este caso
+   *    `isGeneratedPendingAssignment` (lib/periodization/validation-queue.ts)
+   *    cae al marcador de texto en `custom_description`.
+   */
+  generated_status?: GeneratedStatus | null;
   workout: WorkoutSummary | null;
   session: SessionSummary | null;
 }
@@ -249,6 +266,9 @@ interface RawAssignment {
   athlete_feedback: string | null;
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
+  /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
+   * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
+  generated_status?: GeneratedStatus | null;
 }
 
 interface RawMicro {
@@ -400,16 +420,50 @@ export async function fetchPeriodizationById(
   // -----------------------------------------------------------------------
   // Q2 — workout_assignments for these microcycles (direct .in() on top-level
   // column — no nested path, safe and fast).
+  //
+  // Obj6 completo: intenta traer `generated_status` (columna nueva, supabase/
+  // migrations/20260718090000_workout_assignments_generated_status.sql).
+  // DEFENSIVO pre-deploy — si la columna no existe todavía (42703), reintenta
+  // SIN ella. `hasGeneratedStatusColumn` decide, al mapear más abajo, si cada
+  // fila lleva `generated_status: null` (columna presente, fila normal) o
+  // `undefined` (columna ausente) — esa distinción es la que permite el
+  // fallback al marcador de texto en `isGeneratedPendingAssignment`
+  // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
+  const ASSIGNMENTS_SELECT_BASE =
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id";
+
   let allAssignments: RawAssignment[] = [];
+  let hasGeneratedStatusColumn = true;
   if (allMicrocycleIds.length > 0) {
-    const { data: asgData, error: asgError } = await supabase
+    // Nota de tipos: las dos llamadas a `.select(...)` de abajo usan strings
+    // DISTINTOS ("BASE, generated_status" vs "BASE" a secas), así que
+    // supabase-js les infiere formas de retorno DISTINTAS a nivel de tipos
+    // (parsea el string del select de forma literal). Anotar `asgData`/
+    // `asgError` con un tipo ancho ANTES de la primera asignación evita que
+    // TS intente unificar esas dos formas al reasignar en el fallback —
+    // el cast a `RawAssignment[]` de más abajo sigue siendo quien fija la
+    // forma real que usa el resto de la función (igual que antes).
+    let asgData: unknown[] | null;
+    let asgError: Pick<PostgrestError, "code" | "message"> | null;
+
+    ({ data: asgData, error: asgError } = await supabase
       .from("workout_assignments")
-      .select(
-        "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id",
-      )
+      .select(`${ASSIGNMENTS_SELECT_BASE}, generated_status`)
       .in("microcycle_id", allMicrocycleIds)
-      .order("scheduled_date", { ascending: true });
+      .order("scheduled_date", { ascending: true }));
+
+    if (asgError && isMissingColumnError(asgError)) {
+      console.warn(
+        "[fetchPeriodizationById] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — sirviendo asignaciones sin ese campo",
+      );
+      hasGeneratedStatusColumn = false;
+      ({ data: asgData, error: asgError } = await supabase
+        .from("workout_assignments")
+        .select(ASSIGNMENTS_SELECT_BASE)
+        .in("microcycle_id", allMicrocycleIds)
+        .order("scheduled_date", { ascending: true }));
+    }
 
     if (asgError) {
       console.error("[fetchPeriodizationById] query2 (assignments)", asgError);
@@ -561,6 +615,13 @@ export async function fetchPeriodizationById(
               athlete_feedback: a.athlete_feedback,
               override_warmup_session_id: a.override_warmup_session_id ?? null,
               override_cooldown_session_id: a.override_cooldown_session_id ?? null,
+              // Obj6 completo: `null` cuando la columna existe (fila normal,
+              // sin valor); `undefined` cuando la consulta de arriba tuvo que
+              // caer al SELECT sin `generated_status` (columna ausente,
+              // pre-deploy) — ver el contrato en AssignmentRow.generated_status.
+              generated_status: hasGeneratedStatusColumn
+                ? (a.generated_status ?? null)
+                : undefined,
               workout: mapWorkoutSummary(rawWorkout),
               session: rawSession
                 ? {
