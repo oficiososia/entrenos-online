@@ -24,9 +24,9 @@ const periodizationCard = (page: import("@playwright/test").Page) =>
  * caer al error boundary genérico de Next ("Algo fue mal") de forma transitoria
  * — ya documentado en el commit 656f096 (Postgres 57014). Reintenta con
  * recarga por si acaso (mismo patrón que ya usa periodization-wizard.spec.ts
- * para la foto). OJO: esto NO cubre el bug real que bloquea este spec ahora
- * mismo (ver test.skip más abajo) — ese es un crash DETERMINISTA (no
- * transitorio) y ningún reintento lo arregla.
+ * para la foto). Los bugs DETERMINISTAS que antes bloqueaban este spec vía
+ * test.skip (onCollapse RSC y countGeneratedPending "use client") ya están
+ * arreglados (commit 6c3e2a8) — este helper solo cubre el caso transitorio.
  */
 async function waitReadyOrRetry(
   page: Page,
@@ -63,37 +63,16 @@ test.describe("Periodization @auth-required", () => {
   test("click en la periodización abre el detalle con timeline", async ({
     page,
   }) => {
-    // (F9) El bug ORIGINAL por el que este test se saltó (Server Component
-    // pasando `onCollapse={() => {...}}` directo a la Client Component
-    // <PlanningCopilotPanel>) está ARREGLADO: app/(app)/periodization/[id]/
-    // page.tsx ahora envuelve el panel en <PlanningPageShell> (Client
-    // Component, components/periodization/planning-page-shell.tsx) que inyecta
-    // `onCollapse` vía React.cloneElement en el cliente. Ver commit ed71ef6.
-    //
-    // PERO hay un bug NUEVO y distinto, ya en main (commit f435731 "Obj6 —
-    // pestaña 'Por validar'"), que rompe /periodization/[id] para CUALQUIER
-    // periodización de forma determinista (no es flaky, no hay reintento que
-    // lo arregle): page.tsx llama a `countGeneratedPending(...)` (línea ~349),
-    // importada de components/periodization/validation-queue-panel.tsx, que
-    // tiene "use client" en la cabecera — Next trata TODos sus exports como
-    // client-only, así que llamarla desde el Server Component revienta con
-    // "Attempted to call countGeneratedPending() from the server but
-    // countGeneratedPending is on the client." → cae al error boundary ("Algo
-    // fue mal") para TODAS las periodizaciones. Confirmado en los logs del dev
-    // server tras varias corridas de este spec. Fix (fuera de mis 2 ficheros,
-    // NO tocar aquí): mover countGeneratedPending/isGeneratedPendingAssignment
-    // (lógica pura, sin hooks/DOM — ver su propio test) a un módulo sin "use
-    // client" (p.ej. lib/periodization/validation-queue.ts) e importarla desde
-    // ahí en page.tsx. Reactivar este test (quitar el skip de abajo) en cuanto
-    // ese fix aterrice — el resto del test ya está actualizado al UI actual
-    // (pestañas) y pasó en limpio en aislamiento antes de este regresión.
-    test.skip(
-      true,
-      "Bloqueado por bug real en main (commit f435731): page.tsx llama a " +
-        "countGeneratedPending() (\"use client\") desde el Server Component → " +
-        "crashea /periodization/[id] para toda periodización. Ver comentario " +
-        "arriba. El bug RSC original (onCollapse) SÍ está arreglado.",
-    );
+    // (F9→P0) Los dos bugs que bloqueaban este test están arreglados:
+    // 1. onCollapse server→client RSC: PlanningPageShell (Client Component)
+    //    inyecta `onCollapse` vía React.cloneElement en el cliente (ed71ef6).
+    // 2. countGeneratedPending() ("use client"): movida a
+    //    lib/periodization/validation-queue.ts (módulo plano, sin "use
+    //    client"), importada desde ahí tanto por page.tsx (Server Component)
+    //    como por validation-queue-panel.tsx (commit 6c3e2a8).
+    // Verificado en código (grep de los imports) + unit tests colocados
+    // (lib/periodization/validation-queue.test.ts, 3/3 verde). Confirmación
+    // E2E en vivo pendiente de la corrida contra el dev server real.
     // Arrange — el detalle precarga muchos workouts; esperamos al DOM, no al
     // evento `load` (que puede tardar por los fetches diferidos).
     await page.goto("/periodization", { waitUntil: "commit" });
@@ -119,17 +98,10 @@ test.describe("Periodization @auth-required", () => {
   test("botón + de un día abre AddAssignmentSheet con dos pestañas", async ({
     page,
   }) => {
-    // (F9) Depende del detalle /periodization/[id]. El bug RSC ORIGINAL
-    // (onCollapse) está arreglado (ver test anterior), pero un bug NUEVO ya en
-    // main (commit f435731, countGeneratedPending llamado desde el Server
-    // Component) rompe esa misma pantalla para cualquier periodización. Ver el
-    // comentario detallado en el test anterior. Reactivar (quitar el skip de
-    // abajo) junto con ese test cuando el fix aterrice.
-    test.skip(
-      true,
-      "Bloqueado por el mismo bug real en main (commit f435731, " +
-        "countGeneratedPending) que el test anterior — ver su comentario.",
-    );
+    // (F9→P0) Depende del detalle /periodization/[id] — ambos bugs que lo
+    // bloqueaban (onCollapse RSC y countGeneratedPending "use client") están
+    // arreglados (ver comentario del test anterior, commit 6c3e2a8). Mismo
+    // estado de verificación: código + unit tests, E2E en vivo pendiente.
     // Arrange — navega a la 1ª periodización disponible.
     await page.goto("/periodization", { waitUntil: "commit" });
     const first = periodizationCard(page).first();

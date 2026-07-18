@@ -258,38 +258,15 @@ test.describe("Periodization AI Wizard — accept → materialize @auth-required
       // reload + assertions) room beyond the 60s default.
       test.setTimeout(240_000);
 
-      // (F9) El bug ORIGINAL por el que este test se saltó (server component
-      // pasando `onCollapse={() => {...}}` directo a la client component
-      // <PlanningCopilotPanel>) está ARREGLADO: el page ahora envuelve el
-      // panel en <PlanningPageShell> (Client Component), que inyecta
-      // `onCollapse` vía React.cloneElement en el cliente. Ver commit ed71ef6
-      // y periodization.spec.ts.
-      //
-      // PERO hay un bug NUEVO y distinto, ya en main (commit f435731 "Obj6 —
-      // pestaña 'Por validar'"), que rompe /periodization/[id] para CUALQUIER
-      // periodización de forma determinista: page.tsx llama a
-      // `countGeneratedPending(...)` (línea ~349), importada de components/
-      // periodization/validation-queue-panel.tsx ("use client" en cabecera),
-      // desde el Server Component → "Attempted to call countGeneratedPending()
-      // from the server but countGeneratedPending is on the client." → cae al
-      // error boundary ("Algo fue mal") SIEMPRE, incluso para la periodización
-      // recién sembrada de este test. Confirmado en los logs del dev server.
-      // Fix (fuera de mis 2 ficheros, NO tocar aquí): mover
-      // countGeneratedPending/isGeneratedPendingAssignment (lógica pura) a un
-      // módulo sin "use client" (p.ej. lib/periodization/validation-queue.ts).
-      // Reactivar (quitar el skip de abajo) en cuanto ese fix aterrice — el
-      // resto de este test ya está actualizado al UI actual (pestañas +
-      // hours-check que excluye "gimnasio") y llegó hasta el final del flujo
-      // real (accept → materialize → Z6/Z7/Z8 → horas por disciplina) en una
-      // corrida aislada antes de esta regresión.
-      test.skip(
-        true,
-        "Bloqueado por bug real en main (commit f435731): page.tsx llama a " +
-          "countGeneratedPending() (\"use client\") desde el Server Component " +
-          "→ crashea /periodization/[id] para toda periodización, incluida la " +
-          "sembrada aquí. Ver comentario arriba. El bug RSC original " +
-          "(onCollapse) SÍ está arreglado.",
-      );
+      // (F9→P0) Los dos bugs que bloqueaban este test están arreglados:
+      // 1. onCollapse server→client RSC: PlanningPageShell (Client Component)
+      //    inyecta `onCollapse` vía React.cloneElement en el cliente (ed71ef6).
+      // 2. countGeneratedPending() ("use client"): movida a
+      //    lib/periodization/validation-queue.ts (módulo plano), importada
+      //    desde ahí por page.tsx (Server Component) — commit 6c3e2a8.
+      // Verificado en código (grep de los imports) + unit tests colocados
+      // (lib/periodization/validation-queue.test.ts, 3/3 verde). Confirmación
+      // E2E en vivo pendiente de la corrida contra el dev server real.
 
       // Guard: seeding must have succeeded
       if (!seededPeriodizationId || !seededProposalId) {
