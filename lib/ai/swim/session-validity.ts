@@ -29,6 +29,13 @@
  * 3. Honestidad de la vuelta a la calma — `COOLDOWN_RATIONALE_HONEST`,
  *    `COOLDOWN_OVERSELL_PHRASES`.
  * 4. Foco técnico del triatleta — `TRIATHLETE_TECHNICAL_EMPHASIS`.
+ * 5. Volumen de sesión por nivel — `defaultVolumeForLevel`,
+ *    `sessionVolumeRangeForLevel` (rango ±20%). Movidas aquí desde
+ *    `swim-generator.ts`/`expert-checks.ts` (que las re-exportan bajo sus
+ *    nombres históricos): eran DOS copias de la misma fórmula porque
+ *    `expert-checks.ts` ya importa de `swim-generator.ts` y este no podía
+ *    importar de vuelta sin crear un ciclo. Al vivir en este módulo hoja
+ *    (sin dependencias), ambos lados importan de aquí y no pueden divergir.
  */
 
 /* ========================================================================== */
@@ -255,3 +262,50 @@ export function containsCooldownOversell(text: string): boolean {
  */
 export const TRIATHLETE_TECHNICAL_EMPHASIS =
   "El atleta de esta app es TRIATLETA, no nadador de club: tiene peor perfil técnico y menos transferencia entre estilos que un nadador especializado (Assíria-Costa et al. 2025) — el bloque de técnica/drill NUNCA se omite, en ningún nivel; ante la duda, sube énfasis técnico en vez de simplificar la sesión.";
+
+/* ========================================================================== */
+/* 5. Volumen total de sesión por nivel + rango esperado (±20%)                */
+/* ========================================================================== */
+
+/**
+ * Volumen total típico de sesión de natación por nivel (m). Perfil TRIATLETA
+ * (`docs/metodologias/umbral-natacion-z4.md` §4: capacidad de nado limitada,
+ * 2-4 sesiones/sem — NO nadador de club/élite): N1≈1400 → N10≈3700.
+ *
+ * Vive aquí (no en `swim-generator.ts`, donde nació) para que
+ * `sessionVolumeRangeForLevel` (justo abajo) pueda calcularse en el MISMO
+ * módulo hoja sin crear un ciclo de imports: `expert-checks.ts` (el juez) ya
+ * importaba este valor desde `swim-generator.ts`, así que `swim-generator.ts`
+ * no puede importar de vuelta de `expert-checks.ts`. Este módulo no importa
+ * de ninguno de los dos, así que ambos pueden importar de aquí sin problema.
+ * `swim-generator.ts` re-exporta esta función bajo el mismo nombre para no
+ * romper a sus importadores/tests existentes.
+ */
+export function defaultVolumeForLevel(levelN: number): number {
+  const n = Math.max(1, Math.min(10, Math.round(levelN)));
+  return 1400 + (n - 1) * 256; // N1 1400 … N10 3704
+}
+
+/**
+ * Rango de volumen ESPERADO (m) para `levelN`: ±20% sobre
+ * `defaultVolumeForLevel`, redondeado. FUENTE ÚNICA para GENERACIÓN
+ * (`swim-generator.ts`: `enforceVolumeRange`, guarda determinista
+ * post-ensamblado) y VERIFICACIÓN (`expert-checks.ts`: check
+ * `volumen_fuera_de_rango` del juez).
+ *
+ * Antes vivía DUPLICADA bajo dos nombres distintos —
+ * `sessionVolumeRangeForLevel` en el generador y `volumeRangeForLevel` en el
+ * juez — porque `expert-checks.ts` ya importaba de `swim-generator.ts` y este
+ * no podía importar de vuelta (ciclo). Ese mismo patrón ya mordió una vez con
+ * `defaultVolumeForLevel` duplicado con números distintos en cada copia
+ * (falsos positivos del juez en N8-N10). Moverla a este módulo hoja (sin
+ * dependencias de ningún lado) elimina la razón de ser de la segunda copia:
+ * ambos lados importan de aquí y NUNCA pueden divergir en los números
+ * (0.8/1.2). `swim-generator.ts` y `expert-checks.ts` re-exportan esta
+ * función bajo su nombre histórico (`sessionVolumeRangeForLevel` /
+ * `volumeRangeForLevel` respectivamente) para no romper tests/importadores.
+ */
+export function sessionVolumeRangeForLevel(levelN: number): { min: number; max: number } {
+  const typical = defaultVolumeForLevel(levelN);
+  return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
+}

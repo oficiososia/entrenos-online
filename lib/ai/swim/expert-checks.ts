@@ -37,7 +37,6 @@ import {
   isHighIntensityZone,
   cooldownRequirementForZone,
   isCorrectiveInflated,
-  defaultVolumeForLevel,
   capContinuousUmbral,
   type SwimSessionProposal,
 } from "@/lib/ai/swim-generator";
@@ -50,6 +49,7 @@ import {
   restSecondsForRep,
   containsCooldownOversell,
   COOLDOWN_RATIONALE_HONEST,
+  sessionVolumeRangeForLevel,
 } from "@/lib/ai/swim/session-validity";
 
 /* ========================================================================== */
@@ -310,14 +310,18 @@ function materialCoherenceIssues(structure: WorkoutStructure): string[] {
 }
 
 /* ========================================================================== */
-/* Rango de volumen esperado por nivel (±20%, mismo criterio que el generador) */
+/* Rango de volumen esperado por nivel (±20%, fuente única en session-validity) */
 /* ========================================================================== */
 
-/** Volumen mínimo/máximo (m) razonable para una sesión de este nivel (±20% del típico). */
-export function volumeRangeForLevel(levelN: number): { min: number; max: number } {
-  const typical = defaultVolumeForLevel(levelN);
-  return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
-}
+// Re-exportado para compatibilidad: esta fórmula vivía duplicada aquí (como
+// `volumeRangeForLevel`) y en `swim-generator.ts` (como
+// `sessionVolumeRangeForLevel`) — dos nombres para el MISMO cálculo, porque
+// este fichero ya importa de `swim-generator.ts` y ese no podía importar de
+// vuelta (ciclo). Ahora vive UNA sola vez en `session-validity.ts` (módulo
+// hoja, sin dependencias); este fichero re-exporta bajo el nombre histórico
+// `volumeRangeForLevel` para no romper `expert-checks.test.ts` /
+// `swim-generator.test.ts`.
+export { sessionVolumeRangeForLevel as volumeRangeForLevel } from "@/lib/ai/swim/session-validity";
 
 /* ========================================================================== */
 /* runExpertChecks                                                             */
@@ -414,7 +418,7 @@ export function runExpertChecks(
 
   // ── P1: volumen fuera del rango del nivel ─────────────────────────────────
   if (ctx.levelN !== undefined) {
-    const { min, max } = volumeRangeForLevel(ctx.levelN);
+    const { min, max } = sessionVolumeRangeForLevel(ctx.levelN);
     if (total > 0 && (total < min || total > max)) {
       issues.push({
         id: "volumen_fuera_de_rango",

@@ -13,6 +13,8 @@ import {
   COOLDOWN_OVERSELL_PHRASES,
   containsCooldownOversell,
   TRIATHLETE_TECHNICAL_EMPHASIS,
+  defaultVolumeForLevel,
+  sessionVolumeRangeForLevel,
 } from "@/lib/ai/swim/session-validity"
 
 /* -------------------------------------------------------------------------- */
@@ -180,5 +182,42 @@ describe("foco técnico del triatleta (Assíria-Costa et al. 2025)", () => {
     // de simplificar (la sesión simplificada es precisamente lo que el brief
     // Assíria-Costa 2025 desaconseja hacer "por decreto").
     expect(TRIATHLETE_TECHNICAL_EMPHASIS).toMatch(/nunca se omite|sube[^.]*t[eé]cnic/i)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Volumen de sesión por nivel — fuente ÚNICA para generador (swim-generator  */
+/* .ts, re-exportada como sessionVolumeRangeForLevel) y juez (expert-checks   */
+/* .ts, re-exportada como volumeRangeForLevel). Cobertura exhaustiva de estos */
+/* dos re-exports vive en swim-generator.test.ts / expert-checks.test.ts;    */
+/* aquí solo se cubre el origen para que la fórmula tenga test colocado.     */
+/* -------------------------------------------------------------------------- */
+
+describe("defaultVolumeForLevel (perfil triatleta, umbral-natacion-z4.md §4)", () => {
+  it("escala monótono N1 < N10 y satura fuera de rango", () => {
+    expect(defaultVolumeForLevel(1)).toBeLessThan(defaultVolumeForLevel(10))
+    expect(defaultVolumeForLevel(0)).toBe(defaultVolumeForLevel(1))
+    expect(defaultVolumeForLevel(99)).toBe(defaultVolumeForLevel(10))
+  })
+
+  it("N1≈1400, N10≈3704 (fórmula 1400+(n-1)*256)", () => {
+    expect(defaultVolumeForLevel(1)).toBe(1400)
+    expect(defaultVolumeForLevel(10)).toBe(3704)
+  })
+})
+
+describe("sessionVolumeRangeForLevel (±20% de defaultVolumeForLevel)", () => {
+  it("min/max son el 80%/120% del típico, redondeados", () => {
+    const typical = defaultVolumeForLevel(5)
+    const { min, max } = sessionVolumeRangeForLevel(5)
+    expect(min).toBe(Math.round(typical * 0.8))
+    expect(max).toBe(Math.round(typical * 1.2))
+  })
+
+  it("el rango crece monótono con el nivel (N1 < N10 en min y max)", () => {
+    const low = sessionVolumeRangeForLevel(1)
+    const high = sessionVolumeRangeForLevel(10)
+    expect(low.min).toBeLessThan(high.min)
+    expect(low.max).toBeLessThan(high.max)
   })
 })

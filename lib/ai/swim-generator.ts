@@ -37,6 +37,8 @@ import {
   COOLDOWN_RATIONALE_HONEST,
   TRIATHLETE_TECHNICAL_EMPHASIS,
   restSecondsForRep,
+  defaultVolumeForLevel,
+  sessionVolumeRangeForLevel,
 } from "@/lib/ai/swim/session-validity";
 import {
   isValidStructure,
@@ -212,15 +214,11 @@ interface SwimAssembleInput {
 /* Volumen derivado del nivel (cuando el coach no fija total_volume_m)          */
 /* ========================================================================== */
 
-/**
- * Volumen total típico de sesión de natación por nivel (m). Perfil TRIATLETA
- * (docs/metodologias/umbral-natacion-z4.md §4: capacidad de nado limitada,
- * 2-4 sesiones/sem — NO nadador de club/élite): N1≈1400 → N10≈3700.
- */
-export function defaultVolumeForLevel(levelN: number): number {
-  const n = Math.max(1, Math.min(10, Math.round(levelN)));
-  return 1400 + (n - 1) * 256; // N1 1400 … N10 3704
-}
+// Re-exportado para compatibilidad: `defaultVolumeForLevel` vive ahora en
+// `session-validity.ts` (módulo hoja compartido con el juez, `expert-checks.ts`,
+// mismo patrón que `restSecondsForRep` vía `main-patterns.ts`), pero este
+// fichero y sus tests/importadores existentes lo siguen consumiendo desde aquí.
+export { defaultVolumeForLevel } from "@/lib/ai/swim/session-validity";
 
 /* ========================================================================== */
 /* Guía por zona / objetivo (nits de calidad del entrenador-juez P2)            */
@@ -949,19 +947,13 @@ function pickFinestLeaf(leaves: ScalableLeaf[], minDistance: number): ScalableLe
   });
 }
 
-/**
- * Rango de volumen ESPERADO (m) para `levelN` — MISMO criterio que el juez
- * (`volumeRangeForLevel` en `lib/ai/swim/expert-checks.ts`: ±20% sobre
- * `defaultVolumeForLevel`, redondeado). Duplicado a propósito, no importable
- * (`expert-checks.ts` ya importa de este fichero) — se duplican los NÚMEROS
- * (0.8/1.2), no se inventa un modelo de volumen nuevo (encargo). Exportado
- * para poder testear el mismo criterio desde ambos lados sin reinventar el
- * cálculo en el test.
- */
-export function sessionVolumeRangeForLevel(levelN: number): { min: number; max: number } {
-  const typical = defaultVolumeForLevel(levelN);
-  return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
-}
+// Re-exportado para compatibilidad: esta fórmula (±20% sobre
+// `defaultVolumeForLevel`) vivía duplicada aquí y en `expert-checks.ts`
+// (`volumeRangeForLevel`) porque ese fichero ya importa de este y no se podía
+// cerrar el ciclo en el otro sentido. Ahora vive UNA sola vez en
+// `session-validity.ts` (módulo hoja, sin dependencias); ambos ficheros
+// re-exportan bajo su nombre histórico para no romper tests/importadores.
+export { sessionVolumeRangeForLevel } from "@/lib/ai/swim/session-validity";
 
 /**
  * PISO de calentamiento (encargo §2; doctrina Z4 §5 + F1b §1.1). Si el
