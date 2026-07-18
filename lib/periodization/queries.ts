@@ -468,7 +468,13 @@ export async function fetchPeriodizationById(
 
     if (asgError) {
       console.error("[fetchPeriodizationById] query2 (assignments)", asgError);
-      return null;
+      // Degrada con gracia (mismo patrón que fetchUserSessions/fetchPeriodizationFoto
+      // más abajo en este mismo módulo): Q1 ya confirmó que la periodización EXISTE,
+      // así que un timeout aquí NO debe tirar todo el detalle a null (page.tsx llama
+      // notFound() sobre null -> 404 engañoso para un timeout transitorio). Cae a un
+      // plan sin asignaciones — misma forma que una periodización recién creada, que
+      // la UI ya soporta.
+      asgData = [];
     }
     allAssignments = (asgData ?? []) as unknown as RawAssignment[];
   }
@@ -557,11 +563,13 @@ export async function fetchPeriodizationById(
 
   if (workoutsResult.error) {
     console.error("[fetchPeriodizationById] query3a (workouts)", workoutsResult.error);
-    return null;
+    // Degrada con gracia (ver nota en query2 más arriba): las asignaciones que
+    // referencian estos ids quedan con workout: null (mapWorkoutSummary ya
+    // maneja null) en vez de tirar el detalle entero a 404.
   }
   if (sessionsResult.error) {
     console.error("[fetchPeriodizationById] query3b (sessions)", sessionsResult.error);
-    return null;
+    // Idem: las asignaciones afectadas quedan con session: null.
   }
 
   for (const w of (workoutsResult.data ?? []) as unknown as RawWorkoutFull[]) {
