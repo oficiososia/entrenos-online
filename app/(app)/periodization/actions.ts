@@ -26,6 +26,11 @@ import type { BlockMode } from "@/lib/periodization/block-modes";
 import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
 import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import {
+  buildDuplicatedAssignmentRows,
+  type CopyableAssignmentFields,
+  type DuplicatedAssignmentRow,
+} from "@/lib/periodization/duplicate-week";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -826,4 +831,176 @@ export async function moveAssignment(
 
   if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page");
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// duplicateMicrocycleAssignments — Fase 1 autoría directa: duplicar semana
+// ---------------------------------------------------------------------------
+//
+// docs/specs/autoria-directa-entrenador/diagnostico.md: en planes de 12-24
+// semanas, repetir el patrón de carga de una semana (misma semana de base
+// varias veces, repetir un taper que ya funcionó…) era, hasta ahora, recrear
+// cada asignación a mano día a día — nada permitía duplicar. Copia las
+// `workout_assignments` de la semana ORIGEN a la semana DESTINO del MISMO
+// plan, mapeando por DÍA DE SEMANA (lib/periodization/duplicate-week.ts —
+// lunes→lunes, martes→martes…, con gracia en los bordes).
+//
+// Ownership/pertenencia: mismo patrón que moveAssignment (arriba) — RLS ya
+// restringe qué microciclos puede LEER/ESCRIBIR el coach autenticado
+// (microcycles → mesocycles → periodizations.athlete_id); aquí, ADEMÁS,
+// comprobamos explícitamente que origen y destino resuelven los DOS (si RLS
+// oculta uno, `.in()` devuelve menos de 2 filas) y que caen en la MISMA
+// periodización — eso RLS no lo cubre (dos periodizaciones del mismo coach
+// son ambas "suyas", pero duplicar de una a otra no tiene sentido de
+// producto y mezclaría metodologías/mesociclos distintos).
+//
+// `generated_status` (columna defensiva, ver isMissingColumnError arriba):
+// cada fila duplicada se escribe con `generated_status: null` — una copia
+// hecha por el coach es autoría propia, nunca "pendiente de validar". A
+// diferencia de accept/rejectGeneratedAssignment (que SÍ dependen de esa
+// columna y fallan duro si no existe), aquí el fallback NUNCA bloquea la
+// duplicación: si el INSERT rechaza la columna (42703, migración sin
+// desplegar todavía), se reintenta sin ese campo — mismo patrón que
+// lib/periodization/assign-catalog-workouts.ts:toInsertRow. El resultado que
+// ve el coach es idéntico en ambos casos (N entrenos copiados).
+
+/**
+ * Duplica las asignaciones PLANIFICADAS de `sourceMicrocycleId` a
+ * `targetMicrocycleId`, mapeando por día de semana. Qué SÍ se copia: el
+ * workout/sesión referida, `custom_description`, los overrides de
+ * warmup/cooldown y la hora (`scheduled_time`) — lo que define el entreno.
+ * Qué NO se copia: `status` (la copia nace siempre "planned"),
+ * `athlete_feedback` (dato de ejecución del atleta en la semana ORIGEN, no
+ * del entreno) y `generated_status` (ver nota arriba — siempre null en la
+ * copia).
+ *
+ * `opts.replace`:
+ *  - `false` (default) — añade las copias sin tocar lo que ya hubiera en el
+ *    destino.
+ *  - `true` — borra ANTES las asignaciones **planificadas** del destino
+ *    (mismo criterio "idempotente" que assignCatalogWorkouts: nunca se
+ *    borran `completed`/`skipped` — si el atleta ya entrenó esa semana, un
+ *    "reemplazar" del coach no debe destruir ese historial real).
+ */
+export async function duplicateMicrocycleAssignments(
+  sourceMicrocycleId: string,
+  targetMicrocycleId: string,
+  opts?: { replace?: boolean },
+): Promise<ActionResult<{ copied: number }>> {
+  if (sourceMicrocycleId === targetMicrocycleId) {
+    return {
+      ok: false,
+      error: "Elige una semana destino distinta de la semana origen.",
+    };
+  }
+
+  const supabase = await createClient();
+
+  type MicroLookupRow = {
+    id: string;
+    week_start: string;
+    mesocycles: { periodization_id: string } | null;
+  };
+
+  const { data: microRows, error: microErr } = await supabase
+    .from("microcycles")
+    .select("id, week_start, mesocycles ( periodization_id )")
+    .in("id", [sourceMicrocycleId, targetMicrocycleId]);
+
+  if (microErr) {
+    console.error("[duplicateMicrocycleAssignments] fetch microcycles", microErr);
+    return { ok: false, error: "No hemos podido leer las semanas." };
+  }
+
+  const rows = (microRows ?? []) as unknown as MicroLookupRow[];
+  const source = rows.find((r) => r.id === sourceMicrocycleId);
+  const target = rows.find((r) => r.id === targetMicrocycleId);
+
+  if (!source || !target) {
+    return { ok: false, error: "Semana origen o destino no encontrada." };
+  }
+
+  const sourcePeriodizationId = source.mesocycles?.periodization_id ?? null;
+  const targetPeriodizationId = target.mesocycles?.periodization_id ?? null;
+  if (
+    !sourcePeriodizationId ||
+    !targetPeriodizationId ||
+    sourcePeriodizationId !== targetPeriodizationId
+  ) {
+    return {
+      ok: false,
+      error: "Origen y destino deben pertenecer a la misma periodización.",
+    };
+  }
+  const periodizationId = sourcePeriodizationId;
+
+  const { data: sourceAssignments, error: fetchErr } = await supabase
+    .from("workout_assignments")
+    .select(
+      "scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id",
+    )
+    .eq("microcycle_id", sourceMicrocycleId);
+
+  if (fetchErr) {
+    console.error("[duplicateMicrocycleAssignments] fetch source assignments", fetchErr);
+    return {
+      ok: false,
+      error: "No hemos podido leer los entrenos de la semana origen.",
+    };
+  }
+
+  const rowsToInsert = buildDuplicatedAssignmentRows({
+    sourceWeekStart: source.week_start,
+    targetWeekStart: target.week_start,
+    targetMicrocycleId,
+    assignments: (sourceAssignments ?? []) as CopyableAssignmentFields[],
+  });
+
+  if (opts?.replace) {
+    const { error: delErr } = await supabase
+      .from("workout_assignments")
+      .delete()
+      .eq("microcycle_id", targetMicrocycleId)
+      .eq("status", "planned");
+    if (delErr) {
+      console.error("[duplicateMicrocycleAssignments] delete target", delErr);
+      return {
+        ok: false,
+        error: "No hemos podido reemplazar los entrenos existentes del destino.",
+      };
+    }
+  }
+
+  if (rowsToInsert.length === 0) {
+    revalidatePath(`/periodization/${periodizationId}`, "page");
+    return { ok: true, data: { copied: 0 } };
+  }
+
+  /** Igual que assign-catalog-workouts.ts:toInsertRow — omite `generated_status` del todo tras detectar 42703. */
+  function toInsertRow(row: DuplicatedAssignmentRow, includeGeneratedStatus: boolean) {
+    return includeGeneratedStatus ? { ...row, generated_status: null } : row;
+  }
+
+  const firstAttempt = await supabase
+    .from("workout_assignments")
+    .insert(rowsToInsert.map((r) => toInsertRow(r, true)));
+  let insertErr = firstAttempt.error;
+
+  if (insertErr && isMissingColumnError(insertErr)) {
+    console.warn(
+      "[duplicateMicrocycleAssignments] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — reintentando el insert sin ese campo",
+    );
+    const retryAttempt = await supabase
+      .from("workout_assignments")
+      .insert(rowsToInsert.map((r) => toInsertRow(r, false)));
+    insertErr = retryAttempt.error;
+  }
+
+  if (insertErr) {
+    console.error("[duplicateMicrocycleAssignments] insert", insertErr);
+    return { ok: false, error: "No hemos podido duplicar los entrenos." };
+  }
+
+  revalidatePath(`/periodization/${periodizationId}`, "page");
+  return { ok: true, data: { copied: rowsToInsert.length } };
 }

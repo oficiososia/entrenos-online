@@ -179,6 +179,21 @@ export function PeriodizationTimeline({
     return map;
   }, [mesocycles]);
 
+  // Fase 1 autoría directa (duplicar semana): TODAS las semanas del plan,
+  // aplanadas ACROSS mesociclos y ordenadas por fecha — MicrocycleGrid solo
+  // conoce su propio microciclo, así que el selector de destino de
+  // <DuplicateWeekDialog> necesita esta lista completa desde aquí (el único
+  // nivel que ya tiene el árbol entero de mesocycles/microcycles).
+  const allMicrocyclesFlat = React.useMemo(() => {
+    const flat: Array<{ id: string; week_start: string }> = [];
+    for (const meso of mesocycles) {
+      for (const micro of meso.microcycles) {
+        flat.push({ id: micro.id, week_start: micro.week_start });
+      }
+    }
+    return flat.sort((a, b) => a.week_start.localeCompare(b.week_start));
+  }, [mesocycles]);
+
   // Active drag being dragged — rendered inside <DragOverlay> at body root so
   // the ghost is not clipped by the side panel's `overflow-y-auto`. Two kinds
   // share the same overlay: a catalog workout (new assignment) or an
@@ -382,6 +397,7 @@ export function PeriodizationTimeline({
                       mesoEnd={m.end_date}
                       periodizationId={periodizationId}
                       methodologyId={methodologyId}
+                      allMicrocycles={allMicrocyclesFlat}
                     />
                   ))}
                 </div>

@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { GenerateWeekButton } from "./generate-week-button";
+import {
+  DuplicateWeekDialog,
+  type DuplicateWeekTargetOption,
+} from "./duplicate-week-dialog";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
 
 /** Threshold above which "Generar semana" is disabled (week already full).
@@ -37,6 +41,14 @@ interface MicrocycleGridProps {
    * "Generar semana" button is shown as disabled with a tooltip.
    */
   methodologyId?: string | null;
+  /**
+   * TODAS las semanas del plan (across mesociclos), pre-ordenadas por
+   * `week_start` — Fase 1 autoría directa: alimenta el selector de destino
+   * de `<DuplicateWeekDialog>`. Viene del padre (periodization-timeline.tsx,
+   * que ya tiene el árbol completo de mesocycles/microcycles) porque este
+   * componente solo conoce SU PROPIO microciclo.
+   */
+  allMicrocycles: DuplicateWeekTargetOption[];
 }
 
 export function MicrocycleGrid({
@@ -45,6 +57,7 @@ export function MicrocycleGrid({
   mesoEnd,
   periodizationId,
   methodologyId,
+  allMicrocycles,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
@@ -83,6 +96,12 @@ export function MicrocycleGrid({
           microcycleId={microcycle.id}
           noMethodology={!methodologyId}
           alreadyFull={microcycle.assignments.length >= FULL_WEEK_THRESHOLD}
+        />
+        <DuplicateWeekDialog
+          sourceMicrocycleId={microcycle.id}
+          sourceWeekStart={microcycle.week_start}
+          sourceAssignmentsCount={microcycle.assignments.length}
+          allMicrocycles={allMicrocycles}
         />
         {microcycle.assignments.length > 0 ? (
           <CsvExportButton
