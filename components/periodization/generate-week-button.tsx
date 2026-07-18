@@ -26,6 +26,72 @@ import {
  */
 export const FULL_WEEK_THRESHOLD = 14;
 
+/** Result of a single POST /api/ai/generate-week-v2 call, normalized so the
+ * caller never has to deal with thrown exceptions or raw Response objects. */
+export interface GenerateWeekResult {
+  ok: boolean;
+  /** Number of proposals created. Only meaningful when ok === true. */
+  count?: number;
+  /** Human-readable Spanish message ready to show in a toast. Only meaningful when ok === false. */
+  error?: string;
+}
+
+/**
+ * POSTs to /api/ai/generate-week-v2 for a single microcycle and normalizes
+ * both HTTP-error and network-error handling into one result shape that
+ * NEVER throws — callers can safely `await` this in a loop without a
+ * try/catch, which is exactly what generate-meso-weeks-button.tsx (Fase 4
+ * autoría directa, "Generar semanas del mesociclo") needs: a sequential
+ * continue-on-error batch over N microcycles must not have one week's
+ * exception abort the rest.
+ *
+ * Extracted from this component's `handleClick` so both the per-week button
+ * (below) and the per-mesocycle bulk trigger hit the exact same contract
+ * instead of duplicating the fetch + Spanish error-message mapping.
+ */
+export async function requestGenerateWeek(
+  microcycleId: string,
+): Promise<GenerateWeekResult> {
+  try {
+    // Rellenado de un microciclo con IA (RAG + selector de workouts). El
+    // endpoint devuelve propuestas que pueden incluir `proposed_workout_structure`.
+    const res = await fetch("/api/ai/generate-week-v2", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ microcycle_id: microcycleId }),
+    });
+
+    if (!res.ok) {
+      let message = "Error al generar la semana.";
+      try {
+        const json = await res.json();
+        if (json?.message) {
+          message = json.message;
+        } else if (json?.error === "methodology_required") {
+          message = "Asigna una metodología a la periodización primero.";
+        } else if (res.status === 502) {
+          message = "La IA no pudo generar la semana. Inténtalo de nuevo.";
+        } else if (res.status === 500) {
+          message = "Error interno al guardar las propuestas. Inténtalo de nuevo.";
+        }
+      } catch {
+        // ignore parse errors
+      }
+      return { ok: false, error: message };
+    }
+
+    const json = await res.json();
+    const count: number = json.count ?? 0;
+    return { ok: true, count };
+  } catch (err) {
+    console.error("[requestGenerateWeek]", err);
+    return {
+      ok: false,
+      error: "Error de red al generar la semana. Revisa tu conexión.",
+    };
+  }
+}
+
 interface GenerateWeekButtonProps {
   microcycleId: string;
   /** True when the parent periodization has no methodology assigned. */
@@ -93,49 +159,23 @@ export function GenerateWeekButton({
     }, 15_000);
 
     try {
-      // Rellenado de un microciclo con IA (RAG + selector de workouts). El
-      // endpoint devuelve propuestas que pueden incluir `proposed_workout_structure`.
-      const res = await fetch("/api/ai/generate-week-v2", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ microcycle_id: microcycleId }),
-      });
+      const result = await requestGenerateWeek(microcycleId);
 
       clearTimeout(slowTimer);
       toast.dismiss(loadingToastId);
 
-      if (!res.ok) {
-        let message = "Error al generar la semana.";
-        try {
-          const json = await res.json();
-          if (json?.message) {
-            message = json.message;
-          } else if (json?.error === "methodology_required") {
-            message = "Asigna una metodología a la periodización primero.";
-          } else if (res.status === 502) {
-            message = "La IA no pudo generar la semana. Inténtalo de nuevo.";
-          } else if (res.status === 500) {
-            message = "Error interno al guardar las propuestas. Inténtalo de nuevo.";
-          }
-        } catch {
-          // ignore parse errors
-        }
-        toast.error(message);
+      if (!result.ok) {
+        toast.error(result.error ?? "Error al generar la semana.");
         return;
       }
 
-      const json = await res.json();
-      const count: number = json.count ?? 0;
+      const count = result.count ?? 0;
       toast.success(
         `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Ver propuestas abajo ↓`,
       );
       router.refresh();
-    } catch (err) {
-      clearTimeout(slowTimer);
-      toast.dismiss(loadingToastId);
-      console.error("[GenerateWeekButton]", err);
-      toast.error("Error de red al generar la semana. Revisa tu conexión.");
     } finally {
+      clearTimeout(slowTimer);
       setLoading(false);
       setSlowWarning(false);
     }

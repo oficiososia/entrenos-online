@@ -30,6 +30,7 @@ import type { BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
+import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { AssignmentCardGhost } from "./assignment-card";
 import { WeeklyTotals } from "./weekly-totals";
@@ -383,6 +384,15 @@ export function PeriodizationTimeline({
                         {BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode] ?? m.coach_block_mode}
                       </Badge>
                     ) : null}
+                    <GenerateMesoWeeksButton
+                      weeks={m.microcycles.map((mc) => ({
+                        id: mc.id,
+                        week_start: mc.week_start,
+                        assignmentsCount: mc.assignments.length,
+                      }))}
+                      methodologyId={methodologyId}
+                      mesoLabel={`${m.phase.name} · ${m.start_date} → ${m.end_date}`}
+                    />
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {m.microcycles.length} sem
