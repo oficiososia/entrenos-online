@@ -105,17 +105,31 @@ Todas son **notación real de coach** (compatible con el parser: distancia+zona 
   - `8–12x100 Z4 r=10–15"`
 - **Umbral "roto" (broken threshold)** — misma distancia total, micro-pausas que permiten
   sostener el ritmo con algo más de calidad:
-  - `4x(200+100) Z4 r=10"` con `R=20"` entre bloques
-  - `3x(4x100 Z4 r=10") R=30"`
+  - `4x(200Z4 r=10"+100Z4)R=20"` (200 al ritmo + 10" de micro-pausa + 100 de cierre, 20"
+    de recuperación de serie entre bloques)
+  - `3x(4x100Z4 r=10")R=30"`
 - **Series descendentes / negativas** (encaja con `desarrollo_progresion`): la serie
   **construye** hacia el ritmo, terminando al CSS o ligeramente por encima:
   - `6x200 Z4` progresivo (las 2 últimas al CSS estricto)
-  - escalera `400/300/200/100 Z4 r=20"` bajando el ritmo por 100.
+  - escalera `400Z4+300Z4+200Z4+100Z4 R=20"` bajando el ritmo por 100.
 - **Threshold de 50s con descanso mínimo** — para nivel/tolerancia alta, mantiene el ritmo
   con densidad muy alta (ojo: descanso ≤10" para que NO se convierta en velocidad):
   - `20–30x50 Z4 r=5–10"`  (idealmente en bloques `Nx(Mx50) R=…`)
 - **Continuo / test** — `1000–1500 Z4` continuo o `T30` (nadar 30' y medir): es el umbral
   "puro", útil como referencia de ritmo más que como sesión repetible.
+
+> **Notación SEGURA vs. notación que el parser real rechaza (nuevo, añadido 2026-07-18 —
+> verificado empíricamente contra `lib/workouts/parser.ts`, no asumido de la prosa de este
+> documento).** El parser solo aplica la zona a un grupo `Nx(...)` completo cuando la cola
+> tras el paréntesis de cierre es EXCLUSIVAMENTE la zona (`)Z4`); si esa cola mezcla zona +
+> descanso (p.ej. `)Z4 r=10"`), la cola queda "no parseable", el grupo cae a
+> `status:"partial"` y **se pierde la zona** — el ejemplo canónico de "roto" que este
+> documento tenía antes (`4x(200+100)Z4 r=10"`) sufría exactamente este fallo (confirmado:
+> pierde la zona en los dos tramos). Regla segura, ya aplicada en los ejemplos de arriba y
+> en el generador determinista `lib/ai/swim/main-patterns.ts` (ver cabecera del fichero
+> para el detalle y `main-patterns.test.ts` para la prueba): la zona va pegada a CADA tramo
+> numérico (dentro o fuera de paréntesis) y la cola tras el paréntesis se deja SOLO para
+> `R=`/`c/` — nunca zona + descanso mezclados en la misma cola.
 
 **Material.** El umbral se nada mayoritariamente **a nado completo (crol)**. El material
 se usa con mesura y con intención:

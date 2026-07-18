@@ -15,12 +15,18 @@
 **Síntoma:** de 14 atletas activos, **13 son de la batería de eval** ("(batería) it17": *10k tier C, 70.3 limitador natación, IM ancla, Olímpico modo CALIDAD*…) y **1 es real** (Miguel Benito Castellanos). El atleta real queda enterrado; parece "una mezcla de periodizaciones".
 **Causa:** NO es bug de código — el query es correcto (`fetchCoachRoster`: `coach_id = tú` + `is_active`). Es **dato de test en PRODUCCIÓN**: la batería (`scripts/eval/build-plans.ts`) creó atletas de escenario bajo la cuenta real.
 **Fix propuesto:** (a) `is_active=false` a los 13 "(batería)" (reversible, salen del roster) — requiere OK; (b) guarda en código: flag `is_test` en athletes + excluirlo del roster; (c) prevención: la batería usa un coach de test separado.
+**Estado (2026-07-18):** HECHO (b)+(c) — commit `94d7383` añade `athletes.is_test` (con
+fallback defensivo si la migración aún no corrió) + toggle "Mostrar atletas de prueba" en
+el dashboard; la batería ya siembra `is_test=true`. **Pendiente de aplicar en deploy:** la
+migración `20260717120000_athletes_is_test.sql` no se ha ejecutado en este entorno
+(Supabase no autenticado). (a) sigue sin aplicarse — no bloqueante ahora que (b) existe.
 
 ## F2 — [P0/P1] El copiloto de CREAR periodización no rellena el borrador
 **Dónde:** `/periodization/nueva`, copiloto de la izquierda.
 **Síntoma:** con un brief completo y explícito ("triatlón olímpico, 16 semanas, 8 horas semana pico, prioridad A, **rellena el borrador**") el copiloto responde DOS veces lo mismo — *"Tomo nota. ¿Me confirmas la prueba objetivo y la fecha?"* — y **no rellena NI UN campo** (distancia, horas, fechas, metodología).
 **Evidencia:** `POST /periodization/nueva → 200` (sin errores de consola), pero un POST sale `net::ERR_ABORTED`. Responde el chat pero la extracción del borrador no puebla los campos.
-**Estado:** agente diagnosticando causa raíz en código (extracción `conversational_draft_extraction`).
+**Estado (2026-07-18):** HECHO — commit `29dee34` (el copiloto de creación extrae el
+borrador; fix en la extracción `conversational_draft_extraction`).
 
 ---
 
@@ -32,6 +38,8 @@
 stale (*"del 1 al 7 de junio"*). Confuso: parece de otro atleta.
 **Fix propuesto:** los starters deben usar el `first_name` del ATLETA del plan y un rango de fechas
 del microciclo ACTIVO (no hardcode "Miguel"/"junio").
+**Estado (2026-07-17):** HECHO — commit `448f28c` (starters del copiloto de plan usan el
+atleta y fechas reales).
 
 ## F4 — [P1] Modos de bloque NO surfaced + diales crudos (confirma audit)
 **Dónde:** detalle de plan — Foto (mesociclo "MODO —") y panel Individualización (3 `range` crudos).
@@ -41,6 +49,9 @@ puesto ni es obvio cómo ponerlo). En el copiloto, "Individualización" son **3 
 enterrado y los diales redundantes siguen ahí.
 **Fix propuesto:** surfacer el `mesocycle-mode-panel` (modos legibles) en la fila del mesociclo;
 retirar/replegar los 3 diales crudos a favor de los modos.
+**Estado (2026-07-17):** HECHO — commit `33e7613` (jerarquía de las hojas densas + MODOS al
+frente del panel; los 3 diales crudos se repliegan a "Ajuste avanzado", con su `hint` ya
+pintado y etiquetas cualitativas en vez de decimales).
 
 ## OK (sin bug)
 - Modal "Editar periodización" (datos básicos): limpio, campos pre-rellenados correctamente.
@@ -87,6 +98,8 @@ card "Agente Natación" (`app/(app)/agentes/page.tsx:70-82`) tampoco lista
 `generate_swim_ladder` entre sus herramientas, porque lee del mismo `NATACION_TOOLS`.
 **Fix propuesto:** añadir `"generate_swim_ladder"` a `NATACION_TOOLS` en
 `lib/ai/agent-tools.ts:40-45`.
+**Estado (2026-07-17):** HECHO — commit `d6f4d06` (F5: el copiloto ya puede invocar
+`generate_swim_ladder`).
 
 ### F6 — [P1 · copiloto biblioteca] Una sesión de natación COMPLETA generada por el copiloto no se puede guardar en ningún sitio de la app
 **Dónde:** `components/chat/swim-session-card.tsx:481-502` (rama de acciones de la
@@ -109,6 +122,8 @@ que literalmente no se puede guardar dentro de la app.
 acción de guardado propia — reusar `create_library_session`/el patrón de
 `saveSwimBlockToCatalog` para sesiones multi-segmento — o exigir siempre una
 coordenada al generar para habilitar el botón "Guardar como pieza" ya existente.
+**Estado (2026-07-17):** HECHO — commit `b206408` (F6: guardar una sesión completa
+generada por el copiloto en la biblioteca).
 
 ### F7 — [P1 · individualización] Umbrales del atleta: la fecha de actualización YA está en BD pero se descarta antes de llegar a la tarjeta
 **Dónde:** `components/athletes/athlete-thresholds-card.tsx:21-28`
@@ -126,6 +141,8 @@ coach no tiene forma de saber si un FTP o un ritmo umbral tiene 3 días o 8 mese
 **Fix propuesto:** enhebrar `updated_at` desde la query de `athletes/[id]/page.tsx`
 hasta `ThresholdDisciplineInput` y pintar un badge relativo (reusando el patrón de
 `formatRelative` de `app/(app)/chat/page.tsx:11-28`) + aviso si >90 días.
+**Estado (2026-07-17):** HECHO — commit `a0112fa` (F7: la card de umbrales muestra la
+fecha/frescura).
 
 ### F8 — [P1 · chat] `/chat`: cambiar de conversación desde la barra lateral no reinicia el hilo — arrastra mensajes (y contexto al modelo) de la conversación anterior
 **Dónde:** `app/(app)/chat/[id]/page.tsx:116-119` (`<ChatThread>` sin `key`) ·
@@ -151,6 +168,8 @@ navegar entre dos periodizaciones distintas) tiene el mismo hueco latente.
 **Fix propuesto:** añadir `key={conversationId}` en `chat/[id]/page.tsx:116` y en el
 `<ChatThread>` de `planning-copilot-panel.tsx:268`, igual que ya está hecho en
 `library-copilot-panel.tsx:342`.
+**Estado (2026-07-17):** HECHO — commit `08a5fb7` (F8: remonta el hilo con
+`key={conversationId}` al cambiar de conversación).
 
 ### F9 — [P2 · periodización/tests] Dos specs e2e llevan bloqueados un flujo que ya está arreglado — cero cobertura viva del wizard de IA y del detalle de periodización
 **Dónde:** `tests/e2e/periodization.spec.ts:39-55` ·
@@ -172,6 +191,8 @@ sí pudieron recorrer `/periodization/{id}` en vivo sin crash).
 **Fix propuesto:** quitar los `test.skip(true, …)` de ambos specs y confirmar que
 pasan contra el código actual — si pasan, se recupera cobertura de dos flujos P0 de
 un solo cambio.
+**Estado (2026-07-18):** HECHO — commit `63625e4` (F9: reactivados/aclarados los 2
+specs de periodización saltados).
 
 ### F10 — [P2 · familias] El pane que el coach SÍ ve en el detalle de bloque puede confundirse con la regla de escalado (huérfana)
 **Dónde:** `app/(app)/library/blocks/[blockId]/page.tsx:397-410`
@@ -196,3 +217,8 @@ control de escalado de familia — y nunca sabrá que existe otro (el que realme
 explícitamente "progresión semanal (este nivel)" de "escalado entre niveles
 (familia)", y priorizar cablear `FamilyScalingRulePane` (ya construido y probado)
 antes de que la confusión de nombres se note en producción.
+**Estado (2026-07-17):** HECHO — commits `ad7f47a` + `d12814f` (renombrado a
+"Progresión semanal dentro del nivel" + texto que distingue el eje de "escalado entre
+niveles"; `d12814f` corrigió una promesa prematura de "se gestiona en su propia ficha"
+cuando esa ficha aún no existía). El cableado de `FamilyScalingRulePane` que este mismo
+Fix pedía se completó después, ver `gaps-ui-objetivos.md` Objetivo 4 (commit `c77b7d1`).

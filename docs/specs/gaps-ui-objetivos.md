@@ -146,6 +146,11 @@ panel.tsx:234-249` (repensar el label/ubicación del `<details>`, o sacar
 "Modo de bloque" a su propia sección visible, no anidada dentro de
 "Individualización").
 
+**Estado (2026-07-17):** HECHO — commits `c63338d` (badge de modo + acceso directo en
+`mesocycle-bar.tsx`) + `84c61a9` (cableado del badge en el call site real,
+`periodization-timeline.tsx`, que no pasaba los props necesarios y dejaba el badge sin
+pintar en producción).
+
 **Prioridad: P1.** Funcionalmente completo; en la práctica, oculto —
 probablemente el hueco de descubribilidad más severo de los tres controles
 del panel del copiloto (diales / modo / inversa), porque además está
@@ -181,6 +186,9 @@ atenuados, override explícito).
    excluyendo worktrees). El coach no tiene forma de ver o editar la regla de
    escalado custom de una familia (`workout_families.scaling_rule`) desde
    ningún sitio — solo corre el default determinista.
+   **Estado (2026-07-17): HECHO** — commit `c77b7d1` añade `FamilyScalingRuleTrigger`
+   (botón + Sheet) en `blocks/[blockId]/page.tsx`, sección nueva "Escalado entre
+   niveles (familia N1→N10)"; el pane ya no es huérfano.
 2. **No existe `app/(app)/library/families/[familyId]/page.tsx`** — solo
    `actions.ts` + `actions.test.ts`. La familia como entidad no tiene vista
    propia; solo es visible implícitamente como una columna del grid de
@@ -195,6 +203,8 @@ atenuados, override explícito).
    `components/library/family-migration-client.tsx`, spec §7) no tiene
    **ningún enlace** desde `library-sidebar.tsx` ni `library-topbar.tsx` —
    solo alcanzable escribiendo la URL a mano.
+   **Estado (2026-07-17): HECHO** — commit `c77b7d1` añade el enlace desde
+   `library-sidebar.tsx`.
 
 **Dónde:** `components/library/family-scaling-rule-pane.tsx` (conectarlo
 desde algún punto de `catalog-sheet.tsx` o `blocks/[blockId]/page.tsx`, p.ej.
@@ -204,6 +214,12 @@ sidebar.tsx` (enlace a migración).
 **Prioridad: P1** para el scaling-rule huérfano (feature completa, cero
 retorno de la inversión de build porque nadie puede llegar a ella) · **P2**
 para el enlace de migración (herramienta de uso puntual, no de flujo diario).
+
+**Estado global (2026-07-17): PARCIAL.** Puntos 1 y 4 (los dos con prioridad asignada
+arriba) HECHOS en `c77b7d1`. Puntos 2 (`app/(app)/library/families/[familyId]/page.tsx`
+sigue sin existir) y 3 (`FamilyLevelsModal` sigue solo alcanzable desde
+`family-proposal-card.tsx`, sin forma de reabrirla para una familia ya guardada) **siguen
+pendientes** — no se tocaron en `c77b7d1` ni en ningún commit posterior verificado.
 
 ---
 
@@ -303,6 +319,19 @@ proyecto (no es un descubrimiento nuevo de esta auditoría), pero sigue
 bloqueando la promesa de "propone-no-pisa" para el contenido generado: hoy
 se pisa/asigna directo, sin aprobación.
 
+**Estado (2026-07-18): HECHO en lo esencial, con una pieza deploy-gated.** Commit
+`f435731` añade la pestaña "Por validar" (`ValidationQueuePanel`), detecta el marcador
+`⚙ GENERADO:` en `custom_description` (sin query nueva) y agrupa por mesociclo;
+Editar/Descartar están cableados a las acciones existentes
+(`AssignmentDetailSheet`/`deleteAssignment`). Commit `6c3e2a8` (P0) corrigió un crash de
+`/periodization/[id]` que `f435731` había introducido (helpers puros exportados desde un
+módulo `"use client"` — Next.js trata TODOS los exports de un módulo `"use client"` como
+client references; el fix movió `isGeneratedPendingAssignment`/`countGeneratedPending` a
+`lib/periodization/validation-queue.ts`, un módulo plano importable desde Server y Client
+Components). **Pendiente:** el botón "Aceptar" queda deshabilitado con tooltip — no hay
+columna de BD para persistir "validado" (`is_generated`/`validation_status` son solo
+propuesta, nunca migrados); requiere schema nuevo, en curso.
+
 ---
 
 ## Objetivo 7 — Copiloto RAG citado
@@ -346,7 +375,10 @@ metodología y **deporte** (`app/(app)/knowledge/knowledge-client.tsx:36-124`,
 
 **Qué falta:** la auditoría previa ya documentó dos bugs aquí (P0-4: guardar
 no refresca; P1-17: cancelar no cierra el editor de fase) — no se repiten
-como hallazgo nuevo. Único hueco de **consistencia** encontrado: `/agentes`
+como hallazgo nuevo. **Estado (2026-07-18): P0-4 HECHO** — commit `4787776`
+(`methodology-rules-client.tsx`: `onSaved` ahora llama `router.refresh()`).
+**P1-17 sigue pendiente** (no verificado en ningún commit posterior). Único
+hueco de **consistencia** encontrado: `/agentes`
 (`app/(app)/agentes/page.tsx:89-99`, `getScopeBadge`) solo puede mostrar
 metodología **o** deporte de un documento, nunca ambos a la vez, aunque el
 schema lo permite — mientras que `/knowledge` y `/metodologias` sí muestran
@@ -365,10 +397,10 @@ visibilidad del deporte en `/agentes` únicamente.
 |---|---|---|---|---|
 | 1 | Plan editable de 3 vías | Parcial | **P1** | No hay edición directa (no-chat) de volumen total — `mesocycle-bar.tsx:34` sigue siendo un TODO; (a)/(b)/(c) convergen todas en el mismo chat |
 | 2 | Sesiones descompuestas | Existe | P2 | Sin indicador en `catalog-sheet.tsx` de qué bloques tienen calentamiento/cooldown vinculado |
-| 3 | Modos de bloque | Existe (oculto) | **P1** | Cero entrada/indicador en `mesocycle-bar.tsx`; enterrado bajo "Individualización" en el copiloto |
-| 4 | Familias y niveles | Mayormente existe | **P1** | `family-scaling-rule-pane.tsx` — feature completa, servidor probado, **cero puntos de entrada en la UI** |
+| 3 | Modos de bloque | **HECHO** (2026-07-17, `c63338d`+`84c61a9`) | ~~P1~~ | Badge de modo + acceso directo ya en `mesocycle-bar.tsx` |
+| 4 | Familias y niveles | **PARCIAL** (2026-07-17, `c77b7d1`) | **P1** | Puntos 1 y 4 resueltos (scaling-rule ya no huérfano + enlace de migración); puntos 2 (sin página de familia) y 3 (`FamilyLevelsModal` no reabrible) siguen pendientes |
 | 5 | Individualización | Parcial | **P1** | El mockup aprobado (umbrales con fecha/frescura, TSB por semana, ramp/ACWR) no se construyó; el coach no ve el estado calculado del motor |
-| 6 | Foto de planitud | Existe | **P1** | Cola de validación del coach (F3 de planificación-3-capas) — ya marcada PENDIENTE por el propio proyecto |
+| 6 | Foto de planitud | **HECHO en lo esencial** (2026-07-18, `f435731`+`6c3e2a8`) | ~~P1~~ | Pestaña "Por validar" ya existe; "Aceptar" queda deshabilitado (deploy-gated, falta schema) |
 | 7 | Copiloto RAG citado | Existe | P2 | Patrón de interacción (flotante vs. panel fijo) inconsistente entre `/library` y `/periodization` |
 | 8 | Metodologías | Existe | P2 | `/agentes` no puede mostrar metodología+deporte a la vez (sí lo hacen `/knowledge` y `/metodologias`) |
 

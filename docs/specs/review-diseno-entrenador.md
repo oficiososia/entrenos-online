@@ -119,6 +119,9 @@ en vez de solo `col.objective.short` en gris, mete un `ZoneBadge` sólido a la
 izquierda del grupo de zona (ya tienes el componente). El color = zona, de un
 vistazo. Sube también la etiqueta de objetivo a `text-[11px] text-foreground/80`.
 
+**Estado (2026-07-17):** HECHO — commit `33e7613` (bandas de zona `/8`→`/15-20` +
+`ZoneBadge` anclado por fila, no se pierde al scrollear).
+
 ### P1.3 · "Individualización": diales en decimales crudos y el `hint` escrito pero no pintado
 **Pantalla:** Detalle de plan → Copiloto. **Fichero:** `coach-dials-panel.tsx:53-72`
 (cada dial define `hint`… ) vs `:289-304` (el render solo pinta `label` +
@@ -154,6 +157,9 @@ mental de color que el resto de la app enseña.
 la foto, para que **color = zona en todas las pantallas**. La consistencia de
 paleta es lo que hace que un producto lea "diseñado".
 
+**Estado (2026-07-17):** HECHO — commit `d0640b6` (filas de zona de la foto usan
+`ZoneBadge` anclado + tinte `--zone-*`, mismas intensidades `/15-/20` que el catálogo).
+
 ---
 
 ## P2 — Pulido
@@ -186,6 +192,9 @@ flujo real (empezar por N10 y generar la columna con IA).
 `EmptyLibrary`) — "Empieza por el entreno máximo (N10) de una zona y deja que la IA
 genere N1–N9". Reutiliza el patrón que ya tienes en `components/empty-states/`.
 
+**Estado (2026-07-17):** HECHO — commit `d0640b6` (empty-state guiado cuando
+`filledCount===0`; la rejilla sigue accesible debajo, no la sustituye).
+
 ### P2.4 · Escala tipográfica de títulos incoherente entre secciones
 **Pantalla:** Dashboard vs Biblioteca. **Fichero:** `dashboard/page.tsx:181`
 (`text-2xl font-semibold`) vs `library/page.tsx:51` (`text-2xl font-extrabold`) —
@@ -195,6 +204,12 @@ patrón genérico "4 cards iguales en fila".
 **Cambio:** unifica el H1 de página (`text-2xl font-semibold tracking-tight` en
 ambos). Aligera los KPI: en vez de 4 cards con borde+sombra, agrúpalos como
 número+etiqueta separados por divisores verticales — menos "plantilla", más señal.
+
+**Estado (2026-07-17):** PARCIAL — commit `ad7f47a` unificó el H1 (`library/page.tsx`
+`font-extrabold`→`font-semibold`, ya coincide con `dashboard/page.tsx`). El aligerado de
+las 4 KPI cards a número+etiqueta con divisores verticales **NO se hizo** — ese commit
+solo ajustó el `gap` de la rejilla (`gap-4`→`gap-3`); las cards siguen siendo el patrón
+"4 cards con borde+sombra".
 
 ---
 
