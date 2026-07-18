@@ -69,17 +69,6 @@ export function DuplicateWeekDialog({
     [allMicrocycles, sourceMicrocycleId],
   );
 
-  // `<Select>` (@base-ui/react) NO deriva la etiqueta del trigger a partir de
-  // los `<SelectItem>` montados en el popup -- son dos caminos de render
-  // independientes. Sin `items`, `<SelectValue>` cae a mostrar el `value`
-  // crudo (el UUID del microciclo) en el estado CERRADO, aunque el popup
-  // abierto pinte bien las opciones (esas sí son los children de
-  // `<SelectItem>` de más abajo). Este mapa se lo da explícitamente.
-  const targetItems = React.useMemo(
-    () => targets.map((m) => ({ value: m.id, label: `Semana del ${formatShortDate(m.week_start)}` })),
-    [targets],
-  );
-
   // Default: la semana INMEDIATAMENTE SIGUIENTE a la origen (allMicrocycles
   // ya viene ordenada por week_start) — el caso de uso más común ("repite
   // esta semana la que viene"). Si la origen es la última del plan, cae a la
@@ -164,13 +153,23 @@ export function DuplicateWeekDialog({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-foreground">Semana destino</span>
-            <Select
-              value={effectiveTargetId}
-              onValueChange={(v) => setTargetId(v as string)}
-              items={targetItems}
-            >
+            <Select value={effectiveTargetId} onValueChange={(v) => setTargetId(v as string)}>
               <SelectTrigger size="sm" className="w-full">
-                <SelectValue placeholder="Elige una semana" />
+                {/* `<Select>` (@base-ui/react) no deriva la etiqueta del
+                trigger a partir de los `<SelectItem>` montados en el popup
+                -- son dos caminos de render independientes (mismo gotcha que
+                new-periodization-dialog.tsx con el selector de atleta): sin
+                children explícitos, `<SelectValue>` cae a mostrar el `value`
+                crudo (el UUID) en el estado CERRADO, aunque el popup abierto
+                pinte bien las opciones. */}
+                <SelectValue placeholder="Elige una semana">
+                  {effectiveTargetId
+                    ? (() => {
+                        const target = targets.find((t) => t.id === effectiveTargetId);
+                        return target ? `Semana del ${formatShortDate(target.week_start)}` : null;
+                      })()
+                    : null}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {targets.map((m) => (
