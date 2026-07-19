@@ -35,10 +35,10 @@ import { PeriodizationEditTrigger } from "@/components/periodization/periodizati
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
-import { eventTypeLabel } from "@/lib/format";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
+import { resolveComplianceGate } from "@/lib/methodologies/compliance-gate";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
@@ -348,6 +348,24 @@ export default async function PeriodizationDetailPage({
     periodization.mesocycles,
   );
 
+  // Review 2.0 (FIX A): gate de la pestaña "Cumplimiento" — ver
+  // lib/methodologies/compliance-gate.ts para el porqué (el gate viejo,
+  // `mesocycles.length > 0 && methodology_id`, bloqueaba con un mensaje
+  // genérico incluso cuando el plan ya tenía metodología + mesociclos
+  // reales, y no distinguía "falta metodología" de "el macro/meso del
+  // wizard está pendiente de aceptar"). Reusa `allMicrocycles` (ya
+  // calculado arriba para `activeMicrocycle`).
+  const complianceGate = resolveComplianceGate({
+    hasMethodology: !!periodization.methodology_id,
+    hasMicrocycles: allMicrocycles.length > 0,
+    hasPendingMacroProposal: aiPlanProposals.some(
+      (p) => p.mode === "macro" && p.coach_decision === "pending",
+    ),
+    hasPendingMesoProposal: aiPlanProposals.some(
+      (p) => p.mode === "meso" && p.coach_decision === "pending",
+    ),
+  });
+
   return (
     <PlanningPageShell
       copilotPanel={
@@ -637,8 +655,7 @@ export default async function PeriodizationDetailPage({
         }
         porValidarCount={pendingValidationCount}
         cumplimiento={
-          periodization.mesocycles.length > 0 &&
-          periodization.methodology_id ? (
+          complianceGate.showPanels ? (
             <section aria-labelledby="compliance-heading">
               <h2
                 id="compliance-heading"
@@ -712,8 +729,7 @@ export default async function PeriodizationDetailPage({
             </section>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Disponible cuando la periodización tiene metodología y
-              mesociclos.
+              {complianceGate.message}
             </p>
           )
         }
