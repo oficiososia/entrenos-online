@@ -7,40 +7,44 @@ import { createClient } from "@/lib/supabase/server";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
-function parsePositiveInt(value: FormDataEntryValue | null): number | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n);
-}
+/**
+ * Guarda FC umbral / FC máxima del atleta en `athlete_physiology`.
+ *
+ * Panel unificado de umbrales (Hallazgo #8 Review 2.0): esta action SOLO toca
+ * las dos columnas de FC. El resto de la fila (`ftp_watts`,
+ * `threshold_pace_s_per_km`, `css_swim_s_per_100m`) lo alimenta
+ * `upsertAthleteThreshold` como espejo de `athlete_thresholds` — por eso aquí
+ * se usa un upsert PARCIAL (PostgREST solo actualiza las columnas presentes
+ * en el payload) y no el guardado de fila completa del antiguo
+ * `saveAthletePhysiology`, que clobbearía los valores espejados.
+ *
+ * `null` limpia el campo (la FC no tiene otro alimentador en la app del
+ * coach, así que vaciar el input es la única forma de borrarla).
+ */
+export async function upsertAthleteHeartRates(input: {
+  athleteId: string;
+  thresholdHr: number | null;
+  maxHr: number | null;
+}): Promise<SaveResult> {
+  const { athleteId, thresholdHr, maxHr } = input;
 
-function parseMmSs(value: FormDataEntryValue | null): number | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
-  if (!m) {
-    const n = Number(trimmed);
-    if (Number.isFinite(n) && n > 0) return n;
-    return null;
+  for (const [label, value] of [
+    ["FC umbral", thresholdHr],
+    ["FC máxima", maxHr],
+  ] as const) {
+    if (value == null) continue;
+    if (!Number.isInteger(value) || value < 30 || value > 260) {
+      return {
+        ok: false,
+        error: `${label} no válida. Usa un entero entre 30 y 260 lpm.`,
+      };
+    }
   }
-  const mins = Number(m[1]);
-  const secs = Number(m[2]);
-  if (!Number.isFinite(mins) || !Number.isFinite(secs)) return null;
-  if (secs < 0 || secs >= 60) return null;
-  return mins * 60 + secs;
-}
 
-export async function saveAthletePhysiology(
-  athleteId: string,
-  formData: FormData,
-): Promise<SaveResult> {
   const user = await requireUser();
   const supabase = await createClient();
 
-  // RLS lets the coach read its own athletes only — verify ownership.
+  // RLS solo deja ver los atletas del coach — verificamos ownership.
   const { data: athlete, error: athleteErr } = await supabase
     .from("athletes")
     .select("id")
@@ -50,23 +54,19 @@ export async function saveAthletePhysiology(
   if (!athlete)
     return { ok: false, error: "Atleta no encontrado o sin permiso." };
 
-  const { error } = await supabase
-    .from("athlete_physiology")
-    .upsert(
-      {
-        athlete_id: athleteId,
-        ftp_watts: parsePositiveInt(formData.get("ftp_watts")),
-        threshold_hr: parsePositiveInt(formData.get("threshold_hr")),
-        max_hr: parsePositiveInt(formData.get("max_hr")),
-        threshold_pace_s_per_km: parseMmSs(formData.get("threshold_pace")),
-        css_swim_s_per_100m: parseMmSs(formData.get("css_swim")),
-        updated_by: user.id,
-      },
-      { onConflict: "athlete_id" },
-    );
+  const { error } = await supabase.from("athlete_physiology").upsert(
+    {
+      athlete_id: athleteId,
+      threshold_hr: thresholdHr,
+      max_hr: maxHr,
+      updated_at: new Date().toISOString(),
+      updated_by: user.id,
+    },
+    { onConflict: "athlete_id" },
+  );
 
   if (error) {
-    console.error("[saveAthletePhysiology]", error);
+    console.error("[upsertAthleteHeartRates]", error);
     return { ok: false, error: error.message };
   }
 

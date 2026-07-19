@@ -532,10 +532,33 @@ const optionalThresholdCycling = z.preprocess(
     .optional(),
 );
 
+// FTP en vatios ABSOLUTOS (ciclismo) — alimenta el TSS por potencia
+// (`athlete_physiology.ftp_watts`). 50..1500 W razonable para humanos.
+const optionalThresholdWatts = z.preprocess(
+  (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      const n = Number.parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    }
+    return v;
+  },
+  z
+    .number()
+    .int("El FTP en vatios debe ser un entero")
+    .min(50, "FTP demasiado bajo (mín. 50 W)")
+    .max(1500, "FTP demasiado alto (máx. 1500 W)")
+    .nullable()
+    .optional(),
+);
+
 /**
  * Input para `upsertAthleteThreshold`. Según la disciplina se rellena uno u
  * otro campo: pace para natación (1) y carrera (3); W/kg para ciclismo (2).
  * Se exige que al menos uno esté presente (coherente con el CHECK de la tabla).
+ * `cyclingWatts` (opcional, solo ciclismo) es el FTP en vatios absolutos para
+ * el espejo TSS (`athlete_physiology.ftp_watts`); si no llega, la action lo
+ * deriva de W/kg × peso del atleta cuando el peso es conocido.
  */
 export const athleteThresholdSchema = z
   .object({
@@ -543,6 +566,7 @@ export const athleteThresholdSchema = z
     disciplineId: z.number().int().positive("Disciplina no válida"),
     thresholdPaceSeconds: optionalThresholdPace,
     thresholdCyclingDecimal: optionalThresholdCycling,
+    cyclingWatts: optionalThresholdWatts,
     notes: optionalText,
   })
   .refine(

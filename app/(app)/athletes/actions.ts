@@ -16,6 +16,8 @@ import {
 } from "@/lib/schemas";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
+import { buildPhysiologyMirror } from "@/lib/athletes/threshold-sync";
+import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -426,16 +428,37 @@ export async function updateAthleteLevel(
 // ---------------------------------------------------------------------------
 
 /**
- * Crea o actualiza el umbral manual de un atleta para una disciplina.
+ * Crea o actualiza el umbral manual de un atleta para una disciplina — LA
+ * escritura unificada de umbrales (Hallazgo #8 Review 2.0): una sola acción
+ * alimenta a los DOS consumidores del mismo concepto:
+ *
+ *   1. `athlete_thresholds` (por disciplina) → zonas Z1-Z8
+ *      (`lib/athletes/zones-queries.ts`) + frescura F7 + señal de riesgo
+ *      "umbral antiguo" (`lib/athletes/roster-queries.ts`).
+ *   2. `athlete_physiology` (fila única) → TSS/IF de actividades Strava y
+ *      curva PMC (`lib/strava/metrics-sql.ts`). Espejo vía
+ *      `buildPhysiologyMirror` (`lib/athletes/threshold-sync.ts`):
+ *      natación → `css_swim_s_per_100m`, carrera → `threshold_pace_s_per_km`,
+ *      ciclismo → `ftp_watts` (explícito o derivado de W/kg × peso).
+ *
  * - Natación (1) / carrera (3): `thresholdPaceSeconds` (seg/100m o seg/km).
- * - Ciclismo (2): `thresholdCyclingDecimal` (FTP en W/kg).
- * RLS garantiza que solo el coach dueño del atleta puede escribir.
+ * - Ciclismo (2): `thresholdCyclingDecimal` (FTP en W/kg, ancla de zonas) y
+ *   opcionalmente `cyclingWatts` (FTP absoluto para TSS; si falta se deriva
+ *   de W/kg × `athletes.body_weight_kg` cuando hay peso).
+ *
+ * El espejo solo escribe valores NO nulos: nunca borra un dato de TSS que ya
+ * existiera en `athlete_physiology` (p.ej. ciclismo sin peso ni vatios no
+ * clobbea un `ftp_watts` previo). El upsert parcial de PostgREST solo toca
+ * las columnas presentes en el payload, así que FC umbral / FC máx quedan
+ * intactas. RLS garantiza que solo el coach dueño del atleta puede escribir.
  */
 export async function upsertAthleteThreshold(input: {
   athleteId: string;
   disciplineId: number;
   thresholdPaceSeconds?: number | null;
   thresholdCyclingDecimal?: number | null;
+  /** Ciclismo: FTP en vatios absolutos (opcional; si falta se deriva de W/kg × peso). */
+  cyclingWatts?: number | null;
   notes?: string | null;
 }): Promise<ActionResult> {
   const parsed = athleteThresholdSchema.safeParse(input);
@@ -461,7 +484,55 @@ export async function upsertAthleteThreshold(input: {
     return { ok: false, error: "No hemos podido guardar el umbral." };
   }
 
+  // --- Espejo a athlete_physiology (consumidor TSS/PMC) --------------------
+  const code = DISCIPLINE_KIND_BY_ID[parsed.data.disciplineId];
+  if (code) {
+    // El peso solo hace falta para derivar vatios cuando no llegan explícitos.
+    let bodyWeightKg: number | null = null;
+    if (code === "ciclismo" && parsed.data.cyclingWatts == null) {
+      const { data: athleteRow } = await supabase
+        .from("athletes")
+        .select("body_weight_kg")
+        .eq("id", parsed.data.athleteId)
+        .maybeSingle();
+      bodyWeightKg = athleteRow?.body_weight_kg ?? null;
+    }
+
+    const patch = buildPhysiologyMirror({
+      code,
+      thresholdPaceSeconds: parsed.data.thresholdPaceSeconds ?? null,
+      thresholdCyclingDecimal: parsed.data.thresholdCyclingDecimal ?? null,
+      cyclingWatts: parsed.data.cyclingWatts ?? null,
+      bodyWeightKg,
+    });
+    const mirrorValue = Object.values(patch)[0] ?? null;
+
+    if (mirrorValue != null) {
+      const user = await getCurrentUser();
+      const { error: mirrorErr } = await supabase
+        .from("athlete_physiology")
+        .upsert(
+          {
+            athlete_id: parsed.data.athleteId,
+            ...patch,
+            updated_at: new Date().toISOString(),
+            ...(user ? { updated_by: user.id } : {}),
+          },
+          { onConflict: "athlete_id" },
+        );
+      if (mirrorErr) {
+        console.error("[upsertAthleteThreshold:mirror]", mirrorErr);
+        return {
+          ok: false,
+          error:
+            "El umbral se guardó, pero no hemos podido sincronizarlo para TSS/PMC. Guarda de nuevo para reintentar.",
+        };
+      }
+    }
+  }
+
   revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
+  revalidatePath(`/athletes/${parsed.data.athleteId}/analysis`, "page");
   return { ok: true };
 }
 

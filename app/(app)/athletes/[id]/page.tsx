@@ -34,13 +34,10 @@ import {
 import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
-import {
-  AthletePhysiologyCard,
-  type PhysiologyInitial,
-} from "@/components/athletes/athlete-physiology-card";
 import { createClient } from "@/lib/supabase/server";
 import {
   AthleteThresholdsCard,
+  type PhysiologySnapshot,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
@@ -106,12 +103,12 @@ export default async function AthleteProfilePage({
     fetchLevelThresholds(),
     fetchPeriodizationsByAthlete(id),
     getAthleteZones(id),
-    (async (): Promise<PhysiologyInitial> => {
+    (async (): Promise<PhysiologySnapshot> => {
       const supabase = await createClient();
       const { data } = await supabase
         .from("athlete_physiology")
         .select(
-          "ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m",
+          "ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m, updated_at",
         )
         .eq("athlete_id", id)
         .maybeSingle();
@@ -121,6 +118,7 @@ export default async function AthleteProfilePage({
         max_hr: data?.max_hr ?? null,
         threshold_pace_s_per_km: data?.threshold_pace_s_per_km ?? null,
         css_swim_s_per_100m: data?.css_swim_s_per_100m ?? null,
+        updated_at: data?.updated_at ?? null,
       };
     })(),
     (async () => {
@@ -465,37 +463,22 @@ export default async function AthleteProfilePage({
 
         <TabsContent value="zones" className="pt-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Umbrales fisiológicos (FTP, FC, ritmo, CSS) — para TSS/PMC */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Umbrales fisiológicos</CardTitle>
-                <CardDescription>
-                  FTP, FC umbral / máxima, ritmo umbral en carrera y CSS en
-                  natación. Sin estos valores no podemos calcular TSS ni la
-                  curva PMC. El atleta también los puede editar desde su app.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AthletePhysiologyCard
-                  athleteId={athlete.id}
-                  initial={physiology}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Umbrales manuales */}
+            {/* Umbrales — panel ÚNICO: zonas Z1-Z8 + TSS/PMC (Hallazgo #8) */}
             <Card>
               <CardHeader>
                 <CardTitle>Umbrales</CardTitle>
                 <CardDescription>
-                  Define el ritmo umbral (natación / carrera) o el FTP en W/kg
-                  (ciclismo). De aquí salen las zonas del atleta.
+                  CSS de natación, FTP de ciclismo (W/kg y W), ritmo umbral de
+                  carrera y FC. Una sola fuente: de aquí salen las zonas Z1-Z8
+                  y el TSS/PMC. El atleta también puede editarlos desde su app.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <AthleteThresholdsCard
                   athleteId={athlete.id}
                   disciplines={thresholdInputs}
+                  physiology={physiology}
+                  bodyWeightKg={athlete.body_weight_kg}
                 />
               </CardContent>
             </Card>
