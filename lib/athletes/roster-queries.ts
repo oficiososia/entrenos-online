@@ -8,6 +8,13 @@ import {
   type CoachGoalEvent,
   nextAEventForAthlete,
 } from "@/lib/periodization/goal-events-queries";
+import {
+  computeAthleteRiskSignals,
+  riskSignalsScore,
+  RISK_SIGNALS_MAX_WEEKS,
+  RISK_SIGNALS_WINDOW_DAYS,
+  type RiskSignal,
+} from "@/lib/periodization/risk-signals";
 
 type SC = SupabaseClient<Database>;
 
@@ -31,8 +38,18 @@ function isMissingColumnError(error: Pick<PostgrestError, "code" | "message"> | 
   return /column .*does not exist/i.test(error.message ?? "");
 }
 
-/** Days of activity history to fetch for PMC/EWMA computation. */
-const PMC_DAYS = 7;
+/**
+ * Days of activity history to fetch for PMC/EWMA computation.
+ *
+ * Widened from 7 to `RISK_SIGNALS_WINDOW_DAYS` (42 = 6 weeks) for the roster
+ * risk signals (review-2-backlog.md candidato #2, "señales de riesgo al
+ * roster"): the real-data ACWR needs up to 4 chronic weeks + 1 acute week
+ * (`lib/periodization/coach-metrics.ts`). This also improves the precision of
+ * the pre-existing `tsbNow`/`ctlNow` (previously only 7 days of EWMA, far
+ * from steady-state at tau=42). Still ONE batched query for the whole
+ * roster — more rows per athlete, same number of round-trips (not N+1).
+ */
+const PMC_DAYS = RISK_SIGNALS_WINDOW_DAYS;
 
 export interface AthleteRosterRow {
   id: string;
@@ -46,6 +63,11 @@ export interface AthleteRosterRow {
   tsbNow: number | null;
   ctlNow: number | null;
   nextAEvent: { name: string; date: string; weeksUntil: number } | null;
+  /** Chips de aviso ("escaneo del lunes", review-2-backlog.md #2) — ya
+   * ordenados por prioridad (más urgente primero). Ver `risk-signals.ts`. */
+  riskSignals: RiskSignal[];
+  /** `riskSignalsScore(riskSignals)` — clave de orden por defecto del roster. */
+  riskScore: number;
 }
 
 function todayIso(): string {
@@ -208,12 +230,22 @@ async function batchCompliance(
   return map;
 }
 
+/** Per-athlete PMC result: the "now" snapshot (pre-existing) plus the full
+ * daily series within the fetched window (new — feeds the real-data path of
+ * `computeAthleteRiskSignals`, `lib/periodization/risk-signals.ts`). */
+interface AthletePmcSeries {
+  tsb: number;
+  ctl: number;
+  /** Chronological (oldest → newest) daily points within the fetch window. */
+  daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
+}
+
 /** One query: TSS data for PMC computation for all athletes. */
 async function batchPmc(
   supabase: SC,
   athleteIds: string[],
   days: number,
-): Promise<Map<string, { tsb: number; ctl: number }>> {
+): Promise<Map<string, AthletePmcSeries>> {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - days);
   const sinceIso = since.toISOString();
@@ -225,7 +257,7 @@ async function batchPmc(
     .gte("start_date_local", sinceIso)
     .order("start_date_local", { ascending: true });
 
-  const map = new Map<string, { tsb: number; ctl: number }>();
+  const map = new Map<string, AthletePmcSeries>();
   if (error || !data) return map;
 
   // Group TSS rows by athlete
@@ -263,10 +295,112 @@ async function batchPmc(
     const pmc = computePMC(deduped, days);
     if (pmc.length > 0) {
       const last = pmc[pmc.length - 1];
-      map.set(aid, { tsb: last.tsb, ctl: last.ctl });
+      map.set(aid, {
+        tsb: last.tsb,
+        ctl: last.ctl,
+        daily: pmc.map((p) => ({ tss: p.tss, ctl: p.ctl, atl: p.atl, tsb: p.tsb })),
+      });
     }
   }
 
+  return map;
+}
+
+/**
+ * One query: most recent `athlete_thresholds.updated_at` per athlete, across
+ * ALL their disciplines — feeds the "umbral antiguo" risk signal
+ * (`risk-signals.ts`, `THRESHOLD_STALE_DAYS`). Mirrors the same table
+ * `getAthleteZones` (`lib/athletes/zones-queries.ts`) reads one-athlete-at-a-
+ * time; here it's batched for the whole roster in a single round-trip.
+ * Deliberately ignores the level-vs-athlete threshold cascade (zones-queries'
+ * job) — an athlete who never set a manual threshold has nothing to go
+ * "stale" (same criterion `athlete-thresholds-card.tsx` already uses: only
+ * warns when `updatedAt != null`).
+ */
+async function batchThresholdFreshness(
+  supabase: SC,
+  athleteIds: string[],
+): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from("athlete_thresholds")
+    .select("athlete_id, updated_at")
+    .in("athlete_id", athleteIds);
+
+  const map = new Map<string, string>();
+  if (error || !data) return map;
+
+  for (const row of data as { athlete_id: string; updated_at: string }[]) {
+    const current = map.get(row.athlete_id);
+    if (!current || row.updated_at > current) {
+      map.set(row.athlete_id, row.updated_at);
+    }
+  }
+  return map;
+}
+
+/**
+ * One query: PLANNED weekly load fallback for the real-vs-planned risk
+ * signals (`risk-signals.ts`) — `microcycles.target_tss` (the plain,
+ * already-seeded "planned TSS row of the foto", `seed-target-tss-core.ts`),
+ * ordered by `week_start`, only weeks already started (`week_start <=`
+ * today), last `RISK_SIGNALS_MAX_WEEKS` per athlete.
+ *
+ * Same join shape as `batchCompliance`'s Q-A (periodizations → mesocycles →
+ * microcycles) — kept as a SEPARATE query on purpose: `batchCompliance` has a
+ * documented PostgREST gotcha and is already tested; not worth risking it to
+ * save one round-trip. Flattens ALL of the athlete's periodizations (no
+ * "active periodization" concept exists in this file today) — same
+ * simplification `batchCompliance` already makes.
+ *
+ * Deliberately does NOT resolve the ECO-based planned load
+ * (`microcycle_zone_targets` + `microcycle_plan_volume`, what the Foto tab
+ * shows when `target_tss` is null) — that requires the same multi-join cost
+ * as `fetch-foto-core.ts` and isn't cheap to batch across the whole roster.
+ * Athletes whose active periodization relies purely on ECO (target_tss null)
+ * simply get no planned fallback — reported as a dependency, not invented.
+ */
+async function batchPlannedWeeklyTss(
+  supabase: SC,
+  athleteIds: string[],
+  todayIsoStr: string,
+): Promise<Map<string, Array<number | null>>> {
+  const { data, error } = await supabase
+    .from("periodizations")
+    .select("athlete_id, mesocycles ( microcycles ( week_start, target_tss ) )")
+    .in("athlete_id", athleteIds);
+
+  const map = new Map<string, Array<number | null>>();
+  if (error || !data) return map;
+
+  const byAthlete = new Map<
+    string,
+    Array<{ week_start: string; target_tss: number | null }>
+  >();
+  for (const p of data as unknown as Array<{
+    athlete_id: string;
+    mesocycles: Array<{
+      microcycles: Array<{ week_start: string; target_tss: number | null }>;
+    }>;
+  }>) {
+    let arr = byAthlete.get(p.athlete_id);
+    if (!arr) {
+      arr = [];
+      byAthlete.set(p.athlete_id, arr);
+    }
+    for (const meso of p.mesocycles ?? []) {
+      for (const micro of meso.microcycles ?? []) {
+        if (micro.week_start <= todayIsoStr) arr.push(micro);
+      }
+    }
+  }
+
+  for (const [aid, weeks] of byAthlete) {
+    const sorted = weeks
+      .sort((a, b) => a.week_start.localeCompare(b.week_start))
+      .slice(-RISK_SIGNALS_MAX_WEEKS)
+      .map((w) => w.target_tss);
+    map.set(aid, sorted);
+  }
   return map;
 }
 
@@ -366,9 +500,15 @@ type RawAthleteBase = {
   last_name: string;
   photo_path: string | null;
   is_active: boolean;
+  /** Ancla para proyectar TSB/rampa/ACWR PLANEADOS cuando no hay suficiente
+   * real (`risk-signals.ts`) — mismo campo que usa la Foto. Ya existe en el
+   * esquema (no requiere migración), así que se añade a este select ya
+   * existente sin coste de query extra. */
+  current_ctl: number | null;
 };
 
-const ROSTER_SELECT_BASE = "id, first_name, last_name, photo_path, is_active";
+const ROSTER_SELECT_BASE =
+  "id, first_name, last_name, photo_path, is_active, current_ctl";
 
 /**
  * One query: active athletes for a coach, honoring the `is_test` visibility
@@ -481,7 +621,7 @@ export async function countTestAthletes(
   return count ?? 0;
 }
 
-/* ---------- Main roster fetch (4 queries total instead of 4×N) ---------- */
+/* ---------- Main roster fetch (6 queries total instead of 6×N) ---------- */
 
 export async function fetchCoachRoster(
   supabase: SC,
@@ -497,14 +637,22 @@ export async function fetchCoachRoster(
   const monIso = weekStartIso();
   const sunIso = weekEndIso();
 
-  // 4 parallel batch queries instead of 4×N sequential queries
-  const [lastActivityMap, complianceMap, pmcMap, goalEventsMap] =
-    await Promise.all([
-      batchLastActivity(supabase, athleteIds),
-      batchCompliance(supabase, athleteIds, monIso, sunIso, today),
-      batchPmc(supabase, athleteIds, PMC_DAYS),
-      batchGoalEvents(supabase, athleteIds, today),
-    ]);
+  // 6 parallel batch queries instead of 6×N sequential queries
+  const [
+    lastActivityMap,
+    complianceMap,
+    pmcMap,
+    goalEventsMap,
+    thresholdFreshnessMap,
+    plannedWeeklyTssMap,
+  ] = await Promise.all([
+    batchLastActivity(supabase, athleteIds),
+    batchCompliance(supabase, athleteIds, monIso, sunIso, today),
+    batchPmc(supabase, athleteIds, PMC_DAYS),
+    batchGoalEvents(supabase, athleteIds, today),
+    batchThresholdFreshness(supabase, athleteIds),
+    batchPlannedWeeklyTss(supabase, athleteIds, today),
+  ]);
 
   return athletes.map((a): AthleteRosterRow => {
     const lastActivityAt = lastActivityMap.get(a.id) ?? null;
@@ -530,6 +678,20 @@ export async function fetchCoachRoster(
       avatar_url = urlData?.publicUrl ?? null;
     }
 
+    // Señales de riesgo (review-2-backlog.md #2): real cuando hay suficiente
+    // historial de Strava, planeado (target_tss + current_ctl) con etiqueta
+    // clara si no — nunca ambos mezclados sin decir cuál es cuál. Ver GOTCHA
+    // real-vs-planeado documentado en `risk-signals.ts`.
+    const riskSignals = computeAthleteRiskSignals({
+      real: pmc ? { daily: pmc.daily } : null,
+      planned: {
+        weeklyTargetTss: plannedWeeklyTssMap.get(a.id) ?? [],
+        currentCtl: a.current_ctl,
+      },
+      daysSinceSync,
+      latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
+    });
+
     return {
       id: a.id,
       name: `${a.first_name} ${a.last_name}`,
@@ -548,6 +710,8 @@ export async function fetchCoachRoster(
             weeksUntil: weeksUntil(nextA.event_date, today),
           }
         : null,
+      riskSignals,
+      riskScore: riskSignalsScore(riskSignals),
     };
   });
 }

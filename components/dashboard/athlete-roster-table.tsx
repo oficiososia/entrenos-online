@@ -11,6 +11,11 @@ import {
   Calendar,
   PlusCircle,
   UserCircle2,
+  TrendingDown,
+  TrendingUp,
+  Gauge,
+  CalendarClock,
+  WifiOff,
 } from "lucide-react";
 
 import {
@@ -29,16 +34,29 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
+import type { RiskSignal, RiskSignalKind } from "@/lib/periodization/risk-signals";
 import type { RiskCondition } from "./risk-ribbon";
 
 /* ------------------------------------------------------------------ types */
 
 type SortKey = keyof Pick<
   AthleteRosterRow,
-  "name" | "complianceWeek" | "tsbNow" | "ctlNow" | "daysSinceSync" | "missedThisWeek"
+  | "name"
+  | "riskScore"
+  | "complianceWeek"
+  | "tsbNow"
+  | "ctlNow"
+  | "daysSinceSync"
+  | "missedThisWeek"
 >;
 
 type SortDir = "asc" | "desc";
@@ -135,6 +153,89 @@ function syncBadge(days: number | null) {
   return <Badge variant="destructive">{days}d</Badge>;
 }
 
+/**
+ * Chips de "señales de riesgo" (review-2-backlog.md #2, "escaneo del
+ * lunes"). Todas usan tono ámbar/neutro salvo TSB muy bajo (mismo rojo suave
+ * — `bg-destructive/10` — que ya usan `tsbBadge` y el pill de fatiga del
+ * `RiskRibbon` para el mismo número); el ACWR en particular NUNCA se pinta en
+ * rojo/alarmista (brief `docs/metodologias/monitorizacion-carga-dia-a-dia.md`
+ * §3.4: guardarraíl blando, patrón correlacional, no bloqueo).
+ */
+const SIGNAL_ICON: Record<RiskSignalKind, React.ComponentType<{ className?: string }>> = {
+  tsb_very_negative: TrendingDown,
+  ramp_high: TrendingUp,
+  acwr_out_of_range: Gauge,
+  thresholds_stale: CalendarClock,
+  no_sync: WifiOff,
+};
+
+const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
+  tsb_very_negative: "bg-destructive/10 text-destructive dark:bg-destructive/20",
+  ramp_high: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  acwr_out_of_range: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  thresholds_stale: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  no_sync: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+};
+
+/** Máximo de chips visibles antes de agrupar el resto en "+N" (encargo:
+ * "máximo 2-3 chips visibles... no un árbol de navidad"). */
+const MAX_VISIBLE_SIGNAL_CHIPS = 3;
+
+/**
+ * Chips de señales para UNA fila. `signals` ya viene ordenado por prioridad
+ * (`computeAthleteRiskSignals`, más urgente primero). Cada chip lleva un
+ * tooltip con el número exacto y la fuente (real/planeado) — nunca solo el
+ * icono. Devuelve `null` si no hay señales (el caller decide qué mostrar en
+ * ese caso: "—" en la tabla desktop, nada en la card mobile).
+ */
+function SignalChips({ signals }: { signals: RiskSignal[] }) {
+  if (signals.length === 0) return null;
+  const visible = signals.slice(0, MAX_VISIBLE_SIGNAL_CHIPS);
+  const overflow = signals.slice(MAX_VISIBLE_SIGNAL_CHIPS);
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {visible.map((signal) => {
+        const Icon = SIGNAL_ICON[signal.kind];
+        return (
+          <Tooltip key={signal.kind}>
+            <TooltipTrigger
+              render={
+                <Badge
+                  render={<button type="button" />}
+                  className={`gap-1 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
+                >
+                  <Icon className="size-3" aria-hidden="true" />
+                  {signal.label}
+                </Badge>
+              }
+            />
+            <TooltipContent side="top">{signal.detail}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+      {overflow.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Badge
+                render={<button type="button" />}
+                variant="outline"
+                className="text-muted-foreground"
+              >
+                +{overflow.length}
+              </Badge>
+            }
+          />
+          <TooltipContent side="top">
+            {overflow.map((s) => s.label).join(" · ")}
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
 function SortIcon({ col, sort }: { col: SortKey; sort: SortState }) {
   if (sort.key !== col)
     return <ArrowUpDown className="ml-1 inline size-3 opacity-40" />;
@@ -209,9 +310,12 @@ export function AthleteRosterTable({
   rows,
   filterCondition,
 }: AthleteRosterTableProps) {
+  // Orden por defecto: más señales/más graves primero (review-2-backlog.md
+  // #2 — "que se vea en 5 segundos quién necesita atención"), no alfabético.
+  // El coach puede reordenar clicando cualquier columna, como siempre.
   const [sort, setSort] = React.useState<SortState>({
-    key: "name",
-    dir: "asc",
+    key: "riskScore",
+    dir: "desc",
   });
 
   function toggleSort(key: SortKey) {
@@ -237,7 +341,7 @@ export function AthleteRosterTable({
   }
 
   return (
-    <>
+    <TooltipProvider>
       {/* Desktop table */}
       <div className="hidden md:block">
         <Table>
@@ -245,6 +349,9 @@ export function AthleteRosterTable({
             <TableRow>
               <Th col="name" sort={sort} onSort={toggleSort}>
                 Atleta
+              </Th>
+              <Th col="riskScore" sort={sort} onSort={toggleSort}>
+                Avisos
               </Th>
               <Th col="complianceWeek" sort={sort} onSort={toggleSort} className="text-center">
                 Compliance sem.
@@ -287,6 +394,15 @@ export function AthleteRosterTable({
                       {row.name}
                     </span>
                   </Link>
+                </TableCell>
+
+                {/* Señales de riesgo */}
+                <TableCell>
+                  {row.riskSignals.length > 0 ? (
+                    <SignalChips signals={row.riskSignals} />
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
 
                 {/* Compliance */}
@@ -427,6 +543,11 @@ export function AthleteRosterTable({
                 </DropdownMenu>
               </div>
 
+              {/* Señales de riesgo */}
+              {row.riskSignals.length > 0 && (
+                <SignalChips signals={row.riskSignals} />
+              )}
+
               {/* Metrics grid */}
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="flex flex-col gap-0.5">
@@ -467,6 +588,6 @@ export function AthleteRosterTable({
           </Card>
         ))}
       </div>
-    </>
+    </TooltipProvider>
   );
 }

@@ -183,3 +183,84 @@ describe("fetchCoachRoster — is_test defensive fallback", () => {
     expect(rows[0]?.id).toBe("a2");
   });
 });
+
+/**
+ * Señales de riesgo (review-2-backlog.md #2, "escaneo del lunes"). Foco en el
+ * WIRING (que `fetchCoachRoster` alimente correctamente
+ * `computeAthleteRiskSignals` desde las tablas nuevas) — los umbrales de cada
+ * chip y el real-vs-planeado ya se prueban exhaustivamente y de forma pura en
+ * `lib/periodization/risk-signals.test.ts`.
+ */
+describe("fetchCoachRoster — señales de riesgo", () => {
+  const HEALTHY_ATHLETE = {
+    id: "a2",
+    first_name: "Bruno",
+    last_name: "Ríos",
+    photo_path: null,
+    is_active: true,
+    current_ctl: null,
+  };
+
+  it("un atleta sin datos extra no tiene señales (riskSignals=[], riskScore=0)", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.riskSignals).toEqual([]);
+    expect(rows[0]?.riskScore).toBe(0);
+  });
+
+  it("surfaces un chip 'thresholds_stale' desde athlete_thresholds.updated_at", async () => {
+    const staleDate = new Date(
+      Date.now() - 100 * 86_400_000, // 100 días — pasa el umbral de 56
+    ).toISOString();
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+      athlete_thresholds: [
+        { data: [{ athlete_id: "a2", updated_at: staleDate }], error: null },
+      ],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    const signal = rows[0]?.riskSignals.find((s) => s.kind === "thresholds_stale");
+    expect(signal).toBeDefined();
+    expect(rows[0]?.riskScore).toBeGreaterThan(0);
+  });
+
+  it("cae a planeado (target_tss + current_ctl) cuando no hay actividad real reciente", async () => {
+    // `periodizations` se consulta 2 veces dentro de fetchCoachRoster
+    // (Q-A de batchCompliance + batchPlannedWeeklyTss) — una única entrada de
+    // respuesta sirve para ambas llamadas (fallback a la última del array).
+    // Fechas en 2020 para garantizar week_start <= "hoy" sin importar cuándo
+    // corra el test.
+    const microcycles = [
+      { id: "mc1", week_start: "2020-01-06", target_tss: 300 },
+      { id: "mc2", week_start: "2020-01-13", target_tss: 300 },
+      { id: "mc3", week_start: "2020-01-20", target_tss: 300 },
+      { id: "mc4", week_start: "2020-01-27", target_tss: 300 },
+      { id: "mc5", week_start: "2020-02-03", target_tss: 500 }, // pico agudo
+    ];
+    const supabase = makeFakeSupabase({
+      athletes: [
+        { data: [{ ...HEALTHY_ATHLETE, current_ctl: 45 }], error: null },
+      ],
+      periodizations: [
+        {
+          data: [
+            {
+              athlete_id: "a2",
+              mesocycles: [{ microcycles }],
+            },
+          ],
+          error: null,
+        },
+      ],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    const acwr = rows[0]?.riskSignals.find((s) => s.kind === "acwr_out_of_range");
+    expect(acwr).toBeDefined();
+    expect(acwr?.source).toBe("planned");
+    // Sin strava_activities declaradas → no debería haber señales "real".
+    expect(rows[0]?.riskSignals.some((s) => s.source === "real")).toBe(false);
+  });
+});
