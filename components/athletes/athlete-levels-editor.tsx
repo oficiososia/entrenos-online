@@ -110,7 +110,18 @@ function LevelRow({ athleteId, discipline, initialN }: LevelRowProps) {
         disabled={isPending}
       >
         <SelectTrigger className="min-w-[120px]">
-          <SelectValue placeholder="Sin nivel" />
+          {/* Mismo gotcha ya arreglado en new-periodization-dialog.tsx y
+              duplicate-week-dialog.tsx (bugfixes/next16-baseui): sin children
+              explícitos, <SelectValue> cae a mostrar el `value` crudo
+              ("__clear__") en el estado CERRADO en vez del placeholder,
+              aunque el popup abierto pinte bien las opciones. */}
+          <SelectValue placeholder="Sin nivel">
+            {value === CLEAR_VALUE ? (
+              <span className="text-muted-foreground">Sin nivel</span>
+            ) : (
+              <LevelBadge n={Number(value)} size="sm" />
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={CLEAR_VALUE}>
