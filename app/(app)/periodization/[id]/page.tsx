@@ -26,6 +26,7 @@ import {
   todayIso,
   weeksBetween,
 } from "@/lib/periodization/utils";
+import { planTemporalState } from "@/lib/periodization/plan-temporal-state";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
@@ -310,6 +311,15 @@ export default async function PeriodizationDetailPage({
       )}`
     : undefined;
 
+  // Hallazgo #6 (Review 2.0): estado temporal del plan (activo / terminado /
+  // aún no empezado) para los starters del copiloto y su CONTEXTO DE
+  // PLANIFICACIÓN. En un plan terminado, "¿Cómo va la semana?" era una
+  // pregunta condenada a fallar.
+  const planState = planTemporalState(
+    { start_date: periodization.start_date, end_date: periodization.end_date },
+    today,
+  );
+
   // Conversación del copiloto de planificación (creada si no existe).
   const { conversationId: copilotConversationId, initialMessages: copilotMessages } =
     await getOrCreatePlanningConversation(id);
@@ -378,6 +388,9 @@ export default async function PeriodizationDetailPage({
           periodizationId={periodization.id}
           initialMicrocycleId={activeMicrocycle?.id}
           activeWeekRangeLabel={activeWeekRangeLabel}
+          planStatus={planState.status}
+          planStartLabel={formatLongDate(periodization.start_date)}
+          planEndLabel={formatLongDate(periodization.end_date)}
           currentPhase={currentMeso?.phase.code}
           totalWeeks={totalWeeks}
         />

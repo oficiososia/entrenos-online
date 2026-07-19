@@ -64,6 +64,12 @@ import {
   composeMesocycle,
   resolveBlockMode,
 } from "@/lib/periodization/compose-mesocycle"
+import {
+  planTemporalState,
+  pickFirstMicrocycle,
+  pickLastMicrocycle,
+  type PlanTemporalStatus,
+} from "@/lib/periodization/plan-temporal-state"
 
 const PLAN_RATE_MAX = 5;
 const PLAN_RATE_WINDOW_MS = 60_000;
@@ -368,24 +374,41 @@ const getAthleteProfile = tool({
 /* Tool: get_active_periodization                                              */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Shape compartida por las 3 queries de getActivePeriodization (activa /
+ * próxima / recién terminada) — factorizada para no triplicar el `.select()`
+ * y para que las 3 devuelvan los mismos campos (incluye `microcycles` para
+ * poder calcular first_microcycle/last_microcycle sin una query aparte).
+ */
+const PERIODIZATION_SELECT_WITH_MESOCYCLES = `id, name, start_date, end_date, notes,
+     mesocycles (
+       id, order_index, start_date, end_date, weekly_hours_target,
+       training_phases ( code, name ),
+       microcycles ( id, week_start )
+     )`;
+
+type RawMesocycleWithWeeks = {
+  id: string;
+  order_index: number;
+  start_date: string;
+  end_date: string;
+  weekly_hours_target: number | null;
+  training_phases: { code: string; name: string } | null;
+  microcycles: Array<{ id: string; week_start: string }> | null;
+};
+
 const getActivePeriodization = tool({
   description:
-    "Obtiene la periodización activa de un atleta (la que contiene la fecha de hoy o, si no hay ninguna en curso, la más próxima en el futuro). Incluye mesociclos y la fase actual.",
+    "Obtiene la periodización relevante de un atleta: la activa (contiene hoy) o, si no hay ninguna en curso, la más próxima en el futuro (plan aún no empezado) o, si tampoco hay ninguna futura, la más recientemente terminada — NUNCA un vacío ambiguo si el atleta tiene algún plan. Incluye mesociclos, fase actual y temporal_status ('not_started'|'active'|'finished') explícito; cuando no hay semana activa por ese motivo, incluye first_microcycle/last_microcycle para poder repasar la primera semana o resumir la última sin pedirle fechas al coach.",
   inputSchema: z.object({ athlete_id: z.string().uuid() }),
   execute: async ({ athlete_id }) => {
     const supabase = await createClient();
     const today = new Date().toISOString().slice(0, 10);
 
-    // Try a periodization currently active.
+    // 1) Try a periodization currently active (contains today).
     const { data: active, error: activeErr } = await supabase
       .from("periodizations")
-      .select(
-        `id, name, start_date, end_date, notes,
-         mesocycles (
-           id, order_index, start_date, end_date, weekly_hours_target,
-           training_phases ( code, name )
-         )`,
-      )
+      .select(PERIODIZATION_SELECT_WITH_MESOCYCLES)
       .eq("athlete_id", athlete_id)
       .lte("start_date", today)
       .gte("end_date", today)
@@ -394,22 +417,38 @@ const getActivePeriodization = tool({
 
     let periodization = active && active.length > 0 ? active[0] : null;
 
+    // 2) None active: the closest one still to come (not_started).
     if (!periodization && !activeErr) {
       const { data: upcoming } = await supabase
         .from("periodizations")
-        .select(
-          `id, name, start_date, end_date, notes,
-           mesocycles (
-             id, order_index, start_date, end_date, weekly_hours_target,
-             training_phases ( code, name )
-           )`,
-        )
+        .select(PERIODIZATION_SELECT_WITH_MESOCYCLES)
         .eq("athlete_id", athlete_id)
         .gt("start_date", today)
         .order("start_date", { ascending: true })
         .limit(1);
 
       periodization = upcoming && upcoming.length > 0 ? upcoming[0] : null;
+    }
+
+    // 3) Nada activo ni futuro: el coach puede seguir preguntando por un plan
+    // que simplemente TERMINÓ (Hallazgo #6, Review 2.0 — el copiloto
+    // respondía "no encuentro la semana activa, ¿me das el rango de
+    // fechas?" en vez de decir la verdad). Sin este fallback, un plan
+    // terminado era indistinguible de "este atleta nunca tuvo periodización"
+    // — ambos devolvían `{ periodization: null }`.
+    if (!periodization && !activeErr) {
+      const { data: recentlyFinished } = await supabase
+        .from("periodizations")
+        .select(PERIODIZATION_SELECT_WITH_MESOCYCLES)
+        .eq("athlete_id", athlete_id)
+        .lt("end_date", today)
+        .order("end_date", { ascending: false })
+        .limit(1);
+
+      periodization =
+        recentlyFinished && recentlyFinished.length > 0
+          ? recentlyFinished[0]
+          : null;
     }
 
     if (!periodization) {
@@ -428,16 +467,10 @@ const getActivePeriodization = tool({
       ? goalEventRows[0]
       : null;
 
-    const mesocycles = (
-      periodization.mesocycles as unknown as Array<{
-        id: string;
-        order_index: number;
-        start_date: string;
-        end_date: string;
-        weekly_hours_target: number | null;
-        training_phases: { code: string; name: string } | null;
-      }>
-    )
+    const rawMesocycles =
+      periodization.mesocycles as unknown as RawMesocycleWithWeeks[];
+
+    const mesocycles = rawMesocycles
       .map((m) => ({
         id: m.id,
         order_index: m.order_index,
@@ -452,6 +485,18 @@ const getActivePeriodization = tool({
 
     const currentMeso = mesocycles.find((m) => m.is_current) ?? null;
 
+    // Estado temporal EXPLÍCITO del plan (Hallazgo #6): siempre presente
+    // cuando `periodization` no es null — nunca un vacío ambiguo. Ver
+    // lib/periodization/plan-temporal-state.ts para la convención de bordes.
+    const temporalState = planTemporalState(
+      { start_date: periodization.start_date, end_date: periodization.end_date },
+      today,
+    );
+
+    const allMicrocycles = rawMesocycles.flatMap((m) => m.microcycles ?? []);
+    const firstMicrocycle = pickFirstMicrocycle(allMicrocycles);
+    const lastMicrocycle = pickLastMicrocycle(allMicrocycles);
+
     return {
       periodization: {
         id: periodization.id,
@@ -465,6 +510,20 @@ const getActivePeriodization = tool({
         notes: periodization.notes,
         mesocycles,
         current_mesocycle: currentMeso,
+        // --- Hallazgo #6: conciencia de estado del plan ---------------------
+        temporal_status: temporalState.status as PlanTemporalStatus,
+        ...(temporalState.status === "not_started"
+          ? { days_until_start: temporalState.daysUntilStart }
+          : {}),
+        ...(temporalState.status === "finished"
+          ? { days_since_end: temporalState.daysSinceEnd }
+          : {}),
+        // Semana más temprana/tardía del plan — permiten encadenar
+        // summarize_microcycle(first_microcycle.id / last_microcycle.id) sin
+        // depender de que el coach tenga una semana seleccionada en la UI
+        // (el caso roto: plan terminado, sin semana activa en el cliente).
+        first_microcycle: firstMicrocycle,
+        last_microcycle: lastMicrocycle,
       },
     };
   },
@@ -476,7 +535,7 @@ const getActivePeriodization = tool({
 
 const summarizeMicrocycle = tool({
   description:
-    "Resumen de un microciclo (una semana): workouts asignados por día, totales por disciplina y carga semanal.",
+    "Resumen de un microciclo (una semana): workouts asignados por día, totales por disciplina y carga semanal. Incluye el temporal_status ('not_started'|'active'|'finished') del plan al que pertenece esta semana, para poder decir si es la semana actual, una futura o la última de un plan ya terminado.",
   inputSchema: z.object({ microcycle_id: z.string().uuid() }),
   execute: async ({ microcycle_id }) => {
     const supabase = await createClient();
@@ -484,7 +543,10 @@ const summarizeMicrocycle = tool({
       .from("microcycles")
       .select(
         `id, week_start, intensity_target, notes,
-         mesocycles ( id, start_date, end_date, training_phases ( code, name ) ),
+         mesocycles (
+           id, start_date, end_date, training_phases ( code, name ),
+           periodizations ( id, start_date, end_date )
+         ),
          workout_assignments (
            id, scheduled_date, scheduled_time, status, custom_description,
            workouts (
@@ -572,7 +634,25 @@ const summarizeMicrocycle = tool({
       start_date: string;
       end_date: string;
       training_phases: { code: string; name: string } | null;
+      periodizations: { id: string; start_date: string; end_date: string } | null;
     } | null;
+
+    // Hallazgo #6 (Review 2.0): esta semana pertenece a un plan que puede
+    // estar activo, ya terminado o aún sin empezar — decirlo explícito evita
+    // que el LLM asuma silenciosamente que "resumir el microciclo" implica
+    // que es LA semana actual (p.ej. al resumir la última semana de un plan
+    // ya terminado, encadenado desde get_active_periodization.last_microcycle).
+    // `today` en UTC, misma convención que getActivePeriodization en este
+    // fichero (no el local-time por defecto del helper).
+    const today = new Date().toISOString().slice(0, 10);
+    const periodizationInfo = meso?.periodizations
+      ? {
+          id: meso.periodizations.id,
+          start_date: meso.periodizations.start_date,
+          end_date: meso.periodizations.end_date,
+          temporal_status: planTemporalState(meso.periodizations, today).status,
+        }
+      : null;
 
     return {
       microcycle: {
@@ -589,6 +669,7 @@ const summarizeMicrocycle = tool({
               phase_name: meso.training_phases?.name ?? null,
             }
           : null,
+        periodization: periodizationInfo,
         by_day: byDay,
         totals_by_discipline: totalsByDiscipline,
         total_assignments: assignments.length,

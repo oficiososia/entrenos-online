@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { PlanningChatContext } from "@/lib/ai/planning-context";
+import type { PlanTemporalStatus } from "@/lib/periodization/plan-temporal-state";
 import { openCommandPalette } from "@/components/layout/command-palette";
 import type { OpenPlanningCopilotDetail } from "@/lib/periodization/planning-copilot-bus";
 import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
@@ -42,6 +43,18 @@ interface PlanningCopilotPanelProps {
    * empty state en vez del hardcode "1 al 7 de junio".
    */
   activeWeekRangeLabel?: string;
+  /**
+   * Estado temporal del plan (Hallazgo #6, Review 2.0): 'not_started' |
+   * 'active' | 'finished'. Calculado en el Server Component padre con
+   * `planTemporalState()`. Alimenta (a) los starters del empty state y (b) el
+   * CONTEXTO DE PLANIFICACIÓN que viaja al agente en cada turno, para que el
+   * copiloto nunca finja que un plan terminado tiene "semana activa".
+   */
+  planStatus?: PlanTemporalStatus;
+  /** Fecha de inicio del plan legible ("2 feb 2026") — starters de plan no empezado. */
+  planStartLabel?: string;
+  /** Fecha de fin del plan legible ("12 abr 2026") — starters de plan terminado. */
+  planEndLabel?: string;
   /** Código de la fase del mesociclo activo (p.ej. "base"). */
   currentPhase?: string;
   /** Nº total de semanas del plan (Fase 5: acota el rango del formulario de objetivos). */
@@ -71,6 +84,9 @@ export function PlanningCopilotPanel({
   initialMicrocycleId,
   activeMicrocycleId,
   activeWeekRangeLabel,
+  planStatus,
+  planStartLabel,
+  planEndLabel,
   currentPhase,
   totalWeeks,
   onCollapse,
@@ -91,8 +107,20 @@ export function PlanningCopilotPanel({
       periodizationId,
       microcycleId: effectiveMicrocycleId,
       currentPhase,
+      planStatus,
+      planStartDate: planStartLabel,
+      planEndDate: planEndLabel,
     }),
-    [athleteId, athleteName, periodizationId, effectiveMicrocycleId, currentPhase],
+    [
+      athleteId,
+      athleteName,
+      periodizationId,
+      effectiveMicrocycleId,
+      currentPhase,
+      planStatus,
+      planStartLabel,
+      planEndLabel,
+    ],
   );
 
   const getExtraBody = React.useCallback(
@@ -289,6 +317,9 @@ export function PlanningCopilotPanel({
             <PlanningChatEmptyState
               athleteFirstName={athleteFirstName}
               weekRangeLabel={activeWeekRangeLabel}
+              planStatus={planStatus}
+              planStartLabel={planStartLabel}
+              planEndLabel={planEndLabel}
               onPick={onPick}
             />
           )}
