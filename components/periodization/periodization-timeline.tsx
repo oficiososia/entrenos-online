@@ -338,6 +338,7 @@ export function PeriodizationTimeline({
                     widthPct={pct}
                     weeklyHoursTarget={m.weekly_hours_target}
                     athleteWeeklyHoursTarget={athleteWeeklyHoursTarget}
+                    notes={m.notes}
                     coachBlockMode={m.coach_block_mode as BlockMode | null}
                     periodizationId={periodizationId}
                     mesocycleId={m.id}
