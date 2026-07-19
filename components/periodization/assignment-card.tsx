@@ -146,7 +146,19 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         />
       )}
 
-      <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+      {/* FIX D (Review 2.0, P2): los botones de acción eran objetivos de
+          ~16px (icono 12px + p-0.5) pegados entre sí (gap de 2px) — dos
+          misclicks de precisión seguidos en prod acabaron abriendo el sheet
+          del card vecino. Ahora cada botón es una caja de hit REAL de 24px
+          (size-6) con el icono intacto a 12px; `-my-1` compensa los 8px de
+          alto extra para que la card no crezca (la zona clicable sobresale
+          4px hacia el hueco sobre la fila y hacia el padding inferior — justo
+          donde caían los misses). gap-1 deja 4px de zona muerta entre los
+          toggles (cajas reales, sin solape) y el ml-auto del borrado mantiene
+          la acción destructiva físicamente lejos. El click NO burbujea al
+          card: toggleStatus/handleDelete llaman e.stopPropagation() al entrar
+          y el onKeyDown de cada botón corta Enter/Espacio hacia handleKey. */}
+      <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
         <button
           type="button"
           onClick={(e) =>
@@ -156,7 +168,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             )
           }
           onKeyDown={(e) => e.stopPropagation()}
-          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label="Marcar como completado"
           disabled={pending}
         >
@@ -171,7 +183,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             )
           }
           onKeyDown={(e) => e.stopPropagation()}
-          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label="Marcar como saltado"
           disabled={pending}
         >
@@ -181,7 +193,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           type="button"
           onClick={handleDelete}
           onKeyDown={(e) => e.stopPropagation()}
-          className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          className="ml-auto flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           aria-label="Eliminar asignación"
           disabled={pending}
         >
