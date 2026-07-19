@@ -14,6 +14,12 @@
  *     llenas desmarcadas+deshabilitadas+etiquetadas "Llena", y al confirmar
  *     dispara POST /api/ai/generate-week-v2 secuencialmente solo para las
  *     semanas seleccionadas, con continue-on-error de extremo a extremo.
+ *  4. Retry-only-failed — tras un lote con fallos, "Reintentar N fallidas"
+ *     relanza el fetch SOLO para las semanas en error (nunca para las que
+ *     ya tienen ✓), el toast final acumula el recuento real (éxitos
+ *     previos + éxitos del reintento), un segundo reintento sigue
+ *     funcionando si el primero vuelve a fallar, y el botón se deshabilita
+ *     mientras el reintento está en vuelo.
  *
  * Mocks:
  *  - next/navigation useRouter → refreshMock (vi.hoisted, para poder
@@ -427,5 +433,187 @@ describe("GenerateMesoWeeksButton", () => {
       );
     });
     expect(refreshMock).toHaveBeenCalled();
+  });
+
+  // -------------------------------------------------------------------------
+  // Retry-only-failed
+  // -------------------------------------------------------------------------
+
+  it("retries only the failed weeks, preserves prior successes, and toasts an accumulated result", async () => {
+    // First batch: mc-1 succeeds, mc-3 fails.
+    mockFetch.mockImplementation(
+      async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        if (body.microcycle_id === "mc-3") {
+          return { ok: false, status: 500, json: async () => ({}) };
+        }
+        return { ok: true, json: async () => ({ count: 3 }) };
+      },
+    );
+
+    render(<GenerateMesoWeeksButton weeks={WEEKS} methodologyId="meth-1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Generar semanas del mesociclo con IA/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Generar 2 semanas/i }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("Propuestas listas para 1 semana, 1 fallo"),
+      ),
+    );
+
+    const retryBtn = await screen.findByRole("button", {
+      name: /Reintentar 1 fallida/i,
+    });
+
+    // Retry: mc-3 succeeds this time. Only ONE fetch call should fire — for
+    // mc-3 — never re-requesting the already-succeeded mc-1.
+    mockFetch.mockClear();
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ count: 1 }),
+    }));
+
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    const retriedBody = JSON.parse(
+      (mockFetch.mock.calls[0] as [string, RequestInit])[1].body as string,
+    );
+    expect(retriedBody.microcycle_id).toBe("mc-3");
+
+    // Accumulated: the 1 success already banked before the retry + the 1
+    // fresh success from the retry = 2 total, 0 failures.
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining("Propuestas listas para 2 semanas, 0 fallos"),
+      ),
+    );
+    expect(refreshMock).toHaveBeenCalled();
+
+    // No failures left — the retry button disappears, only "Cerrar" remains.
+    expect(screen.queryByRole("button", { name: /Reintentar/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cerrar" })).toBeDefined();
+  });
+
+  it("supports a second retry when the first retry still fails, keeping the toast accumulation coherent", async () => {
+    // First batch: mc-1 succeeds, mc-3 fails.
+    mockFetch.mockImplementation(
+      async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        if (body.microcycle_id === "mc-3") {
+          return { ok: false, status: 500, json: async () => ({}) };
+        }
+        return { ok: true, json: async () => ({ count: 1 }) };
+      },
+    );
+
+    render(<GenerateMesoWeeksButton weeks={WEEKS} methodologyId="meth-1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Generar semanas del mesociclo con IA/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Generar 2 semanas/i }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    // First retry: mc-3 fails again.
+    mockFetch.mockClear();
+    mockFetch.mockImplementation(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Reintentar 1 fallida/i }),
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    expect(toast.error).toHaveBeenLastCalledWith(
+      expect.stringContaining("Propuestas listas para 1 semana, 1 fallo"),
+    );
+
+    // Second retry: mc-3 finally succeeds.
+    mockFetch.mockClear();
+    mockFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ count: 5 }),
+    }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Reintentar 1 fallida/i }),
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    const secondRetryBody = JSON.parse(
+      (mockFetch.mock.calls[0] as [string, RequestInit])[1].body as string,
+    );
+    expect(secondRetryBody.microcycle_id).toBe("mc-3");
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining("Propuestas listas para 2 semanas, 0 fallos"),
+      ),
+    );
+  });
+
+  it("disables the retry button (and Cerrar) while the retry batch is running", async () => {
+    // First batch: mc-1 succeeds, mc-3 fails.
+    mockFetch.mockImplementation(
+      async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        if (body.microcycle_id === "mc-3") {
+          return { ok: false, status: 500, json: async () => ({}) };
+        }
+        return { ok: true, json: async () => ({ count: 1 }) };
+      },
+    );
+
+    render(<GenerateMesoWeeksButton weeks={WEEKS} methodologyId="meth-1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Generar semanas del mesociclo con IA/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Generar 2 semanas/i }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    // Hang the retry's fetch call so the mid-flight UI can be inspected.
+    let resolveRetry: (value: unknown) => void = () => {};
+    mockFetch.mockClear();
+    mockFetch.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRetry = resolve;
+        }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Reintentar 1 fallida/i }),
+    );
+
+    const retryingBtn = await screen.findByRole("button", {
+      name: /Reintentando/i,
+    });
+    expect(retryingBtn).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Cerrar" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+
+    // Resolve so the pending promise doesn't leak into later tests.
+    resolveRetry({ ok: true, json: async () => ({ count: 1 }) });
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    // Back to idle: Cerrar re-enabled, no failures left so no retry button.
+    expect(screen.getByRole("button", { name: "Cerrar" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(screen.queryByRole("button", { name: /Reintentar/i })).toBeNull();
   });
 });

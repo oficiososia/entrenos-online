@@ -30,6 +30,16 @@
  * tocar generate-week-button.tsx más allá de la pura extracción de lógica
  * compartida. El propio botón de cabecera del mesociclo también se
  * deshabilita explícitamente vía `running` (ver handleOpenChange).
+ *
+ * Reintento solo-fallidas: al terminar un lote con fallos, el diálogo NO se
+ * cierra (se queda mostrando ✓/✗ por fila, como siempre) y ofrece un botón
+ * "Reintentar N fallidas" que relanza generateMesoWeeksSequentially — LA
+ * MISMA función, sin bifurcar la orquestación — pero solo con los weekIds
+ * que quedaron en "error"; las filas en "success" no se tocan ni se vuelven
+ * a pedir. El toast final ACUMULA el recuento real (éxitos ya consolidados
+ * antes del reintento + éxitos de este reintento; los fallos son solo los
+ * de este intento), así que un segundo o tercer reintento sigue siendo
+ * coherente con lo que de verdad hay generado (ver handleRetryFailed).
  */
 
 import * as React from "react";
@@ -225,6 +235,10 @@ export function GenerateMesoWeeksButton({
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [running, setRunning] = React.useState(false);
+  /** true solo mientras corre un reintento (handleRetryFailed) — distingue
+   * ese bucle del lote inicial (handleConfirm) para que el footer muestre
+   * "Reintentar…" deshabilitado en vez de volver a "Cancelar"/"Generar". */
+  const [retrying, setRetrying] = React.useState(false);
   const [rows, setRows] = React.useState<RowState[]>(() => initialRows(weeks));
 
   const noMethodology = !methodologyId;
@@ -248,6 +262,7 @@ export function GenerateMesoWeeksButton({
       // actuales (assignmentsCount puede haber cambiado desde la última vez
       // que se abrió, p.ej. tras aceptar propuestas de una tanda anterior).
       setRows(initialRows(weeks));
+      setRetrying(false); // defensivo: running=false ya lo implica, pero explícito al reabrir
     }
     setOpen(nextOpen);
   }
@@ -266,6 +281,28 @@ export function GenerateMesoWeeksButton({
   const errorCount = rows.filter((r) => r.status === "error").length;
   const finished = !running && successCount + errorCount > 0;
 
+  /**
+   * onProgress compartido por handleConfirm y handleRetryFailed — pinta el
+   * estado ✓/✗/spinner por fila en tiempo real, sea cual sea el bucle
+   * (lote inicial o reintento) que esté llamando a
+   * generateMesoWeeksSequentially. Una sola fuente de verdad evita que el
+   * reintento reimplemente su propio pintado de filas.
+   */
+  function handleProgress(progress: WeekGenerationProgress) {
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === progress.weekId
+          ? {
+              ...r,
+              status: progress.status,
+              count: progress.count,
+              error: progress.error,
+            }
+          : r,
+      ),
+    );
+  }
+
   async function handleConfirm() {
     const selectedIds = rows.filter((r) => r.selected).map((r) => r.id);
     if (selectedIds.length === 0 || running) return;
@@ -275,25 +312,66 @@ export function GenerateMesoWeeksButton({
     const summary = await generateMesoWeeksSequentially(
       selectedIds,
       requestGenerateWeek,
-      (progress) => {
-        setRows((prev) =>
-          prev.map((r) =>
-            r.id === progress.weekId
-              ? {
-                  ...r,
-                  status: progress.status,
-                  count: progress.count,
-                  error: progress.error,
-                }
-              : r,
-          ),
-        );
-      },
+      handleProgress,
     );
 
     setRunning(false);
 
     const succ = summary.succeeded;
+    const fail = summary.failed;
+    const message = `Propuestas listas para ${succ} semana${succ === 1 ? "" : "s"}, ${fail} fallo${fail === 1 ? "" : "s"}.`;
+    if (fail === 0) {
+      toast.success(message);
+    } else {
+      toast.error(message);
+    }
+    router.refresh();
+  }
+
+  /**
+   * Reintenta SOLO las semanas que quedaron en estado "error" del último
+   * lote — reusa generateMesoWeeksSequentially/requestGenerateWeek tal cual
+   * (misma orquestación secuencial continue-on-error, misma llamada a la
+   * API), solo que con una lista de weekIds más corta. Las filas en
+   * "success" no se tocan; las que se reintentan vuelven a "pending" ANTES
+   * de lanzar el bucle (limpiando count/error) para que el coach vea el
+   * reset inmediato en toda la tanda, aunque el bucle tarde en llegar a esa
+   * fila concreta.
+   *
+   * El toast final ACUMULA el recuento real: `baselineSucceeded` congela
+   * los éxitos ya consolidados en el momento del click (antes de resetear
+   * nada), y se suma a los éxitos de ESTE reintento; los fallos son solo
+   * los de este intento (los previos ya no existen como tales — quedan
+   * sustituidos por el resultado de este intento). Si vuelve a fallar,
+   * errorCount > 0 de nuevo y el botón "Reintentar" reaparece: se puede
+   * repetir cuantas veces haga falta.
+   */
+  async function handleRetryFailed() {
+    const failedIds = rows.filter((r) => r.status === "error").map((r) => r.id);
+    if (failedIds.length === 0 || running) return;
+
+    const baselineSucceeded = successCount;
+
+    setRetrying(true);
+    setRunning(true);
+    setRows((prev) =>
+      prev.map((r) =>
+        r.status === "error"
+          ? { ...r, status: "pending", error: undefined, count: undefined }
+          : r,
+      ),
+    );
+
+    const summary = await generateMesoWeeksSequentially(
+      failedIds,
+      requestGenerateWeek,
+      handleProgress,
+    );
+
+    setRunning(false);
+    setRetrying(false);
+
+    const succ = baselineSucceeded + summary.succeeded;
     const fail = summary.failed;
     const message = `Propuestas listas para ${succ} semana${succ === 1 ? "" : "s"}, ${fail} fallo${fail === 1 ? "" : "s"}.`;
     if (fail === 0) {
@@ -395,18 +473,37 @@ export function GenerateMesoWeeksButton({
         </div>
 
         <p className="text-[11px] text-muted-foreground">
-          {running
-            ? `Generando… ${successCount + errorCount}/${selectedCount} semanas procesadas.`
-            : finished
-              ? `${successCount} generada${successCount === 1 ? "" : "s"}, ${errorCount} fallida${errorCount === 1 ? "" : "s"}.`
-              : `Se generarán propuestas para ${selectedCount} semana${selectedCount === 1 ? "" : "s"} (${estimateBatchDurationLabel(selectedCount)}).`}
+          {retrying
+            ? "Reintentando las semanas fallidas…"
+            : running
+              ? `Generando… ${successCount + errorCount}/${selectedCount} semanas procesadas.`
+              : finished
+                ? `${successCount} generada${successCount === 1 ? "" : "s"}, ${errorCount} fallida${errorCount === 1 ? "" : "s"}.`
+                : `Se generarán propuestas para ${selectedCount} semana${selectedCount === 1 ? "" : "s"} (${estimateBatchDurationLabel(selectedCount)}).`}
         </p>
 
         <DialogFooter>
-          {finished ? (
-            <Button size="sm" onClick={() => setOpen(false)}>
-              Cerrar
-            </Button>
+          {finished || retrying ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={running}
+              >
+                Cerrar
+              </Button>
+              {retrying || errorCount > 0 ? (
+                <Button size="sm" onClick={handleRetryFailed} disabled={running}>
+                  {retrying ? (
+                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                  ) : null}
+                  {retrying
+                    ? "Reintentando…"
+                    : `Reintentar ${errorCount} fallida${errorCount === 1 ? "" : "s"}`}
+                </Button>
+              ) : null}
+            </>
           ) : (
             <>
               <Button
