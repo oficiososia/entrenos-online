@@ -11,12 +11,19 @@
  * Fase E7. Reutilizable por la query server-only (`analysis-queries.ts`), por
  * tests (`principles.test.ts`) y, si se quisiera, por la UI.
  *
- * Las cuatro reglas:
+ * Las cuatro reglas del orquestador `analyzeMicrocycle` (una por microciclo):
  *   1. Polarización 80/20         (Seiler & Kjerland 2006; Seiler 2010)
  *   2. Sobrecarga progresiva 10%  (Bompa & Haff, "Periodization"; ACSM)
  *   3. Especificidad / SAID       (principio SAID; Bompa & Haff)
  *   4. Recuperación / descarga    (Bompa & Haff; ACSM)
+ *
+ * Más un guardarraíl adicional que opera sobre SESIONES individuales de todo
+ * el plan (no un único microciclo), `analyzeSessionSpikes` — señal
+ * `pico_sesion_individual` del backlog Review 2.0 #3 (ver su JSDoc más abajo).
  */
+
+import { disciplineLabel } from "@/lib/format";
+import { addDays, formatDate, formatShortDate, parseDate } from "@/lib/periodization/utils";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                             */
@@ -28,7 +35,8 @@ export type CoachingPrinciple =
   | "polarization"
   | "progressive_overload"
   | "specificity"
-  | "recovery";
+  | "recovery"
+  | "session_spike";
 
 export interface CoachingSuggestion {
   /** Id estable y único dentro del análisis (para keys de React y dedupe). */
@@ -111,6 +119,35 @@ export interface MicrocycleAnalysisInput {
   weeksToEvent: number | null;
 }
 
+/**
+ * Carga PLANEADA de UNA sesión/asignación, ya reducida a un único número
+ * comparable — mismo criterio que `loadMetric` usa para las cargas semanales:
+ * duración (segundos) si existe, si no volumen (metros). Entrada de
+ * `analyzeSessionSpikes` (guardarraíl de pico de sesión individual).
+ */
+export interface PlannedSessionLoad {
+  /** Id de la asignación (para el id estable de la sugerencia). */
+  assignmentId: string;
+  /** Microciclo al que pertenece (para agrupar la sugerencia en el panel semanal existente). */
+  microcycleId: string;
+  /** Fecha planificada `YYYY-MM-DD`. */
+  date: string;
+  /** Código de disciplina (`natacion`|`ciclismo`|`carrera`, ya normalizado por el caller). */
+  disciplineCode: string;
+  /** Carga comparable de la sesión, o `null`/`<=0` si no es estimable (se excluye por completo). */
+  load: number | null;
+}
+
+/**
+ * Resultado de `analyzeSessionSpikes`: la sugerencia junto al microciclo de la
+ * sesión que la disparó, para que el caller (`analysis-queries.ts`) la agrupe
+ * en el panel semanal existente junto a las de `analyzeMicrocycle`.
+ */
+export interface SessionSpikeResult {
+  microcycleId: string;
+  suggestion: CoachingSuggestion;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Umbrales documentados (constantes con su cita)                             */
 /* -------------------------------------------------------------------------- */
@@ -162,6 +199,29 @@ const RECOVERY_BLOCK_WEEKS = 4;
 const RECOVERY_DELOAD_DROP = 0.4; // -40% de volumen cuenta como descarga
 const RECOVERY_SOURCE =
   'Bompa & Haff, "Periodization" — descarga cada 3-4 semanas (~40-50% menos volumen)';
+
+/**
+ * Pico de SESIÓN individual vs. historial reciente (señal `pico_sesion_individual`,
+ * backlog Review 2.0 #3 — docs/metodologias/monitorizacion-carga-dia-a-dia.md
+ * §2.2/§5.1/§8). Frandsen et al. (2025, Br J Sports Med, n=5.205, 588.071
+ * sesiones) encontró que el riesgo de lesión se concentra en el PICO de una
+ * sesión individual frente al historial reciente de esa disciplina (HR
+ * 1.52-2.28, significativos y crecientes con la magnitud del exceso), mientras
+ * que en la MISMA cohorte el ACWR semanal resultó protector/nulo — evidencia
+ * directa (no solo teórica) de que la resolución semanal puede estar mirando
+ * la señal equivocada. Es la recomendación con mejor evidencia de ese brief.
+ *
+ * Umbral: > 30% por encima de la sesión MÁS EXIGENTE de la MISMA disciplina en
+ * los 30 días anteriores (dentro del plan). Certeza ALTA para la dirección,
+ * BAJA para el corte exacto (el propio brief: "no hay un corte único... usar
+ * el propio historial del atleta como referencia móvil, no un % universal") —
+ * por eso un único umbral y severidad `warn` fija, sin segundo escalón a
+ * `alert` como en `ruleProgressiveOverload` (no hay evidencia para graduarlo).
+ */
+const SESSION_SPIKE_LOOKBACK_DAYS = 30;
+const SESSION_SPIKE_THRESHOLD = 0.3; // +30%
+const SESSION_SPIKE_SOURCE =
+  "Frandsen et al. (2025), Br J Sports Med 59(17):e109380 — pico de sesión individual vs. historial de 30 días (n=5.205)";
 
 /**
  * Especificidad / principio SAID ("Specific Adaptations to Imposed Demands";
@@ -396,9 +456,113 @@ function ruleSpecificity(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
   return out;
 }
 
+/**
+ * Guardarraíl de PICO DE SESIÓN INDIVIDUAL (señal `pico_sesion_individual`,
+ * ver constantes/cita arriba). A diferencia de las cuatro reglas anteriores,
+ * NO opera sobre un único microciclo: recibe TODAS las sesiones con carga
+ * estimable de todo el plan (la ventana de 30 días puede cruzar la frontera
+ * de microciclo/mesociclo) y, para cada una, la compara contra el MÁXIMO de
+ * la MISMA disciplina estrictamente anterior dentro de esos 30 días.
+ *
+ * Casos borde (decisión documentada, brief §5.1/§7):
+ *  - Sin NINGUNA sesión previa de la misma disciplina en los 30 días
+ *    anteriores (primeras semanas del plan, o disciplina recién iniciada) →
+ *    NO avisa. El brief desaconseja explícitamente sustituir la referencia
+ *    móvil del propio atleta por un corte absoluto universal ("no hay un
+ *    corte único... usar el propio historial como referencia móvil"); sin
+ *    historial no hay referencia, así que no se inventa un número de
+ *    reemplazo ni se avisa "por si acaso".
+ *  - Sesión sin carga estimable (`load` `null`/`<=0`) → se excluye por
+ *    completo: ni se evalúa como posible pico, ni cuenta como referencia
+ *    histórica para otras sesiones de su disciplina (skip silencioso).
+ *  - Compara SIEMPRE dentro de la MISMA disciplina (natación vs. natación,
+ *    ciclismo vs. ciclismo, carrera vs. carrera) — nunca mezcla disciplinas.
+ *
+ * Solo usa datos PLANEADOS del propio plan (no datos reales/Strava): mantiene
+ * el guardarraíl autocontenido y consistente con el resto de este motor, que
+ * ya trabaja enteramente sobre lo planificado.
+ *
+ * Pura y determinista — testeada en `principles.test.ts`.
+ */
+export function analyzeSessionSpikes(
+  sessions: PlannedSessionLoad[],
+): SessionSpikeResult[] {
+  const withLoad = sessions
+    .filter((s) => s.load != null && s.load > 0)
+    .map((s) => ({ ...s, load: s.load as number }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const out: SessionSpikeResult[] = [];
+
+  for (const session of withLoad) {
+    const windowStart = formatDate(
+      addDays(parseDate(session.date), -SESSION_SPIKE_LOOKBACK_DAYS),
+    );
+    const priorLoads = withLoad.filter(
+      (s) =>
+        s.disciplineCode === session.disciplineCode &&
+        s.date < session.date &&
+        s.date >= windowStart,
+    );
+    // Sin histórico de 30d en esta disciplina -> no hay referencia móvil del
+    // propio atleta con la que comparar (ver casos borde en el JSDoc).
+    if (priorLoads.length === 0) continue;
+
+    const maxPriorLoad = Math.max(...priorLoads.map((s) => s.load));
+    if (maxPriorLoad <= 0) continue;
+
+    const excessRatio = session.load / maxPriorLoad - 1;
+    if (excessRatio <= SESSION_SPIKE_THRESHOLD) continue;
+
+    const label = disciplineLabel(session.disciplineCode);
+    const labelLower = label.toLowerCase();
+    out.push({
+      microcycleId: session.microcycleId,
+      suggestion: {
+        id: `${session.microcycleId}:session_spike:${session.assignmentId}`,
+        principle: "session_spike",
+        severity: "warn",
+        title: `Pico de sesión — ${label} ${formatShortDate(session.date)} (+${pct(excessRatio)})`,
+        detail: `Esta sesión de ${labelLower} del ${formatShortDate(
+          session.date,
+        )} supera en ${pct(
+          excessRatio,
+        )} la sesión de ${labelLower} más exigente de los últimos 30 días — el riesgo de lesión se concentra en picos de SESIÓN individual, más que en la progresión semanal (Frandsen et al. 2025). Modera esta sesión o añade recuperación alrededor.`,
+        source: SESSION_SPIKE_SOURCE,
+      },
+    });
+  }
+
+  return out;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Orquestador público                                                        */
 /* -------------------------------------------------------------------------- */
+
+const SEVERITY_RANK: Record<SuggestionSeverity, number> = {
+  alert: 0,
+  warn: 1,
+  info: 2,
+};
+
+/**
+ * Ordena sugerencias por severidad descendente (`alert` → `warn` → `info`) y,
+ * dentro de cada severidad, por principio para una salida estable. Extraída
+ * de `analyzeMicrocycle` (mismo comportamiento, sin cambios) y EXPORTADA para
+ * que `analysis-queries.ts` pueda re-ordenar tras fusionar, por microciclo,
+ * las sugerencias de `analyzeSessionSpikes` (otro nivel de agregación: todo
+ * el plan, no un único microciclo) con las de `analyzeMicrocycle`.
+ */
+export function sortSuggestionsBySeverity(
+  suggestions: CoachingSuggestion[],
+): CoachingSuggestion[] {
+  return [...suggestions].sort((a, b) => {
+    const bySeverity = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+    if (bySeverity !== 0) return bySeverity;
+    return a.principle.localeCompare(b.principle);
+  });
+}
 
 /**
  * Analiza un microciclo y devuelve las sugerencias de las cuatro reglas,
@@ -415,15 +579,5 @@ export function analyzeMicrocycle(
     ...ruleRecovery(input),
   ];
 
-  const severityRank: Record<SuggestionSeverity, number> = {
-    alert: 0,
-    warn: 1,
-    info: 2,
-  };
-
-  return suggestions.sort((a, b) => {
-    const bySeverity = severityRank[a.severity] - severityRank[b.severity];
-    if (bySeverity !== 0) return bySeverity;
-    return a.principle.localeCompare(b.principle);
-  });
+  return sortSuggestionsBySeverity(suggestions);
 }

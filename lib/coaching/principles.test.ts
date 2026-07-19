@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   analyzeMicrocycle,
+  analyzeSessionSpikes,
+  sortSuggestionsBySeverity,
   type CoachingSuggestion,
   type MicrocycleAnalysisInput,
+  type PlannedSessionLoad,
   type WeeklyLoad,
   type ZoneTimeBands,
 } from "./principles";
@@ -48,6 +51,19 @@ function byPrinciple(
   principle: CoachingSuggestion["principle"],
 ): CoachingSuggestion[] {
   return suggestions.filter((s) => s.principle === principle);
+}
+
+function sessionLoad(
+  partial: Partial<PlannedSessionLoad> = {},
+): PlannedSessionLoad {
+  return {
+    assignmentId: "a-1",
+    microcycleId: "mc-1",
+    date: "2026-01-01",
+    disciplineCode: "carrera",
+    load: 3600,
+    ...partial,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -380,5 +396,224 @@ describe("analyzeMicrocycle (orquestador)", () => {
     );
     const ids = out.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 5. Pico de sesión individual (analyzeSessionSpikes)                        */
+/* -------------------------------------------------------------------------- */
+
+describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_individual)", () => {
+  it("supera el umbral (+30%) frente al máximo previo de la misma disciplina → warn", () => {
+    const prior = sessionLoad({
+      assignmentId: "a-prior",
+      date: "2026-01-01",
+      disciplineCode: "carrera",
+      load: 3000,
+    });
+    // +50% sobre el previo, 14 días después (dentro de la ventana de 30d).
+    const spike = sessionLoad({
+      assignmentId: "a-spike",
+      date: "2026-01-15",
+      disciplineCode: "carrera",
+      load: 4500,
+    });
+
+    const out = analyzeSessionSpikes([prior, spike]);
+
+    expect(out).toHaveLength(1);
+    expect(out[0].microcycleId).toBe(spike.microcycleId);
+    expect(out[0].suggestion.principle).toBe("session_spike");
+    expect(out[0].suggestion.severity).toBe("warn");
+    expect(out[0].suggestion.id).toContain("a-spike");
+    expect(out[0].suggestion.detail.toLowerCase()).toContain("carrera");
+    expect(out[0].suggestion.source.toLowerCase()).toContain("frandsen");
+  });
+
+  it("no supera el umbral (dentro de +30%) → sin aviso", () => {
+    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    // +20%: por debajo del +30%.
+    const curr = sessionLoad({
+      assignmentId: "a-2",
+      date: "2026-01-10",
+      load: 3600,
+    });
+
+    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+  });
+
+  it("justo por debajo del umbral (+29%) → sin aviso (umbral estricto: > 30%, no >=)", () => {
+    const prior = sessionLoad({ date: "2026-01-01", load: 1000 });
+    const curr = sessionLoad({
+      assignmentId: "a-2",
+      date: "2026-01-10",
+      load: 1290, // +29%
+    });
+
+    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+  });
+
+  it("justo por encima del umbral (+31%) → aviso", () => {
+    const prior = sessionLoad({ date: "2026-01-01", load: 1000 });
+    const curr = sessionLoad({
+      assignmentId: "a-2",
+      date: "2026-01-10",
+      load: 1310, // +31%
+    });
+
+    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(1);
+  });
+
+  it("borde de la ventana: prior EXACTAMENTE 30 días antes cuenta (inclusive)", () => {
+    const prior = sessionLoad({
+      assignmentId: "a-prior",
+      date: "2026-01-01",
+      load: 3000,
+    });
+    // 2026-01-31 está exactamente 30 días después de 2026-01-01.
+    const curr = sessionLoad({
+      assignmentId: "a-30d",
+      date: "2026-01-31",
+      load: 5000, // +66.7%
+    });
+
+    const out = analyzeSessionSpikes([prior, curr]);
+    expect(out).toHaveLength(1);
+    expect(out[0].suggestion.id).toContain("a-30d");
+  });
+
+  it("borde de la ventana: prior 31 días antes NO cuenta (fuera de ventana → sin histórico → sin aviso)", () => {
+    const prior = sessionLoad({
+      assignmentId: "a-prior",
+      date: "2026-01-01",
+      load: 3000,
+    });
+    // 2026-02-01 está 31 días después de 2026-01-01 (fuera de la ventana de 30d).
+    const curr = sessionLoad({
+      assignmentId: "a-31d",
+      date: "2026-02-01",
+      load: 10_000, // exceso enorme, pero sin referencia válida en ventana
+    });
+
+    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+  });
+
+  it("sin histórico de 30d (primera sesión de la disciplina en el plan) → NO avisa (decisión documentada: sin corte absoluto universal)", () => {
+    const first = sessionLoad({ date: "2026-03-01", load: 50_000 });
+    expect(analyzeSessionSpikes([first])).toHaveLength(0);
+  });
+
+  it("disciplinas separadas: una sesión de OTRA disciplina no sirve de referencia (sin histórico EN SU disciplina → sin aviso)", () => {
+    const cyclingHuge = sessionLoad({
+      assignmentId: "a-bike",
+      disciplineCode: "ciclismo",
+      date: "2026-01-01",
+      load: 50_000,
+    });
+    // Primera sesión de CARRERA del plan: sin historial de carrera, aunque
+    // exista un ciclismo enorme antes — no debe compararse entre disciplinas.
+    const firstRun = sessionLoad({
+      assignmentId: "a-run",
+      disciplineCode: "carrera",
+      date: "2026-01-05",
+      load: 4000,
+    });
+
+    expect(analyzeSessionSpikes([cyclingHuge, firstRun])).toHaveLength(0);
+  });
+
+  it("disciplinas separadas: el máximo de OTRA disciplina no diluye el umbral de la disciplina propia", () => {
+    // Ciclismo enorme entre medias — si el motor mezclara disciplinas, el
+    // ratio de exceso de la sesión de carrera de abajo saldría por debajo del
+    // umbral (4500/50000 < 1.3) en vez de por encima (4500/3000 > 1.3).
+    const firstRun = sessionLoad({
+      assignmentId: "a-run-1",
+      disciplineCode: "carrera",
+      date: "2026-01-01",
+      load: 3000,
+    });
+    const bigCycling = sessionLoad({
+      assignmentId: "a-bike",
+      disciplineCode: "ciclismo",
+      date: "2026-01-03",
+      load: 50_000,
+    });
+    const spikeRun = sessionLoad({
+      assignmentId: "a-run-2",
+      disciplineCode: "carrera",
+      date: "2026-01-10",
+      load: 4500, // +50% sobre el máximo de CARRERA (3000), no sobre ciclismo
+    });
+
+    const out = analyzeSessionSpikes([firstRun, bigCycling, spikeRun]);
+    expect(out).toHaveLength(1);
+    expect(out[0].suggestion.id).toContain("a-run-2");
+  });
+
+  it("sesión sin carga estimable (load null) → skip silencioso, no participa como target", () => {
+    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    const noLoad = sessionLoad({
+      assignmentId: "a-noload",
+      date: "2026-01-10",
+      load: null,
+    });
+
+    expect(analyzeSessionSpikes([prior, noLoad])).toHaveLength(0);
+  });
+
+  it("sesión sin carga estimable (load null) → tampoco cuenta como referencia histórica de otras", () => {
+    // Si `noLoad` (sin carga) se colara como referencia con valor 0, cualquier
+    // sesión con carga > 0 dispararía un falso "pico" absurdo. Debe ignorarse
+    // por completo y caer en "sin histórico" (la única sesión válida es la
+    // propia, sin referencia previa).
+    const noLoad = sessionLoad({
+      assignmentId: "a-noload",
+      date: "2026-01-01",
+      load: null,
+    });
+    const only = sessionLoad({
+      assignmentId: "a-only",
+      date: "2026-01-10",
+      load: 1000,
+    });
+
+    expect(analyzeSessionSpikes([noLoad, only])).toHaveLength(0);
+  });
+
+  it("plan sin sesiones → []", () => {
+    expect(analyzeSessionSpikes([])).toEqual([]);
+  });
+
+  it("se fusiona e interlea correctamente con analyzeMicrocycle vía sortSuggestionsBySeverity (integración panel real)", () => {
+    // Simula lo que hace analysis-queries.ts: junta las sugerencias de
+    // analyzeMicrocycle (por microciclo) con las de analyzeSessionSpikes
+    // (por sesión) y re-ordena por severidad para el mismo panel semanal.
+    const microSuggestions = analyzeMicrocycle(
+      input({
+        // 60% Z4+ -> alert de polarización.
+        zoneBands: bands({ low_s: 4000, high_s: 6000 }),
+      }),
+    );
+    expect(microSuggestions[0].severity).toBe("alert");
+
+    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    const spike = sessionLoad({
+      assignmentId: "a-spike",
+      date: "2026-01-15",
+      load: 4500, // +50% -> warn
+    });
+    const spikeResults = analyzeSessionSpikes([prior, spike]);
+    expect(spikeResults).toHaveLength(1);
+
+    const merged = sortSuggestionsBySeverity([
+      ...microSuggestions,
+      spikeResults[0].suggestion,
+    ]);
+
+    // El alert de polarización va primero; el warn de pico de sesión entra
+    // ordenado junto al resto (no al final ni duplicado).
+    expect(merged[0].severity).toBe("alert");
+    expect(merged.some((s) => s.principle === "session_spike")).toBe(true);
+    expect(merged).toHaveLength(microSuggestions.length + 1);
   });
 });

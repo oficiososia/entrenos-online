@@ -11,9 +11,12 @@ import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
 import {
   analyzeMicrocycle,
+  analyzeSessionSpikes,
+  sortSuggestionsBySeverity,
   type CoachingSuggestion,
   type EventType,
   type MicrocycleAnalysisInput,
+  type PlannedSessionLoad,
   type WeeklyLoad,
   type ZoneTimeBands,
 } from "@/lib/coaching/principles";
@@ -107,6 +110,20 @@ function loadOf(a: AssignmentRow): { volume_m: number; duration_s: number } {
   };
 }
 
+/**
+ * Código de disciplina de una asignación — sesión compuesta usa la disciplina
+ * de la sesión (`workout_sessions.discipline_id`); workout simple usa la del
+ * bloque de catálogo. `null` si no hay ninguna resoluble (p.ej. una asignación
+ * de solo `custom_description`, sin workout/sesión enlazados): esa asignación
+ * no puede compararse por disciplina y se excluye del guardarraíl de pico de
+ * sesión (`analyzeSessionSpikes`/`flattenSessionLoads`).
+ */
+function disciplineOf(a: AssignmentRow): string | null {
+  if (a.session) return a.session.discipline.code || null;
+  const block = a.workout?.block ?? null;
+  return block?.disc_code || null;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Construcción de la entrada de análisis por microciclo                      */
 /* -------------------------------------------------------------------------- */
@@ -173,6 +190,52 @@ function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
   return flat;
 }
 
+/**
+ * Aplana TODAS las asignaciones del plan (todas las semanas, sin la ventana de
+ * 4 que usa `flattenMicrocycles`) a `PlannedSessionLoad[]` para el guardarraíl
+ * de pico de sesión individual (`analyzeSessionSpikes`, señal
+ * `pico_sesion_individual`, backlog Review 2.0 #3): necesita ver hasta 30 días
+ * de calendario hacia atrás, que puede cruzar la frontera de
+ * microciclo/mesociclo, así que no puede acotarse a una única semana.
+ *
+ * Reutiliza `loadOf` (misma noción de carga que ya usa este motor para las
+ * cargas semanales de `ruleProgressiveOverload`: duración preferida, volumen
+ * si no hay duración) — un solo criterio de "carga" dentro de este panel, en
+ * vez de mezclar con TSS planeado (columna `planned_tss`, existe en BD pero
+ * este motor no la lee hoy; introducirla aquí crearía dos nociones de carga
+ * incoherentes entre sí dentro del mismo panel de avisos).
+ *
+ * Asignaciones sin disciplina resoluble se excluyen (no se puede comparar
+ * "misma disciplina"); asignaciones sin carga estimable quedan con
+ * `load: null` y las excluye `analyzeSessionSpikes` (skip silencioso).
+ */
+function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
+  const out: PlannedSessionLoad[] = [];
+
+  for (const meso of p.mesocycles) {
+    for (const mc of meso.microcycles as MicrocycleRow[]) {
+      for (const a of mc.assignments) {
+        const disciplineCode = disciplineOf(a);
+        if (!disciplineCode) continue;
+
+        const l = loadOf(a);
+        const load =
+          l.duration_s > 0 ? l.duration_s : l.volume_m > 0 ? l.volume_m : null;
+
+        out.push({
+          assignmentId: a.id,
+          microcycleId: mc.id,
+          date: a.scheduled_date,
+          disciplineCode,
+          load,
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
 /** Semanas (enteras, hacia arriba) desde `weekStart` hasta `eventDate`. */
 function weeksToEvent(
   weekStart: string,
@@ -199,6 +262,12 @@ function weeksToEvent(
  *
  * Devuelve solo los microciclos con AL MENOS una sugerencia, en orden
  * cronológico. Devuelve `[]` si la periodización no existe o no es accesible.
+ *
+ * Incluye también el guardarraíl de pico de sesión individual
+ * (`analyzeSessionSpikes`, señal `pico_sesion_individual`): sus sugerencias se
+ * agrupan por microciclo y se fusionan con las de `analyzeMicrocycle` de esa
+ * misma semana, re-ordenadas juntas por severidad — mismo panel, mismo
+ * formato/fuente que el resto de sugerencias de este motor.
  */
 export async function getMicrocycleSuggestions(
   periodizationId: string,
@@ -214,6 +283,16 @@ export async function getMicrocycleSuggestions(
     ?? allGoalEvents.find((e) => e.priority === "A") ?? null;
   const eventType = (linkedEvent?.distance ?? null) as EventType;
   const eventDate = linkedEvent?.event_date ?? null;
+
+  // Pico de sesión individual: agrupado por microciclo para fusionarse abajo.
+  const sessionSpikesByMicro = new Map<string, CoachingSuggestion[]>();
+  for (const { microcycleId, suggestion } of analyzeSessionSpikes(
+    flattenSessionLoads(p),
+  )) {
+    const arr = sessionSpikesByMicro.get(microcycleId) ?? [];
+    arr.push(suggestion);
+    sessionSpikesByMicro.set(microcycleId, arr);
+  }
 
   const out: MicrocycleSuggestions[] = [];
 
@@ -234,7 +313,10 @@ export async function getMicrocycleSuggestions(
       weeksToEvent: weeksToEvent(m.weekStart, eventDate),
     };
 
-    const suggestions = analyzeMicrocycle(analysisInput);
+    const suggestions = sortSuggestionsBySeverity([
+      ...analyzeMicrocycle(analysisInput),
+      ...(sessionSpikesByMicro.get(m.microcycleId) ?? []),
+    ]);
     if (suggestions.length === 0) continue;
 
     out.push({
