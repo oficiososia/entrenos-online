@@ -55,7 +55,12 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
-import { formatLongDate } from "@/lib/periodization/utils";
+import {
+  formatAthleteFeeling,
+  formatAthleteRpe,
+  formatLongDate,
+  hasAthleteFeedback,
+} from "@/lib/periodization/utils";
 import type {
   AssignmentRow,
   SessionSegmentSummary,
@@ -259,17 +264,10 @@ export function AssignmentDetailSheet({
                   />
                 )}
 
-                {assignment.athlete_feedback ? (
+                {hasAthleteFeedback(assignment) ? (
                   <>
                     <Separator />
-                    <section className="flex flex-col gap-1.5">
-                      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Feedback del atleta
-                      </h3>
-                      <p className="text-sm text-foreground">
-                        {assignment.athlete_feedback}
-                      </p>
-                    </section>
+                    <AthleteFeedbackSection assignment={assignment} />
                   </>
                 ) : null}
 
@@ -383,6 +381,57 @@ export function AssignmentDetailSheet({
 /* -------------------------------------------------------------------------- */
 /* Sub-components                                                             */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * "Feedback del atleta" — RPE, sensación y nota libre que el atleta reporta
+ * desde `entrenos-atleta` (RPC `athlete_log_assignment`). Antes de este
+ * cambio solo se mostraba `athlete_feedback` (la nota); `athlete_rpe` y
+ * `athlete_feeling` ya se capturaban desde hace meses pero no se pintaban en
+ * ningún sitio del coach (docs/specs/app-atleta/mapa-y-divergencias.md §4.1).
+ *
+ * Solo se monta cuando `hasAthleteFeedback(assignment)` es true (ver caller)
+ * — si el atleta no dejó nada, la sección entera se omite (mismo criterio que
+ * `FeedbackTags` en entrenos-atleta/components/agenda/_shared.tsx: null en
+ * vez de un hueco vacío o un "sin feedback" permanente en cada asignación
+ * planificada que aún no ha ocurrido).
+ *
+ * Deliberadamente NO muestra fecha: no hay columna fiable para "cuándo dejó
+ * el feedback el atleta" — ver la nota larga en
+ * `lib/periodization/queries.ts` (`AssignmentRow.athlete_feeling`) sobre por
+ * qué `completed_at` no sirve para esto (lo escribe el COACH, no el atleta).
+ */
+function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
+  const rpeLabel = formatAthleteRpe(assignment.athlete_rpe);
+  const feeling = formatAthleteFeeling(assignment.athlete_feeling);
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Feedback del atleta
+      </h3>
+      {rpeLabel || feeling ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {rpeLabel ? (
+            <Badge variant="secondary" className="font-mono tabular-nums">
+              RPE {rpeLabel}
+            </Badge>
+          ) : null}
+          {feeling ? (
+            <Badge variant="secondary">
+              <span aria-hidden="true">{feeling.emoji}</span>
+              {feeling.label}
+            </Badge>
+          ) : null}
+        </div>
+      ) : null}
+      {assignment.athlete_feedback ? (
+        <p className="whitespace-pre-wrap text-sm text-foreground">
+          {assignment.athlete_feedback}
+        </p>
+      ) : null}
+    </section>
+  );
+}
 
 function ExportSection({
   assignment,

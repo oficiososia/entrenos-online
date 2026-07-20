@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Target } from "lucide-react";
+import { Loader2, MessageCircle, Target } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   addDays,
   formatDate,
   formatShortDate,
+  hasAthleteFeedback,
   parseDate,
 } from "@/lib/periodization/utils";
 import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
@@ -75,6 +76,15 @@ export function MicrocycleGrid({
     days.push({ iso, assignments, within });
   }
 
+  // Barato: `microcycle.assignments` ya está en memoria (viene del fetch de
+  // toda la periodización, sin query adicional) — ver nota en el brief de
+  // esta tarea sobre por qué el contador vive aquí (panel de la semana) y no
+  // en el roster (ese sí exigiría una query agregada nueva por atleta,
+  // lib/athletes/roster-queries.ts, fuera de alcance de este cambio). No dice
+  // "nuevo": no hay columna de "visto/no visto" por el coach, así que sería
+  // deshonesto reclamar novedad — solo cuenta feedback presente.
+  const feedbackCount = microcycle.assignments.filter(hasAthleteFeedback).length;
+
   return (
     <div className="group flex flex-col gap-1">
       <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -93,6 +103,15 @@ export function MicrocycleGrid({
         <span className="ml-auto font-mono tabular-nums">
           {microcycle.assignments.length} sesiones
         </span>
+        {feedbackCount > 0 ? (
+          <span
+            className="inline-flex items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+            title={`${feedbackCount} ${feedbackCount === 1 ? "sesión" : "sesiones"} con feedback del atleta`}
+          >
+            <MessageCircle className="size-3" aria-hidden="true" />
+            {feedbackCount}
+          </span>
+        ) : null}
         <GenerateWeekButton
           microcycleId={microcycle.id}
           noMethodology={!methodologyId}

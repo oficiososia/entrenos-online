@@ -161,3 +161,79 @@ export function dayInitial(date: Date): string {
   const initials = ["D", "L", "M", "X", "J", "V", "S"];
   return initials[date.getUTCDay()];
 }
+
+/* -------------------------------------------------------------------------- */
+/* Feedback del atleta (workout_assignments.athlete_rpe/athlete_feeling/      */
+/* athlete_feedback) — ver lib/periodization/queries.ts:AssignmentRow para el */
+/* porqué de las 3 columnas y la nota sobre "no hay fecha fiable".            */
+/* -------------------------------------------------------------------------- */
+
+/** Forma estructural mínima que necesitan estos helpers — evita importar
+ * `AssignmentRow` de `./queries` (que arrastra `import "server-only"` y no
+ * debe evaluarse desde componentes cliente). Cualquier objeto con estos 3
+ * campos (p.ej. un `AssignmentRow` completo) encaja por tipado estructural. */
+export interface AthleteFeedbackFields {
+  athlete_feedback: string | null;
+  athlete_rpe: number | null;
+  athlete_feeling: string | null;
+}
+
+/** True si el atleta dejó CUALQUIER dato de feedback (RPE, sensación o nota
+ * libre) en esta asignación. Usado para: el indicador discreto de la celda
+ * del calendario (assignment-card.tsx), el contador de la semana
+ * (microcycle-grid.tsx) y para decidir si el bloque "Feedback del atleta" del
+ * sheet de detalle se pinta o se omite del todo (assignment-detail-sheet.tsx).
+ * `!= null` (no truthy) para que `athlete_rpe === 0` (RPE mínimo, valor
+ * legítimo) cuente como "hay feedback". */
+export function hasAthleteFeedback(a: AthleteFeedbackFields): boolean {
+  return a.athlete_rpe != null || !!a.athlete_feeling || !!a.athlete_feedback;
+}
+
+/**
+ * Formatea el RPE como `"{n}/10"`. `null`/`undefined` → `null` (nada que
+ * mostrar). La BD garantiza 0-10 (`workout_assignments_rpe_chk`, migración
+ * `20260530193219_athlete_rpe_feeling.sql` del repo atleta), pero esta función
+ * es defensiva: si algún día ese valor llegara fuera de rango (edición manual
+ * en BD, constraint desactivada, etc.) se muestra el número TAL CUAL en vez de
+ * silenciarlo o clamparlo — mejor que el coach vea un dato raro a que
+ * desaparezca sin explicación.
+ */
+export function formatAthleteRpe(rpe: number | null | undefined): string | null {
+  if (rpe == null || !Number.isFinite(rpe)) return null;
+  return `${rpe}/10`;
+}
+
+/** Enum real de `athlete_feeling` (CHECK `workout_assignments_feeling_chk`). */
+export type AthleteFeeling = "very_bad" | "bad" | "normal" | "good" | "very_good";
+
+/** Mismos textos/emojis que `entrenos-atleta` usa en su propia UI
+ * (components/agenda/_shared.tsx `FEELING_LABEL`/`FEELING_EMOJI`) — duplicado
+ * cross-repo deliberado (mismo patrón documentado en lib/strava/zones.ts),
+ * para que el coach vea exactamente el mismo vocabulario que eligió el
+ * atleta al reportar. */
+const FEELING_META: Record<AthleteFeeling, { emoji: string; label: string }> = {
+  very_bad: { emoji: "😖", label: "Muy mal" },
+  bad: { emoji: "😕", label: "Mal" },
+  normal: { emoji: "😐", label: "Normal" },
+  good: { emoji: "🙂", label: "Bien" },
+  very_good: { emoji: "😄", label: "Muy bien" },
+};
+
+function isAthleteFeeling(value: string): value is AthleteFeeling {
+  return Object.prototype.hasOwnProperty.call(FEELING_META, value);
+}
+
+/**
+ * Resuelve `athlete_feeling` a `{ emoji, label }` en español. `null`/vacío →
+ * `null`. Defensivo ante un valor inesperado (constraint de BD lo impide en
+ * circunstancias normales): en vez de tragárselo en silencio, devuelve el
+ * valor crudo como label con un emoji neutro — visible y depurable en vez de
+ * invisible.
+ */
+export function formatAthleteFeeling(
+  feeling: string | null | undefined,
+): { emoji: string; label: string } | null {
+  if (!feeling) return null;
+  if (isAthleteFeeling(feeling)) return FEELING_META[feeling];
+  return { emoji: "•", label: feeling };
+}

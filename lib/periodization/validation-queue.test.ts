@@ -40,6 +40,8 @@ function makeAssignment(
     custom_description: null,
     status: "planned",
     athlete_feedback: null,
+    athlete_rpe: null,
+    athlete_feeling: null,
     override_warmup_session_id: null,
     override_cooldown_session_id: null,
     planned_tss: null,

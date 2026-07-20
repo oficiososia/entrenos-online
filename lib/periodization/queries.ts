@@ -98,6 +98,29 @@ export interface AssignmentRow {
   custom_description: string | null;
   status: "planned" | "completed" | "skipped";
   athlete_feedback: string | null;
+  /** RPE 0-10 que el atleta reporta desde `entrenos-atleta` (CHECK 0-10 en BD,
+   * migración `20260530193219_athlete_rpe_feeling.sql` del repo atleta — no
+   * hay migración propia en ESTE repo, la columna ya existía). Formatea con
+   * `formatAthleteRpe` (lib/periodization/utils.ts). */
+  athlete_rpe: number | null;
+  /** Enum `'very_bad'|'bad'|'normal'|'good'|'very_good'` (CHECK en BD, misma
+   * migración que athlete_rpe). Formatea con `formatAthleteFeeling`
+   * (lib/periodization/utils.ts) — mismos textos/emojis que usa
+   * `entrenos-atleta` (components/agenda/_shared.tsx), duplicado cross-repo a
+   * propósito (mismo patrón que lib/strava/zones.ts). */
+  athlete_feeling: string | null;
+  /**
+   * NOTA (verificado antes de implementar): `workout_assignments` NO tiene
+   * una columna "fecha del feedback" fiable. `completed_at` existe pero la
+   * escribe EXCLUSIVAMENTE `upsertActualTss`
+   * (app/(app)/athletes/[id]/pmc-actions.ts) cuando el COACH marca
+   * actual_tss — la RPC `athlete_log_assignment` que usa el atleta
+   * (`entrenos-atleta`) para status/rpe/feeling/feedback nunca la toca.
+   * Mostrarla como "cuándo dejó el feedback el atleta" sería engañoso (puede
+   * ser null con feedback presente, o traer una fecha del coach sin relación
+   * con cuándo el atleta escribió su nota). Por eso NO se selecciona aquí ni
+   * se muestra en assignment-detail-sheet.tsx junto al feedback.
+   */
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   /**
@@ -271,6 +294,8 @@ interface RawAssignment {
   custom_description: string | null;
   status: string;
   athlete_feedback: string | null;
+  athlete_rpe: number | null;
+  athlete_feeling: string | null;
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   /** `numeric(6,1)` en BD → puede venir con decimal. */
@@ -440,7 +465,7 @@ export async function fetchPeriodizationById(
   // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
-    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id, planned_tss";
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss";
 
   let allAssignments: RawAssignment[] = [];
   let hasGeneratedStatusColumn = true;
@@ -630,6 +655,8 @@ export async function fetchPeriodizationById(
               custom_description: a.custom_description,
               status: (a.status as AssignmentRow["status"]) ?? "planned",
               athlete_feedback: a.athlete_feedback,
+              athlete_rpe: a.athlete_rpe ?? null,
+              athlete_feeling: a.athlete_feeling ?? null,
               override_warmup_session_id: a.override_warmup_session_id ?? null,
               override_cooldown_session_id: a.override_cooldown_session_id ?? null,
               planned_tss: a.planned_tss ?? null,

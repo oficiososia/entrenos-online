@@ -16,6 +16,7 @@ import {
   assignmentDragId,
   type AssignmentDragData,
 } from "@/lib/periodization/drag-drop";
+import { hasAthleteFeedback } from "@/lib/periodization/utils";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 import {
   deleteAssignment,
@@ -112,9 +113,12 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
     }
   }
 
-  const ariaLabel = hasSession
-    ? `Ver detalle de la sesión: ${assignment.session!.name}`
-    : `Ver detalle del entrenamiento: ${desc.slice(0, 80)}`;
+  const hasFeedback = hasAthleteFeedback(assignment);
+  const ariaLabel =
+    (hasSession
+      ? `Ver detalle de la sesión: ${assignment.session!.name}`
+      : `Ver detalle del entrenamiento: ${desc.slice(0, 80)}`) +
+    (hasFeedback ? " · con feedback del atleta" : "");
 
   return (
     <div
@@ -136,13 +140,14 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
       )}
     >
       {hasSession ? (
-        <SessionCardBody assignment={assignment} />
+        <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
       ) : (
         <WorkoutCardBody
           discCode={block?.disc_code}
           zoneCode={block?.zone_code}
           target={target}
           desc={desc}
+          hasFeedback={hasFeedback}
         />
       )}
 
@@ -222,17 +227,19 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
       ? formatVolume(block.target_volume_meters)
       : formatDuration(block.target_duration_seconds)
     : null;
+  const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
     <div className="flex cursor-grabbing flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-lg ring-2 ring-accent">
       {hasSession ? (
-        <SessionCardBody assignment={assignment} />
+        <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
       ) : (
         <WorkoutCardBody
           discCode={block?.disc_code}
           zoneCode={block?.zone_code}
           target={target}
           desc={desc}
+          hasFeedback={hasFeedback}
         />
       )}
     </div>
@@ -244,6 +251,7 @@ interface WorkoutCardBodyProps {
   zoneCode: string | undefined;
   target: string | null;
   desc: string;
+  hasFeedback?: boolean;
 }
 
 function WorkoutCardBody({
@@ -251,6 +259,7 @@ function WorkoutCardBody({
   zoneCode,
   target,
   desc,
+  hasFeedback,
 }: WorkoutCardBodyProps) {
   return (
     <>
@@ -263,9 +272,14 @@ function WorkoutCardBody({
             {zoneCode}
           </span>
         ) : null}
-        {target ? (
-          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
-            {target}
+        {target || hasFeedback ? (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+            {target ? (
+              <span className="font-mono tabular-nums text-[10px] text-muted-foreground">
+                {target}
+              </span>
+            ) : null}
+            {hasFeedback ? <FeedbackDot /> : null}
           </span>
         ) : null}
       </div>
@@ -276,7 +290,13 @@ function WorkoutCardBody({
   );
 }
 
-function SessionCardBody({ assignment }: { assignment: AssignmentRow }) {
+function SessionCardBody({
+  assignment,
+  hasFeedback,
+}: {
+  assignment: AssignmentRow;
+  hasFeedback?: boolean;
+}) {
   const session = assignment.session!;
   const mainSegment =
     session.segments.find((s) => s.segment_kind === "main") ?? null;
@@ -298,13 +318,39 @@ function SessionCardBody({ assignment }: { assignment: AssignmentRow }) {
         <span className="truncate text-[11px] font-medium text-foreground">
           {session.name}
         </span>
-        {totalDuration > 0 ? (
-          <span className="ml-auto font-mono tabular-nums text-[11px] text-muted-foreground">
-            {formatDuration(totalDuration)}
+        {totalDuration > 0 || hasFeedback ? (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+            {totalDuration > 0 ? (
+              <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
+                {formatDuration(totalDuration)}
+              </span>
+            ) : null}
+            {hasFeedback ? <FeedbackDot /> : null}
           </span>
         ) : null}
       </div>
       <SessionBlocksSummary segments={session.segments} />
     </>
+  );
+}
+
+/**
+ * Indicador MUY discreto de "el atleta dejó feedback en esta asignación"
+ * (RPE/sensación/nota — ver `hasAthleteFeedback`,
+ * lib/periodization/utils.ts). Puramente decorativo: un punto de 6px, sin
+ * interactividad propia ni texto (la accesibilidad va por el `aria-label`
+ * del card completo, que ya añade " · con feedback del atleta"). Se renderiza
+ * como hijo real del flex del encabezado (nunca `position: absolute`) para
+ * que NUNCA pueda solaparse con la zona/duración/badges vecinas ni con las
+ * hit-areas de 24px de los botones de acción (FIX D, review 2.0) — el layout
+ * lo posiciona, no coordenadas adivinadas.
+ */
+function FeedbackDot() {
+  return (
+    <span
+      aria-hidden="true"
+      title="El atleta ha dejado feedback"
+      className="inline-block size-1.5 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400"
+    />
   );
 }
