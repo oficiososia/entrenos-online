@@ -40,6 +40,7 @@ import {
   type PhysiologySnapshot,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
+import { AthleteThresholdProposalsCard } from "@/components/athletes/athlete-threshold-proposals-card";
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
@@ -57,6 +58,8 @@ import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
+import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
+import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import {
   formatCyclingPower,
   formatPace,
@@ -97,6 +100,7 @@ export default async function AthleteProfilePage({
     physiology,
     goalEvents,
     fieldOriginsResult,
+    pendingProposals,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -127,6 +131,7 @@ export default async function AthleteProfilePage({
       return fetchGoalEventsByAthlete(supabase, id);
     })(),
     fetchAthleteWithFieldOrigins({ athleteId: id }),
+    fetchPendingThresholdProposals(id),
   ]);
 
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
@@ -193,6 +198,24 @@ export default async function AthleteProfilePage({
     code: d.code as DisciplineCode,
     name: d.name,
   }));
+
+  // Propuestas de umbral del atleta (atleta→coach): las contrastamos con el
+  // umbral canónico actual (mismas zonas que ya cargamos) para descartar las
+  // redundantes y saber si el cambio sube o baja. Ver
+  // `lib/athletes/threshold-proposals.ts`.
+  const currentThresholdByDisciplineId = new Map(
+    thresholdInputs.map((t) => [
+      t.disciplineId,
+      {
+        thresholdPaceSeconds: t.thresholdPaceSeconds,
+        thresholdCyclingDecimal: t.thresholdCyclingDecimal,
+      },
+    ]),
+  );
+  const proposalNotices = buildProposalNotices(
+    pendingProposals,
+    currentThresholdByDisciplineId,
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
@@ -477,7 +500,11 @@ export default async function AthleteProfilePage({
                   y el TSS/PMC. El atleta también puede editarlos desde su app.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex flex-col gap-4">
+                <AthleteThresholdProposalsCard
+                  athleteId={athlete.id}
+                  notices={proposalNotices}
+                />
                 <AthleteThresholdsCard
                   athleteId={athlete.id}
                   disciplines={thresholdInputs}

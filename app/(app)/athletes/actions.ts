@@ -537,6 +537,125 @@ export async function upsertAthleteThreshold(input: {
 }
 
 // ---------------------------------------------------------------------------
+// adoptThresholdProposal / discardThresholdProposal
+// ---------------------------------------------------------------------------
+
+/**
+ * Resuelve la propuesta de umbral de UNA disciplina del atleta.
+ *
+ * `athlete_threshold_proposals` la crea
+ * `supabase/migrations/20260720120000_athlete_threshold_proposals.sql`
+ * (PENDIENTE DE APLICAR), así que `lib/database.types.ts` todavía no la
+ * declara: se castea el cliente para el UPDATE, mismo patrón defensivo que la
+ * lectura en `lib/athletes/threshold-proposals-queries.ts`. La GRANT solo
+ * deja tocar `status, resolved_at, resolved_by`; la policy
+ * `athlete_threshold_proposals_coach_resolve` limita la fila a los atletas
+ * del coach.
+ */
+type ResolveProposalClient = {
+  from: (table: "athlete_threshold_proposals") => {
+    update: (patch: {
+      status: "adopted" | "discarded";
+      resolved_at: string;
+      resolved_by: string | null;
+    }) => {
+      eq: (
+        column: "athlete_id",
+        value: string,
+      ) => {
+        eq: (
+          column: "discipline_id",
+          value: number,
+        ) => PromiseLike<{ error: { message: string } | null }>;
+      };
+    };
+  };
+};
+
+async function resolveProposalStatus(
+  athleteId: string,
+  disciplineId: number,
+  status: "adopted" | "discarded",
+): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const user = await getCurrentUser();
+  const client = supabase as unknown as ResolveProposalClient;
+  const { error } = await client
+    .from("athlete_threshold_proposals")
+    .update({
+      status,
+      resolved_at: new Date().toISOString(),
+      resolved_by: user?.id ?? null,
+    })
+    .eq("athlete_id", athleteId)
+    .eq("discipline_id", disciplineId);
+  return { error: error?.message ?? null };
+}
+
+/**
+ * ADOPTAR: copia el valor propuesto por el atleta a `athlete_thresholds` por
+ * el camino que YA existe (`upsertAthleteThreshold`, que además espeja a
+ * `athlete_physiology` para TSS/PMC — no se duplica esa lógica) y marca la
+ * propuesta como resuelta. Ciclismo adopta el W/kg propuesto; los vatios
+ * absolutos se derivan del peso dentro de `upsertAthleteThreshold`.
+ *
+ * Si el espejo canónico falla, se sale con error y la propuesta se queda
+ * pendiente (no se pierde). Si lo que falla es solo marcar la propuesta como
+ * adoptada, el umbral YA se guardó bien: no se trata como error del usuario
+ * (a lo sumo el aviso reaparece hasta el siguiente guardado, e
+ * `isProposalRedundant` lo filtrará por coincidir con el valor canónico).
+ */
+export async function adoptThresholdProposal(input: {
+  athleteId: string;
+  disciplineId: number;
+  proposedPaceSeconds: number | null;
+  proposedCyclingDecimal: number | null;
+}): Promise<ActionResult> {
+  const res = await upsertAthleteThreshold({
+    athleteId: input.athleteId,
+    disciplineId: input.disciplineId,
+    thresholdPaceSeconds: input.proposedPaceSeconds,
+    thresholdCyclingDecimal: input.proposedCyclingDecimal,
+  });
+  if (!res.ok) return res;
+
+  const { error } = await resolveProposalStatus(
+    input.athleteId,
+    input.disciplineId,
+    "adopted",
+  );
+  if (error) {
+    // El umbral canónico ya se guardó; solo falló cerrar la propuesta.
+    console.error("[adoptThresholdProposal:resolve]", error);
+  }
+
+  revalidatePath(`/athletes/${input.athleteId}`, "page");
+  return { ok: true };
+}
+
+/**
+ * DESCARTAR: el coach ignora la propuesta. No toca `athlete_thresholds` —
+ * solo marca la fila como `discarded` para que deje de avisar.
+ */
+export async function discardThresholdProposal(input: {
+  athleteId: string;
+  disciplineId: number;
+}): Promise<ActionResult> {
+  const { error } = await resolveProposalStatus(
+    input.athleteId,
+    input.disciplineId,
+    "discarded",
+  );
+  if (error) {
+    console.error("[discardThresholdProposal]", error);
+    return { ok: false, error: "No hemos podido descartar la propuesta." };
+  }
+
+  revalidatePath(`/athletes/${input.athleteId}`, "page");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
 // upsertZoneOverride / resetZoneOverride (Zonas-cascada — nivel 3)
 // ---------------------------------------------------------------------------
 
