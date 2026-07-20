@@ -80,6 +80,7 @@ function assignmentToExportSession(
       name: session.name,
       notes: session.notes,
       totalDurationSeconds: session.total_duration_estimate_s,
+      plannedTss: assignment.planned_tss,
       phaseName,
       objectiveName: session.segments.find((s) => s.segment_kind === "main")
         ?.workout?.block?.obj_name ?? null,
@@ -102,6 +103,7 @@ function assignmentToExportSession(
       name: title,
       notes: null,
       totalDurationSeconds: w.block?.target_duration_seconds ?? null,
+      plannedTss: assignment.planned_tss,
       phaseName,
       objectiveName: objName,
       segments: [segment],
@@ -116,6 +118,7 @@ function assignmentToExportSession(
       name: "Entrenamiento libre",
       notes: null,
       totalDurationSeconds: null,
+      plannedTss: assignment.planned_tss,
       phaseName,
       objectiveName: null,
       segments: [

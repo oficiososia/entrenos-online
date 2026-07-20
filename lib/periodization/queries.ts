@@ -101,6 +101,12 @@ export interface AssignmentRow {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   /**
+   * TSS planificado (workout_assignments.planned_tss, `numeric(6,1)`). `null`
+   * cuando nadie lo ha calculado — NO es 0: para un entrenador "sin TSS" y
+   * "TSS cero" son cosas distintas, y el export a TrainingPeaks las distingue.
+   */
+  planned_tss: number | null;
+  /**
    * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
    * 20260718090000_workout_assignments_generated_status.sql):
    *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.
@@ -267,6 +273,8 @@ interface RawAssignment {
   athlete_feedback: string | null;
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
+  /** `numeric(6,1)` en BD → puede venir con decimal. */
+  planned_tss: number | null;
   /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
    * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
   generated_status?: GeneratedStatus | null;
@@ -432,7 +440,7 @@ export async function fetchPeriodizationById(
   // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
-    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id";
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, override_warmup_session_id, override_cooldown_session_id, planned_tss";
 
   let allAssignments: RawAssignment[] = [];
   let hasGeneratedStatusColumn = true;
@@ -624,6 +632,7 @@ export async function fetchPeriodizationById(
               athlete_feedback: a.athlete_feedback,
               override_warmup_session_id: a.override_warmup_session_id ?? null,
               override_cooldown_session_id: a.override_cooldown_session_id ?? null,
+              planned_tss: a.planned_tss ?? null,
               // Obj6 completo: `null` cuando la columna existe (fila normal,
               // sin valor); `undefined` cuando la consulta de arriba tuvo que
               // caer al SELECT sin `generated_status` (columna ausente,

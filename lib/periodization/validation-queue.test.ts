@@ -42,6 +42,7 @@ function makeAssignment(
     athlete_feedback: null,
     override_warmup_session_id: null,
     override_cooldown_session_id: null,
+    planned_tss: null,
     workout: {
       id: 1,
       description: "Serie de umbral",

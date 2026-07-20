@@ -84,7 +84,7 @@ export interface TPWorkoutRow {
   title: string;
   /** Suma estimada de duración de los segmentos, en minutos. */
   duration_minutes: number;
-  /** TSS — "" si no se calcula. */
+  /** TSS planificado como entero; "" si no se ha calculado (distinto de "0"). */
   tss: string;
   /** Detalle completo, multilínea (bloques + zona + % del umbral). */
   description: string;
@@ -162,6 +162,12 @@ export interface ExportSession {
   notes: string | null;
   /** Duración total estimada en segundos (fallback: suma de segmentos). */
   totalDurationSeconds: number | null;
+  /**
+   * TSS planificado del assignment (`workout_assignments.planned_tss`). `null`
+   * = nadie lo ha calculado, y se exporta como celda VACÍA (no 0): para TP y
+   * para el entrenador "sin TSS" y "TSS cero" no significan lo mismo.
+   */
+  plannedTss: number | null;
   /** Nombre de fase del mesociclo, si está disponible. */
   phaseName: string | null;
   /** Objetivo principal (subtype TP), opcional. */
@@ -217,6 +223,8 @@ interface AssignmentSessionLike {
 export interface AssignmentLike {
   scheduled_date: string;
   custom_description: string | null;
+  /** TSS planificado; `null`/ausente → celda vacía en el CSV (nunca 0). */
+  planned_tss?: number | null;
   workout: AssignmentWorkoutLike | null;
   session: AssignmentSessionLike | null;
 }
@@ -254,6 +262,7 @@ export function buildExportSessionFromAssignment(
       name: session.name,
       notes: session.notes,
       totalDurationSeconds: session.total_duration_estimate_s,
+      plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: mainObj ?? null,
       segments: session.segments.map(segmentFromAssignmentSegment),
@@ -274,6 +283,7 @@ export function buildExportSessionFromAssignment(
       name: title,
       notes: null,
       totalDurationSeconds: block?.target_duration_seconds ?? null,
+      plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: objName,
       segments: [
@@ -297,6 +307,7 @@ export function buildExportSessionFromAssignment(
       name: "Entrenamiento libre",
       notes: null,
       totalDurationSeconds: null,
+      plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: null,
       segments: [
@@ -352,6 +363,19 @@ function resolveZoneLabel(
   const low = Math.round(def.pctLow * 100);
   const high = Math.round(def.pctHigh * 100);
   return `${segment.zoneCode} (${low}-${high}% ${thresholdLabel(kind)})`;
+}
+
+/**
+ * TSS → celda del CSV. TrainingPeaks espera un ENTERO, y `planned_tss` es
+ * `numeric(6,1)` en BD, así que redondeamos.
+ *
+ * `null`/`undefined` → cadena VACÍA, nunca "0": un 0 le diría a TP (y al
+ * entrenador) que la sesión no genera carga, que es una afirmación distinta de
+ * "no lo hemos calculado". Un 0 real almacenado sí se exporta como "0".
+ */
+function formatTss(tss: number | null | undefined): string {
+  if (tss == null || !Number.isFinite(tss)) return "";
+  return String(Math.round(tss));
 }
 
 /** Suma de duración de los segmentos en segundos. */
@@ -448,7 +472,7 @@ export function sessionToTPRow(input: {
     subtype: session.objectiveName?.trim() ?? "",
     title: buildTitle(session),
     duration_minutes: Math.round(seconds / 60),
-    tss: "",
+    tss: formatTss(session.plannedTss),
     description: buildBody(session, definitions),
     phase: session.phaseName?.trim() ?? "",
   };

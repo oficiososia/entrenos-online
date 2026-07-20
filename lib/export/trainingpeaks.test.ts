@@ -29,6 +29,8 @@ function makeRunSession(): ExportSession {
     name: "Series umbral",
     notes: "Cuidar la técnica al final.",
     totalDurationSeconds: 3600,
+    // `planned_tss` es numeric(6,1) en BD → llega con decimal y se redondea.
+    plannedTss: 82.6,
     phaseName: "Build",
     objectiveName: "Umbral",
     segments: [
@@ -70,6 +72,8 @@ function makeBikeSession(): ExportSession {
     name: "VO2max",
     notes: null,
     totalDurationSeconds: 3600,
+    // Sin TSS calculado — debe salir celda vacía, NO un 0.
+    plannedTss: null,
     phaseName: "Build",
     objectiveName: "VO2max",
     segments: [
@@ -166,7 +170,6 @@ describe("sessionToTPRow", () => {
     expect(row.phase).toBe("Build");
     expect(row.subtype).toBe("Umbral");
     expect(row.title).toContain("Series umbral");
-    expect(row.tss).toBe("");
   });
 
   it("expresa la intensidad como zona + % del umbral (carrera → 'umbral')", () => {
@@ -185,6 +188,56 @@ describe("sessionToTPRow", () => {
   it("usa DEFAULT_ZONE_DEFINITIONS cuando no se pasan definiciones", () => {
     const row = sessionToTPRow({ session: makeRunSession() });
     expect(row.description).toContain("Z4 (94-105% umbral)");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* sessionToTPRow — TSS planificado                                           */
+/* -------------------------------------------------------------------------- */
+
+describe("sessionToTPRow — tss", () => {
+  it("emite el TSS planificado redondeado a entero", () => {
+    // planned_tss es numeric(6,1): 82.6 → "83" (TP espera un entero).
+    const row = sessionToTPRow({ session: makeRunSession() });
+    expect(row.tss).toBe("83");
+  });
+
+  it("emite un entero tal cual, sin decimales", () => {
+    const session = { ...makeRunSession(), plannedTss: 74 };
+    expect(sessionToTPRow({ session }).tss).toBe("74");
+  });
+
+  it("emite celda VACÍA cuando no hay TSS calculado (nunca 0)", () => {
+    // Un 0 le diría a TP que la sesión no genera carga; "desconocido" no es eso.
+    const row = sessionToTPRow({ session: makeBikeSession() });
+    expect(row.tss).toBe("");
+    expect(row.tss).not.toBe("0");
+  });
+
+  it("distingue un 0 real almacenado de un TSS desconocido", () => {
+    const session = { ...makeRunSession(), plannedTss: 0 };
+    expect(sessionToTPRow({ session }).tss).toBe("0");
+  });
+
+  it("cae a celda vacía si el valor no es finito", () => {
+    const session = { ...makeRunSession(), plannedTss: Number.NaN };
+    expect(sessionToTPRow({ session }).tss).toBe("");
+  });
+
+  it("aterriza en la columna 'tss' del CSV", () => {
+    const row: TPWorkoutRow = {
+      day: "2026-06-01",
+      sport: "Run",
+      subtype: "",
+      title: "Series umbral",
+      duration_minutes: 60,
+      tss: "83",
+      description: "Rodaje",
+      phase: "Build",
+    };
+    // Campos sin comas ni saltos → el split ingenuo es seguro aquí.
+    const fields = rowsToCsv([row]).split("\r\n")[1].split(",");
+    expect(fields[TP_CSV_HEADER.indexOf("tss")]).toBe("83");
   });
 });
 
