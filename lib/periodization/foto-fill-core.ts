@@ -14,6 +14,7 @@ import {
   getEnduranceDisciplines,
   type FotoFillWeekInput,
 } from "./foto-fill";
+import { distanceToBand } from "./zone-emphasis";
 import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike, type LongSessionTarget } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -385,6 +386,9 @@ export async function fillFotoGridCore(
     disciplines: [...disciplines],
     availableDaysCount,
     longDayReservations,
+    // Banda de distancia del evento → activa el SUELO DE VO2 en pico/build SOLO
+    // en corta (sprint/olímpico): el pico corto no puede quedarse sin Z5+.
+    distanceBand: distanceToBand(linkedDistance),
   });
 
   // 7. Map cells → rows (resolve discipline-specific zone_id).

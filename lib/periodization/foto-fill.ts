@@ -131,6 +131,16 @@ export interface FotoFillOptions {
    * frecuencia/volumen semanal.
    */
   limiterDiscipline?: string | null;
+  /**
+   * Banda de distancia del evento objetivo (distanceToBand: "short" | "long" |
+   * "all"). SOLO "short" (sprint/olímpico) activa el SUELO DE VO2 en pico/build
+   * (ver `allocateSessionsByZone`): en corta el VO2max/banda alta (Z5+) ES
+   * específico de la prueba, pero el modelo session-goal redondea a 0 un % de
+   * Z5+ pequeño y el plan se queda sin NADA por encima del 2º umbral. En
+   * larga/'all' el pico sin Z5+ es correcto por doctrina (ritmo de competición =
+   * umbral) → NO se toca. Ausente/otro valor = comportamiento previo.
+   */
+  distanceBand?: string | null;
 }
 
 export interface FotoFillCell {
@@ -438,6 +448,7 @@ function allocateSessionsByZone(
   microcycleType: string | null | undefined,
   zoneBias: (zoneCode: string) => number = () => 1,
   qualityFreqFactor: number = 1,
+  enforceVo2Floor: boolean = false,
 ): number[] {
   if (totalSessions <= 0 || zones.length === 0) return new Array(zones.length).fill(0);
   const isQuality = zones.map((z) => zoneBandFor(z.zone_code) !== "low");
@@ -462,23 +473,60 @@ function allocateSessionsByZone(
     isQuality[i] ? 0 : (AEROBIC_SESSION_WEIGHT[z.zone_code] ?? Math.max(0, z.weight)) * zoneBias(z.zone_code),
   );
 
+  // Fases de INTENSIDAD (build/peak): la calidad aterriza en una zona DURA (Z4+)
+  // antes que en Z3 (HARD_FLOOR_PHASES). Fuera de ellas (base=tempo, taper=
+  // opener) manda el peso.
+  const wantsHardFloor = phase != null && HARD_FLOOR_PHASES.has(phase);
+
+  // ── SUELO DE VO2 (P0 corta/olímpico) ──────────────────────────────────────
+  // En distancias CORTAS la banda alta (Z5+ = VO2max/anaeróbico) ES específica de
+  // la prueba, pero el modelo session-goal deja nQuality≈1 y esa única dura cae
+  // SIEMPRE en Z4 (el suelo del umbral, ascendente): un % de Z5+ pequeño no
+  // materializa ni UNA sesión y el olímpico no muestra NADA por encima del 2º
+  // umbral en TODO el plan. Aquí, SOLO en corta (`enforceVo2Floor`), en fases de
+  // intensidad (build/peak) y en semanas de TRABAJO (CARGA/IMPACTO), garantizamos
+  // ≥1 sesión en la zona VO2 = la Z5+ MÁS ALTA activa (%>0). COEXISTE con el suelo
+  // de Z4: subimos el presupuesto de calidad para que quepan AMBOS (1 Z4 + 1 Z5+)
+  // y la sesión extra se toma del AERÓBICO (aLeft baja), NUNCA del umbral. NO
+  // aplica en REC/RECU (recuperación) ni en larga/'all' (su pico sin Z5+ es
+  // correcto: ritmo de competición = umbral). El cap de duras por agenda sigue
+  // mandando aguas abajo: si no caben, la banda alta (la más alta) es la primera
+  // en degradarse — el umbral se preserva. Solo reparte SESIONES sobre el % ya
+  // sembrado (is_manual_override se respeta aguas arriba, en fill-empty).
+  const wantsVo2Floor =
+    enforceVo2Floor &&
+    wantsHardFloor &&
+    (microcycleType === "CARGA" || microcycleType === "IMPACTO");
+  let vo2Code: string | null = null;
+  let lowestHardCode: string | null = null;
+  if (wantsVo2Floor) {
+    for (let i = 0; i < zones.length; i += 1) {
+      const code = zones[i]!.zone_code;
+      if (!isQuality[i] || qWeights[i]! <= 0 || !isHardZone(code)) continue;
+      if (lowestHardCode == null || code < lowestHardCode) lowestHardCode = code;
+      if (/^Z[5-8]$/.test(code) && (vo2Code == null || code > vo2Code)) vo2Code = code;
+    }
+    if (vo2Code != null) {
+      // Umbral (Z4) y VO2 (Z5+) distintos → 2 duras (1 c/u); si la única dura
+      // activa YA es la VO2, basta 1. Acotado por el aeróbico disponible (≥1
+      // fácil, totalSessions−1) y el techo de calidad.
+      const minFloors = lowestHardCode != null && lowestHardCode !== vo2Code ? 2 : 1;
+      nQuality = Math.max(nQuality, Math.min(minFloors, MAX_QUALITY_SESSIONS, totalSessions - 1));
+    }
+  }
+
   // COBERTURA de calidad (anti-monocultivo, P1 it01): antes de repartir por
-  // pesos, 1 sesión a cada zona de calidad activa en orden descendente de peso
-  // hasta agotar nQuality — así "3×Z6 y 0×Z4" no puede ocurrir; el remanente
-  // sí va por pesos (allocateByWeights).
+  // pesos, 1 sesión a cada zona de calidad activa en orden de PRIORIDAD hasta
+  // agotar nQuality — así "3×Z6 y 0×Z4" no puede ocurrir; el remanente sí va por
+  // pesos (allocateByWeights).
   const qAlloc = new Array<number>(zones.length).fill(0);
   let qLeft = nQuality;
-  // SUELO DE CALIDAD DURA (P1 it13): en fases de intensidad (build/peak) la
-  // cobertura cubre una zona DURA activa (Z4+) ANTES que Z3, para que la calidad
-  // de CADA disciplina aterrice en umbral/VO2 y no se quede en tempo (Z3) todo
-  // el bloque (evidencia IM: carrera 76 aeróbicas / 0 Z4+ — su única sesión de
-  // calidad caía en Z3, con más peso que Z4). Dentro de las duras, Z4 (umbral)
-  // es el SUELO y Z5/Z6 se cubren después: así el techo Z5+ doctrinal se respeta
-  // (no metemos la única dura en VO2 saltándonos el umbral) y el % de la
-  // metodología sigue mandando el remanente. Si la metodología NO abre ninguna
-  // dura esa fase, no se inventa: la calidad va a Z3 por peso (filtro w > 0).
-  // Fuera de intensidad (base=tempo, taper=opener) manda el peso, como antes.
-  const wantsHardFloor = phase != null && HARD_FLOOR_PHASES.has(phase);
+  // Orden de cobertura DURA (P1 it13): Z4 (umbral) es el SUELO y va primero; el
+  // resto de duras ascendente (Z4<Z5<Z6), así el techo Z5+ se respeta y el % de
+  // la metodología manda el remanente. CON suelo de VO2 (corta), la zona VO2 (la
+  // Z5+ más alta) sube a la 2ª posición —justo tras el umbral— para que con
+  // nQuality=2 salgan 1 Z4 + 1 Z5+ (la Z5+ REAL más alta, no la más baja). Si la
+  // metodología NO abre ninguna dura, no se inventa: la calidad va a Z3 por peso.
   const qOrder = zones
     .map((z, i) => ({ i, code: z.zone_code, w: qWeights[i]! }))
     .filter((x) => x.w > 0)
@@ -487,8 +535,17 @@ function allocateSessionsByZone(
         const aHard = isHardZone(a.code) ? 0 : 1; // dura (Z4+) antes que Z3
         const bHard = isHardZone(b.code) ? 0 : 1;
         if (aHard !== bHard) return aHard - bHard;
-        // Dentro de las duras: Z4 suelo, luego Z5/Z6 (Z4 < Z5 < Z6 por código).
-        if (aHard === 0 && a.code !== b.code) return a.code < b.code ? -1 : 1;
+        if (aHard === 0) {
+          if (wantsVo2Floor && vo2Code != null) {
+            // Umbral (más baja) 1º, VO2 (más alta) 2º, resto después.
+            const rank = (c: string) => (c === lowestHardCode ? 0 : c === vo2Code ? 1 : 2);
+            const ra = rank(a.code);
+            const rb = rank(b.code);
+            if (ra !== rb) return ra - rb;
+          }
+          // Dentro del mismo rango: ascendente (Z4 < Z5 < Z6 por código).
+          if (a.code !== b.code) return a.code < b.code ? -1 : 1;
+        }
       }
       return b.w - a.w; // resto (y todas las fases no-intensidad): por peso
     });
@@ -533,6 +590,9 @@ export function computeZoneDistribution(
   const disciplineZoneBias = options.disciplineZoneBias ?? disciplineZoneBiasFactor;
   const disciplineQualityFreq = options.disciplineQualityFreq ?? disciplineQualityFreqFactor;
   const limiterDiscipline = options.limiterDiscipline ?? null;
+  // SOLO corta (sprint/olímpico) activa el suelo de VO2 en pico/build (ver
+  // allocateSessionsByZone). Larga/'all'/sin banda → comportamiento previo.
+  const enforceShortVo2Floor = options.distanceBand === "short";
 
   const cells: FotoFillCell[] = [];
 
@@ -574,6 +634,7 @@ export function computeZoneDistribution(
         week.microcycle_type,
         (zoneCode) => disciplineZoneBias(discipline, zoneCode),
         disciplineQualityFreq(discipline),
+        enforceShortVo2Floor,
       );
       const byZone = new Map<string, number>();
       for (let i = 0; i < activeZones.length; i += 1) {

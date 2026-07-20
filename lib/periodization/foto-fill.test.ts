@@ -736,3 +736,94 @@ describe("computeZoneDistribution", () => {
     expect(MICROCYCLE_TYPE_FACTORS.REC).toBeLessThan(MICROCYCLE_TYPE_FACTORS.CARGA!);
   });
 });
+
+// ─── SUELO DE VO2 en pico corto (olímpico/sprint) — P0 ──────────────────────
+// Un plan OLÍMPICO no mostraba NADA por encima del 2º umbral (Z5+) en TODA la
+// foto: el modelo session-goal deja ~1 sesión de calidad y esa única dura cae
+// SIEMPRE en Z4 (suelo del umbral, ascendente), así que un % de Z5+ pequeño
+// (Cejuela corta/pico REAL: Z5 7 / Z6 11 / Z7 8 / Z8 3, banda alta = 29% del
+// TIEMPO) no materializa ni UNA sesión. El suelo de VO2 lo arregla SOLO en corta
+// (distanceBand="short"), fases build/peak, semanas de TRABAJO (CARGA/IMPACTO).
+describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)", () => {
+  // % REAL de Cejuela corta / fase pico (migración 20260701120000).
+  const olympicPeakTargets = [
+    { zone_code: "Z1", target_pct: 18 },
+    { zone_code: "Z2", target_pct: 44 },
+    { zone_code: "Z3", target_pct: 5 },
+    { zone_code: "Z4", target_pct: 4 },
+    { zone_code: "Z5", target_pct: 7 },
+    { zone_code: "Z6", target_pct: 11 },
+    { zone_code: "Z7", target_pct: 8 },
+    { zone_code: "Z8", target_pct: 3 },
+  ];
+  const peakWk = (over: Partial<FotoFillWeekInput> = {}): FotoFillWeekInput => ({
+    microcycle_id: "mc",
+    microcycle_type: "CARGA",
+    phase: "peak",
+    zone_targets: olympicPeakTargets,
+    ...over,
+  });
+  const z5plus = (cells: ReturnType<typeof computeZoneDistribution>, d?: string) =>
+    cells
+      .filter((c) => (d ? c.discipline_code === d : true) && /^Z[5-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+  const z4 = (cells: ReturnType<typeof computeZoneDistribution>, d?: string) =>
+    cells
+      .filter((c) => (d ? c.discipline_code === d : true) && c.zone_code === "Z4")
+      .reduce((a, c) => a + c.sessions, 0);
+  // Triatlón olímpico realista: baseline por defecto (nat 3 / bici 3 / carr 4),
+  // 7 días entrenables (atleta comprometido), los MISMOS parámetros que pasa el
+  // llamador real (foto-fill-core: availableDaysCount desde el atleta, cap de
+  // duras vía longDayReservations = bici+carrera).
+  const triOpts = {
+    disciplines: ["natacion", "ciclismo", "carrera"] as const,
+    availableDaysCount: 7,
+  };
+
+  it("corta (short): el pico de CARGA coloca ≥1 sesión Z5+ (antes: 0 en todo el plan)", () => {
+    const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
+    expect(z5plus(cells)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("coexiste con el umbral: la disciplina con suelo conserva 1 Z4 + 1 Z5+ (no se le quita al Z4)", () => {
+    const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
+    // natación es la ÚLTIMA en degradarse por el cap (DEMOTE_ORDER) → conserva ambos.
+    expect(z4(cells, "natacion")).toBeGreaterThanOrEqual(1);
+    expect(z5plus(cells, "natacion")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("LONG no cambia: el MISMO input en larga sigue SIN Z5+ (pico sin VO2 es correcto)", () => {
+    const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "long" });
+    expect(z5plus(cells)).toBe(0);
+  });
+
+  it("sin banda (default): comportamiento previo, sin Z5+ forzado", () => {
+    const cells = computeZoneDistribution([peakWk()], triOpts);
+    expect(z5plus(cells)).toBe(0);
+  });
+
+  it("NO fuerza en semanas de recuperación (REC): short == long (el suelo no activa)", () => {
+    // Gating robusto: el reparto en corta debe ser IDÉNTICO al de larga (donde el
+    // suelo no existe) → el suelo de VO2 no toca las semanas de recuperación.
+    const shortC = computeZoneDistribution([peakWk({ microcycle_type: "REC" })], { ...triOpts, distanceBand: "short" });
+    const longC = computeZoneDistribution([peakWk({ microcycle_type: "REC" })], { ...triOpts, distanceBand: "long" });
+    expect(shortC).toEqual(longC);
+  });
+
+  it("NO fuerza en base (solo build/peak): short == long (el suelo no activa)", () => {
+    // En base la calidad va por peso (sin hard-floor) — con estos % la banda alta
+    // ya puede aparecer por su cuenta; el gating correcto es que la banda NO
+    // cambie nada (short idéntico a long), no un conteo absoluto.
+    const shortC = computeZoneDistribution([peakWk({ phase: "base" })], { ...triOpts, distanceBand: "short" });
+    const longC = computeZoneDistribution([peakWk({ phase: "base" })], { ...triOpts, distanceBand: "long" });
+    expect(shortC).toEqual(longC);
+  });
+
+  it("también en build (fase específica de corta)", () => {
+    const cells = computeZoneDistribution([peakWk({ phase: "build" })], {
+      ...triOpts,
+      distanceBand: "short",
+    });
+    expect(z5plus(cells)).toBeGreaterThanOrEqual(1);
+  });
+});
