@@ -38,6 +38,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -188,18 +189,44 @@ interface MesocycleModeEditorProps {
   inverseActive: boolean;
   /** Refresca la lista del padre tras un apply exitoso (para que el picker muestre el modo nuevo). */
   onSaved: () => void;
+  /**
+   * G7 Fase 1 (paso "Objetivos de los bloques", block-objective-editor.tsx):
+   * cuando es true, el editor muestra además el Textarea "Objetivo del bloque"
+   * y persiste coach_block_objective JUNTO al modo/limitador en el MISMO
+   * "Aplicar cambios" (saveMesocycleBlockMode con objectiveText). Sin el flag,
+   * el editor se comporta EXACTAMENTE igual que antes (coach-dials-panel): no
+   * pinta el Textarea ni toca coach_block_objective (objectiveText undefined).
+   */
+  withObjective?: boolean;
 }
 
-function MesocycleModeEditor({ periodizationId, mesocycle, inverseActive, onSaved }: MesocycleModeEditorProps) {
+export function MesocycleModeEditor({
+  periodizationId,
+  mesocycle,
+  inverseActive,
+  onSaved,
+  withObjective = false,
+}: MesocycleModeEditorProps) {
   const [draftMode, setDraftMode] = React.useState<BlockMode | null>(mesocycle.coach_block_mode);
   const [draftLimiter, setDraftLimiter] = React.useState<LimiterDisciplineOption | null>(
     mesocycle.coach_limiter_discipline,
+  );
+  const [draftObjective, setDraftObjective] = React.useState<string>(
+    mesocycle.coach_block_objective ?? "",
   );
   const [preview, setPreview] = React.useState<MesocycleModePreviewResult | null>(null);
   const [previewLoading, setPreviewLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
-  const isDirty = draftMode !== mesocycle.coach_block_mode || draftLimiter !== mesocycle.coach_limiter_discipline;
+  // "" (Textarea vacío) y null (sin objetivo en BD) son el MISMO estado: se
+  // comparan normalizados para que abrir la tarjeta sin escribir nada NO cuente
+  // como cambio pendiente.
+  const objectiveDirty =
+    withObjective && draftObjective.trim() !== (mesocycle.coach_block_objective ?? "").trim();
+  const isDirty =
+    draftMode !== mesocycle.coach_block_mode ||
+    draftLimiter !== mesocycle.coach_limiter_discipline ||
+    objectiveDirty;
 
   const runPreview = React.useCallback(
     (mode: BlockMode | null, limiterDiscipline: LimiterDisciplineOption | null) => {
@@ -246,23 +273,31 @@ function MesocycleModeEditor({ periodizationId, mesocycle, inverseActive, onSave
       mesocycleId: mesocycle.id,
       mode: draftMode,
       limiterDiscipline: draftLimiter,
+      // Solo mandamos objectiveText cuando ESTE editor gestiona el objetivo
+      // (paso Objetivos). Si no, `undefined` deja coach_block_objective intacto.
+      objectiveText: withObjective ? (draftObjective.trim() ? draftObjective.trim() : null) : undefined,
     }).then((result) => {
       setSaving(false);
       if (result.ok) {
-        toast.success("Modo de bloque aplicado. La foto se ha recalculado.");
+        toast.success(
+          withObjective
+            ? "Bloque guardado. La foto se ha recalculado."
+            : "Modo de bloque aplicado. La foto se ha recalculado.",
+        );
         setPreview(null);
         onSaved();
       } else {
         toast.error(result.error);
       }
     });
-  }, [periodizationId, mesocycle.id, draftMode, draftLimiter, onSaved]);
+  }, [periodizationId, mesocycle.id, draftMode, draftLimiter, draftObjective, withObjective, onSaved]);
 
   const onDiscardDraft = React.useCallback(() => {
     setDraftMode(mesocycle.coach_block_mode);
     setDraftLimiter(mesocycle.coach_limiter_discipline);
+    setDraftObjective(mesocycle.coach_block_objective ?? "");
     setPreview(null);
-  }, [mesocycle.coach_block_mode, mesocycle.coach_limiter_discipline]);
+  }, [mesocycle.coach_block_mode, mesocycle.coach_limiter_discipline, mesocycle.coach_block_objective]);
 
   return (
     <>
@@ -316,9 +351,36 @@ function MesocycleModeEditor({ periodizationId, mesocycle, inverseActive, onSave
         </span>
       </div>
 
+      {withObjective ? (
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor={`block-objective-${mesocycle.id}`}
+            className="text-[11px] font-medium text-foreground"
+          >
+            Objetivo del bloque
+          </label>
+          <Textarea
+            id={`block-objective-${mesocycle.id}`}
+            value={draftObjective}
+            onChange={(e) => setDraftObjective(e.target.value)}
+            disabled={inverseActive}
+            maxLength={500}
+            rows={3}
+            placeholder="p. ej. Construir base aeróbica y técnica; sin trabajo de intensidad todavía."
+            className="min-h-16 text-sm"
+          />
+          <span className="text-[10px] leading-snug text-muted-foreground">
+            Frase libre con la intención de este mesociclo (máx. 500). En Fase 1
+            es una nota del coach; aún no mueve el motor.
+          </span>
+        </div>
+      ) : null}
+
       {isDirty ? (
         <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
-          <span className="text-[11px] font-medium text-foreground">Previsualización del impacto</span>
+          {previewLoading || preview ? (
+            <span className="text-[11px] font-medium text-foreground">Previsualización del impacto</span>
+          ) : null}
           {previewLoading ? (
             <span className="text-[11px] text-muted-foreground">Calculando…</span>
           ) : preview ? (

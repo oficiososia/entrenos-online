@@ -720,9 +720,10 @@ export function ConversationalPeriodizationSurface({
       }
 
       toast.success("Periodización creada.");
-      // Continuidad: navegamos a la superficie de trabajo (foto + copiloto).
+      // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
+      // (modo + frase por mesociclo), ANTES de la foto.
       if (res.data?.id) {
-        router.push(`/periodization/${res.data.id}`);
+        router.push(`/periodization/${res.data.id}/objetivos`);
       } else {
         router.refresh();
       }

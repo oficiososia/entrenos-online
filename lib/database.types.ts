@@ -1161,6 +1161,7 @@ export type Database = {
       mesocycles: {
         Row: {
           coach_block_mode: string | null
+          coach_block_objective: string | null
           coach_limiter_discipline: string | null
           end_date: string
           id: string
@@ -1175,6 +1176,7 @@ export type Database = {
         }
         Insert: {
           coach_block_mode?: string | null
+          coach_block_objective?: string | null
           coach_limiter_discipline?: string | null
           end_date: string
           id?: string
@@ -1189,6 +1191,7 @@ export type Database = {
         }
         Update: {
           coach_block_mode?: string | null
+          coach_block_objective?: string | null
           coach_limiter_discipline?: string | null
           end_date?: string
           id?: string

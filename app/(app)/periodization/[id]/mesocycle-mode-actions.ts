@@ -22,6 +22,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { PostgrestError } from "@supabase/supabase-js";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -30,6 +31,7 @@ import {
   recomputeZoneTargetsForDials,
   type MicrocycleZoneTargetDiff,
 } from "@/lib/periodization/coach-dial-recompute";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { fetchCoachDials } from "./dial-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
@@ -44,6 +46,14 @@ export type LimiterDisciplineOption = "natacion" | "ciclismo" | "carrera";
 // deriva el schema de DIAL_NAMES dinamicamente.
 const blockModeSchema = z.enum(["base", "calidad", "descarga", "afinamiento"]).nullable();
 const limiterDisciplineSchema = z.enum(["natacion", "ciclismo", "carrera"]).nullable();
+// Objetivo de bloque (G7 Fase 1): frase libre del coach, <=500 chars (calza con
+// el CHECK de la columna coach_block_objective). Se normaliza a null cuando
+// llega vacío/espacios (ver saveMesocycleBlockMode). Opcional en el input:
+// cuando el caller NO lo pasa (undefined), la columna NO se toca.
+const objectiveTextSchema = z
+  .string()
+  .max(500, { message: "El objetivo del bloque no puede superar los 500 caracteres." })
+  .nullable();
 
 export type MesocycleModeActionResult = { ok: true } | { ok: false; error: string };
 
@@ -55,6 +65,8 @@ export interface MesocycleModeOption {
   phase_name: string;
   phase_color_hex: string;
   coach_block_mode: BlockMode | null;
+  /** G7 Fase 1: frase de objetivo del coach para este bloque. NULL = sin objetivo. */
+  coach_block_objective: string | null;
   coach_limiter_discipline: LimiterDisciplineOption | null;
 }
 
@@ -72,13 +84,31 @@ export async function fetchMesocyclesForModePicker(
   if (!idCheck.success) return [];
 
   const supabase = await createClient();
-  const { data } = await supabase
+
+  // DEFENSIVO pre-deploy (mismo patrón que fetchPeriodizationById con
+  // generated_status): intenta traer coach_block_objective (columna nueva,
+  // 20260720130000_mesocycle_block_objective.sql). Si aún no existe en BD
+  // (42703), reintenta SIN ella — el picker de modo sigue funcionando y el
+  // objetivo cae a null hasta que se aplique la migración.
+  const MODE_PICKER_SELECT_BASE =
+    "id, order_index, start_date, end_date, coach_block_mode, coach_limiter_discipline, training_phases ( name, color_hex )";
+
+  let data: unknown[] | null;
+  let error: Pick<PostgrestError, "code" | "message"> | null;
+
+  ({ data, error } = await supabase
     .from("mesocycles")
-    .select(
-      "id, order_index, start_date, end_date, coach_block_mode, coach_limiter_discipline, training_phases ( name, color_hex )",
-    )
+    .select(`${MODE_PICKER_SELECT_BASE}, coach_block_objective`)
     .eq("periodization_id", periodizationId)
-    .order("order_index", { ascending: true });
+    .order("order_index", { ascending: true }));
+
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await supabase
+      .from("mesocycles")
+      .select(MODE_PICKER_SELECT_BASE)
+      .eq("periodization_id", periodizationId)
+      .order("order_index", { ascending: true }));
+  }
 
   type Row = {
     id: string;
@@ -86,6 +116,7 @@ export async function fetchMesocyclesForModePicker(
     start_date: string;
     end_date: string;
     coach_block_mode: string | null;
+    coach_block_objective?: string | null;
     coach_limiter_discipline: string | null;
     training_phases: { name: string; color_hex: string } | null;
   };
@@ -98,6 +129,7 @@ export async function fetchMesocyclesForModePicker(
     phase_name: m.training_phases?.name ?? "Fase",
     phase_color_hex: m.training_phases?.color_hex ?? "#94A3B8",
     coach_block_mode: (m.coach_block_mode ?? null) as BlockMode | null,
+    coach_block_objective: (m.coach_block_objective ?? null) as string | null,
     coach_limiter_discipline: (m.coach_limiter_discipline ?? null) as LimiterDisciplineOption | null,
   }));
 }
@@ -192,7 +224,8 @@ export async function previewMesocycleBlockMode(input: {
 
 /**
  * Acepta la propuesta Modo B: persiste mesocycles.coach_block_mode +
- * coach_limiter_discipline, RE-LEE de BD (recomputeZoneTargetsForDials SIN
+ * coach_limiter_discipline (+ coach_block_objective si el caller pasa
+ * objectiveText, G7 Fase 1), RE-LEE de BD (recomputeZoneTargetsForDials SIN
  * override -- el calculo sale 100% del estado persistido) y recalcula
  * microcycle_zone_targets de todo el plan (mismo motor que los diales:
  * respeta is_manual_override / objetivos aceptados / inversa). Re-renderiza
@@ -203,6 +236,13 @@ export async function saveMesocycleBlockMode(input: {
   mesocycleId: string;
   mode: BlockMode | null;
   limiterDiscipline: LimiterDisciplineOption | null;
+  /**
+   * G7 Fase 1 (paso "Objetivos de los bloques"): frase de objetivo libre del
+   * coach para ESTE mesociclo. OPCIONAL a propósito — cuando el caller NO la
+   * pasa (undefined; p.ej. el editor de modo de coach-dials-panel), la columna
+   * coach_block_objective NO se toca. `null`/"" la borra; un string la fija.
+   */
+  objectiveText?: string | null;
 }): Promise<MesocycleModeActionResult> {
   const { id: coachId } = await requireUser();
 
@@ -214,6 +254,19 @@ export async function saveMesocycleBlockMode(input: {
   if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
   const limiterCheck = limiterDisciplineSchema.safeParse(input.limiterDiscipline);
   if (!limiterCheck.success) return { ok: false, error: limiterCheck.error.message };
+
+  // Objetivo: solo se persiste cuando el caller lo pasa explícitamente
+  // (undefined = "no tocar la columna"). Vacío/espacios se normaliza a null.
+  const includeObjective = input.objectiveText !== undefined;
+  let objectiveValue: string | null = null;
+  if (includeObjective) {
+    const objectiveCheck = objectiveTextSchema.safeParse(input.objectiveText);
+    if (!objectiveCheck.success) return { ok: false, error: objectiveCheck.error.message };
+    objectiveValue =
+      objectiveCheck.data && objectiveCheck.data.trim().length > 0
+        ? objectiveCheck.data.trim()
+        : null;
+  }
 
   const supabase = await createClient();
 
@@ -233,15 +286,45 @@ export async function saveMesocycleBlockMode(input: {
     };
   }
 
-  // 1. Persistir el modo + el limitador-por-bloque en el mesociclo.
-  const { error: updateErr } = await supabase
+  // 1. Persistir el modo + el limitador-por-bloque (+ objetivo, si el caller lo
+  //    pasó) en el mesociclo.
+  const updatePayload: {
+    coach_block_mode: BlockMode | null;
+    coach_limiter_discipline: LimiterDisciplineOption | null;
+    coach_block_objective?: string | null;
+  } = {
+    coach_block_mode: modeCheck.data,
+    coach_limiter_discipline: limiterCheck.data,
+  };
+  if (includeObjective) {
+    updatePayload.coach_block_objective = objectiveValue;
+  }
+
+  const upd1 = await supabase
     .from("mesocycles")
-    .update({
-      coach_block_mode: modeCheck.data,
-      coach_limiter_discipline: limiterCheck.data,
-    })
+    .update(updatePayload)
     .eq("id", input.mesocycleId)
     .eq("periodization_id", input.periodizationId);
+  let updateErr = upd1.error;
+
+  // DEFENSIVO pre-deploy: si coach_block_objective aún no existe en BD (42703),
+  // reintenta SIN esa columna para que modo+limitador se persistan igual (el
+  // objetivo se guardará cuando se aplique 20260720130000_mesocycle_block_objective.sql).
+  if (updateErr && includeObjective && isMissingColumnError(updateErr)) {
+    console.warn(
+      "[saveMesocycleBlockMode] columna coach_block_objective no existe todavía (migración sin aplicar) — persistiendo modo+limitador sin el objetivo",
+    );
+    const upd2 = await supabase
+      .from("mesocycles")
+      .update({
+        coach_block_mode: modeCheck.data,
+        coach_limiter_discipline: limiterCheck.data,
+      })
+      .eq("id", input.mesocycleId)
+      .eq("periodization_id", input.periodizationId);
+    updateErr = upd2.error;
+  }
+
   if (updateErr) {
     console.error("[saveMesocycleBlockMode] update mesocycles", updateErr);
     return { ok: false, error: updateErr.message };

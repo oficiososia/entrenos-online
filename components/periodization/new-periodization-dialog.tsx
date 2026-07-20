@@ -427,7 +427,9 @@ export function NewPeriodizationDialog({
 
       toast.success("Periodización creada.");
       if (res.data?.id) {
-        router.push(`/periodization/${res.data.id}`);
+        // G7 Fase 1: el primer paso del plan es "Objetivos de los bloques"
+        // (modo + frase por mesociclo), ANTES de la foto.
+        router.push(`/periodization/${res.data.id}/objetivos`);
       } else {
         router.refresh();
       }

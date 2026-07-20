@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarRange, Target, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarRange, Target, User } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -495,6 +495,28 @@ export default async function PeriodizationDetailPage({
             methodologies={methodologies}
           />
         </div>
+      </div>
+
+      {/* Paso "Objetivos de los bloques" (G7 Fase 1, docs/specs/intencion-mesociclo/plan.md):
+          entrada PERMANENTE para planes ya creados (el flujo de creación ya
+          redirige aquí primero). Junto a los tabs, no dentro de ellos. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
+        <Target className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="text-sm font-medium text-foreground">
+          Objetivos de los bloques
+        </span>
+        <span className="text-xs text-muted-foreground">
+          Fija el modo y la intención de cada mesociclo antes de la foto.
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link href={`/periodization/${periodization.id}/objetivos`} />}
+          className="ml-auto"
+        >
+          Abrir
+          <ArrowRight aria-hidden="true" />
+        </Button>
       </div>
 
       {/* Contenido principal en pestañas: Resumen, Foto, Calendario, Cumplimiento */}
