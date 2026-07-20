@@ -485,8 +485,10 @@ function allocateSessionsByZone(
   // materializa ni UNA sesión y el olímpico no muestra NADA por encima del 2º
   // umbral en TODO el plan. Aquí, SOLO en corta (`enforceVo2Floor`), en fases de
   // intensidad (build/peak) y en semanas de TRABAJO (CARGA/IMPACTO), garantizamos
-  // ≥1 sesión en la zona VO2 = la Z5+ MÁS ALTA activa (%>0). COEXISTE con el suelo
-  // de Z4: subimos el presupuesto de calidad para que quepan AMBOS (1 Z4 + 1 Z5+)
+  // ≥1 sesión en la zona VO2 = Z5 (VO2max) si está activa, y si no la Z5+ activa
+  // MÁS BAJA (la más cercana al VO2) — NUNCA Z6/Z7/Z8 (anaeróbico/neuromuscular,
+  // marginales en olímpico). COEXISTE con el suelo de Z4: subimos el presupuesto
+  // de calidad para que quepan AMBOS (1 Z4 + 1 Z5+)
   // y la sesión extra se toma del AERÓBICO (aLeft baja), NUNCA del umbral. NO
   // aplica en REC/RECU (recuperación) ni en larga/'all' (su pico sin Z5+ es
   // correcto: ritmo de competición = umbral). El cap de duras por agenda sigue
@@ -504,7 +506,11 @@ function allocateSessionsByZone(
       const code = zones[i]!.zone_code;
       if (!isQuality[i] || qWeights[i]! <= 0 || !isHardZone(code)) continue;
       if (lowestHardCode == null || code < lowestHardCode) lowestHardCode = code;
-      if (/^Z[5-8]$/.test(code) && (vo2Code == null || code > vo2Code)) vo2Code = code;
+      // Z5 (VO2max) es el objetivo: la zona VO2 = la Z5+ activa MÁS BAJA (Z5 si
+      // está activa; si no, la más cercana al VO2). En olímpico el trabajo
+      // específico de alta intensidad es VO2max, NO Z6/Z7/Z8 (anaeróbico/
+      // neuromuscular, marginales en corta) → nunca la más alta.
+      if (/^Z[5-8]$/.test(code) && (vo2Code == null || code < vo2Code)) vo2Code = code;
     }
     if (vo2Code != null) {
       // Umbral (Z4) y VO2 (Z5+) distintos → 2 duras (1 c/u); si la única dura
@@ -523,10 +529,11 @@ function allocateSessionsByZone(
   let qLeft = nQuality;
   // Orden de cobertura DURA (P1 it13): Z4 (umbral) es el SUELO y va primero; el
   // resto de duras ascendente (Z4<Z5<Z6), así el techo Z5+ se respeta y el % de
-  // la metodología manda el remanente. CON suelo de VO2 (corta), la zona VO2 (la
-  // Z5+ más alta) sube a la 2ª posición —justo tras el umbral— para que con
-  // nQuality=2 salgan 1 Z4 + 1 Z5+ (la Z5+ REAL más alta, no la más baja). Si la
-  // metodología NO abre ninguna dura, no se inventa: la calidad va a Z3 por peso.
+  // la metodología manda el remanente. CON suelo de VO2 (corta), la zona VO2
+  // (Z5/VO2max, la Z5+ más BAJA) queda en 2ª posición —justo tras el umbral— para
+  // que con nQuality=2 salgan 1 Z4 + 1 Z5 (coincide con el orden ascendente
+  // natural; explícito por robustez). Si la metodología NO abre ninguna dura, no
+  // se inventa: la calidad va a Z3 por peso.
   const qOrder = zones
     .map((z, i) => ({ i, code: z.zone_code, w: qWeights[i]! }))
     .filter((x) => x.w > 0)
@@ -537,7 +544,7 @@ function allocateSessionsByZone(
         if (aHard !== bHard) return aHard - bHard;
         if (aHard === 0) {
           if (wantsVo2Floor && vo2Code != null) {
-            // Umbral (más baja) 1º, VO2 (más alta) 2º, resto después.
+            // Umbral (Z4, más baja) 1º, VO2 (Z5, la Z5+ más baja) 2º, resto después.
             const rank = (c: string) => (c === lowestHardCode ? 0 : c === vo2Code ? 1 : 2);
             const ra = rank(a.code);
             const rb = rank(b.code);

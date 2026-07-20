@@ -767,9 +767,9 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     cells
       .filter((c) => (d ? c.discipline_code === d : true) && /^Z[5-8]$/.test(c.zone_code))
       .reduce((a, c) => a + c.sessions, 0);
-  const z4 = (cells: ReturnType<typeof computeZoneDistribution>, d?: string) =>
+  const zone = (cells: ReturnType<typeof computeZoneDistribution>, z: string, d?: string) =>
     cells
-      .filter((c) => (d ? c.discipline_code === d : true) && c.zone_code === "Z4")
+      .filter((c) => (d ? c.discipline_code === d : true) && c.zone_code === z)
       .reduce((a, c) => a + c.sessions, 0);
   // Triatlón olímpico realista: baseline por defecto (nat 3 / bici 3 / carr 4),
   // 7 días entrenables (atleta comprometido), los MISMOS parámetros que pasa el
@@ -780,16 +780,21 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     availableDaysCount: 7,
   };
 
-  it("corta (short): el pico de CARGA coloca ≥1 sesión Z5+ (antes: 0 en todo el plan)", () => {
+  it("corta (short): el pico de CARGA garantiza VO2max = Z5 específicamente (antes: 0 Z5+)", () => {
     const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
     expect(z5plus(cells)).toBeGreaterThanOrEqual(1);
+    // La zona garantizada es Z5 (VO2max), NUNCA Z6/Z7/Z8 (anaeróbico/neuromuscular),
+    // aunque la plantilla los abra: en olímpico el trabajo específico es VO2max.
+    expect(zone(cells, "Z5")).toBeGreaterThanOrEqual(1);
+    // Todo el Z5+ que aparece ES Z5 (nada por encima forzado).
+    expect(z5plus(cells)).toBe(zone(cells, "Z5"));
   });
 
-  it("coexiste con el umbral: la disciplina con suelo conserva 1 Z4 + 1 Z5+ (no se le quita al Z4)", () => {
+  it("coexiste con el umbral: la disciplina con suelo conserva 1 Z4 + 1 Z5 (no se le quita al Z4)", () => {
     const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
     // natación es la ÚLTIMA en degradarse por el cap (DEMOTE_ORDER) → conserva ambos.
-    expect(z4(cells, "natacion")).toBeGreaterThanOrEqual(1);
-    expect(z5plus(cells, "natacion")).toBeGreaterThanOrEqual(1);
+    expect(zone(cells, "Z4", "natacion")).toBeGreaterThanOrEqual(1);
+    expect(zone(cells, "Z5", "natacion")).toBeGreaterThanOrEqual(1);
   });
 
   it("LONG no cambia: el MISMO input en larga sigue SIN Z5+ (pico sin VO2 es correcto)", () => {
@@ -819,11 +824,11 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     expect(shortC).toEqual(longC);
   });
 
-  it("también en build (fase específica de corta)", () => {
+  it("también en build (fase específica de corta): garantiza Z5", () => {
     const cells = computeZoneDistribution([peakWk({ phase: "build" })], {
       ...triOpts,
       distanceBand: "short",
     });
-    expect(z5plus(cells)).toBeGreaterThanOrEqual(1);
+    expect(zone(cells, "Z5")).toBeGreaterThanOrEqual(1);
   });
 });
