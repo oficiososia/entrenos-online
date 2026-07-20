@@ -34,9 +34,17 @@ intervals.icu lo da:
   prohíba apps competidoras (lo contrario del §23 de TP). **[confirmar leyendo los términos completos]**
 - **Sin partner review.** Integración directa por OAuth 2.0 con scopes granulares
   (`CALENDAR:READ/WRITE`, `ACTIVITY:READ/WRITE`, `WELLNESS`, `LIBRARY`) o API key.
-- **Escribe planes de verdad**: POST/PUT/DELETE de workouts planificados en el
-  calendario. Importa `.zwo/.mrc/.erg/CSV`, exporta actividades en `FIT/TCX/GPX/CSV`.
-- **Bidireccional real**: webhooks + external-ID mapping para sincronizar sin duplicar.
+- **Escribe planes de verdad**: POST/PUT/DELETE de workouts planificados **en SU
+  PROPIO calendario** (matiz importante, ver abajo). Importa `.zwo/.mrc/.erg/CSV`,
+  exporta actividades en `FIT/TCX/GPX/CSV`.
+- **Bidireccional real** dentro de intervals.icu: webhooks + external-ID mapping.
+
+> **CORRECCIÓN (misma sesión, sonda de puentes).** intervals.icu escribe en su
+> propio calendario, pero **NO empuja workouts a TrainingPeaks**: la dirección
+> icu→TP no está implementada (está en "feature requests"), y las herramientas de
+> terceros (`tp2intervals`) van solo TP→icu. Es decir, intervals.icu es un
+> excelente **destino/hub propio** para el atleta, pero **no sirve de puente para
+> escribir en TP**. Para eso, ver la sección de puentes al final.
 - **Rate limits generosos**: 5.000 req/día por API key; OAuth 100/usuario/día hasta 50.000 total. **[confirmar]**
 
 **Arquitectura que habilita:** el entrenador mantiene el plan en NUESTRA app (donde
@@ -123,6 +131,43 @@ de forma sin fricción; el resto necesita el bridge.
   queremos pronto, la vía es Terra, no Garmin directo.
 - No prometer HRV/sueño de Apple/Google en el panel web sin una app móvil o Terra.
 - No construir sobre ninguna cifra de precio de este doc sin confirmarla.
+
+## Anexo: ¿hay un puente para ESCRIBIR planificados en TP? (sonda 2026-07-20)
+
+Idea: si TP nos veta la API, usar una app que YA sea partner de TP como
+intermediario (nosotros → tercero → TP). Salió a raíz de que el usuario vio que el
+diálogo de subida de TP acepta `.csv/.fit/.gpx/.hrm/.pwx/.sdf/.tcx` (ese es el flujo
+de **actividades completadas**, por eso rechazó nuestro `.zwo`; el `.zwo` va por
+**Workout Library → Import Planned Workout**, otra puerta). Partners candidatos
+sacados de la propia web de upload de TP, categoría "Coaching y Agregadores".
+
+**El filtro duro es la DIRECCIÓN**: casi todas estas apps LEEN de TP (importan tu
+plan). Lo raro —y lo que necesitamos— es ESCRIBIR planificados EN TP.
+
+| Puente | ¿Escribe planificados EN TP? | Cómo le metemos datos | Veredicto |
+|---|---|---|---|
+| **TrainerDay** | ✅ Sí, bidireccional confirmado | API abierta `POST /api/v1/calendar/events`, OAuth2 | 🟢 El más realista. Partner oficial. |
+| **AI Endurance** | ✅ Sí, bidireccional | Partner API + MCP (`createRideRunWorkout`, **`createSwimWorkout`**, …) | 🟢 Realista; premium. Tiene función de nado **[confirmar qué llega a TP]** |
+| **intervals.icu** | ❌ No (icu→TP no implementado) | — | 🔴 Solo lee de TP |
+| **FitnessSyncer** | ❌ No (solo métricas/completadas) | — | 🔴 |
+| **tapiriik** | ❌ No ("not synchronized to TP") | — | 🔴 Solo actividades completadas |
+| **MōTTIV** | 🟡 Sin confirmar | — | Contactar soporte |
+
+### Lectura estratégica (importante, no solo técnica)
+
+- **Un puente AUTOMATIZA, no añade capacidad.** Lo máximo que da es quitar el paso
+  manual de importar el `.zwo` a la Library. **No resuelve natación**: el destino
+  sigue siendo TP, que no representa nado estructurado venga por donde venga.
+  (Matiz: AI Endurance expone `createSwimWorkout` — habría que ver si eso llega a TP
+  como algo útil o se degrada igual. **[confirmar]**)
+- **Mete un tercero comercial en el corazón del producto.** El flujo "nuestra app →
+  TrainerDay → TP" le da a TrainerDay la relación con TP y nos deja como generador
+  de contenido para ellos. Para un MVP de demo puede ser un atajo potente
+  ("genero el plan y aparece en tu TP solo"); como estrategia de producto, diluye.
+- **Recomendación**: para el MVP, **`.zwo` manual por la Workout Library** (hecho,
+  cero dependencias). Anotar TrainerDay/AI Endurance como vía de **automatización de
+  V2** si el entrenador valida que quiere el flujo automático. No es un espejismo,
+  pero es una decisión de producto, no un simple detalle de integración.
 
 ## Fuentes principales
 
