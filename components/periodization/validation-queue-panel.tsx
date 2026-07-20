@@ -27,7 +27,6 @@ import {
   acceptGeneratedAssignment,
 } from "@/app/(app)/periodization/actions";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
-import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 
 /* -------------------------------------------------------------------------- */
@@ -218,10 +217,8 @@ function GeneratedItemCard({
 
 interface ValidationQueuePanelProps {
   mesocycles: MesocycleRow[];
-  /** Id de la periodización (ancla para el endpoint de export CSV del sheet). */
+  /** Id de la periodización (ancla para el endpoint de export CSV/.zwo del sheet). */
   periodizationId: string;
-  /** Zonas del atleta — para traducir las zonas al ritmo real al exportar. */
-  athleteZones: AthleteDisciplineZones[];
   athleteLevels: Record<string, number>;
   warmupOptions?: WarmupCooldownOption[];
   cooldownOptions?: WarmupCooldownOption[];
@@ -254,7 +251,6 @@ interface MesoGroup {
 export function ValidationQueuePanel({
   mesocycles,
   periodizationId,
-  athleteZones,
   athleteLevels,
   warmupOptions = [],
   cooldownOptions = [],
@@ -445,7 +441,6 @@ export function ValidationQueuePanel({
           if (!o) setDetailTarget(null);
         }}
         periodizationId={periodizationId}
-        athleteZones={athleteZones}
         weekInMeso={
           detailTarget ? (weekInMesoById.get(detailTarget.id) ?? 1) : 1
         }

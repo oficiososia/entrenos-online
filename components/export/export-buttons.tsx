@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Copy, Download, FileSpreadsheet } from "lucide-react";
+import { Copy, Download, FileDown, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,59 @@ export function CsvExportButton(props: CsvExportButtonProps) {
   }
 
   const Icon = icon === "download" ? Download : FileSpreadsheet;
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      className={className}
+      onClick={handleClick}
+    >
+      <Icon aria-hidden="true" />
+      {label}
+    </Button>
+  );
+}
+
+/** Construye la URL del endpoint de descarga `.zwo`/`.zip`. */
+function buildZwoExportUrl(props: CsvExportButtonProps): string {
+  const params = new URLSearchParams({ type: props.type, id: props.periodizationId });
+  if (props.type === "microcycle" && props.microcycleId) {
+    params.set("microcycle", props.microcycleId);
+  }
+  if (props.type === "session" && props.assignmentId) {
+    params.set("assignment", props.assignmentId);
+  }
+  return `/api/export/trainingpeaks/zwo?${params.toString()}`;
+}
+
+/**
+ * Botón de descarga `.zwo` (o `.zip` en lote) para TrainingPeaks. Mismo patrón
+ * que `CsvExportButton` (enlace temporal con `download`), contra el endpoint
+ * `.zwo`. En `session` baja un fichero (`.zwo`, o `.txt` si se degrada); en
+ * `microcycle`/`periodization` baja un `.zip` con toda la semana/plan.
+ */
+export function ZwoExportButton(props: CsvExportButtonProps) {
+  const {
+    label,
+    variant = "outline",
+    size = "sm",
+    className,
+    icon = "download",
+  } = props;
+
+  function handleClick() {
+    const url = buildZwoExportUrl(props);
+    const a = document.createElement("a");
+    a.href = url;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  const Icon = icon === "spreadsheet" ? FileDown : Download;
 
   return (
     <Button

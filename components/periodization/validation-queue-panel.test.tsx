@@ -151,7 +151,6 @@ function makeMesocycles(assignments: AssignmentRow[]): MesocycleRow[] {
 
 const baseProps = {
   periodizationId: "peri-1",
-  athleteZones: [],
   athleteLevels: {},
 };
 

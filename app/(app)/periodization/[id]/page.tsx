@@ -34,7 +34,7 @@ import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-su
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
-import { CsvExportButton } from "@/components/export/export-buttons";
+import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
@@ -468,10 +468,15 @@ export default async function PeriodizationDetailPage({
               assignmentsCount={currentMicrocycle.assignments.length}
             />
           )}
+          <ZwoExportButton
+            type="periodization"
+            periodizationId={periodization.id}
+            label="Exportar plan (.zwo)"
+          />
           <CsvExportButton
             type="periodization"
             periodizationId={periodization.id}
-            label="Exportar periodización (CSV)"
+            label="Exportar plan (CSV)"
           />
           <EditPeriodizationDialog
             id={periodization.id}
@@ -665,7 +670,6 @@ export default async function PeriodizationDetailPage({
           <ValidationQueuePanel
             mesocycles={periodization.mesocycles}
             periodizationId={periodization.id}
-            athleteZones={athleteZones}
             athleteLevels={periodization.athlete.levels}
             warmupOptions={warmupOptions}
             cooldownOptions={cooldownOptions}

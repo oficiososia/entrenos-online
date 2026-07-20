@@ -15,7 +15,7 @@ import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
-import { CsvExportButton } from "@/components/export/export-buttons";
+import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { GenerateWeekButton, FULL_WEEK_THRESHOLD } from "./generate-week-button";
 import {
   DuplicateWeekDialog,
@@ -124,16 +124,28 @@ export function MicrocycleGrid({
           allMicrocycles={allMicrocycles}
         />
         {microcycle.assignments.length > 0 ? (
-          <CsvExportButton
-            type="microcycle"
-            periodizationId={periodizationId}
-            microcycleId={microcycle.id}
-            label="Exportar semana"
-            icon="download"
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          />
+          <>
+            <ZwoExportButton
+              type="microcycle"
+              periodizationId={periodizationId}
+              microcycleId={microcycle.id}
+              label=".zwo semana"
+              icon="download"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            />
+            <CsvExportButton
+              type="microcycle"
+              periodizationId={periodizationId}
+              microcycleId={microcycle.id}
+              label="CSV semana"
+              icon="download"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            />
+          </>
         ) : null}
       </div>
       <div className="grid grid-cols-7 gap-1">

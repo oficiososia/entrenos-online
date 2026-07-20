@@ -482,7 +482,6 @@ export function PeriodizationTimeline({
           if (!o) setDetailTarget(null);
         }}
         periodizationId={periodizationId}
-        athleteZones={athleteZones}
         weekInMeso={
           detailTarget ? (microcycleWeekMap.get(detailTarget.microcycle_id) ?? 1) : 1
         }

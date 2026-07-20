@@ -12,14 +12,15 @@ import {
   TrendingUp,
   Trash2,
 } from "lucide-react";
-import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import {
   buildExportSessionFromAssignment,
   sessionToPlainText,
 } from "@/lib/export/trainingpeaks";
+import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import {
   CopyTextButton,
   CsvExportButton,
+  ZwoExportButton,
 } from "@/components/export/export-buttons";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
 import { toast } from "sonner";
@@ -77,10 +78,8 @@ interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Id de la periodización (ancla para el endpoint de export CSV). */
+  /** Id de la periodización (ancla para el endpoint de export CSV/.zwo). */
   periodizationId: string;
-  /** Zonas del atleta — para traducir las zonas al ritmo real al exportar. */
-  athleteZones: AthleteDisciplineZones[];
   /** Semana dentro del mesociclo (1-indexed). Necesario para resolver la progresión. */
   weekInMeso?: number;
   /** Niveles del atleta por disciplina (ej. { natacion: 5, ciclismo: 6, carrera: 4 }). */
@@ -121,7 +120,6 @@ export function AssignmentDetailSheet({
   open,
   onOpenChange,
   periodizationId,
-  athleteZones,
   weekInMeso = 1,
   athleteLevels = {},
   warmupOptions = [],
@@ -290,7 +288,6 @@ export function AssignmentDetailSheet({
                 <ExportSection
                   assignment={assignment}
                   periodizationId={periodizationId}
-                  athleteZones={athleteZones}
                 />
               </div>
 
@@ -436,11 +433,9 @@ function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
 function ExportSection({
   assignment,
   periodizationId,
-  athleteZones,
 }: {
   assignment: AssignmentRow;
   periodizationId: string;
-  athleteZones: AthleteDisciplineZones[];
 }) {
   const exportSession = React.useMemo(
     () => buildExportSessionFromAssignment(assignment),
@@ -453,11 +448,23 @@ function ExportSection({
     return sessionToPlainText({ session: exportSession });
   }, [exportSession]);
 
+  // Predicción PURA (sin round-trip) de si esta sesión sale como .zwo o texto,
+  // para etiquetar el botón y avisar de la cobertura con honestidad.
+  const zwo = React.useMemo(() => assignmentZwo(assignment), [assignment]);
+
   // Entreno directo (no-sesión): ofrecemos copiar bloques/descripción del
   // modelo dual al portapapeles. La disciplina sale del bloque del workout.
   const workout = assignment.workout;
   const workoutDisc = workout?.block?.disc_code;
   const showCopyDual = !!workout && isDisciplineCode(workoutDisc);
+
+  // Aviso honesto cuando NO hay .zwo (natación / sin estructura estructurable).
+  const zwoUnavailableNote =
+    zwo && !zwo.ok
+      ? zwo.reason === "swim"
+        ? "La natación va como texto: TrainingPeaks no estructura la piscina en .zwo."
+        : "Sin estructura para .zwo: esta sesión va como texto (usa Copiar o CSV)."
+      : null;
 
   return (
     <section className="flex flex-col gap-2">
@@ -472,6 +479,15 @@ function ExportSection({
         />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
+        {zwo?.ok ? (
+          <ZwoExportButton
+            type="session"
+            periodizationId={periodizationId}
+            assignmentId={assignment.id}
+            label="Descargar .zwo"
+            icon="download"
+          />
+        ) : null}
         <CopyTextButton text={plainText} />
         <CsvExportButton
           type="session"
@@ -481,6 +497,16 @@ function ExportSection({
           icon="download"
         />
       </div>
+      {zwo?.ok && zwo.degradedSteps > 0 ? (
+        <p className="text-[11px] text-muted-foreground">
+          {zwo.degradedSteps === 1
+            ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
+            : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+        </p>
+      ) : null}
+      {zwoUnavailableNote ? (
+        <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
+      ) : null}
     </section>
   );
 }
