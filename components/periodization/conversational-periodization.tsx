@@ -52,6 +52,10 @@ import {
   type DraftField,
 } from "@/lib/periodization/conversational-draft";
 import {
+  mesocycleWeeks,
+  totalPlanWeeks,
+} from "@/lib/periodization/mesocycle-duration";
+import {
   extractDraftPatch,
   getAthleteProfileLite,
   setAthleteWeeklyHoursTarget,
@@ -554,12 +558,7 @@ export function ConversationalPeriodizationSurface({
       pico: "peak",
     };
     return mesos.map((m) => {
-      const startMs = new Date(m.start_date + "T12:00:00Z").getTime();
-      const endMs = new Date(m.end_date + "T12:00:00Z").getTime();
-      const weeks = Math.max(
-        1,
-        Math.round((endMs - startMs) / (7 * 24 * 60 * 60 * 1000)),
-      );
+      const weeks = mesocycleWeeks(m.start_date, m.end_date) ?? 1;
       return {
         phase_code: m.phase_code,
         meta_phase: (META_PHASE_MAP[m.phase_code] ?? "base") as
@@ -1285,7 +1284,19 @@ export function ConversationalPeriodizationSurface({
                               }
                             />
                           </div>
-                          <div className="flex items-end">
+                          <div className="flex flex-col items-end gap-1">
+                            <span
+                              className="text-[11px] font-medium tabular-nums text-muted-foreground"
+                              title="Duración del mesociclo"
+                            >
+                              {(() => {
+                                const w = mesocycleWeeks(
+                                  m.start_date,
+                                  m.end_date,
+                                );
+                                return w == null ? "—" : `${w} sem`;
+                              })()}
+                            </span>
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1298,6 +1309,18 @@ export function ConversationalPeriodizationSurface({
                         </div>
                       ))}
                     </div>
+                    {(() => {
+                      const total = totalPlanWeeks(mesos);
+                      if (total <= 0) return null;
+                      return (
+                        <p className="mt-2 flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
+                          Total del plan
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {total} sem
+                          </span>
+                        </p>
+                      );
+                    })()}
                     <Button
                       variant="outline"
                       size="sm"
