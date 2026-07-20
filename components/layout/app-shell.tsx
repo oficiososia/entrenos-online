@@ -6,6 +6,7 @@ import {
   SidebarCollapseProvider,
   useSidebarCollapse,
 } from "@/components/layout/sidebar-collapse-provider";
+import { BreadcrumbLabelProvider } from "@/components/layout/breadcrumb-label-provider";
 import { CollapsibleSidebar } from "@/components/layout/sidebar";
 
 interface AppShellProps {
@@ -28,7 +29,12 @@ interface AppShellProps {
 export function AppShell(props: AppShellProps) {
   return (
     <SidebarCollapseProvider>
-      <AppShellInner {...props} />
+      {/* Ver breadcrumb-label-provider.tsx: header y children son hermanos
+          aquí mismo, así que este es el único sitio donde el contexto puede
+          envolver a ambos. */}
+      <BreadcrumbLabelProvider>
+        <AppShellInner {...props} />
+      </BreadcrumbLabelProvider>
     </SidebarCollapseProvider>
   );
 }

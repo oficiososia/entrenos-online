@@ -45,6 +45,7 @@ import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -195,6 +196,9 @@ export default async function AthleteProfilePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Migaja del header: nombre del atleta en vez del uuid crudo. */}
+      <SetBreadcrumbLabel label={fullName} />
+
       {/* Back link */}
       <div>
         <Button

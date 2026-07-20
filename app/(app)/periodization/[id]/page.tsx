@@ -55,6 +55,7 @@ import { PlanningPageShell } from "@/components/periodization/planning-page-shel
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 import { countGeneratedPending } from "@/lib/periodization/validation-queue";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -397,6 +398,10 @@ export default async function PeriodizationDetailPage({
       }
     >
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Migaja del header: nombre legible del plan en vez del uuid crudo de
+          la URL (Hallazgo P1 Review 2.0). */}
+      <SetBreadcrumbLabel label={periodization.name} />
+
       <div>
         <Button
           variant="ghost"

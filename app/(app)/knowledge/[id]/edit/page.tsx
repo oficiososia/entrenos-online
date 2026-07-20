@@ -3,6 +3,7 @@ import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getDocumentMarkdownAction, getMethodologyOptions } from "../../knowledge-actions";
 import { KnowledgeEditorClient } from "../../editor-client";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface EditPageProps {
   params: Promise<{ id: string }>;
@@ -35,6 +36,11 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
+      {/* Migaja del header: esta ruta anida bajo /knowledge/[id], así que
+          relabelizamos la migaja ANCESTRA (el uuid del documento) — "edit"
+          ya tiene label fijo ("Editar") en ROUTE_LABELS. */}
+      <SetBreadcrumbLabel label={doc.title} href={`/knowledge/${id}`} />
+
       <KnowledgeEditorClient
         methodologies={methodologies}
         initialData={{

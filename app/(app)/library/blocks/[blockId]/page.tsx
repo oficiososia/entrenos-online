@@ -54,6 +54,7 @@ import {
   type WarmupCooldownOption,
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -325,6 +326,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   return (
     <div className="mx-auto w-full max-w-screen-lg px-6 py-6">
+      {/* Migaja del header: nombre del bloque en vez del id numérico crudo. */}
+      <SetBreadcrumbLabel label={displayName} />
+
       {/* Back */}
       <div className="mb-4">
         <Button

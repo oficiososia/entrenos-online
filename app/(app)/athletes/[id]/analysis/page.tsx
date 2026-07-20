@@ -47,6 +47,7 @@ import { PaceCurveChart } from "@/components/strava/pace-curve-chart";
 import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
 import { computeVerdict, type Verdict } from "@/lib/strava/match";
 import { sportToDiscipline } from "@/lib/strava/discipline";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 function isoDaysAgo(days: number): string {
   const d = new Date();
@@ -150,6 +151,11 @@ export default async function AthleteAnalysisPage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+      {/* Migaja del header: esta ruta anida bajo /athletes/[id], así que
+          relabelizamos la migaja ANCESTRA (el uuid del atleta) — la propia
+          ("analysis") ya tiene label fijo en ROUTE_LABELS. */}
+      <SetBreadcrumbLabel label={fullName} href={`/athletes/${id}`} />
+
       <div>
         <Button
           variant="ghost"

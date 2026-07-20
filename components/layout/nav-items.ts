@@ -49,4 +49,5 @@ export const ROUTE_LABELS: Record<string, string> = {
   agentes: "Agentes",
   new: "Nuevo",
   edit: "Editar",
+  analysis: "Análisis",
 };
