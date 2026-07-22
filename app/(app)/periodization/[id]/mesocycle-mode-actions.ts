@@ -31,7 +31,21 @@ import {
   recomputeZoneTargetsForDials,
   type MicrocycleZoneTargetDiff,
 } from "@/lib/periodization/coach-dial-recompute";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import {
+  isMissingColumnError,
+  isMissingRelationError,
+} from "@/lib/periodization/validation-queue";
+import {
+  INTENT_DISCIPLINES,
+  INTENT_TEXT_MAX_LENGTH,
+  QUALITY_BANDS,
+  clampQualityEmphasis,
+  normalizeIntentText,
+  sortDisciplineIntents,
+  type BlockDisciplineIntent,
+  type IntentDisciplineCode,
+  type QualityBand,
+} from "@/lib/periodization/discipline-intent";
 import { fetchCoachDials } from "./dial-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
@@ -371,5 +385,347 @@ export async function saveMesocycleBlockMode(input: {
   }
 
   revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/* ========================================================================== */
+/* FASE 2a — INTENCIÓN POR DISCIPLINA                                         */
+/* (docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md §3.1 y §5)   */
+/* ========================================================================== */
+
+/** Intención de UN bloque: modo + frase del bloque + las filas por disciplina. */
+export interface BlockIntentInput {
+  mesocycleId: string;
+  /** `undefined` = no tocar `coach_block_mode` (mismo contrato que objectiveText). */
+  mode?: BlockMode | null;
+  limiterDiscipline?: LimiterDisciplineOption | null;
+  objectiveText?: string | null;
+  /**
+   * Conjunto COMPLETO de disciplinas activas de este bloque. Es un REEMPLAZO,
+   * no un parche: las filas que no aparezcan aquí se BORRAN (chip
+   * deseleccionado = la disciplina ya no participa, §3.1). `undefined` = no
+   * tocar las filas de intención de este bloque.
+   */
+  disciplines?: BlockDisciplineIntent[];
+}
+
+const disciplineIntentSchema = z.object({
+  disciplineCode: z.enum(INTENT_DISCIPLINES),
+  intentText: z
+    .string()
+    .max(INTENT_TEXT_MAX_LENGTH, {
+      message: `La intención por disciplina no puede superar los ${INTENT_TEXT_MAX_LENGTH} caracteres.`,
+    })
+    .nullable()
+    .optional(),
+  qualityEmphasis: z
+    .number()
+    .int()
+    .min(-2, { message: "El énfasis de calidad va de -2 a +2." })
+    .max(2, { message: "El énfasis de calidad va de -2 a +2." }),
+  qualityBand: z.enum(QUALITY_BANDS).nullable().optional(),
+});
+
+const blockIntentSchema = z.object({
+  mesocycleId: UUID,
+  mode: blockModeSchema.optional(),
+  limiterDiscipline: limiterDisciplineSchema.optional(),
+  objectiveText: objectiveTextSchema.optional(),
+  // Como mucho 4 filas y sin repetir disciplina: la PK de la tabla es
+  // (mesocycle_id, discipline_code), así que un duplicado reventaría el upsert
+  // con "ON CONFLICT DO UPDATE command cannot affect row a second time".
+  disciplines: z
+    .array(disciplineIntentSchema)
+    .max(INTENT_DISCIPLINES.length)
+    .refine(
+      (rows) => new Set(rows.map((r) => r.disciplineCode)).size === rows.length,
+      { message: "Hay disciplinas repetidas en un mismo bloque." },
+    )
+    .optional(),
+});
+
+const blockIntentsSchema = z.array(blockIntentSchema).refine(
+  (blocks) => new Set(blocks.map((b) => b.mesocycleId)).size === blocks.length,
+  { message: "Hay bloques repetidos en la misma llamada." },
+);
+
+/**
+ * Lee las filas de `mesocycle_discipline_intent` de TODOS los mesociclos de un
+ * plan, agrupadas por mesociclo.
+ *
+ * DEFENSIVO pre-deploy (§7, fila "Migración sin aplicar"): con una TABLA nueva
+ * el error de Postgres es **42P01** (`undefined_table`), no 42703 — el helper
+ * `isMissingColumnError` NO lo cubre, de ahí `isMissingRelationError`. Si la
+ * migración 20260722120000 aún no está aplicada, esto devuelve `{}` y el paso
+ * /objetivos sigue funcionando exactamente como en Fase 1 en vez de reventar
+ * entero. Cualquier otro error también cae a `{}` (misma política que
+ * fetchMyBlocks): esta lectura decora la pantalla, no la bloquea.
+ */
+export async function fetchBlockDisciplineIntents(
+  periodizationId: string,
+): Promise<Record<string, BlockDisciplineIntent[]>> {
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return {};
+
+  const supabase = await createClient();
+
+  const { data: mesoRows, error: mesoErr } = await supabase
+    .from("mesocycles")
+    .select("id")
+    .eq("periodization_id", periodizationId);
+  if (mesoErr) {
+    console.error("[fetchBlockDisciplineIntents] mesocycles", mesoErr);
+    return {};
+  }
+  const mesocycleIds = ((mesoRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+  if (mesocycleIds.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from("mesocycle_discipline_intent")
+    .select("mesocycle_id, discipline_code, intent_text, quality_emphasis, quality_band")
+    .in("mesocycle_id", mesocycleIds);
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      console.warn(
+        "[fetchBlockDisciplineIntents] la tabla mesocycle_discipline_intent no existe todavía (migración 20260722120000 sin aplicar) — la pantalla sigue sin intención por disciplina",
+      );
+    } else {
+      console.error("[fetchBlockDisciplineIntents]", error);
+    }
+    return {};
+  }
+
+  type Row = {
+    mesocycle_id: string;
+    discipline_code: string;
+    intent_text: string | null;
+    quality_emphasis: number | null;
+    quality_band: string | null;
+  };
+
+  const byMesocycle: Record<string, BlockDisciplineIntent[]> = {};
+  for (const row of (data ?? []) as unknown as Row[]) {
+    const list = byMesocycle[row.mesocycle_id] ?? (byMesocycle[row.mesocycle_id] = []);
+    list.push({
+      disciplineCode: row.discipline_code as IntentDisciplineCode,
+      intentText: row.intent_text ?? null,
+      qualityEmphasis: clampQualityEmphasis(row.quality_emphasis ?? 0),
+      qualityBand: (row.quality_band ?? null) as QualityBand | null,
+    });
+  }
+  for (const key of Object.keys(byMesocycle)) {
+    byMesocycle[key] = sortDisciplineIntents(byMesocycle[key]);
+  }
+  return byMesocycle;
+}
+
+/**
+ * Persiste la intención de TODOS los bloques del plan de una sola vez: modo +
+ * limitador + frase de bloque en `mesocycles`, y el conjunto completo de filas
+ * por disciplina en `mesocycle_discipline_intent`. Luego hace **UN SOLO**
+ * `recomputeZoneTargetsForDials` y **UN SOLO** `fillFotoGridCore` al final.
+ *
+ * POR QUÉ EXISTE (§5, "Coste O(N)"): `saveMesocycleBlockMode` hace un recompute
+ * completo del plan + un re-render completo de la foto POR LLAMADA. Con 4
+ * disciplinas x N bloques, guardar el paso /objetivos bloque a bloque sería
+ * inviable — N recomputes de todo el plan para un solo gesto del coach. Aquí el
+ * coste pesado se paga UNA vez, después de escribirlo todo.
+ *
+ * HEREDA el guard de periodización inversa de `saveMesocycleBlockMode`: con la
+ * inversa activa el recompute se saltaría TODOS los microciclos y se
+ * persistirían modos sin efecto visible, en silencio.
+ *
+ * Semántica de `disciplines` (§3.1): es un REEMPLAZO del conjunto. Se hace
+ * primero el upsert y DESPUÉS el borrado de las que ya no están, para que un
+ * fallo a medias deje filas de más (recuperable) y nunca filas de menos.
+ */
+export async function saveBlockIntents(
+  periodizationId: string,
+  intents: BlockIntentInput[],
+): Promise<MesocycleModeActionResult> {
+  const { id: coachId } = await requireUser();
+
+  const periodizationIdCheck = UUID.safeParse(periodizationId);
+  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+
+  const intentsCheck = blockIntentsSchema.safeParse(intents);
+  if (!intentsCheck.success) return { ok: false, error: intentsCheck.error.message };
+  const blocks = intentsCheck.data;
+
+  // Sin bloques no hay nada que persistir NI nada que recalcular: se sale antes
+  // de pagar el recompute (que es justo lo que esta action existe para evitar).
+  if (blocks.length === 0) return { ok: true };
+
+  const supabase = await createClient();
+
+  // 0. Guard de inversa — idéntico al de saveMesocycleBlockMode.
+  const { data: perioInverse } = await supabase
+    .from("periodizations")
+    .select("is_inverse_active")
+    .eq("id", periodizationId)
+    .maybeSingle();
+  if ((perioInverse as { is_inverse_active: boolean | null } | null)?.is_inverse_active) {
+    return {
+      ok: false,
+      error:
+        "La periodización inversa está activa: desactívala antes de fijar los objetivos de los bloques (ambos mecanismos reponderan el mismo gradiente y no se combinan en V1).",
+    };
+  }
+
+  // 1. Modo / limitador / frase por bloque. Solo se escriben los campos que el
+  //    caller pasó explícitamente (undefined = no tocar esa columna).
+  for (const block of blocks) {
+    const updatePayload: {
+      coach_block_mode?: BlockMode | null;
+      coach_limiter_discipline?: LimiterDisciplineOption | null;
+      coach_block_objective?: string | null;
+    } = {};
+    if (block.mode !== undefined) updatePayload.coach_block_mode = block.mode;
+    if (block.limiterDiscipline !== undefined) {
+      updatePayload.coach_limiter_discipline = block.limiterDiscipline;
+    }
+    const includeObjective = block.objectiveText !== undefined;
+    if (includeObjective) {
+      updatePayload.coach_block_objective = normalizeIntentText(block.objectiveText);
+    }
+    if (Object.keys(updatePayload).length === 0) continue;
+
+    const upd1 = await supabase
+      .from("mesocycles")
+      .update(updatePayload)
+      .eq("id", block.mesocycleId)
+      .eq("periodization_id", periodizationId);
+    let updateErr = upd1.error;
+
+    // DEFENSIVO pre-deploy, igual que en saveMesocycleBlockMode: si
+    // coach_block_objective aún no existe (42703), reintenta sin ella.
+    if (updateErr && includeObjective && isMissingColumnError(updateErr)) {
+      console.warn(
+        "[saveBlockIntents] columna coach_block_objective no existe todavía (migración sin aplicar) — persistiendo modo+limitador sin el objetivo",
+      );
+      const { coach_block_objective: _omit, ...withoutObjective } = updatePayload;
+      void _omit;
+      if (Object.keys(withoutObjective).length > 0) {
+        const upd2 = await supabase
+          .from("mesocycles")
+          .update(withoutObjective)
+          .eq("id", block.mesocycleId)
+          .eq("periodization_id", periodizationId);
+        updateErr = upd2.error;
+      } else {
+        updateErr = null;
+      }
+    }
+
+    if (updateErr) {
+      console.error("[saveBlockIntents] update mesocycles", updateErr);
+      return { ok: false, error: updateErr.message };
+    }
+  }
+
+  // 2. Filas de intención por disciplina. UN upsert para TODOS los bloques.
+  const now = new Date().toISOString();
+  const blocksWithDisciplines = blocks.filter((b) => b.disciplines !== undefined);
+  const intentRows = blocksWithDisciplines.flatMap((block) =>
+    (block.disciplines ?? []).map((d) => ({
+      mesocycle_id: block.mesocycleId,
+      discipline_code: d.disciplineCode,
+      intent_text: normalizeIntentText(d.intentText),
+      quality_emphasis: clampQualityEmphasis(d.qualityEmphasis),
+      quality_band: d.qualityBand ?? null,
+      updated_at: now,
+    })),
+  );
+
+  if (intentRows.length > 0) {
+    const { error: upsertErr } = await supabase
+      .from("mesocycle_discipline_intent")
+      .upsert(intentRows, { onConflict: "mesocycle_id,discipline_code" });
+    if (upsertErr) {
+      if (isMissingRelationError(upsertErr)) {
+        // Entre deploy y migración: el modo/la frase SÍ se han guardado; la
+        // intención por disciplina no puede persistirse todavía. Se avisa al
+        // coach en vez de fingir que se guardó.
+        console.warn(
+          "[saveBlockIntents] la tabla mesocycle_discipline_intent no existe todavía (migración 20260722120000 sin aplicar)",
+        );
+        return {
+          ok: false,
+          error:
+            "Modo y objetivo guardados, pero la intención por disciplina aún no se puede guardar: falta aplicar la migración mesocycle_discipline_intent.",
+        };
+      }
+      console.error("[saveBlockIntents] upsert mesocycle_discipline_intent", upsertErr);
+      return { ok: false, error: `Falló al guardar la intención por disciplina: ${upsertErr.message}` };
+    }
+  }
+
+  // 3. Borrar las disciplinas DESELECCIONADAS. Va DESPUÉS del upsert a
+  //    propósito (ver docblock). Un delete por bloque: son borrados baratos,
+  //    y el coste que esta action evita es el del recompute, no el del viaje a
+  //    BD.
+  for (const block of blocksWithDisciplines) {
+    const kept = (block.disciplines ?? []).map((d) => d.disciplineCode);
+    const del = supabase
+      .from("mesocycle_discipline_intent")
+      .delete()
+      .eq("mesocycle_id", block.mesocycleId);
+    const { error: deleteErr } =
+      kept.length > 0 ? await del.not("discipline_code", "in", `(${kept.join(",")})`) : await del;
+    if (deleteErr && !isMissingRelationError(deleteErr)) {
+      console.error("[saveBlockIntents] delete mesocycle_discipline_intent", deleteErr);
+      return {
+        ok: false,
+        error: `Falló al quitar las disciplinas deseleccionadas: ${deleteErr.message}`,
+      };
+    }
+  }
+
+  // 4. UN SOLO recompute de todo el plan, con el estado RECIÉN persistido
+  //    (recomputeZoneTargetsForDials re-lee de BD, sin mesocycleOverride).
+  const dials = await fetchCoachDials(periodizationId);
+  const recompute = await recomputeZoneTargetsForDials(supabase, periodizationId, dials);
+  if (!recompute.ok) {
+    return { ok: false, error: `Objetivos guardados pero falló el recálculo: ${recompute.error}` };
+  }
+
+  const rowsToWrite = recompute.diffs
+    .filter((d) => d.after !== null)
+    .flatMap((d) =>
+      (d.after ?? []).map((z) => ({
+        microcycle_id: d.microcycleId,
+        zone_code: z.zone_code,
+        target_pct: z.target_pct,
+        is_manual_override: false,
+        updated_at: now,
+      })),
+    );
+
+  if (rowsToWrite.length > 0) {
+    const { error: upsertErr } = await supabase
+      .from("microcycle_zone_targets")
+      .upsert(rowsToWrite, { onConflict: "microcycle_id,zone_code" });
+    if (upsertErr) {
+      console.error("[saveBlockIntents] upsert microcycle_zone_targets", upsertErr);
+      return {
+        ok: false,
+        error: `Objetivos guardados pero falló al escribir los targets: ${upsertErr.message}`,
+      };
+    }
+  }
+
+  // 5. UN SOLO re-render de la foto.
+  const fillResult = await fillFotoGridCore(supabase, periodizationId, "overwrite", coachId);
+  if (!fillResult.ok) {
+    return {
+      ok: false,
+      error: `Targets actualizados pero falló el re-render de la foto: ${fillResult.error}`,
+    };
+  }
+
+  revalidatePath(`/periodization/${periodizationId}`, "page");
+  revalidatePath(`/periodization/${periodizationId}/objetivos`, "page");
   return { ok: true };
 }

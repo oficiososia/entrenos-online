@@ -90,6 +90,32 @@ export function isMissingColumnError(
 }
 
 /**
+ * true si el error significa "la TABLA/vista no existe" (SQLSTATE 42P01
+ * `undefined_table`; PostgREST además responde PGRST205 "Could not find the
+ * table … in the schema cache" cuando el esquema aún no se ha recargado).
+ *
+ * HERMANA de `isMissingColumnError`, NO una ampliación de ella: 42703 y 42P01
+ * son errores distintos y quien reintenta "sin la columna" NO puede reintentar
+ * "sin la tabla". Mezclarlos haría que un fallback de columna se tragara en
+ * silencio una tabla ausente.
+ *
+ * Motivo de existir (fase2-disciplinas-y-fuerza.md §7, fila "Migración sin
+ * aplicar"): `mesocycle_discipline_intent` es una TABLA nueva. Entre el deploy
+ * del código y la aplicación de
+ * `20260722120000_mesocycle_discipline_intent.sql`, cualquier SELECT contra
+ * ella devuelve 42P01 — y el paso /objetivos reventaría entero. Con este guard,
+ * `fetchBlockDisciplineIntents` devuelve `[]` y la pantalla sigue funcionando
+ * exactamente como en Fase 1 (modo + limitador + frase de bloque).
+ */
+export function isMissingRelationError(
+  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  return /relation .* does not exist|could not find the table/i.test(error.message ?? "");
+}
+
+/**
  * Cuenta total de asignaciones generadas-pendientes en toda la periodización.
  * Exportada para que `page.tsx` (Server Component) pueda mostrar el badge de
  * conteo en la pestaña sin duplicar el filtro (única fuente de verdad),

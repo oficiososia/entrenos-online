@@ -1158,6 +1158,41 @@ export type Database = {
           },
         ]
       }
+      mesocycle_discipline_intent: {
+        Row: {
+          discipline_code: string
+          intent_text: string | null
+          mesocycle_id: string
+          quality_band: string | null
+          quality_emphasis: number
+          updated_at: string
+        }
+        Insert: {
+          discipline_code: string
+          intent_text?: string | null
+          mesocycle_id: string
+          quality_band?: string | null
+          quality_emphasis?: number
+          updated_at?: string
+        }
+        Update: {
+          discipline_code?: string
+          intent_text?: string | null
+          mesocycle_id?: string
+          quality_band?: string | null
+          quality_emphasis?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mesocycle_discipline_intent_mesocycle_id_fkey"
+            columns: ["mesocycle_id"]
+            isOneToOne: false
+            referencedRelation: "mesocycles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mesocycles: {
         Row: {
           coach_block_mode: string | null
