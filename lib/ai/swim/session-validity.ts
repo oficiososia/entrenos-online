@@ -78,65 +78,110 @@ export function restAnchorSecondsForDistance(distanceM: number): number {
 }
 
 /**
+ * TECHO absoluto del descanso entre repes de natación (s).
+ *
+ * `[evidencia, certeza ALTA — medido]` Calibrado sobre el histórico real del
+ * entrenador (2 temporadas de TrainingPeaks, **370 pares
+ * repetición→descanso** extraídos de las descripciones de nado). Reparto
+ * medido de esos 370 descansos:
+ *
+ *     p50 = 10 s · p90 = 30 s · p95 = 45 s · **p99 = 60 s** · máx = 120 s
+ *
+ * Es decir: en dos años el entrenador escribe un descanso mayor de 60 s en
+ * **1 de cada 100** repeticiones de piscina (el único caso por encima es un
+ * `3x200/120"` en Z6). El descanso de natación vive pegado al reloj de pared
+ * — la pared misma ES la recuperación — y no se comporta como el de bici o
+ * carrera, donde el mismo entrenador sí llega a `R'=3'` y `R'=5'`.
+ *
+ * Sin este techo, `restSecondsForRep` es un PRODUCTO sin acotar
+ * (ancla × multiplicador) y puede emitir descansos que el entrenador no
+ * escribe jamás: 325 s para un `800 Z8`, 275 s para un `600 Z8`, 225 s para
+ * un `800 Z7`. Ese régimen no aparece ni una vez en el corpus.
+ *
+ * Ver `docs/specs/importacion-historico-coach/metodologia-destilada.md` §P6.
+ */
+export const REST_CEILING_S = 60;
+
+/**
  * Multiplicador de descanso por BANDA de zona relativo al ancla Z4.
  *
- * Z1-Z4: sin cambios respecto a F1a (fuera del alcance de este brief — Z3
- * "sin literatura dedicada", Z4 es el ancla evidence-based ya vigente, ver
- * `estructura-sesion-validez.md` §3.1). Z1/Z2 siguen `[heuristica]`.
+ * ORIGEN DE CADA NÚMERO — dos fuentes que se contrastan entre sí:
  *
- * Z5-Z8: RECALIBRADOS con `estructura-sesion-validez.md` §3.1-§3.3
- * `[evidencia, certeza MODERADA — dirección alta, magnitud exacta moderada]`.
- * F1a los dejaba como heurística plana anclada solo en Z4 (1.35/1.7/2.1/2.5):
- * su propio resultado para un `4x100 Z5` (20") era DEMASIADO CORTO para la
- * banda VO2max/anaeróbica. Ahora:
+ * (a) `[evidencia, certeza MODERADA]` literatura de intervalos: Buchheit &
+ *     Laursen (2013, *Sports Med* I 43(5):313-338 y II 43(10):927-954) para
+ *     la banda VO2max (densidad ~1:1 a 1:2), Bogdanis et al. (1995, *J
+ *     Physiol* 482:467-480; 1996, *J Appl Physiol* 80:876-884) para la banda
+ *     aláctica (resíntesis de PCr incompleta incluso a 6 min).
+ * (b) `[evidencia, certeza ALTA — medido]` la práctica REAL del entrenador:
+ *     multiplicador implícito = descanso escrito ÷ ancla Z4 de esa distancia,
+ *     medido sobre los 370 pares de natación del histórico.
  *
- * - **Z5-Z6 (VO2max/sobre-umbral)**: Buchheit & Laursen (2013, *Sports Med*,
- *   Parte I 43(5):313-338): el descanso debe ser PROPORCIONAL al tiempo de
- *   esfuerzo, no arbitrariamente corto — los intervalos largos (≥1-2 min)
- *   alcanzan VO2max con formato cercano a 1:1 (2min/2min sí, 1min/1min no).
- *   Densidad aproximada resultante ~1:1 a 1:2 (trabajo:descanso) — mucho más
- *   descanso relativo que la heurística previa. Z6 > Z5 (más cerca del tope
- *   de la banda VO2max, Parte II: mayor ratio trabajo:descanso → menor
- *   resíntesis de PCr y más lactato acumulado).
- * - **Z7-Z8 (velocidad/anaeróbico-aláctico)**: Bogdanis et al. (1995, *J
- *   Physiol* 482:467-480; 1996, *J Appl Physiol* 80:876-884) — la resíntesis
- *   de fosfocreatina sigue INCOMPLETA incluso a 6 min (~85.5%, no 100%). Para
- *   calidad máxima por repetición la ratio bien fundamentada es 1:4 a 1:10
- *   (Buchheit & Laursen Parte II, 43(10):927-954). Aquí se usa la banda
- *   BAJA-MEDIA de ese rango (no el extremo 1:10, reservado a trabajo de
- *   máxima calidad/testing especializado, no a una sesión de entreno
- *   típica) — Z8 > Z7 (más puro/corto, exige más recuperación relativa).
+ *     | zona | (b) coach medido | n   | (a) valor previo | valor actual |
+ *     |------|------------------|-----|------------------|--------------|
+ *     | Z1   | 1.00             | 173 | 1.3              | **1.0**      |
+ *     | Z2   | 0.80             |  19 | 1.2              | **1.0**      |
+ *     | Z3   | 0.67             |  14 | 1.1              | **1.0**      |
+ *     | Z4   | 1.00             |  24 | 1.0 (ancla)      | 1.0          |
+ *     | Z5   | 1.70             |   8 | 2.2              | 2.2          |
+ *     | Z6   | 2.00             |  12 | 2.8              | 2.8          |
+ *     | Z7   | —                |   0 | 4.5              | **3.0**      |
+ *     | Z8   | 1.25             |   7 | 6.5              | **3.5**      |
  *
- * Los valores siguen siendo `[heuristica]` en el sentido de que son una
- * TRADUCCIÓN de ingeniería de una ratio/dirección evidence-based a un
- * multiplicador aplicado sobre la curva Z4 (este builder puro no tiene el
- * ritmo real del atleta para calcular el tiempo de trabajo exacto). Lo que
- * cambia respecto a F1a es que la DIRECCIÓN y el ORDEN RELATIVO
- * (Z5<Z6≪Z7<Z8, con salto grande Z6→Z7 que refleja aeróbico-VO2 vs
- * anaeróbico-aláctico) están ahora anclados en las fuentes de arriba, no
- * inventados.
+ * QUÉ SE MUEVE Y POR QUÉ (el criterio es el tamaño del desacuerdo, no el
+ * gusto):
+ *
+ * - **Z1-Z3 → 1.0**: la tabla anterior estaba INVERTIDA respecto al
+ *   entrenador. Decía que nadar suave necesita MÁS descanso que nadar a
+ *   umbral (1.3 / 1.2 / 1.1 > 1.0); el entrenador da igual o menos
+ *   (1.00 / 0.80 / 0.67) sobre n=206 repeticiones. Un set aeróbico de
+ *   técnica busca continuidad, no recuperación. Se iguala a 1.0 y no por
+ *   debajo: el orden Z3<Z2<Z1 que sugiere (b) descansa sobre n=14/19 y no
+ *   da para tanto.
+ * - **Z7 4.5→3.0 y Z8 6.5→3.5**: aquí el desacuerdo es de ORDEN DE MAGNITUD
+ *   (5.2× en Z8), no de ruido. El motivo es identificable: 4.5/6.5 son la
+ *   traducción de una ratio de sprint de CICLISMO/CARRERA a un multiplicador
+ *   de piscina. Y el propio entrenador confirma esa ratio... en bici: sus
+ *   sesiones `5N.x-Z8` prescriben `20" al 100% R'=3'` (1:9) y `30" al 100%
+ *   R'=3'` (1:6), y sus `20"Z7 r=1'40` son 1:5 clavado (9 de 9). Pero en la
+ *   PISCINA el mismo entrenador escribe `4x25/10" Z8`, `8x50/10" Z8`,
+ *   `6x25/30"` y salidas `4x25 TOPE c/40"` — entre 10 y 30 s. El número era
+ *   correcto para la bici e importado a un módulo que solo se usa en nado.
+ *   3.0/3.5 recogen el EXTREMO ALTO de lo que el entrenador sí escribe en
+ *   piscina (25 m Z8 → 30 s) manteniendo el orden Z6<Z7<Z8.
+ * - **Z5 2.2 y Z6 2.8 se quedan**: el entrenador mide 1.70 y 2.00, o sea que
+ *   somos 1.3-1.4× más generosos. Eso ES ruido para n=8 y n=12, y la
+ *   dirección la respalda (a). Los datos NO dan para moverlos.
+ *
+ * Ver `docs/specs/importacion-historico-coach/metodologia-destilada.md` §P6.
  */
 export const ZONE_REST_MULTIPLIER: Record<string, number> = {
-  Z1: 1.3,
-  Z2: 1.2,
-  Z3: 1.1,
+  Z1: 1.0,
+  Z2: 1.0,
+  Z3: 1.0,
   Z4: 1.0,
   Z5: 2.2,
   Z6: 2.8,
-  Z7: 4.5,
-  Z8: 6.5,
+  Z7: 3.0,
+  Z8: 3.5,
 };
 
 /**
- * Descanso (s) "de coach" para una repe de `distanceM` en `zone`, redondeado
- * a múltiplos de 5 s (reloj de piscina, mismo criterio que `normalizeNotation`
- * de `swim-generator.ts`). Fuente de verdad ÚNICA para generación
- * (`main-patterns.ts`) y verificación (juez F1b, futuro).
+ * Descanso (s) "de coach" para una repe de `distanceM` en `zone`.
+ *
+ * El descanso se DERIVA del intervalo (la distancia de la repe, vía
+ * `restAnchorSecondsForDistance`) y de la zona (`ZONE_REST_MULTIPLIER`), y se
+ * acota entre el piso del reloj de piscina (5 s) y `REST_CEILING_S` — el
+ * techo medido en el histórico del entrenador. Nunca es un valor libre.
+ *
+ * Redondeado a múltiplos de 5 s (reloj de piscina, mismo criterio que
+ * `normalizeNotation` de `swim-generator.ts`). Fuente de verdad ÚNICA para
+ * generación (`main-patterns.ts`) y verificación (`expert-checks.ts`).
  */
 export function restSecondsForRep(distanceM: number, zone: string): number {
   const mult = ZONE_REST_MULTIPLIER[zone] ?? 1.0;
   const raw = restAnchorSecondsForDistance(distanceM) * mult;
-  return Math.max(5, Math.round(raw / 5) * 5);
+  const capped = Math.min(raw, REST_CEILING_S);
+  return Math.max(5, Math.round(capped / 5) * 5);
 }
 
 /* ========================================================================== */
