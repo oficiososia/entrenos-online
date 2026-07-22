@@ -96,13 +96,18 @@ describe("blockModeToEngineParams — traduccion de cada modo a los knobs existe
     expect(short.qualityBias).toEqual({ band: "high", strength: 1 });
   });
 
-  it("descarga: horas ↓↓ (mas profundo que el taper) y qualityBias negativo (baja la calidad)", () => {
+  it("descarga: horas ↓↓ (mas profundo que el taper) y qualityBias +1 (CONSERVA la calidad, P8)", () => {
     const p = blockModeToEngineParams("descarga", "long");
     expect(p.hoursMultiplier).toBe(DELOAD_HOURS_MULTIPLIER);
     expect(p.hoursMultiplier).toBeLessThan(1);
     expect(p.hoursMultiplier).toBeLessThan(TAPER_HOURS_MULTIPLIER); // descarga ↓↓ < afinamiento ↓
-    expect(p.qualityBias.strength).toBeLessThan(0);
-    expect(p.qualityBias.band).toBe("mid"); // distance-aware tambien al bajar
+    // Doctrina MEDIDA (P8, metodologia-destilada.md): en descarga NO se baja la
+    // intensidad para bajar la carga — el recorte cae sobre el volumen aerobico.
+    // Este assert era `toBeLessThan(0)` y codificaba justo lo contrario.
+    expect(p.qualityBias.strength).toBeGreaterThan(0);
+    expect(p.qualityBias.band).toBe("mid"); // distance-aware
+    // Y ya no empuja a Z1/Z2: el aerobico es exactamente lo que se recorta.
+    expect(p.dials).toEqual({});
   });
 
   it("afinamiento: horas ↓ pero qualityBias +1 en la banda de su distancia (mantiene calidad)", () => {
@@ -144,14 +149,18 @@ describe("applyBlockMode — efecto aplicado, distance-aware (el nucleo del task
     expect(bandShare(res.zoneTargets, "high")).toBeLessThan(bandShare(base, "high"));
   });
 
-  it("descarga: baja horas Y baja la calidad de su distancia (corta -> high abajo; larga -> mid abajo)", () => {
+  it("descarga: baja horas y CONSERVA la calidad de su distancia (corta -> high arriba; larga -> mid arriba)", () => {
+    // ANTES este test exigia que la calidad BAJARA. El histórico del entrenador
+    // (P8) dice lo contrario: en 10 de 11 semanas de descarga sigue prescribiendo
+    // Z4+ (en 6 hasta Z8) y el % de tiempo en zonas altas SUBE +2,6pp — porque lo
+    // que desaparece de la semana es el rodaje, no las series.
     const resShort = applyBlockMode({ baseZoneTargets: BASE, phase: "build", mode: "descarga", distanceBand: "short" });
     expect(resShort.hoursMultiplier).toBeLessThan(1);
-    expect(bandShare(resShort.zoneTargets, "high")).toBeLessThan(bandShare(baseline("build", "short"), "high"));
+    expect(bandShare(resShort.zoneTargets, "high")).toBeGreaterThan(bandShare(baseline("build", "short"), "high"));
 
     const resLong = applyBlockMode({ baseZoneTargets: BASE, phase: "build", mode: "descarga", distanceBand: "long" });
     expect(resLong.hoursMultiplier).toBeLessThan(1);
-    expect(bandShare(resLong.zoneTargets, "mid")).toBeLessThan(bandShare(baseline("build", "long"), "mid"));
+    expect(bandShare(resLong.zoneTargets, "mid")).toBeGreaterThan(bandShare(baseline("build", "long"), "mid"));
   });
 
   it("afinamiento: baja horas pero MANTIENE la calidad (no la baja) — larga sostiene Z3-Z4, corta Z5+", () => {
@@ -168,15 +177,22 @@ describe("applyBlockMode — efecto aplicado, distance-aware (el nucleo del task
     expect(bandShare(resShort.zoneTargets, "high")).toBeGreaterThanOrEqual(bandShare(baseline("build", "short"), "high") - 1e-9);
   });
 
-  it("afinamiento MANTIENE la calidad y descarga la BAJA (contraste directo, misma distancia)", () => {
+  it("descarga y afinamiento comparten POSTURA (ambos sostienen la calidad); se diferencian en las HORAS", () => {
+    // ANTES el contraste era "afinamiento mantiene / descarga baja". Con P8 los
+    // dos hacen lo mismo con la DISTRIBUCION (recortar volumen sosteniendo la
+    // intensidad) y lo que los separa es la PROFUNDIDAD del recorte de horas.
     const afin = applied("afinamiento", "build", "long");
     const deload = applied("descarga", "build", "long");
-    // En larga, la calidad es la banda media: afinamiento la sostiene por encima de descarga.
-    expect(bandShare(afin, "mid")).toBeGreaterThan(bandShare(deload, "mid"));
+    expect(bandShare(deload, "mid")).toBeCloseTo(bandShare(afin, "mid"), 6);
 
     const afinS = applied("afinamiento", "build", "short");
     const deloadS = applied("descarga", "build", "short");
-    expect(bandShare(afinS, "high")).toBeGreaterThan(bandShare(deloadS, "high"));
+    expect(bandShare(deloadS, "high")).toBeCloseTo(bandShare(afinS, "high"), 6);
+
+    // La diferencia REAL entre los dos modos (0,67 vs 0,88).
+    expect(blockModeToEngineParams("descarga", "long").hoursMultiplier).toBeLessThan(
+      blockModeToEngineParams("afinamiento", "long").hoursMultiplier,
+    );
   });
 
   it("descarga vs afinamiento: descarga recorta MAS horas que afinamiento", () => {

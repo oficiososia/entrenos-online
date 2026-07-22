@@ -19,6 +19,8 @@
  * reused by the `fillFotoGrid` server action.
  */
 
+import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
+
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
 export const ENDURANCE_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
 export type EnduranceDiscipline = (typeof ENDURANCE_DISCIPLINES)[number];
@@ -57,14 +59,14 @@ export const DEFAULT_WEEKLY_SESSIONS_BY_DISCIPLINE: Record<string, number> = {
  * Load factor applied to the BASELINE weekly sessions per microcycle type.
  * CARGA/IMPACTO are full/overload weeks; recovery weeks carry fewer sessions.
  * Only affects the baseline — never overrides coach-entered session counts.
+ *
+ * FUENTE ÚNICA: `microcycle-type-factors.ts` (el mismo factor gobierna horas y
+ * TSS). Aquí vivía una COPIA con los mismos valores; al recalibrar la descarga
+ * (P8: REC 0,5 → 0,67) las dos habrían divergido en silencio y la foto habría
+ * mostrado un nº de sesiones incoherente con el TSS/horas de esa misma semana.
+ * Se reexporta para no cambiar la superficie pública de este módulo.
  */
-export const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
-  AJUSTE: 0.8,
-  CARGA: 1.0,
-  IMPACTO: 1.1,
-  REC: 0.5,
-  RECU: 0.4,
-};
+export { MICROCYCLE_TYPE_FACTORS };
 
 export interface FotoFillWeekInput {
   microcycle_id: string;
@@ -202,20 +204,51 @@ function weeklySessionsFor(
  * semana". El % base de zona lo fija la metodología por FASE (Cejuela); aquí,
  * al REPARTIR las sesiones de la semana, desplazamos el peso según el CARÁCTER
  * del microciclo, como hace un entrenador:
- *   - REC/RECU (recuperación): casi todo fácil (Z1/Z2), se retira el HIT.
- *   - IMPACTO (calidad/pico):  algo más de zona alta (la sesión dura del bloque).
- *   - CARGA:                   distribución base de la fase (sin sesgo).
- *   - AJUSTE (taper):          leve descarga de intensidad.
- * [heuristica] Dirección de práctica de entrenador (una semana de descarga no
- * lleva series de VO2); magnitudes de ingeniería. NO altera el % objetivo
- * almacenado (la metodología manda la fase); solo el reparto semanal concreto.
- * La normalización la hace allocateByWeights (reparte proporcional al peso).
+ *   - REC (descarga):    el recorte cae en el AERÓBICO; la calidad se conserva
+ *                        y por tanto SUBE su peso relativo (ver P8 abajo).
+ *   - RECU (desc. TOTAL): casi todo fácil, se retira el HIT — la EXCEPCIÓN.
+ *   - IMPACTO (calidad/pico): algo más de zona alta (la sesión dura del bloque).
+ *   - CARGA:             distribución base de la fase (sin sesgo).
+ *   - AJUSTE (taper):    leve descarga de intensidad.
+ *
+ * ── P8: en la descarga se recorta VOLUMEN AERÓBICO, nunca calidad ───────────
+ * [evidencia] Los factores de REC NO son heurística: salen de medir 2 años del
+ * entrenador destinatario (docs/specs/importacion-historico-coach/
+ * metodologia-destilada.md, principio P8). En sus 11 semanas de descarga:
+ *     volumen total ×0,67 · horas EN sesiones de calidad ×0,84-0,93 ·
+ *     horas SIN calidad ×0,55-0,62
+ * En 10 de 11 sigue prescribiendo Z4+; en 6 llega hasta Z8. Y el % de tiempo
+ * ejecutado en zonas altas SUBE (+2,6pp de media) — porque lo que desaparece
+ * es el rodaje, no las series.
+ *
+ * De ahí salen los números, como IDENTIDAD y no como ajuste a ojo: la magnitud
+ * total del recorte la aplica `MICROCYCLE_TYPE_FACTORS.REC` (=0,67), así que
+ * este mapa solo tiene que expresar la COMPOSICIÓN, es decir cuánto se desvía
+ * cada banda de ese recorte medio:
+ *     low  = 0,58 / 0,67 ≈ 0,87   (el aeróbico cae MÁS que la media)
+ *     mid  = 0,88 / 0,67 ≈ 1,31   (la calidad cae MENOS → sube su share)
+ *     high = 0,88 / 0,67 ≈ 1,31
+ * Multiplicado por el factor de volumen, el resultado reproduce las tres
+ * proporciones medidas. NOTA: `allocateByWeights`/`modulateZoneTargetsByType`
+ * renormalizan a 100, así que la proporción exacta que sale depende un poco de
+ * lo aeróbica que sea la mezcla base (barrido: calidad 0,86-0,95, aeróbico
+ * 0,57-0,63) — dentro o al borde de las bandas medidas en todos los casos.
+ * `mid` cubre Z3-Z4 y la medición del coach era sobre Z4+: Z3 (tempo) queda
+ * incluido en el trato de "calidad", una sobre-inclusión menor y consciente.
+ *
+ * RECU conserva los factores agresivos ANTERIORES a propósito: es la vía de
+ * DESCARGA TOTAL (la semana de Navidad del histórico, la única de las 11 que
+ * sí bajó la intensidad). Excepción explícita, no comportamiento por defecto.
+ * [heuristica] IMPACTO/AJUSTE siguen siendo magnitudes de ingeniería.
+ *
+ * NO altera el % objetivo almacenado (la metodología manda la fase); solo el
+ * reparto semanal concreto.
  */
 const ZONE_TYPE_SHIFT: Record<string, { low: number; mid: number; high: number }> = {
   CARGA: { low: 1.0, mid: 1.0, high: 1.0 },
   AJUSTE: { low: 1.08, mid: 0.95, high: 0.8 },
   IMPACTO: { low: 0.9, mid: 1.1, high: 1.28 },
-  REC: { low: 1.3, mid: 0.72, high: 0.42 },
+  REC: { low: 0.87, mid: 1.31, high: 1.31 },
   RECU: { low: 1.42, mid: 0.55, high: 0.28 },
 };
 
@@ -374,12 +407,25 @@ const QUALITY_FRACTION_BY_PHASE: Record<string, number> = {
   transition: 0.1,
 };
 
-/** Multiplicador de la fracción de calidad por tipo de microciclo. [heuristica] */
+/**
+ * Multiplicador de la fracción de calidad por tipo de microciclo.
+ *
+ * REC = 1.0 [evidencia — P8, docs/specs/importacion-historico-coach/
+ * metodologia-destilada.md]: en las 11 semanas de descarga del entrenador
+ * destinatario el NÚMERO de sesiones de calidad se mantiene (×0,94-1,04). No
+ * se recorta la calidad para bajar la carga: se recorta el volumen aeróbico
+ * (eso lo hacen `MICROCYCLE_TYPE_FACTORS.REC` y `ZONE_TYPE_SHIFT.REC`). Antes
+ * teníamos 0,4 — que dejaba la descarga literalmente SIN una sola sesión Z4+.
+ *
+ * RECU = 0.2 se mantiene: es la descarga TOTAL (excepción tipo Navidad), la
+ * única vía en la que sí baja el número de estímulos de calidad.
+ * [heuristica] CARGA/IMPACTO/AJUSTE siguen siendo magnitudes de ingeniería.
+ */
 const QUALITY_FRACTION_BY_TYPE: Record<string, number> = {
   CARGA: 1.0,
   IMPACTO: 1.2,
   AJUSTE: 0.85,
-  REC: 0.4, // la referencia del coach conserva algún toque de calidad en REC
+  REC: 1.0,
   RECU: 0.2,
 };
 

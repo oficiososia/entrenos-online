@@ -61,16 +61,22 @@ export function buildSystemPrompt(
   methodology: string,
   weekType: "CARGA" | "IMPACTO" | "REC",
 ): string {
+  // REC conserva el MISMO tope de calidad que una semana de carga (2). Doctrina
+  // MEDIDA sobre 2 años del entrenador (P8, docs/specs/importacion-historico-
+  // coach/metodologia-destilada.md): en descarga el nº de sesiones de calidad se
+  // mantiene (×0,94-1,04) y en 10 de 11 semanas sigue prescribiendo Z4+. Lo que
+  // se recorta es el volumen AERÓBICO. Antes esto era "0" y contradecía al motor
+  // determinista (foto-fill.ts), que ahora sí conserva la calidad en REC.
   const maxHighIntensity =
     weekType === "CARGA"
       ? "2"
       : weekType === "IMPACTO"
         ? "3"
-        : "0";
+        : "2";
 
   const sessionCountRule =
     weekType === "REC"
-      ? "Máximo 4 sesiones, TODAS Z1-Z2 o Z3 técnico. TSS por sesión ≤ 60. NO hay sesiones Z4+ en semanas REC."
+      ? "Máximo 4 sesiones. El recorte de una semana REC es de VOLUMEN AERÓBICO (menos rodaje, sesiones más cortas: las sesiones fáciles ≤ 60 TSS), NO de intensidad: CONSERVA 1-2 sesiones de calidad (Z4+). Una descarga no es una semana sin intensidad."
       : weekType === "IMPACTO"
         ? "6 a 11 sesiones (triatlón puede tener 2 sesiones/día). Incluye 2-3 sesiones de alta calidad (Z4+). Balance polarizado según metodología."
         : "5 a 9 sesiones (triatlón puede tener 2 sesiones/día). Balance polarizado según metodología.";
@@ -101,7 +107,7 @@ ${sessionCountRule}
 REGLAS GENERALES (no negociables):
 1. SOLO puedes escoger workouts de la lista \`candidate_workouts\`. No inventes IDs.
 2. El TSS total debe quedar dentro del rango aceptable para ${weekType} (ver tabla arriba).
-3. Máximo ${maxHighIntensity} sesiones de alta intensidad (Z4+) en una semana ${weekType}${weekType === "REC" ? " — en semanas REC NO hay sesiones de alta intensidad, solo recuperación activa" : ""}.
+3. Máximo ${maxHighIntensity} sesiones de alta intensidad (Z4+) en una semana ${weekType}${weekType === "REC" ? " — en una semana REC se recorta el volumen aeróbico, NO la intensidad: mantén el estímulo de calidad" : ""}.
 4. Distribuye las disciplinas según zone_distribution de la metodología.
 5. Dos sesiones el mismo día (doble) están PERMITIDAS para triatlón (ej. natación AM + bici PM). \
 Reglas de secuenciación para doblas:

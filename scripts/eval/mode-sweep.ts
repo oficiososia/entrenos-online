@@ -104,5 +104,5 @@ for (const db of ["short", "long"] as const) {
 console.log(`\n### Que hace cada modo (resumen coach-legible)`);
 console.log(`  base        → mas volumen, distribucion a Z1/Z2 (base aerobica).`);
 console.log(`  calidad     → volumen normal, sube la calidad de su distancia (Z3-Z4 larga / Z5+ corta).`);
-console.log(`  descarga    → volumen bajo↓↓, distribucion facil y calidad abajo (deload).`);
+console.log(`  descarga    → volumen bajo↓↓, CONSERVA la calidad: el recorte cae entero en el aerobico (P8).`);
 console.log(`  afinamiento → volumen bajo↓, MANTIENE la calidad de su distancia (taper: recorta volumen, sostiene intensidad).`);

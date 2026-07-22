@@ -60,9 +60,11 @@ describe("computeTargetTss", () => {
     expect(computeTargetTss(450, 650, "CARGA")).toBe(550);
   });
 
-  it("reduces TSS on a recovery week (REC = 0.5)", () => {
-    // 550 * 0.5 = 275
-    expect(computeTargetTss(450, 650, "REC")).toBe(275);
+  it("reduces TSS on a recovery week (REC = 0.67 — volumen medido del entrenador, P8)", () => {
+    // 550 * 0.67 = 368.5 → 369. Antes el factor era 0.5 (275): una descarga más
+    // profunda que la que hace el entrenador de verdad. Ver P8 en
+    // docs/specs/importacion-historico-coach/metodologia-destilada.md.
+    expect(computeTargetTss(450, 650, "REC")).toBe(369);
   });
 
   it("reduces TSS hard on a deep recovery week (RECU = 0.4)", () => {
@@ -115,7 +117,8 @@ describe("computeTargetTss", () => {
 describe("microcycleTypeFactor", () => {
   it("maps known types", () => {
     expect(microcycleTypeFactor("CARGA")).toBe(1);
-    expect(microcycleTypeFactor("REC")).toBe(0.5);
+    // REC = 0.67 (medido, P8). RECU sigue en 0.4: es la descarga TOTAL.
+    expect(microcycleTypeFactor("REC")).toBe(0.67);
     expect(microcycleTypeFactor("RECU")).toBe(0.4);
     expect(microcycleTypeFactor("AJUSTE")).toBe(0.8);
     expect(microcycleTypeFactor("IMPACTO")).toBe(1.1);

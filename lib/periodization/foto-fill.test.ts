@@ -31,11 +31,22 @@ describe("modulateZoneTargetsByType (fila de zonas por tipo de semana, P2 it02)"
     expect(modulateZoneTargetsByType(phaseMix, null)).toEqual(phaseMix);
   });
 
-  it("REC empuja a fácil (más baja, menos alta) y renormaliza a 100", () => {
+  it("REC recorta el AERÓBICO y sube el peso relativo de la calidad (P8), y renormaliza a 100", () => {
+    // ANTES este test exigía lo contrario (más baja, menos alta). La doctrina
+    // MEDIDA sobre 2 años del entrenador (P8, metodologia-destilada.md) dice que
+    // en descarga cae el volumen aeróbico y se conservan los estímulos de
+    // calidad → el % de tiempo en zonas altas SUBE (+2,6pp de media).
     const rec = modulateZoneTargetsByType(phaseMix, "REC");
     expect(sumOf(rec)).toBeCloseTo(100, 0);
-    expect(lowOf(rec)).toBeGreaterThan(lowOf(phaseMix));
-    expect(highOf(rec)).toBeLessThan(highOf(phaseMix));
+    expect(lowOf(rec)).toBeLessThan(lowOf(phaseMix));
+    expect(highOf(rec)).toBeGreaterThan(highOf(phaseMix));
+  });
+
+  it("RECU (descarga TOTAL, excepción tipo Navidad) sí empuja a fácil y retira el HIT", () => {
+    const recu = modulateZoneTargetsByType(phaseMix, "RECU");
+    expect(sumOf(recu)).toBeCloseTo(100, 0);
+    expect(lowOf(recu)).toBeGreaterThan(lowOf(phaseMix));
+    expect(highOf(recu)).toBeLessThan(highOf(phaseMix));
   });
 
   it("IMPACTO sube la banda alta (calidad del pico) y suma 100", () => {
@@ -61,9 +72,17 @@ describe("microcycleTypeZoneWeightFactor", () => {
     expect(microcycleTypeZoneWeightFactor(null, "Z5")).toBe(1);
   });
 
-  it("REC empuja a fácil y recorta el HIT", () => {
-    expect(microcycleTypeZoneWeightFactor("REC", "Z1")).toBeGreaterThan(1);
-    expect(microcycleTypeZoneWeightFactor("REC", "Z5")).toBeLessThan(0.6);
+  it("REC recorta el aeróbico y NO aplasta la calidad (P8)", () => {
+    // Invertido respecto a la doctrina vieja: el recorte de una descarga cae en
+    // Z1/Z2, y Z4+ conserva (de hecho sube) su peso relativo.
+    expect(microcycleTypeZoneWeightFactor("REC", "Z1")).toBeLessThan(1);
+    expect(microcycleTypeZoneWeightFactor("REC", "Z4")).toBeGreaterThan(1);
+    expect(microcycleTypeZoneWeightFactor("REC", "Z5")).toBeGreaterThan(1);
+  });
+
+  it("RECU sí retira el HIT (descarga total — la excepción, no el defecto)", () => {
+    expect(microcycleTypeZoneWeightFactor("RECU", "Z1")).toBeGreaterThan(1);
+    expect(microcycleTypeZoneWeightFactor("RECU", "Z5")).toBeLessThan(0.6);
   });
 
   it("IMPACTO sube la zona alta", () => {
@@ -71,7 +90,7 @@ describe("microcycleTypeZoneWeightFactor", () => {
     expect(microcycleTypeZoneWeightFactor("IMPACTO", "Z1")).toBeLessThan(1);
   });
 
-  it("una semana REC reparte MÁS fácil que una IMPACTO (no idénticas)", () => {
+  it("una REC recorta VOLUMEN pero conserva la calidad; la IMPACTO sigue siendo la de más calidad", () => {
     const zones = [
       { zone_code: "Z1", target_pct: 40 },
       { zone_code: "Z2", target_pct: 30 },
@@ -92,11 +111,108 @@ describe("microcycleTypeZoneWeightFactor", () => {
         .filter((c) => c.microcycle_id === mcId && zs.includes(c.zone_code))
         .reduce((a, c) => a + c.sessions, 0);
     const total = (mcId: string) => sum(mcId, ["Z1", "Z2", "Z4", "Z5"]);
-    const hardFrac = (mcId: string) => sum(mcId, ["Z4", "Z5"]) / Math.max(1, total(mcId));
-    // La REC concentra MÁS en zonas fáciles y casi nada en duras (fracción),
-    // mientras la IMPACTO mete la sesión de calidad → distribuciones distintas.
-    expect(sum("mc-REC", ["Z4", "Z5"])).toBe(0);
-    expect(hardFrac("mc-REC")).toBeLessThan(hardFrac("mc-IMPACTO"));
+    // ANTES: `expect(sum("mc-REC", ["Z4","Z5"])).toBe(0)` — el motor dejaba la
+    // descarga literalmente SIN una sola sesión dura. P8: en 10 de 11 semanas de
+    // descarga el entrenador sigue prescribiendo Z4+.
+    expect(sum("mc-REC", ["Z4", "Z5"])).toBeGreaterThanOrEqual(1);
+    // Lo que sí recorta la REC es el VOLUMEN...
+    expect(total("mc-REC")).toBeLessThan(total("mc-IMPACTO"));
+    // ...y la semana de impacto sigue siendo la que más calidad acumula.
+    expect(sum("mc-IMPACTO", ["Z4", "Z5"])).toBeGreaterThan(sum("mc-REC", ["Z4", "Z5"]));
+  });
+});
+
+// ─── P8: la descarga recorta volumen aeróbico y conserva la calidad ─────────
+
+/**
+ * Calibración contra la doctrina MEDIDA sobre 2 años del entrenador destinatario
+ * (docs/specs/importacion-historico-coach/metodologia-destilada.md, P8). En sus
+ * 11 semanas de descarga:
+ *     volumen total ×0,67 · nº de sesiones de calidad ×0,94-1,04 ·
+ *     horas EN calidad ×0,84-0,93 · horas SIN calidad ×0,55-0,62
+ * En 10 de 11 sigue prescribiendo Z4+ y el % de tiempo en zonas altas SUBE.
+ *
+ * ANTES de este cambio el motor hacía lo CONTRARIO (medido con este mismo
+ * escenario): sesiones Z4+ ×0,00 (¡la descarga se quedaba sin una sola sesión
+ * dura!), aeróbico ×0,86, horas en Z4+ ×0,26 y el % de tiempo en Z4+ caía
+ * −8,1pp. El recorte entero caía sobre la calidad, que es justo lo que el
+ * entrenador NO hace.
+ */
+describe("P8 — la descarga recorta volumen AERÓBICO, no calidad (doctrina medida)", () => {
+  const ZONES = [
+    { zone_code: "Z1", target_pct: 20 },
+    { zone_code: "Z2", target_pct: 55 },
+    { zone_code: "Z3", target_pct: 8 },
+    { zone_code: "Z4", target_pct: 10 },
+    { zone_code: "Z5", target_pct: 5 },
+    { zone_code: "Z6", target_pct: 2 },
+  ];
+  const DISC = ["natacion", "ciclismo", "carrera"];
+  const BASELINE = { natacion: 3, ciclismo: 3, carrera: 4 };
+
+  /** Foto + % de tiempo modulado de una semana de tipo `type` en fase build. */
+  const snapshot = (type: string) => {
+    const cells = computeZoneDistribution(
+      [{ microcycle_id: `mc-${type}`, microcycle_type: type, phase: "build", zone_targets: ZONES }],
+      { disciplines: DISC, baselineWeeklySessions: BASELINE, availableDaysCount: 6 },
+    );
+    const sessions = (pred: (z: string) => boolean) =>
+      cells.filter((c) => pred(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
+    const pct = modulateZoneTargetsByType(ZONES, type);
+    const pctOf = (pred: (z: string) => boolean) =>
+      pct.filter((r) => pred(r.zone_code)).reduce((a, r) => a + r.target_pct, 0);
+    const isHard = (z: string) => /^Z[4-8]$/.test(z);
+    const isAerobic = (z: string) => z === "Z1" || z === "Z2";
+    const vol = MICROCYCLE_TYPE_FACTORS[type] ?? 1;
+    return {
+      hardSessions: sessions(isHard),
+      aerobicSessions: sessions(isAerobic),
+      vol,
+      // horas ≈ volumen semanal × share de la banda
+      hardHours: vol * pctOf(isHard),
+      aerobicHours: vol * pctOf(isAerobic),
+      pctHard: pctOf(isHard),
+    };
+  };
+
+  const carga = snapshot("CARGA");
+  const rec = snapshot("REC");
+  const recu = snapshot("RECU");
+
+  it("el volumen total cae ×0,67 (no ×0,5: la descarga del coach es menos profunda)", () => {
+    expect(rec.vol / carga.vol).toBeCloseTo(0.67, 2);
+  });
+
+  it("el NÚMERO de sesiones de calidad (Z4+) se CONSERVA (×0,94-1,04)", () => {
+    expect(carga.hardSessions).toBeGreaterThan(0);
+    const ratio = rec.hardSessions / carga.hardSessions;
+    expect(ratio).toBeGreaterThanOrEqual(0.9);
+    expect(ratio).toBeLessThanOrEqual(1.1);
+  });
+
+  it("el recorte cae sobre las sesiones AERÓBICAS", () => {
+    expect(rec.aerobicSessions / carga.aerobicSessions).toBeLessThan(
+      rec.hardSessions / carga.hardSessions,
+    );
+  });
+
+  it("horas EN calidad ×0,84-0,93 y horas SIN calidad ×0,55-0,62", () => {
+    const hq = rec.hardHours / carga.hardHours;
+    const ha = rec.aerobicHours / carga.aerobicHours;
+    expect(hq).toBeGreaterThanOrEqual(0.84);
+    expect(hq).toBeLessThanOrEqual(0.93);
+    expect(ha).toBeGreaterThanOrEqual(0.55);
+    expect(ha).toBeLessThanOrEqual(0.62);
+  });
+
+  it("el % de tiempo en zonas altas SUBE en la descarga (validación cruzada del histórico)", () => {
+    expect(rec.pctHard).toBeGreaterThan(carga.pctHard);
+  });
+
+  it("RECU sigue siendo la DESCARGA TOTAL: la excepción que sí baja la calidad", () => {
+    expect(recu.hardSessions).toBeLessThan(rec.hardSessions);
+    expect(recu.pctHard).toBeLessThan(carga.pctHard);
+    expect(recu.vol).toBeLessThan(rec.vol);
   });
 });
 

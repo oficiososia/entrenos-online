@@ -144,9 +144,12 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("[0.40, 0.65]");
     // Must explicitly state max sessions for REC (updated to 4 to allow triathlon doubles)
     expect(prompt).toContain("4 sesiones");
-    // Must forbid Z4+ in REC weeks
+    // P8 (doctrina MEDIDA del entrenador): en REC se recorta el volumen AERÓBICO
+    // y se CONSERVA el estímulo de calidad. Este test exigía antes lo contrario
+    // ("NO hay sesiones Z4+"), lo que contradecía al motor determinista.
     expect(prompt.toUpperCase()).toContain("Z4+");
-    expect(prompt).toContain("NO hay sesiones Z4+");
+    expect(prompt).toContain("CONSERVA 1-2 sesiones de calidad (Z4+)");
+    expect(prompt).not.toContain("NO hay sesiones Z4+");
     // Must mention NUNCA for session TSS floor
     expect(prompt).toContain("NUNCA");
   });

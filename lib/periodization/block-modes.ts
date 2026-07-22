@@ -16,8 +16,18 @@
  *   - base:        mas volumen (horas ↑),  distribucion hacia Z1/Z2 (base aerobica).
  *   - calidad:     volumen normal,         distribucion hacia la CALIDAD DE SU DISTANCIA
  *                                          (distance-aware: Z3-Z4 en 'long', Z5+ en 'short'/'all').
- *   - descarga:    volumen bajo (horas ↓↓), distribucion facil (baja tambien la calidad).
+ *   - descarga:    volumen bajo (horas ↓↓), CONSERVA la calidad: el recorte cae
+ *                                          entero sobre el volumen aerobico (P8).
  *   - afinamiento: volumen bajo (horas ↓),  MANTIENE la calidad de su distancia (no la baja).
+ *
+ * descarga y afinamiento comparten ahora la MISMA postura de distribucion
+ * (recortar volumen sosteniendo la intensidad) y se diferencian por la
+ * PROFUNDIDAD del recorte de horas: 0,67 vs 0,88. Es lo que dice el dato del
+ * entrenador (P8) y lo que dice la teoria del taper. La descarga TOTAL -- bajar
+ * tambien la calidad -- existe, pero es la EXCEPCION y vive en el otro nivel:
+ * el tipo de microciclo `RECU` (ver ZONE_TYPE_SHIFT/QUALITY_FRACTION_BY_TYPE en
+ * foto-fill.ts). Un mesociclo en `descarga` cuyas semanas se marcan RECU es la
+ * via para "apagalo todo" (la semana de Navidad del historico).
  *
  * SEPARACION DE EJES (decision del task, NO la cuestionamos): la PRIORIDAD AL
  * PUNTO DEBIL (limitador) NO va dentro del modo — sigue siendo un control
@@ -60,7 +70,9 @@
  * anclada a la doctrina de especificidad por distancia ya documentada en
  * zone-emphasis.ts (Cejuela/Esteve-Lanao; Munoz 2014; Selles-Perez 2019) y a la
  * teoria del taper (mantener intensidad, recortar volumen). Ningun rationale que
- * use estas magnitudes debe marcarlas como [evidencia].
+ * use estas magnitudes debe marcarlas como [evidencia]. EXCEPCION: el
+ * DELOAD_HOURS_MULTIPLIER (0,67) y la postura de `descarga` SI son [evidencia]
+ * -- son el dato medido del entrenador destinatario (P8), ver abajo.
  */
 
 import {
@@ -90,12 +102,20 @@ export type QualityBand = "mid" | "high";
 
 /**
  * Multiplicadores de HORAS por modo. Misma familia que el ±12% del dial de
- * volumen (seed-plan-volume-core.ts): +12% base, -12% afinamiento (taper suave),
- * -30% descarga (deload claramente mas profundo que el taper). [heuristica].
+ * volumen (seed-plan-volume-core.ts): +12% base, -12% afinamiento (taper suave).
+ * [heuristica] base y afinamiento.
+ *
+ * DELOAD_HOURS_MULTIPLIER = 0.67 [evidencia]: NO es una magnitud de ingenieria.
+ * Es el volumen total medido en las 11 semanas de descarga del entrenador
+ * destinatario (x0,67) -- docs/specs/importacion-historico-coach/
+ * metodologia-destilada.md, principio P8. Coincide con el factor del microciclo
+ * REC (microcycle-type-factors.ts), asi que los dos niveles (modo de bloque y
+ * tipo de semana) recortan la MISMA cantidad y no se contradicen. Sigue siendo
+ * claramente mas profundo que el taper (0,88).
  */
 export const BASE_HOURS_MULTIPLIER = 1.12;
 export const TAPER_HOURS_MULTIPLIER = 0.88;
-export const DELOAD_HOURS_MULTIPLIER = 0.7;
+export const DELOAD_HOURS_MULTIPLIER = 0.67;
 
 /**
  * Sesgo de calidad distance-aware. `band` es la banda que el modo quiere mover
@@ -150,8 +170,12 @@ export function distanceQualityBand(distanceBand: DistanceBand): QualityBand {
  * - calidad:     horas ~normal + qualityBias +1 en la banda de SU distancia.
  *                Sin dial de zona: la calidad no es el balancin low<->high, es
  *                subir la banda especifica (mid en larga, high en corta).
- * - descarga:    horas ↓↓ (DELOAD) + volume_vs_intensity:+1 (facil, sube Z1/Z2) +
- *                qualityBias -1 (baja ademas la banda de calidad — deload facil).
+ * - descarga:    horas ↓↓ (DELOAD) + SIN dial de zona + qualityBias +1 en la
+ *                banda de su distancia. [evidencia P8] El recorte es de VOLUMEN
+ *                AEROBICO: el nº de estimulos de calidad se conserva, luego su
+ *                peso relativo SUBE. Antes empujaba a Z1/Z2 y ademas bajaba la
+ *                calidad (qualityBias -1) — justo lo contrario de lo que hace
+ *                el entrenador, que en 10 de 11 descargas siguio metiendo Z4+.
  * - afinamiento: horas ↓ (TAPER) + qualityBias +1 en la banda de su distancia
  *                (MANTIENE/sostiene la calidad especifica, no la diluye con
  *                volumen facil). Taper clasico: recorta volumen, sostiene intensidad.
@@ -177,8 +201,8 @@ export function blockModeToEngineParams(
     case "descarga":
       return {
         hoursMultiplier: DELOAD_HOURS_MULTIPLIER,
-        dials: { volume_vs_intensity: 1 },
-        qualityBias: { band: qBand, strength: -1 },
+        dials: {},
+        qualityBias: { band: qBand, strength: 1 },
       };
     case "afinamiento":
       return {
