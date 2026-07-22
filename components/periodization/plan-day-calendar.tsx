@@ -6,6 +6,7 @@ import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import { buildWeekSchedule, type ZoneCount } from "@/lib/periodization/build-week-schedule";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
+import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
  */
 
 const DAY_LABELS = ["", "L", "M", "X", "J", "V", "S", "D"];
-const DISC_ABBR: Record<string, string> = { natacion: "N", ciclismo: "B", carrera: "C" };
+const DISC_ABBR: Record<string, string> = { natacion: "N", ciclismo: "B", carrera: "C", gimnasio: "GYM" };
 
 /** Color de la tarjeta según la zona (banda de intensidad). */
 function zoneClasses(zone: string): string {
@@ -76,6 +77,18 @@ function assignmentToDayView(a: AssignmentRow): DaySessionView {
     };
   }
   const block = a.workout?.block ?? null;
+  // Fase 2b: la FUERZA no tiene entreno de catálogo ni zona (su dosis va en el
+  // texto: `3 x 8 (20) ~65% 1RM. R:1m30`). Sin esto se pintaría como "? —" en
+  // vez de "GYM" — la disciplina se reconoce por el título de dosis, no por un
+  // `disc_code` que estas filas no tienen.
+  if (!block && isStrengthDoseTitle(a.custom_description)) {
+    return {
+      discipline: "gimnasio",
+      zone: "",
+      label: a.custom_description ?? "",
+      status: a.status,
+    };
+  }
   return {
     discipline: block?.disc_code ?? "",
     zone: block?.zone_code ?? "",
@@ -257,7 +270,8 @@ export function PlanDayCalendar({
                     )}
                   >
                     <div className="font-semibold">
-                      {DISC_ABBR[s.discipline] ?? (s.discipline || "?")} {s.zone || "—"}
+                      {DISC_ABBR[s.discipline] ?? (s.discipline || "?")}
+                      {s.zone ? ` ${s.zone}` : ""}
                       {s.isLong ? " ✦" : ""}
                     </div>
                     <div className="text-[10px] opacity-85">{s.label}</div>

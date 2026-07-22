@@ -21,6 +21,7 @@ import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
+import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -39,6 +40,12 @@ export type FillFotoResult =
       assignmentsGenerated?: number;
       /** Sesiones que NO se pudieron enlazar ni generar (disciplina sin catálogo). Debe ser 0. */
       assignmentsUnresolved?: number;
+      /**
+       * Fase 2b: asignaciones de FUERZA creadas (workout_id null + dosis en
+       * `custom_description`). `undefined` cuando el paso no llegó a correr;
+       * 0 cuando el atleta no hace gimnasio o ya estaban puestas.
+       */
+      strengthAssignmentsCreated?: number;
     }
   | { ok: false; error: string };
 
@@ -441,12 +448,15 @@ export async function fillFotoGridCore(
   let assignmentsCreated: number | undefined;
   let assignmentsGenerated: number | undefined;
   let assignmentsUnresolved: number | undefined;
+  let strengthAssignmentsCreated: number | undefined;
   try {
     const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets);
+    let weekSchedules: WeekSchedule[] = [];
     if (assigned.ok) {
       assignmentsCreated = assigned.created;
       assignmentsGenerated = assigned.generated;
       assignmentsUnresolved = assigned.unresolved;
+      weekSchedules = assigned.weekSchedules;
       // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
       // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
       const genWarn = generatedContentWarning(assigned.generated);
@@ -462,6 +472,19 @@ export async function fillFotoGridCore(
         if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
       }
     }
+
+    // FASE 2b — la FUERZA llega al calendario. Hermana de assignCatalogWorkouts
+    // y en su MISMO bloque no-fatal: la fuerza no vive en
+    // `microcycle_zone_distribution` (no tiene zonas), sino en las sesiones de
+    // gym que seedPlanVolumeCore ya sembró en `microcycle_plan_volume`. Corre
+    // DESPUÉS para poder esquivar los días duros que acaba de colocar el
+    // endurance (weekSchedules) y porque su hermana borra y recrea las
+    // asignaciones planificadas del plan. Si `assignCatalogWorkouts` devolvió
+    // ok:false (p.ej. catálogo vacío) la fuerza SIGUE colocándose: solo pierde
+    // la información de días duros.
+    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules);
+    if (strength.ok) strengthAssignmentsCreated = strength.created;
+    else console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
   } catch {
     // Silencioso: enlazar entrenos es aditivo, nunca tumba el rellenado.
   }
@@ -475,5 +498,6 @@ export async function fillFotoGridCore(
     assignmentsCreated,
     assignmentsGenerated,
     assignmentsUnresolved,
+    strengthAssignmentsCreated,
   };
 }
