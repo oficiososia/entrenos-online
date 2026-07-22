@@ -29,6 +29,7 @@ import { deriveSessionObjective } from "./session-objective";
 import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
+import type { ScheduledDay } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { isMissingColumnError } from "./validation-queue";
 
@@ -38,7 +39,21 @@ export interface SupabaseLike {
 }
 
 export type AssignResult =
-  | { ok: true; created: number; generated: number; unresolved: number; schedWarningWeeks: number }
+  | {
+      ok: true;
+      created: number;
+      generated: number;
+      unresolved: number;
+      schedWarningWeeks: number;
+      /**
+       * Semana de RESISTENCIA ya colocada en dias, por microciclo — el mismo
+       * `buildWeekSchedule` que se usa aqui dentro, expuesto para que
+       * `assignStrengthSessions` (fase 2b) coloque la fuerza esquivando los
+       * dias duros REALES en vez de recalcular el reparto por su cuenta y
+       * arriesgarse a que los dos no coincidan. Aditivo: nadie mas lo lee.
+       */
+      weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }>;
+    }
   | { ok: false; error: string };
 
 /** IF representativo por zona (Coggan) para ponderar la carga por sesión. */
@@ -278,6 +293,7 @@ export async function assignCatalogWorkouts(
   let generated = 0;
   let unresolved = 0;
   let schedWarningWeeks = 0;
+  const weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }> = [];
   const addDays = (iso: string, n: number): string => {
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
@@ -309,6 +325,9 @@ export async function assignCatalogWorkouts(
       if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
     const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays });
+    // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
+    // es la fuente de "que dias son duros" para la fuerza (fase 2b).
+    weekSchedules.push({ microcycle_id: microId, days: built.days });
     // Avisos del scheduler (dura sin hueco, largas que no caben…) que ANTES se
     // descartaban en silencio (P2 it12): cuéntalos para avisar al coach.
     if (built.warnings.length > 0) schedWarningWeeks += 1;
@@ -444,5 +463,5 @@ export async function assignCatalogWorkouts(
     if (error) return { ok: false, error: error.message };
     created += Math.min(500, rows.length - i);
   }
-  return { ok: true, created, generated, unresolved, schedWarningWeeks };
+  return { ok: true, created, generated, unresolved, schedWarningWeeks, weekSchedules };
 }
