@@ -67,10 +67,12 @@ vi.mock("@/lib/periodization/foto-fill-core", () => ({
 
 interface Op {
   table: string;
-  kind: "update" | "upsert";
+  kind: "update" | "upsert" | "delete";
   values?: unknown;
   conflict?: string;
   filters?: Array<{ col: string; val: unknown }>;
+  /** Filtros negativos registrados por `.not(col, op, val)` (delete de Fase 2a). */
+  notFilters?: Array<{ col: string; op: string; val: unknown }>;
 }
 
 interface Fx {
@@ -82,6 +84,13 @@ interface Fx {
    */
   objectiveColumnMissing: boolean;
   forceUpdateError: string | null;
+  /**
+   * Fase 2a: simula que la TABLA `mesocycle_discipline_intent` no existe
+   * todavía (42P01, NO 42703 — el error de una tabla ausente es otro).
+   */
+  intentTableMissing: boolean;
+  /** Mesociclos que devuelve el SELECT de `mesocycles` (para el reader). */
+  mesocycleIds: string[];
 }
 
 function makeFixture(): Fx {
@@ -90,26 +99,42 @@ function makeFixture(): Fx {
     ops: [],
     objectiveColumnMissing: false,
     forceUpdateError: null,
+    intentTableMissing: false,
+    mesocycleIds: [],
   };
 }
 
 let fx: Fx = makeFixture();
 
+const MISSING_TABLE_ERROR = {
+  code: "42P01",
+  message: 'relation "public.mesocycle_discipline_intent" does not exist',
+};
+
 function makeSupabase(fx: Fx) {
   function builder(table: string) {
     const filters: Array<{ col: string; val: unknown }> = [];
+    const notFilters: Array<{ col: string; op: string; val: unknown }> = [];
     let pendingUpdate: Record<string, unknown> | null = null;
     let pendingUpsert: { values: unknown; conflict?: string } | null = null;
+    let pendingDelete = false;
     let isMaybeSingle = false;
 
     function readSelect(): Array<Record<string, unknown>> {
       if (table === "periodizations") {
         return [{ id: PERIODIZATION_UUID, is_inverse_active: fx.isInverseActive }];
       }
+      if (table === "mesocycles") {
+        return fx.mesocycleIds.map((id) => ({ id, periodization_id: PERIODIZATION_UUID }));
+      }
       return [];
     }
 
     async function exec() {
+      // Tabla ausente (migración sin aplicar): 42P01 para CUALQUIER operación.
+      if (fx.intentTableMissing && table === "mesocycle_discipline_intent") {
+        return { data: null, error: MISSING_TABLE_ERROR };
+      }
       if (pendingUpdate !== null) {
         if (
           fx.objectiveColumnMissing &&
@@ -135,6 +160,15 @@ function makeSupabase(fx: Fx) {
         });
         return { data: null, error: null };
       }
+      if (pendingDelete) {
+        fx.ops.push({
+          table,
+          kind: "delete",
+          filters: [...filters],
+          notFilters: [...notFilters],
+        });
+        return { data: null, error: null };
+      }
       let rows = readSelect();
       for (const f of filters) rows = rows.filter((r) => r[f.col] === f.val);
       if (isMaybeSingle) return { data: rows[0] ?? null, error: null };
@@ -150,12 +184,24 @@ function makeSupabase(fx: Fx) {
         filters.push({ col, val });
         return api;
       },
+      in(col: string, vals: unknown[]) {
+        filters.push({ col, val: vals });
+        return api;
+      },
+      not(col: string, op: string, val: unknown) {
+        notFilters.push({ col, op, val });
+        return api;
+      },
       update(values: Record<string, unknown>) {
         pendingUpdate = values;
         return api;
       },
       upsert(values: unknown, opts?: { onConflict?: string }) {
         pendingUpsert = { values, conflict: opts?.onConflict };
+        return api;
+      },
+      delete() {
+        pendingDelete = true;
         return api;
       },
       async maybeSingle() {
@@ -182,7 +228,8 @@ vi.mock("@/lib/supabase/server", () => ({
 /* Import under test                                                          */
 /* -------------------------------------------------------------------------- */
 
-import { saveMesocycleBlockMode } from "./mesocycle-mode-actions";
+import { saveBlockIntents, saveMesocycleBlockMode } from "./mesocycle-mode-actions";
+import type { BlockDisciplineIntent } from "@/lib/periodization/discipline-intent";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
@@ -397,5 +444,348 @@ describe("saveMesocycleBlockMode · recálculo tras guardar", () => {
     expect(r.ok).toBe(false);
     expect(mesocycleUpdate()).toBeUndefined();
     expect(recomputeMock).not.toHaveBeenCalled();
+  });
+});
+
+/* ========================================================================== */
+/* FASE 2a — saveBlockIntents                                                 */
+/* (docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md §3.1 y §5)   */
+/* ========================================================================== */
+
+const MESO_2_UUID = "66666666-6666-4666-8666-666666666666";
+const MESO_3_UUID = "77777777-7777-4777-8777-777777777777";
+
+function intent(
+  disciplineCode: BlockDisciplineIntent["disciplineCode"],
+  over: Partial<BlockDisciplineIntent> = {},
+): BlockDisciplineIntent {
+  return { disciplineCode, intentText: null, qualityEmphasis: 0, qualityBand: null, ...over };
+}
+
+function intentUpsert(): Op | undefined {
+  return fx.ops.find((o) => o.table === "mesocycle_discipline_intent" && o.kind === "upsert");
+}
+
+function intentDeletes(): Op[] {
+  return fx.ops.filter((o) => o.table === "mesocycle_discipline_intent" && o.kind === "delete");
+}
+
+function mesocycleUpdates(): Op[] {
+  return fx.ops.filter((o) => o.table === "mesocycles" && o.kind === "update");
+}
+
+describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", () => {
+  it("escribe modo + frase de CADA bloque y TODAS las filas de intención en un único upsert", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        mode: "base",
+        limiterDiscipline: "natacion",
+        objectiveText: "Base aeróbica",
+        disciplines: [
+          intent("natacion", { intentText: "Técnica", qualityEmphasis: -1 }),
+          intent("gimnasio", { intentText: "Fuerza máxima", qualityEmphasis: 2 }),
+        ],
+      },
+      {
+        mesocycleId: MESO_2_UUID,
+        mode: "calidad",
+        limiterDiscipline: null,
+        objectiveText: "Subir umbral",
+        disciplines: [intent("carrera", { qualityEmphasis: 1, qualityBand: "mid" })],
+      },
+    ]);
+
+    expect(r.ok).toBe(true);
+
+    // Un update por bloque, cada uno acotado a su mesociclo Y a la periodización.
+    const updates = mesocycleUpdates();
+    expect(updates).toHaveLength(2);
+    expect(updates[0].values).toEqual({
+      coach_block_mode: "base",
+      coach_limiter_discipline: "natacion",
+      coach_block_objective: "Base aeróbica",
+    });
+    expect(updates[0].filters).toEqual([
+      { col: "id", val: MESOCYCLE_UUID },
+      { col: "periodization_id", val: PERIODIZATION_UUID },
+    ]);
+    expect(updates[1].filters).toEqual([
+      { col: "id", val: MESO_2_UUID },
+      { col: "periodization_id", val: PERIODIZATION_UUID },
+    ]);
+
+    // UN SOLO upsert con las filas de LOS DOS bloques (3 en total).
+    const upserts = fx.ops.filter(
+      (o) => o.table === "mesocycle_discipline_intent" && o.kind === "upsert",
+    );
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0].conflict).toBe("mesocycle_id,discipline_code");
+    const rows = upserts[0].values as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({
+      mesocycle_id: MESOCYCLE_UUID,
+      discipline_code: "natacion",
+      intent_text: "Técnica",
+      quality_emphasis: -1,
+      quality_band: null,
+    });
+    // La FUERZA viaja como una disciplina más, en la misma tabla y el mismo upsert.
+    expect(rows[1]).toMatchObject({
+      mesocycle_id: MESOCYCLE_UUID,
+      discipline_code: "gimnasio",
+      quality_emphasis: 2,
+    });
+    expect(rows[2]).toMatchObject({
+      mesocycle_id: MESO_2_UUID,
+      discipline_code: "carrera",
+      quality_emphasis: 1,
+      quality_band: "mid",
+    });
+  });
+
+  it("normaliza la frase por disciplina: trim, y vacío/espacios → null", async () => {
+    await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        disciplines: [
+          intent("ciclismo", { intentText: "   Volumen en Z2   " }),
+          intent("carrera", { intentText: "   " }),
+        ],
+      },
+    ]);
+    const rows = intentUpsert()!.values as Array<Record<string, unknown>>;
+    expect(rows[0].intent_text).toBe("Volumen en Z2");
+    expect(rows[1].intent_text).toBeNull();
+  });
+
+  it("borra las disciplinas DESELECCIONADAS (la fila que falta = no participa)", async () => {
+    await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        disciplines: [intent("natacion"), intent("gimnasio")],
+      },
+    ]);
+
+    const deletes = intentDeletes();
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].filters).toEqual([{ col: "mesocycle_id", val: MESOCYCLE_UUID }]);
+    expect(deletes[0].notFilters).toEqual([
+      { col: "discipline_code", op: "in", val: "(natacion,gimnasio)" },
+    ]);
+  });
+
+  it("un bloque con 0 disciplinas borra TODAS sus filas (sin filtro negativo)", async () => {
+    await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, disciplines: [] },
+    ]);
+    const deletes = intentDeletes();
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].notFilters).toEqual([]);
+    // Sin filas nuevas no hay upsert.
+    expect(intentUpsert()).toBeUndefined();
+  });
+
+  it("`disciplines` ausente (undefined) NO toca las filas de ese bloque", async () => {
+    await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "descarga" },
+    ]);
+    expect(intentUpsert()).toBeUndefined();
+    expect(intentDeletes()).toHaveLength(0);
+    expect(mesocycleUpdates()[0].values).toEqual({ coach_block_mode: "descarga" });
+  });
+
+  it("solo escribe las columnas que el caller pasó (undefined = no tocar)", async () => {
+    await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, objectiveText: "Solo la frase", disciplines: [] },
+    ]);
+    const values = mesocycleUpdates()[0].values as Record<string, unknown>;
+    expect(values).toEqual({ coach_block_objective: "Solo la frase" });
+    expect(Object.prototype.hasOwnProperty.call(values, "coach_block_mode")).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* UN SOLO recompute — la razón de existir de esta action (§5, "Coste O(N)")   */
+/* -------------------------------------------------------------------------- */
+
+describe("saveBlockIntents · un solo recompute para todo el plan", () => {
+  it("con 3 bloques x 4 disciplinas dispara UN recompute y UN fill, no uno por bloque", async () => {
+    const allFour: BlockDisciplineIntent[] = [
+      intent("natacion"),
+      intent("ciclismo"),
+      intent("carrera"),
+      intent("gimnasio"),
+    ];
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "base", disciplines: allFour },
+      { mesocycleId: MESO_2_UUID, mode: "calidad", disciplines: allFour },
+      { mesocycleId: MESO_3_UUID, mode: "descarga", disciplines: allFour },
+    ]);
+
+    expect(r.ok).toBe(true);
+    // 12 filas de intención, pero UNA sola pasada de motor.
+    expect((intentUpsert()!.values as unknown[]).length).toBe(12);
+    expect(recomputeMock).toHaveBeenCalledTimes(1);
+    expect(fillFotoGridCoreMock).toHaveBeenCalledTimes(1);
+
+    // El recompute re-lee de BD (sin mesocycleOverride: 3 argumentos).
+    expect(recomputeMock.mock.calls[0] as unknown[]).toHaveLength(3);
+    expect((recomputeMock.mock.calls[0] as unknown[])[1]).toBe(PERIODIZATION_UUID);
+
+    // Y la foto se re-renderiza una vez, en overwrite y con el coach autenticado.
+    const fillArgs = fillFotoGridCoreMock.mock.calls[0] as unknown[];
+    expect(fillArgs[1]).toBe(PERIODIZATION_UUID);
+    expect(fillArgs[2]).toBe("overwrite");
+    expect(fillArgs[3]).toBe("coach-1");
+
+    // Los targets recalculados se escriben SIN marcar is_manual_override.
+    const targets = fx.ops.find((o) => o.table === "microcycle_zone_targets");
+    expect(targets!.conflict).toBe("microcycle_id,zone_code");
+    expect(targets!.values).toMatchObject([{ is_manual_override: false }]);
+
+    expect(revalidatePathMock).toHaveBeenCalledWith(
+      `/periodization/${PERIODIZATION_UUID}`,
+      "page",
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith(
+      `/periodization/${PERIODIZATION_UUID}/objetivos`,
+      "page",
+    );
+  });
+
+  it("sin bloques sale antes de pagar el recompute (que es lo que esta action evita)", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, []);
+    expect(r.ok).toBe(true);
+    expect(fx.ops).toHaveLength(0);
+    expect(recomputeMock).not.toHaveBeenCalled();
+    expect(fillFotoGridCoreMock).not.toHaveBeenCalled();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Guards heredados y validación                                              */
+/* -------------------------------------------------------------------------- */
+
+describe("saveBlockIntents · guards", () => {
+  it("con periodización inversa activa NO escribe nada ni recalcula (guard heredado de saveMesocycleBlockMode)", async () => {
+    fx.isInverseActive = true;
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        mode: "calidad",
+        objectiveText: "No debería guardarse",
+        disciplines: [intent("natacion")],
+      },
+    ]);
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("inversa");
+    expect(fx.ops).toHaveLength(0);
+    expect(recomputeMock).not.toHaveBeenCalled();
+    expect(fillFotoGridCoreMock).not.toHaveBeenCalled();
+  });
+
+  it("si la TABLA de intención no existe todavía (42P01, no 42703) avisa en vez de reventar", async () => {
+    fx.intentTableMissing = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "base", disciplines: [intent("natacion")] },
+    ]);
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("migración");
+    // El modo SÍ se guardó antes de toparse con la tabla ausente.
+    expect(mesocycleUpdates()).toHaveLength(1);
+    expect(recomputeMock).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("rechaza una frase por disciplina de más de 500 caracteres (calza con el CHECK)", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        disciplines: [intent("carrera", { intentText: "x".repeat(501) })],
+      },
+    ]);
+    expect(r.ok).toBe(false);
+    expect(fx.ops).toHaveLength(0);
+    expect(recomputeMock).not.toHaveBeenCalled();
+  });
+
+  it("rechaza un énfasis fuera de -2..+2 (calza con mdi_emphasis_check)", async () => {
+    for (const qualityEmphasis of [-3, 3]) {
+      fx = makeFixture();
+      const r = await saveBlockIntents(PERIODIZATION_UUID, [
+        { mesocycleId: MESOCYCLE_UUID, disciplines: [intent("ciclismo", { qualityEmphasis })] },
+      ]);
+      expect(r.ok, String(qualityEmphasis)).toBe(false);
+      expect(fx.ops).toHaveLength(0);
+    }
+  });
+
+  it("rechaza la misma disciplina repetida en un bloque (reventaría el ON CONFLICT)", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, disciplines: [intent("natacion"), intent("natacion")] },
+    ]);
+    expect(r.ok).toBe(false);
+    expect(fx.ops).toHaveLength(0);
+  });
+
+  it("rechaza el mismo bloque repetido en la misma llamada", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "base" },
+      { mesocycleId: MESOCYCLE_UUID, mode: "calidad" },
+    ]);
+    expect(r.ok).toBe(false);
+    expect(fx.ops).toHaveLength(0);
+  });
+
+  it("rechaza ids inválidos antes de tocar BD", async () => {
+    const bad = await saveBlockIntents("not-a-uuid", [{ mesocycleId: MESOCYCLE_UUID }]);
+    expect(bad.ok).toBe(false);
+
+    const badMeso = await saveBlockIntents(PERIODIZATION_UUID, [{ mesocycleId: "nope" }]);
+    expect(badMeso.ok).toBe(false);
+    expect(fx.ops).toHaveLength(0);
+    expect(recomputeMock).not.toHaveBeenCalled();
+  });
+
+  it("si falla el update de un bloque, corta y NO recalcula", async () => {
+    fx.forceUpdateError = "RLS denied";
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "base", disciplines: [intent("natacion")] },
+    ]);
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("RLS denied");
+    expect(intentUpsert()).toBeUndefined();
+    expect(recomputeMock).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("si coach_block_objective aún no existe (42703), reintenta sin ella y sigue con la intención", async () => {
+    fx.objectiveColumnMissing = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        mode: "base",
+        objectiveText: "Frase que aún no cabe en BD",
+        disciplines: [intent("natacion")],
+      },
+    ]);
+
+    expect(r.ok).toBe(true);
+    expect(mesocycleUpdates()[0].values).toEqual({ coach_block_mode: "base" });
+    expect(intentUpsert()).toBeDefined();
+    expect(recomputeMock).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

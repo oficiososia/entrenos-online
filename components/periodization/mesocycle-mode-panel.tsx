@@ -183,6 +183,18 @@ export function MesocycleModePanel({
   );
 }
 
+/**
+ * Borrador de UN bloque tal como lo ve el editor. Fase 2a: cuando el padre
+ * gestiona el guardado (`deferApply`), recibe este objeto en cada cambio y lo
+ * acumula para persistir TODOS los bloques de una vez con `saveBlockIntents`.
+ */
+export interface MesocycleModeDraft {
+  mode: BlockMode | null;
+  limiterDiscipline: LimiterDisciplineOption | null;
+  /** Ya normalizado: "" / solo espacios viajan como `null`. */
+  objectiveText: string | null;
+}
+
 interface MesocycleModeEditorProps {
   periodizationId: string;
   mesocycle: MesocycleModeOption;
@@ -198,6 +210,26 @@ interface MesocycleModeEditorProps {
    * pinta el Textarea ni toca coach_block_objective (objectiveText undefined).
    */
   withObjective?: boolean;
+  /**
+   * Fase 2a (fase2-disciplinas-y-fuerza.md §5, "Coste O(N)"): cuando es true, el
+   * editor NO pinta su barra "Aplicar cambios" ni llama a
+   * `saveMesocycleBlockMode` — el PADRE acumula los borradores de todos los
+   * bloques y los persiste de una sola vez con `saveBlockIntents` (un solo
+   * recompute + un solo fill para el plan entero, en vez de uno POR BLOQUE).
+   * El preview sigue funcionando igual: solo cambia quién guarda.
+   *
+   * Por defecto `false` — coach-dials-panel.tsx sigue guardando bloque a bloque
+   * sin cambio alguno.
+   */
+  deferApply?: boolean;
+  /**
+   * Notifica al padre el borrador COMPLETO tras cada cambio (modo, limitador,
+   * objetivo). Se llama desde los manejadores de eventos, nunca en render ni en
+   * un efecto, para no caer en `react-hooks/set-state-in-effect`. El padre
+   * arranca su estado desde los MISMOS props (`mesocycle`), así que ambos
+   * empiezan sincronizados sin necesidad de un efecto de arranque.
+   */
+  onDraftChange?: (draft: MesocycleModeDraft) => void;
 }
 
 export function MesocycleModeEditor({
@@ -206,6 +238,8 @@ export function MesocycleModeEditor({
   inverseActive,
   onSaved,
   withObjective = false,
+  deferApply = false,
+  onDraftChange,
 }: MesocycleModeEditorProps) {
   const [draftMode, setDraftMode] = React.useState<BlockMode | null>(mesocycle.coach_block_mode);
   const [draftLimiter, setDraftLimiter] = React.useState<LimiterDisciplineOption | null>(
@@ -248,13 +282,25 @@ export function MesocycleModeEditor({
     [periodizationId, mesocycle.id],
   );
 
+  const emitDraft = React.useCallback(
+    (draft: MesocycleModeDraft) => {
+      onDraftChange?.(draft);
+    },
+    [onDraftChange],
+  );
+
   const onModeChange = React.useCallback(
     (value: string) => {
       const mode = value === NO_MODE ? null : (value as BlockMode);
       setDraftMode(mode);
       runPreview(mode, draftLimiter);
+      emitDraft({
+        mode,
+        limiterDiscipline: draftLimiter,
+        objectiveText: draftObjective.trim() ? draftObjective.trim() : null,
+      });
     },
-    [draftLimiter, runPreview],
+    [draftLimiter, draftObjective, runPreview, emitDraft],
   );
 
   const onLimiterChange = React.useCallback(
@@ -262,8 +308,25 @@ export function MesocycleModeEditor({
       const next = draftLimiter === code ? null : code; // pulsar el mismo botón = quitar la prioridad
       setDraftLimiter(next);
       runPreview(draftMode, next);
+      emitDraft({
+        mode: draftMode,
+        limiterDiscipline: next,
+        objectiveText: draftObjective.trim() ? draftObjective.trim() : null,
+      });
     },
-    [draftMode, draftLimiter, runPreview],
+    [draftMode, draftLimiter, draftObjective, runPreview, emitDraft],
+  );
+
+  const onObjectiveChange = React.useCallback(
+    (value: string) => {
+      setDraftObjective(value);
+      emitDraft({
+        mode: draftMode,
+        limiterDiscipline: draftLimiter,
+        objectiveText: value.trim() ? value.trim() : null,
+      });
+    },
+    [draftMode, draftLimiter, emitDraft],
   );
 
   const onApply = React.useCallback(() => {
@@ -297,7 +360,17 @@ export function MesocycleModeEditor({
     setDraftLimiter(mesocycle.coach_limiter_discipline);
     setDraftObjective(mesocycle.coach_block_objective ?? "");
     setPreview(null);
-  }, [mesocycle.coach_block_mode, mesocycle.coach_limiter_discipline, mesocycle.coach_block_objective]);
+    emitDraft({
+      mode: mesocycle.coach_block_mode,
+      limiterDiscipline: mesocycle.coach_limiter_discipline,
+      objectiveText: mesocycle.coach_block_objective ?? null,
+    });
+  }, [
+    mesocycle.coach_block_mode,
+    mesocycle.coach_limiter_discipline,
+    mesocycle.coach_block_objective,
+    emitDraft,
+  ]);
 
   return (
     <>
@@ -371,7 +444,7 @@ export function MesocycleModeEditor({
           <Textarea
             id={`block-objective-${mesocycle.id}`}
             value={draftObjective}
-            onChange={(e) => setDraftObjective(e.target.value)}
+            onChange={(e) => onObjectiveChange(e.target.value)}
             disabled={inverseActive}
             maxLength={500}
             rows={3}
@@ -379,13 +452,72 @@ export function MesocycleModeEditor({
             className="min-h-16 text-sm"
           />
           <span className="text-[10px] leading-snug text-muted-foreground">
-            Frase libre con la intención de este mesociclo (máx. 500). En Fase 1
-            es una nota del coach; aún no mueve el motor.
+            Frase libre con la intención de TODO el bloque (máx. 500). La
+            intención por disciplina va un nivel más abajo, en los chips.
           </span>
         </div>
       ) : null}
 
-      {isDirty ? (
+      {isDirty && deferApply ? (
+        // El padre guarda: aquí solo se enseña el impacto del modo, sin barra de
+        // acciones propia (habría dos botones "Aplicar" en la misma tarjeta).
+        <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+          {previewLoading ? (
+            <>
+              <span className="text-[11px] font-medium text-foreground">
+                Previsualización del impacto
+              </span>
+              <span className="text-[11px] text-muted-foreground">Calculando…</span>
+            </>
+          ) : preview ? (
+            <>
+              <span className="text-[11px] font-medium text-foreground">
+                Previsualización del impacto
+              </span>
+              <div className="flex flex-col gap-1">
+                {preview.deltas.map((d) => (
+                  <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                    {isZoneCode(d.zone_code) ? (
+                      <ZoneBadge code={d.zone_code} size="sm" />
+                    ) : (
+                      <span className="font-mono text-[10px]">{d.zone_code}</span>
+                    )}
+                    <span className="text-muted-foreground">{d.before}%</span>
+                    <span aria-hidden>→</span>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        d.after > d.before
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : d.after < d.before
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-foreground",
+                      )}
+                    >
+                      {d.after}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <span className="text-[10px] text-muted-foreground">
+                {preview.microcyclesRecomputed} semana(s) recalculadas
+                {preview.microcyclesLocked > 0
+                  ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)`
+                  : ""}
+                {preview.microcyclesWithObjective > 0
+                  ? ` · ${preview.microcyclesWithObjective} con objetivo activo (sin tocar)`
+                  : ""}
+              </span>
+            </>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">
+              Cambios pendientes en este bloque.
+            </span>
+          )}
+        </div>
+      ) : null}
+
+      {isDirty && !deferApply ? (
         <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
           {previewLoading || preview ? (
             <span className="text-[11px] font-medium text-foreground">Previsualización del impacto</span>

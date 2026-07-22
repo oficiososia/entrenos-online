@@ -20,7 +20,10 @@ import { PlanningCopilotPanel } from "@/components/periodization/planning-copilo
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
-import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import {
+  fetchBlockDisciplineIntents,
+  fetchMesocyclesForModePicker,
+} from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 
 /**
@@ -42,9 +45,12 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
   await requireUser();
   const { id } = await params;
 
-  const [periodization, mesocycles, inverseActive, copilot] = await Promise.all([
+  const [periodization, mesocycles, disciplineIntents, inverseActive, copilot] = await Promise.all([
     fetchPeriodizationById(id),
     fetchMesocyclesForModePicker(id),
+    // Fase 2a: devuelve {} (no lanza) si la migración 20260722120000 aún no
+    // está aplicada — la pantalla sigue funcionando como en Fase 1.
+    fetchBlockDisciplineIntents(id),
     fetchPeriodizationInverse(id),
     getOrCreatePlanningConversation(id),
   ]);
@@ -134,10 +140,16 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           <p className="max-w-2xl text-sm text-muted-foreground">
             Antes de la foto, fija por cada mesociclo su{" "}
             <strong className="font-medium text-foreground">modo</strong> (base,
-            calidad, descarga o afinamiento) y una{" "}
-            <strong className="font-medium text-foreground">frase de objetivo</strong>.
-            El modo mueve el reparto de zona de ese bloque; la frase describe su
-            intención.
+            calidad, descarga o afinamiento), una{" "}
+            <strong className="font-medium text-foreground">frase de objetivo</strong>{" "}
+            y la{" "}
+            <strong className="font-medium text-foreground">
+              intención de cada disciplina
+            </strong>{" "}
+            que trabaja en él —natación, bici, carrera y{" "}
+            <strong className="font-medium text-foreground">fuerza</strong>—. El
+            modo mueve el reparto de zona de ese bloque; las frases describen la
+            intención. Se aplican todos los bloques juntos.
           </p>
         </header>
 
@@ -153,6 +165,7 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         <BlockObjectiveEditor
           periodizationId={periodization.id}
           mesocycles={mesocycles}
+          disciplineIntents={disciplineIntents}
           inverseActive={inverseActive}
         />
 
