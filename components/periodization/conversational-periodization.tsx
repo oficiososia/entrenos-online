@@ -1248,9 +1248,15 @@ export function ConversationalPeriodizationSurface({
                       {mesos.map((m, idx) => (
                         <div
                           key={idx}
-                          className="grid grid-cols-1 gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                          /* `minmax(0,1fr)` + `min-w-0` en cada columna: sin
+                             ellos el mínimo automático de los <input type=date>
+                             impide encoger las tres primeras columnas y la
+                             duración + papelera se salen de la tarjeta (mismo
+                             gotcha de min-width:auto que breadcrumbs.tsx).
+                             `items-end` alinea la duración con los inputs. */
+                          className="grid grid-cols-1 items-end gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                         >
-                          <div className="flex flex-col gap-1">
+                          <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-phase-${idx}`}
                               className="text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -1278,7 +1284,7 @@ export function ConversationalPeriodizationSurface({
                               </SelectContent>
                             </Select>
                           </div>
-                          <div className="flex flex-col gap-1">
+                          <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-start-${idx}`}
                               className="text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -1294,7 +1300,7 @@ export function ConversationalPeriodizationSurface({
                               }
                             />
                           </div>
-                          <div className="flex flex-col gap-1">
+                          <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-end-${idx}`}
                               className="text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -1310,9 +1316,9 @@ export function ConversationalPeriodizationSurface({
                               }
                             />
                           </div>
-                          <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
                             <span
-                              className="text-[11px] font-medium tabular-nums text-muted-foreground"
+                              className="whitespace-nowrap text-[11px] font-medium tabular-nums text-muted-foreground"
                               title="Duración del mesociclo"
                             >
                               {(() => {
@@ -1325,7 +1331,7 @@ export function ConversationalPeriodizationSurface({
                             </span>
                             <Button
                               variant="ghost"
-                              size="sm"
+                              size="icon"
                               onClick={() => removeMeso(idx)}
                               aria-label={`Eliminar mesociclo ${idx + 1}`}
                             >
@@ -1339,9 +1345,9 @@ export function ConversationalPeriodizationSurface({
                       const total = totalPlanWeeks(mesos);
                       if (total <= 0) return null;
                       return (
-                        <p className="mt-2 flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
+                        <p className="mt-2 flex flex-wrap items-center justify-end gap-x-1.5 text-xs text-muted-foreground">
                           Total del plan
-                          <span className="font-semibold tabular-nums text-foreground">
+                          <span className="font-semibold whitespace-nowrap tabular-nums text-foreground">
                             {total} sem
                           </span>
                         </p>
