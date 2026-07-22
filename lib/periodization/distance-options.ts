@@ -39,6 +39,18 @@ export function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
   );
 }
 
+/**
+ * Etiqueta legible de una distancia ("olympic" -> "Olímpico").
+ *
+ * La necesitan los triggers de `<Select>`: @base-ui `<SelectValue>` sin children
+ * pinta el `value` CRUDO en el estado cerrado (el código, o la sentinela
+ * `__none__` que se usa porque no acepta `value=""`). Cae al propio código si la
+ * distancia no está en la tabla.
+ */
+export function distanceLabel(distance: GoalDistance): string {
+  return ALL_DISTANCE_OPTIONS.find((o) => o.value === distance)?.label ?? distance;
+}
+
 /** ¿Encaja la distancia con el deporte? (custom siempre encaja). */
 export function isDistanceValidForSport(
   distance: GoalDistance,

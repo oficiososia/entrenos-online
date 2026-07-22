@@ -103,7 +103,16 @@ export function BlockWarmupCooldownPicker({
               disabled={saving !== null}
             >
               <SelectTrigger className="flex-1">
-                <SelectValue placeholder="Sin calentamiento" />
+                {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
+                    (la sentinela "__none__", o el uuid del bloque) en el estado
+                    cerrado. Mismo gotcha que en athlete-levels-editor.tsx. */}
+                <SelectValue placeholder="Sin calentamiento">
+                  {warmupId ? (
+                    (warmupOptions.find((o) => o.id === warmupId)?.name ?? "Sin calentamiento")
+                  ) : (
+                    <span className="italic text-muted-foreground">Sin calentamiento</span>
+                  )}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE_VALUE}>
@@ -165,7 +174,13 @@ export function BlockWarmupCooldownPicker({
               disabled={saving !== null}
             >
               <SelectTrigger className="flex-1">
-                <SelectValue placeholder="Sin vuelta a la calma" />
+                <SelectValue placeholder="Sin vuelta a la calma">
+                  {cooldownId ? (
+                    (cooldownOptions.find((o) => o.id === cooldownId)?.name ?? "Sin vuelta a la calma")
+                  ) : (
+                    <span className="italic text-muted-foreground">Sin vuelta a la calma</span>
+                  )}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE_VALUE}>

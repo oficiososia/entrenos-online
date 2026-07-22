@@ -305,7 +305,16 @@ export function MesocycleModeEditor({
         <span className="text-[11px] font-medium text-foreground">Modo</span>
         <Select value={draftMode ?? NO_MODE} onValueChange={(v) => onModeChange(v as string)} disabled={inverseActive}>
           <SelectTrigger size="sm" className="w-full">
-            <SelectValue />
+            {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
+                (la sentinela "__none__" o el código del modo) en el estado
+                cerrado. Mismo gotcha que en athlete-levels-editor.tsx. */}
+            <SelectValue placeholder="Sin modo (usa los diales)">
+              {draftMode ? (
+                MODE_META[draftMode].label
+              ) : (
+                <span className="text-muted-foreground">Sin modo (usa los diales)</span>
+              )}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_MODE}>Sin modo (usa los diales)</SelectItem>

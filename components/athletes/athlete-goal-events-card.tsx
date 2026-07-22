@@ -468,7 +468,16 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
                 disabled={isPending}
               >
                 <SelectTrigger id="goal-event-sport" className="w-full">
-                  <SelectValue placeholder="Sin especificar" />
+                  {/* Sin children explícitos, <SelectValue> pinta el `value`
+                      CRUDO (la sentinela "__none__") en el estado cerrado.
+                      Mismo gotcha que en athlete-levels-editor.tsx. */}
+                  <SelectValue placeholder="Sin especificar">
+                    {sport ? (
+                      (SPORT_LABEL[sport as GoalSport] ?? sport)
+                    ) : (
+                      <span className="text-muted-foreground">Sin especificar</span>
+                    )}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={SPORT_CLEAR}>
@@ -497,7 +506,13 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
               disabled={isPending}
             >
               <SelectTrigger id="goal-event-distance" className="w-full">
-                <SelectValue placeholder="Sin especificar" />
+                <SelectValue placeholder="Sin especificar">
+                  {distance ? (
+                    (DISTANCE_LABEL[distance as GoalDistance] ?? distance)
+                  ) : (
+                    <span className="text-muted-foreground">Sin especificar</span>
+                  )}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={DISTANCE_CLEAR}>

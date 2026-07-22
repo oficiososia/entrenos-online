@@ -43,7 +43,7 @@ import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
-import { getDistanceOptions } from "@/lib/periodization/distance-options";
+import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
 // AI-REFINE: Refine card + output type
@@ -98,6 +98,11 @@ const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
   { value: "duathlon", label: "Duatlón" },
   { value: "other", label: "Otro" },
 ];
+
+/** Etiqueta legible de un deporte, para el trigger del <Select> (ver distanceLabel). */
+function sportLabel(sport: GoalSport): string {
+  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
+}
 
 const PHASE_LABELS: Record<string, string> = {
   base: "Base",
@@ -694,7 +699,17 @@ export function NewPeriodizationDialog({
                   }}
                 >
                   <SelectTrigger id="np-event-sport">
-                    <SelectValue placeholder="Sin especificar" />
+                    {/* Sin children explícitos, <SelectValue> pinta el `value`
+                        CRUDO (el código "triathlon", o la sentinela "__none__")
+                        en el estado cerrado. Mismo gotcha que en
+                        athlete-levels-editor.tsx. */}
+                    <SelectValue placeholder="Sin especificar">
+                      {eventSport ? (
+                        sportLabel(eventSport)
+                      ) : (
+                        <span className="text-muted-foreground">Sin especificar</span>
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Sin especificar</SelectItem>
@@ -711,7 +726,13 @@ export function NewPeriodizationDialog({
                   onValueChange={(v) => { const raw = v as string | null; setEventDistance((!raw || raw === "__none__") ? "" : raw as GoalDistance); }}
                 >
                   <SelectTrigger id="np-event-distance">
-                    <SelectValue placeholder="Sin especificar" />
+                    <SelectValue placeholder="Sin especificar">
+                      {eventDistance ? (
+                        distanceLabel(eventDistance)
+                      ) : (
+                        <span className="text-muted-foreground">Sin especificar</span>
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Sin especificar</SelectItem>

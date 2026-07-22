@@ -63,7 +63,7 @@ import {
 import type { AthleteProfileLite } from "@/lib/periodization/conversational-draft";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
-import { getDistanceOptions } from "@/lib/periodization/distance-options";
+import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
 import { useVoiceRecorder } from "@/components/voice/use-voice-recorder";
 import {
   PHASE_CODES,
@@ -128,6 +128,11 @@ const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
 ];
 
 const NONE = "__none__";
+
+/** Etiqueta legible de un deporte, para el trigger del <Select> (ver distanceLabel). */
+function sportLabel(sport: GoalSport): string {
+  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
+}
 
 /**
  * Etiquetas legibles por phase_code, equivalentes a las del diálogo clásico
@@ -1078,7 +1083,19 @@ export function ConversationalPeriodizationSurface({
                         }}
                       >
                         <SelectTrigger id="cp-sport" className="w-full">
-                          <SelectValue placeholder="Sin especificar" />
+                          {/* Sin children explícitos, <SelectValue> pinta el
+                              `value` CRUDO (la sentinela "__none__" o el código
+                              "triathlon") en el estado cerrado. Mismo gotcha ya
+                              arreglado en athlete-levels-editor.tsx. */}
+                          <SelectValue placeholder="Sin especificar">
+                            {draft.sport ? (
+                              sportLabel(draft.sport)
+                            ) : (
+                              <span className="text-muted-foreground">
+                                Sin especificar
+                              </span>
+                            )}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value={NONE}>Sin especificar</SelectItem>
@@ -1105,7 +1122,15 @@ export function ConversationalPeriodizationSurface({
                         }}
                       >
                         <SelectTrigger id="cp-distance" className="w-full">
-                          <SelectValue placeholder="Sin especificar" />
+                          <SelectValue placeholder="Sin especificar">
+                            {draft.distance ? (
+                              distanceLabel(draft.distance)
+                            ) : (
+                              <span className="text-muted-foreground">
+                                Sin especificar
+                              </span>
+                            )}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value={NONE}>Sin especificar</SelectItem>

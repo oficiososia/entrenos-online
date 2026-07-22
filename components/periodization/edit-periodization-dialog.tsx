@@ -80,6 +80,19 @@ function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
   );
 }
 
+/**
+ * Etiquetas legibles para los triggers de <Select>: @base-ui <SelectValue> sin
+ * children pinta el `value` CRUDO en el estado cerrado (aquí, la sentinela
+ * "__none__" que se usa porque no acepta `value=""`).
+ */
+function sportLabel(sport: GoalSport): string {
+  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
+}
+
+function distanceLabel(distance: GoalDistance): string {
+  return ALL_DISTANCE_OPTIONS.find((d) => d.value === distance)?.label ?? distance;
+}
+
 interface EditPeriodizationDialogProps {
   id: string;
   athleteId: string;
@@ -333,7 +346,13 @@ export function EditPeriodizationDialog({
                   onValueChange={handleSportChange}
                 >
                   <SelectTrigger id="ep-event-sport">
-                    <SelectValue placeholder="Sin especificar" />
+                    <SelectValue placeholder="Sin especificar">
+                      {eventSport ? (
+                        sportLabel(eventSport)
+                      ) : (
+                        <span className="text-muted-foreground">Sin especificar</span>
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Sin especificar</SelectItem>
@@ -354,7 +373,13 @@ export function EditPeriodizationDialog({
                   }
                 >
                   <SelectTrigger id="ep-event-distance">
-                    <SelectValue placeholder="Sin especificar" />
+                    <SelectValue placeholder="Sin especificar">
+                      {eventDistance ? (
+                        distanceLabel(eventDistance)
+                      ) : (
+                        <span className="text-muted-foreground">Sin especificar</span>
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Sin especificar</SelectItem>
