@@ -12,7 +12,12 @@
  */
 
 export interface PlanWarning {
-  /** Código estable (dedupe + estilado): ventana_insuficiente | horas_asumidas | nivel_asumido | sin_evento. */
+  /**
+   * Código estable (dedupe + estilado): sin_evento | ventana_insuficiente |
+   * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
+   * nivel_asumido | dial_fuera_doctrina | contenido_generado |
+   * calendario_ajustado.
+   */
   code: string;
   message: string;
 }
@@ -34,6 +39,37 @@ const MIN_WEEKS_BY_DISTANCE: Partial<Record<string, number>> = {
   "10k": 8,
   "5k": 6,
 };
+
+/**
+ * Banda TÍPICA de horas semanales por distancia del objetivo `[min, max]`.
+ *
+ * Sirve para detectar una incoherencia VOLUMEN ↔ DISTANCIA: 19 h/semana es
+ * volumen de Ironman; puesto en un olímpico, el plan sale sobredimensionado y
+ * hasta ahora nadie lo decía.
+ *
+ * [heuristica] No hay RCT que fije "las horas de un olímpico"; son convención de
+ * entrenador. La DIRECCIÓN (monótona con la distancia) sí es doctrina de fondo,
+ * y las magnitudes son coherentes con lo que el propio motor prescribe: el pico
+ * del LARGO por distancia (TRI_LONG_PEAK_MIN, discipline-volume.ts) da 80'+330'
+ * +150' = 9.3 h de IM solo en las tres sesiones largas, y 50'+120'+80' = 4.2 h
+ * en olímpico. Con el largo rondando ~1/3 de la semana, salen ~14-25 h para IM
+ * y ~8-14 h para olímpico. Sprint y 70.3 interpolan.
+ *
+ * Distancias FUERA de la tabla (carrera pura, 'custom', o sin distancia
+ * declarada → banda "all" de distanceToBand) NO generan aviso: sin distancia no
+ * hay incoherencia que detectar.
+ */
+const TYPICAL_WEEKLY_HOURS_BY_DISTANCE: Partial<Record<string, readonly [number, number]>> = {
+  sprint: [4, 9],
+  olympic: [8, 14],
+  "70.3": [10, 18],
+  ironman: [14, 25],
+};
+
+/** Formatea horas sin decimales inútiles (19 → "19", 12.5 → "12.5"). */
+function fmtHours(h: number): string {
+  return Number.isInteger(h) ? String(h) : String(Math.round(h * 10) / 10);
+}
 
 export interface PlanWarningsInput {
   /** Nº de microciclos (semanas) del plan. */
@@ -89,6 +125,26 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
         message:
           "El plan no incluye fase de afilamiento (taper): se llega al evento entrenando (train-through), habitual en eventos de prioridad C o de preparación. Si es un objetivo principal, añade una fase de descarga antes de la fecha.",
       });
+    }
+    // COHERENCIA VOLUMEN ↔ DISTANCIA. El motor AVISA, nunca bloquea: el
+    // entrenador manda siempre (puede ser un profesional, un atleta multideporte
+    // o una decisión deliberada). Es informativo, no un error.
+    const band = input.distance
+      ? TYPICAL_WEEKLY_HOURS_BY_DISTANCE[input.distance]
+      : undefined;
+    const hours = input.weeklyHoursTarget;
+    if (band && hours != null && Number.isFinite(hours) && hours > 0) {
+      const [lo, hi] = band;
+      if (hours > hi || hours < lo) {
+        const sentido =
+          hours > hi
+            ? "por ENCIMA: el plan sale sobredimensionado para ese objetivo"
+            : "por DEBAJO: el plan puede quedarse corto para ese objetivo";
+        out.push({
+          code: "volumen_fuera_de_banda",
+          message: `El plan usa ${fmtHours(hours)} h/semana objetivo para una distancia "${input.distance}", fuera de la banda típica de esa distancia (~${lo}-${hi} h/semana) — ${sentido}. Es solo un aviso: el motor respeta la decisión del entrenador y puedes ignorarlo.`,
+        });
+      }
     }
   }
 

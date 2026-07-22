@@ -79,6 +79,68 @@ describe("computePlanWarnings (degradación CON aviso, P1 it01)", () => {
   });
 });
 
+describe("volumen_fuera_de_banda (coherencia volumen ↔ distancia: avisar, NUNCA bloquear)", () => {
+  it("19 h/semana para un OLÍMPICO → aviso con el valor puesto y la banda típica", () => {
+    const w = computePlanWarnings({ ...BASE, distance: "olympic", weeks: 12, weeklyHoursTarget: 19 });
+    const warn = w.find((x) => x.code === "volumen_fuera_de_banda");
+    expect(warn).toBeDefined();
+    expect(warn?.message).toContain("19 h/semana");
+    expect(warn?.message).toContain("8-14 h/semana");
+    // Doctrina: es informativo, se puede ignorar. Nunca bloquea.
+    expect(warn?.message).toContain("ignorarlo");
+  });
+
+  it("horas DENTRO de la banda → sin aviso (10h olímpico, 16h IM, 8h sprint, 13h 70.3)", () => {
+    const dentro: Array<[string, number]> = [
+      ["olympic", 10],
+      ["ironman", 16],
+      ["sprint", 8],
+      ["70.3", 13],
+    ];
+    for (const [distance, weeklyHoursTarget] of dentro) {
+      const w = computePlanWarnings({ ...BASE, distance, weeks: 24, weeklyHoursTarget });
+      expect(w.map((x) => x.code), `${distance} @ ${weeklyHoursTarget}h`).not.toContain(
+        "volumen_fuera_de_banda",
+      );
+    }
+  });
+
+  it("los límites de la banda son INCLUSIVOS (9h en sprint, 14h en olímpico → sin aviso)", () => {
+    expect(
+      computePlanWarnings({ ...BASE, distance: "sprint", weeks: 12, weeklyHoursTarget: 9 }).map((x) => x.code),
+    ).not.toContain("volumen_fuera_de_banda");
+    expect(
+      computePlanWarnings({ ...BASE, distance: "olympic", weeks: 12, weeklyHoursTarget: 14 }).map((x) => x.code),
+    ).not.toContain("volumen_fuera_de_banda");
+  });
+
+  it("también avisa por DEBAJO (6h para un Ironman) — el aviso es bidireccional", () => {
+    const w = computePlanWarnings({ ...BASE, weeklyHoursTarget: 6 });
+    const warn = w.find((x) => x.code === "volumen_fuera_de_banda");
+    expect(warn).toBeDefined();
+    expect(warn?.message).toContain("DEBAJO");
+  });
+
+  it("SIN distancia declarada (band 'all') → nunca avisa: no hay incoherencia que detectar", () => {
+    // Sin evento, y con evento pero distancia null o fuera de la tabla (custom,
+    // distancias de carrera pura): ninguna dispara el aviso.
+    for (const input of [
+      { ...BASE, hasEvent: false, distance: null, weeklyHoursTarget: 30 },
+      { ...BASE, distance: null, weeklyHoursTarget: 30 },
+      { ...BASE, distance: "custom", weeklyHoursTarget: 30 },
+      { ...BASE, distance: "marathon", weeklyHoursTarget: 30 },
+    ]) {
+      expect(computePlanWarnings(input).map((x) => x.code)).not.toContain("volumen_fuera_de_banda");
+    }
+  });
+
+  it("sin horas declaradas → horas_asumidas, pero NO volumen_fuera_de_banda", () => {
+    const codes = computePlanWarnings({ ...BASE, weeklyHoursTarget: null }).map((x) => x.code);
+    expect(codes).toContain("horas_asumidas");
+    expect(codes).not.toContain("volumen_fuera_de_banda");
+  });
+});
+
 describe("generatedContentWarning (honestidad de contenido generado — Capa 3)", () => {
   it("0 generados → sin aviso", () => {
     expect(generatedContentWarning(0)).toBeNull();
