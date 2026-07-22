@@ -65,9 +65,53 @@ La familia `5N.x` del propio entrenador mantiene 180 segundos de trabajo en 6 de
 peldaños. En carrera igual: `4N.1/4N.2/4N.3` con 3000/3200/3000 m constantes y el
 macro-descanso evaporándose. **Nuestro motor solo sabe la primera.**
 
-### P6 — El descanso es función del intervalo, no un dial libre
-`1'` si el intervalo ≤ 4'; `2'` si ≥ 6'. Sostenido durante los 8 peldaños de una misma
-escalera. No lo toca para progresar (salvo en neuromuscular, donde es *la* variable).
+### P6 — El descanso es función de la ZONA, y se satura
+Sostenido durante los 8 peldaños de una misma escalera. No lo toca para progresar (salvo
+en neuromuscular, donde es *la* variable).
+
+> **Corregido tras remedir.** La versión anterior de este principio decía «`1'` si el
+> intervalo ≤ 4'; `2'` si ≥ 6'». Contrastada contra los **140 pares intervalo→descanso**
+> de bici y carrera del histórico, esa regla acierta el **36 %**. La mitad «≥ 6' → 2'» se
+> sostiene; la mitad «≤ 4' → 1'» falla sistemáticamente, y falla porque **ignora la zona**:
+> un `1' Z5` lleva `2'` de descanso y un `3' Z4` lleva `1'`. El descanso no es monótono en
+> la duración del intervalo — es monótono en la INTENSIDAD.
+
+**La regla medida** (ratio descanso:trabajo, mediana sobre los pares reales):
+
+| zona | ratio R:W | n | forma que toma |
+|---|---|---|---|
+| Z8 «al 100 %» | **6:1** | 31 | `20" al 100% R'=3'` · `30" R'=3'` · `10" R'=1'` |
+| Z7 | **5:1** | 9 | `20"Z7/1'40` — 9 de 9 idénticos |
+| Z6 (repes ≥ 45") | **1:1 exacto** | 15 | `45"/45"` `1'/1'` `1'15/1'15` `1'30/1'30` `2'/2'` |
+| Z5 | 2:1 si ≤ 1'; ~1' si ≥ 2'30 | 21 | `4x1' Z5 /2'` · `8x3'Z5/1'` |
+| Z4 | 0,5:1 — **techo en 2'** | 39 | `8x2'/1'` `4x6'/2'` `3x10' Z4 /2'` |
+| Z3 / Z2 | ~1' plano | 14 | `5'-4'-3'-2'-1'Z3/1'suave` |
+
+Dos regímenes con la frontera en **≈45" de trabajo**: por debajo, el descanso es un
+MÚLTIPLO del intervalo (y es la variable que se manipula, P5); por encima, se despega del
+intervalo y **satura en un valor de reloj corto** — `1'` o `2'`, nunca más. El **81 %** de
+todos los descansos prescritos cae en {30", 1', 1'30, 2', 3'}.
+
+**En natación la regla es otra**: el descanso NO escala con la distancia de la repetición
+(10" plano de 25 m a 150 m; 20" de 200 m a 400 m; 30" a 600 m) y vive pegado al reloj de
+pared. Sobre 370 repeticiones medidas: p50 = 10" · p90 = 30" · **p99 = 60"** · máx = 120".
+Sí sube con la zona, pero poco: Z1/Z2 → 10", Z4 → 20", Z6 → 30". Un `25 Z8` en piscina
+lleva 10-30", no los ~85" que daría el 6:1 de la bici. **El mismo entrenador prescribe el
+descanso de sprint de forma distinta en piscina que en bici** — no es la misma regla con
+otras unidades.
+
+**Notación por disciplina** (y qué concepto de nuestro modelo toca):
+- `c/1'35` «salida cada» → `send_off_s`. **Solo natación**, 71 apariciones, 0 en bici o
+  carrera. Siempre acompañada del ritmo real (`c/1'35 (1'11-1'12)`), o sea que el descanso
+  implícito queda en 15-25" — la misma magnitud que el descanso fijo.
+- `/10"` `/20"` descanso fijo → duración del step `rest`. Domina natación (404 de 427).
+- `R'=3'` `R:5'Z1` → descanso fijo. **Solo bici y carrera** (46 apariciones, 0 en nado);
+  es la notación de las series neuromusculares y de las recuperaciones de bloque.
+
+**La recuperación se cualifica cuando aprieta.** Porcentaje de sesiones en que dice QUÉ
+hacer en el descanso (`Z1`, `suave`, `andando`, `trote`, `R:Bajada suave`): carrera 82 %
+en sesiones con Z5+ frente a 56 % en las suaves; bici 61 % frente a 22 %; natación 39 %
+frente a 24 %. En natación casi siempre la deja muda: la pared es la recuperación.
 
 ### P7 — La escalera termina bajando, no en el pico
 El **82 %** de las escaleras acaba reduciendo volumen: en semana de descarga, justo antes
@@ -145,7 +189,7 @@ plantillas con sus peldaños. Encaja con el sistema de familias/variaciones que 
 |---|---|---|
 | P2 — activación entre calentamiento y bloque | **No existe** | Tercer acto en el modelo de sesión |
 | P5 — mecánica de densidad | **No existe** (solo volumen) | Segunda mecánica en el motor de peldaños |
-| P6 — descanso derivado del intervalo | Dial independiente | Derivarlo, no pedirlo |
+| P6 — descanso derivado del intervalo y la zona | **Hecho en nado** (`restSecondsForRep`: se deriva de distancia×zona y se acota con el techo medido p99=60"). Falta en bici/carrera: ahí no se decide en ningún sitio | Llevar la tabla de ratios por zona a bici/carrera cuando existan sus generadores |
 | P1 — zona fija en la escalera | Parcial | La zona pertenece al bloque, no al peldaño |
 | P7 — la escalera acaba bajando | Contradicho | El último peldaño no debe ser el pico |
 | P8 — descarga conserva calidad | **Contradicho** (escala proporcional) | Recortar solo volumen aeróbico |

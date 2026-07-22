@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest"
 import {
   ZONE_REST_MULTIPLIER,
   REST_ANCHOR_POINTS_S,
+  REST_CEILING_S,
   restAnchorSecondsForDistance,
   restSecondsForRep,
   WARMUP_VOLUME_FLOOR_M,
@@ -95,10 +96,18 @@ describe("restSecondsForRep — Z5-Z8 (NUEVO, estructura-sesion-validez.md §3.1
     expect(restZ7).toBeLessThan(restZ8)
   })
 
-  it("el salto Z6->Z7 (aeróbico VO2max -> anaeróbico aláctico) es MAYOR que el salto Z5->Z6 (dentro de VO2max) — refleja el cambio de sistema energético, no una progresión lineal", () => {
-    const stepZ5Z6 = ZONE_REST_MULTIPLIER.Z6 - ZONE_REST_MULTIPLIER.Z5
-    const stepZ6Z7 = ZONE_REST_MULTIPLIER.Z7 - ZONE_REST_MULTIPLIER.Z6
-    expect(stepZ6Z7).toBeGreaterThan(stepZ5Z6)
+  it("el orden Z5 < Z6 < Z7 < Z8 se mantiene: más intensidad, más descanso", () => {
+    // ANTES este test exigía además que el salto Z6->Z7 fuese MAYOR que el
+    // salto Z5->Z6 ("cambio de sistema energético"). Se retira esa parte: esa
+    // afirmación venía de traducir una ratio de sprint de CICLISMO (1:4-1:10)
+    // a la piscina, y el histórico del entrenador NO la respalda EN NADO —
+    // ahí mide Z6=2.00 y Z8=1.25 (n=12 y n=7), o sea que el salto ni siquiera
+    // existe. En BICI sí lo hace (`20"Z7 r=1'40` = 1:5, `20" al 100% R'=3'` =
+    // 1:9), pero este módulo solo se usa en natación. Lo que sí sostienen
+    // ambas fuentes es el ORDEN, y eso es lo que se fija aquí.
+    expect(ZONE_REST_MULTIPLIER.Z5).toBeLessThan(ZONE_REST_MULTIPLIER.Z6)
+    expect(ZONE_REST_MULTIPLIER.Z6).toBeLessThan(ZONE_REST_MULTIPLIER.Z7)
+    expect(ZONE_REST_MULTIPLIER.Z7).toBeLessThan(ZONE_REST_MULTIPLIER.Z8)
   })
 
   it("todos los multiplicadores Z5-Z8 superan claramente al de Z4 (nunca heurística plana)", () => {
@@ -107,11 +116,94 @@ describe("restSecondsForRep — Z5-Z8 (NUEVO, estructura-sesion-validez.md §3.1
     }
   })
 
-  it("Z1-Z4 quedan intactos respecto a F1a (fuera del alcance de este brief)", () => {
-    expect(ZONE_REST_MULTIPLIER.Z1).toBe(1.3)
-    expect(ZONE_REST_MULTIPLIER.Z2).toBe(1.2)
-    expect(ZONE_REST_MULTIPLIER.Z3).toBe(1.1)
+  it("las bandas aeróbicas Z1-Z3 NO descansan más que el umbral Z4 (la tabla estaba invertida)", () => {
+    // Medido en el histórico del entrenador (n=206 repeticiones de nado): el
+    // multiplicador implícito es Z1=1.00, Z2=0.80, Z3=0.67 — nunca por encima
+    // de Z4. La tabla previa decía 1.3/1.2/1.1, es decir, MÁS descanso para
+    // nadar suave que para nadar a umbral. Un set aeróbico de técnica busca
+    // continuidad, no recuperación.
+    expect(ZONE_REST_MULTIPLIER.Z1).toBeLessThanOrEqual(ZONE_REST_MULTIPLIER.Z4)
+    expect(ZONE_REST_MULTIPLIER.Z2).toBeLessThanOrEqual(ZONE_REST_MULTIPLIER.Z4)
+    expect(ZONE_REST_MULTIPLIER.Z3).toBeLessThanOrEqual(ZONE_REST_MULTIPLIER.Z4)
     expect(ZONE_REST_MULTIPLIER.Z4).toBe(1.0)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* CALIBRACIÓN contra el histórico real del entrenador                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Pares (distancia de repe → descanso) MEDIDOS en las descripciones de
+ * natación del histórico del entrenador: 2 temporadas de TrainingPeaks, 370
+ * pares extraídos. `mode` es el descanso más frecuente para esa distancia y
+ * `n` el número de repeticiones observadas.
+ *
+ * Ver `docs/specs/importacion-historico-coach/metodologia-destilada.md` §P6.
+ */
+const COACH_REST_BY_DISTANCE: ReadonlyArray<{ distanceM: number; modeS: number; n: number }> = [
+  { distanceM: 25, modeS: 10, n: 33 },
+  { distanceM: 50, modeS: 10, n: 88 },
+  { distanceM: 75, modeS: 10, n: 31 },
+  { distanceM: 100, modeS: 10, n: 85 },
+  { distanceM: 150, modeS: 10, n: 16 },
+  { distanceM: 200, modeS: 20, n: 72 },
+  { distanceM: 300, modeS: 20, n: 13 },
+  { distanceM: 400, modeS: 20, n: 21 },
+  { distanceM: 600, modeS: 30, n: 5 },
+]
+
+describe("restSecondsForRep — calibrado contra los pares reales del entrenador", () => {
+  it("NINGUNA combinación distancia×zona supera el techo medido (p99 del histórico)", () => {
+    // El fallo que motiva el techo: sin él la fórmula es un producto sin
+    // acotar y emitía 325 s para un 800 Z8 y 225 s para un 800 Z7. El
+    // entrenador no escribe eso ni una vez en 370 repeticiones.
+    for (const zone of ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+      for (const d of [25, 50, 75, 100, 150, 200, 300, 400, 600, 800]) {
+        expect(restSecondsForRep(d, zone)).toBeLessThanOrEqual(REST_CEILING_S)
+      }
+    }
+  })
+
+  it("los casos que antes se disparaban (larga distancia × zona alta) quedan acotados", () => {
+    expect(restSecondsForRep(800, "Z8")).toBe(REST_CEILING_S) // antes 325 s
+    expect(restSecondsForRep(800, "Z7")).toBe(REST_CEILING_S) // antes 225 s
+    expect(restSecondsForRep(600, "Z8")).toBe(REST_CEILING_S) // antes 275 s
+  })
+
+  it("en la banda aeróbica reproduce el descanso del entrenador dentro de ±10 s", () => {
+    // La banda aeróbica es donde el histórico tiene masa (n=364 de 370) y
+    // donde la curva ancla ya estaba bien: 100→15 vs 10-15 medido, 200→20 vs
+    // 20 medido, 400→30 vs 20 medido.
+    for (const { distanceM, modeS } of COACH_REST_BY_DISTANCE) {
+      const ours = restSecondsForRep(distanceM, "Z4")
+      expect(Math.abs(ours - modeS)).toBeLessThanOrEqual(10)
+    }
+  })
+
+  it("un sprint de 25 m en Z8 cae dentro de lo que el entrenador escribe en piscina (10-30 s)", () => {
+    // Medido: `4x25/10" Z8` (×3), `6x25/30"` (×2), y las salidas `4x25 TOPE
+    // c/40"` / `4x25 aletas c/35"` (≈17-25 s de descanso real). El valor
+    // previo — 50 s — venía de la ratio de sprint de CICLISMO (1:6.5) y se
+    // salía por arriba de todo el corpus de piscina.
+    const r = restSecondsForRep(25, "Z8")
+    expect(r).toBeGreaterThanOrEqual(10)
+    expect(r).toBeLessThanOrEqual(30)
+  })
+
+  it("nadar suave (Z1) nunca descansa más que nadar a umbral (Z4), a igual distancia", () => {
+    for (const d of [25, 50, 100, 200, 400]) {
+      expect(restSecondsForRep(d, "Z1")).toBeLessThanOrEqual(restSecondsForRep(d, "Z4"))
+    }
+  })
+
+  it("el descanso sigue DERIVÁNDOSE del intervalo: a igual zona, más distancia nunca descansa menos", () => {
+    for (const zone of ["Z1", "Z4", "Z5", "Z6"]) {
+      const rests = [25, 50, 100, 200, 400, 600, 800].map((d) => restSecondsForRep(d, zone))
+      for (let i = 1; i < rests.length; i++) {
+        expect(rests[i]).toBeGreaterThanOrEqual(rests[i - 1])
+      }
+    }
   })
 })
 
