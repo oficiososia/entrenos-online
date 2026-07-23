@@ -17,7 +17,7 @@ import {
   sessionToPlainText,
 } from "@/lib/export/trainingpeaks";
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
-import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
   CopyTextButton,
   CsvExportButton,
@@ -521,9 +521,19 @@ function ExportSection({
 
 function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
   const session = assignment.session!;
+  // La cabecera suma los MISMOS segmentos que `SessionBody` pinta debajo: los
+  // EFECTIVOS (con el override de calentamiento / vuelta a la calma aplicado).
+  // Con la suma en crudo, un calentamiento sustituido dejaba el total de la
+  // cabecera contando la pieza vieja — incoherente con la lista de justo
+  // debajo. (`total_duration_estimate_s` es la estimación guardada de la
+  // sesión de catálogo; cuando existe sigue mandando, como en el resto de la
+  // app.)
   const total =
     session.total_duration_estimate_s ??
-    session.segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
+    assignmentEffectiveSegments(assignment).reduce(
+      (acc, s) => acc + (s.duration_seconds ?? 0),
+      0,
+    );
   return (
     <>
       {isDisciplineCode(session.discipline.code) ? (
@@ -668,14 +678,11 @@ const SEGMENT_META: Record<
 
 function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   const session = assignment.session!;
-  // Fuente ÚNICA (lib/workouts/effective-segments.ts): lo que se PINTA es el
-  // calentamiento / la vuelta a la calma EFECTIVOS — el override del coach
-  // cuando lo hay — exactamente los mismos que salen por el export.
-  const ordered = effectiveSegments({
-    base: session.segments,
-    overrideWarmup: assignment.override_warmup_session?.segments ?? null,
-    overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
-  });
+  // Fuente ÚNICA (lib/workouts/assignment-segments.ts → effective-segments.ts):
+  // lo que se PINTA es el calentamiento / la vuelta a la calma EFECTIVOS — el
+  // override del coach cuando lo hay — exactamente los mismos que salen por el
+  // export y los mismos que suma la cabecera.
+  const ordered = assignmentEffectiveSegments(assignment);
 
   // Group: warmup / main / cooldown / others (transition, free)
   const warmup = ordered.filter((s) => s.segment_kind === "warmup");

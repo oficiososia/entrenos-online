@@ -8,6 +8,7 @@ import { buildWeekSchedule, type ZoneCount } from "@/lib/periodization/build-wee
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,11 +63,14 @@ interface DaySessionView {
 /**
  * Traduce una asignación real (`workout_assignments`) a la forma que pinta la
  * celda del día. Misma lógica que `AssignmentCard`: disciplina/zona del
- * segmento "main" para sesiones multi-bloque, o del bloque único.
+ * segmento "main" para sesiones multi-bloque, o del bloque único. Los
+ * segmentos son los EFECTIVOS (`assignmentEffectiveSegments`): el override de
+ * calentamiento / vuelta a la calma no toca el "main", pero sí manda en el
+ * fallback `segments[0]` de las sesiones que no tienen principal.
  */
 function assignmentToDayView(a: AssignmentRow): DaySessionView {
   if (a.session) {
-    const segments = a.session.segments;
+    const segments = assignmentEffectiveSegments(a);
     const main = segments.find((s) => s.segment_kind === "main") ?? segments[0] ?? null;
     const mainBlock = main?.workout?.block ?? null;
     return {

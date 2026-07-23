@@ -5,12 +5,11 @@ import {
   type AssignmentRow,
   type MicrocycleRow,
   type PeriodizationDetail,
-  type SessionSegmentSummary,
 } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
-import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
@@ -63,11 +62,12 @@ interface ZoneDuration {
 }
 
 /**
- * Segmentos EFECTIVOS de una asignación con sesión — fuente única
- * `lib/workouts/effective-segments.ts`: si el coach sustituyó el calentamiento
- * y/o la vuelta a la calma (`override_warmup_session_id` /
- * `override_cooldown_session_id`), lo que el atleta va a hacer son los
- * segmentos del override, NO los de la sesión de catálogo.
+ * Los segmentos que cuentan aquí son los EFECTIVOS
+ * (`assignmentEffectiveSegments`, lib/workouts/assignment-segments.ts): si el
+ * coach sustituyó el calentamiento y/o la vuelta a la calma
+ * (`override_warmup_session_id` / `override_cooldown_session_id`), lo que el
+ * atleta va a hacer son los segmentos del override, NO los de la sesión de
+ * catálogo.
  *
  * Este panel analiza el plan REAL, así que tiene que ver lo mismo que el
  * detalle en pantalla y que el export a TrainingPeaks / `.zwo`. Sin esto, un
@@ -78,23 +78,12 @@ interface ZoneDuration {
  * No hace falta tocar la consulta: `fetchPeriodizationById` (la misma que usa
  * `lib/export/export-queries.ts`) ya resuelve `override_warmup_session` /
  * `override_cooldown_session` con sus `session_segments`.
- */
-function effectiveSegmentsOf(a: AssignmentRow): SessionSegmentSummary[] {
-  if (!a.session) return [];
-  return effectiveSegments({
-    base: a.session.segments,
-    overrideWarmup: a.override_warmup_session?.segments ?? null,
-    overrideCooldown: a.override_cooldown_session?.segments ?? null,
-  });
-}
-
-/**
+ *
  * Extrae los pares (zona, duración) de UNA asignación. Para un workout simple
- * es un único par; para una sesión compuesta, uno por segmento EFECTIVO (ver
- * `effectiveSegmentsOf`) con workout.
- * La duración prioriza la del bloque/segmento; si no hay, devuelve 0 (no se
- * puede atribuir tiempo a una banda y se contará como "unknown" si tampoco hay
- * volumen).
+ * es un único par; para una sesión compuesta, uno por segmento efectivo con
+ * workout. La duración prioriza la del bloque/segmento; si no hay, devuelve 0
+ * (no se puede atribuir tiempo a una banda y se contará como "unknown" si
+ * tampoco hay volumen).
  *
  * Exportada solo para el test colocado (`analysis-queries.test.ts`): la API
  * pública de este módulo es `getMicrocycleSuggestions`.
@@ -102,7 +91,7 @@ function effectiveSegmentsOf(a: AssignmentRow): SessionSegmentSummary[] {
 export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
   // Sesión compuesta → un par por segmento.
   if (a.session) {
-    return effectiveSegmentsOf(a).map((seg) => {
+    return assignmentEffectiveSegments(a).map((seg) => {
       const block = seg.workout?.block ?? null;
       const duration =
         seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
@@ -125,7 +114,7 @@ export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
 
 /**
  * Volumen total (m) y duración total (s) de una asignación — sobre los
- * segmentos EFECTIVOS (ver `effectiveSegmentsOf`).
+ * segmentos EFECTIVOS (ver `zoneDurationsOf`).
  *
  * Exportada solo para el test colocado.
  */
@@ -136,7 +125,7 @@ export function loadOf(a: AssignmentRow): {
   if (a.session) {
     let volume = 0;
     let duration = 0;
-    for (const seg of effectiveSegmentsOf(a)) {
+    for (const seg of assignmentEffectiveSegments(a)) {
       const block = seg.workout?.block ?? null;
       volume += seg.volume_meters ?? block?.target_volume_meters ?? 0;
       duration += seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
