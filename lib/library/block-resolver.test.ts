@@ -25,6 +25,9 @@ import {
   type BlockToResolve,
   type ProgressionRules,
 } from "@/lib/library/block-resolver"
+// Regla determinista real (solo lectura) para probar el escalado de una zona de
+// calidad (Z4) de punta a punta, tal como lo alimenta el motor de propagación.
+import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import type { Json } from "@/lib/database.types"
 
 /* -------------------------------------------------------------------------- */
@@ -391,5 +394,160 @@ describe("resolveBlockFor — edge cases", () => {
     const block = makeBlock(emptyRepeat, REPS_RULES)
     // No hay repeat → applyRepsToSteps no hace nada
     expect(() => resolveBlockFor(block, 5, 1)).not.toThrow()
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* 7. Doctrina del coach: al bajar de nivel se QUITA UNA SERIE (entera) y los  */
+/*    metros respetan la piscina (múltiplos de 25/50)                          */
+/* -------------------------------------------------------------------------- */
+
+describe("resolveWithRule — doctrina: quitar series enteras + respetar piscina", () => {
+  /** 8×100 Z4 (serie de calidad): repeat de 8 con interval de 100m + descanso. */
+  const QUALITY_8x100_Z4: Json = {
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps: 8,
+        children: [
+          { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+          { type: "rest", duration_s: 20 },
+        ],
+      },
+    ],
+  }
+
+  /** 4×100 Z4 (serie corta de calidad) para probar bajones de metros de 25 en 25. */
+  const QUALITY_4x100_Z4: Json = {
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps: 4,
+        children: [
+          { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+          { type: "rest", duration_s: 20 },
+        ],
+      },
+    ],
+  }
+
+  /** nº de repeticiones (series) del primer repeat de primer nivel. */
+  function firstRepeatReps(structure: unknown): number | undefined {
+    const ws = structure as { steps?: Array<{ type: string; reps?: number }> }
+    return ws.steps?.find((s) => s.type === "repeat")?.reps
+  }
+
+  /** distancia del primer interval dentro del primer repeat. */
+  function firstIntervalDistance(structure: unknown): number | undefined {
+    const ws = structure as {
+      steps?: Array<{ type: string; children?: Array<{ type: string; distance_m?: number }> }>
+    }
+    const repeat = ws.steps?.find((s) => s.type === "repeat")
+    return repeat?.children?.find((c) => c.type === "interval")?.distance_m
+  }
+
+  /* ── Z4 con la regla determinista REAL (así lo alimenta propagateFamily) ── */
+  // Z4 = zona de calidad → dimensión "reps": el escalado quita SERIES, no metros.
+  const Z4_RULE = defaultScalingRule("Z4", null, null, 10)
+
+  it("8×100 Z4 → N5 quedan 6 series (quita series enteras, no toca los metros)", () => {
+    const res = resolveWithRule(QUALITY_8x100_Z4, 5, 1, Z4_RULE)
+    expect(firstRepeatReps(res.structure)).toBe(6)
+    expect(res.computed_value).toBe(6)
+    // Estrategia "quita serie": cada serie conserva sus 100m.
+    expect(firstIntervalDistance(res.structure)).toBe(100)
+  })
+
+  it("8×100 Z4 → N3 = 5 series, N1 = 4 series (la escalera baja quitando series)", () => {
+    expect(firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, 3, 1, Z4_RULE).structure)).toBe(5)
+    expect(firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, 1, 1, Z4_RULE).structure)).toBe(4)
+  })
+
+  it("en TODOS los niveles el nº de series es ENTERO y ≥ 1 (nunca fracción ni 0)", () => {
+    for (let n = 1; n <= 10; n++) {
+      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, n, 1, Z4_RULE).structure)!
+      expect(Number.isInteger(reps)).toBe(true)
+      expect(reps).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("subir de nivel nunca reduce el nº de series (monótono no decreciente)", () => {
+    // Nota: esto ejerce el resolver PURO en 1..10. En propagateFamily el nivel
+    // ANCLA (por defecto N10) no se re-deriva, así que la semilla conserva su nº
+    // de series canónico; aquí solo verificamos la dirección de la escalera.
+    let prev = 0
+    for (let n = 1; n <= 10; n++) {
+      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, n, 1, Z4_RULE).structure)!
+      expect(reps).toBeGreaterThanOrEqual(prev)
+      prev = reps
+    }
+  })
+
+  it("regla con `base` fraccionaria → nº de series ENTERO (redondeado), no una fracción de serie", () => {
+    // Sin el redondeo en applyRepsToSteps, reps quedaría en 6.4 / 6.6 (inválido:
+    // `reps` debe ser entero ≥ 1). Este test fija "series enteras".
+    const fractionalRule: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "reps",
+      by_level: {
+        N5: { base: 6.4, increment: 0 },
+        N6: { base: 6.6, increment: 0 },
+      },
+    }
+    const n5 = resolveWithRule(QUALITY_8x100_Z4, 5, 1, fractionalRule)
+    expect(Number.isInteger(firstRepeatReps(n5.structure))).toBe(true)
+    expect(firstRepeatReps(n5.structure)).toBe(6) // round(6.4)
+
+    const n6 = resolveWithRule(QUALITY_8x100_Z4, 6, 1, fractionalRule)
+    expect(firstRepeatReps(n6.structure)).toBe(7) // round(6.6)
+  })
+
+  it("regla que computa 0 series → mínimo 1 (nunca deja 0 si el original tenía ≥ 1)", () => {
+    const zeroRule: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "reps",
+      by_level: { N1: { base: 0, increment: 0 } },
+    }
+    const res = resolveWithRule(QUALITY_8x100_Z4, 1, 1, zeroRule)
+    expect(firstRepeatReps(res.structure)).toBe(1)
+  })
+
+  it("serie corta de calidad puede bajar los metros de 25 en 25 (100→75→50), múltiplo de piscina", () => {
+    // Cuando la estrategia es reducir METROS (regla distance_m), el matiz del coach
+    // es que en series cortas de más de Z4 el escalón puede ser de 25/75 (no solo 100).
+    const shortDistanceRule: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "distance_m",
+      by_level: {
+        N5: { base: 75, increment: 0 },
+        N3: { base: 50, increment: 0 },
+      },
+    }
+    const d5 = firstIntervalDistance(resolveWithRule(QUALITY_4x100_Z4, 5, 1, shortDistanceRule).structure)!
+    expect(d5).toBe(75) // baja por debajo de 100 en un escalón de 25
+    expect(d5 % 25).toBe(0)
+
+    const d3 = firstIntervalDistance(resolveWithRule(QUALITY_4x100_Z4, 3, 1, shortDistanceRule).structure)!
+    expect(d3).toBe(50)
+    expect(d3 % 25).toBe(0)
+  })
+
+  it("el redondeo a piscina nunca deja una serie por debajo de 25m", () => {
+    const tinyDistanceRule: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "distance_m",
+      by_level: { N1: { base: 5, increment: 0 } },
+    }
+    expect(firstIntervalDistance(resolveWithRule(QUALITY_4x100_Z4, 1, 1, tinyDistanceRule).structure)).toBe(25)
   })
 })

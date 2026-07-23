@@ -292,7 +292,13 @@ function applyValueToStructure(
 function applyRepsToSteps(steps: Step[], value: number): void {
   for (const step of steps) {
     if (step.type === "repeat") {
-      step.reps = Math.max(1, value)
+      // Series ENTERAS: el nº de repeticiones (series) es siempre un entero ≥ 1.
+      // La doctrina del coach al bajar de nivel es "quitar UNA serie", no dejar
+      // fracciones de serie. Si la regla produce un valor fraccionario (p.ej. una
+      // `scaling_rule` de familia con `base` decimal), se redondea al entero más
+      // cercano. `Math.max(1, …)` garantiza que nunca queda en 0 series cuando el
+      // original tenía ≥ 1.
+      step.reps = Math.max(1, Math.round(value))
       return // solo el primero
     }
   }
