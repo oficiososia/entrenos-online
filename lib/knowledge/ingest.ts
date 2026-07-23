@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { chunkLongDocument } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
@@ -80,10 +80,11 @@ export async function ingestLongDocumentAction(
     );
   }
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  // Cliente de sesión, nunca service_role (no existe en Vercel desde 56b327a).
+  // Escribe knowledge_documents + knowledge_chunks con las mismas policies
+  // coach/admin que el editor corto — ver
+  // supabase/migrations/20260723120000_knowledge_methodology_coach_writes_rls.sql.
+  const supabase = await createClient();
 
   // Idempotencia por título: ¿ya existe un documento con este título exacto?
   const { data: existing, error: lookupError } = await supabase

@@ -1,10 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { chunkMarkdown } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
+
+/**
+ * Cliente: SIEMPRE el de sesión (`@/lib/supabase/server`), nunca service_role.
+ *
+ * Estas actions construían el cliente con `SUPABASE_SERVICE_ROLE_KEY`, que no
+ * existe en Vercel a propósito desde 56b327a — el resultado era
+ * "Error: supabaseKey is required." en producción. Las lecturas ya estaban
+ * permitidas por RLS para cualquier authenticated; las escrituras las habilita
+ * ahora `knowledge_*_write_coach` (coach/admin) en
+ * supabase/migrations/20260723120000_knowledge_methodology_coach_writes_rls.sql.
+ * El guard de rol en TS se mantiene: falla antes y con un mensaje legible.
+ */
 
 export interface DocumentWithChunkCount {
   id: string;
@@ -23,10 +35,10 @@ export interface DocumentWithChunkCount {
 
 /** Opciones de metodología para el selector del editor (code + nombre legible). */
 export async function getMethodologyOptions(): Promise<{ code: string; name: string }[]> {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  // Sin guard de rol explícito a propósito: `training_methodologies` es un
+  // catálogo de lectura para cualquier authenticated, y sin sesión la RLS
+  // devuelve 0 filas (antes, con service_role, lo servía a quien preguntara).
+  const supabase = await createClient();
   const { data } = await supabase
     .from("training_methodologies")
     .select("code, name")
@@ -36,16 +48,13 @@ export async function getMethodologyOptions(): Promise<{ code: string; name: str
 }
 
 export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
-  const user = await requireUser();
+  await requireUser();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
   }
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const supabase = await createClient();
 
   const { data: docs, error } = await supabase
     .from("knowledge_documents")
@@ -70,7 +79,22 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
     throw error;
   }
 
-  return (docs ?? []).map((doc: any) => ({
+  // Shape del embed de PostgREST (mismo estilo que getMethodologyRulesAction):
+  // knowledge_chunks llega como array solo para contarlo.
+  const rows = (docs ?? []) as unknown as Array<{
+    id: string;
+    title: string;
+    category: string;
+    description: string | null;
+    source: string | null;
+    methodology_code: string | null;
+    sport_code: string | null;
+    created_at: string;
+    updated_at: string;
+    knowledge_chunks: { id: string }[] | null;
+  }>;
+
+  return rows.map((doc) => ({
     id: doc.id,
     title: doc.title,
     category: doc.category,
@@ -98,7 +122,7 @@ interface SaveDocumentInput {
 }
 
 export async function saveDocumentAction(input: SaveDocumentInput) {
-  const user = await requireUser();
+  await requireUser();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
@@ -106,10 +130,7 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
 
   const { id, title, category, description, source, markdown, methodology_code, sport_code } = input;
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const supabase = await createClient();
 
   let documentId = id;
 
@@ -194,16 +215,13 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
 }
 
 export async function deleteDocumentAction(id: string) {
-  const user = await requireUser();
+  await requireUser();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
   }
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const supabase = await createClient();
 
   const { error } = await supabase
     .from("knowledge_documents")
@@ -220,16 +238,13 @@ export async function deleteDocumentAction(id: string) {
 }
 
 export async function getDocumentMarkdownAction(id: string): Promise<string> {
-  const user = await requireUser();
+  await requireUser();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
   }
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const supabase = await createClient();
 
   const { data: chunks, error } = await supabase
     .from("knowledge_chunks")
