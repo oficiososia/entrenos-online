@@ -5,10 +5,12 @@ import {
   type AssignmentRow,
   type MicrocycleRow,
   type PeriodizationDetail,
+  type SessionSegmentSummary,
 } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
@@ -61,16 +63,46 @@ interface ZoneDuration {
 }
 
 /**
+ * Segmentos EFECTIVOS de una asignación con sesión — fuente única
+ * `lib/workouts/effective-segments.ts`: si el coach sustituyó el calentamiento
+ * y/o la vuelta a la calma (`override_warmup_session_id` /
+ * `override_cooldown_session_id`), lo que el atleta va a hacer son los
+ * segmentos del override, NO los de la sesión de catálogo.
+ *
+ * Este panel analiza el plan REAL, así que tiene que ver lo mismo que el
+ * detalle en pantalla y que el export a TrainingPeaks / `.zwo`. Sin esto, un
+ * calentamiento sustituido (p. ej. 20' Z1 → 10' Z2) dejaba el reparto por zona
+ * y la carga semanal contando la pieza vieja, y el coach leía avisos de
+ * polarización / sobrecarga que no correspondían a la sesión asignada.
+ *
+ * No hace falta tocar la consulta: `fetchPeriodizationById` (la misma que usa
+ * `lib/export/export-queries.ts`) ya resuelve `override_warmup_session` /
+ * `override_cooldown_session` con sus `session_segments`.
+ */
+function effectiveSegmentsOf(a: AssignmentRow): SessionSegmentSummary[] {
+  if (!a.session) return [];
+  return effectiveSegments({
+    base: a.session.segments,
+    overrideWarmup: a.override_warmup_session?.segments ?? null,
+    overrideCooldown: a.override_cooldown_session?.segments ?? null,
+  });
+}
+
+/**
  * Extrae los pares (zona, duración) de UNA asignación. Para un workout simple
- * es un único par; para una sesión compuesta, uno por segmento con workout.
+ * es un único par; para una sesión compuesta, uno por segmento EFECTIVO (ver
+ * `effectiveSegmentsOf`) con workout.
  * La duración prioriza la del bloque/segmento; si no hay, devuelve 0 (no se
  * puede atribuir tiempo a una banda y se contará como "unknown" si tampoco hay
  * volumen).
+ *
+ * Exportada solo para el test colocado (`analysis-queries.test.ts`): la API
+ * pública de este módulo es `getMicrocycleSuggestions`.
  */
-function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
+export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
   // Sesión compuesta → un par por segmento.
   if (a.session) {
-    return a.session.segments.map((seg) => {
+    return effectiveSegmentsOf(a).map((seg) => {
       const block = seg.workout?.block ?? null;
       const duration =
         seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
@@ -91,12 +123,20 @@ function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
   ];
 }
 
-/** Volumen total (m) y duración total (s) de una asignación. */
-function loadOf(a: AssignmentRow): { volume_m: number; duration_s: number } {
+/**
+ * Volumen total (m) y duración total (s) de una asignación — sobre los
+ * segmentos EFECTIVOS (ver `effectiveSegmentsOf`).
+ *
+ * Exportada solo para el test colocado.
+ */
+export function loadOf(a: AssignmentRow): {
+  volume_m: number;
+  duration_s: number;
+} {
   if (a.session) {
     let volume = 0;
     let duration = 0;
-    for (const seg of a.session.segments) {
+    for (const seg of effectiveSegmentsOf(a)) {
       const block = seg.workout?.block ?? null;
       volume += seg.volume_meters ?? block?.target_volume_meters ?? 0;
       duration += seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
@@ -256,7 +296,8 @@ function weeksToEvent(
 /**
  * Analiza TODOS los microciclos de una periodización y devuelve sus
  * sugerencias. Reúne la distribución de zonas (de `block.zone_code` +
- * duración, agregando segmentos en sesiones compuestas), las cargas semanales
+ * duración, agregando los segmentos EFECTIVOS —con el override de
+ * calentamiento / vuelta a la calma aplicado— en sesiones compuestas), las cargas semanales
  * adyacentes (para el delta de sobrecarga y la detección de descarga), la fase
  * y el contexto del evento, y llama a `analyzeMicrocycle` (regla pura).
  *
