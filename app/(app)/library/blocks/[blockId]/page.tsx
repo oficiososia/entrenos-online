@@ -54,6 +54,7 @@ import {
   type WarmupCooldownOption,
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
+import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface BlockDetailPageProps {
@@ -347,27 +348,37 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {displayName}
           </h1>
-          {/* "Mejorar con IA": solo natación y solo si hay un peldaño base que
-              variar. Abre el copiloto de biblioteca enfocado en ESE entreno
-              (?improve=<workouts.id>). */}
-          {disc?.code === "natacion" && firstWorkout ? (
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                render={
-                  <Link
-                    href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
-                  />
-                }
-              >
-                <Sparkles className="size-4" aria-hidden="true" />
-                Mejorar con IA
-              </Button>
-              {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
-                  revisión con el rubric del juez + propuesta (Modo B, no pisa
-                  nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
-                  natación y solo con un peldaño base que revisar. */}
-              <ExpertReviewButton workoutId={firstWorkout.id} />
+          {/* Acciones sobre el entreno. "Mejorar con IA" / "Pulir con experto":
+              solo natación y solo si hay un peldaño base que variar. "Adaptar a
+              todos los niveles": para cualquier entreno PROPIO del coach (no
+              canónico); dispara la propagación anclada en el nivel del autor y
+              deja revisar los 10 niveles resultantes. */}
+          {(disc?.code === "natacion" && firstWorkout) || !isCanonical ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {disc?.code === "natacion" && firstWorkout ? (
+                <>
+                  <Button
+                    size="sm"
+                    render={
+                      <Link
+                        href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
+                      />
+                    }
+                  >
+                    <Sparkles className="size-4" aria-hidden="true" />
+                    Mejorar con IA
+                  </Button>
+                  {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
+                      revisión con el rubric del juez + propuesta (Modo B, no pisa
+                      nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
+                      natación y solo con un peldaño base que revisar. */}
+                  <ExpertReviewButton workoutId={firstWorkout.id} />
+                </>
+              ) : null}
+              {/* La propagación ancla en el nivel del AUTOR (Miguel: nado N8,
+                  carrera N6). Solo tiene sentido sobre entrenos propios: los
+                  canónicos (seed, solo lectura) no se adaptan desde aquí. */}
+              {!isCanonical ? <AdaptToLevelsDialog blockId={blockId} /> : null}
             </div>
           ) : null}
         </div>

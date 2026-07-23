@@ -1,0 +1,324 @@
+"use client";
+
+/**
+ * AdaptToLevelsDialog — punto de entrada EXPLÍCITO a la propagación de familia.
+ *
+ * El motor propaga en silencio al guardar la semilla; este diálogo lo hace
+ * visible y revisable sobre un entreno concreto:
+ *
+ *   abrir → getAdaptPreview (lee los 10 niveles actuales + nivel ancla) →
+ *   "Adaptar a todos los niveles" → adaptToAllLevels (dispara propagateFamily
+ *   anclado en el nivel del autor) → releer y pintar los 10 niveles.
+ *
+ * El preview es de SOLO LECTURA: para fijar/editar un nivel concreto se usa la
+ * hoja del catálogo (que marca `level_locked`), no este diálogo. Mensajería
+ * honesta: siempre dice en qué nivel del autor ancla (p.ej. "tu nivel N8 de
+ * Natación"), dato que viene del resultado de la action.
+ */
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, Check, Layers, Loader2, Lock, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  adaptToAllLevels,
+  getAdaptPreview,
+  type AdaptLevelPreview,
+  type AdaptPreviewData,
+} from "@/app/(app)/library/adapt-levels-actions";
+
+type Status = "loading" | "ready" | "empty" | "error";
+
+interface AdaptToLevelsDialogProps {
+  /** ID del bloque desde el que se abre (su coordenada define el entreno). */
+  blockId: number;
+}
+
+export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [status, setStatus] = React.useState<Status>("loading");
+  const [data, setData] = React.useState<AdaptPreviewData | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [adapting, setAdapting] = React.useState(false);
+  // Resultado de la última propagación disparada desde aquí (estado "después").
+  const [family, setFamily] = React.useState<{
+    levels_written: number;
+    levels_skipped: number;
+  } | null>(null);
+
+  const load = React.useCallback(async () => {
+    setStatus("loading");
+    setErrorMsg(null);
+    const res = await getAdaptPreview({ block_id: blockId });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      setStatus("error");
+      return;
+    }
+    setData(res.data);
+    setStatus(res.data.seed_exists ? "ready" : "empty");
+  }, [blockId]);
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (next) {
+      setFamily(null);
+      void load();
+    }
+  }
+
+  async function handleAdapt() {
+    setAdapting(true);
+    try {
+      const res = await adaptToAllLevels({ block_id: blockId });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setData(res.data);
+      setFamily(res.data.family);
+      setStatus("ready");
+      const { levels_written, levels_skipped } = res.data.family;
+      toast.success(
+        levels_skipped > 0
+          ? `${levels_written} nivel${levels_written !== 1 ? "es" : ""} generado${levels_written !== 1 ? "s" : ""} · ${levels_skipped} fijado${levels_skipped !== 1 ? "s" : ""} respetado${levels_skipped !== 1 ? "s" : ""}`
+          : `${levels_written} nivel${levels_written !== 1 ? "es" : ""} generado${levels_written !== 1 ? "s" : ""}`,
+      );
+      // Refresca la vista de detalle (la escalera / familia leen del catálogo).
+      router.refresh();
+    } finally {
+      setAdapting(false);
+    }
+  }
+
+  // base-ui DialogTrigger usa render prop (no asChild); el Button va CON sus
+  // children dentro del render, no vacío.
+  const trigger = (
+    <Button variant="outline" size="sm" className="gap-1.5">
+      <Layers className="size-4" aria-hidden="true" />
+      Adaptar a todos los niveles
+    </Button>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger render={trigger} />
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
+        <DialogHeader className="border-b border-border px-6 py-4">
+          <DialogTitle className="text-base font-semibold leading-snug">
+            Adaptar a todos los niveles
+          </DialogTitle>
+          <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
+            {data?.block_name
+              ? `Genera los 10 niveles de "${data.block_name}" desde tu versión.`
+              : "Genera los 10 niveles de este entreno desde tu versión."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {status === "loading" ? (
+          <div
+            className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16"
+            aria-live="polite"
+          >
+            <Loader2 className="size-7 animate-spin text-muted-foreground" aria-hidden="true" />
+            <span className="text-sm text-muted-foreground">Cargando niveles…</span>
+          </div>
+        ) : null}
+
+        {status === "error" ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+            <AlertCircle className="size-7 text-destructive" aria-hidden="true" />
+            <p className="max-w-sm text-sm text-foreground">
+              {errorMsg ?? "No se pudo cargar el preview."}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              Reintentar
+            </Button>
+          </div>
+        ) : null}
+
+        {status === "empty" && data ? (
+          <>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
+              <Layers className="size-7 text-muted-foreground/60" aria-hidden="true" />
+              <p className="text-sm font-medium text-foreground">
+                Aún no hay semilla en tu nivel
+              </p>
+              <p className="max-w-sm text-xs text-muted-foreground">
+                Todavía no has creado este entreno a tu nivel{" "}
+                <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
+                {data.discipline_label || data.discipline_code}. Créalo en la hoja del
+                catálogo y vuelve para adaptarlo a todos los niveles.
+              </p>
+            </div>
+            <DialogFooter className="border-t border-border px-6 py-4">
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                Cerrar
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+
+        {status === "ready" && data ? (
+          <>
+            <div className="flex-1 overflow-y-auto px-6 py-4">
+              {/* Banner honesto: en qué nivel del autor ancla la propagación. */}
+              <div
+                className={cn(
+                  "mb-4 flex items-start gap-2 rounded-md border px-3 py-2.5 text-xs",
+                  family
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    : "border-primary/30 bg-primary/5 text-foreground",
+                )}
+              >
+                {family ? (
+                  <Check className="mt-px size-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="mt-px size-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                <span className="leading-snug">
+                  {family ? (
+                    <>
+                      Adaptado · {family.levels_written} nivel
+                      {family.levels_written !== 1 ? "es" : ""} generado
+                      {family.levels_written !== 1 ? "s" : ""} desde tu nivel{" "}
+                      <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
+                      {data.discipline_label || data.discipline_code}
+                      {family.levels_skipped > 0 ? (
+                        <>
+                          {" "}
+                          · {family.levels_skipped} nivel
+                          {family.levels_skipped !== 1 ? "es" : ""} fijado
+                          {family.levels_skipped !== 1 ? "s" : ""} sin tocar
+                        </>
+                      ) : null}
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Se anclará en tu nivel{" "}
+                      <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
+                      {data.discipline_label || data.discipline_code}: tu versión es la semilla
+                      y el resto de niveles se generan por encima y por debajo.
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                {[...data.levels]
+                  .sort((a, b) => b.level_n - a.level_n)
+                  .map((lvl) => (
+                    <LevelPreviewCard key={lvl.level_n} level={lvl} />
+                  ))}
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border px-6 py-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setOpen(false)}
+                disabled={adapting}
+              >
+                Cerrar
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => void handleAdapt()}
+                disabled={adapting}
+                className="gap-1.5"
+              >
+                {adapting ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                )}
+                {adapting
+                  ? "Adaptando…"
+                  : family
+                    ? "Re-sincronizar"
+                    : "Adaptar a todos los niveles"}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tarjeta de nivel (solo lectura)                                             */
+/* -------------------------------------------------------------------------- */
+
+function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-2.5 rounded-lg border p-3.5",
+        level.is_anchor
+          ? "border-primary/40 bg-primary/5"
+          : "border-border/50 bg-card/20",
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-border/40 pb-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-[2rem] font-mono text-sm font-semibold text-foreground">
+            N{level.level_n}
+          </span>
+          {level.is_anchor ? (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary">
+              Tu nivel · semilla
+            </span>
+          ) : null}
+          {level.locked && !level.is_anchor ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+              <Lock className="size-2.5" aria-hidden="true" />
+              Fijado
+            </span>
+          ) : null}
+          {!level.exists ? (
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Sin generar
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {level.peldanos.length === 0 ? (
+        <div className="rounded-md border border-dashed border-border/30 bg-background/5 py-3 text-center text-xs text-muted-foreground/60">
+          {level.exists
+            ? "Sin peldaños en este nivel."
+            : "Se generará al adaptar a todos los niveles."}
+        </div>
+      ) : (
+        <ol className="flex flex-col gap-1.5">
+          {level.peldanos.map((peldano, idx) => (
+            <li key={idx} className="flex items-start gap-2">
+              <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-[10px] font-medium text-muted-foreground/70">
+                P{idx + 1}
+              </span>
+              <span className="flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
+                {peldano}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
