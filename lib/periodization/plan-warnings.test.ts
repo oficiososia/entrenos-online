@@ -141,6 +141,106 @@ describe("volumen_fuera_de_banda (coherencia volumen ↔ distancia: avisar, NUNC
   });
 });
 
+// ---------------------------------------------------------------------------
+// limitador_sin_efecto — el control que era INERTE EN SILENCIO
+//
+// computeGapNormalizado ya devolvía `hasEnoughData: false` cuando falta el nivel
+// del limitador o el de las demás disciplinas (discipline-volume.ts): el bonus
+// se aplicaba con efecto CERO y nadie se enteraba. El coach creía haber
+// priorizado natación y el reparto salía idéntico. Aquí se comprueba que esa
+// señal llega al coach, y que NO molesta cuando no aplica.
+// ---------------------------------------------------------------------------
+
+describe("computePlanWarnings — limitador_sin_efecto (prioridad que no mueve el reparto)", () => {
+  const LEVELS_3 = { natacion: 4, ciclismo: 7, carrera: 7 } as const;
+
+  it("CON niveles (limitante + otras) → SIN aviso: el sesgo sí se está aplicando", () => {
+    const codes = computePlanWarnings({
+      ...BASE,
+      limiterDisciplines: ["natacion", "natacion", "natacion"],
+      disciplineLevels: { ...LEVELS_3 },
+    }).map((x) => x.code);
+    expect(codes).not.toContain("limitador_sin_efecto");
+  });
+
+  it("SIN niveles y con limitante elegida → avisa (qué falta, qué hace y dónde se arregla)", () => {
+    const w = computePlanWarnings({
+      ...BASE,
+      declaredLevelsCount: 0,
+      limiterDisciplines: ["natacion", "natacion"],
+      disciplineLevels: {},
+    });
+    const warn = w.find((x) => x.code === "limitador_sin_efecto");
+    expect(warn).toBeDefined();
+    expect(warn?.message).toContain("Natación");
+    expect(warn?.message).toContain("niveles por disciplina");
+    expect(warn?.message).toContain("NO está moviendo el reparto");
+    expect(warn?.message).toContain("Niveles por disciplina");
+  });
+
+  it("sin limitante elegida (todo none/null/vacío) → NO molesta, aunque no haya ningún nivel", () => {
+    for (const limiterDisciplines of [[], ["none" as const], [null], [undefined]]) {
+      const codes = computePlanWarnings({
+        ...BASE,
+        declaredLevelsCount: 0,
+        limiterDisciplines,
+        disciplineLevels: {},
+      }).map((x) => x.code);
+      expect(codes).not.toContain("limitador_sin_efecto");
+    }
+  });
+
+  it("campos ausentes (callers que no los pasan) → sin aviso: no se inventa un limitador", () => {
+    expect(computePlanWarnings({ ...BASE, declaredLevelsCount: 0 }).map((x) => x.code)).not.toContain(
+      "limitador_sin_efecto",
+    );
+  });
+
+  it("brecha 0 con niveles completos NO es 'sin efecto': el dato existe, el sesgo es 0 por doctrina", () => {
+    const codes = computePlanWarnings({
+      ...BASE,
+      limiterDisciplines: ["ciclismo"],
+      disciplineLevels: { natacion: 5, ciclismo: 5, carrera: 5 },
+    }).map((x) => x.code);
+    expect(codes).not.toContain("limitador_sin_efecto");
+  });
+
+  it("nivel SOLO de la limitante (sin ninguna otra) → sigue siendo inerte y lo dice", () => {
+    const w = computePlanWarnings({
+      ...BASE,
+      declaredLevelsCount: 1,
+      limiterDisciplines: ["natacion"],
+      disciplineLevels: { natacion: 4 },
+    });
+    expect(w.map((x) => x.code)).toContain("limitador_sin_efecto");
+  });
+
+  it("varios bloques con prioridades distintas → un solo aviso que las lista sin repetir", () => {
+    const w = computePlanWarnings({
+      ...BASE,
+      limiterDisciplines: ["natacion", "natacion", "carrera", "none", null],
+      disciplineLevels: {},
+    });
+    const found = w.filter((x) => x.code === "limitador_sin_efecto");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toContain("Natación, Carrera");
+    expect(found[0]!.message).toContain("disciplinas limitantes");
+  });
+
+  it("solo avisa de la INERTE cuando conviven una con datos y otra sin ellos", () => {
+    // ciclismo tiene nivel y hay otras → su sesgo se aplica; gimnasio no existe
+    // como limitador. Solo 'natacion' (sin nivel propio) queda inerte.
+    const w = computePlanWarnings({
+      ...BASE,
+      limiterDisciplines: ["ciclismo", "natacion"],
+      disciplineLevels: { ciclismo: 5, carrera: 7 },
+    });
+    const warn = w.find((x) => x.code === "limitador_sin_efecto");
+    expect(warn?.message).toContain("Natación");
+    expect(warn?.message).not.toContain("Bici");
+  });
+});
+
 describe("generatedContentWarning (honestidad de contenido generado — Capa 3)", () => {
   it("0 generados → sin aviso", () => {
     expect(generatedContentWarning(0)).toBeNull();

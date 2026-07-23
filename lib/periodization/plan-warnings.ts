@@ -11,12 +11,15 @@
  * foto recalcula los avisos); la página de periodización los muestra.
  */
 
+import { computeGapNormalizado, type Discipline } from "./discipline-volume";
+import { INTENT_DISCIPLINE_META } from "./discipline-intent";
+
 export interface PlanWarning {
   /**
    * Código estable (dedupe + estilado): sin_evento | ventana_insuficiente |
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
-   * nivel_asumido | dial_fuera_doctrina | contenido_generado |
-   * calendario_ajustado.
+   * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
+   * contenido_generado | calendario_ajustado.
    */
   code: string;
   message: string;
@@ -88,6 +91,22 @@ export interface PlanWarningsInput {
   maxZ5PlusPct?: number;
   /** ¿El plan incluye un mesociclo de descarga/taper (afilamiento)? */
   hasTaperMeso?: boolean;
+  /**
+   * Disciplinas limitantes EFECTIVAS del plan: el override por mesociclo
+   * (`mesocycles.coach_limiter_discipline`) cuando existe, y si no el limitador
+   * declarado del atleta (`athletes.performance_limiter_*`) — es decir, lo que
+   * `resolveEffectiveLimiterDiscipline` resuelve para cada bloque. Vacío o todo
+   * `"none"`/`null` = el coach no ha priorizado ninguna disciplina y no hay nada
+   * que avisar.
+   */
+  limiterDisciplines?: ReadonlyArray<Discipline | "none" | null | undefined>;
+  /**
+   * Niveles por disciplina del atleta (`athlete_discipline_levels` →
+   * `athlete_levels.n`), tal cual los resuelve `resolveDisciplineLevels`. Es el
+   * MISMO input que recibe el sesgo del limitador, para que el aviso no pueda
+   * divergir del cálculo.
+   */
+  disciplineLevels?: Partial<Record<Discipline, number>> | null;
 }
 
 /**
@@ -161,6 +180,32 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
       code: "nivel_asumido",
       message:
         "El atleta no tiene niveles por disciplina declarados: el motor ha asumido un nivel medio (N5). Declara los niveles para individualizar sesiones, volumen y complejidad.",
+    });
+  }
+
+  // LIMITADOR ELEGIDO PERO INERTE. El coach prioriza una disciplina (toggle del
+  // bloque o limitador declarado del atleta) y el motor la lee… pero
+  // `computeGapNormalizado` necesita el nivel de ESA disciplina Y el de al menos
+  // otra para medir la brecha; sin ellos devuelve `hasEnoughData: false` y el
+  // bonus queda en 0. El comportamiento es correcto (sin datos, sin sesgo), pero
+  // hasta ahora era MUDO: el coach creía haber priorizado natación y el reparto
+  // salía idéntico. Se consume aquí la señal que ya existía.
+  const chosenLimiters = [
+    ...new Set(
+      (input.limiterDisciplines ?? []).filter(
+        (d): d is Discipline => d != null && d !== "none",
+      ),
+    ),
+  ];
+  const inertLimiters = chosenLimiters.filter(
+    (d) => !computeGapNormalizado(d, input.disciplineLevels ?? null).hasEnoughData,
+  );
+  if (inertLimiters.length > 0) {
+    const one = inertLimiters.length === 1;
+    const labels = inertLimiters.map((d) => INTENT_DISCIPLINE_META[d].label).join(", ");
+    out.push({
+      code: "limitador_sin_efecto",
+      message: `Has priorizado ${labels} como ${one ? "disciplina limitante" : "disciplinas limitantes"}, pero el atleta no tiene niveles por disciplina suficientes para medir la brecha: hace falta el nivel de ${one ? "esa disciplina" : "esas disciplinas"} Y el de al menos otra. Sin esos datos el sesgo del limitador vale 0, así que esa prioridad NO está moviendo el reparto (ni horas ni zonas). Declara los niveles en la ficha del atleta, en «Niveles por disciplina».`,
     });
   }
 

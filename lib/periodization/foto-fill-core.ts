@@ -23,10 +23,20 @@ import {
   type QualityBand,
 } from "./discipline-intent";
 import { isMissingRelationError } from "./validation-queue";
-import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike, type LongSessionTarget } from "./seed-plan-volume-core";
+import {
+  seedPlanVolumeCore,
+  resolveDeclaredLimiter,
+  resolveDisciplineLevels,
+  type SupabaseLike as SeedSupabaseLike,
+  type LongSessionTarget,
+} from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
-import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import {
+  planPhaseFromTrainingPhaseCode,
+  resolveEffectiveLimiterDiscipline,
+  type Discipline,
+} from "./discipline-volume";
 import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
@@ -83,10 +93,16 @@ export async function fillFotoGridCore(
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
     .from("mesocycles")
-    .select("id, loading_pattern, phase_id")
+    .select("id, loading_pattern, phase_id, coach_limiter_discipline")
     .eq("periodization_id", periodizationId);
   if (mesoErr) return { ok: false, error: mesoErr.message };
-  const mesoRows = (mesos ?? []) as Array<{ id: string; loading_pattern: string | null; phase_id: number | null }>;
+  const mesoRows = (mesos ?? []) as Array<{
+    id: string;
+    loading_pattern: string | null;
+    phase_id: number | null;
+    /** Prioridad de disciplina de ESTE bloque (null = hereda la declarada del atleta). */
+    coach_limiter_discipline: string | null;
+  }>;
   const mesoIds = mesoRows.map((m) => m.id);
   if (mesoIds.length === 0) {
     return { ok: false, error: "La periodización no tiene mesociclos. Genera y acepta el macrociclo primero." };
@@ -148,13 +164,23 @@ export async function fillFotoGridCore(
 
   // 1c. AVISOS del plan (P1 it01: degradación silenciosa). El motor computa y
   //     PERSISTE los avisos de honestidad (ventana insuficiente por distancia,
-  //     horas/nivel asumidos, sin evento) en plan_warnings — cada regeneración
-  //     los recalcula. Non-fatal: un fallo aquí no bloquea la foto.
+  //     horas/nivel asumidos, sin evento, limitador elegido pero sin efecto) en
+  //     plan_warnings — cada regeneración los recalcula. Non-fatal: un fallo
+  //     aquí no bloquea la foto.
   //     De paso resuelve los días entrenables (cap de duras del paso 6).
   let availableDaysCount = 7;
   try {
     let weeklyHoursTarget: number | null = null;
     let declaredLevelsCount = 0;
+    // Limitador EFECTIVO de cada bloque + niveles del atleta: son exactamente
+    // los dos inputs de computeGapNormalizado, y sirven para avisar cuando el
+    // coach prioriza una disciplina que el motor no puede sesgar por falta de
+    // niveles (aviso `limitador_sin_efecto`). Se resuelven con las MISMAS
+    // funciones que usa el sembrado (resolveDeclaredLimiter /
+    // resolveDisciplineLevels / resolveEffectiveLimiterDiscipline) para que el
+    // aviso no pueda divergir de lo que realmente se aplica.
+    let limiterDisciplines: Array<Discipline | "none"> = [];
+    let disciplineLevels: Partial<Record<Discipline, number>> = {};
     if (athleteId) {
       const { data: athRow } = await supabase
         .from("athletes")
@@ -171,6 +197,15 @@ export async function fillFotoGridCore(
         .select("discipline_id")
         .eq("athlete_id", athleteId);
       declaredLevelsCount = ((lvlRows ?? []) as unknown[]).length;
+
+      const declaredLimiter = await resolveDeclaredLimiter(supabase, athleteId);
+      disciplineLevels = await resolveDisciplineLevels(supabase, athleteId);
+      limiterDisciplines = mesoRows.map((m) =>
+        resolveEffectiveLimiterDiscipline(
+          (m.coach_limiter_discipline ?? null) as Discipline | null,
+          declaredLimiter,
+        ),
+      );
     }
     // Diales de intensidad + Z5+ máximo proyectado: si el coach empujó a
     // intensidad y el % de tiempo Z5+ de alguna semana cruza el techo doctrinal,
@@ -209,6 +244,8 @@ export async function fillFotoGridCore(
       hasIntensityDial,
       maxZ5PlusPct,
       hasTaperMeso,
+      limiterDisciplines,
+      disciplineLevels,
     });
     const warnErr = await persistPlanWarnings(supabase, periodizationId, warnings);
     if (warnErr) console.error("[fillFotoGridCore] plan_warnings", warnErr);
