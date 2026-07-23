@@ -18,6 +18,7 @@ import {
   type ZoneDefinitionsByDiscipline,
 } from "@/lib/export/trainingpeaks";
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
 
 /** Resultado de un export: filas + zonas usadas + metadatos para el filename. */
 export interface ExportResult {
@@ -74,6 +75,13 @@ function assignmentToExportSession(
   // 1. Sesión compuesta.
   if (assignment.session) {
     const session = assignment.session;
+    // Fuente ÚNICA: el CSV lleva el calentamiento / la vuelta a la calma
+    // EFECTIVOS (override del coach si lo hay), igual que el detalle en pantalla.
+    const segments = effectiveSegments({
+      base: session.segments,
+      overrideWarmup: assignment.override_warmup_session?.segments ?? null,
+      overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
+    });
     return {
       day: assignment.scheduled_date,
       disciplineCode: session.discipline.code,
@@ -82,9 +90,9 @@ function assignmentToExportSession(
       totalDurationSeconds: session.total_duration_estimate_s,
       plannedTss: assignment.planned_tss,
       phaseName,
-      objectiveName: session.segments.find((s) => s.segment_kind === "main")
+      objectiveName: segments.find((s) => s.segment_kind === "main")
         ?.workout?.block?.obj_name ?? null,
-      segments: session.segments.map(segmentFromSummary),
+      segments: segments.map(segmentFromSummary),
     };
   }
 

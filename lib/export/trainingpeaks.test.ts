@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildExportSessionFromAssignment,
   DEFAULT_ZONE_DEFINITIONS,
   disciplineToSport,
   rowsToCsv,
   sessionToPlainText,
   sessionToTPRow,
   TP_CSV_HEADER,
+  type AssignmentLike,
   type ExportSession,
   type TPWorkoutRow,
   type ZoneDefinitionsByDiscipline,
@@ -270,5 +272,151 @@ describe("sessionToPlainText", () => {
     });
     expect(text).toContain("Z4");
     expect(text).not.toContain("%");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* (d) El export usa el calentamiento/vuelta a la calma EFECTIVOS             */
+/* -------------------------------------------------------------------------- */
+
+const GEN_WARMUP = "400m suave (lo mete el generador de natación)";
+const GEN_COOLDOWN = "200m espalda floja";
+const COACH_WARMUP = "300m progresivos + 4x50 técnica";
+const COACH_COOLDOWN = "150m a elección";
+
+/** Sesión de natación con calentamiento/vuelta a la calma propios (segmentos internos). */
+function makeSwimAssignment(
+  overrides: Pick<
+    AssignmentLike,
+    "override_warmup_session" | "override_cooldown_session"
+  > = {},
+): AssignmentLike {
+  return {
+    scheduled_date: "2026-06-03",
+    custom_description: null,
+    planned_tss: 45,
+    workout: null,
+    session: {
+      name: "Natación umbral",
+      notes: null,
+      total_duration_estimate_s: 3600,
+      discipline: { code: "natacion" },
+      segments: [
+        {
+          segment_kind: "warmup",
+          position: 0,
+          custom_description: GEN_WARMUP,
+          duration_seconds: 600,
+          volume_meters: 400,
+          workout: null,
+        },
+        {
+          segment_kind: "main",
+          position: 1,
+          custom_description: "8x100 Z4 con 20''",
+          duration_seconds: 1800,
+          volume_meters: 800,
+          workout: null,
+        },
+        {
+          segment_kind: "cooldown",
+          position: 2,
+          custom_description: GEN_COOLDOWN,
+          duration_seconds: 300,
+          volume_meters: 200,
+          workout: null,
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+/** Pieza de override: una `workout_sessions` (piece_kind) con su único segmento. */
+function piece(kind: "warmup" | "cooldown", description: string) {
+  return {
+    segments: [
+      {
+        segment_kind: kind,
+        position: 1,
+        custom_description: description,
+        duration_seconds: 480,
+        volume_meters: 300,
+        workout: null,
+      },
+    ],
+  };
+}
+
+const countOccurrences = (haystack: string, needle: string) =>
+  haystack.split(needle).length - 1;
+
+describe("buildExportSessionFromAssignment — override de calentamiento/vuelta a la calma", () => {
+  it("(regresión) sin override exporta los segmentos originales de la sesión", () => {
+    const session = buildExportSessionFromAssignment(makeSwimAssignment())!;
+    expect(session.segments.map((s) => s.kind)).toEqual([
+      "warmup",
+      "main",
+      "cooldown",
+    ]);
+    expect(session.segments[0].description).toBe(GEN_WARMUP);
+    expect(session.segments[2].description).toBe(GEN_COOLDOWN);
+  });
+
+  it("exporta el calentamiento del OVERRIDE, no el original", () => {
+    const session = buildExportSessionFromAssignment(
+      makeSwimAssignment({ override_warmup_session: piece("warmup", COACH_WARMUP) }),
+    )!;
+    const warmups = session.segments.filter((s) => s.kind === "warmup");
+    // Exactamente UNO — el override sustituye, no se añade.
+    expect(warmups).toHaveLength(1);
+    expect(warmups[0].description).toBe(COACH_WARMUP);
+    expect(session.segments.map((s) => s.description)).not.toContain(GEN_WARMUP);
+    // El resto de la sesión intacto y en orden.
+    expect(session.segments.map((s) => s.kind)).toEqual([
+      "warmup",
+      "main",
+      "cooldown",
+    ]);
+    expect(session.segments[2].description).toBe(GEN_COOLDOWN);
+  });
+
+  it("exporta la vuelta a la calma del OVERRIDE, no la original", () => {
+    const session = buildExportSessionFromAssignment(
+      makeSwimAssignment({
+        override_cooldown_session: piece("cooldown", COACH_COOLDOWN),
+      }),
+    )!;
+    const cooldowns = session.segments.filter((s) => s.kind === "cooldown");
+    expect(cooldowns).toHaveLength(1);
+    expect(cooldowns[0].description).toBe(COACH_COOLDOWN);
+    expect(session.segments.map((s) => s.description)).not.toContain(GEN_COOLDOWN);
+    // El calentamiento original sigue ahí (los overrides son independientes).
+    expect(session.segments[0].description).toBe(GEN_WARMUP);
+  });
+
+  it("el texto para TrainingPeaks lleva UN solo calentamiento, el del coach", () => {
+    const session = buildExportSessionFromAssignment(
+      makeSwimAssignment({
+        override_warmup_session: piece("warmup", COACH_WARMUP),
+        override_cooldown_session: piece("cooldown", COACH_COOLDOWN),
+      }),
+    )!;
+    const text = sessionToPlainText({ session });
+    expect(countOccurrences(text, "Calentamiento")).toBe(1);
+    expect(countOccurrences(text, "Vuelta a la calma")).toBe(1);
+    expect(text).toContain(COACH_WARMUP);
+    expect(text).toContain(COACH_COOLDOWN);
+    expect(text).not.toContain(GEN_WARMUP);
+    expect(text).not.toContain(GEN_COOLDOWN);
+  });
+
+  it("la fila CSV también lleva el calentamiento efectivo", () => {
+    const session = buildExportSessionFromAssignment(
+      makeSwimAssignment({ override_warmup_session: piece("warmup", COACH_WARMUP) }),
+    )!;
+    const row = sessionToTPRow({ session });
+    expect(row.description).toContain(COACH_WARMUP);
+    expect(row.description).not.toContain(GEN_WARMUP);
   });
 });

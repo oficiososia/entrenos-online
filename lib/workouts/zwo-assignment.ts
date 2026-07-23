@@ -21,6 +21,7 @@ import {
   type WorkoutStructure,
 } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Entrada de `buildZwo` derivada de un assignment. */
@@ -58,7 +59,14 @@ export function assignmentToZwoInput(
     const descParts: string[] = [];
     if (session.notes?.trim()) descParts.push(session.notes.trim());
 
-    const ordered = [...session.segments].sort((a, b) => a.position - b.position);
+    // Fuente ÚNICA: el `.zwo` se arma con los segmentos EFECTIVOS, así el
+    // primer/último paso GLOBAL (el que decide `<Warmup>`/`<Cooldown>`) sale
+    // del override del coach cuando lo hay. Ya vienen ordenados.
+    const ordered = effectiveSegments({
+      base: session.segments,
+      overrideWarmup: assignment.override_warmup_session?.segments ?? null,
+      overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
+    });
     for (const seg of ordered) {
       const struct = seg.workout?.structure;
       if (isValidStructure(struct)) {
