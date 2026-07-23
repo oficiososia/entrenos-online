@@ -1,11 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
+/**
+ * Cliente de sesión (nunca service_role: no existe en Vercel desde 56b327a) +
+ * guard de rol en TS.
+ *
+ * El permiso real de escritura lo dan las policies coach/admin de
+ * supabase/migrations/20260723120000_knowledge_methodology_coach_writes_rls.sql
+ * (`training_methodologies_update_coach`, `methodology_phase_guidance_update_coach`,
+ * `methodology_zone_templates_{insert,update}_coach`). El guard de aquí no es la
+ * defensa — es el que devuelve un error legible antes de llegar a la BD.
+ */
 async function getAuthorizedClient() {
   await requireUser();
   const profile = await getCurrentProfile();
@@ -14,10 +24,7 @@ async function getAuthorizedClient() {
       "Unauthorized: Solo los entrenadores o administradores pueden editar las reglas de metodología.",
     );
   }
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  return createClient();
 }
 
 // ─── Input types ───────────────────────────────────────────────────────────────

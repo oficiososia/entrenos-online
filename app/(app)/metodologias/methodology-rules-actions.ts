@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -91,10 +91,12 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
     );
   }
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  // Cliente de sesión, nunca service_role (no existe en Vercel desde 56b327a).
+  // Todo lo que lee esta action ya es legible por cualquier authenticated:
+  // training_methodologies / methodology_phase_guidance /
+  // methodology_zone_templates (20260603150000) y knowledge_documents +
+  // knowledge_chunks (20250623120000). No hace falta ninguna policy nueva.
+  const supabase = await createClient();
 
   // 1. Fetch all active methodologies
   const { data: methodologies, error: mError } = await supabase
