@@ -25,6 +25,7 @@ import {
   formatVolume,
 } from "@/lib/format";
 import { type DisciplineKind } from "@/lib/zones";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
 
 /** Definición estándar de una zona como fracción del umbral (igual para todos). */
 export interface ZoneDefinition {
@@ -227,6 +228,14 @@ export interface AssignmentLike {
   planned_tss?: number | null;
   workout: AssignmentWorkoutLike | null;
   session: AssignmentSessionLike | null;
+  /**
+   * Piezas de override del coach (`workout_assignments.override_*_session_id`)
+   * ya resueltas con sus segmentos. Cuando existen, SUSTITUYEN al segmento del
+   * mismo `segment_kind` de la sesión — nunca se añaden (si no, saldrían DOS
+   * calentamientos). Opcionales: un assignment sin override no las trae.
+   */
+  override_warmup_session?: { segments: AssignmentSegmentLike[] } | null;
+  override_cooldown_session?: { segments: AssignmentSegmentLike[] } | null;
 }
 
 function segmentFromAssignmentSegment(s: AssignmentSegmentLike): ExportSegment {
@@ -254,7 +263,14 @@ export function buildExportSessionFromAssignment(
 ): ExportSession | null {
   if (assignment.session) {
     const session = assignment.session;
-    const mainObj = session.segments.find((s) => s.segment_kind === "main")
+    // Fuente ÚNICA: exportamos el calentamiento / la vuelta a la calma
+    // EFECTIVOS (override del coach si lo hay), no los originales de la sesión.
+    const segments = effectiveSegments({
+      base: session.segments,
+      overrideWarmup: assignment.override_warmup_session?.segments ?? null,
+      overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
+    });
+    const mainObj = segments.find((s) => s.segment_kind === "main")
       ?.workout?.block?.obj_name;
     return {
       day: assignment.scheduled_date,
@@ -265,7 +281,7 @@ export function buildExportSessionFromAssignment(
       plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: mainObj ?? null,
-      segments: session.segments.map(segmentFromAssignmentSegment),
+      segments: segments.map(segmentFromAssignmentSegment),
     };
   }
 

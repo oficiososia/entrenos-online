@@ -17,6 +17,7 @@ import {
   sessionToPlainText,
 } from "@/lib/export/trainingpeaks";
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import {
   CopyTextButton,
   CsvExportButton,
@@ -269,7 +270,14 @@ export function AssignmentDetailSheet({
                   </>
                 ) : null}
 
-                {assignment.workout?.block && (warmupOptions.length > 0 || cooldownOptions.length > 0) ? (
+                {/* El selector también en las SESIONES: hasta ahora solo salía
+                    para entrenos sueltos (`workout.block`), así que en una sesión
+                    asignada el coach no podía ni fijar el override. Ahora que el
+                    override SÍ se aplica (render + export), la sesión es
+                    justamente el caso donde sustituye a un segmento real. Los
+                    defaults de bloque solo existen en el entreno suelto. */}
+                {(assignment.workout?.block || assignment.session) &&
+                (warmupOptions.length > 0 || cooldownOptions.length > 0) ? (
                   <>
                     <Separator />
                     <AssignmentWarmupCooldownOverride
@@ -278,8 +286,8 @@ export function AssignmentDetailSheet({
                       cooldownOptions={cooldownOptions}
                       overrideWarmupId={assignment.override_warmup_session_id}
                       overrideCooldownId={assignment.override_cooldown_session_id}
-                      blockDefaultWarmupId={assignment.workout.block.default_warmup_session_id}
-                      blockDefaultCooldownId={assignment.workout.block.default_cooldown_session_id}
+                      blockDefaultWarmupId={assignment.workout?.block?.default_warmup_session_id}
+                      blockDefaultCooldownId={assignment.workout?.block?.default_cooldown_session_id}
                     />
                   </>
                 ) : null}
@@ -660,7 +668,14 @@ const SEGMENT_META: Record<
 
 function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   const session = assignment.session!;
-  const ordered = [...session.segments].sort((a, b) => a.position - b.position);
+  // Fuente ÚNICA (lib/workouts/effective-segments.ts): lo que se PINTA es el
+  // calentamiento / la vuelta a la calma EFECTIVOS — el override del coach
+  // cuando lo hay — exactamente los mismos que salen por el export.
+  const ordered = effectiveSegments({
+    base: session.segments,
+    overrideWarmup: assignment.override_warmup_session?.segments ?? null,
+    overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
+  });
 
   // Group: warmup / main / cooldown / others (transition, free)
   const warmup = ordered.filter((s) => s.segment_kind === "warmup");

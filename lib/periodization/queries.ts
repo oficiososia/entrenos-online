@@ -124,6 +124,21 @@ export interface AssignmentRow {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   /**
+   * Sesión-pieza (`workout_sessions.piece_kind = 'warmup'`) a la que apunta
+   * `override_warmup_session_id`, YA con sus `session_segments` resueltos. Es lo
+   * que permite APLICAR el override (no solo guardarlo): `effectiveSegments`
+   * (lib/workouts/effective-segments.ts) sustituye con ella el segmento de
+   * calentamiento de la sesión, tanto al renderizar como al exportar.
+   *
+   * `null` = sin override (o la pieza ya no existe). OPCIONAL a propósito: la
+   * rellena `fetchPeriodizationById`, pero hay construcciones parciales de
+   * `AssignmentRow` (tests, factories) que no la traen — mismo criterio que
+   * `generated_status`.
+   */
+  override_warmup_session?: SessionSummary | null;
+  /** Ídem para `override_cooldown_session_id` (`piece_kind = 'cooldown'`). */
+  override_cooldown_session?: SessionSummary | null;
+  /**
    * TSS planificado (workout_assignments.planned_tss, `numeric(6,1)`). `null`
    * cuando nadie lo ha calculado — NO es 0: para un entrenador "sin TSS" y
    * "TSS cero" son cosas distintas, y el export a TrainingPeaks las distingue.
@@ -538,7 +553,21 @@ export async function fetchPeriodizationById(
   };
 
   const workoutIds = [...new Set(allAssignments.map((a) => a.workout_id).filter((x): x is number => x != null))];
-  const sessionIds = [...new Set(allAssignments.map((a) => a.session_id).filter((x): x is string => x != null))];
+  // Sesiones a cargar CON sus segmentos: la asignada + las piezas de override de
+  // calentamiento/vuelta a la calma (`workout_sessions.piece_kind`). Sin las
+  // piezas del override solo tendríamos el id y el override quedaría guardado
+  // pero SIN aplicar (era el bug) — van en la MISMA query, no añaden round-trip.
+  const sessionIds = [
+    ...new Set(
+      allAssignments
+        .flatMap((a) => [
+          a.session_id,
+          a.override_warmup_session_id,
+          a.override_cooldown_session_id,
+        ])
+        .filter((x): x is string => x != null),
+    ),
+  ];
 
   // -----------------------------------------------------------------------
   // Query 3a — workouts with blocks (only those referenced)
@@ -668,31 +697,21 @@ export async function fetchPeriodizationById(
                 ? (a.generated_status ?? null)
                 : undefined,
               workout: mapWorkoutSummary(rawWorkout),
-              session: rawSession
-                ? {
-                    id: rawSession.id,
-                    name: rawSession.name,
-                    notes: rawSession.notes,
-                    total_duration_estimate_s: rawSession.total_duration_estimate_s,
-                    discipline: {
-                      id: rawSession.disciplines?.id ?? 0,
-                      code: rawSession.disciplines?.code ?? "",
-                      name: rawSession.disciplines?.name ?? "",
-                    },
-                    segments: (rawSession.session_segments ?? [])
-                      .map<SessionSegmentSummary>((s) => ({
-                        id: s.id,
-                        position: s.position,
-                        segment_kind: (s.segment_kind as SegmentKindCode) ?? "free",
-                        workout: mapWorkoutSummary(s.workouts),
-                        custom_description: s.custom_description,
-                        duration_seconds: s.duration_seconds,
-                        volume_meters: s.volume_meters,
-                        notes: s.notes,
-                      }))
-                      .sort((s1, s2) => s1.position - s2.position),
-                  }
-                : null,
+              session: mapSessionSummary(rawSession),
+              // Piezas de override YA resueltas (con sus segmentos): sin esto el
+              // override se guardaba pero no había con qué sustituir el
+              // calentamiento / la vuelta a la calma. Las aplica
+              // `effectiveSegments` (lib/workouts/effective-segments.ts).
+              override_warmup_session: mapSessionSummary(
+                a.override_warmup_session_id != null
+                  ? sessionMap.get(a.override_warmup_session_id) ?? null
+                  : null,
+              ),
+              override_cooldown_session: mapSessionSummary(
+                a.override_cooldown_session_id != null
+                  ? sessionMap.get(a.override_cooldown_session_id) ?? null
+                  : null,
+              ),
             };
           }),
         }))
@@ -776,6 +795,41 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
           level_n: w.workout_blocks.athlete_levels?.n ?? 0,
         }
       : null,
+  };
+}
+
+/**
+ * `RawSessionFull` → `SessionSummary` (segmentos ordenados por `position`).
+ *
+ * Compartida por la sesión ASIGNADA y por las piezas de override de
+ * calentamiento / vuelta a la calma: las tres salen de la misma query y deben
+ * tener exactamente la misma forma, porque `effectiveSegments`
+ * (lib/workouts/effective-segments.ts) intercambia segmentos entre ellas.
+ */
+function mapSessionSummary(s: RawSessionFull | null): SessionSummary | null {
+  if (!s) return null;
+  return {
+    id: s.id,
+    name: s.name,
+    notes: s.notes,
+    total_duration_estimate_s: s.total_duration_estimate_s,
+    discipline: {
+      id: s.disciplines?.id ?? 0,
+      code: s.disciplines?.code ?? "",
+      name: s.disciplines?.name ?? "",
+    },
+    segments: (s.session_segments ?? [])
+      .map<SessionSegmentSummary>((seg) => ({
+        id: seg.id,
+        position: seg.position,
+        segment_kind: (seg.segment_kind as SegmentKindCode) ?? "free",
+        workout: mapWorkoutSummary(seg.workouts),
+        custom_description: seg.custom_description,
+        duration_seconds: seg.duration_seconds,
+        volume_meters: seg.volume_meters,
+        notes: seg.notes,
+      }))
+      .sort((s1, s2) => s1.position - s2.position),
   };
 }
 
