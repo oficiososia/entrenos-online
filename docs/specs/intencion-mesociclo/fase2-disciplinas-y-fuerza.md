@@ -1,6 +1,7 @@
 # Fase 2 — Intención por disciplina + la fuerza como disciplina de primera clase
 
-> Diseño. No implementado. Sale de dos decisiones del usuario (2026-07-22): la fuerza
+> Diseño. Fases 2a, 2b y 2c implementadas (ver §6); Fases 3-5, no. Sale de dos
+> decisiones del usuario (2026-07-22): la fuerza
 > pasa a ser disciplina de primera clase, y la intención por disciplina debe **mover el
 > reparto**, no ser solo texto. Fundado en
 > [`metodologia-destilada.md`](../importacion-historico-coach/metodologia-destilada.md)
@@ -32,8 +33,8 @@
 | Fila **GYM Nº ses** en la Foto | `periodization-foto.tsx` (~L1253) | ✅ **ya se pinta** |
 | Siembra de sesiones de gym | `seed-plan-volume-core.ts` (~L500) → `strengthSessionsForPhase` | ✅ **ya siembra** si `athletes.includes_gym` |
 | Gym en el **calendario** | `assign-catalog-workouts.ts:236` lee **solo** `microcycle_zone_distribution` | ❌ **no llega nunca** |
-| Sesgo por disciplina | `foto-fill.ts:342 disciplineZoneBiasFactor` + `:370 disciplineQualityFreqFactor` | ✅ existe, cableado con los defaults de doctrina |
-| Hook de intención del coach | `FotoFillOptions.disciplineZoneBias` (`foto-fill.ts:99-102`) | ⚠️ **reservado; `fillFotoGridCore` no lo pasa** |
+| Sesgo por disciplina | `foto-fill.ts disciplineZoneBiasFactor` + `disciplineQualityFreqFactor` | ✅ existe, cableado con los defaults de doctrina |
+| Hook de intención del coach | `FotoFillOptions.disciplineZoneBias` / `.disciplineQualityFreq` | ✅ **cableado (Fase 2c)**: `fillFotoGridCore` paso 5b los compone desde `mesocycle_discipline_intent` vía `discipline-intent-bias.ts` |
 | % de zona por disciplina | `microcycle_zone_targets` PK `(microcycle_id, zone_code)` | ❌ **no distingue disciplina, y no debe empezar** |
 
 ---
@@ -250,11 +251,19 @@ Resultado: la Foto muestra la fuerza donde el coach la quiere y el calendario mu
 `3 x 8 (20) ~65% 1RM` → `4 x 6 ~75%` → `4 x 5 ~80%` semana a semana.
 **Riesgo bajo-medio**: no toca `computeZoneDistribution` ni `microcycle_zone_targets`.
 
-### 🟡 DEMO SI SOBRA TIEMPO · Fase 2c — la intención mueve el reparto
-Las ~4 líneas de firma + el paso 5b en `foto-fill-core.ts`.
-**Test de regresión OBLIGATORIO antes de tocar nada**: un plan sin intención declarada debe
-producir **exactamente** las mismas celdas que hoy. Sin ese test verde, esto no entra.
-**Riesgo medio**: es el único punto que respira cerca de P1/P8.
+### ✅ HECHO · Fase 2c — la intención mueve el reparto
+3ª posición opcional `microcycleId?` en ambos hooks (`foto-fill.ts`) + paso 5b en
+`foto-fill-core.ts` + el compositor puro `lib/periodization/discipline-intent-bias.ts`
+(`quality_emphasis` → frecuencia de calidad, `quality_band` → `qualityFactorForZone`).
+El test de regresión exigido vive en `lib/periodization/foto-fill-regression.test.ts`:
+congela celda a celda la salida del motor ANTERIOR al cableado (commit base `89d71bf`) en
+dos niveles —`computeZoneDistribution` (5 escenarios: 4 fases, 5 tipos de semana, 1 y 3
+disciplinas, corta y larga, agenda holgada y apretada) y `fillFotoGridCore` con un fake
+Supabase (tabla sin filas / vacía / ausente 42P01)— y quedó verde ANTES y DESPUÉS.
+**Sin cablear todavía**: el énfasis de `gimnasio` → sesiones/semana (§4.3, sigue siendo el
+stub de `strength-volume.ts`). La AUSENCIA de fila no saca a una disciplina de la rejilla:
+sin fila = doctrina intacta (sacarla no es uno de los dos hooks de §2.3 y cambiaría planes
+que nunca lo pidieron).
 
 ### ⛔ DESPUÉS DE LA DEMO
 Fase 3 `type:"strength"` en `structure.ts` + ramas en los walkers · Fase 4 pre-rellenado

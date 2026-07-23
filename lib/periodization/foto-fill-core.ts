@@ -15,6 +15,14 @@ import {
   type FotoFillWeekInput,
 } from "./foto-fill";
 import { distanceToBand } from "./zone-emphasis";
+import { composeDisciplineIntentHooks } from "./discipline-intent-bias";
+import {
+  clampQualityEmphasis,
+  type BlockDisciplineIntent,
+  type IntentDisciplineCode,
+  type QualityBand,
+} from "./discipline-intent";
+import { isMissingRelationError } from "./validation-queue";
 import { seedPlanVolumeCore, type SupabaseLike as SeedSupabaseLike, type LongSessionTarget } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -373,6 +381,65 @@ export async function fillFotoGridCore(
   }
   const fillSet = new Set(microIdsToFill);
 
+  // 5b. INTENCIÓN POR DISCIPLINA (Fase 2c,
+  //     docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md §2.3). Este
+  //     era el ÚNICO sitio del repo que no pasaba los hooks
+  //     `disciplineZoneBias`/`disciplineQualityFreq`, así que el énfasis que el
+  //     coach declaraba en /objetivos se persistía y no movía nada.
+  //
+  //     Cadena: mesocycle_discipline_intent → intentsByMesocycle + microToMeso →
+  //     closures compuestas (doctrina base × factor de intención) →
+  //     computeZoneDistribution → microcycle_zone_distribution (que sí lleva
+  //     discipline_id). `microcycle_zone_targets` (el % de TIEMPO) NO se toca:
+  //     ahí manda `coach_block_mode` — dos niveles, dos tablas, sin doble
+  //     conteo (§3.2).
+  //
+  //     Las semanas NO se trocean por mesociclo (alternativa descartada en
+  //     §2.2): la rotación determinista del suelo protegido depende del
+  //     `weekIndex` GLOBAL, y trocear cambiaría planes SIN intención declarada.
+  //     Por eso el mesociclo viaja como 3er argumento del hook, no como corte.
+  //
+  //     DEFENSIVO (§7, "Migración sin aplicar"): con una TABLA nueva el error es
+  //     42P01, no 42703. Sin la migración aplicada esto devuelve un mapa vacío y
+  //     el reparto es exactamente el de siempre.
+  const intentsByMesocycle = new Map<string, BlockDisciplineIntent[]>();
+  try {
+    const { data: intentRows, error: intentErr } = await supabase
+      .from("mesocycle_discipline_intent")
+      .select("mesocycle_id, discipline_code, intent_text, quality_emphasis, quality_band")
+      .in("mesocycle_id", mesoIds);
+    if (intentErr) {
+      if (isMissingRelationError(intentErr)) {
+        console.warn(
+          "[fillFotoGridCore] mesocycle_discipline_intent no existe todavía (migración 20260722120000 sin aplicar) — la foto se reparte con la doctrina por defecto",
+        );
+      } else {
+        console.error("[fillFotoGridCore] mesocycle_discipline_intent", intentErr);
+      }
+    } else {
+      for (const r of (intentRows ?? []) as Array<{
+        mesocycle_id: string;
+        discipline_code: string;
+        intent_text: string | null;
+        quality_emphasis: number | null;
+        quality_band: string | null;
+      }>) {
+        const list = intentsByMesocycle.get(r.mesocycle_id) ?? [];
+        list.push({
+          disciplineCode: r.discipline_code as IntentDisciplineCode,
+          intentText: r.intent_text ?? null,
+          qualityEmphasis: clampQualityEmphasis(r.quality_emphasis ?? 0),
+          qualityBand: (r.quality_band ?? null) as QualityBand | null,
+        });
+        intentsByMesocycle.set(r.mesocycle_id, list);
+      }
+    }
+  } catch (err) {
+    console.error("[fillFotoGridCore] mesocycle_discipline_intent threw", err);
+  }
+  const microcycleToMesocycle = new Map(microRows.map((m) => [m.id, m.mesocycle_id] as const));
+  const intentHooks = composeDisciplineIntentHooks({ intentsByMesocycle, microcycleToMesocycle });
+
   // 6. Compute the deterministic grid.
   const weeks: FotoFillWeekInput[] = microRows
     .filter((m) => fillSet.has(m.id))
@@ -396,6 +463,9 @@ export async function fillFotoGridCore(
     // Banda de distancia del evento → activa el SUELO DE VO2 en pico/build SOLO
     // en corta (sprint/olímpico): el pico corto no puede quedarse sin Z5+.
     distanceBand: distanceToBand(linkedDistance),
+    // Paso 5b: sin intención declarada estas dos SON los defaults de doctrina.
+    disciplineZoneBias: intentHooks.disciplineZoneBias,
+    disciplineQualityFreq: intentHooks.disciplineQualityFreq,
   });
 
   // 7. Map cells → rows (resolve discipline-specific zone_id).

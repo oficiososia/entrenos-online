@@ -536,16 +536,21 @@ function DisciplineIntentFields({
                   </button>
                 ))}
               </div>
-              {/* La ayuda NO promete un efecto sobre el reparto: `quality_emphasis`
-                  se persiste pero el motor todavía no lo lee (ver el docblock de
-                  QUALITY_EMPHASIS_LABELS en discipline-intent.ts). Lo que SÍ mueve
-                  la calidad hoy es `coach_block_mode`, del grupo 1. */}
+              {/* Fase 2c: este eje YA mueve el motor (fillFotoGridCore paso 5b →
+                  disciplineQualityFreq). La ayuda dice exactamente eso y ni un
+                  gramo más: mueve CUÁNTAS sesiones de calidad, no el % de tiempo
+                  por zona (eso sigue siendo `coach_block_mode`, grupo 1 — dos
+                  niveles, dos tablas, sin doble conteo), y el −2 NO deja el
+                  bloque sin calidad cuando hay muchas sesiones a la semana
+                  (§2.4). Ver el docblock de QUALITY_EMPHASIS_LABELS en
+                  discipline-intent.ts. */}
               <span className="text-[10px] leading-snug text-muted-foreground">
                 {QUALITY_EMPHASIS_LABELS[row.qualityEmphasis] ?? "Calidad normal del bloque"}.
-                Queda declarado como intención de esta disciplina; quien mueve hoy el reparto
-                de calidad es el{" "}
+                Mueve <strong className="font-medium text-foreground">cuántas</strong>{" "}
+                sesiones de calidad reparte el motor para esta disciplina en el bloque; el{" "}
                 <strong className="font-medium text-foreground">modo del bloque</strong>{" "}
-                (grupo 1).
+                (grupo 1) sigue gobernando el % de tiempo por zona. Con muchas sesiones a
+                la semana, «mucha menos» baja la calidad sin dejarla en cero.
               </span>
             </div>
 

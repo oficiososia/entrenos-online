@@ -97,14 +97,24 @@ export interface FotoFillOptions {
   /**
    * Énfasis de zona por disciplina (discipline, zoneCode) → factor. Por defecto
    * `disciplineZoneBiasFactor` (doctrina por disciplina). Pásalo para desactivar
-   * (`() => 1`) o para intención explícita del coach (pillar C).
+   * (`() => 1`) o para intención explícita del coach.
+   *
+   * `microcycleId` (3ª posición, OPCIONAL — Fase 2c, spec §2.2) le dice al hook
+   * DE QUÉ SEMANA es la pregunta, y por tanto de qué mesociclo: es lo que
+   * permite que la intención declarada por bloque
+   * (`mesocycle_discipline_intent`) module el reparto sin trocear las semanas.
+   * Los defaults de doctrina lo IGNORAN, así que un llamador que no lo pase (o
+   * un hook de 2 parámetros) se comporta exactamente igual que antes.
    */
-  disciplineZoneBias?: (discipline: string, zoneCode: string) => number;
+  disciplineZoneBias?: (discipline: string, zoneCode: string, microcycleId?: string) => number;
   /**
    * Frecuencia de calidad por disciplina (discipline) → factor. Por defecto
-   * `disciplineQualityFreqFactor`. `() => 1` la desactiva.
+   * `disciplineQualityFreqFactor`. `() => 1` la desactiva. Mismo contrato de
+   * `microcycleId` opcional que `disciplineZoneBias` (Fase 2c, spec §2.2): ESTA
+   * es la palanca PRIMARIA de la intención (§2.1 — el sesgo de banda es casi
+   * inerte en build/peak con 1-2 duras, por la pasada de cobertura).
    */
-  disciplineQualityFreq?: (discipline: string) => number;
+  disciplineQualityFreq?: (discipline: string, microcycleId?: string) => number;
   /**
    * Nº de días entrenables del atleta (available_days.length). Capa las
    * sesiones DURAS (Z4+) totales de la semana a `días − reservas de larga`
@@ -680,13 +690,16 @@ export function computeZoneDistribution(
       const sessions = weeklySessionsFor(week, discipline, baseline, typeFactors);
       if (sessions <= 0) continue;
 
+      // 3er argumento (Fase 2c): la SEMANA de la que se pregunta. Los defaults
+      // de doctrina lo ignoran; solo lo usa el hook compuesto con la intención
+      // por disciplina para saber a qué mesociclo pertenece esta semana.
       const allocation = allocateSessionsByZone(
         sessions,
         activeZones,
         week.phase,
         week.microcycle_type,
-        (zoneCode) => disciplineZoneBias(discipline, zoneCode),
-        disciplineQualityFreq(discipline),
+        (zoneCode) => disciplineZoneBias(discipline, zoneCode, week.microcycle_id),
+        disciplineQualityFreq(discipline, week.microcycle_id),
         enforceShortVo2Floor,
       );
       const byZone = new Map<string, number>();

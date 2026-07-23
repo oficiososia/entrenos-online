@@ -101,29 +101,27 @@ export const INTENT_DISCIPLINE_META: Record<IntentDisciplineCode, IntentDiscipli
  * Cada etiqueta se lee SOLA (es el `title` y el `aria-label` de su escalón), así
  * que dice "calidad" en vez de componer una frase con el texto de ayuda. Ese
  * acoplamiento —"Mucho menos" + "calidad que la doctrina por defecto de este
- * bloque"— es justo lo que hacía que la UI prometiera un efecto sobre el reparto
- * que el motor NO aplica.
+ * bloque"— era justo lo que hacía que la UI prometiera un grado de precisión
+ * (un % concreto sobre la doctrina) que el motor no entrega: lo que mueve el
+ * énfasis es el NÚMERO de sesiones de calidad, y el número es entero.
  *
- * POR QUÉ EL -2 NO DICE "SIN CALIDAD" NI "BLOQUE AERÓBICO PURO"
- * (verificado en código el 2026-07-23):
+ * ESTADO DEL CABLEADO (Fase 2c, cerrada): `quality_emphasis` SÍ llega al motor
+ * para las tres disciplinas de resistencia. La cadena es
+ * `mesocycle_discipline_intent` -> `fillFotoGridCore` paso 5b ->
+ * `composeDisciplineIntentHooks` (discipline-intent-bias.ts) ->
+ * `disciplineQualityFreq` -> `microcycle_zone_distribution`. Lo que NO mueve:
+ * `microcycle_zone_targets` (el % de TIEMPO), que sigue siendo territorio de
+ * `coach_block_mode`. Y la rama de FUERZA sigue siendo un stub comentado
+ * (strength-volume.ts:92, "PUNTO DE ENGANCHE (preparado, NO cableado)"): el
+ * enfasis de `gimnasio` todavia no mueve sesiones/semana.
  *
- *  1. Hoy `quality_emphasis` NO llega al motor. Se persiste en
- *     `mesocycle_discipline_intent` (saveBlockIntents) y se vuelve a leer solo
- *     para repintar este paso (fetchBlockDisciplineIntents). `fillFotoGridCore`
- *     nunca lee esa tabla ni pasa los hooks `disciplineZoneBias` /
- *     `disciplineQualityFreq`: foto-fill.ts los declara RESERVADOS y el ÚNICO
- *     sitio del repo que los pasa es foto-fill.test.ts, con `() => 1`. La rama
- *     de fuerza sigue siendo un stub COMENTADO (strength-volume.ts:92, "PUNTO DE
- *     ENGANCHE (preparado, NO cableado)"). La spec lo dice en su cabecera:
- *     "Diseño. No implementado."
- *  2. Aunque se cableara, el mapeo diseñado en
- *     fase2-disciplinas-y-fuerza.md §2.4 (-2 -> x0.35) TAMPOCO garantiza cero:
- *     la propia spec avisa de que "con 6 sesiones/sem el -2 ya no llega a cero:
- *     correcto, no debe".
- *
- * O sea que "bloque aeróbico sin calidad" sería falso dos veces. Cuando el hook
- * esté cableado, la etiqueta honesta del -2 es "Calidad al mínimo" — nunca
- * "sin calidad", porque con agenda amplia seguirá quedando alguna dura.
+ * POR QUÉ EL -2 SIGUE SIN DECIR "SIN CALIDAD" NI "BLOQUE AERÓBICO PURO":
+ * porque no es verdad. El mapeo de fase2-disciplinas-y-fuerza.md §2.4
+ * (-2 -> x0.35) NO garantiza cero, y la propia spec lo advierte — "con 6
+ * sesiones/sem el -2 ya no llega a cero: correcto, no debe". Verificado contra
+ * el motor real en discipline-intent-bias.test.ts ("con 6 sesiones/sem el -2 NO
+ * llega a cero"): a 4 sesiones/semana en `build` el -2 sí deja una disciplina en
+ * 0 duras, pero a 6 no. La etiqueta tiene que ser verdad en AMBOS casos.
  */
 export const QUALITY_EMPHASIS_LABELS: Record<number, string> = {
   [-2]: "Mucha menos calidad",
