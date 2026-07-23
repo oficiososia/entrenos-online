@@ -566,3 +566,154 @@ describe("ProgressionRules output schema", () => {
     expect(result.success).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Restricción de piscina — doctrina del entrenador
+// (docs/specs/importacion-historico-coach/metodologia-destilada.md)
+//
+// "No existe un 4x180": en natación toda distancia es múltiplo de 25 m. El
+// schema lo EXIGE, no lo clampa.
+// ---------------------------------------------------------------------------
+
+describe("restricción de piscina (natación, dimension=distance_m)", () => {
+  const { buildOutputSchema, isSwimDiscipline, POOL_STEP_M } = __testing;
+
+  /** by_level escalonado (N1=N2=N3, N4=N5…) con distancias nadables. */
+  function poolByLevel(
+    bases: number[],
+    increment = 25,
+  ): Record<string, { base: number; increment: number }> {
+    const out: Record<string, { base: number; increment: number }> = {};
+    bases.forEach((base, i) => {
+      out[`N${i + 1}`] = { base, increment };
+    });
+    return out;
+  }
+
+  const ESCALONADO = [200, 200, 200, 300, 300, 400, 400, 400, 500, 600];
+
+  const swimRules = (
+    by_level: Record<string, { base: number; increment: number }>,
+  ) => ({
+    weeks: 4,
+    deload_week: 4,
+    deload_pct: 0.6,
+    dimension: "distance_m" as const,
+    by_level,
+  });
+
+  it("reconoce los códigos de natación y solo esos", () => {
+    expect(isSwimDiscipline("natacion")).toBe(true);
+    expect(isSwimDiscipline("natación")).toBe(true);
+    expect(isSwimDiscipline("Swim")).toBe(true);
+    expect(isSwimDiscipline(" SWIMMING ")).toBe(true);
+    expect(isSwimDiscipline("ciclismo")).toBe(false);
+    expect(isSwimDiscipline("carrera")).toBe(false);
+    expect(isSwimDiscipline("")).toBe(false);
+  });
+
+  it("POOL_STEP_M es la longitud de piscina (25 m)", () => {
+    expect(POOL_STEP_M).toBe(25);
+  });
+
+  it("acepta una curva escalonada con distancias múltiplo de 25", () => {
+    const result = buildOutputSchema("natacion").safeParse({
+      proposed: swimRules(poolByLevel(ESCALONADO)),
+      rationale: "Escalonado N1=N2=N3, mecánica de metros.",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rechaza un base innadable (4x180 → 180 no es múltiplo de 25)", () => {
+    const bases = [...ESCALONADO];
+    bases[3] = 180;
+    const result = buildOutputSchema("natacion").safeParse({
+      proposed: swimRules(poolByLevel(bases)),
+      rationale: "ok",
+    });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toMatch(/múltiplo de 25/);
+  });
+
+  it("rechaza un increment innadable (187,5 sin redondear)", () => {
+    const result = buildOutputSchema("natacion").safeParse({
+      proposed: swimRules(poolByLevel(ESCALONADO, 187.5)),
+      rationale: "ok",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("acepta increment = 0 (volumen constante) en natación", () => {
+    const result = buildOutputSchema("natacion").safeParse({
+      proposed: swimRules(poolByLevel(ESCALONADO, 0)),
+      rationale: "ok",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("NO aplica la restricción cuando la dimensión no es distancia", () => {
+    const result = buildOutputSchema("natacion").safeParse({
+      proposed: {
+        weeks: 4,
+        deload_week: 4,
+        deload_pct: 0.6,
+        dimension: "reps" as const,
+        by_level: poolByLevel([6, 6, 6, 8, 8, 9, 9, 9, 10, 10], 1),
+      },
+      rationale: "Mecánica (a): quitar una repetición entera.",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("NO aplica la restricción fuera de natación (400 m en pista, 180 m válido)", () => {
+    const bases = [...ESCALONADO];
+    bases[3] = 180;
+    const result = buildOutputSchema("carrera").safeParse({
+      proposed: swimRules(poolByLevel(bases)),
+      rationale: "ok",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("fuera de natación devuelve el schema base sin envolver", () => {
+    expect(buildOutputSchema("ciclismo")).toBe(__testing.OutputSchema);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// El system prompt lleva la doctrina del entrenador dentro
+// ---------------------------------------------------------------------------
+
+describe("system prompt — doctrina del entrenador", () => {
+  const { buildSystemPrompt } = __testing;
+
+  it("enuncia el escalonado (dos o tres niveles iguales) en toda disciplina", () => {
+    for (const code of ["natacion", "ciclismo", "carrera"]) {
+      const prompt = buildSystemPrompt(code);
+      expect(prompt).toMatch(/ESCALONADO/);
+      expect(prompt).toMatch(/dos niveles o tres juntos tengan el mismo/i);
+      expect(prompt).toMatch(/DOS MECÁNICAS/);
+    }
+  });
+
+  it("marca el N1 ≈ 30-40% como heurística nuestra, no como doctrina", () => {
+    const prompt = buildSystemPrompt("carrera");
+    expect(prompt).toMatch(/HEURÍSTICA DE INGENIERÍA/);
+    expect(prompt).toMatch(
+      /NO confirmada por el entrenador[\s\S]*?N1 ≈ 30-40%/,
+    );
+  });
+
+  it("cita la procedencia (metodologia-destilada.md)", () => {
+    expect(buildSystemPrompt("natacion")).toMatch(
+      /importacion-historico-coach\/metodologia-destilada\.md/,
+    );
+  });
+
+  it("añade la restricción de piscina SOLO en natación", () => {
+    expect(buildSystemPrompt("natacion")).toMatch(/LA PISCINA MANDA/);
+    expect(buildSystemPrompt("natacion")).toMatch(/4x180/);
+    expect(buildSystemPrompt("ciclismo")).not.toMatch(/LA PISCINA MANDA/);
+    expect(buildSystemPrompt("carrera")).not.toMatch(/PISCINA/);
+  });
+});

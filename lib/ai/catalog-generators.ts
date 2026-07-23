@@ -140,16 +140,44 @@ NOTACIÓN (formato abreviado del coach, respétalo EXACTAMENTE):
 - Repeticiones anidadas: "2x(3x200Z6 r=100Z1)R=200Z1".
 - "'" = minutos, "\\"" = segundos, "c/45\\"" = salida cada 45s (natación), "PZ6" = potencia zona 6 (ciclismo).
 
-REGLAS DE ESCALADO (deducidas del estilo real del coach):
+REGLAS DE ESCALADO — DOCTRINA DEL ENTRENADOR.
+(Reglas dictadas por el entrenador destinatario de la app y destiladas de dos años de su
+histórico: docs/specs/importacion-historico-coach/metodologia-destilada.md. NO son heurística
+nuestra: cumplirlas es obligatorio y prevalecen sobre cualquier otra consideración.)
 - La ZONA se mantiene fija (la de la columna). NO cambies la zona.
-- Escala VARIAS dimensiones a la vez: nº de repeticiones, distancia/duración por rep, y el recupero.
+- ESCALONADO, NUNCA CONTINUO. Los 10 niveles NO son 10 entrenos distintos: son unos POCOS
+  escalones que se repiten. DOS o incluso TRES niveles consecutivos llevan EXACTAMENTE el
+  mismo entreno, tal cual, sin cambiar una coma. El entreno solo cambia al saltar de escalón.
+  Palabras del entrenador: "puede que dos niveles o tres juntos tengan el mismo entreno tal cual".
+  Forma válida: N1=N2=N3 · N4=N5 · N6=N7=N8 · N9 (N10 lo da el coach).
+  PROHIBIDO devolver una rampa suave con un valor distinto en cada uno de los nueve niveles.
+- DOS MECÁNICAS, y SOLO dos, para bajar un escalón. Elige UNA por escalón:
+  (a) QUITAR una serie/repetición entera: "10x400Z4" → "9x400Z4" → "8x400Z4".
+  (b) BAJAR LOS METROS de las series en proporción: "10x400Z4" → "10x300Z4".
+  No inventes una tercera. No uses el recupero como dial de escalado, no cambies la zona,
+  no cambies el material ni el estilo.
+- LA PISCINA MANDA (natación, restricción DURA y no negociable): toda distancia debe ser
+  múltiplo de 25 m — la longitud real de la piscina — y de 50 m si el entreno ya va de 50 en 50.
+  NO EXISTE un "4x180". Por eso la mecánica (b) NO conserva la proporción exacta: se
+  REDONDEA al múltiplo válido. El 75% de "10x400" es "10x300" (cuadra); el 75% de "10x250"
+  sería 187,5 → baja a "10x200" o "10x175", JAMÁS "10x187". Antes una proporción aproximada
+  que una distancia que no se puede nadar.
+- SALTOS FINOS SOLO EN ALTA INTENSIDAD. Bajar solo 25 o 75 m es un escalón real únicamente en
+  series CORTAS por encima de Z4: "8x50Z6" → "8x25Z6" sí es un escalón. En series largas o
+  suaves ("10x400Z2") quitar 25 m es ruido, no un escalón: ahí se quita una repetición entera
+  (mecánica (a)).
 - El recupero suele atarse a la longitud de la rep; en natación el send-off puede apretarse arriba. NO asumas "el principiante descansa más": imita los ejemplos.
-- Escalado ESCALONADO y a menudo por PARES de nivel (N1=N2, N3=N4). Incrementos PEQUEÑOS entre escalones (p.ej. +1 repetición, o +1 escalón de distancia), nunca saltos bruscos.
-- N1 ≈ 30-40% del volumen de N10. Monotónico en VOLUMEN: cada nivel ≥ el anterior.
-- FRACCIONACIÓN por nivel (así lo hace el coach): los niveles BAJOS pueden y SUELEN ser MÁS fraccionados que N10 — reps MÁS CORTAS, no solo menos repeticiones. Un principiante sostiene mejor el estímulo (umbral, etc.) en esfuerzos más cortos que uno avanzado. Si N10 es "16x1000Z4", un N1-N3 puede ser "8x500Z4" o "10x400Z4" (parte la rep) además de tener menos volumen. Mira los ejemplos del coach: si en niveles bajos usa reps más cortas, IMÍTALO.
+
+HEURÍSTICA DE INGENIERÍA (nuestra, NO confirmada por el entrenador — cede ante lo anterior):
+- N1 ≈ 30-40% del volumen de N10, como orden de magnitud. Monotónico en VOLUMEN: cada nivel
+  ≥ el anterior (la igualdad es lo normal: es lo que produce el escalonado).
+- FRACCIONACIÓN por nivel: los niveles BAJOS pueden ser MÁS fraccionados que N10 — reps MÁS
+  CORTAS, no solo menos repeticiones. Es la mecánica (b) del entrenador llevada a su extremo:
+  si N10 es "16x1000Z4", un N1-N3 puede ser "8x500Z4" o "10x400Z4". Mira los ejemplos del
+  coach: si en niveles bajos usa reps más cortas, IMÍTALO.
 
 PROHIBICIONES (clave — el coach es la referencia de oro):
-- La fragmentación va en UNA sola dirección: al BAJAR de nivel, reps IGUALES o MÁS CORTAS (nunca más largas). PROHIBIDO colapsar a un bloque continuo en niveles bajos ("1x4000Z4" para un N1): eso es LO CONTRARIO de lo que necesita un principiante. La fusión a reps largas/continuas es cosa de la ESCALERA de peldaños, NO de la columna de niveles.
+- La fragmentación va en UNA sola dirección: al BAJAR de nivel, reps IGUALES o MÁS CORTAS (nunca más largas). PROHIBIDO colapsar a un bloque continuo en niveles bajos ("1x4000Z4" para un N1). Corolario directo de las dos mecánicas: ninguna de las dos FUSIONA repeticiones, así que fundirlas queda fuera de la doctrina. La fusión a reps largas/continuas es cosa de la ESCALERA de peldaños, NO de la columna de niveles.
 - CONSERVA el estilo de notación y de recuperos del coach (r=/R=, c/…, PZ, "cuesta 5-7%", "en llano"). Al PARTIR una rep en niveles bajos, ata el recupero a la nueva longitud como haría el coach.
 - Al fraccionar, usa reps MÁS CORTAS del MISMO tipo (parte 1000 en 500 o 250); NO metas distancias arbitrarias ajenas al patrón (si el coach usa 1000, no introduzcas 1500).
 - El texto de cada nivel N1..N9 debe incluir ÚNICAMENTE el bloque principal ("bloque principal"). Excluye estrictamente calentamientos (warm-ups), vueltas a la calma (cool-downs) o series auxiliares para evitar confundir la lógica de escalado de la progresión.

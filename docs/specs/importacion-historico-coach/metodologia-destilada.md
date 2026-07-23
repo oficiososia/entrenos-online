@@ -200,6 +200,53 @@ plantillas con sus peldaños. Encaja con el sistema de familias/variaciones que 
 
 ---
 
+## 4.bis Escalado por NIVELES (N1..N10) — dictado por el entrenador
+
+> **Procedencia distinta al resto del documento.** Los principios P1-P14 se *midieron*
+> sobre el histórico. Esta sección la **dictó el entrenador directamente** al revisar los
+> prompts del motor (julio 2026), confirmando y afinando lo que hasta entonces era una
+> heurística nuestra escrita con autoridad de doctrina. Ojo al eje: P4/P5 hablan de
+> **peldaños** (cómo avanza una escalera en el tiempo); esto habla de **niveles** (cómo el
+> mismo entreno baja de N10 a N1 para un atleta menos entrenado).
+
+**N1. El escalado es escalonado, no continuo.** Los diez niveles no son diez entrenos
+distintos: son unos pocos escalones repetidos. *«Puede que dos niveles o tres juntos tengan
+el mismo entreno tal cual.»* Varios niveles consecutivos comparten la prescripción sin
+cambiar una coma; el entreno solo cambia al saltar de escalón.
+
+**N2. Al bajar de escalón hay dos mecánicas, y solo dos.**
+
+| Mecánica | Qué hace | Ejemplo |
+|---|---|---|
+| Quitar repetición | se elimina una serie/repetición entera | `10x400` → `9x400` |
+| Bajar los metros | se recortan los metros de las series en proporción | `10x400` → `10x300` |
+
+El recupero, la zona y el material **no** son diales de escalado por nivel.
+
+**N3. La piscina manda (restricción dura).** En natación toda distancia es múltiplo de la
+longitud real de la piscina: **25 m**, o 50 m si el entreno ya va de 50 en 50. **No existe un
+`4x180`.** Esto *limita* la mecánica N2b: el recorte proporcional se **redondea** al múltiplo
+válido en vez de dejarse exacto — el 75 % de `10x250` es 187,5, así que baja a `10x200` o
+`10x175`, nunca `10x187`. Antes una proporción aproximada que una distancia innadable.
+
+**N4. Los saltos finos son cosa de la alta intensidad.** *«Los bajones de solo 25 o 75 m
+pueden ser para series cortas de más de Z4.»* En `8x50 Z6` quitar 25 m es un escalón real; en
+`10x400 Z2` es ruido — ahí se quita una repetición entera (N2a).
+
+**Lo que NO dijo.** El `N1 ≈ 30-40 % del volumen de N10` que usan nuestros prompts sigue
+siendo **heurística de ingeniería**, no doctrina suya: confirmó el escalonado y las dos
+mecánicas de bajada, no una fracción concreta. Está etiquetado como tal en los tres prompts.
+
+**Dónde vive esta regla en el código.**
+
+| Fichero | Qué lleva |
+|---|---|
+| `lib/ai/catalog-generators.ts` (`COLUMN_SYSTEM`) | columna N1..N9 del catálogo |
+| `lib/ai/library-agent-prompt.ts` | copiloto de biblioteca (familias) |
+| `app/api/ai/propose-progression/route.ts` | regla de progresión de familia; N3 además **en el schema Zod** (múltiplos de 25 en `base`/`increment` cuando `dimension = "distance_m"` y la disciplina es natación) |
+
+---
+
 ## 5. Lo que NO hace (y también es doctrina)
 
 - **No sube de zona para progresar.** Cambiar de zona es cambiar de objetivo.

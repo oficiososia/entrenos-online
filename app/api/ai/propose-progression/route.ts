@@ -17,6 +17,8 @@
  * - Timeout: 30s con AbortController (mismo patrón que refine-mesocycles).
  * - Si el LLM devuelve valores fuera de rango, dejamos que Zod los rechace —
  *   NO clampamos en silencio (decisión del coach revisarlo).
+ * - En natación con `dimension: "distance_m"` el schema exige múltiplos de 25 m
+ *   (la longitud real de la piscina). Ver `buildOutputSchema`.
  */
 
 import { generateObject } from "ai";
@@ -103,6 +105,63 @@ const OutputSchema = z.object({
 
 export type ProposeProgressionOutput = z.infer<typeof OutputSchema>;
 
+/**
+ * Longitud mínima de una piscina: en natación TODA distancia prescrita es un
+ * múltiplo de 25 m. No es una preferencia estética, es una restricción física
+ * ("no existe un 4x180") dictada por el entrenador destinatario de la app —
+ * ver `docs/specs/importacion-historico-coach/metodologia-destilada.md`.
+ */
+const POOL_STEP_M = 25;
+
+/** Códigos con los que puede llegar la natación (BD, fixtures y RAG en inglés). */
+const SWIM_DISCIPLINE_CODES = new Set([
+  "natacion",
+  "natación",
+  "swim",
+  "swimming",
+]);
+
+function isSwimDiscipline(disciplineCode: string): boolean {
+  return SWIM_DISCIPLINE_CODES.has(disciplineCode.trim().toLowerCase());
+}
+
+/**
+ * Schema de salida para la disciplina concreta del block.
+ *
+ * Fuera de natación devuelve el `OutputSchema` base. En natación, y SOLO cuando
+ * el LLM elige `dimension: "distance_m"`, añade la restricción dura de piscina:
+ * `base` e `increment` deben ser múltiplos de 25 m. Al serlo ambos, el valor
+ * efectivo de cualquier semana (`base + (W-1)*increment`) también lo es.
+ *
+ * Coherente con la política del fichero: NO clampamos en silencio. Si el LLM
+ * propone un `4x180`, Zod lo rechaza y el coach recibe un 502 en vez de una
+ * regla que produce distancias innadables.
+ *
+ * (La semana de descarga sí puede caer fuera del múltiplo, porque multiplica por
+ * `deload_pct`; ese redondeo lo hace ya el resolver — `roundTo25` en
+ * `lib/library/block-resolver.ts`.)
+ */
+function buildOutputSchema(disciplineCode: string) {
+  if (!isSwimDiscipline(disciplineCode)) return OutputSchema;
+
+  return OutputSchema.superRefine((value, ctx) => {
+    if (value.proposed.dimension !== "distance_m") return;
+    for (const level of LEVEL_KEYS) {
+      const rule = value.proposed.by_level[level];
+      for (const field of ["base", "increment"] as const) {
+        const n = rule[field];
+        if (n % POOL_STEP_M !== 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["proposed", "by_level", level, field],
+            message: `En natación toda distancia debe ser múltiplo de ${POOL_STEP_M} m (longitud de piscina). ${level}.${field} = ${n} no lo es.`,
+          });
+        }
+      }
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
 // POST handler
 // ---------------------------------------------------------------------------
@@ -178,7 +237,7 @@ export async function POST(req: Request) {
   );
 
   // 7. Build prompts
-  const systemPrompt = buildSystemPrompt();
+  const systemPrompt = buildSystemPrompt(disciplineCode);
   const userPrompt = buildUserPrompt({
     block: {
       id: block.id,
@@ -201,8 +260,9 @@ export async function POST(req: Request) {
   let aiOutput: ProposeProgressionOutput;
   try {
     const { object } = await generateObject({
+      // En natación el schema exige múltiplos de piscina (ver buildOutputSchema).
+      schema: buildOutputSchema(disciplineCode),
       model: modelFor("workout_variation"),
-      schema: OutputSchema,
       system: systemPrompt,
       prompt: userPrompt,
       abortSignal: controller.signal,
@@ -276,7 +336,20 @@ async function fetchTagCodesForBlock(
   return codes;
 }
 
-function buildSystemPrompt(): string {
+function buildSystemPrompt(disciplineCode: string): string {
+  const swim = isSwimDiscipline(disciplineCode);
+
+  const poolRule = swim
+    ? `
+- LA PISCINA MANDA (natación — restricción DURA, no negociable). Toda distancia debe ser un
+  múltiplo de ${POOL_STEP_M} m, la longitud real de la piscina (50 m si el bloque ya va de 50 en 50).
+  NO EXISTE un "4x180". Por eso el recorte proporcional NO conserva la proporción exacta: se
+  REDONDEA al múltiplo válido. El 75% de 400 es 300 (cuadra); el 75% de 250 es 187,5 → usa 200
+  o 175, JAMÁS 187. Antes una proporción aproximada que una distancia que no se puede nadar.
+  Con \`dimension: "distance_m"\`, \`base\` e \`increment\` de TODOS los niveles deben ser múltiplos
+  de ${POOL_STEP_M}. El schema los rechaza si no lo son: no hay clamp silencioso, la propuesta se cae.`
+    : "";
+
   return `Eres un experto en periodización de fuerza/resistencia. Tu trabajo es proponer las \`progression_rules\` de un workout_block del catálogo.
 
 CONCEPTO CLAVE:
@@ -286,10 +359,34 @@ CONCEPTO CLAVE:
 - Existe una semana de descarga (\`deload_week\`) en la que el valor base se multiplica por \`deload_pct\` (típico 0.5-0.7).
 - La \`dimension\` indica qué se progresa: "reps" (repeticiones), "duration_s" (segundos por intervalo) o "distance_m" (metros).
 
+CÓMO ESCALA POR NIVELES EL ENTRENADOR — DOCTRINA, NO SUGERENCIA.
+(Reglas dictadas por el entrenador destinatario de la app y destiladas de dos años de su
+histórico real: docs/specs/importacion-historico-coach/metodologia-destilada.md. Prevalecen
+sobre cualquier heurística general de periodización que conozcas.)
+- ESCALONADO, NUNCA CONTINUO. Los diez niveles NO son diez valores distintos: son unos POCOS
+  escalones repetidos. DOS o incluso TRES niveles consecutivos comparten EXACTAMENTE el mismo
+  \`base\` (y el mismo \`increment\`), tal cual, sin variación. El valor solo cambia al saltar de
+  escalón. Palabras del entrenador: "puede que dos niveles o tres juntos tengan el mismo
+  entreno tal cual".
+  Forma correcta de \`by_level\` (dimension "reps"): N1=N2=N3=6 · N4=N5=8 · N6=N7=N8=9 · N9=N10=10.
+  Forma INCORRECTA: una rampa con un valor distinto en cada nivel (6,7,8,9,10,11,12,13,14,15).
+- DOS MECÁNICAS, y SOLO dos, para bajar de escalón. Elige UNA:
+  (a) QUITAR una serie/repetición entera → mueve \`dimension: "reps"\` (10x400 → 9x400).
+  (b) BAJAR LOS METROS de las series en proporción → mueve \`dimension: "distance_m"\`
+      (10x400 → 10x300).
+  No inventes una tercera mecánica: el recupero, la zona y el material NO son diales de escalado.
+- SALTOS FINOS SOLO EN ALTA INTENSIDAD. Recortar 25 o 75 m es un escalón real únicamente en
+  series CORTAS por encima de Z4 (8x50 Z6 → 8x25 Z6). En series largas o suaves (10x400 Z2)
+  restar 25 m es ruido, no un escalón: ahí la dimensión correcta es "reps" y se quita una
+  repetición entera.${poolRule}
+
+HEURÍSTICA DE INGENIERÍA (nuestra, NO confirmada por el entrenador — cede ante lo anterior):
+- N1 ≈ 30-40% del valor de N10, como orden de magnitud para arrancar la curva.
+
 REGLAS OBLIGATORIAS:
 - TODOS los niveles N1..N10 deben estar presentes.
-- N1 debe ser aproximadamente 30-40% del valor de N10 (curva razonable para principiantes).
-- Los \`base\` deben crecer monotónicamente de N1 a N10 (cada nivel ≥ el anterior).
+- Los \`base\` deben crecer monotónicamente de N1 a N10 (cada nivel ≥ el anterior). La IGUALDAD
+  entre niveles consecutivos es lo NORMAL, no la excepción: es lo que produce el escalonado.
 - Los \`increment\` pueden ser iguales o ligeramente mayores en niveles altos, pero coherentes.
 - Elige la \`dimension\` según el tipo de bloque:
   · Si la estructura tiene pasos \`repeat\` con \`reps\` como driver del volumen → "reps".
@@ -384,4 +481,8 @@ export const __testing = {
   ProgressionRulesSchema,
   ByLevelSchema,
   LEVEL_KEYS,
+  POOL_STEP_M,
+  isSwimDiscipline,
+  buildOutputSchema,
+  buildSystemPrompt,
 };

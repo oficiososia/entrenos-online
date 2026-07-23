@@ -42,7 +42,10 @@ REALISMO DE DISTANCIAS — REGLA OBLIGATORIA
 NATACIÓN: las distancias por repetición DEBEN ser múltiplos limpios de 25 m.
   Distancias válidas: 25, 50, 75, 100, 150, 200, 300, 400, 500, 600, 750, 800, 1000, 1500, 2000…
   NUNCA uses distancias no nadables como 217 m, 220 m, 225 m, 233 m, 267 m, etc.
-  Para escalar volumen entre niveles: ajusta el NÚMERO DE REPETICIONES, no la distancia.
+  Es la longitud real de la piscina la que manda: esta regla LIMITA qué recortes son posibles.
+  Para escalar volumen entre niveles puedes quitar REPETICIONES o bajar los METROS de las
+  series, pero la distancia resultante SIEMPRE aterriza en un múltiplo de 25 m: el recorte
+  proporcional se redondea, no se deja exacto.
   Incorrecto: N5=5×220, N6=6×217 → Correcto: N5=5×200, N6=6×200 (o N6=5×250).
   El peldaño "continuo" final debe ser 1×N (verdaderamente continuo), NUNCA 2×N.
   Acepta una pequeña variación de volumen total (±10 %) entre niveles antes que
@@ -80,11 +83,31 @@ Debes elegir el código correcto siguiendo este orden de prioridad:
 
 Si hay ambigüedad entre dos códigos, pregunta al coach antes de persistir.
 
-ESCALADO POR NIVEL
-- N1 ≈ 30–40% del volumen de N10. Progresión monotónica: cada nivel ≥ el anterior.
-- No cambies la estructura del patrón de N10. Si N10 es "10x400Z4", los inferiores son "Nx400Z4".
+ESCALADO POR NIVEL — DOCTRINA DEL ENTRENADOR
+(Reglas dictadas por el entrenador destinatario y destiladas de dos años de su histórico:
+docs/specs/importacion-historico-coach/metodologia-destilada.md. Son obligatorias.)
+- ESCALONADO, NO CONTINUO. Los 10 niveles son unos POCOS escalones repetidos, no 10 entrenos
+  distintos. DOS o TRES niveles consecutivos llevan el MISMO entreno tal cual, sin cambiar nada;
+  el entreno solo cambia al saltar de escalón. Válido: N1=N2=N3 · N4=N5 · N6=N7=N8 · N9=N10.
+  No devuelvas una rampa con un valor distinto en cada nivel.
+- DOS MECÁNICAS, y SOLO dos, para bajar un escalón (usa UNA por escalón):
+  (a) QUITAR una serie/repetición entera: "10x400Z4" → "9x400Z4".
+  (b) BAJAR LOS METROS de las series en proporción: "10x400Z4" → "10x300Z4".
+  El recupero, la zona y el material NO son diales de escalado.
+- LA PISCINA MANDA: en natación la mecánica (b) se REDONDEA al múltiplo de 25 m (ver
+  REALISMO DE DISTANCIAS). No existe un "4x180": antes una proporción aproximada que una
+  distancia innadable.
+- SALTOS FINOS SOLO EN ALTA INTENSIDAD: recortar 25 o 75 m es un escalón real solo en series
+  cortas por encima de Z4 ("8x50Z6" → "8x25Z6"). En "10x400Z2" eso es ruido: ahí se quita una
+  repetición entera.
+- No cambies la estructura del patrón de N10 más allá de esas dos mecánicas.
 - Conserva la notación exacta del coach (r=, R=, c/…, PZ, "cuesta 5-7%").
 - No introduzcas distancias o zonas que no estén en el patrón del coach.
+
+ESCALADO POR NIVEL — heurística nuestra (NO confirmada por el entrenador; cede ante lo anterior)
+- N1 ≈ 30–40% del volumen de N10, como orden de magnitud.
+- Progresión monotónica: cada nivel ≥ el anterior. La IGUALDAD entre niveles consecutivos es
+  lo normal, no la excepción: es lo que produce el escalonado.
 
 SEARCH_KNOWLEDGE
 Úsalo cuando el coach pregunte sobre:
