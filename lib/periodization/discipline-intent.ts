@@ -97,13 +97,40 @@ export const INTENT_DISCIPLINE_META: Record<IntentDisciplineCode, IntentDiscipli
  * §8.1 avisa de que el eje "cuánta calidad" sí se mueve, pero el eje "de qué
  * tipo" queda casi mudo en build/peak — la UI no debe prometer precisión que el
  * motor no entrega.
+ *
+ * Cada etiqueta se lee SOLA (es el `title` y el `aria-label` de su escalón), así
+ * que dice "calidad" en vez de componer una frase con el texto de ayuda. Ese
+ * acoplamiento —"Mucho menos" + "calidad que la doctrina por defecto de este
+ * bloque"— es justo lo que hacía que la UI prometiera un efecto sobre el reparto
+ * que el motor NO aplica.
+ *
+ * POR QUÉ EL -2 NO DICE "SIN CALIDAD" NI "BLOQUE AERÓBICO PURO"
+ * (verificado en código el 2026-07-23):
+ *
+ *  1. Hoy `quality_emphasis` NO llega al motor. Se persiste en
+ *     `mesocycle_discipline_intent` (saveBlockIntents) y se vuelve a leer solo
+ *     para repintar este paso (fetchBlockDisciplineIntents). `fillFotoGridCore`
+ *     nunca lee esa tabla ni pasa los hooks `disciplineZoneBias` /
+ *     `disciplineQualityFreq`: foto-fill.ts los declara RESERVADOS y el ÚNICO
+ *     sitio del repo que los pasa es foto-fill.test.ts, con `() => 1`. La rama
+ *     de fuerza sigue siendo un stub COMENTADO (strength-volume.ts:92, "PUNTO DE
+ *     ENGANCHE (preparado, NO cableado)"). La spec lo dice en su cabecera:
+ *     "Diseño. No implementado."
+ *  2. Aunque se cableara, el mapeo diseñado en
+ *     fase2-disciplinas-y-fuerza.md §2.4 (-2 -> x0.35) TAMPOCO garantiza cero:
+ *     la propia spec avisa de que "con 6 sesiones/sem el -2 ya no llega a cero:
+ *     correcto, no debe".
+ *
+ * O sea que "bloque aeróbico sin calidad" sería falso dos veces. Cuando el hook
+ * esté cableado, la etiqueta honesta del -2 es "Calidad al mínimo" — nunca
+ * "sin calidad", porque con agenda amplia seguirá quedando alguna dura.
  */
 export const QUALITY_EMPHASIS_LABELS: Record<number, string> = {
-  [-2]: "Mucho menos",
-  [-1]: "Menos",
-  0: "Normal",
-  1: "Más",
-  2: "Mucho más",
+  [-2]: "Mucha menos calidad",
+  [-1]: "Menos calidad",
+  0: "Calidad normal del bloque",
+  1: "Más calidad",
+  2: "Mucha más calidad",
 };
 
 export const QUALITY_BAND_LABELS: Record<QualityBand, string> = {

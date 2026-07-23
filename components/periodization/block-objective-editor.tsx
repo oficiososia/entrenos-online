@@ -523,7 +523,7 @@ function DisciplineIntentFields({
                     disabled={disabled}
                     onClick={() => patch(row.disciplineCode, { qualityEmphasis: step.value })}
                     aria-pressed={row.qualityEmphasis === step.value}
-                    aria-label={`Énfasis ${QUALITY_EMPHASIS_LABELS[step.value]}`}
+                    aria-label={`Énfasis: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
                     title={QUALITY_EMPHASIS_LABELS[step.value]}
                     className={cn(
                       "flex-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
@@ -536,16 +536,28 @@ function DisciplineIntentFields({
                   </button>
                 ))}
               </div>
+              {/* La ayuda NO promete un efecto sobre el reparto: `quality_emphasis`
+                  se persiste pero el motor todavía no lo lee (ver el docblock de
+                  QUALITY_EMPHASIS_LABELS en discipline-intent.ts). Lo que SÍ mueve
+                  la calidad hoy es `coach_block_mode`, del grupo 1. */}
               <span className="text-[10px] leading-snug text-muted-foreground">
-                {QUALITY_EMPHASIS_LABELS[row.qualityEmphasis] ?? "Normal"} calidad que la
-                doctrina por defecto de este bloque.
+                {QUALITY_EMPHASIS_LABELS[row.qualityEmphasis] ?? "Calidad normal del bloque"}.
+                Queda declarado como intención de esta disciplina; quien mueve hoy el reparto
+                de calidad es el{" "}
+                <strong className="font-medium text-foreground">modo del bloque</strong>{" "}
+                (grupo 1).
               </span>
             </div>
 
             {meta.isEndurance ? (
               <div className="flex flex-col gap-1">
+                {/* "(cuando la haya)", no "(opcional)" ni "Énfasis de zona": este
+                    selector responde a "cuando HAYA calidad, ¿de qué tipo?", no a
+                    "cuánta". Llamarlo énfasis de zona prometería un eje de banda
+                    baja (Z1/Z2) que qualityFactorForZone no entrega — su banda
+                    objetivo es SIEMPRE mid o high, nunca low. */}
                 <span className="text-[10px] font-medium text-foreground">
-                  Tipo de calidad (opcional)
+                  Tipo de calidad (cuando la haya)
                 </span>
                 <Select
                   // @base-ui NO acepta value="": el estado "sin especificar"
@@ -581,7 +593,8 @@ function DisciplineIntentFields({
                 </Select>
                 <span className="text-[10px] leading-snug text-muted-foreground">
                   Orientativo: con 1-2 sesiones duras por semana el motor apenas
-                  distingue umbral de VO2 — lo que sí se mueve es CUÁNTA calidad.
+                  distingue umbral de VO2. Responde a «cuando haya calidad, ¿de qué
+                  tipo?», no a cuánta.
                 </span>
               </div>
             ) : (
