@@ -3,9 +3,22 @@
 /**
  * mesocycle-mode-panel.tsx - Increment 2 de los MODOS DE BLOQUE
  * (lib/periodization/block-modes.ts): selector de modo
- * (base/calidad/descarga/afinamiento) + toggle "prioriza
- * natación/bici/carrera" (limitador-por-bloque), DENTRO del panel de
- * individualización (coach-dials-panel.tsx, que renderiza este componente).
+ * (base/calidad/descarga/afinamiento) + selector del LIMITADOR del bloque
+ * ("punto débil a reforzar", mesocycles.coach_limiter_discipline), DENTRO del
+ * panel de individualización (coach-dials-panel.tsx, que renderiza este
+ * componente) y también dentro del paso "Objetivos de los bloques"
+ * (block-objective-editor.tsx).
+ *
+ * POR QUÉ EL LIMITADOR ES UN <Select> Y NO UNA FILA DE BOTONES: en el paso de
+ * objetivos esta tarjeta convive con los CHIPS de intención por disciplina
+ * (Fase 2a). Dos filas de píldoras con los mismos nombres —Natación · Bici ·
+ * Carrera— una encima de otra se leían como "elegir disciplina dos veces"
+ * (feedback del entrenador, 2026-07-23). Son ejes DISTINTOS: el limitador es
+ * "cuál es el punto débil del atleta" (UNO, sesga el reparto hacia Z2 vía
+ * computeLimiterZoneBias) y los chips son "qué disciplinas trabajan en este
+ * bloque y con qué intención" (VARIAS). Al ser un desplegable de selección
+ * única deja de parecerse a los chips, y el copy dice explícitamente que NO
+ * decide qué disciplinas se entrenan.
  *
  * CONVIVE con los 3 diales (P1.3 revision-diseno-entrenador.md: ahora vive
  * debajo, en el <details> "Ajuste avanzado" de coach-dials-panel.tsx), no los
@@ -78,11 +91,24 @@ const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
 
 const NO_MODE = "__none__";
 
+/**
+ * Sentinela de "sin limitador": @base-ui NO acepta `value=""` en un <Select>
+ * (mismo gotcha que NO_QUALITY_BAND en discipline-intent.ts). Y sin children
+ * explícitos en <SelectValue>, el trigger pintaría el valor CRUDO ("__none__",
+ * "natacion") en el estado cerrado.
+ */
+const NO_LIMITER = "__none__";
+
 const LIMITER_OPTIONS: Array<{ code: LimiterDisciplineOption; label: string }> = [
   { code: "natacion", label: "Natación" },
   { code: "ciclismo", label: "Bici" },
   { code: "carrera", label: "Carrera" },
 ];
+
+/** Derivado de LIMITER_OPTIONS para que las etiquetas no puedan divergir. */
+const LIMITER_LABELS = Object.fromEntries(
+  LIMITER_OPTIONS.map((o) => [o.code, o.label]),
+) as Record<LimiterDisciplineOption, string>;
 
 function isZoneCode(code: string): code is ZoneCode {
   return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
@@ -304,8 +330,8 @@ export function MesocycleModeEditor({
   );
 
   const onLimiterChange = React.useCallback(
-    (code: LimiterDisciplineOption) => {
-      const next = draftLimiter === code ? null : code; // pulsar el mismo botón = quitar la prioridad
+    (value: string) => {
+      const next = value === NO_LIMITER ? null : (value as LimiterDisciplineOption);
       setDraftLimiter(next);
       runPreview(draftMode, next);
       emitDraft({
@@ -314,7 +340,9 @@ export function MesocycleModeEditor({
         objectiveText: draftObjective.trim() ? draftObjective.trim() : null,
       });
     },
-    [draftMode, draftLimiter, draftObjective, runPreview, emitDraft],
+    // `draftLimiter` ya no se lee aquí: el <Select> manda el valor absoluto (no
+    // hay toggle "vuelve a pulsar para quitar"), así que sale de las deps.
+    [draftMode, draftObjective, runPreview, emitDraft],
   );
 
   const onObjectiveChange = React.useCallback(
@@ -406,30 +434,37 @@ export function MesocycleModeEditor({
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-medium text-foreground">Prioriza en este bloque</span>
-        <div className="flex gap-1.5">
-          {LIMITER_OPTIONS.map((opt) => (
-            <button
-              key={opt.code}
-              type="button"
-              disabled={inverseActive}
-              onClick={() => onLimiterChange(opt.code)}
-              aria-pressed={draftLimiter === opt.code}
-              className={cn(
-                "flex-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                draftLimiter === opt.code
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border/60 text-muted-foreground hover:bg-muted",
+        <span className="text-[11px] font-medium text-foreground">
+          Punto débil a reforzar (limitador)
+        </span>
+        <Select
+          value={draftLimiter ?? NO_LIMITER}
+          onValueChange={(v) => onLimiterChange(v as string)}
+          disabled={inverseActive}
+        >
+          <SelectTrigger size="sm" className="w-full">
+            {/* Children explícitos: sin ellos el trigger pinta el value CRUDO. */}
+            <SelectValue placeholder="El del perfil del atleta">
+              {draftLimiter ? (
+                LIMITER_LABELS[draftLimiter]
+              ) : (
+                <span className="text-muted-foreground">El del perfil del atleta</span>
               )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_LIMITER}>El del perfil del atleta</SelectItem>
+            {LIMITER_OPTIONS.map((opt) => (
+              <SelectItem key={opt.code} value={opt.code}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <span className="text-[10px] leading-snug text-muted-foreground">
           {draftLimiter
-            ? "Sesgo de zona hacia esta disciplina SOLO en este bloque (vuelve a pulsarla para quitarla)."
-            : "Sin prioridad: hereda el limitador declarado del atleta (perfil)."}
+            ? "Mueve parte del reparto hacia Z2 (más base aeróbica) SOLO en este bloque. No decide qué disciplinas se entrenan."
+            : "Hereda el limitador declarado en el perfil del atleta. No decide qué disciplinas se entrenan."}
         </span>
       </div>
 

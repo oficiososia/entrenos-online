@@ -22,6 +22,18 @@
  * modo `deferApply` (no pintan su propio "Aplicar cambios") y reportan sus
  * cambios con `onDraftChange`.
  *
+ * UN SOLO SITIO PARA ELEGIR DISCIPLINA (fix 2026-07-23): al llegar Fase 2a la
+ * tarjeta acabó con DOS filas de píldoras con los mismos nombres —el limitador
+ * ("Prioriza en este bloque": Natación · Bici · Carrera) justo encima de los
+ * chips de intención— y el entrenador leyó "me pone dos veces elegir las
+ * cosas". Son ejes distintos, así que no se fusionan; se DIFERENCIAN:
+ *   1 · Todo el bloque   → modo, punto débil (limitador) y frase. El limitador
+ *                          pasó a ser un <Select> de selección única
+ *                          (mesocycle-mode-panel.tsx), no una fila de píldoras.
+ *   2 · Cada disciplina  → los chips. Es la ÚNICA fila de píldoras de la
+ *                          tarjeta, y la única que responde a "qué disciplinas
+ *                          trabajan aquí".
+ *
  * El vocabulario (códigos, etiquetas, normalización) vive en
  * `lib/periodization/discipline-intent.ts`, un módulo PLANO a propósito: lo
  * comparte la server action, y si viviera aquí dentro Next lo trataría como
@@ -319,21 +331,35 @@ export function BlockObjectiveEditor({
               </div>
             </header>
 
-            <MesocycleModeEditor
-              // Remonta el editor cuando cambia el mesociclo o cuando se
-              // descarta todo: el borrador arranca desde `m` sin efecto de reset.
-              key={`${m.id}:${resetToken}`}
-              periodizationId={periodizationId}
-              mesocycle={m}
-              inverseActive={inverseActive}
-              withObjective
-              // Fase 2a: guarda el PADRE, de una sola vez, para todos los bloques.
-              deferApply
-              onDraftChange={(d) => onModeDraftChange(m.id, d)}
-              // Nunca se llama en modo deferApply (el hijo no guarda), pero la
-              // prop es obligatoria en el editor.
-              onSaved={() => router.refresh()}
-            />
+            {/* GRUPO 1 — el bloque ENTERO. Modo, punto débil y frase describen
+                el bloque como un todo; ningún control de aquí elige qué
+                disciplinas se entrenan (eso es el grupo 2). */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  1 · Todo el bloque
+                </span>
+                <span className="text-[10px] leading-snug text-muted-foreground">
+                  Su carácter, su frase y el punto débil que refuerza.
+                </span>
+              </div>
+
+              <MesocycleModeEditor
+                // Remonta el editor cuando cambia el mesociclo o cuando se
+                // descarta todo: el borrador arranca desde `m` sin efecto de reset.
+                key={`${m.id}:${resetToken}`}
+                periodizationId={periodizationId}
+                mesocycle={m}
+                inverseActive={inverseActive}
+                withObjective
+                // Fase 2a: guarda el PADRE, de una sola vez, para todos los bloques.
+                deferApply
+                onDraftChange={(d) => onModeDraftChange(m.id, d)}
+                // Nunca se llama en modo deferApply (el hijo no guarda), pero la
+                // prop es obligatoria en el editor.
+                onSaved={() => router.refresh()}
+              />
+            </div>
 
             <DisciplineIntentFields
               mesocycleId={m.id}
@@ -412,9 +438,18 @@ function DisciplineIntentFields({
 
   return (
     <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-      <span className="text-[11px] font-medium text-foreground">
-        Intención por disciplina
-      </span>
+      {/* GRUPO 2 — CADA disciplina. Esta es la ÚNICA fila de la tarjeta donde se
+          elige disciplina: el limitador del grupo 1 es un desplegable de
+          selección única y responde a otra pregunta (ver la cabecera de
+          mesocycle-mode-panel.tsx). */}
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          2 · Cada disciplina
+        </span>
+        <span className="text-[11px] font-medium text-foreground">
+          ¿Qué disciplinas trabajan en este bloque?
+        </span>
+      </div>
 
       <div className="flex flex-wrap gap-1.5">
         {INTENT_DISCIPLINES.map((code) => {

@@ -147,9 +147,15 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
               intención de cada disciplina
             </strong>{" "}
             que trabaja en él —natación, bici, carrera y{" "}
-            <strong className="font-medium text-foreground">fuerza</strong>—. El
-            modo mueve el reparto de zona de ese bloque; las frases describen la
-            intención. Se aplican todos los bloques juntos.
+            <strong className="font-medium text-foreground">fuerza</strong>—. Cada
+            tarjeta va en dos partes: <strong className="font-medium text-foreground">
+              todo el bloque
+            </strong>{" "}
+            (modo, punto débil y frase) y{" "}
+            <strong className="font-medium text-foreground">cada disciplina</strong>{" "}
+            (qué disciplinas trabajan y con qué intención). El modo mueve el
+            reparto de zona de ese bloque; las frases describen la intención. Se
+            aplican todos los bloques juntos.
           </p>
         </header>
 
