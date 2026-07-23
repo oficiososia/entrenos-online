@@ -1,9 +1,14 @@
 /**
  * Motor de propagación de familia (F2).
  *
- * Dado el `family_id` de una `workout_families`, deriva y materializa
- * los 10 niveles (N1–N10) desde el canónico (N10). Siempre materializa
- * los 10 niveles — no hay familias parciales (decisión cerrada §10 del spec).
+ * Dado el `family_id` de una `workout_families`, deriva y materializa los 10
+ * niveles (N1–N10) desde la SEMILLA (`canonical_block_id`). La semilla está
+ * anclada en un nivel (`opts.anchorLevel`, default 10): representa ese nivel y
+ * se generan todos los demás en AMBAS direcciones (por encima y por debajo). El
+ * autor de los entrenos suele ser N8/N6 y no N10, así que anclar en su nivel
+ * evita que tenga que mentir marcando N10 (10 niveles mal calibrados) o que su
+ * edición no se propague. Siempre materializa los niveles ≠ ancla — no hay
+ * familias parciales (decisión cerrada §10 del spec).
  *
  * Reglas de lock:
  * - Si un block-nivel tiene `level_locked = true` → se salta ese nivel completo.
@@ -41,9 +46,8 @@ type Db = SupabaseClient<Database>
 
 export interface PropagateFamilyOptions {
   /**
-   * Si se especifica, solo re-deriva estos niveles (N1–N9).
-   * N10 nunca se deriva (es el canónico).
-   * Por defecto: 1..9 (todos los derivados).
+   * Si se especifica, solo re-deriva estos niveles. El nivel ANCLA nunca se
+   * deriva (es la semilla). Por defecto: todos los niveles ≠ ancla.
    *
    * Nota de spec (§4.1): `onlyLevels` solo restringe un re-cómputo parcial,
    * nunca deja una familia con menos de 10 niveles; los niveles no incluidos
@@ -63,6 +67,16 @@ export interface PropagateFamilyOptions {
    * Código de fase actual del macro. Si null, incremento neutro.
    */
   phaseCode?: string | null
+
+  /**
+   * Nivel en el que está ANCLADA la semilla (el `canonical_block_id`). La
+   * estructura semilla representa ESE nivel; se generan todos los demás niveles
+   * (por encima y por debajo). Default 10 (comportamiento histórico: N10 es el
+   * techo/canónico). El autor de los entrenos suele ser N8/N6, no N10 — anclar
+   * en su nivel evita que tenga que mentir marcando N10, o que su edición no se
+   * propague. Fuera de 1..10 → se trata como 10 (fallback seguro).
+   */
+  anchorLevel?: number
 }
 
 export type PropagateFamilyResult =
@@ -138,22 +152,25 @@ async function upsertDerivedBlock(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Propaga la familia identificada por `familyId`, derivando N1–N9 desde N10.
+ * Propaga la familia identificada por `familyId`, derivando los niveles ≠ ancla
+ * desde la semilla (`opts.anchorLevel`, default 10).
  *
  * @param familyId - UUID de la familia en `workout_families`.
  * @param supabase - Cliente Supabase (server con cookies o service-role).
- * @param opts     - Opciones opcionales (filtro de niveles, metodología, fase).
+ * @param opts     - Opciones opcionales (filtro de niveles, metodología, fase,
+ *                   nivel ancla).
  *
  * Algoritmo (spec §4.2):
- * 1. Carga la familia + canónico (N10) + sus workouts ordenados.
- * 2. Resuelve la regla de escalado (family.scaling_rule ?? defaultScalingRule).
- * 3. Para cada nivel L en 1..9 (o el subconjunto en opts.onlyLevels):
+ * 1. Carga la familia + semilla (canonical_block_id) + sus workouts ordenados.
+ * 2. Resuelve la regla de escalado (family.scaling_rule ?? defaultScalingRule),
+ *    pasando el nivel ancla para renormalizar los factores.
+ * 3. Para cada nivel L en 1..10 salvo el ancla (o el subconjunto en onlyLevels):
  *    a. Si level_locked → saltar.
  *    b. Si no existe el block → crearlo.
  *    c. Para cada peldaño canónico:
  *       - Si peldano_locked → conservar.
  *       - Si no: calcular estructura escalada con resolveWithRule + upsert.
- *    d. Borrar peldaños del nivel cuyo variation_index ya no existe en N10.
+ *    d. Borrar peldaños del nivel cuyo variation_index ya no existe en la semilla.
  *    e. Actualizar targets del block-nivel.
  *    f. Set derived_from_canonical_at = now().
  * 4. Para cada nivel tocado: generar workout_variations (generateAllVariations).
@@ -203,6 +220,13 @@ export async function propagateFamily(
   const canonicalVariationIndexes = new Set(peldanos.map((p) => p.variation_index))
 
   // ── 3. Resolver regla de escalado ────────────────────────────────────────
+  // Nivel ANCLA de la semilla (default 10 = comportamiento histórico). Se sanea
+  // a 1..10; cualquier otra cosa cae a 10 (fallback seguro), coherente con
+  // defaultScalingRule/anchorFactor.
+  const anchorLevel =
+    opts.anchorLevel != null && opts.anchorLevel >= 1 && opts.anchorLevel <= 10
+      ? opts.anchorLevel
+      : 10
   const zoneCode = await fetchZoneCode(supabase, family.zone_id)
   const effectiveRule: ProgressionRules = family.scaling_rule
     ? (family.scaling_rule as unknown as ProgressionRules)
@@ -210,18 +234,24 @@ export async function propagateFamily(
         zoneCode ?? "Z4",
         opts.methodologyCode ?? null,
         opts.phaseCode ?? null,
+        anchorLevel,
       )
 
-  // ── 4. Leer los level_id disponibles (N1–N9) ─────────────────────────────
-  const { data: levelRows, error: levelErr } = await supabase
+  // ── 4. Leer los niveles derivables (1..10 salvo el ancla) ────────────────
+  // La semilla vive en `anchorLevel` y NO se re-deriva; el resto se genera en
+  // AMBAS direcciones (por encima y por debajo del ancla). Con anchorLevel = 10
+  // esto equivale a N1..N9 (comportamiento histórico).
+  const { data: allLevelRows, error: levelErr } = await supabase
     .from("athlete_levels")
     .select("id, n")
-    .lte("n", 9)
+    .lte("n", 10)
     .order("n", { ascending: true })
 
-  if (levelErr || !levelRows?.length) {
+  if (levelErr || !allLevelRows?.length) {
     return { ok: false, error: `No se pudieron leer athlete_levels: ${levelErr?.message ?? "sin datos"}` }
   }
+
+  const levelRows = allLevelRows.filter((l) => l.n !== anchorLevel)
 
   // Filtrar por onlyLevels si se especifica
   const levelsToDerive = opts.onlyLevels
@@ -230,6 +260,7 @@ export async function propagateFamily(
 
   let levelsWritten = 0
   let levelsSkipped = 0
+  let canonicalLinked = false
   const now = new Date().toISOString()
 
   // ── 5. Derivar cada nivel ─────────────────────────────────────────────────
@@ -337,14 +368,17 @@ export async function propagateFamily(
       })
       .eq("id", blockInfo.block_id)
 
-    // 5g. Asegurar que family_id está seteado en el canónico también
-    if (levelRow.n === 1) {
-      // Lo hacemos solo una vez (aprovechamos el primer nivel)
+    // 5g. Asegurar que family_id está seteado en la semilla (canónico) también.
+    //     Una sola vez, en la primera iteración NO saltada. Antes se ligaba a
+    //     n===1, pero con anclaje N1 puede ser la propia semilla (excluida) o
+    //     estar locked; un flag lo hace robusto a cualquier nivel ancla.
+    if (!canonicalLinked) {
       await supabase
         .from("workout_blocks")
         .update({ family_id: familyId })
         .eq("id", canonical.id)
         .is("family_id", null)
+      canonicalLinked = true
     }
 
     levelsWritten++

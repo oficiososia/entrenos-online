@@ -199,6 +199,24 @@ function getIncrementMult(phase: PhaseCode): number {
   return PHASE_INCREMENT_MULT[phase as string] ?? 1.0
 }
 
+/**
+ * Factor del nivel ANCLA — el divisor de renormalización.
+ *
+ * La semilla (la estructura que crea el autor) representa el nivel `anchorLevel`.
+ * Dividir cada factor por el del ancla hace que
+ * `factor[anchorLevel] / anchorFactor = 1.0`, de modo que el ancla conserva su
+ * volumen y el resto de niveles escalan relativos a él (por encima > ancla, por
+ * debajo < ancla).
+ *
+ * Fuera de rango → 1.0. Con `anchorLevel = 10`, `factors[9]` ya vale 1.0 en todas
+ * las tablas, así que el divisor es 1.0 y el resultado es idéntico al histórico
+ * (retrocompatible: N10 = techo canónico).
+ */
+function anchorFactor(factors: readonly number[], anchorLevel: number): number {
+  if (!Number.isFinite(anchorLevel) || anchorLevel < 1 || anchorLevel > 10) return 1.0
+  return factors[anchorLevel - 1]
+}
+
 /* -------------------------------------------------------------------------- */
 /* Función principal exportada                                                 */
 /* -------------------------------------------------------------------------- */
@@ -227,25 +245,35 @@ function getIncrementMult(phase: PhaseCode): number {
  * @param zoneCode    - Código de zona (Z1–Z8). Determina la curva de escalado.
  * @param methodology - Código de metodología (o null para defaults medios).
  * @param phase       - Fase del macro (o null para incremento neutro).
+ * @param anchorLevel - Nivel que representa la estructura semilla (default 10).
+ *                      Renormaliza `by_level` para que `base[anchorLevel]` sea el
+ *                      valor de referencia y el resto escale a ambos lados. Con 10
+ *                      es idéntico al histórico (retrocompatible).
  * @returns           ProgressionRules lista para `resolveWithRule`.
  */
 export function defaultScalingRule(
   zoneCode: ZoneCode | string,
   methodology: MethodologyCode = null,
   phase: PhaseCode = null,
+  anchorLevel = 10,
 ): ProgressionRules {
   const tier = getZoneTier(zoneCode)
   const factors = getLevelFactors(tier, methodology)
   const dimension = getDimensionForZone(tier)
   const incrMult = getIncrementMult(phase)
 
-  // Construcción del by_level: base = factor × REFERENCE_VALUE
+  // Construcción del by_level: base = factorNormalizado × REFERENCE_VALUE
   // increment = base × 0.1 × incrMult (10% del base por semana, ajustado por fase)
   const REFERENCE_VALUE = dimension === "duration_s" ? 3600 : 10
 
+  // Renormalización por nivel ANCLA: dividir cada factor por el del ancla, de modo
+  // que factor[anchorLevel] → 1.0 y la estructura semilla represente ESE nivel.
+  // Con anchorLevel = 10 el divisor es 1.0 → by_level idéntico al histórico.
+  const anchorDivisor = anchorFactor(factors, anchorLevel)
+
   const by_level: Record<string, { base: number; increment: number }> = {}
   for (let n = 1; n <= 10; n++) {
-    const factor = factors[n - 1]  // n-1 porque el array es 0-indexed
+    const factor = factors[n - 1] / anchorDivisor  // n-1 porque el array es 0-indexed
     const base = Math.max(1, Math.round(REFERENCE_VALUE * factor))
     const increment = Math.max(0, Math.round(base * 0.10 * incrMult))
     by_level[`N${n}`] = { base, increment }
@@ -261,19 +289,23 @@ export function defaultScalingRule(
 }
 
 /**
- * Devuelve el factor de escalado NL/N10 para una zona y metodología dadas.
+ * Devuelve el factor de escalado NL/N(ancla) para una zona y metodología dadas.
  * Utilidad para tests y para el motor de propagación cuando quiere aplicar
  * el factor directamente sobre la estructura (en lugar de a través de by_level).
  *
- * @param levelN - Nivel objetivo (1..10).
+ * @param levelN      - Nivel objetivo (1..10).
+ * @param zoneCode    - Código de zona (Z1–Z8).
+ * @param methodology - Código de metodología (o null para defaults medios).
+ * @param anchorLevel - Nivel ancla (default 10). El factor del ancla es 1.0.
  */
 export function levelFactor(
   levelN: number,
   zoneCode: ZoneCode | string,
   methodology: MethodologyCode = null,
+  anchorLevel = 10,
 ): number {
   const tier = getZoneTier(zoneCode)
   const factors = getLevelFactors(tier, methodology)
   if (levelN < 1 || levelN > 10) return 1.0
-  return factors[levelN - 1]
+  return factors[levelN - 1] / anchorFactor(factors, anchorLevel)
 }

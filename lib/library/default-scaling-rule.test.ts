@@ -277,3 +277,93 @@ describe("defaultScalingRule — compatibilidad con resolveWithRule", () => {
     expect(result.computed_value).toBeLessThanOrEqual(result10.computed_value)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* 8. Anclaje (anchorLevel) — renormalización por nivel del autor              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Con `anchorLevel`, la estructura semilla representa ESE nivel: el factor del
+ * ancla pasa a 1.0 y el resto escala relativo a él (por encima > ancla, por
+ * debajo < ancla). Comprobamos números EXACTOS sobre la tabla aeróbica
+ * LEVEL_FACTORS_AEROBIC = [0.50,0.56,0.62,0.67,0.72,0.77,0.83,0.89,0.94,1.00].
+ */
+describe("levelFactor — anclaje (anchorLevel)", () => {
+  it("anchor=8: el factor del propio ancla (N8) es exactamente 1.0", () => {
+    expect(levelFactor(8, "Z1", null, 8)).toBe(1.0)
+  })
+
+  it("anchor=8: N10 (por encima) = 1.00/0.89 ≈ 1.124", () => {
+    // SABOTAJE-GUARD: si se multiplicara por el factor del ancla en vez de
+    // dividir, este valor sería 1.00×0.89 = 0.89 y el test fallaría.
+    expect(levelFactor(10, "Z1", null, 8)).toBeCloseTo(1.124, 3)
+  })
+
+  it("anchor=8: N5 (por debajo) = 0.72/0.89 ≈ 0.809", () => {
+    expect(levelFactor(5, "Z1", null, 8)).toBeCloseTo(0.809, 3)
+  })
+
+  it("anchor=8: N1 (muy por debajo) = 0.50/0.89 ≈ 0.562", () => {
+    expect(levelFactor(1, "Z1", null, 8)).toBeCloseTo(0.562, 3)
+  })
+
+  it("anchor=10 (default) es idéntico a omitir el parámetro", () => {
+    for (const z of ["Z1", "Z4", "Z8"] as const) {
+      for (let n = 1; n <= 10; n++) {
+        expect(levelFactor(n, z, null, 10)).toBe(levelFactor(n, z))
+      }
+    }
+  })
+
+  it("el factor del ancla es 1.0 sea cual sea el ancla (1..10) y la zona", () => {
+    for (const z of ["Z1", "Z3", "Z5", "Z8"] as const) {
+      for (let anchor = 1; anchor <= 10; anchor++) {
+        expect(levelFactor(anchor, z, null, anchor)).toBe(1.0)
+      }
+    }
+  })
+})
+
+describe("defaultScalingRule — anclaje (anchorLevel)", () => {
+  it("anchor=8 renormaliza los `base` (Z1 → duration_s, REFERENCE_VALUE=3600)", () => {
+    // base[n] = round(3600 × factor[n] / factor[8])  con factor[8] = 0.89
+    const rule = defaultScalingRule("Z1", null, null, 8)
+    expect(rule.by_level["N8"].base).toBe(3600) // ancla conserva la referencia
+    expect(rule.by_level["N10"].base).toBe(4045) // 3600 × 1.00/0.89 = 4044.94 → 4045
+    expect(rule.by_level["N5"].base).toBe(2912) // 3600 × 0.72/0.89 = 2912.36 → 2912
+    expect(rule.by_level["N1"].base).toBe(2022) // 3600 × 0.50/0.89 = 2022.47 → 2022
+  })
+
+  it("anchor=8 sobre zona de calidad (Z4 → reps, REFERENCE_VALUE=10)", () => {
+    // LEVEL_FACTORS_QUALITY = [0.40,0.47,0.53,0.58,0.64,0.70,0.77,0.84,0.92,1.00], factor[8]=0.84
+    const rule = defaultScalingRule("Z4", null, null, 8)
+    expect(rule.by_level["N1"].base).toBe(5) //  round(10 × 0.40/0.84) = 4.76 → 5
+    expect(rule.by_level["N5"].base).toBe(8) //  round(10 × 0.64/0.84) = 7.62 → 8
+    expect(rule.by_level["N8"].base).toBe(10) // round(10 × 1.0)       = 10
+    expect(rule.by_level["N10"].base).toBe(12) // round(10 × 1.00/0.84) = 11.90 → 12
+    // dirección: por encima del ancla > ancla > por debajo del ancla
+    expect(rule.by_level["N10"].base).toBeGreaterThan(rule.by_level["N8"].base)
+    expect(rule.by_level["N5"].base).toBeLessThan(rule.by_level["N8"].base)
+  })
+
+  it("anchor=10 (default) produce el mismo by_level que omitir el parámetro (retrocompat)", () => {
+    expect(defaultScalingRule("Z1", null, null, 10)).toEqual(defaultScalingRule("Z1"))
+    expect(defaultScalingRule("Z6", "polarized", "pico", 10)).toEqual(
+      defaultScalingRule("Z6", "polarized", "pico"),
+    )
+  })
+
+  it("los `base` son monótonos no decrecientes (N1 ≤ … ≤ N10) para cualquier ancla", () => {
+    for (const z of ["Z1", "Z4", "Z7"] as const) {
+      for (let anchor = 1; anchor <= 10; anchor++) {
+        const rule = defaultScalingRule(z, null, null, anchor)
+        let prev = 0
+        for (let n = 1; n <= 10; n++) {
+          const base = rule.by_level[`N${n}`].base
+          expect(base).toBeGreaterThanOrEqual(prev)
+          prev = base
+        }
+      }
+    }
+  })
+})

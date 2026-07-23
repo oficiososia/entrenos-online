@@ -134,17 +134,77 @@ function bustCache(userId: string) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Lógica F3: N10 → crear familia + propagar; derivado → lock                 */
+/* Lógica F3: nivel-ancla del autor → crear familia + propagar; resto → lock  */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Después de que el bloque N10 fue escrito (core OK), resuelve/crea la familia
- * y llama a propagateFamily.
+ * Determina el nivel ANCLA de la propagación: el nivel del propio AUTOR (vía
+ * `athletes.user_id = owner`) en la disciplina del entreno. El autor mete los
+ * entrenos A SU nivel (N8 nado, N6 carrera…), así que ese es el nivel que la
+ * estructura semilla representa; la familia genera el resto en ambas direcciones.
  *
- * @param supabase - Cliente Supabase (server con cookies).
- * @param userId   - ID del coach/owner.
- * @param coord    - Coordenada de la celda (level_n DEBE ser 10).
- * @param blockId  - ID del bloque N10 ya escrito.
+ * Cadena: `athletes.user_id = owner` → `athlete_discipline_levels(athlete_id,
+ * discipline_id)` → `athlete_levels.n`. Si algún eslabón falta (el autor no es
+ * atleta, no tiene nivel en esa disciplina, o el nivel cae fuera de 1..10),
+ * devuelve **10** → FALLBACK al comportamiento histórico (semilla = N10), para
+ * no romper nada.
+ */
+async function resolveAuthorAnchorLevel(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ownerUserId: string,
+  coord: CellCoord,
+): Promise<number> {
+  try {
+    // discipline_code → discipline_id
+    const { data: disc } = await supabase
+      .from("disciplines")
+      .select("id")
+      .eq("code", coord.discipline_code)
+      .maybeSingle();
+    if (!disc?.id) return 10;
+
+    // owner (user) → su fila de atleta (self-athlete: athletes.user_id = owner)
+    const { data: selfAthletes } = await supabase
+      .from("athletes")
+      .select("id")
+      .eq("user_id", ownerUserId)
+      .limit(1);
+    const athleteId = selfAthletes?.[0]?.id;
+    if (!athleteId) return 10;
+
+    // nivel del atleta en ESA disciplina
+    const { data: adl } = await supabase
+      .from("athlete_discipline_levels")
+      .select("level_id")
+      .eq("athlete_id", athleteId)
+      .eq("discipline_id", disc.id)
+      .maybeSingle();
+    if (!adl?.level_id) return 10;
+
+    // level_id → n
+    const { data: lvl } = await supabase
+      .from("athlete_levels")
+      .select("n")
+      .eq("id", adl.level_id)
+      .maybeSingle();
+    const n = lvl?.n;
+    if (typeof n !== "number" || n < 1 || n > 10) return 10;
+    return n;
+  } catch (err) {
+    console.error("[resolveAuthorAnchorLevel]", err);
+    return 10;
+  }
+}
+
+/**
+ * Después de que el bloque SEMILLA fue escrito (core OK), resuelve/crea la
+ * familia y llama a propagateFamily anclando en el nivel del autor.
+ *
+ * @param supabase    - Cliente Supabase (server con cookies).
+ * @param userId      - ID del coach/owner.
+ * @param coord       - Coordenada de la celda (level_n === anchorLevel).
+ * @param blockId     - ID del bloque semilla ya escrito.
+ * @param anchorLevel - Nivel del autor en esta disciplina (semilla). Default 10.
  * @returns Datos de la familia + resultado de la propagación, o null si falló.
  */
 async function handleCanonicalSave(
@@ -152,6 +212,7 @@ async function handleCanonicalSave(
   userId: string,
   coord: CellCoord,
   blockId: number,
+  anchorLevel = 10,
 ): Promise<CellSaveData["family"] | null> {
   // Resolver IDs de coordenada (ya los tenemos del core, pero los re-resolvemos
   // para no cambiar la firma del core — cost mínimo, 1 query por tabla).
@@ -169,20 +230,22 @@ async function handleCanonicalSave(
   });
   if (!familyResult.ok) return null;
 
-  // 2. Disparar propagación (N1–N9 desde N10).
+  // 2. Disparar propagación (todos los niveles ≠ ancla desde la semilla).
   //    methodologyCode y phaseCode: no disponibles en la action de celda
   //    (requeriría pasar el contexto del macro activo). Se pasan como null →
-  //    propagateFamily usará defaultScalingRule(zone, null, null), que es el
-  //    default determinista con tablas medias (spec §5.1). El coach puede
-  //    ajustar la scaling_rule de la familia vía el route de propuesta IA (F6).
+  //    propagateFamily usará defaultScalingRule(zone, null, null, anchorLevel),
+  //    el default determinista con tablas medias (spec §5.1) renormalizado al
+  //    nivel del autor. El coach puede ajustar la scaling_rule de la familia vía
+  //    el route de propuesta IA (F6).
   const propResult = await propagateFamily(familyResult.familyId, supabase, {
     methodologyCode: null,
     phaseCode: null,
+    anchorLevel,
   });
 
   if (!propResult.ok) {
     // La propagación falló pero la familia ya existe — no fallamos la acción
-    // principal (el N10 ya se guardó). Devolvemos null para que el caller
+    // principal (la semilla ya se guardó). Devolvemos null para que el caller
     // no incluya los datos de familia en la respuesta.
     return null;
   }
@@ -252,13 +315,15 @@ export async function upsertCatalogCell(
     const blockId = out.data.block_id;
     let family: CellSaveData["family"] | undefined = undefined;
 
-    // 2. Branching F3.
-    if (coord.level_n === 10) {
-      // N10 (canónico): crear/actualizar familia y propagar.
-      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+    // 2. Branching F3 — anclado en el nivel del AUTOR (no en N10 fijo).
+    const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
+    if (coord.level_n === anchorLevel) {
+      // RAMA NUEVA (anclaje): el autor guarda a SU nivel → es la semilla.
+      // Crear/actualizar familia y propagar en ambas direcciones desde aquí.
+      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId, anchorLevel);
       if (famData) family = famData;
     } else {
-      // Derivado (N1–N9): marcar como override manual.
+      // No es el nivel del autor: override manual del nivel derivado.
       // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
       // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
       // solo el bloque (no rota peldaños individuales con IDs recuperables sin
@@ -372,14 +437,16 @@ export async function setCatalogLadder(
     const blockId = out.data.block_id;
     let family: CellSaveData["family"] | undefined = undefined;
 
-    // 2. Branching F3.
-    if (coord.level_n === 10) {
-      // N10 (canónico): crear/actualizar familia y propagar.
-      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId);
+    // 2. Branching F3 — anclado en el nivel del AUTOR (no en N10 fijo).
+    const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
+    if (coord.level_n === anchorLevel) {
+      // RAMA NUEVA (anclaje): el autor guarda a SU nivel → es la semilla.
+      // Crear/actualizar familia y propagar en ambas direcciones desde aquí.
+      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId, anchorLevel);
       if (famData) family = famData;
     } else {
-      // Derivado (N1–N9) con escalera: marcar el nivel Y cada peldaño escrito.
-      // Para ello necesitamos los IDs de los workouts que se acaban de escribir.
+      // No es el nivel del autor: override manual con escalera → marcar el nivel
+      // Y cada peldaño escrito. Necesitamos los IDs de los workouts recién escritos.
       const { data: writtenWorkouts, error: writtenErr } = await supabase
         .from("workouts")
         .select("id")

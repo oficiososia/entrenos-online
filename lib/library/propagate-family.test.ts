@@ -410,3 +410,136 @@ describe("propagateFamily — scaling_rule explícita", () => {
     }
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Anclaje en el nivel del autor (opts.anchorLevel)                            */
+/* -------------------------------------------------------------------------- */
+
+/** athlete_levels con los 10 niveles (necesario para que N10 sea DERIVABLE). */
+const LEVEL_ROWS_N1_N10 = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, n: i + 1 }))
+
+/**
+ * Handler que CAPTURA, por nivel derivado, el `reps` aplicado a la estructura.
+ * La zona de la familia es Z4 (dimension "reps"), así que `resolveWithRule`
+ * sobrescribe `steps[0].reps` con `base[nivel]`. Mapeamos block_id → level_id
+ * (con id === n) para saber qué nivel produjo cada escritura.
+ */
+function buildCapturingHandler(): { handler: Handler; derivedReps: Map<number, number> } {
+  let blockIdCounter = 500
+  const blockLevel = new Map<number, number>() // block_id → n
+  const derivedReps = new Map<number, number>() // n → reps aplicado
+
+  const handler: Handler = (table, op, ctx, data) => {
+    if (table === "workout_families") return { data: BASE_FAMILY, error: null }
+    if (table === "zones") return { data: { code: "Z4" }, error: null }
+    if (table === "athlete_levels") return { data: LEVEL_ROWS_N1_N10, error: null }
+
+    if (table === "workout_blocks") {
+      if (op === "insert") {
+        const d = data as Record<string, unknown>
+        const newId = ++blockIdCounter
+        const levelId = d?.level_id as number | undefined
+        if (levelId !== undefined) blockLevel.set(newId, levelId)
+        return { data: { id: newId, level_locked: false }, error: null }
+      }
+      if (op === "update") return { data: null, error: null }
+      if (op === "single") return { data: CANONICAL_BLOCK, error: null } // carga del canónico/semilla
+      if (op === "maybeSingle") return { data: null, error: null } // upsertDerivedBlock → insert; regen → skip
+      return { data: [], error: null }
+    }
+
+    if (table === "workouts") {
+      if (op === "insert") {
+        const d = data as { block_id?: number; structure?: { steps?: Array<{ reps?: number }> } }
+        const level = d?.block_id !== undefined ? blockLevel.get(d.block_id) : undefined
+        const reps = d?.structure?.steps?.[0]?.reps
+        if (level !== undefined && typeof reps === "number") derivedReps.set(level, reps)
+        return { data: { id: (Math.random() * 10000) | 0 }, error: null }
+      }
+      if (op === "update") return { data: null, error: null }
+      if (op === "delete") return { data: null, error: null }
+      const blockId = ctx["block_id"] as number | undefined
+      if (blockId === CANONICAL_BLOCK_ID) return { data: CANONICAL_PELDANOS, error: null }
+      return { data: [], error: null }
+    }
+
+    return { data: null, error: null }
+  }
+
+  return { handler, derivedReps }
+}
+
+describe("propagateFamily — anclaje en N8 (semilla del autor)", () => {
+  it("excluye el ancla N8 y genera el resto en ambas direcciones (N10 > N8 > N5)", async () => {
+    const { handler, derivedReps } = buildCapturingHandler()
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(
+      FAMILY_ID,
+      supabase as unknown as PropagateParam,
+      { anchorLevel: 8 },
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.levelsWritten).toBe(9) // 1..10 salvo el ancla (8)
+
+    // El ancla NO se re-deriva (conserva su volumen: la semilla queda intacta).
+    expect(derivedReps.has(8)).toBe(false)
+    // Se generan niveles POR ENCIMA del ancla (N9, N10) y por debajo.
+    expect(derivedReps.has(9)).toBe(true)
+    expect(derivedReps.has(10)).toBe(true)
+    expect(derivedReps.size).toBe(9)
+
+    // Z4 (reps, REFERENCE_VALUE=10) anclado en N8: base[N8]=10 (referencia).
+    // base[N10]=round(10×1.00/0.84)=12; base[N5]=round(10×0.64/0.84)=8.
+    const repsN10 = derivedReps.get(10)!
+    const repsN5 = derivedReps.get(5)!
+    expect(repsN10).toBe(12)
+    expect(repsN5).toBe(8)
+    expect(repsN10).toBeGreaterThan(10) // N10 > N8 (referencia = 10)
+    expect(repsN5).toBeLessThan(10) //     N5  < N8 (referencia = 10)
+    expect(repsN10).toBeGreaterThan(repsN5)
+
+    // Monotonía: reps no decreciente al subir de nivel (entre los derivados).
+    const levels = [...derivedReps.keys()].sort((a, b) => a - b)
+    let prev = 0
+    for (const n of levels) {
+      expect(derivedReps.get(n)!).toBeGreaterThanOrEqual(prev)
+      prev = derivedReps.get(n)!
+    }
+  })
+})
+
+describe("propagateFamily — anclaje por defecto (N10) = comportamiento histórico", () => {
+  it("anchorLevel=10 explícito: deriva N1..N9 y EXCLUYE N10 (la semilla/canónico)", async () => {
+    const { handler, derivedReps } = buildCapturingHandler()
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(
+      FAMILY_ID,
+      supabase as unknown as PropagateParam,
+      { anchorLevel: 10 },
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.levelsWritten).toBe(9)
+
+    // N10 es la semilla → NO se deriva; N8 SÍ (contraste con el test de ancla=8).
+    expect(derivedReps.has(10)).toBe(false)
+    expect(derivedReps.has(8)).toBe(true)
+    expect(derivedReps.size).toBe(9)
+  })
+
+  it("omitir anchorLevel produce el mismo levelsWritten que anchorLevel=10", async () => {
+    const noOpts = await propagateFamily(
+      FAMILY_ID,
+      buildSupabaseFake(buildDefaultHandler()) as unknown as PropagateParam,
+    )
+    const explicit10 = await propagateFamily(
+      FAMILY_ID,
+      buildSupabaseFake(buildDefaultHandler()) as unknown as PropagateParam,
+      { anchorLevel: 10 },
+    )
+    expect(noOpts.ok && explicit10.ok).toBe(true)
+    if (noOpts.ok && explicit10.ok) {
+      expect(explicit10.levelsWritten).toBe(noOpts.levelsWritten)
+      expect(explicit10.levelsWritten).toBe(9)
+    }
+  })
+})
