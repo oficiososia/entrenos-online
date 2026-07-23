@@ -38,7 +38,11 @@ import { CsvExportButton, ZwoExportButton } from "@/components/export/export-but
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
-import { computeMicrocycleCompliance } from "@/lib/methodologies/compliance";
+import {
+  assignmentsToComplianceInput,
+  computeMicrocycleCompliance,
+} from "@/lib/methodologies/compliance";
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { resolveComplianceGate } from "@/lib/methodologies/compliance-gate";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
@@ -202,6 +206,10 @@ export default async function PeriodizationDetailPage({
 
   // Compute session-type counts (physiological tags) per microcycle for the
   // compliance panel stats line. Only fetched when a methodology is active.
+  // Los bloques se leen de los segmentos EFECTIVOS
+  // (`assignmentEffectiveSegments`): con override de calentamiento / vuelta a
+  // la calma, el tag fisiológico que cuenta es el de la pieza que el atleta va
+  // a hacer, no el de la sustituida.
   const sessionTypeCountsByMicrocycle = new Map<string, SessionTypeCount[]>();
   if (periodization.methodology_id) {
     // Collect all unique block_ids across all microcycles.
@@ -210,10 +218,8 @@ export default async function PeriodizationDetailPage({
       for (const mc of meso.microcycles) {
         for (const a of mc.assignments) {
           if (a.workout?.block?.id) allBlockIds.add(a.workout.block.id);
-          if (a.session) {
-            for (const seg of a.session.segments) {
-              if (seg.workout?.block?.id) allBlockIds.add(seg.workout.block.id);
-            }
+          for (const seg of assignmentEffectiveSegments(a)) {
+            if (seg.workout?.block?.id) allBlockIds.add(seg.workout.block.id);
           }
         }
       }
@@ -249,10 +255,8 @@ export default async function PeriodizationDetailPage({
           for (const a of mc.assignments) {
             const blockIds: number[] = [];
             if (a.workout?.block?.id) blockIds.push(a.workout.block.id);
-            if (a.session) {
-              for (const seg of a.session.segments) {
-                if (seg.workout?.block?.id) blockIds.push(seg.workout.block.id);
-              }
+            for (const seg of assignmentEffectiveSegments(a)) {
+              if (seg.workout?.block?.id) blockIds.push(seg.workout.block.id);
             }
             for (const bid of blockIds) {
               const tags = physioTagByBlock.get(bid) ?? [];
@@ -711,49 +715,15 @@ export default async function PeriodizationDetailPage({
                 {periodization.mesocycles.flatMap((meso) =>
                   meso.microcycles.map((mc, idx) => {
                     const targets = zoneTargetsMap.get(mc.id) ?? [];
+                    // `assignmentsToComplianceInput` (lib/methodologies/
+                    // compliance.ts) aplica el override de calentamiento /
+                    // vuelta a la calma del coach: el cumplimiento se mide
+                    // sobre la pieza que el atleta VA A HACER, no sobre la de
+                    // catálogo que sustituyó.
                     const compliance = computeMicrocycleCompliance(
                       mc.id,
                       targets,
-                      mc.assignments.map((a) => ({
-                        workout: a.workout
-                          ? {
-                              workout_blocks: a.workout.block
-                                ? {
-                                    target_duration_seconds:
-                                      a.workout.block.target_duration_seconds,
-                                    zones: a.workout.block.zone_code
-                                      ? { code: a.workout.block.zone_code }
-                                      : null,
-                                  }
-                                : null,
-                            }
-                          : null,
-                        session: a.session
-                          ? {
-                              session_segments: a.session.segments.map(
-                                (seg) => ({
-                                  workouts: seg.workout
-                                    ? {
-                                        workout_blocks: seg.workout.block
-                                          ? {
-                                              target_duration_seconds:
-                                                seg.workout.block
-                                                  .target_duration_seconds,
-                                              zones: seg.workout.block.zone_code
-                                                ? {
-                                                    code: seg.workout.block
-                                                      .zone_code,
-                                                  }
-                                                : null,
-                                            }
-                                          : null,
-                                      }
-                                    : null,
-                                }),
-                              ),
-                            }
-                          : null,
-                      })),
+                      assignmentsToComplianceInput(mc.assignments),
                     );
                     const label = `${meso.phase.name} — Sem. ${formatShortDate(mc.week_start)} (${idx + 1}/${meso.microcycles.length})`;
                     return (

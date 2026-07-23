@@ -18,6 +18,7 @@ import {
 } from "@/lib/periodization/drag-drop";
 import { hasAthleteFeedback } from "@/lib/periodization/utils";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
   deleteAssignment,
   updateAssignment,
@@ -298,16 +299,18 @@ function SessionCardBody({
   hasFeedback?: boolean;
 }) {
   const session = assignment.session!;
-  const mainSegment =
-    session.segments.find((s) => s.segment_kind === "main") ?? null;
+  // Fuente ÚNICA (lib/workouts/assignment-segments.ts): la tarjeta lista los
+  // bloques EFECTIVOS — con el calentamiento / la vuelta a la calma del coach
+  // ya sustituidos —, los mismos que pinta el sheet de detalle y los mismos
+  // que salen por el export. Leyendo `session.segments` en crudo la tarjeta
+  // anunciaba el calentamiento viejo.
+  const segments = assignmentEffectiveSegments(assignment);
+  const mainSegment = segments.find((s) => s.segment_kind === "main") ?? null;
   const mainBlock = mainSegment?.workout?.block ?? null;
   const discCode = mainBlock?.disc_code ?? session.discipline.code;
   const totalDuration =
     session.total_duration_estimate_s ??
-    session.segments.reduce(
-      (acc, s) => acc + (s.duration_seconds ?? 0),
-      0,
-    );
+    segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
 
   return (
     <>
@@ -329,7 +332,7 @@ function SessionCardBody({
           </span>
         ) : null}
       </div>
-      <SessionBlocksSummary segments={session.segments} />
+      <SessionBlocksSummary segments={segments} />
     </>
   );
 }

@@ -2,7 +2,12 @@
  * Compliance calculation helpers for methodology zone targets.
  *
  * Pure functions — no I/O, no Next.js/React imports, fully testable.
+ * (De `@/lib/periodization/queries`, que es `server-only`, solo se importan
+ * TIPOS: `import type` lo borra el compilador.)
  */
+
+import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Friel 8-zone system */
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
@@ -53,6 +58,55 @@ interface SessionLike {
 export interface AssignmentLike {
   workout?: WorkoutLike | null;
   session?: SessionLike | null;
+}
+
+// ---------------------------------------------------------------------------
+// Adaptador desde el dominio de periodización
+// ---------------------------------------------------------------------------
+
+/** `workout_blocks` tal y como lo espera `computeMicrocycleCompliance`. */
+function toBlockLike(
+  block: { target_duration_seconds: number | null; zone_code: string } | null,
+): BlockLike | null {
+  if (!block) return null;
+  return {
+    target_duration_seconds: block.target_duration_seconds,
+    zones: block.zone_code ? { code: block.zone_code } : null,
+  };
+}
+
+/**
+ * Traduce las asignaciones de un microciclo (`AssignmentRow`, tal y como las
+ * devuelve `fetchPeriodizationById`) a la entrada de
+ * `computeMicrocycleCompliance`.
+ *
+ * Vive aquí, y no inline en la página (`app/(app)/periodization/[id]`), por dos
+ * razones: `app/` es solo routing, y sobre todo porque este mapeo es donde se
+ * aplica el override de calentamiento / vuelta a la calma del coach — hay que
+ * poder probarlo. El panel "Cumplimiento de zonas por metodología" mide lo que
+ * el atleta VA A HACER, así que los segmentos que cuentan son los EFECTIVOS
+ * (`assignmentEffectiveSegments`): si el coach cambió un calentamiento de 20'
+ * en Z1 por otro de 10' en Z2, el reparto tiene que reflejar el nuevo y el
+ * viejo debe desaparecer del todo. Leyendo `a.session.segments` en crudo el
+ * coach veía el cumplimiento de la pieza vieja.
+ */
+export function assignmentsToComplianceInput(
+  assignments: readonly AssignmentRow[],
+): AssignmentLike[] {
+  return assignments.map((a) => ({
+    workout: a.workout
+      ? { workout_blocks: toBlockLike(a.workout.block) }
+      : null,
+    session: a.session
+      ? {
+          session_segments: assignmentEffectiveSegments(a).map((seg) => ({
+            workouts: seg.workout
+              ? { workout_blocks: toBlockLike(seg.workout.block) }
+              : null,
+          })),
+        }
+      : null,
+  }));
 }
 
 // ---------------------------------------------------------------------------

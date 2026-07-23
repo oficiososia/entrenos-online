@@ -1,8 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
+  assignmentsToComplianceInput,
   computeMicrocycleCompliance,
   type AssignmentLike,
 } from "@/lib/methodologies/compliance";
+import type {
+  AssignmentRow,
+  SessionSegmentSummary,
+  SessionSummary,
+  WorkoutSummary,
+} from "@/lib/periodization/queries";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -294,6 +301,219 @@ describe("computeMicrocycleCompliance — mixed workouts + sessions", () => {
     expect(z1.actual_pct).toBeCloseTo(50, 0);
     expect(z2.actual_pct).toBeCloseTo(33.3, 0);
     expect(z3.actual_pct).toBeCloseTo(16.7, 0);
+  });
+});
+
+/* ==========================================================================
+ * REGRESIÓN: el panel "Cumplimiento de zonas por metodología"
+ * (app/(app)/periodization/[id]) debe medir los segmentos EFECTIVOS de cada
+ * asignación, o sea con el override de calentamiento / vuelta a la calma del
+ * coach ya aplicado (`override_warmup_session_id` /
+ * `override_cooldown_session_id` → lib/workouts/effective-segments.ts).
+ *
+ * El override SUSTITUYE, no añade: si el coach cambia un calentamiento de 20'
+ * en Z1 por otro de 10' en Z2, el cumplimiento tiene que contar 10' de Z2 y
+ * NADA del Z1 viejo. Antes de este fix la página mapeaba `a.session.segments`
+ * en crudo, así que el coach leía el cumplimiento de la pieza vieja y no el de
+ * la que el atleta iba a hacer.
+ * ======================================================================== */
+
+let nextBlockId = 1;
+
+/** Workout de catálogo con la zona y la duración objetivo del bloque. */
+function catalogWorkout(
+  zoneCode: string | null,
+  durationSeconds: number | null,
+): WorkoutSummary {
+  const id = nextBlockId++;
+  return {
+    id,
+    description: `bloque ${id}`,
+    block: {
+      id,
+      target_duration_seconds: durationSeconds,
+      target_volume_meters: null,
+      disc_code: "natacion",
+      zone_code: zoneCode,
+    },
+  } as unknown as WorkoutSummary;
+}
+
+function makeSegment(opts: {
+  id: string;
+  kind: SessionSegmentSummary["segment_kind"];
+  position: number;
+  zone: string | null;
+  duration: number | null;
+}): SessionSegmentSummary {
+  return {
+    id: opts.id,
+    position: opts.position,
+    segment_kind: opts.kind,
+    workout: catalogWorkout(opts.zone, opts.duration),
+    custom_description: null,
+    duration_seconds: opts.duration,
+    volume_meters: null,
+    notes: null,
+  };
+}
+
+function makeSession(segments: SessionSegmentSummary[]): SessionSummary {
+  return {
+    id: `sess-${segments.map((s) => s.id).join("-") || "vacia"}`,
+    name: "Sesión",
+    notes: null,
+    total_duration_estimate_s: null,
+    discipline: { id: 1, code: "natacion", name: "Natación" },
+    segments,
+  };
+}
+
+/** Calentamiento 20' Z1 · principal 30' Z4 · vuelta a la calma 10' Z1. */
+function baseSession(): SessionSummary {
+  return makeSession([
+    makeSegment({ id: "wu", kind: "warmup", position: 0, zone: "Z1", duration: 1200 }),
+    makeSegment({ id: "main", kind: "main", position: 1, zone: "Z4", duration: 1800 }),
+    makeSegment({ id: "cd", kind: "cooldown", position: 2, zone: "Z1", duration: 600 }),
+  ]);
+}
+
+function makeAssignment(over: Partial<AssignmentRow> = {}): AssignmentRow {
+  return {
+    id: "a1",
+    microcycle_id: "mc1",
+    scheduled_date: "2026-01-05",
+    scheduled_time: null,
+    workout_id: null,
+    session_id: "sess-1",
+    custom_description: null,
+    status: "planned",
+    athlete_feedback: null,
+    athlete_rpe: null,
+    athlete_feeling: null,
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+    override_warmup_session: null,
+    override_cooldown_session: null,
+    planned_tss: null,
+    generated_status: null,
+    workout: null,
+    session: baseSession(),
+    ...over,
+  } as AssignmentRow;
+}
+
+/**
+ * Segundos que el panel acabará atribuyendo a una zona: se suman sobre la
+ * entrada YA adaptada (que es donde se aplica el override), sin pasar por el
+ * redondeo a décimas de `actual_pct`. El camino completo hasta los porcentajes
+ * lo cubre el caso "los porcentajes del panel salen de la pieza nueva".
+ */
+function secondsInZone(assignments: AssignmentRow[], zone: string): number {
+  let seconds = 0;
+  for (const a of assignmentsToComplianceInput(assignments)) {
+    const blocks = [
+      a.workout?.workout_blocks ?? null,
+      ...(a.session?.session_segments ?? []).map(
+        (s) => s.workouts?.workout_blocks ?? null,
+      ),
+    ];
+    for (const b of blocks) {
+      if (b?.zones?.code === zone) seconds += b.target_duration_seconds ?? 0;
+    }
+  }
+  return seconds;
+}
+
+describe("assignmentsToComplianceInput — override de calentamiento / vuelta a la calma", () => {
+  it("sin override: cuenta los segmentos de la sesión tal cual (regresión)", () => {
+    const input = assignmentsToComplianceInput([makeAssignment()]);
+    expect(input[0].session?.session_segments).toHaveLength(3);
+    expect(secondsInZone([makeAssignment()], "Z1")).toBe(1800); // 20' + 10'
+    expect(secondsInZone([makeAssignment()], "Z4")).toBe(1800);
+  });
+
+  it("con override de calentamiento (Z1 20' → Z2 10'): el cumplimiento lo refleja", () => {
+    const a = makeAssignment({
+      override_warmup_session_id: "wu-override",
+      override_warmup_session: makeSession([
+        makeSegment({ id: "wu-ov", kind: "warmup", position: 0, zone: "Z2", duration: 600 }),
+      ]),
+    });
+
+    // SUSTITUYE, no añade: siguen siendo 3 segmentos, no 4.
+    expect(
+      assignmentsToComplianceInput([a])[0].session?.session_segments,
+    ).toHaveLength(3);
+
+    // El calentamiento nuevo aporta SU zona y SU duración…
+    expect(secondsInZone([a], "Z2")).toBe(600);
+    // …y el viejo desaparece: en Z1 solo queda la vuelta a la calma.
+    expect(secondsInZone([a], "Z1")).toBe(600);
+    // El principal no se toca.
+    expect(secondsInZone([a], "Z4")).toBe(1800);
+  });
+
+  it("los porcentajes del panel salen de la pieza nueva, no de la vieja", () => {
+    const withOverride = makeAssignment({
+      override_warmup_session_id: "wu-override",
+      override_warmup_session: makeSession([
+        makeSegment({ id: "wu-ov", kind: "warmup", position: 0, zone: "Z2", duration: 600 }),
+      ]),
+    });
+
+    const result = computeMicrocycleCompliance(
+      "mc-1",
+      [
+        { zone_code: "Z1", target_pct: 20 },
+        { zone_code: "Z2", target_pct: 20 },
+        { zone_code: "Z4", target_pct: 60 },
+      ],
+      assignmentsToComplianceInput([withOverride]),
+    );
+
+    // Total efectivo: 10' Z2 + 30' Z4 + 10' Z1 = 3000 s (no los 3600 del base).
+    expect(result.total_planned_seconds).toBe(3000);
+    expect(result.zones.find((z) => z.zone_code === "Z1")!.actual_pct).toBe(20);
+    expect(result.zones.find((z) => z.zone_code === "Z2")!.actual_pct).toBe(20);
+    expect(result.zones.find((z) => z.zone_code === "Z4")!.actual_pct).toBe(60);
+    expect(result.overall).toBe("meets");
+  });
+
+  it("con override de vuelta a la calma: sustituye solo la vuelta a la calma", () => {
+    const a = makeAssignment({
+      override_cooldown_session_id: "cd-override",
+      override_cooldown_session: makeSession([
+        makeSegment({ id: "cd-ov", kind: "cooldown", position: 0, zone: "Z2", duration: 300 }),
+      ]),
+    });
+
+    expect(secondsInZone([a], "Z2")).toBe(300);
+    expect(secondsInZone([a], "Z1")).toBe(1200); // solo el calentamiento base
+    expect(secondsInZone([a], "Z4")).toBe(1800);
+  });
+
+  it("override vaciado (sin segmentos) elimina el calentamiento del cumplimiento", () => {
+    const a = makeAssignment({
+      override_warmup_session_id: "wu-vacio",
+      override_warmup_session: makeSession([]),
+    });
+
+    expect(
+      assignmentsToComplianceInput([a])[0].session?.session_segments,
+    ).toHaveLength(2);
+    expect(secondsInZone([a], "Z1")).toBe(600); // solo la vuelta a la calma
+  });
+
+  it("asignación de workout suelto (sin sesión): bloque directo, sin tocar", () => {
+    const a = makeAssignment({
+      session: null,
+      workout: catalogWorkout("Z3", 900),
+    });
+    const input = assignmentsToComplianceInput([a]);
+    expect(input[0].session).toBeNull();
+    expect(input[0].workout?.workout_blocks?.zones?.code).toBe("Z3");
+    expect(secondsInZone([a], "Z3")).toBe(900);
   });
 });
 
