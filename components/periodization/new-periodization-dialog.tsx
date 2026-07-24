@@ -45,6 +45,7 @@ import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/q
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
+import type { PeriodizationDraftHandoff } from "@/components/periodization/draft-handoff";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
 // AI-REFINE: Refine card + output type
 import { MesocycleRefineCard } from "@/components/periodization/mesocycle-refine-card";
@@ -74,6 +75,13 @@ interface NewPeriodizationDialogProps {
   triggerSize?: "sm" | "default";
   /** When true, the dialog opens automatically on mount (e.g. ?form=1). */
   autoOpen?: boolean;
+  /**
+   * Borrador traído de la superficie conversacional ("Prefiero el formulario").
+   * Siembra el formulario para NO perder lo que el entrenador ya había dicho.
+   * Solo se lee al montar (el launcher remonta con `key` cuando llega), y
+   * `resetForm` vuelve a él para que cerrar/reabrir no lo tire.
+   */
+  initialValues?: PeriodizationDraftHandoff;
 }
 
 interface MesoDraft {
@@ -130,6 +138,7 @@ export function NewPeriodizationDialog({
   triggerVariant = "default",
   triggerSize = "default",
   autoOpen = false,
+  initialValues,
 }: NewPeriodizationDialogProps) {
   const router = useRouter();
   const [open, setOpen] = React.useState(autoOpen);
@@ -139,19 +148,29 @@ export function NewPeriodizationDialog({
   const [submitting, setSubmitting] = React.useState(false);
 
   const [athleteId, setAthleteId] = React.useState<string>(
-    defaultAthleteId ?? "",
+    defaultAthleteId ?? initialValues?.athlete_id ?? "",
   );
-  const [name, setName] = React.useState("");
-  const [startDate, setStartDate] = React.useState("");
-  const [endDate, setEndDate] = React.useState("");
-  const [eventName, setEventName] = React.useState("");
-  const [eventDate, setEventDate] = React.useState("");
-  const [eventPriority, setEventPriority] = React.useState<GoalPriority>("A");
-  const [eventSport, setEventSport] = React.useState<GoalSport | "">("");
-  const [eventDistance, setEventDistance] = React.useState<GoalDistance | "">("");
-  const [notes, setNotes] = React.useState("");
-  const [methodologyId, setMethodologyId] = React.useState<string>("");
-  const [mesos, setMesos] = React.useState<MesoDraft[]>([]);
+  const [name, setName] = React.useState(initialValues?.periodization_name ?? "");
+  const [startDate, setStartDate] = React.useState(initialValues?.start_date ?? "");
+  const [endDate, setEndDate] = React.useState(initialValues?.end_date ?? "");
+  const [eventName, setEventName] = React.useState(initialValues?.event_name ?? "");
+  const [eventDate, setEventDate] = React.useState(initialValues?.event_date ?? "");
+  const [eventPriority, setEventPriority] = React.useState<GoalPriority>(
+    (initialValues?.priority as GoalPriority) || "A",
+  );
+  const [eventSport, setEventSport] = React.useState<GoalSport | "">(
+    (initialValues?.sport as GoalSport) || "",
+  );
+  const [eventDistance, setEventDistance] = React.useState<GoalDistance | "">(
+    (initialValues?.distance as GoalDistance) || "",
+  );
+  const [notes, setNotes] = React.useState(initialValues?.notes ?? "");
+  const [methodologyId, setMethodologyId] = React.useState<string>(
+    initialValues?.methodology_id ?? "",
+  );
+  const [mesos, setMesos] = React.useState<MesoDraft[]>(
+    initialValues?.mesos ?? [],
+  );
   /**
    * Tracks the (start, end, methodologyId, eventDate) tuple that mesos were
    * last generated from. Used to detect stale proposals.
@@ -172,21 +191,24 @@ export function NewPeriodizationDialog({
     [athletes],
   );
 
+  // Cerrar el diálogo vuelve al punto de partida. Si vinimos de la superficie
+  // conversacional, ese punto de partida es SU borrador (no el formulario en
+  // blanco): cerrar sin querer no debe borrar lo que el entrenador ya dijo.
   function resetForm() {
     setStep("basics");
     setSubmitting(false);
-    setAthleteId(defaultAthleteId ?? "");
-    setName("");
-    setStartDate("");
-    setEndDate("");
-    setEventName("");
-    setEventDate("");
-    setEventPriority("A");
-    setEventSport("");
-    setEventDistance("");
-    setNotes("");
-    setMethodologyId("");
-    setMesos([]);
+    setAthleteId(defaultAthleteId ?? initialValues?.athlete_id ?? "");
+    setName(initialValues?.periodization_name ?? "");
+    setStartDate(initialValues?.start_date ?? "");
+    setEndDate(initialValues?.end_date ?? "");
+    setEventName(initialValues?.event_name ?? "");
+    setEventDate(initialValues?.event_date ?? "");
+    setEventPriority((initialValues?.priority as GoalPriority) || "A");
+    setEventSport((initialValues?.sport as GoalSport) || "");
+    setEventDistance((initialValues?.distance as GoalDistance) || "");
+    setNotes(initialValues?.notes ?? "");
+    setMethodologyId(initialValues?.methodology_id ?? "");
+    setMesos(initialValues?.mesos ?? []);
     setMesosSource("");
     // AI-REFINE: reset refine state
     setRefining(false);
