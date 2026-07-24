@@ -7,15 +7,22 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 
 interface AthletesFiltersProps {
   initialQ: string;
   initialOnlyActive: boolean;
+  /** Valor actual de `?testAthletes=1`. */
+  includeTest: boolean;
+  /** Atletas `is_test` bajo el filtro activo; con 0 el interruptor no aparece. */
+  testAthleteCount: number;
 }
 
 export function AthletesFilters({
   initialQ,
   initialOnlyActive,
+  includeTest,
+  testAthleteCount,
 }: AthletesFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -91,6 +98,12 @@ export function AthletesFilters({
           Solo activos
         </Label>
       </div>
+
+      <TestAthletesToggle
+        id="athletes-show-test"
+        includeTest={includeTest}
+        testAthleteCount={testAthleteCount}
+      />
     </div>
   );
 }

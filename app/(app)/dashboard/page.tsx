@@ -20,9 +20,11 @@ import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 import { RosterSectionClient } from "@/components/dashboard/roster-section-client";
 import {
   countCoachAthletes,
+  countCoachPeriodizations,
   countTestAthletes,
   fetchCoachRoster,
 } from "@/lib/athletes/roster-queries";
+import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 
 /* ----------------------------------------------------------------- helpers */
 
@@ -30,17 +32,6 @@ type RawSearchParams = Record<string, string | string[] | undefined>;
 
 interface DashboardPageProps {
   searchParams: Promise<RawSearchParams>;
-}
-
-/**
- * `?testAthletes=1` reveals `is_test` athletes (the eval battery's scenario
- * athletes, F1 review-interactiva-entrenador.md) across the whole dashboard
- * — roster table, greeting counter, and library KPI — instead of just the
- * table. Default (no param / any other value) = hidden.
- */
-function parseIncludeTest(raw: RawSearchParams): boolean {
-  const v = Array.isArray(raw.testAthletes) ? raw.testAthletes[0] : raw.testAthletes;
-  return v === "1";
 }
 
 interface KpiProps {
@@ -167,12 +158,10 @@ async function StatsAndGreeting({
   const displayName = profile?.display_name?.trim() || "coach";
   const hour = new Date().getHours();
 
-  const [totalAthletes, { count: periodizationsCount }, upcomingCount] =
+  const [totalAthletes, totalPeriodizations, upcomingCount] =
     await Promise.all([
       countCoachAthletes(supabase, userId, { includeTest }),
-      supabase
-        .from("periodizations")
-        .select("id", { count: "exact", head: true }),
+      countCoachPeriodizations(supabase, { includeTest }),
       (async () => {
         const today = new Date().toISOString().slice(0, 10);
         const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -187,8 +176,6 @@ async function StatsAndGreeting({
         return count ?? 0;
       })(),
     ]);
-
-  const totalPeriodizations = periodizationsCount ?? 0;
 
   return (
     <>
@@ -251,7 +238,7 @@ async function LibrarySection({
   const [
     { count: workoutsCount },
     totalAthletes,
-    { count: periodizationsCount },
+    totalPeriodizations,
     { data: disciplinesData },
     { data: objectivesData },
     { data: blockStats },
@@ -259,7 +246,7 @@ async function LibrarySection({
   ] = await Promise.all([
     supabase.from("workouts").select("id", { count: "exact", head: true }),
     countCoachAthletes(supabase, userId, { includeTest }),
-    supabase.from("periodizations").select("id", { count: "exact", head: true }),
+    countCoachPeriodizations(supabase, { includeTest }),
     supabase
       .from("disciplines")
       .select("id, code, name, order_index")
@@ -286,7 +273,6 @@ async function LibrarySection({
   ]);
 
   const totalWorkouts = workoutsCount ?? 0;
-  const totalPeriodizations = periodizationsCount ?? 0;
   const disciplines = disciplinesData ?? [];
   const objectives = objectivesData ?? [];
 
@@ -549,7 +535,10 @@ export default async function DashboardPage({
     return null;
   }
 
-  const includeTest = parseIncludeTest(await searchParams);
+  // `?testAthletes=1` revela los atletas `is_test` (los escenarios de la
+  // batería de evaluación) en TODO el dashboard — roster, saludo y KPIs — no
+  // sólo en la tabla. Por defecto, ocultos.
+  const includeTest = parseIncludeTestAthletes(await searchParams);
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">

@@ -9,6 +9,7 @@ import { AthletesFilters } from "@/components/athletes/athletes-filters";
 import { AthletesTable } from "@/components/athletes/athletes-table";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
+import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -19,12 +20,16 @@ interface AthletesPageProps {
 function parseSearchParams(raw: RawSearchParams): {
   q: string;
   onlyActive: boolean;
+  includeTest: boolean;
 } {
   const q = Array.isArray(raw.q) ? raw.q[0] : raw.q;
   const active = Array.isArray(raw.active) ? raw.active[0] : raw.active;
   return {
     q: (q ?? "").toString().slice(0, 200),
     onlyActive: active !== "0",
+    // `?testAthletes=1` revela los atletas de la batería de evaluación. Por
+    // defecto, fuera del listado y fuera de los contadores de la cabecera.
+    includeTest: parseIncludeTestAthletes(raw),
   };
 }
 
@@ -35,7 +40,8 @@ export default async function AthletesPage({
   const raw = await searchParams;
   const filters = parseSearchParams(raw);
 
-  const { rows, totalActive, totalAll } = await fetchAthletesList(filters);
+  const { rows, totalActive, totalAll, totalTest } =
+    await fetchAthletesList(filters);
 
   const rowsVM = rows.map((r) => ({
     id: r.id,
@@ -74,17 +80,29 @@ export default async function AthletesPage({
         <NewAthleteDialog />
       </div>
 
-      {totalAll === 0 ? (
+      {/* `totalAll === 0` con atletas de prueba ocultos NO es una lista vacía
+          de verdad: seguimos mostrando los filtros (y con ellos el interruptor)
+          para que el coach pueda revelarlos. */}
+      {totalAll === 0 && totalTest === 0 ? (
         <AthletesEmptyTrigger />
       ) : (
         <AthletesFilters
           initialQ={filters.q}
           initialOnlyActive={filters.onlyActive}
+          includeTest={filters.includeTest}
+          testAthleteCount={totalTest}
         />
       )}
 
       {totalAll > 0 ? (
         <AthletesTable rows={rowsVM} hasActiveFilters={hasActiveFilters} />
+      ) : totalTest > 0 ? (
+        // Todo lo que hay está oculto: decirlo, en vez de dejar la página muda
+        // o mandar al coach al empty state de "crea tu primer atleta".
+        <p className="text-sm text-muted-foreground">
+          Todos tus atletas están marcados como de prueba. Activa «Mostrar
+          atletas de prueba» para verlos.
+        </p>
       ) : null}
     </div>
   );
