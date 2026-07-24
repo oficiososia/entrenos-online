@@ -39,6 +39,7 @@ import {
   type FotoFillWeekInput,
 } from "./foto-fill";
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
+import { isEngineSeededAssignment } from "./assign-catalog-workouts";
 
 // ---------------------------------------------------------------------------
 // Matriz de escenarios (sin intención declarada: NADIE pasa los hooks)
@@ -337,6 +338,9 @@ function makeFakeSupabase(tables: FakeTables, errors: Record<string, FakeError> 
       select: () => chain,
       order: () => chain,
       limit: () => chain,
+      // Paginación del catálogo (loadCatalogIndex). Pass-through: el fake
+      // sirve todas las filas de golpe y el motor corta al ver < 1000.
+      range: () => chain,
       eq: (col: string, val: unknown) => {
         filters.push((r) => r[col] === val);
         return chain;
@@ -585,5 +589,157 @@ describe("Fase 2c — CON intención declarada, fillFotoGridCore SÍ mueve el re
     const { supabase, upserted } = makeFakeSupabase(tables);
     expect((await fillFotoGridCore(supabase, "P1", "overwrite")).ok).toBe(true);
     expect(serializeRows(upserted)).toEqual(GOLDEN_CORE_ROWS);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// NIVEL 3 — P0: rellenar la foto NO puede borrar el calendario del coach
+// ---------------------------------------------------------------------------
+//
+// El otro contrato congelado de este motor, y el que se rompió de verdad:
+// `fillFotoGridCore` llama a `assignCatalogWorkouts`, que hasta este fix hacía
+// `DELETE … WHERE microcycle_id IN (TODOS los del plan) AND status='planned'`.
+// Como TODO lo planificado nace 'planned', cada rellenado —y también cada
+// guardado de dial, modo o objetivo, que llaman aquí— se llevaba por delante
+// las propuestas de IA aceptadas, los entrenos asignados a mano y las sesiones
+// de biblioteca. Aquí se prueba de punta a punta, sobre la BD en memoria: no
+// el predicado, sino el efecto REAL sobre la tabla.
+
+/** El fixture base + lo que `assignCatalogWorkouts` necesita para llegar a correr. */
+function makeCalendarFixture(): FakeTables {
+  const { tables } = makeCoreFixture("tabla-vacia");
+  tables.athlete_levels = [{ id: 6, n: 6 }];
+  tables.objectives = [];
+  // Un workout por (disciplina, zona) de la rejilla — así resolveOrGenerate
+  // resuelve siempre y ninguna fila sale marcada como GENERADA.
+  tables.workouts = CORE_DISCIPLINES.filter((d) => d.code !== "gimnasio").flatMap((d) =>
+    CORE_ZONES.map((_code, zi) => ({
+      id: d.id * 1000 + zi + 1,
+      workout_blocks: {
+        discipline_id: d.id,
+        zone_id: d.id * 100 + zi + 1,
+        objective_id: null,
+        level_id: 6,
+        estimated_tss: 40,
+      },
+    })),
+  );
+  tables.workout_assignments = [];
+  return tables;
+}
+
+/** Asignación ya existente en la tabla, con todo a null salvo lo indicado. */
+function seededAssignment(row: Partial<FakeRow> & { id: string; microcycle_id: string }): FakeRow {
+  return {
+    scheduled_date: "2026-01-07",
+    scheduled_time: null,
+    workout_id: null,
+    session_id: null,
+    custom_description: null,
+    planned_tss: null,
+    planned_duration_s: null,
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+    generated_status: null,
+    status: "planned",
+    ...row,
+  };
+}
+
+/**
+ * IDs de las asignaciones PREEXISTENTES que siguen en la tabla. Las que crea el
+ * motor en la pasada no tienen `id` (lo pone la BD), así que quedan fuera: aquí
+ * solo interesa quién SOBREVIVIÓ.
+ */
+const survivorIds = (tables: FakeTables): string[] =>
+  (tables.workout_assignments ?? []).filter((r) => typeof r.id === "string").map((r) => String(r.id));
+
+describe("P0 — fillFotoGridCore ya no borra el trabajo del coach ni el de la IA", () => {
+  it("regenerar la foto entera conserva la propuesta de IA, el entreno a mano y la sesión de biblioteca", async () => {
+    const tables = makeCalendarFixture();
+    tables.workout_assignments = [
+      // Propuesta de IA aceptada (chat/proposals-actions.ts · acceptAsCustom).
+      seededAssignment({ id: "ia", microcycle_id: "mc1", custom_description: "4x8' a umbral, 2' rec" }),
+      // Entreno del catálogo asignado a mano (assignWorkout desde el calendario).
+      seededAssignment({ id: "mano", microcycle_id: "mc2", workout_id: 3002 }),
+      // Sesión de biblioteca (assignSession).
+      seededAssignment({ id: "biblioteca", microcycle_id: "mc3", session_id: "S1" }),
+      // Lo que el motor sí sembró: esto SÍ debe regenerarse.
+      seededAssignment({ id: "motor", microcycle_id: "mc4", workout_id: 3002, planned_tss: 40 }),
+    ];
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(survivorIds(tables).sort()).toEqual(["biblioteca", "ia", "mano"]);
+    expect(result.assignmentsPreserved).toBe(3);
+    // Y sí ha hecho su trabajo: el calendario se ha vuelto a sembrar.
+    expect(result.assignmentsCreated).toBeGreaterThan(0);
+  });
+
+  it("SABOTAJE — sin el criterio de propiedad las cuatro filas serían del motor y desaparecerían", () => {
+    // Fija la expectativa al revés: si alguien relajara el predicado hasta
+    // "todo lo planificado es mío", el test de arriba dejaría 0 supervivientes.
+    // Aquí solo se comprueba que las tres filas protegidas NO comparten shape
+    // con la del motor, que es lo único que las salva.
+    expect(isEngineSeededAssignment({ workout_id: null, custom_description: "4x8' a umbral, 2' rec" })).toBe(false);
+    expect(isEngineSeededAssignment({ workout_id: 3002, custom_description: null, planned_tss: null })).toBe(false);
+    expect(isEngineSeededAssignment({ workout_id: null, session_id: "S1", custom_description: null })).toBe(false);
+    expect(isEngineSeededAssignment({ workout_id: 3002, custom_description: null, planned_tss: 40 })).toBe(true);
+  });
+
+  it("'Rellenar' (fill-empty) no toca el calendario de una semana cuya rejilla ni mira", async () => {
+    const tables = makeCalendarFixture();
+    // mc1 ya tiene rejilla → fill-empty la salta entera.
+    tables.microcycle_zone_distribution = [
+      { microcycle_id: "mc1", zone_id: 302, discipline_id: 3, planned_sessions_count: 2 },
+    ];
+    tables.workout_assignments = [
+      // Fila con el shape EXACTO del motor: solo la salva estar fuera del alcance.
+      seededAssignment({ id: "motor-mc1", microcycle_id: "mc1", workout_id: 3002, planned_tss: 40 }),
+    ];
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "fill-empty");
+
+    expect(result.ok).toBe(true);
+    expect(survivorIds(tables)).toEqual(["motor-mc1"]);
+  });
+
+  it("el alcance del caller (una sola semana) no puede tocar el calendario de las demás", async () => {
+    const tables = makeCalendarFixture();
+    tables.workout_assignments = [
+      seededAssignment({ id: "motor-mc1", microcycle_id: "mc1", workout_id: 3002, planned_tss: 40 }),
+      seededAssignment({ id: "motor-mc5", microcycle_id: "mc5", workout_id: 3002, planned_tss: 40 }),
+    ];
+    const { supabase } = makeFakeSupabase(tables);
+
+    // Lo que hace upsertMicrocycleZoneTargets al cambiar los % de UNA semana.
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite", undefined, {
+      calendarMicrocycleIds: ["mc5"],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(survivorIds(tables)).toEqual(["motor-mc1"]); // mc5 sí se regeneró
+  });
+
+  it("idempotencia: dos rellenados seguidos dejan el MISMO calendario, sin duplicar", async () => {
+    const tables = makeCalendarFixture();
+    const { supabase } = makeFakeSupabase(tables);
+
+    expect((await fillFotoGridCore(supabase, "P1", "overwrite")).ok).toBe(true);
+    const afterFirst = (tables.workout_assignments ?? []).map(
+      (r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`,
+    );
+    expect(afterFirst.length).toBeGreaterThan(0);
+
+    expect((await fillFotoGridCore(supabase, "P1", "overwrite")).ok).toBe(true);
+    const afterSecond = (tables.workout_assignments ?? []).map(
+      (r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`,
+    );
+
+    expect(afterSecond.sort()).toEqual(afterFirst.sort());
   });
 });

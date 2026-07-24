@@ -490,12 +490,17 @@ export async function upsertMicrocycleZoneTargets(input: {
     };
   }
 
-  // Re-renderizar toda la foto desde los nuevos targets.
+  // Re-renderizar la foto desde los nuevos targets. El CALENDARIO se acota a
+  // los microciclos que esta llamada ha tocado (P0: antes, cambiar los targets
+  // de UNA semana borraba las asignaciones de TODAS — con ellas, las propuestas
+  // de IA aceptadas y los entrenos que el coach había puesto a mano). La
+  // rejilla se sigue recomputando entera a propósito: ver FillFotoOptions.
   const fillResult = await fillFotoGridCore(
     supabase,
     parsed.data.periodizationId,
     "overwrite",
     coachId,
+    { calendarMicrocycleIds: parsed.data.updates.map((u) => u.microcycleId) },
   );
   if (!fillResult.ok) {
     return {

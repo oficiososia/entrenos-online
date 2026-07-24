@@ -196,7 +196,14 @@ export async function acceptPeriodObjective(input: {
     return { ok: false, error: statusErr.message };
   }
 
-  const fillResult = await fillFotoGridCore(supabase, input.periodizationId, "overwrite", coachId);
+  // El objetivo solo mueve los targets de SU tramo (microIdsInRange, y de esos
+  // solo los que no estaban bloqueados por is_manual_override), así que el
+  // CALENDARIO se rehace solo ahí. P0: antes, aceptar un objetivo de 3 semanas
+  // borraba las asignaciones de todo el plan.
+  const touchedMicroIds = [...new Set(rowsToWrite.map((r) => r.microcycle_id))];
+  const fillResult = await fillFotoGridCore(supabase, input.periodizationId, "overwrite", coachId, {
+    calendarMicrocycleIds: touchedMicroIds,
+  });
   if (!fillResult.ok) {
     return { ok: false, error: `Objetivo aceptado pero fallo el re-render de la foto: ${fillResult.error}` };
   }

@@ -4,6 +4,7 @@ import {
   assignDays,
   assignCatalogWorkouts,
   buildLongTargetIndex,
+  isEngineSeededAssignment,
   resolveLongDurationOverride,
   type SupabaseLike,
 } from "./assign-catalog-workouts";
@@ -138,10 +139,38 @@ function makeChain(result: unknown) {
   return chain;
 }
 
+/**
+ * Chain que SÍ honra `.in()`/`.eq()`. Hace falta para el P0: el motor acota su
+ * lectura y su borrado por `microcycle_id`, así que un fake que ignore el
+ * filtro haría pasar un test de ALCANCE que en producción no se cumple.
+ */
+function makeFilteredChain<T extends Record<string, unknown>>(rows: readonly T[]) {
+  let current = [...rows];
+  const chain: Record<string, unknown> = {};
+  for (const m of ["select", "order", "range", "limit"]) chain[m] = () => chain;
+  chain.eq = (column: string, value: unknown) => {
+    current = current.filter((r) => r[column] === value);
+    return chain;
+  };
+  chain.in = (column: string, values: readonly unknown[]) => {
+    const allowed = new Set(values);
+    current = current.filter((r) => allowed.has(r[column]));
+    return chain;
+  };
+  const resolved = () => Promise.resolve({ data: current, error: null });
+  chain.single = () => Promise.resolve({ data: current[0] ?? null, error: null });
+  chain.maybeSingle = () => Promise.resolve({ data: current[0] ?? null, error: null });
+  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
+    resolved().then(resolve, reject);
+  return chain;
+}
+
 const PERIO_ID = "10000000-0000-4000-8000-000000000001";
 const ATHLETE_ID = "20000000-0000-4000-8000-000000000001";
 const MESO_ID = "30000000-0000-4000-8000-000000000001";
 const MICRO_ID = "40000000-0000-4000-8000-000000000001";
+/** Segunda semana del MISMO mesociclo — solo existe con `twoMicrocycles`. */
+const MICRO_ID_2 = "40000000-0000-4000-8000-000000000002";
 const PHASE_ID = 2;
 const DISC_CARRERA = 3;
 const ZONE_Z2 = 20;
@@ -156,6 +185,27 @@ const WORKOUT_Z2 = 501;
 /** workout del catálogo para la zona Z4 — dura, nunca larga. */
 const WORKOUT_Z4 = 502;
 
+/**
+ * Asignación que YA existe en BD cuando corre el motor — lo que el P0 se
+ * llevaba por delante. Shape idéntico al SELECT de propiedad que hace
+ * `loadPlannedAssignments`.
+ */
+interface FakeExistingAssignment {
+  id: string;
+  microcycle_id: string;
+  scheduled_date: string;
+  workout_id: number | null;
+  session_id: string | null;
+  scheduled_time: string | null;
+  custom_description: string | null;
+  planned_tss: number | null;
+  override_warmup_session_id: string | null;
+  override_cooldown_session_id: string | null;
+  generated_status?: "pending" | "accepted" | "rejected" | null;
+  /** El fake filtra por él, igual que el `.eq("status","planned")` real. */
+  status: "planned" | "completed" | "skipped";
+}
+
 interface FakeSupabaseOptions {
   /**
    * Obj6 completo: añade una TERCERA celda (carrera, Z3) sin workout en el
@@ -166,17 +216,27 @@ interface FakeSupabaseOptions {
   includeZ3Gap?: boolean;
   /**
    * Obj6 completo: simula que `workout_assignments.generated_status` NO
-   * existe todavía en BD — el insert.mock devuelve 42703 la PRIMERA vez que
-   * ve la columna en las filas, para ejercitar el reintento defensivo de
-   * `assignCatalogWorkouts` (`toInsertRow`/`generatedStatusColumnMissing`).
+   * existe todavía en BD — tanto el SELECT de propiedad como el INSERT
+   * devuelven 42703 al mencionar la columna, para ejercitar los dos
+   * reintentos defensivos de `assignCatalogWorkouts`.
    */
   forceMissingGeneratedStatusColumn?: boolean;
+  /** Asignaciones planificadas ya presentes en los microciclos del alcance. */
+  existingAssignments?: FakeExistingAssignment[];
+  /** Añade una SEGUNDA semana al plan, para poder probar el ALCANCE. */
+  twoMicrocycles?: boolean;
 }
 
 function makeFakeSupabase(
   opts: FakeSupabaseOptions = {},
-): { supabase: SupabaseLike; insertedRows: FakeAssignmentRow[] } {
+): {
+  supabase: SupabaseLike;
+  insertedRows: FakeAssignmentRow[];
+  /** IDs que el motor pidió BORRAR (nunca debería haber ahí nada ajeno). */
+  deletedIds: string[];
+} {
   const insertedRows: FakeAssignmentRow[] = [];
+  const deletedIds: string[] = [];
   const supabase: SupabaseLike = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     from(table: string): any {
@@ -224,30 +284,66 @@ function makeFakeSupabase(
           return makeChain({
             data: [
               { id: MICRO_ID, week_start: "2026-01-05", microcycle_type: "CARGA", mesocycle_id: MESO_ID, target_tss: 300 },
-            ],
-            error: null,
-          });
-        case "microcycle_zone_distribution":
-          return makeChain({
-            data: [
-              { microcycle_id: MICRO_ID, zone_id: ZONE_Z2, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
-              { microcycle_id: MICRO_ID, zone_id: ZONE_Z4, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
-              ...(opts.includeZ3Gap
-                ? [{ microcycle_id: MICRO_ID, zone_id: ZONE_Z3, discipline_id: DISC_CARRERA, planned_sessions_count: 1 }]
+              ...(opts.twoMicrocycles
+                ? [{ id: MICRO_ID_2, week_start: "2026-01-12", microcycle_type: "CARGA", mesocycle_id: MESO_ID, target_tss: 300 }]
                 : []),
             ],
             error: null,
           });
+        case "microcycle_zone_distribution":
+          return makeFilteredChain([
+            { microcycle_id: MICRO_ID, zone_id: ZONE_Z2, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+            { microcycle_id: MICRO_ID, zone_id: ZONE_Z4, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+            ...(opts.includeZ3Gap
+              ? [{ microcycle_id: MICRO_ID, zone_id: ZONE_Z3, discipline_id: DISC_CARRERA, planned_sessions_count: 1 }]
+              : []),
+            ...(opts.twoMicrocycles
+              ? [
+                  { microcycle_id: MICRO_ID_2, zone_id: ZONE_Z2, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+                  { microcycle_id: MICRO_ID_2, zone_id: ZONE_Z4, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+                ]
+              : []),
+          ]);
         case "microcycle_plan_volume":
-          return makeChain({
-            data: [
-              { microcycle_id: MICRO_ID, discipline_id: DISC_CARRERA, planned_duration_s: 5 * 3600, planned_sessions_count: 2 },
-            ],
-            error: null,
-          });
+          return makeFilteredChain([
+            { microcycle_id: MICRO_ID, discipline_id: DISC_CARRERA, planned_duration_s: 5 * 3600, planned_sessions_count: 2 },
+            ...(opts.twoMicrocycles
+              ? [{ microcycle_id: MICRO_ID_2, discipline_id: DISC_CARRERA, planned_duration_s: 5 * 3600, planned_sessions_count: 2 }]
+              : []),
+          ]);
         case "workout_assignments":
           return {
-            delete: () => makeChain({ error: null }),
+            // SELECT de propiedad (loadPlannedAssignments). Pre-migración de
+            // `generated_status` devuelve 42703 igual que lo haría PostgREST.
+            select: (columns: string) => {
+              if (opts.forceMissingGeneratedStatusColumn && columns.includes("generated_status")) {
+                return makeChain({
+                  data: null,
+                  error: {
+                    code: "42703",
+                    message: 'column workout_assignments.generated_status does not exist',
+                  },
+                });
+              }
+              const rows = (opts.existingAssignments ?? []).map((r) => {
+                if (!opts.forceMissingGeneratedStatusColumn) return r;
+                // Columna ausente = campo ausente del todo (undefined), no null.
+                const { generated_status: _omit, ...rest } = r;
+                void _omit;
+                return rest;
+              });
+              return makeFilteredChain(rows);
+            },
+            delete: () => {
+              const chain: Record<string, unknown> = {};
+              chain.in = (_column: string, ids: string[]) => {
+                deletedIds.push(...ids);
+                return makeChain({ error: null });
+              };
+              chain.eq = () => chain;
+              chain.then = (resolve: (v: unknown) => void) => Promise.resolve({ error: null }).then(resolve);
+              return chain;
+            },
             insert: (rows: FakeAssignmentRow[]) => {
               if (
                 opts.forceMissingGeneratedStatusColumn &&
@@ -270,7 +366,7 @@ function makeFakeSupabase(
       }
     },
   };
-  return { supabase, insertedRows };
+  return { supabase, insertedRows, deletedIds };
 }
 
 describe("assignCatalogWorkouts — el LARGO se dimensiona por longSessionTargets (veredicto de realismo it13)", () => {
@@ -398,5 +494,371 @@ describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
     expect(result.ok).toBe(true);
     expect(insertedRows.length).toBeGreaterThan(0);
     expect(insertedRows.every((r) => r.generated_status === null)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// P0 — el rellenado ya NO borra el trabajo del coach ni el de la IA
+// ---------------------------------------------------------------------------
+//
+// El bug: `DELETE … WHERE microcycle_id IN (TODOS) AND status='planned'` en
+// CADA pasada. Como todo lo planificado nace 'planned', se llevaba por delante
+// las propuestas de IA aceptadas, los entrenos asignados a mano, las sesiones
+// de biblioteca, la fuerza y la cola "Por validar" ya revisada.
+//
+// Cada protección se valida por SABOTAJE: junto al caso protegido va su
+// GEMELO, idéntico salvo en la columna que lo protege, y ese SÍ se borra. Sin
+// esa pareja, un predicado que devolviera `false` siempre haría pasar todos
+// los tests de supervivencia sin proteger nada real.
+
+/** Fila existente con todo a null salvo lo que el caso quiera marcar. */
+function existingAssignment(
+  overrides: Partial<FakeExistingAssignment> & { id: string },
+): FakeExistingAssignment {
+  return {
+    microcycle_id: MICRO_ID,
+    scheduled_date: "2026-01-08",
+    workout_id: null,
+    session_id: null,
+    scheduled_time: null,
+    custom_description: null,
+    planned_tss: null,
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+    generated_status: null,
+    status: "planned",
+    ...overrides,
+  };
+}
+
+/**
+ * Fila con el shape EXACTO que escribe el motor (workout de catálogo, carga
+ * por sesión, sin marcas humanas). Es el gemelo de sabotaje: todo lo que se
+ * parezca a esto SÍ debe borrarse.
+ */
+function engineSeededAssignment(
+  overrides: Partial<FakeExistingAssignment> & { id: string },
+): FakeExistingAssignment {
+  return existingAssignment({ workout_id: WORKOUT_Z2, planned_tss: 120, ...overrides });
+}
+
+describe("isEngineSeededAssignment — de quién es cada asignación (predicado puro)", () => {
+  it("SÍ es del motor: workout de catálogo + carga por sesión y ninguna marca humana", () => {
+    expect(isEngineSeededAssignment(engineSeededAssignment({ id: "a" }))).toBe(true);
+  });
+
+  it("SÍ es del motor: la fila GENERADA todavía pendiente de validar", () => {
+    expect(
+      isEngineSeededAssignment(
+        engineSeededAssignment({
+          id: "a",
+          custom_description: "⚙ GENERADO: adaptado de Z2 para Z3 — pendiente de validación del coach",
+          generated_status: "pending",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["fuerza / texto libre / propuesta IA custom (sin workout)", { workout_id: null }],
+    ["sesión de biblioteca (session_id)", { session_id: "90000000-0000-4000-8000-000000000001" }],
+    ["alguien le puso hora", { scheduled_time: "07:30:00" }],
+    ["calentamiento sustituido", { override_warmup_session_id: "90000000-0000-4000-8000-000000000002" }],
+    ["vuelta a la calma sustituida", { override_cooldown_session_id: "90000000-0000-4000-8000-000000000003" }],
+    ["descripción escrita por una persona", { custom_description: "Rodaje suave, sin mirar el ritmo" }],
+    ["generado que el coach YA validó", { generated_status: "accepted" as const }],
+    ["generado que el coach rechazó", { generated_status: "rejected" as const }],
+    ["entreno de catálogo puesto a mano (sin carga del motor)", { planned_tss: null }],
+  ])("NO es del motor: %s", (_label, patch) => {
+    expect(isEngineSeededAssignment(engineSeededAssignment({ id: "a", ...patch }))).toBe(false);
+  });
+
+  it("columna generated_status AUSENTE (migración sin aplicar) = sin información, no bloquea", () => {
+    const { generated_status: _omit, ...withoutColumn } = engineSeededAssignment({ id: "a" });
+    void _omit;
+    expect(isEngineSeededAssignment(withoutColumn)).toBe(true);
+  });
+});
+
+describe("assignCatalogWorkouts — (a) el trabajo de la IA sobrevive al rellenado", () => {
+  it("una propuesta de IA aceptada como custom (acceptAsCustom) NO se borra", async () => {
+    const aiProposal = existingAssignment({
+      id: "ia-1",
+      custom_description: "6x1000 a ritmo umbral con 200 de recuperación",
+    });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [aiProposal] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).not.toContain("ia-1");
+    expect(result.preserved).toBe(1);
+    expect(result.deleted).toBe(0);
+  });
+
+  it("la cola 'Por validar' YA revisada (generated_status='accepted') NO se borra…", async () => {
+    const reviewed = engineSeededAssignment({
+      id: "validada",
+      custom_description: "⚙ GENERADO: adaptado de Z2 para Z3",
+      generated_status: "accepted",
+    });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [reviewed] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok && result.preserved).toBe(1);
+    expect(deletedIds).toEqual([]);
+  });
+
+  it("…pero la MISMA fila sin revisar ('pending') sí se regenera [SABOTAJE]", async () => {
+    const pending = engineSeededAssignment({
+      id: "sin-validar",
+      custom_description: "⚙ GENERADO: adaptado de Z2 para Z3",
+      generated_status: "pending",
+    });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [pending] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(deletedIds).toEqual(["sin-validar"]);
+    expect(result.ok && result.preserved).toBe(0);
+  });
+});
+
+describe("assignCatalogWorkouts — (b) el trabajo del coach sobrevive al rellenado", () => {
+  it("entreno de catálogo asignado A MANO (assignWorkout), sesión de biblioteca y texto libre: los tres se conservan", async () => {
+    const manuales = [
+      // assignWorkout con un workout del catálogo: el caso más difícil, porque
+      // solo lo separa del motor la carga por sesión que el coach nunca escribe.
+      existingAssignment({ id: "mano-catalogo", workout_id: 777 }),
+      // assignSession (biblioteca).
+      existingAssignment({ id: "mano-sesion", session_id: "90000000-0000-4000-8000-000000000001" }),
+      // assignWorkout con descripción libre.
+      existingAssignment({ id: "mano-texto", custom_description: "Test de 20 min, cuesta suave" }),
+    ];
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: manuales });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).toEqual([]);
+    expect(result.preserved).toBe(3);
+  });
+
+  it("la fuerza (workout_id null + dosis) sobrevive: su hermana la recoloca, no la recrea desde aquí", async () => {
+    const fuerza = existingAssignment({ id: "gym", custom_description: "3 x 8 (20) ~65% 1RM. R:1m30" });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [fuerza] });
+
+    await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(deletedIds).toEqual([]);
+  });
+
+  it("un entreno que el atleta ya ha completado no entra siquiera en el reparto", async () => {
+    const hecho = engineSeededAssignment({ id: "hecho", status: "completed" });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [hecho] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(deletedIds).toEqual([]);
+    expect(result.ok && result.preserved).toBe(0); // ni preservada ni borrada: fuera del alcance
+  });
+});
+
+describe("assignCatalogWorkouts — (c) una movida de día sobrevive", () => {
+  it("la asignación que el coach arrastró a otro día sigue ahí, y en el día al que la movió", async () => {
+    // moveAssignment (actions.ts) solo hace UPDATE de scheduled_date /
+    // microcycle_id: la fila conserva las marcas de quien la creó. Aquí, una
+    // sesión de biblioteca movida del miércoles al viernes.
+    const movida = existingAssignment({
+      id: "movida",
+      session_id: "90000000-0000-4000-8000-000000000001",
+      scheduled_date: "2026-01-09",
+    });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [movida] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(deletedIds).toEqual([]);
+    expect(result.ok && result.preserved).toBe(1);
+  });
+
+  it("LÍMITE CONOCIDO: mover una fila que el motor sembró NO la protege — es indistinguible de una sin mover", async () => {
+    // Documentado a propósito (ver isEngineSeededAssignment): sin una columna
+    // de PROCEDENCIA, una fila del motor arrastrada a otro día sigue teniendo
+    // exactamente las mismas columnas que una que nadie tocó. Este test fija
+    // el límite para que no se descubra en producción.
+    const engineMoved = engineSeededAssignment({ id: "motor-movida", scheduled_date: "2026-01-11" });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [engineMoved] });
+
+    await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(deletedIds).toEqual(["motor-movida"]);
+  });
+});
+
+describe("assignCatalogWorkouts — (d) regenerar SÍ rehace lo que el motor sembró", () => {
+  it("borra sus propias filas y vuelve a crear las sesiones de la foto", async () => {
+    const previas = [
+      engineSeededAssignment({ id: "motor-1", workout_id: WORKOUT_Z2, scheduled_date: "2026-01-05" }),
+      engineSeededAssignment({ id: "motor-2", workout_id: WORKOUT_Z4, scheduled_date: "2026-01-06" }),
+    ];
+    const { supabase, deletedIds, insertedRows } = makeFakeSupabase({ existingAssignments: previas });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...deletedIds].sort()).toEqual(["motor-1", "motor-2"]);
+    expect(result.deleted).toBe(2);
+    expect(result.preserved).toBe(0);
+    expect(insertedRows).toHaveLength(2);
+    expect(insertedRows.map((r) => r.workout_id).sort()).toEqual([WORKOUT_Z2, WORKOUT_Z4]);
+  });
+});
+
+describe("assignCatalogWorkouts — (e) idempotencia: repetir la foto no destruye ni duplica", () => {
+  it("segunda pasada = mismas asignaciones que la primera, sin duplicar", async () => {
+    const first = makeFakeSupabase();
+    const r1 = await assignCatalogWorkouts(first.supabase, PERIO_ID, 6);
+    expect(r1.ok).toBe(true);
+    expect(first.insertedRows).toHaveLength(2);
+
+    // Lo que la primera pasada dejó en BD, tal cual, para la segunda.
+    const persisted = first.insertedRows.map((r, i) =>
+      existingAssignment({
+        id: `motor-${i}`,
+        microcycle_id: r.microcycle_id,
+        scheduled_date: r.scheduled_date,
+        workout_id: r.workout_id,
+        planned_tss: r.planned_tss,
+        custom_description: r.custom_description,
+        generated_status: r.generated_status ?? null,
+      }),
+    );
+    const second = makeFakeSupabase({ existingAssignments: persisted });
+    const r2 = await assignCatalogWorkouts(second.supabase, PERIO_ID, 6);
+
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.deleted).toBe(2);
+    expect(second.insertedRows).toHaveLength(2);
+    // Mismo resultado final: mismos (fecha, workout), no el doble.
+    const key = (r: FakeAssignmentRow) => `${r.scheduled_date}|${r.workout_id}`;
+    expect(second.insertedRows.map(key).sort()).toEqual(first.insertedRows.map(key).sort());
+  });
+
+  it("una fila del motor que no se pudo reconocer (sin carga) NO se duplica: el hueco ya está ocupado", async () => {
+    // El límite declarado de isEngineSeededAssignment: planned_tss null la
+    // protege por si fuera del coach. Sin el anti-duplicado por hueco, la
+    // pasada siguiente crearía una segunda copia del mismo entreno el mismo
+    // día. Se replica el hueco EXACTO que el motor elige.
+    const probe = makeFakeSupabase();
+    await assignCatalogWorkouts(probe.supabase, PERIO_ID, 6);
+    const z2 = probe.insertedRows.find((r) => r.workout_id === WORKOUT_Z2)!;
+
+    const { supabase, deletedIds, insertedRows } = makeFakeSupabase({
+      existingAssignments: [
+        existingAssignment({
+          id: "sin-carga",
+          scheduled_date: z2.scheduled_date,
+          workout_id: WORKOUT_Z2,
+          planned_tss: null,
+        }),
+      ],
+    });
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).toEqual([]);
+    expect(result.skippedOccupied).toBe(1);
+    expect(insertedRows.filter((r) => r.workout_id === WORKOUT_Z2)).toHaveLength(0);
+  });
+});
+
+describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecución rellena", () => {
+  it("una semana FUERA del alcance no se toca: ni se lee, ni se borra, ni se siembra", async () => {
+    const otraSemana = engineSeededAssignment({
+      id: "semana-2",
+      microcycle_id: MICRO_ID_2,
+      scheduled_date: "2026-01-13",
+    });
+    const { supabase, deletedIds, insertedRows } = makeFakeSupabase({
+      twoMicrocycles: true,
+      existingAssignments: [otraSemana],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, undefined, {
+      microcycleIds: [MICRO_ID],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).toEqual([]); // la fila de la semana 2 ni se mira
+    expect(insertedRows.every((r) => r.microcycle_id === MICRO_ID)).toBe(true);
+  });
+
+  it("sin alcance declarado sigue trabajando sobre TODO el plan (comportamiento histórico)", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({ twoMicrocycles: true });
+
+    await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(new Set(insertedRows.map((r) => r.microcycle_id))).toEqual(new Set([MICRO_ID, MICRO_ID_2]));
+  });
+
+  it("alcance vacío = no se toca NADA (ni un borrado de más)", async () => {
+    const previa = engineSeededAssignment({ id: "motor-1" });
+    const { supabase, deletedIds, insertedRows } = makeFakeSupabase({ existingAssignments: [previa] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, undefined, { microcycleIds: [] });
+
+    expect(result).toEqual({
+      ok: true,
+      created: 0,
+      generated: 0,
+      unresolved: 0,
+      schedWarningWeeks: 0,
+      deleted: 0,
+      preserved: 0,
+      skippedOccupied: 0,
+      weekSchedules: [],
+    });
+    expect(deletedIds).toEqual([]);
+    expect(insertedRows).toEqual([]);
+  });
+
+  it("un microciclo ajeno al plan no puede colar un borrado (se intersecta con los del plan)", async () => {
+    const previa = engineSeededAssignment({ id: "motor-1" });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [previa] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, undefined, {
+      microcycleIds: ["50000000-0000-4000-8000-0000000000ff"],
+    });
+
+    expect(result.ok && result.deleted).toBe(0);
+    expect(deletedIds).toEqual([]);
+  });
+});
+
+describe("assignCatalogWorkouts — la propiedad se decide igual sin la columna generated_status", () => {
+  it("pre-migración: el marcador de texto basta para reconocer lo GENERADO del motor", async () => {
+    const generada = engineSeededAssignment({
+      id: "generada-vieja",
+      custom_description: "⚙ GENERADO: adaptado de Z2 para Z3",
+    });
+    const coach = existingAssignment({ id: "del-coach", custom_description: "Series en cuesta" });
+    const { supabase, deletedIds } = makeFakeSupabase({
+      forceMissingGeneratedStatusColumn: true,
+      existingAssignments: [generada, coach],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    expect(deletedIds).toEqual(["generada-vieja"]);
+    expect(result.ok && result.preserved).toBe(1);
   });
 });
