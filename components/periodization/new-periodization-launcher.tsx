@@ -21,6 +21,10 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
+import {
+  readDraftHandoff,
+  type PeriodizationDraftHandoff,
+} from "@/components/periodization/draft-handoff";
 import type { MethodologyListItem } from "@/lib/methodologies/queries";
 
 interface AthleteLite {
@@ -64,6 +68,26 @@ export function NewPeriodizationLauncher({
   const searchParams = useSearchParams();
   const autoOpenForm = searchParams.get("form") === "1";
 
+  // ...y recogemos el borrador que dejó la superficie conversacional para
+  // sembrarlo, en vez de abrir el formulario en blanco (que era perder todo lo
+  // que el entrenador ya había dicho). sessionStorage no existe en el render del
+  // servidor, así que se lee en un efecto: hasta que la lectura termina NO
+  // abrimos el diálogo (si no, se vería un instante vacío antes de sembrarse), y
+  // el `key` fuerza el remontaje para que el formulario tome los valores en sus
+  // inicializadores de estado.
+  const [handoff, setHandoff] = React.useState<{
+    done: boolean;
+    value?: PeriodizationDraftHandoff;
+  }>({ done: false });
+
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage solo existe en cliente; lectura de un solo uso al montar
+    setHandoff({
+      done: true,
+      value: autoOpenForm ? (readDraftHandoff() ?? undefined) : undefined,
+    });
+  }, [autoOpenForm]);
+
   return (
     <div className="flex flex-col items-end gap-1">
       <Button render={<Link href={href} />}>
@@ -74,6 +98,7 @@ export function NewPeriodizationLauncher({
       {/* Escape hatch discreto hacia el formulario clásico. El diálogo se
           controla por su propio trigger interno. */}
       <NewPeriodizationDialog
+        key={handoff.value ? "seeded" : "blank"}
         athletes={athletes}
         testAthleteIds={testAthleteIds}
         methodologies={methodologies}
@@ -82,7 +107,8 @@ export function NewPeriodizationLauncher({
         triggerLabel="Prefiero el formulario"
         triggerVariant="outline"
         triggerSize="sm"
-        autoOpen={autoOpenForm}
+        autoOpen={autoOpenForm && handoff.done}
+        initialValues={handoff.value}
       />
     </div>
   );

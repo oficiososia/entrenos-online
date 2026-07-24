@@ -17,7 +17,6 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Loader2,
@@ -55,6 +54,14 @@ import {
   mesocycleWeeks,
   totalPlanWeeks,
 } from "@/lib/periodization/mesocycle-duration";
+import {
+  creationLaunchedReply,
+  detectCreateIntent,
+  missingRequiredFields,
+  truthfulCreationReply,
+  type CopilotTurn,
+} from "@/lib/ai/periodization-draft-prompt";
+import { writeDraftHandoff } from "@/components/periodization/draft-handoff";
 import {
   extractDraftPatch,
   getAthleteProfileLite,
@@ -210,6 +217,26 @@ function buildMesocycles(args: {
   });
 }
 
+/** Lo único del borrador de lo que depende la estructura de mesociclos. */
+type MesoInputs = Pick<
+  ConversationalDraft,
+  "start_date" | "end_date" | "event_date" | "methodology_id"
+>;
+
+/** ¿La estructura sirve para crear? (al menos un mesociclo bien formado). */
+function isMesosValid(mesos: readonly MesoDraft[]): boolean {
+  return (
+    mesos.length > 0 &&
+    mesos.every(
+      (m) =>
+        !!m.phase_code &&
+        !!m.start_date &&
+        !!m.end_date &&
+        m.start_date <= m.end_date,
+    )
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Componente principal                                                        */
 /* -------------------------------------------------------------------------- */
@@ -264,11 +291,19 @@ export function ConversationalPeriodizationSurface({
   const draftRef = React.useRef(draft);
   const touchedRef = React.useRef(touched);
   const profileRef = React.useRef(athleteProfile);
+  const messagesRef = React.useRef(messages);
+  const mesosRef = React.useRef(mesos);
+  const mesosDirtyRef = React.useRef(mesosDirty);
+  const submittingRef = React.useRef(submitting);
   React.useEffect(() => {
     draftRef.current = draft;
     touchedRef.current = touched;
     profileRef.current = athleteProfile;
-  }, [draft, touched, athleteProfile]);
+    messagesRef.current = messages;
+    mesosRef.current = mesos;
+    mesosDirtyRef.current = mesosDirty;
+    submittingRef.current = submitting;
+  }, [draft, touched, athleteProfile, messages, mesos, mesosDirty, submitting]);
 
   const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
   const openedOnceRef = React.useRef(false);
@@ -293,12 +328,160 @@ export function ConversationalPeriodizationSurface({
     window.setTimeout(() => setHighlighted(new Set()), 1400);
   }, []);
 
+  /* ---- estructura de mesociclos (derivada del borrador) ---- */
+
+  /**
+   * Genera la estructura de mesociclos para un borrador cualquiera, envolviendo
+   * `buildMesocycles` en try/catch defensivo: un fallo del motor de estructura no
+   * debe tumbar la página (devolvemos lista vacía y el coach puede ajustar a mano
+   * o crear igual). Pura: no toca estado.
+   *
+   * Toma el borrador por parámetro (y no del estado) para que el copiloto pueda
+   * crear el plan EN EL MISMO TURNO en que rellena los últimos campos, sin
+   * esperar al siguiente render.
+   */
+  const computeMesosFor = React.useCallback(
+    (d: MesoInputs): MesoDraft[] => {
+      if (!d.start_date || !d.end_date || d.start_date > d.end_date) return [];
+      try {
+        return buildMesocycles({
+          start_date: d.start_date,
+          end_date: d.end_date,
+          event_date: d.event_date || null,
+          methodology_id: d.methodology_id || null,
+          methodologies,
+          trainingPhases,
+        });
+      } catch (err) {
+        console.error("[ConversationalPeriodization] buildMesocycles", err);
+        return [];
+      }
+    },
+    [methodologies, trainingPhases],
+  );
+
+  /* ---- crear la periodización ---- */
+
+  /**
+   * Crea la periodización a partir de un borrador concreto. Es el ÚNICO camino
+   * de creación: lo usan tanto el botón "Crear periodización" como el copiloto
+   * cuando el entrenador le dice "créalo ya".
+   *
+   * Devuelve `{ ok }` en vez de tirar toasts para que cada llamante decida cómo
+   * contarlo (el botón con un toast, el copiloto con un mensaje en el chat).
+   */
+  const createFromDraft = React.useCallback(
+    async (
+      d: ConversationalDraft,
+      mesosToUse: MesoDraft[],
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (submittingRef.current) return { ok: false, error: "Ya se está creando." };
+
+      const missing = missingRequiredFields(d);
+      if (missing.length > 0) {
+        return { ok: false, error: truthfulCreationReply(missing) };
+      }
+      if (d.event_date && (d.event_date < d.start_date || d.event_date > d.end_date)) {
+        return {
+          ok: false,
+          error:
+            "La fecha del evento debe estar dentro del rango de la periodización.",
+        };
+      }
+      if (!isMesosValid(mesosToUse)) {
+        return {
+          ok: false,
+          error:
+            "Revisa la estructura del plan: cada mesociclo necesita fase, inicio y fin válidos.",
+        };
+      }
+
+      // notes finales = preferencias + notas (sin duplicar separadores).
+      const combinedNotes = [d.preferences_text.trim(), d.notes.trim()]
+        .filter(Boolean)
+        .join("\n\n");
+
+      // Reutiliza EXACTAMENTE la estructura visible en el lienzo, de modo que lo
+      // que se ve == lo que se crea. createPeriodization exige al menos un
+      // mesociclo (isMesosValid ya lo garantiza).
+      const mesocycles: MesoToCreate[] = mesosToUse.map((m) => ({
+        phase_code: m.phase_code,
+        start_date: m.start_date,
+        end_date: m.end_date,
+        notes: m.notes.trim() ? m.notes.trim() : null,
+        weekly_hours_target: null,
+      }));
+
+      setSubmitting(true);
+      submittingRef.current = true;
+      try {
+        const res = await createPeriodization({
+          athlete_id: d.athlete_id,
+          name: d.periodization_name.trim(),
+          start_date: d.start_date,
+          end_date: d.end_date,
+          notes: combinedNotes ? combinedNotes : null,
+          methodology_id: d.methodology_id || null,
+          mesocycles,
+        });
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        if (d.event_date && res.data?.id) {
+          await upsertPeriodizationGoalEvent(res.data.id, d.athlete_id, {
+            name: d.event_name.trim() || d.periodization_name.trim(),
+            event_date: d.event_date,
+            priority: d.priority,
+            sport: d.sport || null,
+            distance: d.distance || null,
+            notes: null,
+          });
+        }
+
+        // Aterrizar las horas/semana objetivo capturadas en el perfil del atleta.
+        // Best-effort: no bloquea la creación si falla (spec §8).
+        if (d.weekly_hours.trim()) {
+          try {
+            await setAthleteWeeklyHoursTarget(d.athlete_id, d.weekly_hours);
+          } catch (err) {
+            console.error(
+              "[ConversationalPeriodization] setAthleteWeeklyHoursTarget",
+              err,
+            );
+          }
+        }
+
+        toast.success("Periodización creada.");
+        // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
+        // (modo + frase por mesociclo), ANTES de la foto.
+        if (res.data?.id) {
+          router.push(`/periodization/${res.data.id}/objetivos`);
+        } else {
+          router.refresh();
+        }
+        return { ok: true };
+      } catch (err) {
+        console.error("[ConversationalPeriodization] create", err);
+        return { ok: false, error: "Error inesperado al crear." };
+      } finally {
+        setSubmitting(false);
+        submittingRef.current = false;
+      }
+    },
+    [router],
+  );
+
   /* ---- turno del entrenador (texto o voz) ---- */
 
   const runTurn = React.useCallback(
     async (transcript: string) => {
       const text = transcript.trim();
       if (!text || thinking) return;
+
+      const history: CopilotTurn[] = messagesRef.current.map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
 
       setMessages((prev) => [...prev, { role: "user", text }]);
       setThinking(true);
@@ -309,6 +492,7 @@ export function ConversationalPeriodizationSurface({
           athleteProfile: profileRef.current,
           methodologies,
           today: todayIso(),
+          history,
         });
 
         const before = draftRef.current;
@@ -324,7 +508,35 @@ export function ConversationalPeriodizationSurface({
         );
 
         setDraft(next);
+        draftRef.current = next;
         flashHighlight(changed);
+
+        // ¿El entrenador ha pedido CERRAR? Dos señales: el intent del modelo y un
+        // detector determinista sobre lo que ha escrito. Basta con una: el fallo
+        // que arreglamos es justo que decía "créalo ya" y no pasaba nada.
+        const wantsCreate =
+          result.intent === "create_plan" || detectCreateIntent(text);
+
+        if (wantsCreate) {
+          // Mesociclos coherentes con el borrador RECIÉN actualizado (si el coach
+          // los tocó a mano, mandan los suyos).
+          const mesosToUse = mesosDirtyRef.current
+            ? mesosRef.current
+            : computeMesosFor(next);
+          const res = await createFromDraft(next, mesosToUse);
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              text: res.ok
+                ? creationLaunchedReply(next.periodization_name)
+                : (res.error ??
+                  truthfulCreationReply(missingRequiredFields(next))),
+            },
+          ]);
+          return;
+        }
+
         setMessages((prev) => [
           ...prev,
           { role: "assistant", text: result.reply },
@@ -336,7 +548,14 @@ export function ConversationalPeriodizationSurface({
         setThinking(false);
       }
     },
-    [athletesSorted, flashHighlight, methodologies, thinking],
+    [
+      athletesSorted,
+      computeMesosFor,
+      createFromDraft,
+      flashHighlight,
+      methodologies,
+      thinking,
+    ],
   );
 
   /* ---- voz ---- */
@@ -440,43 +659,29 @@ export function ConversationalPeriodizationSurface({
     void runTurn(text);
   }
 
-  /* ---- crear periodización ---- */
+  /* ---- estructura del plan en el lienzo ---- */
 
   /**
-   * Genera la estructura de mesociclos para el rango/metodología actuales,
-   * envolviendo `buildMesocycles` en try/catch defensivo: un fallo del motor de
-   * estructura no debe tumbar la página (devolvemos lista vacía y el coach puede
-   * ajustar a mano o crear igual). Pura: no toca estado.
+   * Estructura sugerida para el borrador ACTUAL (ver `computeMesosFor`). Depende
+   * solo de los cuatro campos que la determinan, para no re-disparar la
+   * autorregeneración cada vez que el coach teclea en notas o preferencias.
    */
-  const computeMesos = React.useCallback((): MesoDraft[] => {
-    if (
-      !draft.start_date ||
-      !draft.end_date ||
-      draft.start_date > draft.end_date
-    ) {
-      return [];
-    }
-    try {
-      return buildMesocycles({
+  const computeMesos = React.useCallback(
+    (): MesoDraft[] =>
+      computeMesosFor({
         start_date: draft.start_date,
         end_date: draft.end_date,
-        event_date: draft.event_date || null,
-        methodology_id: draft.methodology_id || null,
-        methodologies,
-        trainingPhases,
-      });
-    } catch (err) {
-      console.error("[ConversationalPeriodization] buildMesocycles", err);
-      return [];
-    }
-  }, [
-    draft.start_date,
-    draft.end_date,
-    draft.event_date,
-    draft.methodology_id,
-    methodologies,
-    trainingPhases,
-  ]);
+        event_date: draft.event_date,
+        methodology_id: draft.methodology_id,
+      }),
+    [
+      computeMesosFor,
+      draft.start_date,
+      draft.end_date,
+      draft.event_date,
+      draft.methodology_id,
+    ],
+  );
 
   // Auto-regeneración: mientras el coach NO haya tocado la estructura a mano
   // (mesosDirty=false), la mantenemos en sincronía con fechas/metodología/evento
@@ -632,112 +837,40 @@ export function ConversationalPeriodizationSurface({
   }
 
   /** Validez de la estructura para crear (al menos un meso bien formado). */
-  const mesosValid =
-    mesos.length > 0 &&
-    mesos.every(
-      (m) =>
-        m.phase_code &&
-        m.start_date &&
-        m.end_date &&
-        m.start_date <= m.end_date,
-    );
+  const mesosValid = isMesosValid(mesos);
 
+  /** Qué falta para poder crear, en lenguaje de entrenador (para el footer). */
+  const missing = missingRequiredFields(draft);
   const canCreate = requiredComplete(draft) && mesosValid && !submitting;
 
   async function handleCreate() {
-    if (submitting) return;
-    if (!requiredComplete(draft)) {
-      toast.error("Faltan campos requeridos: atleta, nombre, inicio y fin.");
-      return;
-    }
-    if (draft.event_date && (draft.event_date < draft.start_date || draft.event_date > draft.end_date)) {
-      toast.error(
-        "La fecha del evento debe estar dentro del rango de la periodización.",
-      );
-      return;
-    }
-    if (!mesosValid) {
-      toast.error(
-        "Revisa la estructura del plan: cada mesociclo necesita fase, inicio y fin válidos.",
-      );
-      return;
-    }
+    const res = await createFromDraft(draft, mesos);
+    if (!res.ok && res.error) toast.error(res.error);
+  }
 
-    // notes finales = preferencias + notas (sin duplicar separadores).
-    const combinedNotes = [draft.preferences_text.trim(), draft.notes.trim()]
-      .filter(Boolean)
-      .join("\n\n");
-
-    // Reutiliza EXACTAMENTE la estructura editable visible en el lienzo (`mesos`),
-    // de modo que lo que se ve == lo que se crea. createPeriodization exige al
-    // menos un mesociclo (mesosValid ya lo garantiza). Mapeamos a la forma de
-    // persistencia (weekly_hours_target:null como hasta ahora; notas vacías a null).
-    const mesocycles: MesoToCreate[] = mesos.map((m) => ({
-      phase_code: m.phase_code,
-      start_date: m.start_date,
-      end_date: m.end_date,
-      notes: m.notes.trim() ? m.notes.trim() : null,
-      weekly_hours_target: null,
-    }));
-
-    setSubmitting(true);
-    try {
-      const res = await createPeriodization({
-        athlete_id: draft.athlete_id,
-        name: draft.periodization_name.trim(),
-        start_date: draft.start_date,
-        end_date: draft.end_date,
-        notes: combinedNotes ? combinedNotes : null,
-        methodology_id: draft.methodology_id || null,
-        mesocycles,
-      });
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-
-      if (draft.event_date && res.data?.id) {
-        await upsertPeriodizationGoalEvent(res.data.id, draft.athlete_id, {
-          name: draft.event_name.trim() || draft.periodization_name.trim(),
-          event_date: draft.event_date,
-          priority: draft.priority,
-          sport: draft.sport || null,
-          distance: draft.distance || null,
-          notes: null,
-        });
-      }
-
-      // Aterrizar las horas/semana objetivo capturadas en el perfil del atleta.
-      // Best-effort: no bloquea la creación si falla (spec §8).
-      if (draft.weekly_hours.trim()) {
-        try {
-          await setAthleteWeeklyHoursTarget(
-            draft.athlete_id,
-            draft.weekly_hours,
-          );
-        } catch (err) {
-          console.error(
-            "[ConversationalPeriodization] setAthleteWeeklyHoursTarget",
-            err,
-          );
-        }
-      }
-
-      toast.success("Periodización creada.");
-      // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
-      // (modo + frase por mesociclo), ANTES de la foto.
-      if (res.data?.id) {
-        router.push(`/periodization/${res.data.id}/objetivos`);
-      } else {
-        router.refresh();
-      }
-    } catch (err) {
-      console.error("[ConversationalPeriodization] create", err);
-      toast.error("Error inesperado al crear.");
-    } finally {
-      setSubmitting(false);
-    }
+  /**
+   * Escape hatch al formulario clásico SIN perder lo hablado: deja el borrador
+   * (y la estructura de mesociclos) en sessionStorage y navega; el launcher de
+   * `/periodization?form=1` lo recoge y siembra el diálogo.
+   */
+  function handleGoToForm() {
+    writeDraftHandoff({
+      athlete_id: draft.athlete_id,
+      periodization_name: draft.periodization_name,
+      start_date: draft.start_date,
+      end_date: draft.end_date,
+      event_name: draft.event_name,
+      event_date: draft.event_date,
+      priority: draft.priority,
+      sport: draft.sport,
+      distance: draft.distance,
+      notes: [draft.preferences_text.trim(), draft.notes.trim()]
+        .filter(Boolean)
+        .join("\n\n"),
+      methodology_id: draft.methodology_id,
+      mesos,
+    });
+    router.push("/periodization?form=1");
   }
 
   /* ---- helpers de render del lienzo ---- */
@@ -767,12 +900,16 @@ export function ConversationalPeriodizationSurface({
             borrador; puedes corregir cualquier campo a mano.
           </p>
         </div>
-        <Link
-          href="/periodization?form=1"
+        {/* Escape hatch: se lleva lo ya rellenado al formulario clásico. Es un
+            <button> y no un <Link> porque antes de navegar hay que guardar el
+            borrador (ver handleGoToForm). */}
+        <button
+          type="button"
+          onClick={handleGoToForm}
           className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
-          Prefiero el formulario
-        </Link>
+          Prefiero el formulario (me llevo lo rellenado)
+        </button>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border border-border lg:grid-cols-2">
@@ -1388,8 +1525,17 @@ export function ConversationalPeriodizationSurface({
               </div>
             </div>
 
-            {/* Footer del lienzo: crear */}
-            <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+            {/* Footer del lienzo: crear. Siempre visible (el área de arriba es
+                la que scrollea) y diciendo la VERDAD de por qué no se puede
+                crear todavía, en vez de un botón gris sin explicación. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-5 py-3">
+              <p className="text-xs text-muted-foreground">
+                {missing.length > 0
+                  ? `Falta ${missing.join(", ")}.`
+                  : !mesosValid
+                    ? "Revisa la estructura del plan: cada mesociclo necesita fase, inicio y fin válidos."
+                    : "Todo listo. Puedes crearlo aquí o pedírmelo en el chat."}
+              </p>
               <Button onClick={handleCreate} disabled={!canCreate}>
                 {submitting ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />

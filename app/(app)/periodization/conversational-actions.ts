@@ -21,6 +21,17 @@ import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { isDistanceValidForSport } from "@/lib/periodization/distance-options";
+import {
+  buildDraftStateBlock,
+  buildHistoryBlock,
+  claimsPlanCreated,
+  missingRequiredFields,
+  parseIntent,
+  sanitizeCopilotReply,
+  truthfulCreationReply,
+  type CopilotTurn,
+  type DraftIntent,
+} from "@/lib/ai/periodization-draft-prompt";
 import type {
   AthleteProfileLite,
   DraftPatch,
@@ -116,9 +127,35 @@ const PatchSchema = z.object({
 const ExtractSchema = z.object({
   patch: PatchSchema,
   reply: z.string(),
+  /**
+   * "create_plan" cuando el entrenador pide cerrar y crear el plan; "continue"
+   * en cualquier otro caso. Es lo más parecido a una TOOL que tiene este
+   * copiloto: él declara la intención y la UI ejecuta la creación de verdad
+   * (ver `parseIntent`). String suelto a propósito, no z.enum: el schema va en
+   * modo STRICT y preferimos castear en código antes que arriesgar un 400.
+   */
+  intent: z.string(),
 });
 
 type RawPatch = z.infer<typeof PatchSchema>;
+
+/**
+ * Salida del extractor + la intención detectada. Extiende `ExtractDraftResult`
+ * (contrato en lib/periodization/conversational-draft) sin tocarlo.
+ */
+export interface ExtractDraftOutcome extends ExtractDraftResult {
+  intent: DraftIntent;
+  /** Campos requeridos que faltan, en lenguaje de entrenador. [] = se puede crear. */
+  missing: string[];
+}
+
+/**
+ * Entrada del extractor + historial de la conversación. Sin historial el
+ * copiloto no recuerda qué recomendó y se contradice de un turno a otro.
+ */
+export interface ExtractDraftInputWithHistory extends ExtractDraftInput {
+  history?: CopilotTurn[];
+}
 
 // ─── Prompt ─────────────────────────────────────────────────────────────────
 
@@ -128,8 +165,14 @@ function nonEmpty(s: string | null | undefined): string {
 
 function buildSystemPrompt(input: ExtractDraftInput): string {
   const codes = input.methodologies.map((m) => m.code);
+  // Nombre legible PRIMERO y el código marcado como "solo para el JSON": el
+  // catálogo antiguo empezaba por el code y el modelo acababa escribiendo
+  // "block_issurin" al entrenador.
   const methodologyCatalog = input.methodologies
-    .map((m) => `- ${m.code}: ${m.name} — ${m.description_short}`)
+    .map(
+      (m) =>
+        `- "${m.name}" (di SIEMPRE este nombre; code solo-JSON: ${m.code}): ${m.description_short}`,
+    )
     .join("\n");
 
   const p = input.athleteProfile ?? null;
@@ -152,9 +195,34 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
     "Hablas como un ENTRENADOR: conciso, directo, en español. Una sola pregunta por turno (nada de interrogatorios).",
     "PROHIBIDO usar em-dash (—). Usa guion normal (-).",
     "",
-    "Tu tarea tiene DOS salidas en un objeto JSON:",
+    "Tu tarea tiene TRES salidas en un objeto JSON:",
     "1) `patch`: SOLO los campos que has entendido del último turno del entrenador. No inventes; lo que no esté claro NO se incluye en el patch (se anota en `ambiguities`).",
     "2) `reply`: tu mensaje al entrenador (consejo y/o la siguiente pregunta sobre el campo requerido que falte, o reflejar las preferencias anotadas, o sugerir metodología con criterio en una frase).",
+    '3) `intent`: "create_plan" si el entrenador te está pidiendo CERRAR y CREAR el plan ("créalo", "crea el plan", "adelante, dale de alta"). "continue" en cualquier otro caso.',
+    "",
+    "QUÉ PUEDES HACER Y QUÉ NO (regla dura, no la rompas nunca):",
+    "- TÚ NO CREAS NADA. No tienes herramientas. Lo único que haces es rellenar el borrador que el entrenador ve a la derecha y hablar con él.",
+    '- Quien crea el plan es la APP: cuando marcas intent="create_plan" y el borrador está completo, la app pulsa "Crear periodización" por él en ese mismo instante.',
+    '- Por eso está PROHIBIDO escribir "procedo a crear", "estoy creando", "lo he creado", "ya está creada" o cualquier frase que se atribuya una acción. Es peor que no decir nada.',
+    '- Si el entrenador pide crear y NO falta nada: marca intent="create_plan" y responde en UNA frase que lo creas ya. Nada de pedir una confirmación más.',
+    '- Si el entrenador pide crear y FALTA algo: marca intent="create_plan" igualmente y di EXACTAMENTE qué falta, sin prometer nada.',
+    "",
+    "NUNCA REPREGUNTES LO YA CONFIRMADO (regla dura):",
+    '- El mensaje del usuario trae dos listas cerradas: "YA CONFIRMADO EN EL BORRADOR" y "FALTA PARA PODER CREAR". Son la verdad; el borrador es lo que el entrenador está viendo.',
+    '- PROHIBIDO preguntar o pedir confirmación de cualquier dato de la lista YA CONFIRMADO. Nada de "¿confirmas que el atleta es X?" ni "¿confirmas que aplique la metodología Y?": si está en el borrador, está confirmado.',
+    "- Solo puedes preguntar por el PRIMER elemento de la lista FALTA. Si esa lista está vacía, no preguntes nada: di que está listo para crear.",
+    "- Si el entrenador ya te dijo que sí a algo, está cerrado para siempre. No vuelvas sobre ello.",
+    "",
+    "NO CAMBIES DE RECOMENDACIÓN (regla dura):",
+    "- Si el borrador YA tiene metodología, está DECIDIDA. No recomiendes otra, no la vuelvas a justificar y no la menciones salvo que el entrenador pida cambiarla explícitamente.",
+    "- Solo recomiendas metodología cuando el borrador NO tiene ninguna. Una vez recomendada y aplicada, se mantiene.",
+    "- Revisa la CONVERSACIÓN HASTA AHORA antes de proponer nada: si ya lo propusiste, no lo repitas ni lo contradigas.",
+    "",
+    "HABLA EN IDIOMA DE ENTRENADOR (regla dura):",
+    "- PROHIBIDO escribir en `reply` identificadores internos: nada de athlete_id, methodology_id, methodology_code, event_date, start_date, end_date, block_issurin, polarized_80_20, ni ningún token con guion bajo, ni UUIDs.",
+    '- Los códigos del catálogo valen SOLO para el campo `methodology_code` del JSON. En `reply` usa siempre el nombre legible (p.ej. "metodología por bloques (Issurin)", no "block_issurin").',
+    '- Di "el atleta", "la fecha de la prueba", "la fecha de fin", "las horas por semana". Nunca el nombre del campo.',
+    "- Nunca pidas un identificador al entrenador. Él elige atletas por su nombre, no por su id.",
     "",
     "REGLAS DE MAPEO (spec §5):",
     `- HOY es ${input.today}. Resuelve fechas relativas ("en octubre", "dentro de 16 semanas") a ISO yyyy-mm-dd contra HOY. Si el AÑO es ambiguo, NO pongas la fecha: anótalo en ambiguities.`,
@@ -164,8 +232,8 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
     `- sport solo puede ser uno de: ${SPORT_VALUES.join(", ")}.`,
     `- distance solo puede ser uno de: ${DISTANCE_VALUES.join(", ")}.`,
     `- priority solo puede ser uno de: ${PRIORITY_VALUES.join(", ")} (por defecto A si el entrenador la menciona como principal).`,
-    "- METODOLOGÍA: si el entrenador NO la menciona explícitamente, NO la pongas en methodology_code (déjalo null). Solo SUGIÉRELA en `reply` con criterio (evento + distancia + nivel + horas). Si SÍ la menciona, mapea al code del catálogo de abajo. Para 'sin metodología' usa el literal \"none\".",
-    `- methodology_code válidos: ${codes.length > 0 ? codes.join(", ") : "(catálogo vacío)"} o "none".`,
+    "- METODOLOGÍA: si el entrenador NO la menciona explícitamente y el borrador no tiene ninguna, NO la pongas en methodology_code (déjalo null) y SUGIÉRELA en `reply` con criterio (evento + distancia + nivel + horas), por su nombre legible. Si SÍ la menciona, mapea al code del catálogo de abajo. Para 'sin metodología' usa el literal \"none\".",
+    `- methodology_code válidos (SOLO para el JSON, nunca para el texto): ${codes.length > 0 ? codes.join(", ") : "(catálogo vacío)"} o "none".`,
     "- preferences_text: captura preferencias/restricciones en lenguaje natural (p.ej. 'poco tiempo entre semana', 'priorizar rodillo'). Es ACUMULATIVO; devuelve SOLO lo nuevo de este turno (la app lo concatena). Si no hay nada nuevo, déjalo null.",
     "- periodization_name: nombre claro de la periodización (p.ej. 'Ironman Vitoria 2027').",
     "",
@@ -177,33 +245,37 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
   ].join("\n");
 }
 
-function buildUserPrompt(input: ExtractDraftInput): string {
-  const d = input.draft;
-  const draftState = [
-    `athlete_id: ${d.athlete_id || "(vacío)"}`,
-    `periodization_name: ${d.periodization_name || "(vacío)"}`,
-    `event_name: ${d.event_name || "(vacío)"}`,
-    `event_date: ${d.event_date || "(vacío)"}`,
-    `sport: ${d.sport || "(vacío)"}`,
-    `distance: ${d.distance || "(vacío)"}`,
-    `priority: ${d.priority}`,
-    `start_date: ${d.start_date || "(vacío)"}`,
-    `end_date: ${d.end_date || "(vacío)"}`,
-    `weekly_hours: ${d.weekly_hours || "(vacío)"}`,
-    `methodology_id: ${d.methodology_id || "(vacío)"}`,
-    `preferences_text: ${d.preferences_text || "(vacío)"}`,
-  ].join("\n");
+/**
+ * Estado del borrador que ve el modelo.
+ *
+ * OJO (bug de producción arreglado aquí): antes se volcaban los campos CRUDOS,
+ * incluidos `athlete_id: <uuid>` y `methodology_id: <uuid>`. Para el modelo un
+ * UUID no significa nada, así que no podía saber que el atleta ya estaba elegido
+ * ni qué metodología estaba aplicada: repreguntaba el atleta una y otra vez y
+ * cambiaba de recomendación de metodología entre turnos. Además copiaba los
+ * nombres de columna al chat ("me das su athlete_id").
+ *
+ * Ahora se envía `buildDraftStateBlock`: valores RESUELTOS y legibles, partidos
+ * en dos listas cerradas (confirmado / falta), sin un solo id.
+ */
+function buildUserPrompt(input: ExtractDraftInputWithHistory): string {
+  const athleteName = input.athleteProfile
+    ? `${input.athleteProfile.first_name} ${input.athleteProfile.last_name}`.trim()
+    : "";
+
+  const history = buildHistoryBlock(input.history);
 
   return [
-    "ESTADO ACTUAL DEL BORRADOR (no lo repitas tal cual; úsalo para saber qué falta):",
-    draftState,
-    "",
-    "Campos REQUERIDOS para poder crear: atleta, nombre de la periodización, fecha de inicio, fecha de fin (inicio <= fin).",
+    ...(history ? [history, ""] : []),
+    buildDraftStateBlock(input.draft, {
+      athleteName,
+      methodologies: input.methodologies,
+    }),
     "",
     "ÚLTIMO TURNO DEL ENTRENADOR (transcripción):",
     `"${input.transcript}"`,
     "",
-    "Devuelve el patch (solo lo entendido) y tu reply (un consejo y/o UNA pregunta sobre el siguiente requerido que falte).",
+    "Devuelve el patch (solo lo entendido en este turno), tu reply y el intent.",
   ].join("\n");
 }
 
@@ -220,10 +292,10 @@ function buildOpeningPrompt(input: ExtractDraftInput): string {
   const firstMissing = missing[0] ?? "los detalles del plan";
 
   return [
-    "Es el INICIO de la conversación: abre tú, sin esperar input. Genera SOLO el campo `reply`; el `patch` debe ir VACÍO (sin campos).",
+    'Es el INICIO de la conversación: abre tú, sin esperar input. Genera SOLO el campo `reply`; el `patch` debe ir VACÍO (todos sus campos a null) e `intent` debe ser "continue".',
     "Saluda en una frase y, leyendo el perfil del atleta del system prompt (horas, días, restricciones, nivel), haz un comentario breve y útil.",
     `Luego haz UNA pregunta sobre el primer campo requerido que falta: ${firstMissing}.`,
-    "Tono entrenador, conciso, español. Cero em-dash.",
+    "Tono entrenador, conciso, español. Cero em-dash. Cero identificadores internos.",
     "Ejemplo de estilo: \"Hola. Para Miguel veo 8 h/sem y 4 días disponibles. ¿Hacia qué prueba y fecha planificamos?\"",
   ].join("\n");
 }
@@ -309,17 +381,25 @@ function sanitizePatch(raw: RawPatch, input: ExtractDraftInput): DraftPatch {
 // ─── Acción principal ────────────────────────────────────────────────────────
 
 /**
- * Extrae un parche estructurado sobre el borrador + un mensaje del copiloto.
+ * Extrae un parche estructurado sobre el borrador + un mensaje del copiloto +
+ * la intención del turno.
  *
  * - transcript === "" => MODO APERTURA: saludo proactivo + 1ª pregunta; patch vacío.
  * - con transcript => extrae el patch y responde con UNA pregunta / consejo.
  *
+ * Guardarraíles aplicados SIEMPRE sobre la salida del modelo (ver
+ * lib/ai/periodization-draft-prompt.ts):
+ *  - el mensaje se sanea de códigos internos y nombres de columna;
+ *  - si el mensaje se atribuye una creación que este copiloto no puede ejecutar,
+ *    se SUSTITUYE por la verdad (qué falta o "pulsa Crear").
+ *
  * Nunca lanza al cliente: ante error devuelve patch vacío + reply de fallback.
  */
 export async function extractDraftPatch(
-  input: ExtractDraftInput,
-): Promise<ExtractDraftResult> {
+  input: ExtractDraftInputWithHistory,
+): Promise<ExtractDraftOutcome> {
   const isOpening = input.transcript.trim() === "";
+  const missing = missingRequiredFields(input.draft);
 
   try {
     const system = buildSystemPrompt(input);
@@ -335,21 +415,51 @@ export async function extractDraftPatch(
       schema: ExtractSchema,
       schemaName: "ConversationalDraftExtraction",
       schemaDescription:
-        "Parche estructurado sobre el borrador de periodización + mensaje del copiloto.",
+        "Parche estructurado sobre el borrador de periodización + mensaje del copiloto + intención del turno.",
       system,
       prompt,
     });
 
-    const reply = object.reply?.trim() || fallbackReply(input, isOpening);
+    const rawReply = object.reply?.trim() || fallbackReply(input, isOpening);
+    const intent = isOpening ? "continue" : parseIntent(object.intent);
 
     // En apertura forzamos patch vacío aunque el modelo devuelva algo.
     const patch = isOpening ? {} : sanitizePatch(object.patch, input);
 
-    return { patch, reply };
+    return {
+      patch,
+      reply: guardReply(rawReply, input.methodologies, missing),
+      intent,
+      missing,
+    };
   } catch (err) {
     console.error("[extractDraftPatch]", err);
-    return { patch: {}, reply: fallbackReply(input, isOpening) };
+    return {
+      patch: {},
+      reply: fallbackReply(input, isOpening),
+      intent: "continue",
+      missing,
+    };
   }
+}
+
+/**
+ * Última barrera antes de que el mensaje llegue al entrenador:
+ *  1. traduce tecnicismos que se hayan escapado;
+ *  2. si el copiloto se atribuye la creación del plan, lo reemplaza por la
+ *     verdad. Este copiloto NO crea: la creación la dispara la UI, así que
+ *     cualquier "procedo a crear" aquí es mentira por construcción.
+ *
+ * El caso legítimo (la app SÍ va a crear en este turno) lo resuelve el cliente
+ * sustituyendo el mensaje por `creationLaunchedReply`.
+ */
+function guardReply(
+  reply: string,
+  methodologies: ExtractDraftInput["methodologies"],
+  missing: string[],
+): string {
+  const clean = sanitizeCopilotReply(reply, methodologies);
+  return claimsPlanCreated(clean) ? truthfulCreationReply(missing) : clean;
 }
 
 function fallbackReply(input: ExtractDraftInput, isOpening: boolean): string {
