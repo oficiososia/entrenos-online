@@ -41,7 +41,6 @@ vi.mock("@/lib/library/variation-cache", () => ({
 }))
 
 import { propagateFamily } from "@/lib/library/propagate-family"
-import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
@@ -57,12 +56,42 @@ const FAMILY_ID = "fam-uuid-0001"
 const CANONICAL_BLOCK_ID = 100
 
 /**
- * Regla de escalado CALIBRADA de la familia, idéntica a la que producía el
- * fallback eliminado (`defaultScalingRule(zona, metodología, fase, ancla)`).
- * La zona de los fixtures es Z4.
+ * Regla de escalado CALIBRADA de la familia (modo ABSOLUTO, dimensión "reps").
+ *
+ * Estos tests miden la MECÁNICA de propagación (qué niveles se derivan, cuáles
+ * se saltan, que el ancla no se re-deriva, que la escalera es monótona), no las
+ * tablas del motor de escalado. Antes tomaban prestada la salida de
+ * `defaultScalingRule("Z4", …)` como regla de ejemplo, lo que los acoplaba a
+ * ese módulo: al pasar `defaultScalingRule` a modo RELATIVO con las tablas
+ * medidas del entrenador (y a escalar Z4 por MEDIDA en vez de por series),
+ * estos tests reventaban por un cambio que no les incumbe.
+ *
+ * Ahora la regla está CONGELADA aquí como literal — exactamente los valores que
+ * producía el histórico (LEVEL_FACTORS_QUALITY × REFERENCE_VALUE(reps) = 10,
+ * renormalizado al ancla) — así que las escaleras esperadas más abajo
+ * (4,5,5,6,6,7,8,8,9 y N10=12 / N5=8 con ancla 8) siguen siendo las mismas.
+ * De paso certifica la RETROCOMPATIBILIDAD: una `scaling_rule` ya persistida en
+ * modo absoluto se sigue aplicando igual que siempre.
  */
-function calibratedRule(anchorLevel = 10) {
-  return defaultScalingRule("Z4", null, null, anchorLevel) as unknown as Record<string, unknown>
+const FROZEN_ABSOLUTE_BASES: Record<number, readonly number[]> = {
+  // ancla 10 → round(10 × f)          f = [0.40,0.47,0.53,0.58,0.64,0.70,0.77,0.84,0.92,1.00]
+  10: [4, 5, 5, 6, 6, 7, 8, 8, 9, 10],
+  // ancla 8  → round(10 × f / 0.84)
+  8: [5, 6, 6, 7, 8, 8, 9, 10, 11, 12],
+}
+
+function calibratedRule(anchorLevel: 8 | 10 = 10): Record<string, unknown> {
+  const bases = FROZEN_ABSOLUTE_BASES[anchorLevel]
+  return {
+    weeks: 4,
+    deload_week: 4,
+    deload_pct: 0.6,
+    dimension: "reps",
+    // sin `mode` → "absolute" (el modo de las reglas ya persistidas)
+    by_level: Object.fromEntries(
+      bases.map((base, i) => [`N${i + 1}`, { base, increment: Math.max(0, Math.round(base * 0.1)) }]),
+    ),
+  }
 }
 
 const BASE_FAMILY = {

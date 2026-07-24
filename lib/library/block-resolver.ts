@@ -23,12 +23,31 @@
  *   deload_week: number,       // semana de descarga (1-indexed, normalmente 4)
  *   deload_pct: number,        // factor de reducción en semana de descarga (ej. 0.6)
  *   dimension: "reps" | "duration_s" | "distance_m",
+ *   mode?: "absolute" | "relative",   // ← ver abajo; por defecto "absolute"
+ *   rest_progression?: { factor_per_week, min_s },
  *   by_level: {
  *     N1: { base: number, increment: number },
  *     ...
  *     N10: { base: number, increment: number },
  *   }
  * }
+ *
+ * ### `mode`: absoluto vs. RELATIVO A LA SEMILLA
+ *
+ * - **`"absolute"`** (por defecto, retrocompatible): `base`/`increment` son el
+ *   VALOR final (nº de series, segundos o metros). Es lo que emiten las reglas
+ *   calibradas que viven en `workout_families.scaling_rule`.
+ *
+ * - **`"relative"`**: `base`/`increment` son FACTORES adimensionales (N10 = 1.00)
+ *   y el valor final se calcula **contra la estructura semilla**:
+ *   `objetivo(nivel) = medidaDeLaSemilla × factor(nivel)`.
+ *   Es el modo que emite `defaultScalingRule` desde el rediseño del motor.
+ *
+ * El bug que esto arregla: en modo absoluto una regla genérica (que no conoce la
+ * estructura) emitía un número constante — `10` reps o `3600` s — y lo aplicaba
+ * tal cual. Consecuencia medida: `8x100`, `4x1'` y `14x50` producían la MISMA
+ * escalera; `10x200 Z2` salía como `10x3600` (36 km); `4x10'` de bici salía como
+ * 4 h; un `90'` se encogía a `60'`. En modo relativo la semilla manda siempre.
  */
 
 import type { Json } from "@/lib/database.types"
@@ -43,12 +62,45 @@ export interface LevelRule {
   increment: number
 }
 
+/** Dimensión sobre la que actúa la regla. */
+export type ScalingDimension = "reps" | "duration_s" | "distance_m"
+
+/**
+ * Cómo hay que leer `base`/`increment`:
+ * - `"absolute"` — son el valor final (series, segundos, metros). Por defecto.
+ * - `"relative"` — son factores (N10 = 1.00) que multiplican la MEDIDA DE LA
+ *   SEMILLA. La estructura entra en el cálculo: dos semillas distintas producen
+ *   escaleras distintas.
+ */
+export type ScalingMode = "absolute" | "relative"
+
+/**
+ * Progresión de DENSIDAD (no de volumen): el descanso se acorta semana a semana
+ * mientras el trabajo total se mantiene. Es la mecánica del trabajo
+ * neuromuscular (Z7/Z8): "R' 5' → 3' → desaparece", con el trabajo fijo.
+ *
+ * - `factor_per_week` — factor compuesto por semana en (0, 1]: semana 1 = ×1,
+ *   semana 2 = ×f, semana 3 = ×f². Un valor fuera de rango se ignora (no-op).
+ * - `min_s` — suelo de seguridad del descanso resultante, en segundos.
+ *
+ * En la semana de descarga el descanso vuelve al de la semana 1 (descargar es
+ * bajar la densidad, no subirla).
+ */
+export interface RestProgression {
+  factor_per_week: number
+  min_s: number
+}
+
 export interface ProgressionRules {
   weeks: number
   deload_week: number
   deload_pct: number
-  dimension: "reps" | "duration_s" | "distance_m"
+  dimension: ScalingDimension
   by_level: Record<string, LevelRule>
+  /** Por defecto `"absolute"` (retrocompatible con las reglas ya persistidas). */
+  mode?: ScalingMode
+  /** Opcional: progresión de densidad (acorta el descanso, no toca el trabajo). */
+  rest_progression?: RestProgression
 }
 
 export interface BlockToResolve {
@@ -97,6 +149,12 @@ export interface ResolvedBlock {
  *   computed_value = 0.
  * - Si weekInMeso === rule.deload_week → aplica factor de descarga.
  * - En caso contrario → base + (week - 1) * increment.
+ * - Si `rule.mode === "relative"`, ese número es un FACTOR que multiplica la
+ *   medida de la semilla (`seedMeasureFor`). Si la semilla no se puede medir
+ *   (estructura nula, sin intervalos, o solo `ramp`) NO se inventa un valor
+ *   absoluto: se devuelve la estructura intacta con computed_value = 0.
+ * - El valor final se cuantiza a una unidad legible (series enteras, múltiplos
+ *   de 25 m, minutos/medios minutos) — ver `quantizeForDimension`.
  */
 export function resolveWithRule(
   structure: Json | null,
@@ -116,16 +174,14 @@ export function resolveWithRule(
     }
   }
 
-  // Calcular valor para esta semana
+  // Valor (modo absoluto) o FACTOR (modo relativo) para esta semana.
   const isDeload = weekInMeso === rule.deload_week
-  let computed: number
-
-  if (isDeload) {
-    computed = Math.max(1, Math.round(levelRule.base * rule.deload_pct))
-  } else {
+  const weekValue = isDeload
+    ? levelRule.base * rule.deload_pct
     // week 1 → base, week 2 → base + increment, week 3 → base + 2*increment
-    computed = levelRule.base + (weekInMeso - 1) * levelRule.increment
-  }
+    : levelRule.base + (weekInMeso - 1) * levelRule.increment
+
+  const mode: ScalingMode = rule.mode === "relative" ? "relative" : "absolute"
 
   // DIMENSIÓN EFECTIVA: la natación se escala por METROS aunque la regla por
   // defecto de la zona diga duration_s/reps. Si la regla pide una dimensión de
@@ -133,12 +189,43 @@ export function resolveWithRule(
   // sobre una serie de nado en metros), se corrige a la que la estructura
   // realmente lleva; así el escalado OCURRE en vez de devolver la estructura
   // intacta (bug de propagación: N1-9 quedaban = N10 en familias de nado Z3+).
-  const dim = effectiveDimension(structure, rule.dimension)
+  const dim = effectiveDimension(structure, rule.dimension, mode)
+
+  // MODO RELATIVO: la semilla manda. Sin semilla medible no hay objetivo posible
+  // — devolver intacto es lo honesto (antes se aplicaba una constante).
+  let computed: number
+  if (mode === "relative") {
+    const seed = seedMeasureFor(structure, dim)
+    if (seed === null) {
+      return { structure, is_deload: isDeload, computed_value: 0 }
+    }
+    // `seed × factor` es el objetivo TOTAL de la semilla en esa dimensión.
+    // `applyValueToStructure` escribe el valor POR REPETICIÓN cuando la dimensión
+    // es de MEDIDA (contrato histórico: la serie mide X, el repeat la repite N
+    // veces), y el nº de series se CONSERVA en ese caso — así que hay que
+    // repartir el objetivo total entre las series antes de cuantizar. Con
+    // dimension = "reps" el valor ya ES el nº de series: no se divide.
+    const series = dim === "reps" ? 1 : seedSeriesCount(structure)
+    computed = quantizeForDimension(dim, (seed * weekValue) / series)
+  } else {
+    computed = quantizeForDimension(dim, weekValue)
+  }
 
   // Aplicar el valor a la estructura
-  const resolvedStructure = structure
+  let resolvedStructure = structure
     ? applyValueToStructure(structure, dim, computed)
     : structure
+
+  // Progresión de DENSIDAD (opcional): acorta el descanso semana a semana sin
+  // tocar el trabajo. Es la mecánica del neuromuscular (Z7/Z8).
+  if (resolvedStructure && rule.rest_progression) {
+    resolvedStructure = applyRestProgression(
+      resolvedStructure,
+      rule.rest_progression,
+      weekInMeso,
+      isDeload,
+    )
+  }
 
   const result: ResolvedBlock = {
     structure: resolvedStructure,
@@ -192,13 +279,223 @@ function detectMeasureDimension(structure: Json | null): "duration_s" | "distanc
  * CORRIGE a la que la estructura realmente tiene (natación en metros aunque la
  * regla diga duration_s), y solo se conserva la de la regla si la estructura no
  * declara ninguna medida.
+ *
+ * El `mode` solo cambia el trato de "reps":
+ * - `"absolute"` — se respeta SIEMPRE (retrocompat exacta con las reglas ya
+ *   persistidas: una regla de reps sobre un continuo simplemente no muerde).
+ * - `"relative"` — si la estructura no tiene ningún `repeat` de primer nivel no
+ *   hay nº de series que escalar, y respetar "reps" dejaría los 10 niveles
+ *   IDÉNTICOS (justo el bug que el modo relativo arregla). En ese caso se cae a
+ *   la medida que la estructura sí lleva: un `45'` continuo escala en tiempo.
  */
 function effectiveDimension(
   structure: Json | null,
-  ruleDimension: "reps" | "duration_s" | "distance_m",
-): "reps" | "duration_s" | "distance_m" {
-  if (ruleDimension === "reps") return "reps"
+  ruleDimension: ScalingDimension,
+  mode: ScalingMode,
+): ScalingDimension {
+  if (ruleDimension === "reps") {
+    if (mode === "absolute") return "reps"
+    if (hasTopLevelRepeat(structure)) return "reps"
+    return detectMeasureDimension(structure) ?? "reps"
+  }
   return detectMeasureDimension(structure) ?? ruleDimension
+}
+
+/* -------------------------------------------------------------------------- */
+/* Medida de la SEMILLA (modo relativo)                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Pasos de primer nivel de la estructura, o null si no es una `WorkoutStructure`
+ * v1 válida (estructura nula, versión distinta, `steps` no-array).
+ */
+function topLevelSteps(structure: Json | null): Step[] | null {
+  if (!structure || typeof structure !== "object" || Array.isArray(structure)) return null
+  const ws = structure as { version?: unknown; steps?: unknown }
+  if (ws.version !== 1 || !Array.isArray(ws.steps)) return null
+  return ws.steps as Step[]
+}
+
+/** ¿Hay un `repeat` de primer nivel? (el que `applyRepsToSteps` sobreescribe). */
+function hasTopLevelRepeat(structure: Json | null): boolean {
+  return topLevelSteps(structure)?.some((s) => s.type === "repeat") ?? false
+}
+
+/**
+ * Nº de series de la semilla: `reps` del primer `repeat` de primer nivel, o 1 si
+ * la estructura no tiene ninguno (un continuo es "una serie").
+ */
+function seedSeriesCount(structure: Json | null): number {
+  const steps = topLevelSteps(structure)
+  const repeatStep = steps?.find((s) => s.type === "repeat")
+  const reps = repeatStep?.reps
+  return typeof reps === "number" && reps >= 1 ? reps : 1
+}
+
+/**
+ * MEDIDA DE LA SEMILLA en una dimensión — el número contra el que multiplica el
+ * factor en modo `"relative"`. Devuelve `null` cuando la semilla no se puede
+ * medir; el caller devuelve entonces la estructura INTACTA (nunca inventa un
+ * valor absoluto).
+ *
+ * - `"reps"`        → nº de series del primer `repeat` de primer nivel.
+ *                     Sin `repeat` → null.
+ * - `"duration_s"` / `"distance_m"` → total EXPANDIDO de la serie principal:
+ *                     `reps × Σ(medida de los interval hijos)`. Sin `repeat`, la
+ *                     serie principal son los `interval` de primer nivel (reps=1).
+ *
+ * ### Qué se mide y por qué (tiene que casar con lo que se ESCRIBE)
+ *
+ * Se miden exactamente los pasos que `applyValueToStructure` reescribe: los
+ * `interval` de la serie principal. Por eso quedan FUERA:
+ *
+ * - **`rest`** — el descanso no es trabajo y no se escala aquí; su progresión es
+ *   otra mecánica (`applyRestProgression`).
+ * - **`ramp`** — LIMITACIÓN CONOCIDA, heredada de `summarizeWorkload`
+ *   (`lib/workouts/progression.ts:286-289`), que también ignora las rampas. Una
+ *   rampa no se puede escalar sin decidir si se estira el tiempo o se mueven las
+ *   zonas, así que ni se mide ni se toca. Consecuencia real y visible: los ~49
+ *   entrenos de bici Z6 que son SOLO rampa devuelven `null` aquí y salen
+ *   IDÉNTICOS en los 10 niveles. Es deliberado: preferimos un escalado que no
+ *   ocurre (y se ve) a uno inventado que sobreescribe el entreno del entrenador.
+ * - **`repeat` anidados dentro de la serie principal** — `applyValueToStructure`
+ *   tampoco baja a ellos; si la serie principal solo contiene repeats anidados,
+ *   la medida es 0 → `null` → estructura intacta.
+ */
+function seedMeasureFor(
+  structure: Json | null,
+  dimension: ScalingDimension,
+): number | null {
+  const steps = topLevelSteps(structure)
+  if (!steps) return null
+
+  const repeatStep = steps.find((s) => s.type === "repeat")
+
+  if (dimension === "reps") {
+    const reps = repeatStep?.reps
+    return typeof reps === "number" && reps >= 1 ? reps : null
+  }
+
+  const targetSteps = repeatStep?.children ?? steps
+  const reps = repeatStep ? (repeatStep.reps ?? 1) : 1
+
+  let perRep = 0
+  for (const s of targetSteps) {
+    if (s.type !== "interval") continue
+    const v = dimension === "distance_m" ? s.distance_m : s.duration_s
+    if (typeof v === "number" && v > 0) perRep += v
+  }
+
+  if (perRep <= 0) return null
+  return perRep * reps
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cuantización a UNIDAD LEGIBLE                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Redondea el valor computado a una unidad que un entrenador escribiría.
+ *
+ * Sin esto el escalado relativo produce basura ilegible: un 45' × 0.827 sale
+ * `37'12"` y un × 0.747 sale `33'36"`. Nadie prescribe eso.
+ *
+ * Criterio (documentado a propósito, es una decisión de producto):
+ * - **`reps`** → entero ≥ 1. Media serie no existe; y si la regla computa 0
+ *   series se deja 1 (una serie menos, nunca "ninguna serie").
+ * - **`distance_m`** → múltiplo de 25, mínimo 25. Es el largo de piscina; en
+ *   carrera 25 m también es el escalón natural. La piscina MANDA: en series
+ *   cortas el redondeo puede alejar el resultado del factor teórico (100 m ×
+ *   0.364 = 36.4 → 25), y es lo correcto — 36 m no se pueden nadar.
+ * - **`duration_s`** → tres bandas, porque la unidad legible depende de la
+ *   escala del esfuerzo:
+ *   - `≥ 3'` → minuto entero (mata los `37'12"`).
+ *   - `30" – 3'` → medio minuto (`1'30"`, `2'`, `2'30"`).
+ *   - `< 30"` → múltiplo de 5 s, mínimo 5 s. Un sprint neuromuscular de 15" NO
+ *     puede redondearse a 30": duplicaría el esfuerzo.
+ */
+function quantizeForDimension(dimension: ScalingDimension, rawValue: number): number {
+  if (!Number.isFinite(rawValue)) return dimension === "distance_m" ? 25 : 1
+
+  // Limpiar ruido de coma flotante ANTES de cuantizar: `800 × 0.6` es
+  // 480.00000000000006, y al dividir entre 25 da 19.2000000000000004 → redondea
+  // a 19 → 475 en vez de 480. Un descanso de 5 m por un épsilon.
+  const value = Math.round(rawValue * 1e6) / 1e6
+
+  if (dimension === "reps") {
+    return Math.max(1, Math.round(value))
+  }
+
+  if (dimension === "distance_m") {
+    return Math.max(25, roundTo25(value))
+  }
+
+  // duration_s
+  if (value >= 180) return Math.max(60, Math.round(value / 60) * 60)
+  if (value >= 30) return Math.max(30, Math.round(value / 30) * 30)
+  return Math.max(5, Math.round(value / 5) * 5)
+}
+
+/* -------------------------------------------------------------------------- */
+/* Progresión de DENSIDAD (el descanso se acorta, el trabajo no se toca)       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Acorta los descansos semana a semana sin tocar el trabajo.
+ *
+ * Es la mecánica del trabajo neuromuscular (Z7/Z8): las mismas series, los
+ * mismos metros, pero cada semana con menos recuperación — "R' 5' → 3' →
+ * desaparece". Lo que progresa es la DENSIDAD, no el volumen.
+ *
+ * - `descanso(semana) = descanso_semilla × factor_per_week^(semana - 1)`,
+ *   con suelo `min_s`.
+ * - En la semana de DESCARGA se vuelve al descanso de la semana 1: descargar es
+ *   bajar la densidad, no subirla.
+ * - `factor_per_week` fuera de (0, 1] → no-op (la estructura sale igual).
+ *
+ * Solo toca los pasos `rest` con `duration_s` (el descanso en metros —"50 suave"—
+ * y el `send_off_s` de natación se dejan como están: cambiarlos reescribiría el
+ * trabajo). Recorre los `repeat` recursivamente.
+ */
+function applyRestProgression(
+  structure: Json,
+  rest: RestProgression,
+  weekInMeso: number,
+  isDeload: boolean,
+): Json {
+  const factor = rest.factor_per_week
+  if (!Number.isFinite(factor) || factor <= 0 || factor > 1) return structure
+
+  // Descarga → descanso de la semana 1. Semanas < 1 se tratan como la 1.
+  const week = isDeload ? 1 : Math.max(1, weekInMeso)
+  const multiplier = Math.pow(factor, week - 1)
+  if (multiplier === 1) return structure
+
+  // Suelo mínimo 1 s: un `rest` con duration_s = 0 no valida contra el esquema
+  // (`z.number().positive()`), así que el descanso puede encogerse mucho pero no
+  // desaparecer. Quitarlo del todo es un cambio ESTRUCTURAL, no de densidad.
+  const floor = Number.isFinite(rest.min_s) && rest.min_s > 1 ? rest.min_s : 1
+
+  const cloned: Json = JSON.parse(JSON.stringify(structure))
+  const steps = topLevelSteps(cloned)
+  if (!steps) return cloned
+
+  const visit = (list: Step[]): void => {
+    for (const step of list) {
+      if (step.type === "repeat" && step.children) {
+        visit(step.children)
+      } else if (step.type === "rest" && typeof step.duration_s === "number" && step.duration_s > 0) {
+        const original = step.duration_s
+        // Múltiplos de 5 s: un descanso de `1'41"` no lo escribe nadie; `1'40"` sí.
+        // Acotado entre el suelo y el descanso de la semilla — acortar, nunca alargar.
+        const shortened = Math.round((original * multiplier) / 5) * 5
+        step.duration_s = Math.min(original, Math.max(floor, shortened))
+      }
+    }
+  }
+  visit(steps)
+
+  return cloned
 }
 
 /* -------------------------------------------------------------------------- */

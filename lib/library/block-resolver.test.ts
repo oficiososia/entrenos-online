@@ -16,6 +16,12 @@
  * - is_deload flag correcto
  * - computed_value correcto en todos los casos
  * - volume_meters / duration_seconds adjuntados cuando corresponde
+ * - MODO RELATIVO (§8): la semilla manda — dos estructuras distintas producen
+ *   escaleras distintas; monotonía por nivel con ancla 8 y 10; el aeróbico no
+ *   progresa por semana; la calidad conserva las series y mueve la medida;
+ *   `10x200 Z2` no se convierte en `10x3600`; el modo absoluto es retrocompatible
+ * - Cuantización a unidad legible (§9): minutos / medios minutos / 5" / 25 m
+ * - Progresión de DENSIDAD (§10): Z7/Z8 acortan el descanso sin tocar el trabajo
  */
 
 import { describe, it, expect } from "vitest"
@@ -287,9 +293,13 @@ describe("resolveBlockFor — dimension duration_s", () => {
     expect(result.computed_value).toBe(150)
   })
 
-  it("semana 4 (descarga): computed_value = round(120 * 0.6) = 72 para N5", () => {
+  // CAMBIADO con la cuantización a unidad legible: la descarga de 120 s es
+  // 120×0.6 = 72 s = 1'12". Nadie prescribe 1'12": `quantizeForDimension` lo
+  // deja en 1' (medio minuto es la unidad entre 30" y 3'). Es el único número
+  // que se mueve en modo ABSOLUTO, y solo porque el valor crudo era ilegible.
+  it("semana 4 (descarga): 120×0.6 = 72 s → 60 s (unidad legible: medio minuto)", () => {
     const result = resolveBlockFor(makeBlock(TIME_STRUCTURE, DURATION_RULES), 5, 4)
-    expect(result.computed_value).toBe(Math.round(120 * 0.6))
+    expect(result.computed_value).toBe(60)
     expect(result.is_deload).toBe(true)
   })
 
@@ -334,11 +344,17 @@ describe("resolveBlockFor — dimension distance_m", () => {
     expect(result.computed_value).toBe(1200)
   })
 
-  it("semana 4 (descarga): computed_value = round(800*0.6) = 475 (nearest 25)", () => {
+  // CAMBIADO (incoherencia vieja, ya visible en el título del test): 800×0.6 =
+  // 480, que NO es múltiplo de 25. Antes `computed_value` decía 480 mientras la
+  // estructura recibía 475 — el resolver reportaba un número que no era el que
+  // había escrito. Con la cuantización, `computed_value` y la estructura dicen
+  // lo mismo: 475.
+  it("semana 4 (descarga): 800×0.6 = 480 → 475 m (múltiplo de piscina) y coincide con la estructura", () => {
     const result = resolveBlockFor(makeBlock(DISTANCE_STRUCTURE, DISTANCE_RULES), 5, 4)
-    // 800 * 0.6 = 480 → ya es múltiplo de 25
-    expect(result.computed_value).toBe(480)
+    expect(result.computed_value).toBe(475)
     expect(result.is_deload).toBe(true)
+    const ws = result.structure as { steps: Array<{ children?: Array<{ type: string; distance_m?: number }> }> }
+    expect(ws.steps[0].children?.find((s) => s.type === "interval")?.distance_m).toBe(475)
   })
 
   it("volume_meters se adjunta en el resultado", () => {
@@ -418,6 +434,21 @@ describe("resolveWithRule — doctrina: quitar series enteras + respetar piscina
     ],
   }
 
+  /** 8×100 Z6 (serie de zona alta): misma forma, otra zona → otra palanca. */
+  const QUALITY_8x100_Z6: Json = {
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps: 8,
+        children: [
+          { type: "interval", distance_m: 100, target: { zone: "Z6" } },
+          { type: "rest", duration_s: 20 },
+        ],
+      },
+    ],
+  }
+
   /** 4×100 Z4 (serie corta de calidad) para probar bajones de metros de 25 en 25. */
   const QUALITY_4x100_Z4: Json = {
     version: 1,
@@ -448,26 +479,51 @@ describe("resolveWithRule — doctrina: quitar series enteras + respetar piscina
     return repeat?.children?.find((c) => c.type === "interval")?.distance_m
   }
 
-  /* ── Z4 con la regla determinista REAL (así lo alimenta propagateFamily) ── */
-  // Z4 = zona de calidad → dimensión "reps": el escalado quita SERIES, no metros.
+  /* ── Reglas deterministas REALES (así las alimenta propagateFamily) ─────── */
+  // CAMBIO DE PALANCA (medido sobre 2.466 entrenos del entrenador):
+  // - Z4/Z5 (CALIDAD) → conserva el nº de series y cambia su MEDIDA. Antes esta
+  //   sección afirmaba "8 series → N5=6, N3=5, N1=4"; esos números salían del
+  //   `REFERENCE_VALUE = 10` constante de la regla, no de la semilla — la misma
+  //   escalera para `8x100`, `4x1'` o `14x50`. Ya no: la semilla manda.
+  // - Z6 (ALTA) → ahí sí la palanca es el nº de series.
   const Z4_RULE = defaultScalingRule("Z4", null, null, 10)
+  const Z6_RULE = defaultScalingRule("Z6", null, null, 10)
 
-  it("8×100 Z4 → N5 quedan 6 series (quita series enteras, no toca los metros)", () => {
+  it("8×100 Z4 → N5 conserva las 8 SERIES y baja la MEDIDA (100 → 50 m)", () => {
     const res = resolveWithRule(QUALITY_8x100_Z4, 5, 1, Z4_RULE)
-    expect(firstRepeatReps(res.structure)).toBe(6)
-    expect(res.computed_value).toBe(6)
-    // Estrategia "quita serie": cada serie conserva sus 100m.
-    expect(firstIntervalDistance(res.structure)).toBe(100)
+    // Doctrina medida: el nº de repeticiones apenas se mueve; lo que cae es el
+    // volumen (N5 = 0.553 → 100 × 0.553 = 55.3 m → 50 m, múltiplo de piscina).
+    expect(firstRepeatReps(res.structure)).toBe(8)
+    expect(firstIntervalDistance(res.structure)).toBe(50)
+    expect(res.computed_value).toBe(50)
   })
 
-  it("8×100 Z4 → N3 = 5 series, N1 = 4 series (la escalera baja quitando series)", () => {
-    expect(firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, 3, 1, Z4_RULE).structure)).toBe(5)
-    expect(firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, 1, 1, Z4_RULE).structure)).toBe(4)
+  it("8×100 Z4 → la escalera de MEDIDA baja por niveles y respeta la piscina", () => {
+    const escalera = Array.from({ length: 10 }, (_, i) =>
+      firstIntervalDistance(resolveWithRule(QUALITY_8x100_Z4, i + 1, 1, Z4_RULE).structure)!,
+    )
+    expect(escalera).toEqual([25, 25, 50, 50, 50, 75, 75, 75, 100, 100])
+    for (const m of escalera) expect(m % 25).toBe(0)
+    // Y las 8 series se conservan en TODOS los niveles.
+    for (let n = 1; n <= 10; n++) {
+      expect(firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, n, 1, Z4_RULE).structure)).toBe(8)
+    }
+  })
+
+  it("8×100 Z6 → la escalera quita SERIES enteras y NO toca los metros", () => {
+    // Z6 highzone medido = [0.40,0.40,0.50,0.50,0.60,0.60,0.80,0.80,1.00,1.00]
+    // sobre una semilla de 8 series → 3,3,4,4,5,5,6,6,8,8.
+    const escalera = Array.from({ length: 10 }, (_, i) =>
+      firstRepeatReps(resolveWithRule(QUALITY_8x100_Z6, i + 1, 1, Z6_RULE).structure)!,
+    )
+    expect(escalera).toEqual([3, 3, 4, 4, 5, 5, 6, 6, 8, 8])
+    // Cada serie conserva sus 100 m: la palanca es el nº de series.
+    expect(firstIntervalDistance(resolveWithRule(QUALITY_8x100_Z6, 1, 1, Z6_RULE).structure)).toBe(100)
   })
 
   it("en TODOS los niveles el nº de series es ENTERO y ≥ 1 (nunca fracción ni 0)", () => {
     for (let n = 1; n <= 10; n++) {
-      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, n, 1, Z4_RULE).structure)!
+      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z6, n, 1, Z6_RULE).structure)!
       expect(Number.isInteger(reps)).toBe(true)
       expect(reps).toBeGreaterThanOrEqual(1)
     }
@@ -479,7 +535,7 @@ describe("resolveWithRule — doctrina: quitar series enteras + respetar piscina
     // de series canónico; aquí solo verificamos la dirección de la escalera.
     let prev = 0
     for (let n = 1; n <= 10; n++) {
-      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z4, n, 1, Z4_RULE).structure)!
+      const reps = firstRepeatReps(resolveWithRule(QUALITY_8x100_Z6, n, 1, Z6_RULE).structure)!
       expect(reps).toBeGreaterThanOrEqual(prev)
       prev = reps
     }
@@ -549,5 +605,443 @@ describe("resolveWithRule — doctrina: quitar series enteras + respetar piscina
       by_level: { N1: { base: 5, increment: 0 } },
     }
     expect(firstIntervalDistance(resolveWithRule(QUALITY_4x100_Z4, 1, 1, tinyDistanceRule).structure)).toBe(25)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* 8. Modo RELATIVO: la SEMILLA manda (el fix del motor de escalado)           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El bug que esta sección fija: en modo absoluto la regla genérica no conocía la
+ * estructura y emitía una constante (10 reps / 3600 s). Consecuencias medidas:
+ * `8x100`, `4x1'` y `14x50` producían la MISMA escalera; `10x200 Z2` salía como
+ * `10x3600` (36 km); un `45'` se encogía a `60'`. Con `mode: "relative"` los
+ * `base`/`increment` son factores y el valor sale de medir la semilla.
+ */
+describe("resolveWithRule — modo relativo: la semilla manda", () => {
+  /* helpers de lectura de estructura */
+  const reps = (s: unknown) =>
+    (s as { steps?: Array<{ type: string; reps?: number }> }).steps?.find((x) => x.type === "repeat")?.reps
+  const perRepDistance = (s: unknown) => {
+    const ws = s as { steps?: Array<{ type: string; children?: Array<{ type: string; distance_m?: number }> }> }
+    const r = ws.steps?.find((x) => x.type === "repeat")
+    return r?.children?.find((c) => c.type === "interval")?.distance_m
+  }
+  const perRepDuration = (s: unknown) => {
+    const ws = s as {
+      steps?: Array<{ type: string; duration_s?: number; children?: Array<{ type: string; duration_s?: number }> }>
+    }
+    const r = ws.steps?.find((x) => x.type === "repeat")
+    if (r) return r.children?.find((c) => c.type === "interval")?.duration_s
+    return ws.steps?.find((x) => x.type === "interval")?.duration_s
+  }
+
+  /** Serie de nado: N series de M metros con descanso. */
+  function swimSeries(n: number, meters: number, zone: string, restS = 20): Json {
+    return {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: n,
+          children: [
+            { type: "interval", distance_m: meters, target: { zone } },
+            { type: "rest", duration_s: restS },
+          ],
+        },
+      ],
+    } as unknown as Json
+  }
+
+  /** Continuo sin repeat: un solo interval de N segundos. */
+  function continuo(seconds: number, zone: string): Json {
+    return {
+      version: 1,
+      steps: [{ type: "interval", duration_s: seconds, target: { zone } }],
+    } as unknown as Json
+  }
+
+  /* ── (a) dos semillas distintas → dos escaleras distintas ──────────────── */
+
+  it("(a) 8x100 y 14x50 producen escaleras DISTINTAS — la semilla entra en el cálculo", () => {
+    const z6 = defaultScalingRule("Z6") //  zona alta → palanca = nº de series
+    const s8x100 = swimSeries(8, 100, "Z6")
+    const s14x50 = swimSeries(14, 50, "Z6")
+
+    const esc8 = Array.from({ length: 10 }, (_, i) => reps(resolveWithRule(s8x100, i + 1, 1, z6).structure))
+    const esc14 = Array.from({ length: 10 }, (_, i) => reps(resolveWithRule(s14x50, i + 1, 1, z6).structure))
+
+    expect(esc8).toEqual([3, 3, 4, 4, 5, 5, 6, 6, 8, 8]) //     8 series × [0.40…1.00]
+    expect(esc14).toEqual([6, 6, 7, 7, 8, 8, 11, 11, 14, 14]) // 14 series × idem
+    expect(esc8).not.toEqual(esc14)
+  })
+
+  it("(a-bis) también en zona de CALIDAD: 8x100 y 14x50 dan medidas distintas", () => {
+    const z4 = defaultScalingRule("Z4")
+    const esc8 = Array.from({ length: 10 }, (_, i) =>
+      perRepDistance(resolveWithRule(swimSeries(8, 100, "Z4"), i + 1, 1, z4).structure),
+    )
+    const esc14 = Array.from({ length: 10 }, (_, i) =>
+      perRepDistance(resolveWithRule(swimSeries(14, 50, "Z4"), i + 1, 1, z4).structure),
+    )
+    expect(esc8).not.toEqual(esc14)
+    // La semilla de 50 m ya está cerca del suelo de piscina: se comprime contra
+    // los 25 m en los niveles bajos. Es el redondeo de piscina, no un bug.
+    expect(esc8[0]).toBe(25)
+    expect(esc8[9]).toBe(100)
+    expect(esc14[9]).toBe(50)
+  })
+
+  /* ── (b) monotonía por nivel con ancla 8 y 10 ──────────────────────────── */
+
+  it("(b) la escalera es monótona no decreciente por nivel, con ancla 10 y con ancla 8", () => {
+    const seeds: Array<[string, Json]> = [
+      ["8x100 nado", swimSeries(8, 100, "Z4")],
+      ["14x50 nado", swimSeries(14, 50, "Z6")],
+      ["5x3' bici", TIME_STRUCTURE],
+      ["4x1000 m", DISTANCE_STRUCTURE],
+    ]
+    for (const zone of ["Z2", "Z3", "Z4", "Z6", "Z8"]) {
+      for (const anchor of [8, 10]) {
+        const rule = defaultScalingRule(zone, null, null, anchor)
+        for (const [label, seed] of seeds) {
+          let prev = -1
+          for (let n = 1; n <= 10; n++) {
+            const v = resolveWithRule(seed, n, 1, rule).computed_value
+            expect(v, `${label} ${zone} ancla ${anchor} N${n}`).toBeGreaterThanOrEqual(prev)
+            prev = v
+          }
+        }
+      }
+    }
+  })
+
+  it("(b-bis) el nivel ANCLA conserva la semilla intacta (factor 1.00)", () => {
+    for (const anchor of [3, 6, 8, 10]) {
+      const rule = defaultScalingRule("Z6", null, null, anchor)
+      const res = resolveWithRule(swimSeries(8, 100, "Z6"), anchor, 1, rule)
+      expect(reps(res.structure), `ancla ${anchor}`).toBe(8)
+    }
+  })
+
+  /* ── (c) el aeróbico NO progresa entre semanas ─────────────────────────── */
+
+  it("(c) aeróbico Z1/Z2: semanas 1-3 IDÉNTICAS (escala por nivel, no por semana)", () => {
+    // Doctrina P13: zona + duración es la prescripción completa.
+    for (const zone of ["Z1", "Z2"]) {
+      const rule = defaultScalingRule(zone)
+      const seed = continuo(2700, zone)
+      const w1 = resolveWithRule(seed, 5, 1, rule)
+      const w2 = resolveWithRule(seed, 5, 2, rule)
+      const w3 = resolveWithRule(seed, 5, 3, rule)
+      expect(w2.structure).toEqual(w1.structure)
+      expect(w3.structure).toEqual(w1.structure)
+      expect(w2.computed_value).toBe(w1.computed_value)
+      expect(w3.computed_value).toBe(w1.computed_value)
+      // La descarga SÍ baja (descargar no es progresar).
+      const w4 = resolveWithRule(seed, 5, 4, rule)
+      expect(w4.is_deload).toBe(true)
+      expect(w4.computed_value).toBeLessThan(w1.computed_value)
+    }
+  })
+
+  it("(c-bis) una zona que SÍ progresa (Z4) crece de la semana 1 a la 3", () => {
+    const rule = defaultScalingRule("Z4", null, "especifico")
+    const seed = swimSeries(6, 400, "Z4")
+    const w1 = resolveWithRule(seed, 10, 1, rule).computed_value
+    const w3 = resolveWithRule(seed, 10, 3, rule).computed_value
+    expect(w3).toBeGreaterThan(w1)
+  })
+
+  /* ── (d) calidad: conserva las series, cambia la medida ────────────────── */
+
+  it("(d) Z4/Z5 conservan el nº de REPETICIONES y cambian su MEDIDA", () => {
+    for (const zone of ["Z4", "Z5"]) {
+      const rule = defaultScalingRule(zone)
+      const seed = swimSeries(8, 100, zone)
+      const medidas = new Set<number | undefined>()
+      for (let n = 1; n <= 10; n++) {
+        const res = resolveWithRule(seed, n, 1, rule)
+        expect(reps(res.structure), `${zone} N${n}`).toBe(8) // las series NO se tocan
+        medidas.add(perRepDistance(res.structure))
+      }
+      expect(medidas.size).toBeGreaterThan(1) // la medida SÍ se mueve
+    }
+  })
+
+  it("(d-bis) en bici/carrera (tiempo) la calidad también mueve la medida, no las series", () => {
+    const rule = defaultScalingRule("Z4")
+    const seed = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 5,
+          children: [
+            { type: "interval", duration_s: 600, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 120 },
+          ],
+        },
+      ],
+    } as unknown as Json
+    const n5 = resolveWithRule(seed, 5, 1, rule)
+    expect(reps(n5.structure)).toBe(5)
+    expect(perRepDuration(n5.structure)).toBe(Math.round((600 * 0.553) / 60) * 60) // 331.8 s → 5'
+    // El descanso no se toca: la palanca es el trabajo.
+    const ws = n5.structure as { steps: Array<{ children?: Array<{ type: string; duration_s?: number }> }> }
+    expect(ws.steps[0].children?.find((s) => s.type === "rest")?.duration_s).toBe(120)
+  })
+
+  /* ── (e) el desastre de unidades cruzadas ──────────────────────────────── */
+
+  it("(e) 10x200 Z2 NO produce 10x3600 (segundos aplicados como metros)", () => {
+    const rule = defaultScalingRule("Z2") //  dimension "duration_s" en la regla…
+    const seed = swimSeries(10, 200, "Z2")
+    for (let n = 1; n <= 10; n++) {
+      const res = resolveWithRule(seed, n, 1, rule)
+      // …pero la estructura va en METROS → se corrige a distance_m.
+      expect(res.duration_seconds).toBeUndefined()
+      expect(perRepDistance(res.structure)!, `N${n}`).toBeLessThanOrEqual(200)
+      expect(res.volume_meters!, `N${n}`).toBeLessThanOrEqual(2000)
+      expect(reps(res.structure)).toBe(10) //  siguen siendo 10 series
+    }
+    // El techo (N10) reproduce la semilla EXACTA, no 3600 m por serie.
+    const n10 = resolveWithRule(seed, 10, 1, rule)
+    expect(perRepDistance(n10.structure)).toBe(200)
+    expect(n10.volume_meters).toBe(2000)
+  })
+
+  it("(e-bis) un 45' de Z2 no se convierte en 60' ni en 37'12\"", () => {
+    const rule = defaultScalingRule("Z2")
+    for (let n = 1; n <= 10; n++) {
+      const d = perRepDuration(resolveWithRule(continuo(2700, "Z2"), n, 1, rule).structure)!
+      expect(d, `N${n}`).toBeLessThanOrEqual(2700) //  nunca CRECE sobre la semilla
+      expect(d % 60, `N${n} minuto entero`).toBe(0) // unidad legible: minutos
+    }
+  })
+
+  /* ── (f) retrocompatibilidad del modo absoluto ─────────────────────────── */
+
+  it("(f) modo 'absolute' (reglas ya persistidas) ignora la semilla y aplica base/increment tal cual", () => {
+    const persisted: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "reps",
+      // sin `mode` → absoluto, como las scaling_rule ya guardadas en DB
+      by_level: { N5: { base: 9, increment: 2 }, N10: { base: 12, increment: 2 } },
+    }
+    // DOS semillas muy distintas → el MISMO resultado: eso ES el modo absoluto.
+    const a = resolveWithRule(swimSeries(8, 100, "Z4"), 5, 1, persisted)
+    const b = resolveWithRule(swimSeries(14, 50, "Z4"), 5, 1, persisted)
+    expect(a.computed_value).toBe(9)
+    expect(b.computed_value).toBe(9)
+    expect(reps(a.structure)).toBe(9)
+    expect(reps(b.structure)).toBe(9)
+    // …y la progresión semanal sigue siendo base + (w-1)·increment.
+    expect(resolveWithRule(swimSeries(8, 100, "Z4"), 5, 2, persisted).computed_value).toBe(11)
+    expect(resolveWithRule(swimSeries(8, 100, "Z4"), 5, 3, persisted).computed_value).toBe(13)
+  })
+
+  it("(f-bis) 'absolute' explícito == omitir el campo `mode`", () => {
+    const rules: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "distance_m",
+      by_level: { N5: { base: 800, increment: 200 } },
+    }
+    const implicit = resolveWithRule(DISTANCE_STRUCTURE, 5, 2, rules)
+    const explicit = resolveWithRule(DISTANCE_STRUCTURE, 5, 2, { ...rules, mode: "absolute" })
+    expect(explicit).toEqual(implicit)
+  })
+
+  /* ── semilla no medible → estructura INTACTA (nunca un absoluto inventado) ─ */
+
+  it("semilla no medible (solo rampa) → estructura intacta y computed_value 0", () => {
+    // LIMITACIÓN CONOCIDA documentada en `seedMeasureFor`: las rampas no se
+    // miden (summarizeWorkload tampoco las cuenta). Los ~49 entrenos de bici Z6
+    // que son SOLO rampa salen idénticos en los 10 niveles — visible y honesto,
+    // mejor que inventar un valor y sobreescribir el entreno del entrenador.
+    const soloRampa = {
+      version: 1,
+      steps: [{ type: "ramp", duration_s: 1200, ramp_from: { zone: "Z2" }, ramp_to: { zone: "Z6" } }],
+    } as unknown as Json
+    const res = resolveWithRule(soloRampa, 3, 1, defaultScalingRule("Z6"))
+    expect(res.structure).toEqual(soloRampa)
+    expect(res.computed_value).toBe(0)
+  })
+
+  it("estructura null en modo relativo → null, sin inventar valor", () => {
+    const res = resolveWithRule(null, 3, 1, defaultScalingRule("Z4"))
+    expect(res.structure).toBeNull()
+    expect(res.computed_value).toBe(0)
+  })
+
+  it("regla de reps sobre un CONTINUO (sin repeat) → cae a la medida en vez de no morder", () => {
+    // En absoluto "reps" se respeta (y simplemente no muerde: N1..N10 iguales).
+    // En relativo eso dejaría los 10 niveles idénticos, que es el bug de raíz.
+    const rule = defaultScalingRule("Z6") // dimension "reps"
+    const n1 = resolveWithRule(continuo(1200, "Z6"), 1, 1, rule)
+    const n10 = resolveWithRule(continuo(1200, "Z6"), 10, 1, rule)
+    expect(perRepDuration(n1.structure)!).toBeLessThan(perRepDuration(n10.structure)!)
+    expect(perRepDuration(n10.structure)).toBe(1200)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* 9. Cuantización a unidad legible                                            */
+/* -------------------------------------------------------------------------- */
+
+describe("resolveWithRule — cuantización a unidad legible", () => {
+  const dur = (s: unknown) => (s as { steps: Array<{ duration_s?: number }> }).steps[0].duration_s
+
+  function continuo(seconds: number, zone: string): Json {
+    return {
+      version: 1,
+      steps: [{ type: "interval", duration_s: seconds, target: { zone } }],
+    } as unknown as Json
+  }
+
+  it("un 45' escalado nunca sale en 37'12\" ni 33'36\": siempre minutos enteros", () => {
+    for (const zone of ["Z1", "Z2", "Z3", "Z4"]) {
+      const rule = defaultScalingRule(zone)
+      for (let n = 1; n <= 10; n++) {
+        for (let w = 1; w <= 4; w++) {
+          const d = dur(resolveWithRule(continuo(2700, zone), n, w, rule).structure)!
+          expect(d % 60, `${zone} N${n} sem${w} → ${d}s`).toBe(0)
+        }
+      }
+    }
+  })
+
+  it("entre 30\" y 3' la unidad es el medio minuto", () => {
+    const rule = defaultScalingRule("Z4")
+    for (let n = 1; n <= 10; n++) {
+      const d = dur(resolveWithRule(continuo(150, "Z4"), n, 1, rule).structure)!
+      expect(d % 30, `N${n} → ${d}s`).toBe(0)
+    }
+  })
+
+  it("un sprint corto NO se redondea a 30\" (duplicaría el esfuerzo): múltiplos de 5\"", () => {
+    const rule = defaultScalingRule("Z8")
+    for (let n = 1; n <= 10; n++) {
+      const d = dur(resolveWithRule(continuo(15, "Z8"), n, 1, rule).structure)!
+      expect(d % 5, `N${n} → ${d}s`).toBe(0)
+      expect(d).toBeLessThanOrEqual(15)
+      expect(d).toBeGreaterThanOrEqual(5)
+    }
+  })
+
+  it("los metros siempre caen en múltiplos de 25 (largo de piscina), mínimo 25", () => {
+    const seed = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 6,
+          children: [
+            { type: "interval", distance_m: 300, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 30 },
+          ],
+        },
+      ],
+    } as unknown as Json
+    const rule = defaultScalingRule("Z4")
+    for (let n = 1; n <= 10; n++) {
+      const res = resolveWithRule(seed, n, 1, rule)
+      expect(res.computed_value % 25, `N${n}`).toBe(0)
+      expect(res.computed_value).toBeGreaterThanOrEqual(25)
+    }
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* 10. Progresión de DENSIDAD (Z7/Z8: el descanso se acorta, el trabajo no)    */
+/* -------------------------------------------------------------------------- */
+
+describe("resolveWithRule — rest_progression (densidad neuromuscular)", () => {
+  /** 8x25 sprint con 3' de descanso. */
+  const SPRINT_8x25: Json = {
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps: 8,
+        children: [
+          { type: "interval", distance_m: 25, target: { zone: "Z8" } },
+          { type: "rest", duration_s: 180 },
+        ],
+      },
+    ],
+  } as unknown as Json
+
+  const restOf = (s: unknown) => {
+    const ws = s as { steps: Array<{ children?: Array<{ type: string; duration_s?: number }> }> }
+    return ws.steps[0].children?.find((c) => c.type === "rest")?.duration_s
+  }
+  const repsOf = (s: unknown) => (s as { steps: Array<{ reps?: number }> }).steps[0].reps
+  const distOf = (s: unknown) => {
+    const ws = s as { steps: Array<{ children?: Array<{ type: string; distance_m?: number }> }> }
+    return ws.steps[0].children?.find((c) => c.type === "interval")?.distance_m
+  }
+
+  const Z8 = defaultScalingRule("Z8")
+
+  it("el TRABAJO no cambia entre semanas 1-3 (mismas series, mismos metros)", () => {
+    for (const w of [1, 2, 3]) {
+      const r = resolveWithRule(SPRINT_8x25, 10, w, Z8)
+      expect(repsOf(r.structure)).toBe(8)
+      expect(distOf(r.structure)).toBe(25)
+    }
+  })
+
+  it("el DESCANSO se acorta semana a semana (factor compuesto)", () => {
+    const r = [1, 2, 3].map((w) => restOf(resolveWithRule(SPRINT_8x25, 10, w, Z8).structure)!)
+    expect(r[0]).toBe(180) //  semana 1 = el descanso de la semilla (3')
+    expect(r[1]).toBe(135) //  180 × 0.75      = 135    (2'15")
+    expect(r[2]).toBe(100) //  180 × 0.75²     = 101.25 → 100 (1'40", múltiplo de 5")
+  })
+
+  it("en DESCARGA el descanso vuelve al de la semana 1 (descargar no es subir densidad)", () => {
+    const w4 = resolveWithRule(SPRINT_8x25, 10, 4, Z8)
+    expect(w4.is_deload).toBe(true)
+    expect(restOf(w4.structure)).toBe(180)
+    // …y además baja el trabajo (8 × 0.6 = 4.8 → 5 series).
+    expect(repsOf(w4.structure)).toBe(5)
+  })
+
+  it("Z6 NO lleva progresión de densidad: el descanso se queda igual", () => {
+    const Z6 = defaultScalingRule("Z6")
+    for (const w of [1, 2, 3]) {
+      expect(restOf(resolveWithRule(SPRINT_8x25, 10, w, Z6).structure)).toBe(180)
+    }
+  })
+
+  it("respeta el suelo `min_s` y nunca deja el descanso en 0", () => {
+    const agresiva: ProgressionRules = {
+      weeks: 12,
+      deload_week: 99,
+      deload_pct: 0.6,
+      dimension: "reps",
+      mode: "relative",
+      by_level: { N10: { base: 1, increment: 0 } },
+      rest_progression: { factor_per_week: 0.1, min_s: 30 },
+    }
+    expect(restOf(resolveWithRule(SPRINT_8x25, 10, 8, agresiva).structure)).toBe(30)
+  })
+
+  it("factor_per_week fuera de (0,1] → no-op (no alarga el descanso)", () => {
+    const invalida: ProgressionRules = {
+      weeks: 4,
+      deload_week: 4,
+      deload_pct: 0.6,
+      dimension: "reps",
+      mode: "relative",
+      by_level: { N10: { base: 1, increment: 0 } },
+      rest_progression: { factor_per_week: 1.5, min_s: 30 },
+    }
+    expect(restOf(resolveWithRule(SPRINT_8x25, 10, 3, invalida).structure)).toBe(180)
   })
 })
