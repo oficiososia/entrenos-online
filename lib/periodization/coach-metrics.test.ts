@@ -5,8 +5,48 @@ import {
   computeRampSeries,
   estimateLongSessionHours,
   computeAcwrSeries,
+  resolveStartCtl,
   LONG_SESSION_SHARE_DEFAULT,
 } from "./coach-metrics";
+
+describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
+  it("un CTL positivo es un ancla conocida", () => {
+    expect(resolveStartCtl(55)).toEqual({ known: true, ctl: 55 });
+    expect(resolveStartCtl(0.5)).toEqual({ known: true, ctl: 0.5 });
+  });
+
+  it("null / undefined = sin dato (la columna nace NULL)", () => {
+    expect(resolveStartCtl(null)).toEqual({ known: false, reason: "sin_dato" });
+    expect(resolveStartCtl(undefined)).toEqual({ known: false, reason: "sin_dato" });
+  });
+
+  it("NaN / Infinity = sin dato (nunca se propaga a la proyección)", () => {
+    expect(resolveStartCtl(Number.NaN).known).toBe(false);
+    expect(resolveStartCtl(Number.POSITIVE_INFINITY).known).toBe(false);
+  });
+
+  it("0 (y negativos) = centinela de 'no hay dato', NO un CTL medido", () => {
+    // `resolveAthleteCtl` devuelve 0 en todos sus fallbacks y los pipelines
+    // persisten `?? 0`: un atleta en activo no tiene CTL 0 (es una EWMA de 42
+    // días que decae hacia 0 sin llegar). Tratarlo como cero literal era la
+    // causa de los TSB de −167 y las rampas de +38 del plan real.
+    expect(resolveStartCtl(0)).toEqual({ known: false, reason: "cero_centinela" });
+    expect(resolveStartCtl(-3)).toEqual({ known: false, reason: "cero_centinela" });
+  });
+
+  it("proyectar desde el centinela 0 daría números imposibles (por eso se veta)", () => {
+    // Reproduce el daño que evita la guarda con el orden de magnitud del plan
+    // real (≈2.000 de carga semanal — la Foto usa ECO si existe, no TSS —
+    // sobre CTL=0 durante 5 semanas).
+    const weeks = Array.from({ length: 5 }, () => ({ weeklyLoad: 2000 }));
+    const pmcDesdeCero = projectWeeklyPmc(0, null, weeks);
+    const peor = Math.min(...pmcDesdeCero.map((p) => p.tsb));
+    expect(peor).toBeLessThan(-100); // −30 ya se considera sobrecarga severa
+    const rampas = computeRampSeries(pmcDesdeCero, "triathlon");
+    // Lo normal es +3..+8 CTL/semana; el plan real mostraba +37,9.
+    expect(Math.max(...rampas.map((r) => r.deltaCtl ?? 0))).toBeGreaterThan(30);
+  });
+});
 
 describe("projectWeeklyPmc", () => {
   it("returns empty array for empty input", () => {

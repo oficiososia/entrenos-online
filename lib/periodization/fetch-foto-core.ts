@@ -18,6 +18,7 @@ import {
   computeRampSeries,
   computeAcwrSeries,
   estimateLongSessionHours,
+  resolveStartCtl,
   type TsbStatus,
   type AcwrStatus,
 } from "./coach-metrics";
@@ -123,12 +124,19 @@ export type PeriodizationFoto = {
      * modelo de sesion discreta para el long-ride/long-run).
      */
     coach_metrics: {
-      /** TSB proyectado al final de esta semana (PMC simple, EWMA 42/7). */
+      /**
+       * TSB proyectado al final de esta semana (PMC simple, EWMA 42/7).
+       * `null` tambien cuando NO hay CTL de partida conocido para el atleta
+       * (`resolveStartCtl` -> `known: false`): sin ancla no se proyecta nada,
+       * en vez de proyectar desde un cero inventado. Lo mismo aplica a
+       * `tsb_status`, `ctl_projected` y toda la fila de rampa.
+       */
       tsb_projected: number | null;
       tsb_status: TsbStatus | null;
       /** CTL proyectado al final de esta semana (misma serie que tsb_projected). */
       ctl_projected: number | null;
-      /** Delta CTL vs la semana anterior. null en la primera semana de la serie. */
+      /** Delta CTL vs la semana anterior. null en la primera semana de la serie
+       * y en TODAS las semanas si el CTL de partida es desconocido. */
       ramp_delta_ctl: number | null;
       /** Cap D-B (Fase 2) para esta semana, misma unidad que ramp_delta_ctl. */
       ramp_cap_ctl: number;
@@ -732,13 +740,26 @@ export async function fetchPeriodizationFotoWithClient(
     // tabla), si no TSS planeado. null si ninguno existe esa semana.
     const weeklyLoads = weeks.map((w) => w.eco_planned ?? w.target_tss ?? null);
 
-    const currentCtl = raw.athletes.current_ctl ?? 0;
-    const pmc = projectWeeklyPmc(
-      currentCtl,
-      null, // no existe current_atl persistido : ver v2-fields.md
-      weeklyLoads.map((weeklyLoad) => ({ weeklyLoad })),
-    );
-    const ramp = computeRampSeries(pmc, "triathlon");
+    // ANCLA DE LA PROYECCION. Antes: `current_ctl ?? 0`, que confundia "no hay
+    // dato" con "CTL cero" y proyectaba las horas del plan encima de un cero
+    // inventado (atleta real: 15,5 h/semana sobre CTL=0 -> TSB de -111 a -167 y
+    // rampas de +26 a +38 CTL/semana; imposibles). Ahora `resolveStartCtl`
+    // distingue ambos casos y, sin ancla, NO se proyecta: las celdas de TSB y
+    // rampa quedan vacias (la UI ya pinta "·" con null) y el motor lo AVISA en
+    // `plan_warnings` (codigo `ctl_desconocido`, ver ./plan-warnings.ts).
+    // Mejor no mostrar un dato que mostrar uno inventado.
+    const startCtl = resolveStartCtl(raw.athletes.current_ctl);
+    // ACWR NO depende del ancla (es carga aguda vs. cronica de la propia serie
+    // PLANEADA), asi que se sigue calculando: solo se silencia lo que de verdad
+    // arranca de un CTL desconocido.
+    const pmc = startCtl.known
+      ? projectWeeklyPmc(
+          startCtl.ctl,
+          null, // no existe current_atl persistido : ver v2-fields.md
+          weeklyLoads.map((weeklyLoad) => ({ weeklyLoad })),
+        )
+      : [];
+    const ramp = startCtl.known ? computeRampSeries(pmc, "triathlon") : [];
     const acwr = computeAcwrSeries(weeklyLoads);
 
     for (let i = 0; i < weeks.length; i += 1) {

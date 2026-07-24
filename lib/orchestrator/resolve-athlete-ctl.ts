@@ -7,6 +7,12 @@
  * returns the computed value.
  *
  * Fallback: if no activities found or computation fails → 0 with a warning.
+ *
+ * OJO — el 0 de los fallbacks es un CENTINELA de "no hay dato", NO un CTL
+ * medido, y nunca se persiste (ni el de los fallbacks ni un 0 calculado). Quien
+ * proyecte carga a partir de este valor debe pasarlo antes por `resolveStartCtl`
+ * (lib/periodization/coach-metrics.ts), que distingue ambos casos: proyectar
+ * sobre un 0 literal produce TSB y rampas imposibles.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -93,17 +99,31 @@ export async function resolveAthleteCtl(
 
     const ctl = Math.round(pmc[pmc.length - 1]!.ctl);
 
-    // Persist so subsequent calls are cheap.
-    const { error: updateError } = await supabase
-      .from("athletes")
-      .update({ current_ctl: ctl })
-      .eq("id", athleteId);
+    // NO PERSISTIR UN CERO. Un CTL calculado de 0 (actividades sin TSS, o solo
+    // el punto ancla de hoy) es indistinguible de "no hay dato": si se escribe
+    // en `athletes.current_ctl`, el 0 deja de parecer un fallback y pasa por un
+    // CTL medido en todo lo que lo lea después. Los consumidores de la
+    // proyección ya lo tratan como desconocido (`resolveStartCtl`,
+    // lib/periodization/coach-metrics.ts); dejar la columna en NULL mantiene esa
+    // lectura sin depender de esa convención. Se sigue devolviendo 0 para no
+    // cambiar el contrato de esta función con los pipelines.
+    if (ctl > 0) {
+      // Persist so subsequent calls are cheap.
+      const { error: updateError } = await supabase
+        .from("athletes")
+        .update({ current_ctl: ctl })
+        .eq("id", athleteId);
 
-    if (updateError) {
-      // Non-fatal — we still return the computed value.
+      if (updateError) {
+        // Non-fatal — we still return the computed value.
+        console.warn(
+          `[resolveAthleteCtl] failed to persist current_ctl for athlete ${athleteId}:`,
+          updateError.message,
+        );
+      }
+    } else {
       console.warn(
-        `[resolveAthleteCtl] failed to persist current_ctl for athlete ${athleteId}:`,
-        updateError.message,
+        `[resolveAthleteCtl] athlete ${athleteId}: CTL calculado = 0 (sin TSS utilizable en ${CTL_HISTORY_DAYS} días) — no se persiste para no confundir "sin dato" con "CTL cero"`,
       );
     }
 

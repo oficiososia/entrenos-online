@@ -66,6 +66,22 @@ function sessionLoad(
   };
 }
 
+/**
+ * Historial de referencia SUFICIENTE para `analyzeSessionSpikes` (>= 3 sesiones
+ * de la misma disciplina cubriendo >= 14 días). Todas con la MISMA carga, para
+ * que ninguna sea pico de otra y el máximo de referencia sea exactamente `load`:
+ * así los ratios que verifican los tests de umbral son los del `load` declarado
+ * y no dependen de la forma del historial.
+ */
+function priorHistory(
+  dates: string[],
+  partial: Partial<PlannedSessionLoad> = {},
+): PlannedSessionLoad[] {
+  return dates.map((date, i) =>
+    sessionLoad({ assignmentId: `a-prior-${i}`, date, ...partial }),
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* 1. Polarización 80/20                                                      */
 /* -------------------------------------------------------------------------- */
@@ -405,13 +421,12 @@ describe("analyzeMicrocycle (orquestador)", () => {
 
 describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_individual)", () => {
   it("supera el umbral (+30%) frente al máximo previo de la misma disciplina → warn", () => {
-    const prior = sessionLoad({
-      assignmentId: "a-prior",
-      date: "2026-01-01",
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
       disciplineCode: "carrera",
       load: 3000,
     });
-    // +50% sobre el previo, 14 días después (dentro de la ventana de 30d).
+    // +50% sobre el máximo previo, 14 días después de la referencia más antigua
+    // (dentro de la ventana de 30d y con recorrido suficiente).
     const spike = sessionLoad({
       assignmentId: "a-spike",
       date: "2026-01-15",
@@ -419,7 +434,7 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
       load: 4500,
     });
 
-    const out = analyzeSessionSpikes([prior, spike]);
+    const out = analyzeSessionSpikes([...prior, spike]);
 
     expect(out).toHaveLength(1);
     expect(out[0].microcycleId).toBe(spike.microcycleId);
@@ -431,61 +446,72 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
   });
 
   it("no supera el umbral (dentro de +30%) → sin aviso", () => {
-    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 3000,
+    });
     // +20%: por debajo del +30%.
     const curr = sessionLoad({
       assignmentId: "a-2",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: 3600,
     });
 
-    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...prior, curr])).toHaveLength(0);
   });
 
   it("justo por debajo del umbral (+29%) → sin aviso (umbral estricto: > 30%, no >=)", () => {
-    const prior = sessionLoad({ date: "2026-01-01", load: 1000 });
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 1000,
+    });
     const curr = sessionLoad({
       assignmentId: "a-2",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: 1290, // +29%
     });
 
-    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...prior, curr])).toHaveLength(0);
   });
 
   it("justo por encima del umbral (+31%) → aviso", () => {
-    const prior = sessionLoad({ date: "2026-01-01", load: 1000 });
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 1000,
+    });
     const curr = sessionLoad({
       assignmentId: "a-2",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: 1310, // +31%
     });
 
-    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(1);
+    expect(analyzeSessionSpikes([...prior, curr])).toHaveLength(1);
   });
 
   it("borde de la ventana: prior EXACTAMENTE 30 días antes cuenta (inclusive)", () => {
-    const prior = sessionLoad({
-      assignmentId: "a-prior",
+    // La sesión del borde (-30d) es la MÁS EXIGENTE del historial: si el motor
+    // la excluyera, el máximo de referencia caería de 3000 a 1000 y el exceso
+    // saltaría de +67% a +400%. El porcentaje del título discrimina.
+    const boundary = sessionLoad({
+      assignmentId: "a-prior-30d",
       date: "2026-01-01",
       load: 3000,
     });
+    const rest = priorHistory(["2026-01-10", "2026-01-20"], { load: 1000 });
     // 2026-01-31 está exactamente 30 días después de 2026-01-01.
     const curr = sessionLoad({
       assignmentId: "a-30d",
       date: "2026-01-31",
-      load: 5000, // +66.7%
+      load: 5000, // +66.7% sobre 3000
     });
 
-    const out = analyzeSessionSpikes([prior, curr]);
+    const out = analyzeSessionSpikes([boundary, ...rest, curr]);
     expect(out).toHaveLength(1);
     expect(out[0].suggestion.id).toContain("a-30d");
+    expect(out[0].suggestion.title).toContain("+67%");
   });
 
   it("borde de la ventana: prior 31 días antes NO cuenta (fuera de ventana → sin histórico → sin aviso)", () => {
-    const prior = sessionLoad({
-      assignmentId: "a-prior",
-      date: "2026-01-01",
+    // Historial SUFICIENTE en número y recorrido… pero entero fuera de la
+    // ventana de 30 días respecto a la sesión evaluada.
+    const prior = priorHistory(["2025-12-25", "2025-12-29", "2026-01-01"], {
       load: 3000,
     });
     // 2026-02-01 está 31 días después de 2026-01-01 (fuera de la ventana de 30d).
@@ -495,7 +521,7 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
       load: 10_000, // exceso enorme, pero sin referencia válida en ventana
     });
 
-    expect(analyzeSessionSpikes([prior, curr])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...prior, curr])).toHaveLength(0);
   });
 
   it("sin histórico de 30d (primera sesión de la disciplina en el plan) → NO avisa (decisión documentada: sin corte absoluto universal)", () => {
@@ -504,32 +530,30 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
   });
 
   it("disciplinas separadas: una sesión de OTRA disciplina no sirve de referencia (sin histórico EN SU disciplina → sin aviso)", () => {
-    const cyclingHuge = sessionLoad({
-      assignmentId: "a-bike",
-      disciplineCode: "ciclismo",
-      date: "2026-01-01",
-      load: 50_000,
-    });
-    // Primera sesión de CARRERA del plan: sin historial de carrera, aunque
-    // exista un ciclismo enorme antes — no debe compararse entre disciplinas.
+    // Historial de CICLISMO suficiente en número y recorrido: si el motor
+    // mezclara disciplinas, la carrera de abajo sería un "+300%".
+    const cycling = priorHistory(
+      ["2026-01-01", "2026-01-08", "2026-01-15"],
+      { disciplineCode: "ciclismo", load: 1000 },
+    );
+    // Primera sesión de CARRERA del plan: sin historial de carrera — no debe
+    // compararse contra el de otra disciplina.
     const firstRun = sessionLoad({
       assignmentId: "a-run",
       disciplineCode: "carrera",
-      date: "2026-01-05",
+      date: "2026-01-20",
       load: 4000,
     });
 
-    expect(analyzeSessionSpikes([cyclingHuge, firstRun])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...cycling, firstRun])).toHaveLength(0);
   });
 
   it("disciplinas separadas: el máximo de OTRA disciplina no diluye el umbral de la disciplina propia", () => {
     // Ciclismo enorme entre medias — si el motor mezclara disciplinas, el
     // ratio de exceso de la sesión de carrera de abajo saldría por debajo del
     // umbral (4500/50000 < 1.3) en vez de por encima (4500/3000 > 1.3).
-    const firstRun = sessionLoad({
-      assignmentId: "a-run-1",
+    const runs = priorHistory(["2026-01-01", "2026-01-06", "2026-01-11"], {
       disciplineCode: "carrera",
-      date: "2026-01-01",
       load: 3000,
     });
     const bigCycling = sessionLoad({
@@ -541,47 +565,137 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
     const spikeRun = sessionLoad({
       assignmentId: "a-run-2",
       disciplineCode: "carrera",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: 4500, // +50% sobre el máximo de CARRERA (3000), no sobre ciclismo
     });
 
-    const out = analyzeSessionSpikes([firstRun, bigCycling, spikeRun]);
+    const out = analyzeSessionSpikes([...runs, bigCycling, spikeRun]);
     expect(out).toHaveLength(1);
     expect(out[0].suggestion.id).toContain("a-run-2");
   });
 
   it("sesión sin carga estimable (load null) → skip silencioso, no participa como target", () => {
-    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    // Historial suficiente: el único motivo de que no haya aviso es que la
+    // sesión evaluada no tiene carga con la que compararse.
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 3000,
+    });
     const noLoad = sessionLoad({
       assignmentId: "a-noload",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: null,
     });
 
-    expect(analyzeSessionSpikes([prior, noLoad])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...prior, noLoad])).toHaveLength(0);
   });
 
   it("sesión sin carga estimable (load null) → tampoco cuenta como referencia histórica de otras", () => {
-    // Si `noLoad` (sin carga) se colara como referencia con valor 0, cualquier
-    // sesión con carga > 0 dispararía un falso "pico" absurdo. Debe ignorarse
-    // por completo y caer en "sin histórico" (la única sesión válida es la
-    // propia, sin referencia previa).
-    const noLoad = sessionLoad({
-      assignmentId: "a-noload",
-      date: "2026-01-01",
+    // Si las sesiones sin carga se colaran como referencia con valor 0,
+    // cualquier sesión con carga > 0 dispararía un falso "pico" absurdo (y
+    // aquí hay tres, suficientes en número y recorrido para pasar las guardas
+    // de suficiencia). Deben ignorarse por completo.
+    const noLoad = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
       load: null,
     });
     const only = sessionLoad({
       assignmentId: "a-only",
-      date: "2026-01-10",
+      date: "2026-01-16",
       load: 1000,
     });
 
-    expect(analyzeSessionSpikes([noLoad, only])).toHaveLength(0);
+    expect(analyzeSessionSpikes([...noLoad, only])).toHaveLength(0);
   });
 
   it("plan sin sesiones → []", () => {
     expect(analyzeSessionSpikes([])).toEqual([]);
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Suficiencia del historial (fix: 45 avisos falsos en un plan real)       */
+  /* ---------------------------------------------------------------------- */
+
+  it("historial insuficiente en NÚMERO (2 sesiones previas) → no avisa aunque el exceso sea enorme", () => {
+    // El caso que fabricaba los "+215%": una única sesión suave de referencia
+    // convierte la primera salida larga en un pico monstruoso. Con 1-2
+    // referencias el máximo es una anécdota, no el techo del atleta.
+    const prior = priorHistory(["2026-01-01", "2026-01-10"], { load: 2700 });
+    const long = sessionLoad({
+      assignmentId: "a-long",
+      date: "2026-01-20",
+      load: 8400, // +211% sobre 2700
+    });
+
+    expect(analyzeSessionSpikes([...prior, long])).toHaveLength(0);
+  });
+
+  it("historial insuficiente en RECORRIDO (3 sesiones en menos de 14 días) → no avisa", () => {
+    // Tres sesiones apelotonadas en los 5 días previos describen un microciclo,
+    // no un techo de 30 días: no es referencia móvil suficiente.
+    const prior = priorHistory(["2026-01-11", "2026-01-13", "2026-01-15"], {
+      load: 2700,
+    });
+    const long = sessionLoad({
+      assignmentId: "a-long",
+      date: "2026-01-16",
+      load: 8400,
+    });
+
+    expect(analyzeSessionSpikes([...prior, long])).toHaveLength(0);
+  });
+
+  it("historial justo suficiente (3 sesiones, exactamente 14 días de recorrido) → sí avisa", () => {
+    // Frontera opuesta a los dos tests anteriores: con la referencia mínima
+    // aceptable el guardarraíl vuelve a hablar (la guarda no lo apaga del todo).
+    const prior = priorHistory(["2026-01-01", "2026-01-07", "2026-01-14"], {
+      load: 2700,
+    });
+    const long = sessionLoad({
+      assignmentId: "a-long",
+      date: "2026-01-15", // 14 días exactos desde 2026-01-01
+      load: 8400,
+    });
+
+    expect(analyzeSessionSpikes([...prior, long])).toHaveLength(1);
+  });
+
+  it("arranque de plan: las primeras dos semanas no fabrican picos", () => {
+    // Escenario real: un plan nuevo empieza el 2026-01-05 y sube de forma
+    // normal (45' -> 60' -> 90' -> 140'). El motor solo ve el plan, así que
+    // antes de su inicio no hay historial: comparar contra esa ausencia daba
+    // avisos en cadena. Ninguna de estas sesiones debe generar aviso.
+    const plan = [
+      sessionLoad({ assignmentId: "s1", date: "2026-01-05", load: 2700 }),
+      sessionLoad({ assignmentId: "s2", date: "2026-01-07", load: 3600 }),
+      sessionLoad({ assignmentId: "s3", date: "2026-01-10", load: 5400 }),
+      sessionLoad({ assignmentId: "s4", date: "2026-01-12", load: 8400 }),
+    ];
+
+    expect(analyzeSessionSpikes(plan)).toHaveLength(0);
+  });
+
+  it("unidades distintas: una referencia medida en metros no sirve para una sesión medida en segundos", () => {
+    // Misma disciplina, historial suficiente en número y recorrido… pero medido
+    // en METROS (sesiones sin duración registrada). Dividir 5.400 s entre
+    // 2.000 m no es un porcentaje, es un número sin significado.
+    const priorMeters = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 2000,
+      loadUnit: "volume_m",
+    });
+    const seconds = sessionLoad({
+      assignmentId: "a-seconds",
+      date: "2026-01-16",
+      load: 5400,
+      loadUnit: "duration_s",
+    });
+
+    expect(analyzeSessionSpikes([...priorMeters, seconds])).toHaveLength(0);
+
+    // Control: con la MISMA unidad y el mismo historial, sí avisa.
+    const priorSeconds = priorHistory(
+      ["2026-01-01", "2026-01-05", "2026-01-09"],
+      { load: 2000, loadUnit: "duration_s" },
+    );
+    expect(analyzeSessionSpikes([...priorSeconds, seconds])).toHaveLength(1);
   });
 
   it("se fusiona e interlea correctamente con analyzeMicrocycle vía sortSuggestionsBySeverity (integración panel real)", () => {
@@ -596,13 +710,15 @@ describe("pico de sesión individual (analyzeSessionSpikes, señal pico_sesion_i
     );
     expect(microSuggestions[0].severity).toBe("alert");
 
-    const prior = sessionLoad({ date: "2026-01-01", load: 3000 });
+    const prior = priorHistory(["2026-01-01", "2026-01-05", "2026-01-09"], {
+      load: 3000,
+    });
     const spike = sessionLoad({
       assignmentId: "a-spike",
       date: "2026-01-15",
       load: 4500, // +50% -> warn
     });
-    const spikeResults = analyzeSessionSpikes([prior, spike]);
+    const spikeResults = analyzeSessionSpikes([...prior, spike]);
     expect(spikeResults).toHaveLength(1);
 
     const merged = sortSuggestionsBySeverity([

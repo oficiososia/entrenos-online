@@ -658,27 +658,83 @@ describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
     expect(weeks[0]!.coach_metrics.sessions_total).toBe(7);
   });
 
-  it("falls back to a neutral projection when athlete.current_ctl is null", async () => {
+  // Honestidad del ancla: sin CTL de partida NO se proyecta carga. Antes se
+  // proyectaba desde 0 y salían TSB de −111/−167 y rampas de +26/+38 que
+  // parecían medidos (plan real de un atleta con current_ctl=0 y 15,5 h/semana).
+  it.each<[string, number | null]>([
+    ["null (nunca se calculó)", null],
+    ["0 (centinela de los caminos degradados, no un CTL real)", 0],
+  ])(
+    "NO proyecta TSB ni rampa cuando el CTL de partida es %s",
+    async (_label, currentCtl) => {
+      const fx = defaultFixture();
+      fx.periodizations.push(
+        buildPeriodization({
+          currentCtl,
+          mesocycles: [
+            {
+              id: "m1",
+              phase_id: 1,
+              order_index: 1,
+              start_date: "2025-01-06",
+              end_date: "2025-02-02",
+              microcycles: [
+                { id: "mc1", week_start: "2025-01-06", target_tss: 800 },
+                { id: "mc2", week_start: "2025-01-13", target_tss: 850 },
+                { id: "mc3", week_start: "2025-01-20", target_tss: 900 },
+              ],
+            },
+          ],
+        }),
+      );
+      const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+      const weeks = result!.weeks;
+      expect(weeks).toHaveLength(3);
+
+      for (const w of weeks) {
+        expect(w.coach_metrics.tsb_projected).toBeNull();
+        expect(w.coach_metrics.tsb_status).toBeNull();
+        expect(w.coach_metrics.ctl_projected).toBeNull();
+        expect(w.coach_metrics.ramp_delta_ctl).toBeNull();
+        expect(w.coach_metrics.ramp_exceeds_cap).toBe(false);
+      }
+
+      // El ACWR NO depende del ancla (aguda vs. crónica de la propia serie
+      // planeada): se sigue calculando, no se silencia de más.
+      expect(weeks[2]!.coach_metrics.acwr).not.toBeNull();
+      expect(weeks[2]!.coach_metrics.acwr_status).not.toBeNull();
+      // El valor crudo sigue expuesto para que la UI/avisos puedan explicarlo.
+      expect(result!.periodization.athlete.current_ctl).toBe(currentCtl);
+    },
+  );
+
+  it("con CTL de partida conocido proyecta igual que antes del fix (no se silencia de más)", async () => {
     const fx = defaultFixture();
     fx.periodizations.push(
       buildPeriodization({
-        currentCtl: null,
+        currentCtl: 55,
         mesocycles: [
           {
             id: "m1",
             phase_id: 1,
             order_index: 1,
             start_date: "2025-01-06",
-            end_date: "2025-01-12",
-            microcycles: [{ id: "mc1", week_start: "2025-01-06", target_tss: 400 }],
+            end_date: "2025-01-19",
+            microcycles: [
+              { id: "mc1", week_start: "2025-01-06", target_tss: 400 },
+              { id: "mc2", week_start: "2025-01-13", target_tss: 500 },
+            ],
           },
         ],
       }),
     );
     const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
-    const w = result!.weeks[0]!;
-    expect(w.coach_metrics.ctl_projected).not.toBeNull();
-    expect(Number.isFinite(w.coach_metrics.ctl_projected)).toBe(true);
+    const [w1, w2] = result!.weeks;
+    expect(w1!.coach_metrics.ctl_projected).not.toBeNull();
+    expect(w1!.coach_metrics.tsb_projected).not.toBeNull();
+    expect(w1!.coach_metrics.tsb_status).not.toBeNull();
+    // Segunda semana: ya hay delta de rampa respecto a la primera.
+    expect(w2!.coach_metrics.ramp_delta_ctl).not.toBeNull();
   });
 
   it("returns null metrics gracefully when a week has no planned load at all", async () => {

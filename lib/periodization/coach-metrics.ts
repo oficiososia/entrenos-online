@@ -19,6 +19,66 @@
 import { rampCapPerWeek, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
 
 /* -------------------------------------------------------------------------- */
+/* CTL de partida: "desconocido" NO es "cero"                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Por que un CTL desconocido no puede tratarse como 0.
+ *
+ * Toda la proyeccion de carga (TSB/forma y rampa de CTL) parte de UN ancla: el
+ * ultimo CTL conocido del atleta (`athletes.current_ctl`). Ese campo tiene DOS
+ * valores que significan "no lo se" y hasta ahora se consumian como si fueran
+ * un cero literal:
+ *
+ *   - `null` — la columna nace asi (`20260613100000_add_current_ctl_to_athletes.sql`:
+ *     "NULL = sin dato").
+ *   - `0` — el centinela que dejan los caminos degradados cuando no hay
+ *     historial con el que calcularlo: `resolveAthleteCtl` devuelve 0 en TODOS
+ *     sus fallbacks (`lib/orchestrator/resolve-athlete-ctl.ts`), y los pipelines
+ *     persisten `resolvedCtlActual ?? 0`.
+ *
+ * Un 0 literal no es un estado fisiologico posible en un atleta con un plan en
+ * marcha: el CTL es una EWMA de 42 dias de la carga y decae hacia 0 sin llegar
+ * nunca (haria falta no entrenar NADA durante meses, y aun asi el motor no
+ * tendria como saberlo si no hay sincronizacion). En la practica `0` significa
+ * "no hay datos", igual que `null`.
+ *
+ * Consumido como cero, el ancla envenena toda la serie: proyectar 15 h/semana
+ * sobre CTL=0 da TSB de -110 a -167 (por debajo de -30 ya se considera
+ * sobrecarga severa) y rampas de +26 a +38 CTL/semana (lo normal es +3 a +8).
+ * Numeros imposibles que la interfaz presentaba como si fueran medidos.
+ *
+ * Criterio: mejor no mostrar un dato que mostrar uno inventado. Este resolver
+ * es el UNICO sitio donde se decide si hay ancla, y los consumidores
+ * (`fetch-foto-core.ts` para la Foto, `risk-signals.ts` para el roster) se
+ * abstienen de proyectar cuando devuelve `known: false`.
+ *
+ * NOTA: no toca la FORMULA de PMC/TSB/CTL/ATL (`projectWeeklyPmc` abajo, EWMA
+ * 42/7 estandar Coggan/Friel) — solo de donde parte y que se publica cuando no
+ * se sabe.
+ */
+export type StartCtlUnknownReason =
+  /** `athletes.current_ctl` es NULL / no numerico: nunca se calculo. */
+  | "sin_dato"
+  /** Es `<= 0`: el centinela de los caminos degradados, no un CTL real. */
+  | "cero_centinela";
+
+export type StartCtl =
+  | { known: true; ctl: number }
+  | { known: false; reason: StartCtlUnknownReason };
+
+/**
+ * Resuelve el ancla de la proyeccion a partir del valor crudo de
+ * `athletes.current_ctl`. Pura. Ver la nota de arriba para el porque de tratar
+ * el 0 como "desconocido".
+ */
+export function resolveStartCtl(raw: number | null | undefined): StartCtl {
+  if (raw == null || !Number.isFinite(raw)) return { known: false, reason: "sin_dato" };
+  if (raw <= 0) return { known: false, reason: "cero_centinela" };
+  return { known: true, ctl: raw };
+}
+
+/* -------------------------------------------------------------------------- */
 /* TSB / forma proyectada (PMC simple semanal)                                */
 /* -------------------------------------------------------------------------- */
 
@@ -68,6 +128,12 @@ export interface WeeklyPmcPoint {
  * Semanas sin carga planeada (`weeklyLoad == null`) se tratan como
  * `weeklyLoad = 0` para no romper la serie (la proyeccion sigue, refleja el
  * descanso), pero el caller puede decidir no pintar la celda si lo prefiere.
+ *
+ * CONTRATO DEL ANCLA: `startCtl` debe ser un CTL CONOCIDO. El caller resuelve
+ * antes con `resolveStartCtl` y NO llama a esta funcion si devuelve
+ * `known: false` — pasar el centinela 0 produce una serie tecnicamente
+ * correcta pero fisiologicamente falsa (TSB de -150, rampas de +30). Esta
+ * funcion es solo la formula; la decision de "hay o no hay dato" vive arriba.
  */
 export function projectWeeklyPmc(
   startCtl: number,

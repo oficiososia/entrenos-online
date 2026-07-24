@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 
-import { appendPlanWarning, computePlanWarnings, generatedContentWarning } from "./plan-warnings";
+import {
+  appendPlanWarning,
+  computePlanWarnings,
+  ctlUnknownWarning,
+  generatedContentWarning,
+  CTL_UNKNOWN_WARNING_CODE,
+} from "./plan-warnings";
 
 const BASE = {
   weeks: 24,
@@ -238,6 +244,45 @@ describe("computePlanWarnings — limitador_sin_efecto (prioridad que no mueve e
     const warn = w.find((x) => x.code === "limitador_sin_efecto");
     expect(warn?.message).toContain("Natación");
     expect(warn?.message).not.toContain("Bici");
+  });
+});
+
+describe("ctlUnknownWarning (sin CTL de partida no se proyecta carga)", () => {
+  it("CTL conocido → sin aviso", () => {
+    expect(ctlUnknownWarning(55)).toBeNull();
+  });
+
+  it("CTL null → avisa y explica qué hacer (conectar Strava o meterlo a mano)", () => {
+    const w = ctlUnknownWarning(null);
+    expect(w?.code).toBe(CTL_UNKNOWN_WARNING_CODE);
+    expect(w?.message.toLowerCase()).toContain("strava");
+    expect(w?.message.toLowerCase()).toContain("a mano");
+  });
+
+  it("CTL 0 → avisa, y el mensaje aclara que el 0 no es un CTL real", () => {
+    const w = ctlUnknownWarning(0);
+    expect(w?.code).toBe(CTL_UNKNOWN_WARNING_CODE);
+    expect(w?.message).toContain("0");
+    // Un 0 y un null tienen origen distinto: el mensaje NO es el mismo.
+    expect(w?.message).not.toBe(ctlUnknownWarning(null)?.message);
+  });
+
+  it("computePlanWarnings lo incluye cuando el caller pasa el CTL crudo", () => {
+    expect(computePlanWarnings({ ...BASE, currentCtl: 0 }).map((x) => x.code)).toContain(
+      CTL_UNKNOWN_WARNING_CODE,
+    );
+    expect(computePlanWarnings({ ...BASE, currentCtl: null }).map((x) => x.code)).toContain(
+      CTL_UNKNOWN_WARNING_CODE,
+    );
+    expect(computePlanWarnings({ ...BASE, currentCtl: 62 }).map((x) => x.code)).not.toContain(
+      CTL_UNKNOWN_WARNING_CODE,
+    );
+  });
+
+  it("caller que no consultó el CTL (undefined) → no se inventa aviso", () => {
+    expect(computePlanWarnings(BASE).map((x) => x.code)).not.toContain(
+      CTL_UNKNOWN_WARNING_CODE,
+    );
   });
 });
 

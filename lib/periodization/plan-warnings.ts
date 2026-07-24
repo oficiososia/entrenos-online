@@ -13,16 +13,53 @@
 
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
+import { resolveStartCtl } from "./coach-metrics";
 
 export interface PlanWarning {
   /**
    * Código estable (dedupe + estilado): sin_evento | ventana_insuficiente |
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
-   * contenido_generado | calendario_ajustado.
+   * contenido_generado | calendario_ajustado | ctl_desconocido.
    */
   code: string;
   message: string;
+}
+
+/** Código del aviso de CTL de partida ausente (dedupe entre el aviso PERSISTIDO
+ * por el motor y el DERIVADO al leer la foto: ver `ctlUnknownWarning`). */
+export const CTL_UNKNOWN_WARNING_CODE = "ctl_desconocido";
+
+/**
+ * Aviso de CTL DE PARTIDA DESCONOCIDO: sin ancla no hay proyección de carga.
+ *
+ * Es el canal honesto del fix de `resolveStartCtl` (coach-metrics.ts): la Foto
+ * deja vacías las celdas de TSB/forma y de rampa (ΔCTL) en vez de proyectarlas
+ * desde un cero inventado, y este aviso explica POR QUÉ están vacías y QUÉ hacer
+ * para llenarlas. Un "—" sin explicación es honesto pero inútil; el −167 era
+ * útil pero falso.
+ *
+ * Se expone como función independiente (y no solo dentro de `computePlanWarnings`)
+ * porque hay dos momentos en que hace falta:
+ *   1. al GENERAR/regenerar la foto → se persiste en `plan_warnings`;
+ *   2. al LEER un plan ya generado → la página lo deriva del `current_ctl` que
+ *      ya trae la foto, para que el coach no tenga que regenerar el plan para
+ *      enterarse de por qué faltan esas dos filas.
+ * Ambos usan el MISMO código, así que la página deduplica por `code`.
+ *
+ * Devuelve `null` cuando el CTL sí es conocido (nada que avisar). Pura.
+ */
+export function ctlUnknownWarning(currentCtl: number | null | undefined): PlanWarning | null {
+  const startCtl = resolveStartCtl(currentCtl);
+  if (startCtl.known) return null;
+  const origen =
+    startCtl.reason === "sin_dato"
+      ? "no hay ningún CTL registrado para este atleta"
+      : "el CTL registrado es 0, que es el valor que deja el motor cuando no encuentra historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
+  return {
+    code: CTL_UNKNOWN_WARNING_CODE,
+    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Conecta al atleta con Strava para que el CTL se calcule solo, o introduce su CTL actual a mano en su ficha; el resto del plan (horas, zonas, ACWR) no se ve afectado.`,
+  };
 }
 
 /**
@@ -107,6 +144,13 @@ export interface PlanWarningsInput {
    * divergir del cálculo.
    */
   disciplineLevels?: Partial<Record<Discipline, number>> | null;
+  /**
+   * `athletes.current_ctl` crudo (sin normalizar): ancla de la proyección de
+   * carga. `null`/`0` = sin dato → aviso `ctl_desconocido` (ver
+   * `ctlUnknownWarning`). `undefined` = el caller no pudo consultarlo (p.ej.
+   * plan sin atleta resuelto) y no se avisa nada.
+   */
+  currentCtl?: number | null;
 }
 
 /**
@@ -173,6 +217,13 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
       message:
         "El atleta no tiene horas semanales objetivo declaradas: el volumen se ha sembrado con un valor asumido por el motor. Declara weekly_hours_target para que el plan use SU presupuesto real.",
     });
+  }
+
+  // CTL DE PARTIDA AUSENTE: la foto no proyectará TSB ni rampa (fetch-foto-core.ts).
+  // `undefined` = el caller no lo consultó → no se inventa un aviso tampoco.
+  if (input.currentCtl !== undefined) {
+    const ctlWarn = ctlUnknownWarning(input.currentCtl);
+    if (ctlWarn) out.push(ctlWarn);
   }
 
   if (input.declaredLevelsCount === 0) {

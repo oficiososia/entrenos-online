@@ -237,6 +237,12 @@ function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
  * Asignaciones sin disciplina resoluble se excluyen (no se puede comparar
  * "misma disciplina"); asignaciones sin carga estimable quedan con
  * `load: null` y las excluye `analyzeSessionSpikes` (skip silencioso).
+ *
+ * OJO: este aplanado ve SOLO el plan (no hay datos reales de Strava aquí), así
+ * que en las primeras semanas de una periodización la ventana de 30 días del
+ * guardarraíl está truncada por la fecha de inicio del plan. Eso NO es un
+ * historial corto: es ausencia de datos, y `analyzeSessionSpikes` se abstiene
+ * en vez de comparar contra la nada (ver sus constantes de suficiencia).
  */
 function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
   const out: PlannedSessionLoad[] = [];
@@ -248,8 +254,13 @@ function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
         if (!disciplineCode) continue;
 
         const l = loadOf(a);
+        // La carga es duración si la hay y volumen si no — dos ESCALAS
+        // distintas. Se etiqueta la unidad para que `analyzeSessionSpikes` no
+        // compare segundos con metros (un "+215%" sin significado).
         const load =
           l.duration_s > 0 ? l.duration_s : l.volume_m > 0 ? l.volume_m : null;
+        const loadUnit: "duration_s" | "volume_m" | undefined =
+          l.duration_s > 0 ? "duration_s" : l.volume_m > 0 ? "volume_m" : undefined;
 
         out.push({
           assignmentId: a.id,
@@ -257,6 +268,7 @@ function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
           date: a.scheduled_date,
           disciplineCode,
           load,
+          loadUnit,
         });
       }
     }
