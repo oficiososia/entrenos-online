@@ -3,11 +3,18 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { fetchPeriodizationsByCoach } from "@/lib/periodization/queries";
 import { fetchCompareTable } from "@/lib/periodization/fetch-compare";
+import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
+import {
+  hideTestAthletes,
+  parseIncludeTestAthletes,
+} from "@/lib/athletes/test-visibility";
 import { PeriodizationCompareTable } from "@/components/periodization/periodization-compare-table";
 import { PeriodizationComparePicker } from "@/components/periodization/periodization-compare-picker";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 
 /**
  * `/periodization/comparar?ids=a,b,c`: vista de varianza multi-atleta
@@ -20,20 +27,36 @@ import { PeriodizationComparePicker } from "@/components/periodization/periodiza
  */
 
 interface ComparePageProps {
-  searchParams: Promise<{ ids?: string }>;
+  searchParams: Promise<{ ids?: string; testAthletes?: string }>;
 }
 
 export default async function PeriodizationComparePage({
   searchParams,
 }: ComparePageProps) {
-  await requireUser();
-  const { ids: idsRaw } = await searchParams;
-  const ids = (idsRaw ?? "")
+  const user = await requireUser();
+  const raw = await searchParams;
+  const ids = (raw.ids ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const includeTest = parseIncludeTestAthletes(raw);
+  const supabase = await createClient();
 
-  const allPeriodizations = await fetchPeriodizationsByCoach();
+  const [allPeriodizations, testAthleteIds] = await Promise.all([
+    fetchPeriodizationsByCoach(),
+    fetchTestAthleteIds(supabase, user.id),
+  ]);
+
+  // Los planes de la batería no ensucian el picker, pero un plan YA elegido en
+  // `?ids=` se sigue viendo (si no, desaparecería de la comparación abierta).
+  const pickable = includeTest
+    ? allPeriodizations
+    : hideTestAthletes(
+        allPeriodizations,
+        (p) => p.athlete.id,
+        testAthleteIds,
+        (p) => ids.includes(p.id),
+      );
 
   const compareData = ids.length > 0 ? await fetchCompareTable(ids) : null;
 
@@ -61,8 +84,14 @@ export default async function PeriodizationComparePage({
         </p>
       </div>
 
+      <TestAthletesToggle
+        id="comparar-show-test"
+        includeTest={includeTest}
+        testAthleteCount={testAthleteIds.size}
+      />
+
       <PeriodizationComparePicker
-        periodizations={allPeriodizations.map((p) => ({
+        periodizations={pickable.map((p) => ({
           id: p.id,
           name: p.name,
           athleteName: `${p.athlete.first_name} ${p.athlete.last_name}`,

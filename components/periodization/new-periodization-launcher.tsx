@@ -37,6 +37,8 @@ interface TrainingPhaseLite {
 
 interface NewPeriodizationLauncherProps {
   athletes: AthleteLite[];
+  /** Atletas `is_test` a ocultar del selector. Vacío = mostrarlos todos. */
+  testAthleteIds?: string[];
   methodologies?: MethodologyListItem[];
   trainingPhases?: TrainingPhaseLite[];
   /** Si viene, el atleta se bloquea a este id en ambas superficies. */
@@ -45,6 +47,7 @@ interface NewPeriodizationLauncherProps {
 
 export function NewPeriodizationLauncher({
   athletes,
+  testAthleteIds = [],
   methodologies = [],
   trainingPhases = [],
   defaultAthleteId,
@@ -72,6 +75,7 @@ export function NewPeriodizationLauncher({
           controla por su propio trigger interno. */}
       <NewPeriodizationDialog
         athletes={athletes}
+        testAthleteIds={testAthleteIds}
         methodologies={methodologies}
         trainingPhases={trainingPhases}
         defaultAthleteId={defaultAthleteId}

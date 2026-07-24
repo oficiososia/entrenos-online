@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/server"
 import { fetchCoachAthletes } from "@/lib/periodization/queries"
+import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries"
+import { hideTestAthletes } from "@/lib/athletes/test-visibility"
 import { SessionBuilder } from "@/components/sessions/session-builder"
 
 /**
@@ -20,17 +22,19 @@ import { SessionBuilder } from "@/components/sessions/session-builder"
  *  - `athletes`: for the "Save and assign" modal.
  */
 export default async function NewSessionPage() {
-  await requireUser()
+  const user = await requireUser()
   const supabase = await createClient()
 
   const [
-    athletes,
+    allAthletes,
+    testAthleteIds,
     { data: disciplineRows },
     { data: levelRows },
     { data: zoneRows },
     { data: objectiveRows },
   ] = await Promise.all([
     fetchCoachAthletes(),
+    fetchTestAthleteIds(supabase, user.id),
     supabase
       .from("disciplines")
       .select("id, code, name, order_index")
@@ -45,6 +49,11 @@ export default async function NewSessionPage() {
       .select("id, code, name, order_index")
       .order("order_index", { ascending: true }),
   ])
+
+  // Los atletas de la batería (`is_test`) no aparecen en el modal "Guardar y
+  // asignar": aquí no hay nada preseleccionado, así que no hay riesgo de
+  // romper una asignación existente y tampoco hace falta interruptor.
+  const athletes = hideTestAthletes(allAthletes, (a) => a.id, testAthleteIds)
 
   // Construir zonesByDiscipline a partir de los datos cargados.
   const allDisciplines = (disciplineRows ?? []).filter(

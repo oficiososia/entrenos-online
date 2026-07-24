@@ -1,11 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import { AthleteRosterTable } from "./athlete-roster-table";
 import { RiskRibbon, type RiskCondition } from "./risk-ribbon";
@@ -27,10 +25,11 @@ interface RosterSectionClientProps {
  * as a silent no-op and never actually filtered the roster table below.
  * This wrapper owns the shared `condition` state instead.
  *
- * Also owns the "Mostrar atletas de prueba" toggle: pushes `?testAthletes=1`
- * (same URL-param pattern as `AthletesFilters` in /athletes) so the server
- * component re-fetches with `includeTest` — filtering happens in
- * `fetchCoachRoster`/`countCoachAthletes`, not client-side.
+ * El interruptor "Mostrar atletas de prueba" es el componente compartido
+ * `TestAthletesToggle` (`components/athletes/test-athletes-toggle.tsx`), el
+ * mismo que usan /athletes y /periodization: empuja `?testAthletes=1` para que
+ * el server component vuelva a consultar con `includeTest` — el filtrado ocurre
+ * en `fetchCoachRoster`/`countCoachAthletes`, no en cliente.
  */
 export function RosterSectionClient({
   rows,
@@ -38,24 +37,10 @@ export function RosterSectionClient({
   testAthleteCount,
 }: RosterSectionClientProps) {
   const [condition, setCondition] = React.useState<RiskCondition | null>(null);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   function handleFilter(next: RiskCondition) {
     // Toggle behavior: clicking the already-active chip clears the filter.
     setCondition((prev) => (prev === next ? null : next));
-  }
-
-  function handleToggleTestAthletes(checked: boolean) {
-    const params = new URLSearchParams(searchParams?.toString() ?? "");
-    if (checked) {
-      params.set("testAthletes", "1");
-    } else {
-      params.delete("testAthletes");
-    }
-    const query = params.toString();
-    router.push(query ? `${pathname}?${query}` : pathname);
   }
 
   return (
@@ -67,22 +52,11 @@ export function RosterSectionClient({
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               Mis atletas
             </h2>
-            {testAthleteCount > 0 && (
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="roster-show-test-athletes"
-                  size="sm"
-                  checked={includeTest}
-                  onCheckedChange={handleToggleTestAthletes}
-                />
-                <Label
-                  htmlFor="roster-show-test-athletes"
-                  className="cursor-pointer text-xs font-normal text-muted-foreground"
-                >
-                  Mostrar atletas de prueba ({testAthleteCount})
-                </Label>
-              </div>
-            )}
+            <TestAthletesToggle
+              id="roster-show-test-athletes"
+              includeTest={includeTest}
+              testAthleteCount={testAthleteCount}
+            />
           </div>
           <AthleteRosterTable rows={rows} filterCondition={condition} />
         </CardContent>

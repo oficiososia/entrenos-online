@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ export function PeriodizationComparePicker({
   selectedIds: string[];
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [checked, setChecked] = React.useState<Set<string>>(new Set(selectedIds));
 
   const toggle = (id: string) => {
@@ -38,8 +39,11 @@ export function PeriodizationComparePicker({
   };
 
   const handleCompare = () => {
-    const ids = [...checked];
-    router.push(`/periodization/comparar?ids=${ids.join(",")}`);
+    // Conserva el resto de parámetros (p. ej. `testAthletes=1`): reescribir la
+    // URL entera apagaría el interruptor de atletas de prueba al comparar.
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    params.set("ids", [...checked].join(","));
+    router.push(`/periodization/comparar?${params.toString()}`);
   };
 
   if (periodizations.length === 0) {

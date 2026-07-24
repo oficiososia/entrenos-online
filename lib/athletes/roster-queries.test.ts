@@ -16,8 +16,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import {
   countCoachAthletes,
+  countCoachPeriodizations,
   countTestAthletes,
   fetchCoachRoster,
+  fetchTestAthleteIds,
 } from "@/lib/athletes/roster-queries";
 
 type SC = SupabaseClient<Database>;
@@ -28,10 +30,16 @@ type FakeResult = {
   count?: number | null;
 };
 
-function makeBuilder(result: FakeResult) {
+/** Filtros `.eq(col, value)` observados, para poder afirmar que se aplican. */
+type EqCall = { column: string; value: unknown };
+
+function makeBuilder(result: FakeResult, eqCalls: EqCall[] = []) {
   const builder: Record<string, unknown> = {
     select: () => builder,
-    eq: () => builder,
+    eq: (column: string, value: unknown) => {
+      eqCalls.push({ column, value });
+      return builder;
+    },
     in: () => builder,
     gte: () => builder,
     lte: () => builder,
@@ -56,18 +64,26 @@ function makeBuilder(result: FakeResult) {
  */
 function makeFakeSupabase(responses: Record<string, FakeResult[]>) {
   const callIndex: Record<string, number> = {};
-  return {
+  /** `.eq()` observados por tabla y por número de llamada a `.from(tabla)`. */
+  const eqCalls: Record<string, EqCall[][]> = {};
+  const client = {
     from(table: string) {
       const idx = callIndex[table] ?? 0;
       callIndex[table] = idx + 1;
       const list = responses[table] ?? [{ data: [], error: null, count: 0 }];
       const result = list[idx] ?? list[list.length - 1];
-      return makeBuilder(result);
+      const perCall = (eqCalls[table] ??= []);
+      perCall[idx] = [];
+      return makeBuilder(result, perCall[idx]);
     },
     storage: {
       from: () => ({ getPublicUrl: () => ({ data: { publicUrl: null } }) }),
     },
-  } as unknown as SC;
+  };
+  return Object.assign(client as unknown as SC, {
+    /** Filtros `.eq()` de la n-ésima consulta a `table` (0-indexed). */
+    __eqCalls: (table: string, nth = 0): EqCall[] => eqCalls[table]?.[nth] ?? [],
+  });
 }
 
 const MISSING_COLUMN_ERROR = {
@@ -80,12 +96,20 @@ describe("countCoachAthletes", () => {
     const supabase = makeFakeSupabase({ athletes: [{ count: 1, error: null }] });
     const n = await countCoachAthletes(supabase, "coach-1");
     expect(n).toBe(1);
+    expect(supabase.__eqCalls("athletes")).toContainEqual({
+      column: "is_test",
+      value: false,
+    });
   });
 
   it("includeTest:true returns the unfiltered count", async () => {
     const supabase = makeFakeSupabase({ athletes: [{ count: 14, error: null }] });
     const n = await countCoachAthletes(supabase, "coach-1", { includeTest: true });
     expect(n).toBe(14);
+    expect(supabase.__eqCalls("athletes")).not.toContainEqual({
+      column: "is_test",
+      value: false,
+    });
   });
 
   it("falls back to an unfiltered count when the is_test column doesn't exist yet (pre-deploy)", async () => {
@@ -130,6 +154,78 @@ describe("countTestAthletes", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const n = await countTestAthletes(supabase, "coach-1");
     expect(n).toBe(0);
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+});
+
+describe("fetchTestAthleteIds", () => {
+  it("devuelve el conjunto de ids `is_test=true` del coach", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [{ id: "t1" }, { id: "t2" }], error: null }],
+    });
+    const ids = await fetchTestAthleteIds(supabase, "coach-1");
+    expect([...ids].sort()).toEqual(["t1", "t2"]);
+    expect(supabase.__eqCalls("athletes")).toContainEqual({
+      column: "is_test",
+      value: true,
+    });
+  });
+
+  it("NO filtra por is_active: un atleta de prueba inactivo sigue teniendo planes", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [{ id: "t1" }], error: null }],
+    });
+    await fetchTestAthleteIds(supabase, "coach-1");
+    expect(supabase.__eqCalls("athletes").map((c) => c.column)).not.toContain(
+      "is_active",
+    );
+  });
+
+  it("devuelve un conjunto vacío (sin console.error) si la columna no existe todavía", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: null, error: MISSING_COLUMN_ERROR }],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ids = await fetchTestAthleteIds(supabase, "coach-1");
+    expect(ids.size).toBe(0);
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+});
+
+describe("countCoachPeriodizations", () => {
+  it("por defecto cuenta sólo los planes de atletas NO de prueba", async () => {
+    const supabase = makeFakeSupabase({
+      periodizations: [{ count: 2, error: null }],
+    });
+    const n = await countCoachPeriodizations(supabase);
+    expect(n).toBe(2);
+    expect(supabase.__eqCalls("periodizations")).toContainEqual({
+      column: "athletes.is_test",
+      value: false,
+    });
+  });
+
+  it("includeTest:true cuenta todos, sin join ni filtro", async () => {
+    const supabase = makeFakeSupabase({
+      periodizations: [{ count: 16, error: null }],
+    });
+    const n = await countCoachPeriodizations(supabase, { includeTest: true });
+    expect(n).toBe(16);
+    expect(supabase.__eqCalls("periodizations")).toEqual([]);
+  });
+
+  it("cae al conteo sin filtrar cuando la columna is_test no existe (pre-deploy)", async () => {
+    const supabase = makeFakeSupabase({
+      periodizations: [
+        { count: null, error: MISSING_COLUMN_ERROR },
+        { count: 16, error: null },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const n = await countCoachPeriodizations(supabase);
+    expect(n).toBe(16);
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });

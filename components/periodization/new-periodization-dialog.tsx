@@ -39,6 +39,7 @@ import {
   mesocycleWeeks,
   totalPlanWeeks,
 } from "@/lib/periodization/mesocycle-duration";
+import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
@@ -64,6 +65,12 @@ interface TrainingPhaseLite {
 
 interface NewPeriodizationDialogProps {
   athletes: AthleteLite[];
+  /**
+   * Ids de atletas `is_test` (batería de evaluación) a ocultar del selector.
+   * Vacío = no se oculta ninguno (p. ej. con `?testAthletes=1` activo).
+   * El atleta YA seleccionado nunca se oculta — ver `athletesSorted`.
+   */
+  testAthleteIds?: string[];
   methodologies?: MethodologyListItem[];
   trainingPhases?: TrainingPhaseLite[];
   triggerLabel?: string;
@@ -123,6 +130,7 @@ function phaseLabel(code: string): string {
 
 export function NewPeriodizationDialog({
   athletes,
+  testAthleteIds = [],
   methodologies = [],
   trainingPhases = [],
   triggerLabel = "Nueva periodización",
@@ -162,14 +170,25 @@ export function NewPeriodizationDialog({
   const [refining, setRefining] = React.useState(false);
   const [refineResult, setRefineResult] = React.useState<RefineMesocyclesOutput | null>(null);
 
+  /**
+   * Opciones del selector: los atletas de prueba fuera, PERO nunca el que ya
+   * está seleccionado (ni el bloqueado por `defaultAthleteId`). Si se
+   * evaporase, el formulario quedaría con un `athleteId` que el desplegable no
+   * sabe nombrar — y al guardar crearía el plan bajo un atleta invisible.
+   */
   const athletesSorted = React.useMemo(
     () =>
-      [...athletes].sort((a, b) =>
+      hideTestAthletes(
+        athletes,
+        (a) => a.id,
+        new Set(testAthleteIds),
+        (a) => a.id === athleteId || a.id === defaultAthleteId,
+      ).sort((a, b) =>
         `${a.first_name} ${a.last_name}`.localeCompare(
           `${b.first_name} ${b.last_name}`,
         ),
       ),
-    [athletes],
+    [athletes, testAthleteIds, athleteId, defaultAthleteId],
   );
 
   function resetForm() {

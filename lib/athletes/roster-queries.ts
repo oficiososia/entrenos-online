@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { computePMC } from "@/lib/strava/metrics";
 import {
   type CoachGoalEvent,
@@ -20,23 +21,6 @@ type SC = SupabaseClient<Database>;
 
 /** Max roster size loaded in one shot. */
 const ROSTER_CAP = 30;
-
-/**
- * True if a PostgREST/Postgres error means a referenced column doesn't exist
- * (yet) — SQLSTATE 42703 `undefined_column`, surfaced by PostgREST as-is.
- *
- * Used to keep every `athletes.is_test` query in this module forward-
- * compatible with a pre-deploy database: `supabase/migrations/
- * 20260717120000_athletes_is_test.sql` adds the column, but until that
- * migration is actually applied, selecting/filtering on `is_test` fails.
- * Falling back (instead of throwing) means the roster/dashboard degrade
- * gracefully to "unfiltered" rather than breaking.
- */
-function isMissingColumnError(error: Pick<PostgrestError, "code" | "message"> | null): boolean {
-  if (!error) return false;
-  if (error.code === "42703") return true;
-  return /column .*does not exist/i.test(error.message ?? "");
-}
 
 /**
  * Days of activity history to fetch for PMC/EWMA computation.
@@ -616,6 +600,77 @@ export async function countTestAthletes(
 
   if (error) {
     if (!isMissingColumnError(error)) console.error("[countTestAthletes]", error);
+    return 0;
+  }
+  return count ?? 0;
+}
+
+/**
+ * Ids of a coach's `is_test` athletes — the set every other listing filters
+ * against (`hideTestAthletes`, `lib/athletes/test-visibility.ts`).
+ *
+ * Exists because not every list can push the filter down to its own query:
+ * periodizations, session assignments and the "nueva periodización" selector
+ * are fetched by helpers that don't (and shouldn't) know about `is_test`.
+ * One id-only query per request is cheap, and it keeps the visibility rule in
+ * a single place instead of scattering `.eq("is_test", false)` everywhere.
+ *
+ * Deliberately does NOT filter `is_active`: an inactive test athlete can still
+ * own periodizations, and `/athletes?active=0` lists inactive athletes too.
+ * Defensive: an empty set when the column doesn't exist yet (pre-deploy),
+ * which degrades every caller to "nothing is hidden".
+ */
+export async function fetchTestAthleteIds(
+  supabase: SC,
+  coachId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("athletes")
+    .select("id")
+    .eq("coach_id", coachId)
+    .eq("is_test", true);
+
+  if (error || !data) {
+    if (error && !isMissingColumnError(error)) {
+      console.error("[fetchTestAthleteIds]", error);
+    }
+    return new Set();
+  }
+  return new Set((data as Array<{ id: string }>).map((r) => r.id));
+}
+
+/**
+ * Count of the coach's periodizations, honoring the same `is_test` visibility
+ * toggle as the athlete counters — so the dashboard can't claim "16
+ * periodizaciones" while showing a single athlete.
+ *
+ * Uses an inner-join filter on the owning athlete (`athletes!inner`) instead of
+ * a `NOT IN (…13 uuids…)`, so the number is computed by Postgres in one
+ * `head` request. Same defensive fallback as its siblings.
+ */
+export async function countCoachPeriodizations(
+  supabase: SC,
+  options: RosterVisibilityOptions = {},
+): Promise<number> {
+  const includeTest = options.includeTest ?? false;
+
+  // RLS already scopes `periodizations` to the current coach.
+  const countAll = () =>
+    supabase.from("periodizations").select("id", { count: "exact", head: true });
+
+  let { count, error } = includeTest
+    ? await countAll()
+    : await supabase
+        .from("periodizations")
+        .select("id, athletes!inner(is_test)", { count: "exact", head: true })
+        .eq("athletes.is_test", false);
+
+  if (error && isMissingColumnError(error)) {
+    ({ count, error } = await countAll());
+  }
+
+  if (error) {
+    console.error("[countCoachPeriodizations]", error);
     return 0;
   }
   return count ?? 0;

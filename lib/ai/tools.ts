@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { modelFor } from "@/lib/ai/model-config";
@@ -209,18 +210,31 @@ const listMyAthletes = tool({
   inputSchema: z.object({}),
   execute: async () => {
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("athletes")
-      .select(
-        `id, first_name, last_name, email, available_days, weekly_hours_target, is_active,
+    const ATHLETES_SELECT = `id, first_name, last_name, email, available_days, weekly_hours_target, is_active,
          athlete_discipline_levels (
            discipline_id, level_id,
            disciplines ( code ),
            athlete_levels ( n )
-         )`,
-      )
+         )`;
+
+    // Los atletas de la batería de evaluación (`is_test`) quedan fuera: el
+    // copiloto no debe proponerlos ni contarlos cuando el coach pregunta por
+    // "sus atletas". Defensiva ante la columna sin migrar (ver
+    // lib/athletes/test-visibility.ts).
+    let { data, error } = await supabase
+      .from("athletes")
+      .select(ATHLETES_SELECT)
       .eq("is_active", true)
+      .eq("is_test", false)
       .order("first_name");
+
+    if (error && isMissingColumnError(error)) {
+      ({ data, error } = await supabase
+        .from("athletes")
+        .select(ATHLETES_SELECT)
+        .eq("is_active", true)
+        .order("first_name"));
+    }
 
     if (error) {
       return { error: "No hemos podido cargar los atletas.", athletes: [] };

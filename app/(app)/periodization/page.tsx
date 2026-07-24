@@ -1,26 +1,54 @@
 import * as React from "react";
 
 import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { NewPeriodizationLauncher } from "@/components/periodization/new-periodization-launcher";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizations";
 import {
   fetchCoachAthletes,
   fetchPeriodizationsByCoach,
   fetchTrainingPhases,
 } from "@/lib/periodization/queries";
+import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
+import {
+  hideTestAthletes,
+  parseIncludeTestAthletes,
+  type TestVisibilitySearchParams,
+} from "@/lib/athletes/test-visibility";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
 
-export default async function PeriodizationIndexPage() {
-  await requireUser();
+interface PeriodizationIndexPageProps {
+  searchParams: Promise<TestVisibilitySearchParams>;
+}
 
-  const [rows, athletes, methodologies, trainingPhases] = await Promise.all([
-    fetchPeriodizationsByCoach(),
-    fetchCoachAthletes(),
-    fetchMethodologies(),
-    fetchTrainingPhases(),
-  ]);
+export default async function PeriodizationIndexPage({
+  searchParams,
+}: PeriodizationIndexPageProps) {
+  const user = await requireUser();
+  const raw = await searchParams;
+  // Mismo criterio que el dashboard: los planes de los atletas de la batería
+  // (`athletes.is_test`) están ocultos salvo `?testAthletes=1`. Sin esto, las
+  // 14 periodizaciones sintéticas entierran el plan real del entrenador.
+  const includeTest = parseIncludeTestAthletes(raw);
+  const supabase = await createClient();
+
+  const [allRows, allAthletes, methodologies, trainingPhases, testAthleteIds] =
+    await Promise.all([
+      fetchPeriodizationsByCoach(),
+      fetchCoachAthletes(),
+      fetchMethodologies(),
+      fetchTrainingPhases(),
+      fetchTestAthleteIds(supabase, user.id),
+    ]);
+
+  // El filtro se aplica aquí (no en `fetchPeriodizationsByCoach`) porque esa
+  // query es compartida y no debe conocer la política de visibilidad.
+  const rows = includeTest
+    ? allRows
+    : hideTestAthletes(allRows, (r) => r.athlete.id, testAthleteIds);
 
   // Group by athlete
   const grouped = new Map<
@@ -52,15 +80,23 @@ export default async function PeriodizationIndexPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Periodizaciones
           </h1>
+          {/* Los contadores cuentan lo que se VE (rows/groups ya filtrados). */}
           <p className="text-sm text-muted-foreground">
             <span className="font-mono tabular-nums text-foreground">
               {rows.length.toLocaleString("es-ES")}
             </span>{" "}
             periodizaciones · {groups.length} atletas con plan
           </p>
+          <TestAthletesToggle
+            id="periodization-show-test"
+            includeTest={includeTest}
+            testAthleteCount={testAthleteIds.size}
+            className="mt-1 flex items-center gap-2"
+          />
         </div>
         <NewPeriodizationLauncher
-          athletes={athletes}
+          athletes={allAthletes}
+          testAthleteIds={includeTest ? [] : Array.from(testAthleteIds)}
           methodologies={methodologies}
           trainingPhases={trainingPhases}
         />

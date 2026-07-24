@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getAthletePhotoUrl } from "@/lib/athletes/photo";
+import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 
 export interface AthleteRow {
   id: string;
@@ -76,12 +77,23 @@ interface RawAthleteWithLevels {
 export interface AthletesListFilters {
   q: string;
   onlyActive: boolean;
+  /**
+   * false (por defecto) = oculta los atletas `is_test` (los escenarios de la
+   * batería de evaluación). Ver `lib/athletes/test-visibility.ts`.
+   */
+  includeTest?: boolean;
 }
 
 export interface AthletesListResult {
   rows: AthleteRow[];
   totalActive: number;
   totalAll: number;
+  /**
+   * Cuántos atletas `is_test` hay bajo el mismo filtro `onlyActive` — alimenta
+   * la etiqueta del interruptor «Mostrar atletas de prueba (N)». 0 cuando la
+   * columna aún no existe (pre-deploy) o cuando ya se están mostrando.
+   */
+  totalTest: number;
 }
 
 export const fetchDisciplines = cache(
@@ -119,11 +131,19 @@ export const fetchLevelIdToN = cache(
   },
 );
 
-export async function fetchAthletesList(
-  filters: AthletesListFilters,
-): Promise<AthletesListResult> {
-  const supabase = await createClient();
+type AthletesListQueryClient = Awaited<ReturnType<typeof createClient>>;
 
+/**
+ * Construye la consulta del listado. Extraída para poder REPETIRLA sin el
+ * filtro `is_test` cuando la columna todavía no existe (base pre-deploy,
+ * `isMissingColumnError`) — el listado degrada a "sin ocultar nada" en vez de
+ * quedarse en blanco.
+ */
+function buildAthletesListQuery(
+  supabase: AthletesListQueryClient,
+  filters: AthletesListFilters,
+  hideTest: boolean,
+) {
   // RLS scopes results to current coach automatically.
   let query = supabase
     .from("athletes")
@@ -138,6 +158,10 @@ export async function fetchAthletesList(
     )
     .order("created_at", { ascending: false });
 
+  if (hideTest) {
+    query = query.eq("is_test", false);
+  }
+
   if (filters.onlyActive) {
     query = query.eq("is_active", true);
   }
@@ -150,15 +174,71 @@ export async function fetchAthletesList(
     );
   }
 
-  const [{ data: rows, error }, levelMap, disciplineMap] = await Promise.all([
-    query,
+  return query;
+}
+
+/**
+ * Cuenta atletas del coach (RLS) aplicando el mismo criterio de visibilidad que
+ * el listado, para que la cabecera no anuncie 14 atletas cuando se ven 1.
+ * `testOnly` invierte el filtro (cuántos hay ocultos). Defensiva: sin columna
+ * `is_test`, "de prueba" son 0 y el resto se cuenta sin filtrar.
+ */
+async function countAthletes(
+  supabase: AthletesListQueryClient,
+  opts: { onlyActive: boolean; hideTest: boolean; testOnly?: boolean },
+): Promise<number> {
+  const base = () => {
+    let q = supabase.from("athletes").select("id", { count: "exact", head: true });
+    if (opts.onlyActive) q = q.eq("is_active", true);
+    return q;
+  };
+
+  let query = base();
+  if (opts.testOnly) query = query.eq("is_test", true);
+  else if (opts.hideTest) query = query.eq("is_test", false);
+
+  let { count, error } = await query;
+
+  if (error && isMissingColumnError(error)) {
+    if (opts.testOnly) return 0;
+    ({ count, error } = await base());
+  }
+
+  if (error) {
+    console.error("[fetchAthletesList] count", error);
+    return 0;
+  }
+  return count ?? 0;
+}
+
+export async function fetchAthletesList(
+  filters: AthletesListFilters,
+): Promise<AthletesListResult> {
+  const supabase = await createClient();
+  const hideTest = !(filters.includeTest ?? false);
+
+  const [primary, levelMap, disciplineMap] = await Promise.all([
+    buildAthletesListQuery(supabase, filters, hideTest),
     fetchLevelIdToN(),
     fetchDisciplinesById(),
   ]);
 
+  let { data: rows, error } = primary;
+
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[fetchAthletesList] columna athletes.is_test no existe todavía (migración sin aplicar) — sirviendo el listado sin filtrar",
+    );
+    ({ data: rows, error } = await buildAthletesListQuery(
+      supabase,
+      filters,
+      false,
+    ));
+  }
+
   if (error || !rows) {
     if (error) console.error("[fetchAthletesList]", error);
-    return { rows: [], totalActive: 0, totalAll: 0 };
+    return { rows: [], totalActive: 0, totalAll: 0, totalTest: 0 };
   }
 
   const list: AthleteRow[] = await Promise.all(
@@ -192,19 +272,23 @@ export async function fetchAthletesList(
   );
 
   // Totals are over the coach's athletes (RLS-scoped). We need active vs all
-  // regardless of the q filter to keep the header counter stable.
-  const [{ count: activeCount }, { count: allCount }] = await Promise.all([
-    supabase
-      .from("athletes")
-      .select("id", { count: "exact", head: true })
-      .eq("is_active", true),
-    supabase.from("athletes").select("id", { count: "exact", head: true }),
+  // regardless of the q filter to keep the header counter stable — pero SÍ
+  // respetan la visibilidad de los de prueba, o la cabecera mentiría.
+  const [activeCount, allCount, testCount] = await Promise.all([
+    countAthletes(supabase, { onlyActive: true, hideTest }),
+    countAthletes(supabase, { onlyActive: false, hideTest }),
+    countAthletes(supabase, {
+      onlyActive: filters.onlyActive,
+      hideTest,
+      testOnly: true,
+    }),
   ]);
 
   return {
     rows: list,
-    totalActive: activeCount ?? 0,
-    totalAll: allCount ?? 0,
+    totalActive: activeCount,
+    totalAll: allCount,
+    totalTest: testCount,
   };
 }
 
