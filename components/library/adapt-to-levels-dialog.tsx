@@ -14,11 +14,24 @@
  * hoja del catálogo (que marca `level_locked`), no este diálogo. Mensajería
  * honesta: siempre dice en qué nivel del autor ancla (p.ej. "tu nivel N8 de
  * Natación"), dato que viene del resultado de la action.
+ *
+ * Estado "blocked" (`code: "no_scaling_rule"`): la familia no tiene regla de
+ * escalado calibrada y el motor ABORTA sin escribir nada. No es un fallo
+ * técnico, así que no se pinta como toast de error sino como estado explicativo
+ * con la salida concreta (calibrar el escalado en esta misma ficha).
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, Layers, Loader2, Lock, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Layers,
+  Loader2,
+  Lock,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -39,7 +52,7 @@ import {
   type AdaptPreviewData,
 } from "@/app/(app)/library/adapt-levels-actions";
 
-type Status = "loading" | "ready" | "empty" | "error";
+type Status = "loading" | "ready" | "empty" | "error" | "blocked";
 
 interface AdaptToLevelsDialogProps {
   /** ID del bloque desde el que se abre (su coordenada define el entreno). */
@@ -52,6 +65,10 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
   const [status, setStatus] = React.useState<Status>("loading");
   const [data, setData] = React.useState<AdaptPreviewData | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  // Motivo del estado "blocked" (lo redacta el motor: mensaje único de la
+  // contención). Se guarda aparte de `errorMsg` para no mezclar un fallo
+  // técnico con una condición que el coach puede resolver.
+  const [blockedMsg, setBlockedMsg] = React.useState<string | null>(null);
   const [adapting, setAdapting] = React.useState(false);
   // Resultado de la última propagación disparada desde aquí (estado "después").
   const [family, setFamily] = React.useState<{
@@ -62,6 +79,7 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
   const load = React.useCallback(async () => {
     setStatus("loading");
     setErrorMsg(null);
+    setBlockedMsg(null);
     const res = await getAdaptPreview({ block_id: blockId });
     if (!res.ok) {
       setErrorMsg(res.error);
@@ -85,6 +103,17 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
     try {
       const res = await adaptToAllLevels({ block_id: blockId });
       if (!res.ok) {
+        if (res.code === "no_scaling_rule") {
+          // No se escribió NADA: la familia no está calibrada. Estado
+          // explicativo (con la salida concreta), no toast de fallo.
+          setBlockedMsg(res.error);
+          setStatus("blocked");
+          // La familia ya quedó resuelta/creada, así que la sección "Escalado
+          // entre niveles" de la ficha existe: refrescar la deja visible al
+          // cerrar el diálogo.
+          router.refresh();
+          return;
+        }
         toast.error(res.error);
         return;
       }
@@ -167,6 +196,42 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
             <DialogFooter className="border-t border-border px-6 py-4">
               <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
                 Cerrar
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+
+        {status === "blocked" ? (
+          <>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
+              <SlidersHorizontal
+                className="size-7 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-medium text-foreground">
+                Falta calibrar el escalado de esta familia
+              </p>
+              <p className="max-w-md text-xs text-muted-foreground">
+                {blockedMsg ??
+                  "Esta familia no tiene una regla de escalado calibrada, así que no se puede propagar."}
+              </p>
+              <p className="max-w-md text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  No se ha tocado ningún nivel
+                </span>
+                : tus entrenos siguen exactamente como estaban. Calíbrala en{" "}
+                <span className="font-medium text-foreground">
+                  Escalado entre niveles (familia N1→N10)
+                </span>
+                , en esta misma ficha, y vuelve a adaptar.
+              </p>
+            </div>
+            <DialogFooter className="border-t border-border px-6 py-4">
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                Cerrar
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                Volver al preview
               </Button>
             </DialogFooter>
           </>

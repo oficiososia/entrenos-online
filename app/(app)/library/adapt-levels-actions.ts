@@ -33,9 +33,19 @@ type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 /* Tipos                                                                       */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Códigos de error que la UI trata como ESTADO accionable (no como toast de
+ * fallo genérico):
+ *
+ * - `no_scaling_rule`: la familia no tiene regla de escalado calibrada. No se
+ *   propagó nada — propagar así sobrescribiría los 10 niveles con una escalera
+ *   genérica. Viene de `propagateFamily` (contención de pérdida de datos).
+ */
+export type AdaptErrorCode = "no_scaling_rule";
+
 export type AdaptActionResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: AdaptErrorCode };
 
 /** Un nivel (N1..N10) tal como se muestra en el preview. */
 export interface AdaptLevelPreview {
@@ -336,6 +346,10 @@ export async function getAdaptPreview(
  *
  * Requiere que el coach tenga una semilla en SU nivel (nivel ancla). Si no la
  * tiene, devuelve un error legible (empty state en el cliente).
+ *
+ * También puede devolver `code: "no_scaling_rule"`: la familia no tiene regla de
+ * escalado calibrada y el motor abortó SIN escribir nada (el cliente lo pinta
+ * como estado explicativo, no como fallo).
  */
 export async function adaptToAllLevels(
   input: AdaptBlockRefInput,
@@ -383,7 +397,11 @@ export async function adaptToAllLevels(
       anchorLevel,
     });
     if (!propResult.ok) {
-      return { ok: false, error: propResult.error };
+      // `no_scaling_rule` NO es un fallo técnico: la familia no está calibrada y
+      // la propagación se abortó a propósito SIN escribir nada. Se propaga el
+      // código para que el diálogo lo pinte como estado explicativo en vez de
+      // como un toast de error.
+      return { ok: false, error: propResult.error, code: propResult.code };
     }
 
     // 3. Releer los 10 niveles ya materializados.

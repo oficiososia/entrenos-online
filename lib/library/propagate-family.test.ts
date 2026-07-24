@@ -11,6 +11,8 @@
  * Cubre:
  * - Familia no encontrada → ok:false con mensaje
  * - Sin canonical_block_id → ok:false con mensaje
+ * - CONTENCIÓN: sin scaling_rule calibrada → ok:false, code "no_scaling_rule"
+ *   y CERO escrituras (ni Supabase ni regeneración de caché)
  * - Happy path sin locks → ok:true, levelsWritten=9
  * - levelsSkipped=0 cuando no hay locks
  * - onlyLevels=[1,2,3] → como máximo 3 niveles procesados
@@ -18,27 +20,55 @@
  * - Sin peldaños en canónico → ok:true
  * - Metodología + fase como opciones → ok:true
  * - scaling_rule explícita en la familia → ok:true, levelsWritten=9
+ *
+ * NOTA (contención, ver lib/library/propagate-family.ts §3): el motor ya NO cae
+ * a `defaultScalingRule` cuando la familia no tiene regla. Por eso las familias
+ * de estos fixtures llevan `scaling_rule` explícita. Para que los números
+ * esperados sigan siendo EXACTAMENTE los de antes, esa regla se construye con
+ * `defaultScalingRule(zona, null, null, ancla)` — el mismo valor que producía el
+ * fallback eliminado. Así estos tests siguen certificando que, con regla
+ * presente, el comportamiento es idéntico al histórico.
  */
 
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+
+const { generateAllVariationsMock } = vi.hoisted(() => ({
+  generateAllVariationsMock: vi.fn(),
+}))
 
 vi.mock("@/lib/library/variation-cache", () => ({
-  generateAllVariations: vi.fn().mockResolvedValue({ generated: 10, blockId: 0, combinations: 40 }),
+  generateAllVariations: generateAllVariationsMock,
 }))
 
 import { propagateFamily } from "@/lib/library/propagate-family"
+import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
 /* -------------------------------------------------------------------------- */
 
+generateAllVariationsMock.mockResolvedValue({ generated: 10, blockId: 0, combinations: 40 })
+
+beforeEach(() => {
+  generateAllVariationsMock.mockClear()
+})
+
 const FAMILY_ID = "fam-uuid-0001"
 const CANONICAL_BLOCK_ID = 100
+
+/**
+ * Regla de escalado CALIBRADA de la familia, idéntica a la que producía el
+ * fallback eliminado (`defaultScalingRule(zona, metodología, fase, ancla)`).
+ * La zona de los fixtures es Z4.
+ */
+function calibratedRule(anchorLevel = 10) {
+  return defaultScalingRule("Z4", null, null, anchorLevel) as unknown as Record<string, unknown>
+}
 
 const BASE_FAMILY = {
   id: FAMILY_ID,
   canonical_block_id: CANONICAL_BLOCK_ID,
-  scaling_rule: null,
+  scaling_rule: calibratedRule(10),
   discipline_id: 1,
   zone_id: 4,
   objective_id: 1,
@@ -290,6 +320,112 @@ describe("propagateFamily — error: sin canonical_block_id", () => {
   })
 })
 
+/* -------------------------------------------------------------------------- */
+/* CONTENCIÓN: familia sin regla de escalado calibrada                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Envuelve un handler y registra TODA operación de escritura (insert/update/
+ * delete) contra CUALQUIER tabla.
+ *
+ * Es el instrumento de sabotaje: si el guard de `scaling_rule` desapareciera,
+ * `writes` dejaría de estar vacío (el motor entra al bucle de niveles y empieza
+ * a insertar bloques y peldaños) y estos tests fallarían.
+ */
+function spyWrites(inner: Handler): {
+  handler: Handler
+  writes: Array<{ table: string; op: Op }>
+} {
+  const writes: Array<{ table: string; op: Op }> = []
+  const handler: Handler = (table, op, ctx, data) => {
+    if (op === "insert" || op === "update" || op === "delete") writes.push({ table, op })
+    return inner(table, op, ctx, data)
+  }
+  return { handler, writes }
+}
+
+/** Familia SIN regla calibrada — el estado de 30 de las 39 familias reales. */
+const FAMILY_WITHOUT_RULE = {
+  data: { ...BASE_FAMILY, scaling_rule: null },
+  error: null,
+}
+
+describe("propagateFamily — contención: familia sin regla de escalado calibrada", () => {
+  it("devuelve ok:false con code 'no_scaling_rule' y mensaje accionable", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.code).toBe("no_scaling_rule")
+      expect(result.error).toMatch(/regla de escalado/i)
+    }
+  })
+
+  it("NO escribe NADA: cero inserts/updates/deletes en cualquier tabla", async () => {
+    const { handler, writes } = spyWrites(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    expect(writes).toEqual([])
+  })
+
+  it("tampoco regenera la caché de variaciones", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(generateAllVariationsMock).not.toHaveBeenCalled()
+  })
+
+  it("sigue sin escribir con anchorLevel/metodología/fase explícitos", async () => {
+    // El camino peligroso era justo este: el botón "Adaptar a todos los niveles"
+    // llama con anchorLevel del autor y metodología/fase a null.
+    const { handler, writes } = spyWrites(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(
+      FAMILY_ID,
+      supabase as unknown as PropagateParam,
+      { anchorLevel: 8, methodologyCode: null, phaseCode: null },
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.code).toBe("no_scaling_rule")
+    expect(writes).toEqual([])
+  })
+
+  it("CON scaling_rule presente el comportamiento es idéntico: propaga y escribe", async () => {
+    const { handler, writes } = spyWrites(buildDefaultHandler())
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.levelsWritten).toBe(9)
+    expect(writes.some((w) => w.table === "workouts" && w.op === "insert")).toBe(true)
+    expect(writes.some((w) => w.table === "workout_blocks")).toBe(true)
+    expect(generateAllVariationsMock).toHaveBeenCalled()
+  })
+
+  it("CON scaling_rule presente produce la MISMA escalera Z4 que antes (4,5,5,6,6,7,8,8,9)", async () => {
+    // Valores congelados del histórico: Z4 → LEVEL_FACTORS_QUALITY
+    // [0.40 … 1.00] × REFERENCE_VALUE(reps) = 10, anclado en N10.
+    // Antes salían del fallback interno; ahora de la regla calibrada de la
+    // familia. Mismo número ⇒ mismo comportamiento.
+    const { handler, derivedReps } = buildCapturingHandler(calibratedRule(10))
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+
+    const escalera = Array.from({ length: 9 }, (_, i) => derivedReps.get(i + 1))
+    expect(escalera).toEqual([4, 5, 5, 6, 6, 7, 8, 8, 9])
+    // N10 es el ancla (la semilla): no se re-deriva.
+    expect(derivedReps.has(10)).toBe(false)
+  })
+})
+
 describe("propagateFamily — caso base (sin locks)", () => {
   it("retorna ok:true cuando todo va bien", async () => {
     const supabase = buildSupabaseFake(buildDefaultHandler())
@@ -424,13 +560,17 @@ const LEVEL_ROWS_N1_N10 = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, n: 
  * sobrescribe `steps[0].reps` con `base[nivel]`. Mapeamos block_id → level_id
  * (con id === n) para saber qué nivel produjo cada escritura.
  */
-function buildCapturingHandler(): { handler: Handler; derivedReps: Map<number, number> } {
+function buildCapturingHandler(
+  scalingRule: unknown = calibratedRule(10),
+): { handler: Handler; derivedReps: Map<number, number> } {
   let blockIdCounter = 500
   const blockLevel = new Map<number, number>() // block_id → n
   const derivedReps = new Map<number, number>() // n → reps aplicado
 
   const handler: Handler = (table, op, ctx, data) => {
-    if (table === "workout_families") return { data: BASE_FAMILY, error: null }
+    if (table === "workout_families") {
+      return { data: { ...BASE_FAMILY, scaling_rule: scalingRule }, error: null }
+    }
     if (table === "zones") return { data: { code: "Z4" }, error: null }
     if (table === "athlete_levels") return { data: LEVEL_ROWS_N1_N10, error: null }
 
@@ -471,7 +611,10 @@ function buildCapturingHandler(): { handler: Handler; derivedReps: Map<number, n
 
 describe("propagateFamily — anclaje en N8 (semilla del autor)", () => {
   it("excluye el ancla N8 y genera el resto en ambas direcciones (N10 > N8 > N5)", async () => {
-    const { handler, derivedReps } = buildCapturingHandler()
+    // Regla calibrada renormalizada al ancla N8 — exactamente lo que producía el
+    // fallback eliminado para `{ anchorLevel: 8 }`, así que los números
+    // esperados abajo son los MISMOS que antes de la contención.
+    const { handler, derivedReps } = buildCapturingHandler(calibratedRule(8))
     const supabase = buildSupabaseFake(handler)
     const result = await propagateFamily(
       FAMILY_ID,

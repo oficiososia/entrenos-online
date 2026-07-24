@@ -231,12 +231,15 @@ async function handleCanonicalSave(
   if (!familyResult.ok) return null;
 
   // 2. Disparar propagación (todos los niveles ≠ ancla desde la semilla).
+  //    OJO: desde la contención, `propagateFamily` NO propaga si la familia no
+  //    tiene `scaling_rule` calibrada (antes caía a `defaultScalingRule`, que
+  //    ignora la estructura semilla y sobrescribiría el catálogo con valores
+  //    genéricos). En ese caso devuelve ok:false SIN escribir nada y esta
+  //    función devuelve null → la celda se guarda igual, simplemente no arrastra
+  //    los otros niveles. El coach calibra la regla de la familia (F6) y
+  //    re-propaga desde "Adaptar a todos los niveles".
   //    methodologyCode y phaseCode: no disponibles en la action de celda
-  //    (requeriría pasar el contexto del macro activo). Se pasan como null →
-  //    propagateFamily usará defaultScalingRule(zone, null, null, anchorLevel),
-  //    el default determinista con tablas medias (spec §5.1) renormalizado al
-  //    nivel del autor. El coach puede ajustar la scaling_rule de la familia vía
-  //    el route de propuesta IA (F6).
+  //    (requeriría pasar el contexto del macro activo) y hoy inertes.
   const propResult = await propagateFamily(familyResult.familyId, supabase, {
     methodologyCode: null,
     phaseCode: null,

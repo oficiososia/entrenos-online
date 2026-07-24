@@ -15,8 +15,10 @@
  * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
  *   peldaño y no se sobrescribe.
  *
- * La regla de escalado proviene de la familia:
- *   `family.scaling_rule ?? defaultScalingRule(zone, methodology, phase)`
+ * La regla de escalado proviene EXCLUSIVAMENTE de la familia
+ * (`family.scaling_rule`). Si la familia no tiene regla calibrada, la
+ * propagación se ABORTA con `code: "no_scaling_rule"` en lugar de caer a
+ * `defaultScalingRule(...)`. Ver "Contención" en el paso 3 de `propagateFamily`.
  *
  * La matemática de resolución reutiliza `resolveWithRule` (refactorizado de
  * `resolveBlockFor` — la regla se pasa como argumento en lugar de leerse de
@@ -34,7 +36,6 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Database } from "@/lib/database.types"
 import type { Json } from "@/lib/database.types"
 import { resolveWithRule, type ProgressionRules } from "@/lib/library/block-resolver"
-import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import { isValidStructure } from "@/lib/workouts/structure"
 
@@ -58,13 +59,17 @@ export interface PropagateFamilyOptions {
   onlyLevels?: number[]
 
   /**
-   * Código de metodología del coach/atleta. Si null, se usa el default
-   * sin metodología (tablas medias).
+   * Código de metodología del coach/atleta.
+   *
+   * INERTE desde la contención: solo alimentaba `defaultScalingRule`, que ya no
+   * se usa (ver paso 3). Se conserva en la firma porque los callers lo pasan y
+   * el fix de raíz del escalado volverá a necesitarlo.
    */
   methodologyCode?: string | null
 
   /**
-   * Código de fase actual del macro. Si null, incremento neutro.
+   * Código de fase actual del macro. INERTE por el mismo motivo que
+   * `methodologyCode`.
    */
   phaseCode?: string | null
 
@@ -79,25 +84,33 @@ export interface PropagateFamilyOptions {
   anchorLevel?: number
 }
 
+/**
+ * Códigos de error accionables. Permiten que la UI distinga un fallo genérico
+ * (reintentar) de una condición que el coach puede resolver.
+ *
+ * - `no_scaling_rule`: la familia no tiene `scaling_rule` calibrada → no se
+ *   propaga nada (ver "Contención" en el paso 3 de `propagateFamily`).
+ */
+export type PropagateFamilyErrorCode = "no_scaling_rule"
+
 export type PropagateFamilyResult =
   | { ok: true; levelsWritten: number; levelsSkipped: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; code?: PropagateFamilyErrorCode }
+
+/**
+ * Mensaje único para el caso "familia sin regla de escalado calibrada".
+ * Se expone para que la UI pueda mostrarlo tal cual (y para los tests).
+ */
+export const NO_SCALING_RULE_MESSAGE =
+  "Esta familia no tiene una regla de escalado calibrada, así que no se puede " +
+  "propagar: los 10 niveles se sobrescribirían con una escalera genérica que " +
+  "ignora el entreno original (mismos valores para cualquier entreno, y las " +
+  "unidades cruzadas). Calibra primero la regla de escalado de la familia y " +
+  "vuelve a intentarlo."
 
 /* -------------------------------------------------------------------------- */
 /* Helpers internos                                                            */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Lee el `zone_code` de un zone_id. Necesario para `defaultScalingRule`.
- */
-async function fetchZoneCode(supabase: Db, zoneId: number): Promise<string | null> {
-  const { data } = await supabase
-    .from("zones")
-    .select("code")
-    .eq("id", zoneId)
-    .single()
-  return data?.code ?? null
-}
 
 /**
  * Lee o crea el block-nivel para (familyId, levelId, discipline/zone/objective/owner).
@@ -162,8 +175,8 @@ async function upsertDerivedBlock(
  *
  * Algoritmo (spec §4.2):
  * 1. Carga la familia + semilla (canonical_block_id) + sus workouts ordenados.
- * 2. Resuelve la regla de escalado (family.scaling_rule ?? defaultScalingRule),
- *    pasando el nivel ancla para renormalizar los factores.
+ * 2. Exige que la familia tenga `scaling_rule` calibrada. Si no la tiene,
+ *    ABORTA sin escribir nada (`code: "no_scaling_rule"`).
  * 3. Para cada nivel L en 1..10 salvo el ancla (o el subconjunto en onlyLevels):
  *    a. Si level_locked → saltar.
  *    b. Si no existe el block → crearlo.
@@ -221,21 +234,32 @@ export async function propagateFamily(
 
   // ── 3. Resolver regla de escalado ────────────────────────────────────────
   // Nivel ANCLA de la semilla (default 10 = comportamiento histórico). Se sanea
-  // a 1..10; cualquier otra cosa cae a 10 (fallback seguro), coherente con
-  // defaultScalingRule/anchorFactor.
+  // a 1..10; cualquier otra cosa cae a 10 (fallback seguro).
   const anchorLevel =
     opts.anchorLevel != null && opts.anchorLevel >= 1 && opts.anchorLevel <= 10
       ? opts.anchorLevel
       : 10
-  const zoneCode = await fetchZoneCode(supabase, family.zone_id)
-  const effectiveRule: ProgressionRules = family.scaling_rule
-    ? (family.scaling_rule as unknown as ProgressionRules)
-    : defaultScalingRule(
-        zoneCode ?? "Z4",
-        opts.methodologyCode ?? null,
-        opts.phaseCode ?? null,
-        anchorLevel,
-      )
+
+  // CONTENCIÓN (riesgo de pérdida de datos, medido):
+  // Aquí antes se caía a `defaultScalingRule(zone, methodology, phase, anchor)`
+  // cuando la familia no tenía regla. Ese default emite un `by_level.base`
+  // ABSOLUTO (REFERENCE_VALUE: 3600 para duration_s, 10 para reps) que
+  // `resolveWithRule` aplica DIRECTAMENTE sobre la estructura — la estructura
+  // semilla nunca entra en el cálculo. Consecuencias reales: `8x100`, `4x1'` y
+  // `14x50` colapsan a la MISMA escalera; `10x200 Z2` (2.000 m) sale como
+  // `10x3600` = 36.000 m (segundos aplicados como metros); `4x10'` en bici sale
+  // como 4 h de Z2. Propagar en ese estado sobrescribe los entrenos reales del
+  // entrenador con valores genéricos, así que se corta el camino: sin regla
+  // calibrada NO se escribe nada. (El fix de raíz del escalado va aparte; esto
+  // solo evita la pérdida de datos mientras tanto.)
+  //
+  // Este guard va ANTES de cualquier escritura: los pasos 1–2 son lecturas y la
+  // primera escritura ocurre en el paso 5.
+  if (!family.scaling_rule) {
+    return { ok: false, error: NO_SCALING_RULE_MESSAGE, code: "no_scaling_rule" }
+  }
+
+  const effectiveRule = family.scaling_rule as unknown as ProgressionRules
 
   // ── 4. Leer los niveles derivables (1..10 salvo el ancla) ────────────────
   // La semilla vive en `anchorLevel` y NO se re-deriva; el resto se genera en
