@@ -6,15 +6,22 @@
  *   (b) allowedZones filtra zona prohibida en el fallback de findCatalogMatches
  *   (c) NUEVO: candidato con structure parseada NO cae en unparsedFallback
  *   (d) NUEVO: dos slots con disciplinas distintas usan niveles de atleta distintos
+ *   (e) NUEVO: la fase del mesociclo (código español de BD) llega al week-planner
+ *              como lo que es — regresión del bug "todo se planificaba como base"
  *
  * Nota: selectWorkoutsForMicrocycle requiere supabase (no testeado aquí).
- * Testeamos las piezas puras: findCatalogMatches + selectPeldano.
+ * Testeamos las piezas puras: findCatalogMatches + selectPeldano + el mapeo de fase.
  */
 
 import { describe, it, expect } from "vitest"
 import { findCatalogMatches, type CatalogWorkout } from "@/lib/ai/workout-matcher"
 import { selectPeldano, type PeldanoCandidate, type SelectionCriteria } from "@/lib/orchestrator/peldano-selection"
 import type { SlotProposal } from "@/lib/ai/week-planner"
+import { mapToWeekPlannerPhase } from "@/lib/planning/workout-selector"
+import {
+  motorPhaseFromTrainingPhaseCode,
+  type MotorPhase,
+} from "@/lib/periodization/phase-map"
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -478,5 +485,74 @@ describe("DELOAD — deloadVolumeTier impide avanzar el peldaño respecto al pro
     expect(noDeload!.variation_index).toBeGreaterThan(3)
     // Con deload: no avanza (variation_index ≤ 3)
     expect(withDeload!.variation_index).toBeLessThanOrEqual(3)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (e) REGRESIÓN: la fase del mesociclo llega al planificador como lo que es
+//
+// Bug (route.ts:360): se pasaba training_phases.code EN ESPAÑOL casteado a la
+// unión en inglés de WorkoutSelectorInput["phase"]. mapToWeekPlannerPhase no
+// reconocía "especifico"/"pico"/"descarga"/… y caía al `?? "base"`, así que
+// TODO mesociclo no-base se planificaba como base. No había ningún test que
+// cubriera la cadena código-de-BD → meta-fase → week-planner.
+// ---------------------------------------------------------------------------
+
+describe("(e) fase del mesociclo: español (BD) → motor → week-planner", () => {
+  /** Cadena REAL de producción: lo que hacen route.ts + workout-selector.ts. */
+  function planWeekPhaseForDbCode(dbCode: string | null | undefined) {
+    return mapToWeekPlannerPhase(motorPhaseFromTrainingPhaseCode(dbCode))
+  }
+
+  it("cada training_phases.code llega al planificador como su fase, no como base", () => {
+    const chain = {
+      base: planWeekPhaseForDbCode("base"),
+      especifico: planWeekPhaseForDbCode("especifico"),
+      pico: planWeekPhaseForDbCode("pico"),
+      descarga: planWeekPhaseForDbCode("descarga"),
+      transicion: planWeekPhaseForDbCode("transicion"),
+      mantenimiento: planWeekPhaseForDbCode("mantenimiento"),
+    }
+
+    expect(chain).toEqual({
+      base: "base",
+      especifico: "build",
+      pico: "peak",
+      descarga: "peak",      // taper → semana reducida de pico
+      transicion: "base",    // recovery → volumen bajo
+      mantenimiento: "base", // bloque de sostenimiento
+    })
+  })
+
+  it("las fases de calidad NO colapsan a base (el bug concreto)", () => {
+    // Con el bug, estas tres devolvían "base" y la semana salía sin calidad.
+    expect(planWeekPhaseForDbCode("especifico")).not.toBe("base")
+    expect(planWeekPhaseForDbCode("pico")).not.toBe("base")
+    expect(planWeekPhaseForDbCode("descarga")).not.toBe("base")
+  })
+
+  it("mapToWeekPlannerPhase cubre las 6 meta-fases sin fallback silencioso", () => {
+    const collapsed: Record<MotorPhase, string> = {
+      base: mapToWeekPlannerPhase("base"),
+      build: mapToWeekPlannerPhase("build"),
+      peak: mapToWeekPlannerPhase("peak"),
+      race: mapToWeekPlannerPhase("race"),
+      taper: mapToWeekPlannerPhase("taper"),
+      recovery: mapToWeekPlannerPhase("recovery"),
+    }
+
+    expect(collapsed).toEqual({
+      base: "base",
+      build: "build",
+      peak: "peak",
+      race: "race",
+      taper: "peak",
+      recovery: "base",
+    })
+  })
+
+  it("un código desconocido sí cae a base (fallback seguro, y solo ahí)", () => {
+    expect(planWeekPhaseForDbCode("fase_inventada")).toBe("base")
+    expect(planWeekPhaseForDbCode(null)).toBe("base")
   })
 })

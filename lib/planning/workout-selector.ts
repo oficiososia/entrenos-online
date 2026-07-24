@@ -22,7 +22,8 @@ import {
   findCatalogMatches,
   type CatalogWorkout,
 } from "@/lib/ai/workout-matcher"
-import { planWeekStructure, type SlotProposal, type ZoneCode, type MethodologyCode } from "@/lib/ai/week-planner"
+import { planWeekStructure, type SlotProposal, type ZoneCode, type MethodologyCode, type PhaseCode } from "@/lib/ai/week-planner"
+import type { MotorPhase } from "@/lib/periodization/phase-map"
 import type { MicrocycleZoneTargetRow } from "@/lib/methodologies/queries"
 import { fetchFamilyContext, type FamilyContext } from "@/lib/planning/family-progress"
 import { weeklyEcoLoad, type WeeklyEcoResult } from "@/lib/planning/eco-load"
@@ -36,7 +37,14 @@ import { getEnduranceDisciplines } from "@/lib/periodization/foto-fill"
 export interface WorkoutSelectorInput {
   athleteId: string
   microcycleId: string
-  phase: "base" | "build" | "peak" | "race" | "taper" | "recovery"
+  /**
+   * Meta-fase EN INGLES. OJO: training_phases.code viene en ESPANOL
+   * (base/especifico/pico/descarga/transicion/mantenimiento) — traducelo con
+   * motorPhaseFromTrainingPhaseCode (lib/periodization/phase-map.ts) antes de
+   * pasarlo aqui. Castear el codigo espanol a este tipo hace que TODO se
+   * planifique como fase base.
+   */
+  phase: MotorPhase
   methodologyId: string
   methodologyCode: string   // para planWeekStructure
   availableDays: number[]
@@ -108,18 +116,24 @@ export interface WorkoutSelectorOutput {
 // (fallback cuando no hay zone_targets en DB — no depende de tools.ts)
 // ---------------------------------------------------------------------------
 
+// Record EXHAUSTIVO sobre MotorPhase: si manana se anade una meta-fase, esto
+// deja de compilar en vez de colapsar en silencio a "base".
+const INTENSITY_DISTRIBUTION_BY_PHASE: Record<
+  MotorPhase,
+  Array<{ zone_code: string; pct: number }>
+> = {
+  base:     [{ zone_code: "Z2", pct: 80 }, { zone_code: "Z1", pct: 10 }, { zone_code: "Z4", pct: 10 }],
+  build:    [{ zone_code: "Z2", pct: 65 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 15 }],
+  peak:     [{ zone_code: "Z2", pct: 60 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 20 }],
+  race:     [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
+  taper:    [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
+  recovery: [{ zone_code: "Z1", pct: 60 }, { zone_code: "Z2", pct: 40 }],
+}
+
 function intensityDistributionForPhase(
-  phase: "base" | "build" | "peak" | "race" | "taper" | "recovery",
+  phase: MotorPhase,
 ): Array<{ zone_code: string; pct: number }> {
-  const distributions: Record<string, Array<{ zone_code: string; pct: number }>> = {
-    base:     [{ zone_code: "Z2", pct: 80 }, { zone_code: "Z1", pct: 10 }, { zone_code: "Z4", pct: 10 }],
-    build:    [{ zone_code: "Z2", pct: 65 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 15 }],
-    peak:     [{ zone_code: "Z2", pct: 60 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 20 }],
-    race:     [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
-    taper:    [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
-    recovery: [{ zone_code: "Z1", pct: 60 }, { zone_code: "Z2", pct: 40 }],
-  }
-  return distributions[phase] ?? distributions["base"]
+  return INTENSITY_DISTRIBUTION_BY_PHASE[phase]
 }
 
 // ---------------------------------------------------------------------------
@@ -551,16 +565,33 @@ function buildAllowedZones(zoneTargets: MicrocycleZoneTargetRow[]): Set<string> 
   return allowed
 }
 
-function mapToWeekPlannerPhase(phase: string): "base" | "build" | "peak" | "race" {
-  const map: Record<string, "base" | "build" | "peak" | "race"> = {
-    base: "base",
-    build: "build",
-    peak: "peak",
-    race: "race",
-    taper: "peak",     // taper se mapea a peak (semana reducida)
-    recovery: "base",  // recovery se mapea a base (volumen bajo)
-  }
-  return map[phase] ?? "base"
+/**
+ * Colapsa la meta-fase del motor (6 valores) a la que acepta week-planner (4).
+ *
+ * ENTRADA EN INGLES: recibe MotorPhase, NO un training_phases.code espanol.
+ * Traduce antes con motorPhaseFromTrainingPhaseCode (lib/periodization/phase-map.ts).
+ *
+ * Record exhaustivo a proposito: anadir una meta-fase debe romper la compilacion,
+ * no caer en silencio a "base" (ese fallback silencioso era el bug que hacia que
+ * todo mesociclo no-base se planificara como base).
+ *
+ * taper -> peak aqui (semana reducida de pico: es el PATRON semanal lo que se
+ * decide) y no -> race como en fourPhaseFromMotorPhase (que decide el REPARTO
+ * de zonas). Son dos doctrinas distintas, no una divergencia.
+ *
+ * Exportada para poder testear la cadena espanol -> motor -> week-planner.
+ */
+const WEEK_PLANNER_PHASE_BY_MOTOR_PHASE: Record<MotorPhase, PhaseCode> = {
+  base: "base",
+  build: "build",
+  peak: "peak",
+  race: "race",
+  taper: "peak",     // taper se mapea a peak (semana reducida)
+  recovery: "base",  // recovery se mapea a base (volumen bajo)
+}
+
+export function mapToWeekPlannerPhase(phase: MotorPhase): PhaseCode {
+  return WEEK_PLANNER_PHASE_BY_MOTOR_PHASE[phase]
 }
 
 function groupByFamily(workouts: CatalogWorkout[]): Map<string, CatalogWorkout[]> {

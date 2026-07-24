@@ -1,0 +1,232 @@
+/**
+ * Tests para POST /api/ai/generate-week-v2 — FASE DEL MESOCICLO.
+ *
+ * REGRESIÓN del bug: la ruta pasaba `training_phases.code` (español:
+ * "especifico", "pico", "descarga", …) a `selectWorkoutsForMicrocycle` casteado
+ * a la unión en inglés de `WorkoutSelectorInput["phase"]`. Aguas abajo,
+ * `mapToWeekPlannerPhase` no reconocía esos valores y caía al `?? "base"`, así
+ * que TODO mesociclo que no fuera base se planificaba como base — sin la calidad
+ * que le toca. No existía ningún test que cubriera esto.
+ *
+ * Aquí verificamos el contrato en el punto exacto del bug: con qué `phase`
+ * invoca la ruta al motor compartido para cada `training_phases.code` real.
+ *
+ * Mockeamos todo lo que toca red/BD; el motor de selección es un spy (devuelve
+ * 0 slots, la ruta corta con 400 no_slots — no nos importa el cuerpo, solo la
+ * llamada).
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// ---------------------------------------------------------------------------
+// Mocks — declarados ANTES de importar el módulo bajo test
+// ---------------------------------------------------------------------------
+
+vi.mock("@/lib/auth", () => ({
+  requireUser: vi.fn(async () => ({ id: "user-123" })),
+}));
+
+let trainingPhaseCode: string | null = "base";
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => makeSupabase()),
+}));
+
+vi.mock("@/lib/ai/methodology-context", () => ({
+  fetchMethodologyAiContextByPeriodizationId: vi.fn(async () => ({
+    methodology_code: "polarized_80_20",
+    methodology_name: "Polarizado 80/20",
+    ai_system_instructions: "",
+    phases: {
+      base: {
+        phase_focus: "",
+        ai_guidance: "",
+        weekly_pattern: "",
+        warnings: [],
+        tss_weekly_min: 200,
+        tss_weekly_max: 400,
+      },
+    },
+  })),
+}));
+
+vi.mock("@/lib/methodologies/queries", () => ({
+  fetchMicrocycleZoneTargets: vi.fn(async () => new Map()),
+}));
+
+/** Solo nos interesa el campo `phase` del input del motor. */
+type SelectorCall = { phase: unknown };
+
+const selectWorkoutsForMicrocycleMock = vi.fn(async (input: SelectorCall) => {
+  void input;
+  return {
+    slots: [],
+    warnings: [],
+    eco: { total: 0, byDiscipline: {}, byZone: {} },
+  };
+});
+
+vi.mock("@/lib/planning/workout-selector", () => ({
+  selectWorkoutsForMicrocycle: (input: SelectorCall) =>
+    selectWorkoutsForMicrocycleMock(input),
+}));
+
+vi.mock("@/lib/knowledge/search", () => ({
+  searchKnowledge: vi.fn(async () => []),
+}));
+
+vi.mock("@/lib/logger", () => ({ logEvent: vi.fn() }));
+
+// model-config: stub modelFor para evitar inicializar @ai-sdk/openai (que
+// puede requerir env vars como OPENAI_API_KEY a import time).
+vi.mock("@/lib/ai/model-config", () => ({ modelFor: vi.fn(() => ({})) }));
+
+vi.mock("ai", () => ({ generateObject: vi.fn() }));
+
+// ---------------------------------------------------------------------------
+// Import bajo test — DESPUÉS de los vi.mock
+// ---------------------------------------------------------------------------
+
+import { POST } from "./route";
+
+// ---------------------------------------------------------------------------
+// Fake supabase
+// ---------------------------------------------------------------------------
+
+const MICROCYCLE_ID = "11111111-1111-4111-8111-111111111111";
+
+function microcycleRow() {
+  return {
+    id: MICROCYCLE_ID,
+    week_start: "2027-03-01",
+    target_tss: 350,
+    intensity_target: null,
+    mesocycles: {
+      id: "meso-1",
+      phase_id: 2,
+      training_phases:
+        trainingPhaseCode === null ? null : { code: trainingPhaseCode, name: "X" },
+      periodizations: {
+        id: "per-1",
+        name: "Plan",
+        athlete_id: "ath-1",
+        methodology_id: "met-1",
+        athletes: {
+          id: "ath-1",
+          first_name: "A",
+          last_name: "B",
+          weekly_hours_target: 10,
+          coach_id: "user-123",
+          available_days: [1, 2, 3, 4, 5, 6],
+          athlete_discipline_levels: [
+            { disciplines: { code: "carrera" }, athlete_levels: { n: 5 } },
+          ],
+        },
+      },
+    },
+  };
+}
+
+function makeSupabase() {
+  function builder(table: string) {
+    const exec = () => {
+      if (table === "microcycles") {
+        return Promise.resolve({ data: microcycleRow(), error: null });
+      }
+      if (table === "workout_assignments") {
+        return Promise.resolve({ data: [], error: null });
+      }
+      if (table === "workout_tags") {
+        return Promise.resolve({ data: [], error: null });
+      }
+      return Promise.resolve({ data: [], error: null });
+    };
+
+    const api = {
+      select: () => api,
+      eq: () => api,
+      gte: () => api,
+      in: () => api,
+      limit: () => exec(),
+      single: () => exec(),
+      maybeSingle: () => exec(),
+      insert: () => Promise.resolve({ data: null, error: null }),
+      then(
+        onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
+        onRejected?: (e: unknown) => unknown,
+      ) {
+        return exec().then(onFulfilled, onRejected);
+      },
+    };
+    return api;
+  }
+
+  return {
+    from: (table: string) => builder(table),
+    auth: {
+      getUser: async () => ({ data: { user: { id: "user-123" } }, error: null }),
+    },
+  };
+}
+
+function makeRequest(): Request {
+  return new Request("http://localhost/api/ai/generate-week-v2", {
+    method: "POST",
+    body: JSON.stringify({ microcycle_id: MICROCYCLE_ID }),
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** Ejecuta la ruta con ese training_phases.code y devuelve el `phase` que recibió el motor. */
+async function phasePassedToSelector(dbCode: string | null): Promise<unknown> {
+  trainingPhaseCode = dbCode;
+  await POST(makeRequest());
+  expect(selectWorkoutsForMicrocycleMock).toHaveBeenCalledTimes(1);
+  return selectWorkoutsForMicrocycleMock.mock.calls[0]![0].phase;
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  selectWorkoutsForMicrocycleMock.mockClear();
+  trainingPhaseCode = "base";
+});
+
+describe("generate-week-v2 — la fase del mesociclo llega traducida al motor", () => {
+  it("'base' → base", async () => {
+    expect(await phasePassedToSelector("base")).toBe("base");
+  });
+
+  it("'especifico' → build (antes se planificaba como base)", async () => {
+    expect(await phasePassedToSelector("especifico")).toBe("build");
+  });
+
+  it("'pico' → peak (antes se planificaba como base)", async () => {
+    expect(await phasePassedToSelector("pico")).toBe("peak");
+  });
+
+  it("'descarga' → taper (antes se planificaba como base)", async () => {
+    expect(await phasePassedToSelector("descarga")).toBe("taper");
+  });
+
+  it("'transicion' → recovery", async () => {
+    expect(await phasePassedToSelector("transicion")).toBe("recovery");
+  });
+
+  it("'mantenimiento' → base (bloque de sostenimiento)", async () => {
+    expect(await phasePassedToSelector("mantenimiento")).toBe("base");
+  });
+
+  it("sin fase en el mesociclo → base (fallback seguro)", async () => {
+    expect(await phasePassedToSelector(null)).toBe("base");
+  });
+
+  it("NUNCA pasa el código español crudo al motor", async () => {
+    for (const code of ["especifico", "pico", "descarga", "transicion", "mantenimiento"]) {
+      selectWorkoutsForMicrocycleMock.mockClear();
+      expect(await phasePassedToSelector(code)).not.toBe(code);
+    }
+  });
+});

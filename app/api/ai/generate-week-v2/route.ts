@@ -12,6 +12,7 @@ import {
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
+import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { logEvent } from "@/lib/logger";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import {
@@ -229,8 +230,14 @@ export async function POST(req: Request) {
     return new Response("Methodology not found", { status: 404 });
   }
 
+  // training_phases.code viene en ESPANOL (base/especifico/pico/descarga/
+  // transicion/mantenimiento). Se traduce a las dos meta-fases en ingles que
+  // consumen los motores — nunca se pasa el codigo espanol tal cual.
   const trainingPhaseCode = meso.training_phases?.code ?? "base";
+  // 4 fases: plantillas de zonas por metodologia (methodologyCtx.phases).
   const phaseCode = toMethodologyPhaseCode(trainingPhaseCode);
+  // 6 fases: motor compartido de seleccion (selectWorkoutsForMicrocycle).
+  const motorPhase = motorPhaseFromTrainingPhaseCode(trainingPhaseCode);
   // phases is now a partial record — fall back to base guidance if the mapped
   // phase code has no row yet (e.g. during migration when legacy rows exist but
   // especifico/pico rows haven't been backfilled for this methodology).
@@ -357,7 +364,7 @@ export async function POST(req: Request) {
     {
       athleteId: periodization.athlete_id,
       microcycleId: microcycle_id,
-      phase: trainingPhaseCode as "base" | "build" | "peak" | "race" | "taper" | "recovery",
+      phase: motorPhase,
       methodologyId: periodization.methodology_id,
       methodologyCode: methodologyCtx.methodology_code,
       availableDays: (athlete.available_days ?? []) as number[],
