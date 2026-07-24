@@ -14,6 +14,7 @@ import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
   sortSuggestionsBySeverity,
+  RECOVERY_LOOKAHEAD_WEEKS,
   type CoachingSuggestion,
   type EventType,
   type MicrocycleAnalysisInput,
@@ -343,13 +344,22 @@ export async function getMicrocycleSuggestions(
     const previous = i > 0 ? flat[i - 1].load : null;
     // Ventana de hasta 4 semanas hasta (incluida) la actual.
     const recentLoads = flat.slice(Math.max(0, i - 3), i + 1).map((f) => f.load);
+    // Ventana HACIA ADELANTE: sin ella, `ruleRecovery` pedía programar una
+    // descarga que ya estaba programada la semana siguiente.
+    const upcomingWeeks = flat
+      .slice(i + 1, i + 1 + RECOVERY_LOOKAHEAD_WEEKS)
+      .map((f) => ({ load: f.load, phaseCode: f.phaseCode }));
 
     const analysisInput: MicrocycleAnalysisInput = {
       microcycleId: m.microcycleId,
       zoneBands: m.bands,
       currentLoad: m.load,
       previousLoad: previous,
+      // Fase de la semana previa: si fue de descarga no sirve como base del
+      // delta de sobrecarga (subir tras una descarga es lo que toca).
+      previousPhaseCode: i > 0 ? flat[i - 1].phaseCode : null,
       recentLoads,
+      upcomingWeeks,
       phaseCode: m.phaseCode,
       eventType,
       weeksToEvent: weeksToEvent(m.weekStart, eventDate),

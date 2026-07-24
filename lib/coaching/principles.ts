@@ -20,6 +20,27 @@
  * Más un guardarraíl adicional que opera sobre SESIONES individuales de todo
  * el plan (no un único microciclo), `analyzeSessionSpikes` — señal
  * `pico_sesion_individual` del backlog Review 2.0 #3 (ver su JSDoc más abajo).
+ *
+ * ---------------------------------------------------------------------------
+ * CRITERIO DE ESTE MOTOR: un aviso que siempre salta no informa.
+ *
+ * Cada regla se evalúa CONTRA SU CONTEXTO (la fase que el propio motor de
+ * periodización acaba de construir, y las semanas de alrededor), no contra una
+ * constante universal. Un plan real de 28 semanas producía 45 avisos, casi
+ * todos falsos por ignorar ese contexto:
+ *
+ *   - "0% en Z4+" en TODAS las semanas de Base — pero en base el trabajo ES
+ *     aeróbico: el aviso contradecía la periodización que el motor acababa de
+ *     generar (`rulePolarization`, suelo por fase).
+ *   - "Sin semana de descarga en 4 semanas" con la descarga programada la
+ *     semana SIGUIENTE (`ruleRecovery`, ventana hacia adelante).
+ *   - "Salto de carga brusco (+60%)" midiendo desde una semana de descarga,
+ *     que es justo cuando la carga DEBE volver a subir
+ *     (`ruleProgressiveOverload`, referencia = última semana de carga real).
+ *
+ * Cuarenta y cinco alarmas casi todas falsas hacen que el entrenador deje de
+ * leerlas, y entre ellas se pierde la única que sí importaría. Ante la duda,
+ * este motor CALLA: pocos avisos ciertos antes que muchos "por si acaso".
  */
 
 import { disciplineLabel } from "@/lib/format";
@@ -85,6 +106,17 @@ export interface WeeklyLoad {
 }
 
 /**
+ * Una semana POSTERIOR a la analizada, con su fase. `ruleRecovery` la necesita
+ * para no pedir una descarga que YA está programada (el aviso miraba solo hacia
+ * atrás y saltaba la semana justo anterior a la descarga).
+ */
+export interface UpcomingWeek {
+  load: WeeklyLoad;
+  /** Código de fase del mesociclo de ESA semana (no de la analizada). */
+  phaseCode: string | null;
+}
+
+/**
  * Entrada del análisis de UN microciclo, con su contexto adyacente.
  */
 export interface MicrocycleAnalysisInput {
@@ -100,13 +132,28 @@ export interface MicrocycleAnalysisInput {
    */
   previousLoad: WeeklyLoad | null;
   /**
+   * Fase del mesociclo de la semana ANTERIOR (`previousLoad`). `null` si no hay
+   * semana previa o no se conoce. Si es `descarga`/`transicion`, esa semana es
+   * una descarga DECLARADA por el entrenador y no sirve como base del delta de
+   * sobrecarga (ver `ruleProgressiveOverload`).
+   */
+  previousPhaseCode: string | null;
+  /**
    * Cargas de las últimas N semanas hasta (e incluyendo) la actual, ordenadas
    * de más antigua a más reciente. Se usa para detectar ausencia de descarga.
    * Incluye al menos `currentLoad` como último elemento.
    */
   recentLoads: WeeklyLoad[];
   /**
-   * Código de fase del mesociclo (`base|especifico|pico|descarga|transicion`).
+   * Semanas POSTERIORES a la analizada, en orden cronológico. El caller debe
+   * pasar al menos `RECOVERY_LOOKAHEAD_WEEKS` (las reglas recortan por su
+   * cuenta); `[]` al final del plan. Sin esto, `ruleRecovery` solo mira hacia
+   * atrás y pide programar una descarga que ya está programada.
+   */
+  upcomingWeeks: UpcomingWeek[];
+  /**
+   * Código de fase del mesociclo
+   * (`base|especifico|pico|descarga|transicion|mantenimiento`).
    * Las fases `descarga`/`transicion` se consideran de recuperación.
    */
   phaseCode: string | null;
@@ -168,18 +215,79 @@ export interface SessionSpikeResult {
  * entrenamiento en baja intensidad (Z1-Z2, por debajo del primer umbral
  * ventilatorio) y ~20% en alta (en/por encima del umbral, Z4+).
  *
- * Avisamos cuando la proporción de tiempo en Z4+ se aleja de ese ~20%:
+ * Avisamos cuando hay DEMASIADA alta intensidad:
  *   - > 35% en Z4+  → `warn`  (demasiada intensidad; riesgo de sobrecarga)
  *   - > 50% en Z4+  → `alert` (claramente no polarizado)
- *   - < 10% en Z4+  → `info`  (muy poco estímulo de alta intensidad)
- * En fases `descarga`/`transicion` no aplicamos el aviso de "poca intensidad"
- * (es esperable que sea casi todo Z1-Z2).
+ * Estos dos techos NO dependen de la fase: ninguna fase de un plan de
+ * resistencia justifica pasar un tercio del TIEMPO por encima del umbral.
+ *
+ * El suelo ("poca alta intensidad") sí depende de la fase — ver
+ * `POLARIZATION_HIGH_MIN_BY_PHASE`.
  */
 const POLARIZATION_HIGH_WARN = 0.35;
 const POLARIZATION_HIGH_ALERT = 0.5;
-const POLARIZATION_HIGH_MIN = 0.1;
 const POLARIZATION_SOURCE =
   "Seiler & Kjerland (2006); Seiler (2010) — distribución polarizada ~80/20";
+
+/**
+ * SUELO DE ALTA INTENSIDAD POR FASE. Antes había UN suelo global del 10% que
+ * saltaba en casi todas las semanas de un plan real ("Poco trabajo de alta
+ * intensidad (0% en Z4+)"), incluidas 20+ semanas de fase BASE. Dos errores
+ * distintos, ambos corregidos aquí:
+ *
+ * 1) UNIDAD EQUIVOCADA. Este motor mide TIEMPO-EN-ZONA (suma
+ *    `target_duration_seconds` de los segmentos con `zone_code`), pero el "~20%"
+ *    de Seiler está medido sobre todo por SESIÓN-OBJETIVO (contando sesiones).
+ *    No son la misma escala: una sesión de calidad pasa la mayor parte de su
+ *    TIEMPO calentando y soltando en Z1/Z2, así que la misma temporada que es
+ *    ~75/25 por sesiones es ~91/9 por tiempo-en-zona (Seiler & Kjerland 2006,
+ *    Scand J Med Sci Sports 16(1):49-56). El equivalente en tiempo del "20%" es
+ *    ~8-9%, NO 20% — el proyecto ya lo tiene escrito en
+ *    `lib/periodization/foto-fill.ts` ("repartir sesiones por % de tiempo
+ *    redondea la calidad a cero"). Un suelo del 10% en tiempo-en-zona estaba,
+ *    literalmente, por ENCIMA de lo que el propio motor genera (el plan real:
+ *    8,9% de Z4 en todo el plan) — no podía no saltar.
+ *
+ * 2) FASE IGNORADA. En BASE el trabajo es aeróbico por diseño y la calidad vive
+ *    en Z3 (pirámide), no en Z4+ (Filipas et al. 2022, DOI 10.1111/sms.14101:
+ *    pirámide en base → polarizado cerca de la competición; doctrina Cejuela del
+ *    proyecto, `lib/periodization/zone-emphasis.ts`). Pedir un 20% de Z4+ en
+ *    base contradice la periodización que el motor acaba de construir.
+ *
+ * Los suelos NO son objetivos: el objetivo lo fija el motor de zonas
+ * (`zone-emphasis.ts` / plantillas de metodología). Son detectores de AUSENCIA
+ * de calidad en una fase cuyo propósito ES la calidad, calibrados en "sesiones
+ * de calidad que faltan": una sesión de umbral aporta ~25-35 min de Z4+, ≈3% de
+ * una semana de 13-15 h. Así:
+ *
+ *   - `base` / `descarga` / `transicion` / `mantenimiento` → 0 = NUNCA avisa.
+ *     Poca o ninguna Z4+ es lo correcto ahí.
+ *   - `especifico` → 3% ≈ "ni una sola sesión de umbral en toda la semana".
+ *   - `pico` → 5% ≈ "menos de dos sesiones de calidad", el techo práctico de
+ *     HIT semanal en bien entrenados (Seiler 2010, IJSPP 5(3):276-291).
+ *   - fase desconocida (`null` o código no listado) → 0 = se abstiene. Sin saber
+ *     qué espera la fase no se afirma que falte intensidad.
+ *
+ * [evidencia] la DIRECCIÓN (base aeróbica → calidad en específico/pico) y la
+ * distinción sesión-objetivo vs tiempo-en-zona. [heuristica] los cortes exactos
+ * 3%/5%, deliberadamente conservadores: este aviso solo debe hablar cuando la
+ * calidad está prácticamente ausente.
+ */
+const POLARIZATION_HIGH_MIN_BY_PHASE: Record<string, number> = {
+  base: 0,
+  especifico: 0.03,
+  pico: 0.05,
+  descarga: 0,
+  transicion: 0,
+  mantenimiento: 0,
+};
+const POLARIZATION_HIGH_MIN_DEFAULT = 0;
+
+/** Suelo de Z4+ esperado para una fase. 0 = esa fase no genera el aviso. */
+function highIntensityFloor(phaseCode: string | null): number {
+  const code = (phaseCode ?? "").trim().toLowerCase();
+  return POLARIZATION_HIGH_MIN_BY_PHASE[code] ?? POLARIZATION_HIGH_MIN_DEFAULT;
+}
 
 /**
  * Sobrecarga progresiva / regla del 10% (Bompa & Haff, "Periodization: Theory
@@ -192,6 +300,12 @@ const POLARIZATION_SOURCE =
  *   - salto  > +25%  → `alert` (salto brusco; alto riesgo)
  * El descenso de carga NO se avisa aquí salvo que la fase espere progresión
  * (lo gestiona la regla de recuperación, que sí valora las descargas).
+ *
+ * La REFERENCIA no es siempre la semana previa: si esa semana fue de descarga,
+ * la referencia es la última semana de CARGA REAL (ver
+ * `referenceLoadForOverload`). Los umbrales NO cambian al saltarse una
+ * descarga: una semana fácil no progresa el estímulo, así que volver a la carga
+ * pre-descarga +5-10% sigue siendo el paso normal de bloque a bloque.
  */
 const OVERLOAD_STEP_WARN = 0.1;
 const OVERLOAD_STEP_ALERT = 0.25;
@@ -208,6 +322,28 @@ const RECOVERY_BLOCK_WEEKS = 4;
 const RECOVERY_DELOAD_DROP = 0.4; // -40% de volumen cuenta como descarga
 const RECOVERY_SOURCE =
   'Bompa & Haff, "Periodization" — descarga cada 3-4 semanas (~40-50% menos volumen)';
+
+/**
+ * Semanas que la regla de recuperación mira HACIA ADELANTE antes de pedir una
+ * descarga.
+ *
+ * El fallo que corrige (plan real): el aviso saltaba la semana del 10 ago con la
+ * descarga programada la semana SIGUIENTE (17 ago: 9:26 h y 9 sesiones, frente a
+ * 18:52 h y 13 sesiones — una descarga de manual). Le decía al entrenador que
+ * programase algo que ya estaba programado.
+ *
+ * `= 2` [heuristica de ingenieria]: con la ventana hacia atrás de
+ * `RECOVERY_BLOCK_WEEKS` semanas, avisar exige que NO haya descarga en
+ * `4 + 2 = 6` semanas consecutivas. Seis es holgadamente más que el máximo de
+ * 3-4 de Bompa & Haff, así que un bloque 4:1 o 5:1 —práctica normal de
+ * entrenador— no genera ruido, y solo hablamos cuando el atleta encara de
+ * verdad seis semanas seguidas sin respiro. Un `1` dejaría avisando a los
+ * bloques 5:1; un `3` o más silenciaría la regla casi por completo.
+ *
+ * EXPORTADA para que el caller (`analysis-queries.ts`) recorte exactamente las
+ * semanas que la regla va a mirar, en vez de adivinar cuántas pasar.
+ */
+export const RECOVERY_LOOKAHEAD_WEEKS = 2;
 
 /**
  * Pico de SESIÓN individual vs. historial reciente (señal `pico_sesion_individual`,
@@ -292,6 +428,31 @@ const SPECIFICITY_SOURCE =
 /** Fases del proyecto que se consideran de recuperación / descarga. */
 const RECOVERY_PHASES = new Set(["descarga", "transicion"]);
 
+/** ¿Es `phaseCode` una fase de recuperación/descarga? (normaliza el código). */
+function isRecoveryPhase(phaseCode: string | null): boolean {
+  return RECOVERY_PHASES.has((phaseCode ?? "").trim().toLowerCase());
+}
+
+/**
+ * Etiqueta legible de fase, SOLO para redactar los avisos ("en fase
+ * Específico…"). La fuente de verdad del nombre es `training_phases.name` en BD;
+ * aquí no llega (este módulo es puro y recibe el código), así que se mapea lo
+ * mínimo y se cae al propio código si no está listado.
+ */
+const PHASE_LABEL: Record<string, string> = {
+  base: "Base",
+  especifico: "Específico",
+  pico: "Pico",
+  descarga: "Descarga",
+  transicion: "Transición",
+  mantenimiento: "Mantenimiento",
+};
+
+function phaseLabel(phaseCode: string | null): string {
+  const code = (phaseCode ?? "").trim().toLowerCase();
+  return PHASE_LABEL[code] ?? code;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -340,7 +501,7 @@ function rulePolarization(
       title: `Demasiada alta intensidad (${pct(highRatio)} en Z4+)`,
       detail: `El microciclo dedica ${pct(
         highRatio,
-      )} del tiempo a Z4+, muy por encima del ~20% de un modelo polarizado. Reequilibra hacia Z1-Z2 (objetivo ~80% baja intensidad) para sostener el volumen sin acumular fatiga.`,
+      )} del TIEMPO a Z4+, más de la mitad de la semana por encima del umbral. Eso no es polarizado en ninguna fase: reequilibra hacia Z1-Z2 para sostener el volumen sin acumular fatiga.`,
       source: POLARIZATION_SOURCE,
     });
   } else if (highRatio > POLARIZATION_HIGH_WARN) {
@@ -351,49 +512,112 @@ function rulePolarization(
       title: `Intensidad alta elevada (${pct(highRatio)} en Z4+)`,
       detail: `Hay ${pct(
         highRatio,
-      )} del tiempo en Z4+, por encima del ~20% recomendado. Considera añadir rodajes/series suaves en Z1-Z2 para acercarte al reparto 80/20.`,
+      )} del TIEMPO en Z4+ — más de un tercio de la semana por encima del umbral, muy lejos del reparto 80/20 en cualquier fase. Considera añadir rodajes/series suaves en Z1-Z2.`,
       source: POLARIZATION_SOURCE,
     });
-  } else if (
-    highRatio < POLARIZATION_HIGH_MIN &&
-    !RECOVERY_PHASES.has((phaseCode ?? "").toLowerCase())
-  ) {
-    out.push({
-      id: `${microcycleId}:polarization:low-info`,
-      principle: "polarization",
-      severity: "info",
-      title: `Poco trabajo de alta intensidad (${pct(highRatio)} en Z4+)`,
-      detail: `Solo ${pct(
-        highRatio,
-      )} del tiempo está en Z4+. Salvo en una semana de descarga, un ~20% de alta intensidad aporta estímulo de umbral/VO2 sin romper la polarización.`,
-      source: POLARIZATION_SOURCE,
-    });
+  } else {
+    // SUELO POR FASE: en base/descarga/transición/mantenimiento (suelo 0) y en
+    // fases desconocidas no se avisa nunca — poca o ninguna Z4+ es lo correcto
+    // ahí, y avisar contradiría la periodización que el motor acaba de
+    // construir. Ver `POLARIZATION_HIGH_MIN_BY_PHASE`.
+    const floor = highIntensityFloor(phaseCode);
+    if (floor > 0 && highRatio < floor) {
+      out.push({
+        id: `${microcycleId}:polarization:low-info`,
+        principle: "polarization",
+        severity: "info",
+        title: `Poco trabajo de alta intensidad (${pct(highRatio)} en Z4+)`,
+        detail: `En fase ${phaseLabel(phaseCode)} solo ${pct(
+          highRatio,
+        )} del tiempo está en Z4+, por debajo del ~${pct(
+          floor,
+        )} que esperaríamos en esta fase (medido en TIEMPO en zona, no en nº de sesiones). Es prácticamente una semana sin estímulo de umbral/VO2 justo cuando toca construirlo: añade una sesión de calidad.`,
+        source: POLARIZATION_SOURCE,
+      });
+    }
   }
 
   return out;
+}
+
+/**
+ * REFERENCIA del delta de sobrecarga: la última semana de CARGA REAL anterior a
+ * la analizada.
+ *
+ * El fallo que corrige (visto en el plan real: "+60%", "+135%", "+70%"): todos
+ * esos saltos caían JUSTO DESPUÉS de una semana de descarga, que es exactamente
+ * cuando la carga debe volver a subir. Medir desde una semana deliberadamente
+ * suave y llamarlo "salto peligroso" es un falso positivo por construcción — el
+ * plan estaba bien; la referencia estaba mal.
+ *
+ * Una semana anterior cuenta como descarga si:
+ *   - su fase es `descarga`/`transicion` (la declaró el entrenador), o
+ *   - su carga está >= `RECOVERY_DELOAD_DROP` por debajo del pico de la ventana
+ *     previa — MISMO criterio que `ruleRecovery`, para que "descarga" signifique
+ *     una única cosa dentro de este módulo.
+ *
+ * Retrocede saltándose descargas hasta la primera semana de carga real. Si
+ * TODAS las semanas de la ventana son descarga, devuelve `null` y la regla SE
+ * ABSTIENE: sin una referencia de carga real no hay porcentaje que afirmar.
+ */
+function referenceLoadForOverload(
+  input: MicrocycleAnalysisInput,
+): { value: number; afterDeload: boolean } | null {
+  const { previousLoad, previousPhaseCode, recentLoads } = input;
+  if (!previousLoad) return null;
+
+  // `recentLoads` incluye la semana actual como último elemento: las anteriores
+  // son todas menos esa. Si el caller no dio ventana, la única referencia
+  // disponible es `previousLoad`.
+  const priorWeeks = recentLoads.slice(0, -1);
+  const prior = priorWeeks.length > 0 ? priorWeeks : [previousLoad];
+
+  const metrics = prior.map(loadMetric);
+  const peak = Math.max(...metrics);
+  if (peak <= 0) return null;
+  const deloadCeiling = peak * (1 - RECOVERY_DELOAD_DROP);
+
+  // La fase declarada solo se conoce de la semana INMEDIATAMENTE anterior.
+  const lastIdx = prior.length - 1;
+
+  for (let i = lastIdx; i >= 0; i -= 1) {
+    const metric = metrics[i];
+    if (metric <= 0) continue; // semana sin carga estimable: no es referencia
+    const declaredDeload = i === lastIdx && isRecoveryPhase(previousPhaseCode);
+    if (declaredDeload || metric <= deloadCeiling) continue; // descarga: no es referencia
+    return { value: metric, afterDeload: i !== lastIdx };
+  }
+
+  return null;
 }
 
 /** Regla 2 — Sobrecarga progresiva (regla del 10%). */
 function ruleProgressiveOverload(
   input: MicrocycleAnalysisInput,
 ): CoachingSuggestion[] {
-  const { previousLoad, currentLoad, microcycleId, phaseCode } = input;
-  if (!previousLoad) return [];
-
-  const prev = loadMetric(previousLoad);
-  const curr = loadMetric(currentLoad);
-  // Necesitamos una base anterior > 0 para calcular el porcentaje.
-  if (prev <= 0) return [];
-
-  const delta = (curr - prev) / prev; // +0.25 = +25%
-  const out: CoachingSuggestion[] = [];
+  const { currentLoad, microcycleId, phaseCode } = input;
 
   // En fases de descarga un descenso de carga es lo deseable: no avisamos de
   // saltos al alza porque rara vez ocurren; la regla de recuperación cubre el
   // resto.
-  const isRecoveryPhase = RECOVERY_PHASES.has((phaseCode ?? "").toLowerCase());
+  if (isRecoveryPhase(phaseCode)) return [];
 
-  if (!isRecoveryPhase && delta > OVERLOAD_STEP_ALERT) {
+  const reference = referenceLoadForOverload(input);
+  if (!reference) return [];
+
+  const curr = loadMetric(currentLoad);
+  const delta = (curr - reference.value) / reference.value; // +0.25 = +25%
+
+  // Cuando la semana previa era descarga, el porcentaje NO se mide contra ella:
+  // hay que decir contra qué se mide, o el entrenador leerá un número que no
+  // cuadra con lo que ve en el calendario.
+  const against = reference.afterDeload
+    ? "la última semana de carga real (la semana previa era de descarga)"
+    : "la semana previa";
+
+  const out: CoachingSuggestion[] = [];
+
+  if (delta > OVERLOAD_STEP_ALERT) {
     out.push({
       id: `${microcycleId}:overload:alert`,
       principle: "progressive_overload",
@@ -401,10 +625,10 @@ function ruleProgressiveOverload(
       title: `Salto de carga brusco (+${pct(delta)})`,
       detail: `La carga sube un +${pct(
         delta,
-      )} respecto a la semana previa, muy por encima del ~10% recomendado. Un incremento tan grande dispara el riesgo de lesión por sobreuso; reparte la subida en 2-3 semanas.`,
+      )} respecto a ${against}, muy por encima del ~10% recomendado. Un incremento tan grande dispara el riesgo de lesión por sobreuso; reparte la subida en 2-3 semanas.`,
       source: OVERLOAD_SOURCE,
     });
-  } else if (!isRecoveryPhase && delta > OVERLOAD_STEP_WARN) {
+  } else if (delta > OVERLOAD_STEP_WARN) {
     out.push({
       id: `${microcycleId}:overload:warn`,
       principle: "progressive_overload",
@@ -412,7 +636,7 @@ function ruleProgressiveOverload(
       title: `Incremento de carga agresivo (+${pct(delta)})`,
       detail: `El volumen crece un +${pct(
         delta,
-      )} sobre la semana anterior, por encima de la regla del 10%. Vigila la fatiga del atleta o suaviza el salto.`,
+      )} sobre ${against}, por encima de la regla del 10%. Vigila la fatiga del atleta o suaviza el salto.`,
       source: OVERLOAD_SOURCE,
     });
   }
@@ -420,12 +644,18 @@ function ruleProgressiveOverload(
   return out;
 }
 
-/** Regla 4 — Recuperación / descarga cada 3-4 semanas. */
+/**
+ * Regla 4 — Recuperación / descarga cada 3-4 semanas.
+ *
+ * Mira hacia ATRÁS (`RECOVERY_BLOCK_WEEKS`) **y hacia ADELANTE**
+ * (`RECOVERY_LOOKAHEAD_WEEKS`): si la descarga ya está programada en las
+ * próximas semanas no hay nada que avisar. Ver `RECOVERY_LOOKAHEAD_WEEKS`.
+ */
 function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
-  const { recentLoads, microcycleId, phaseCode } = input;
+  const { recentLoads, upcomingWeeks, microcycleId, phaseCode } = input;
 
   // Si el microciclo actual ya es de descarga/transición, no hay nada que avisar.
-  if (RECOVERY_PHASES.has((phaseCode ?? "").toLowerCase())) return [];
+  if (isRecoveryPhase(phaseCode)) return [];
 
   // Necesitamos al menos RECOVERY_BLOCK_WEEKS semanas para juzgar la ausencia
   // de descarga (incluida la actual).
@@ -438,11 +668,25 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
   // Pico de carga de la ventana (referencia para medir una caída de descarga).
   const peak = Math.max(...metrics);
   if (peak <= 0) return [];
+  const deloadCeiling = peak * (1 - RECOVERY_DELOAD_DROP);
 
   // ¿Alguna semana de la ventana es claramente de descarga (>= 40% por debajo
   // del pico)? Si la hay, no avisamos.
-  const hasDeload = metrics.some((m) => m <= peak * (1 - RECOVERY_DELOAD_DROP));
-  if (hasDeload) return [];
+  if (metrics.some((m) => m <= deloadCeiling)) return [];
+
+  // ¿Y está ya PROGRAMADA en las próximas semanas? Cuenta como descarga si la
+  // fase la declara (`descarga`/`transicion`, aunque aún no tenga sesiones
+  // asignadas: el entrenador ya la decidió) o si su carga cae por debajo del
+  // mismo techo. Una semana futura VACÍA (carga 0) NO cuenta: eso es "sin
+  // planificar todavía", no una descarga programada — si contase, la regla
+  // callaría en todo plan a medio construir.
+  const ahead = upcomingWeeks.slice(0, RECOVERY_LOOKAHEAD_WEEKS);
+  const deloadAhead = ahead.some((w) => {
+    if (isRecoveryPhase(w.phaseCode)) return true;
+    const m = loadMetric(w.load);
+    return m > 0 && m <= deloadCeiling;
+  });
+  if (deloadAhead) return [];
 
   return [
     {
@@ -450,7 +694,7 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
       principle: "recovery",
       severity: "info",
       title: `Sin semana de descarga en ${window.length} semanas`,
-      detail: `Llevas ${window.length} semanas sin una descarga clara (no se detecta una bajada de ~40-50% del volumen). Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
+      detail: `Llevas ${window.length} semanas sin una descarga clara (no se detecta una bajada de ~40-50% del volumen) y tampoco hay ninguna programada en las ${RECOVERY_LOOKAHEAD_WEEKS} semanas siguientes. Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
       source: RECOVERY_SOURCE,
     },
   ];
