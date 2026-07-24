@@ -6,7 +6,31 @@
 
 import type { PlanTemporalStatus } from "@/lib/periodization/plan-temporal-state";
 
+/** Atleta del roster del coach — solo lo justo para nombrarlo y pedir cuál es. */
+export interface PlanningContextAthlete {
+  id: string;
+  name: string;
+}
+
 export interface PlanningChatContext {
+  /**
+   * Superficie desde la que se abre el hilo:
+   * - `planning`: panel de un atleta concreto (hay atleta, plan y semana).
+   * - `chat`: navegación primaria (`/chat`), SIN atleta fijado por la pantalla.
+   *
+   * Declararlo importa: es lo que permite decirle al agente "no hay atleta
+   * seleccionado, pregunta cuál" en vez de dejarle razonar a ciegas. Ausente =
+   * comportamiento idéntico al de antes (las superficies de planificación no
+   * lo mandan).
+   */
+  surface?: "planning" | "chat";
+  /**
+   * Roster del coach cuando NO hay atleta fijado (`surface: "chat"`). Va capado
+   * en el prompt; `totalAthletes` lleva el total real.
+   */
+  availableAthletes?: PlanningContextAthlete[];
+  /** Total de atletas activos del coach (puede superar a `availableAthletes`). */
+  totalAthletes?: number;
   /** UUID del atleta actualmente seleccionado, si lo hay. */
   athleteId?: string;
   /** Nombre legible del atleta (para que el agente lo cite sin otra llamada). */
@@ -42,6 +66,74 @@ const VALID_PLAN_STATUSES: ReadonlySet<string> = new Set([
   "finished",
 ]);
 
+/** Tope de atletas listados en el prompt (el resto se pide con list_my_athletes). */
+const MAX_ROSTER_IN_PROMPT = 25;
+
+/**
+ * Normaliza un valor del cliente para meterlo en una LÍNEA del prompt: quita
+ * saltos de línea (no se puede inyectar una directiva nueva) y lo recorta.
+ */
+function sanitizeLine(value: unknown, maxLen: number): string | null {
+  if (typeof value !== "string") return null;
+  const clean = value.replace(/[\r\n]+/g, " ").trim().slice(0, maxLen);
+  return clean.length > 0 ? clean : null;
+}
+
+/**
+ * Bloque para el chat general (`/chat`): no hay atleta fijado por la pantalla.
+ * Se lo decimos EXPLÍCITAMENTE, con el roster, para que PREGUNTE a cuál se
+ * refiere en vez de razonar a ciegas o inventarse un atleta.
+ */
+function buildNoAthleteLines(context: PlanningChatContext): string[] {
+  const roster = (
+    Array.isArray(context.availableAthletes) ? context.availableAthletes : []
+  )
+    .map((a) => ({
+      id: sanitizeLine((a as PlanningContextAthlete | null)?.id, 64),
+      name: sanitizeLine((a as PlanningContextAthlete | null)?.name, 80),
+    }))
+    .filter((a): a is PlanningContextAthlete => a.id !== null && a.name !== null)
+    .slice(0, MAX_ROSTER_IN_PROMPT);
+
+  const total =
+    typeof context.totalAthletes === "number" &&
+    Number.isFinite(context.totalAthletes) &&
+    context.totalAthletes >= roster.length
+      ? Math.trunc(context.totalAthletes)
+      : roster.length;
+
+  const lines = [
+    "- SIN ATLETA SELECCIONADO: este es el chat general; el hilo NO está anclado a ningún atleta, periodización ni semana.",
+  ];
+
+  if (roster.length === 0) {
+    lines.push(
+      "- El coach no tiene atletas activos visibles. Si te pide algo de planificación, dilo tal cual; no inventes atletas ni ids.",
+    );
+    return lines;
+  }
+
+  const listed = roster.map((a) => `${a.name} (id: ${a.id})`).join("; ");
+  const rest =
+    total > roster.length
+      ? `; y ${total - roster.length} más (usa list_my_athletes para el resto)`
+      : "";
+  lines.push(`- Atletas activos del coach (${total}): ${listed}${rest}.`);
+
+  if (total === 1) {
+    lines.push(
+      "Solo hay un atleta activo: puedes asumir que el coach se refiere a él, pero DILO explícitamente en tu respuesta antes de proponer nada.",
+    );
+  } else {
+    lines.push(
+      "Antes de proponer, resumir o ajustar NADA para \"un atleta\", PREGUNTA a cuál se refiere y espera su respuesta. " +
+        "Cuando lo nombre, usa el id de esta lista. Nunca elijas tú el atleta ni des por hecho de quién habla.",
+    );
+  }
+
+  return lines;
+}
+
 /**
  * Construye una sección de prompt con el contexto de planificación. Devuelve
  * cadena vacía si el contexto es nulo/inválido (defensivo: la entrada viene del
@@ -60,6 +152,9 @@ export function buildPlanningContextSection(context: unknown): string {
     lines.push(`- Atleta: ${context.athleteName}${context.athleteId ? ` (id: ${context.athleteId})` : ""}.`);
   } else if (context.athleteId) {
     lines.push(`- Atleta id: ${context.athleteId}.`);
+  } else if (context.surface === "chat") {
+    // /chat: la pantalla no fija atleta. Que el copiloto LO SEPA y lo pida.
+    lines.push(...buildNoAthleteLines(context));
   }
 
   if (context.currentPhase) {
@@ -107,9 +202,14 @@ export function buildPlanningContextSection(context: unknown): string {
   // Si no hay ningún dato útil, devuelve sección vacía para no inflar el prompt.
   if (lines.length === 3) return "";
 
-  lines.push(
-    "Cuando el coach use frases como \"este atleta\", \"la semana que viene\", \"esta fase\" o \"para él\", " +
-    "interpreta que se refiere a este contexto. Úsalo para pre-rellenar athlete_id y microcycle_id en las tools.",
-  );
+  // El cierre "usa esto para pre-rellenar athlete_id" solo vale cuando HAY
+  // atleta: en el chat general sería justo lo contrario de lo que queremos
+  // (ahí la instrucción es preguntar, no dar por hecho).
+  if (context.athleteId || context.athleteName) {
+    lines.push(
+      "Cuando el coach use frases como \"este atleta\", \"la semana que viene\", \"esta fase\" o \"para él\", " +
+      "interpreta que se refiere a este contexto. Úsalo para pre-rellenar athlete_id y microcycle_id en las tools.",
+    );
+  }
   return lines.join("\n");
 }

@@ -4,8 +4,11 @@ import {
   routeLibraryAgent,
   wantsSwimBlock,
   wantsSeededFromWorkout,
+  agentToolNames,
+  AGENT_IDS,
   AGENT_META,
 } from "@/lib/ai/agent-router"
+import { chatTools } from "@/lib/ai/tools"
 
 /**
  * Solo probamos las ramas DETERMINISTAS (sin LLM). El único caso que llama a
@@ -124,5 +127,47 @@ describe("routeLibraryAgent — PARTIR DE un entreno de natación enruta a natac
     expect(
       await routeLibraryAgent({ userText: "basado en este, otra serie de natación en Z5" }),
     ).toBe("natacion")
+  })
+})
+
+/**
+ * El REGISTRO de agentes (AGENT_META + agentToolNames) es la fuente de verdad
+ * que consumen a la vez `app/api/chat/route.ts` (selecciona las tools reales) y
+ * la pantalla `/agentes` (se lo enseña al coach). Estos tests son el candado:
+ * si el router cambia y la pantalla se quedase obsoleta, aquí se ve.
+ */
+describe("registro de agentes — la pantalla /agentes no puede mentir", () => {
+  it("AGENT_IDS cubre TODOS los agentes del registro, sin repetir", () => {
+    const ids = Object.keys(AGENT_META)
+    expect([...AGENT_IDS].sort()).toEqual([...ids].sort())
+    expect(new Set(AGENT_IDS).size).toBe(AGENT_IDS.length)
+  })
+
+  it("cada agente se describe a sí mismo (nombre, qué hace y cuándo responde)", () => {
+    for (const id of AGENT_IDS) {
+      const meta = AGENT_META[id]
+      expect(meta.id).toBe(id)
+      expect(meta.name.trim().length).toBeGreaterThan(0)
+      expect(meta.description.trim().length).toBeGreaterThan(0)
+      expect(meta.whenRouted.trim().length).toBeGreaterThan(0)
+      expect(["transversal", "scoped"]).toContain(meta.knowledgeScope)
+    }
+  })
+
+  it("cada agente tiene tools, sin duplicados, y todas existen en chatTools", () => {
+    const registered = new Set(Object.keys(chatTools))
+    for (const id of AGENT_IDS) {
+      const tools = agentToolNames(id)
+      expect(tools.length).toBeGreaterThan(0)
+      expect(new Set(tools).size).toBe(tools.length)
+      // Nada de tools fantasma: la pantalla no puede anunciar lo que no existe.
+      expect(tools.filter((t) => !registered.has(t))).toEqual([])
+    }
+  })
+
+  it("no hay tools huérfanas: toda tool de chatTools la alcanza algún agente", () => {
+    const reachable = new Set(AGENT_IDS.flatMap((id) => agentToolNames(id)))
+    const orphans = Object.keys(chatTools).filter((t) => !reachable.has(t))
+    expect(orphans).toEqual([])
   })
 })

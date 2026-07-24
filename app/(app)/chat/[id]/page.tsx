@@ -4,10 +4,15 @@ import { AlertTriangle } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import {
+  countCoachAthletes,
+  fetchCoachAthleteOptions,
+} from "@/lib/athletes/roster-queries";
+import type { PlanningChatContext } from "@/lib/ai/planning-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChatRetryButton } from "@/components/chat/chat-retry-button";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
-import { ChatThread } from "@/components/chat/chat-thread";
+import { ChatCopilotThread } from "@/components/chat/chat-copilot-thread";
 import { ChatHeader } from "@/components/chat/chat-header";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
@@ -44,7 +49,7 @@ function ChatLoadError({ description }: { description: string }) {
 
 export default async function ChatConversationPage({ params }: PageProps) {
   const { id } = await params;
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
 
   const { data: conversation, error: conversationError } = await supabase
@@ -72,6 +77,8 @@ export default async function ChatConversationPage({ params }: PageProps) {
   const [
     { data: conversations },
     { data: messages, error: messagesError },
+    athletes,
+    totalAthletes,
   ] = await Promise.all([
     supabase
       .from("ai_conversations")
@@ -83,6 +90,12 @@ export default async function ChatConversationPage({ params }: PageProps) {
       .select("id, role, content, tool_calls, created_at, agent_id, agent_name, citations")
       .eq("conversation_id", id)
       .order("created_at", { ascending: true }),
+    // Contexto: /chat no fija atleta, pero SÍ sabe cuáles tiene el coach. Con
+    // esto el copiloto pregunta a cuál se refiere en vez de razonar a ciegas.
+    // El listado va capado (ROSTER_CAP); el conteo da el total REAL para que el
+    // agente sepa que hay más y tire de list_my_athletes.
+    fetchCoachAthleteOptions(supabase, user.id),
+    countCoachAthletes(supabase, user.id),
   ]);
 
   if (messagesError) {
@@ -99,6 +112,16 @@ export default async function ChatConversationPage({ params }: PageProps) {
     agent_name: m.agent_name,
     citations: m.citations,
   }));
+
+  // Este hilo NO está anclado a un atleta (es la navegación primaria). Lo
+  // declaramos explícitamente para que /api/chat entre por la rama de
+  // planificación CON contexto y el agente sepa que debe preguntar por el
+  // atleta, en vez de caer en el default mudo (sin atleta ni metodología).
+  const planningContext: PlanningChatContext = {
+    surface: "chat",
+    availableAthletes: athletes,
+    totalAthletes: Math.max(totalAthletes, athletes.length),
+  };
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -118,14 +141,10 @@ export default async function ChatConversationPage({ params }: PageProps) {
         {messagesError ? (
           <ChatLoadError description="Ha ocurrido un error al leer los mensajes de esta conversación. No se ha perdido nada; vuelve a intentarlo." />
         ) : (
-          <ChatThread
-            // key fuerza REMONTAR al cambiar de conversación: sin esto, el estado
-            // interno del hilo (historial) persiste y se envía como contexto del
-            // modelo en el 1er turno de la conversación "nueva" (F8). Mismo patrón
-            // que library-copilot-panel.
-            key={conversation.id}
+          <ChatCopilotThread
             conversationId={conversation.id}
             initialMessages={initialMessages}
+            planningContext={planningContext}
           />
         )}
       </div>

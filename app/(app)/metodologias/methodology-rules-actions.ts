@@ -2,6 +2,12 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { isMissingColumnError } from "@/lib/athletes/test-visibility";
+import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
+import {
+  selectAndSortCatalogPhases,
+  annotateSharedZoneTemplates,
+} from "@/lib/methodologies/catalog-phases";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,6 +30,26 @@ export interface PhaseGuidance {
   continuity_target_by_zone: Record<string, number> | null;
   /** Zone distribution for this phase, sorted by zone_code */
   zones: ZoneTemplate[];
+  /**
+   * Fase de `methodology_zone_templates` de la que salen esas zonas
+   * ('base' | 'build' | 'peak' | 'race'). NO coincide con `phase_code`: la
+   * tabla de plantillas sigue en el vocabulario de 4 fases del motor y el
+   * puente es `toMethodologyPhaseCode` (lib/methodologies/phase-mapping.ts),
+   * la MISMA función que usa el sembrado real (seed-zone-targets.ts).
+   */
+  zone_template_phase: string;
+  /**
+   * Banda de distancia mostrada. La pantalla es el CATÁLOGO (no hay atleta ni
+   * evento), así que enseña la genérica 'all' — que es también el fallback del
+   * motor cuando la metodología no tiene seed para la banda del atleta.
+   */
+  zone_distance_band: "all";
+  /**
+   * Otras fases que leen ESTA MISMA plantilla de zona (p.ej. transición y
+   * mantenimiento comparten la de base). Editar las zonas aquí las cambia
+   * también allí: la pantalla tiene que decirlo.
+   */
+  zone_shared_with: string[];
 }
 
 /**
@@ -58,27 +84,9 @@ export interface MethodologyWithRules {
   knowledgeRefs: KnowledgeRef[];
 }
 
-// ─── Phase ordering ───────────────────────────────────────────────────────────
-
-const REAL_PHASE_ORDER = [
-  "base",
-  "especifico",
-  "pico",
-  "descarga",
-  "transicion",
-  "mantenimiento",
-] as const;
-
-function sortPhases(phases: PhaseGuidance[]): PhaseGuidance[] {
-  const orderMap = new Map<string, number>(
-    REAL_PHASE_ORDER.map((code, idx) => [code, idx]),
-  );
-  return [...phases].sort((a, b) => {
-    const ai = orderMap.get(a.phase_code) ?? 999;
-    const bi = orderMap.get(b.phase_code) ?? 999;
-    return ai - bi;
-  });
-}
+// La selección/orden de fases y la anotación de plantillas compartidas son
+// PURAS y viven en lib/methodologies/catalog-phases.ts (con su test al lado),
+// como manda docs/ESTRUCTURA.md: esta action solo hace I/O y ensambla.
 
 // ─── Server action ─────────────────────────────────────────────────────────────
 
@@ -129,21 +137,56 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
     throw gError;
   }
 
-  // 3. Fetch all zone templates for these methodologies
-  const { data: zones, error: zError } = await supabase
+  // 3. Fetch all zone templates for these methodologies.
+  //    `distance_band` es OBLIGATORIO en el select: desde la migración
+  //    20260701120000 la PK incluye la banda, así que la misma
+  //    (metodología, fase, zona) tiene hasta 3 filas (all/long/short). Sin
+  //    filtrar, la pantalla sumaba las tres y pintaba una barra de ~300%
+  //    con zonas repetidas — y ninguna de esas cifras era la que aplica el
+  //    motor, que siempre elige UNA banda (fetchMethodologyZoneTargets).
+  interface ZoneTemplateRow {
+    methodology_id: string;
+    phase_code: string;
+    zone_code: string;
+    target_pct: number;
+    distance_band?: string | null;
+  }
+
+  const zoneQuery = await supabase
     .from("methodology_zone_templates")
-    .select("methodology_id, phase_code, zone_code, target_pct")
+    .select("methodology_id, phase_code, zone_code, target_pct, distance_band")
     .in("methodology_id", methodologyIds)
     .order("zone_code", { ascending: true });
+
+  let zones = zoneQuery.data as ZoneTemplateRow[] | null;
+  let zError = zoneQuery.error;
+
+  // Defensiva ante la columna sin migrar (mismo criterio que
+  // `isMissingColumnError` en el roster): antes de 20260701120000 no había
+  // bandas, así que TODA fila es la genérica — el filtro de abajo la trata
+  // como 'all' y el resultado es exactamente el de antes de esa migración.
+  if (zError && isMissingColumnError(zError)) {
+    const fallback = await supabase
+      .from("methodology_zone_templates")
+      .select("methodology_id, phase_code, zone_code, target_pct")
+      .in("methodology_id", methodologyIds)
+      .order("zone_code", { ascending: true });
+    zones = fallback.data as ZoneTemplateRow[] | null;
+    zError = fallback.error;
+  }
 
   if (zError) {
     console.error("[getMethodologyRulesAction] Error fetching zone templates:", zError);
     throw zError;
   }
 
-  // 4. Build a lookup: methodology_id + phase_code → zones[]
+  // 4. Build a lookup: methodology_id + zone-template phase → zones[]
+  //    Solo la banda genérica 'all': esta pantalla es el CATÁLOGO (no hay
+  //    atleta ni evento), y 'all' es además el fallback del motor cuando la
+  //    metodología no tiene seed para la banda del atleta.
   const zonesByKey = new Map<string, ZoneTemplate[]>();
   for (const z of zones ?? []) {
+    if ((z.distance_band ?? "all") !== "all") continue;
     const key = `${z.methodology_id}::${z.phase_code}`;
     const list = zonesByKey.get(key) ?? [];
     list.push({ zone_code: z.zone_code, target_pct: z.target_pct });
@@ -151,10 +194,18 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
   }
 
   // 5. Build a lookup: methodology_id → PhaseGuidance[]
+  //    EL PUENTE: `methodology_phase_guidance.phase_code` habla en fases reales
+  //    (base/especifico/pico/descarga/…) y `methodology_zone_templates.phase_code`
+  //    sigue en las 4 del motor (base/build/peak/race). Traducir con
+  //    `toMethodologyPhaseCode` es lo que hace el sembrado real
+  //    (lib/methodologies/seed-zone-targets.ts). Cruzarlas a pelo — como hacía
+  //    esta pantalla — solo acertaba en 'base' y dejaba Específico, Pico y
+  //    Descarga SIN distribución de zonas, como si la metodología no dijese nada.
   const guidancesByMethodology = new Map<string, PhaseGuidance[]>();
   for (const g of guidances ?? []) {
     const list = guidancesByMethodology.get(g.methodology_id) ?? [];
-    const key = `${g.methodology_id}::${g.phase_code}`;
+    const templatePhase = toMethodologyPhaseCode(g.phase_code);
+    const key = `${g.methodology_id}::${templatePhase}`;
     list.push({
       phase_code: g.phase_code,
       phase_focus: g.phase_focus ?? "",
@@ -169,6 +220,9 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
       continuity_target_by_zone:
         (g.continuity_target_by_zone as Record<string, number> | null) ?? null,
       zones: zonesByKey.get(key) ?? [],
+      zone_template_phase: templatePhase,
+      zone_distance_band: "all",
+      zone_shared_with: [],
     });
     guidancesByMethodology.set(g.methodology_id, list);
   }
@@ -222,7 +276,9 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
     evidence_summary: m.evidence_summary,
     ai_system_instructions: m.ai_system_instructions,
     display_order: m.display_order,
-    phases: sortPhases(guidancesByMethodology.get(m.id) ?? []),
+    phases: annotateSharedZoneTemplates(
+      selectAndSortCatalogPhases(guidancesByMethodology.get(m.id) ?? []),
+    ),
     knowledgeRefs: refsByCode.get(m.code) ?? [],
   }));
 }

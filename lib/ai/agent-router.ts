@@ -4,6 +4,13 @@ import { generateObject } from "ai";
 import { z } from "zod";
 
 import { modelFor } from "@/lib/ai/model-config";
+import {
+  PLANNING_ONLY_TOOLS,
+  LIBRARY_ONLY_TOOLS,
+  NATACION_TOOLS,
+  MODIFICATION_TOOLS,
+  SHARED_TOOLS,
+} from "@/lib/ai/agent-tools";
 
 /**
  * Orquestador del copiloto: decide qué AGENTE especialista responde cada turno
@@ -13,20 +20,97 @@ import { modelFor } from "@/lib/ai/model-config";
  *
  * Estrategia (decisión del coach): heurística barata primero; solo cuando el
  * turno es ambiguo se cae a una clasificación rápida con gpt-5-nano.
+ *
+ * ESTE MÓDULO ES LA FUENTE DE VERDAD DEL REGISTRO DE AGENTES. `AGENT_META`
+ * describe QUÉ agentes existen, qué hacen y cuándo responden; `agentToolNames`
+ * compone su toolset a partir de los conjuntos de `lib/ai/agent-tools.ts`.
+ * Tanto la ruta del chat (`app/api/chat/route.ts`, que selecciona las tools
+ * reales) como la pantalla `/agentes` (que se lo enseña al coach) LEEN DE AQUÍ:
+ * si esta pantalla se escribiese a mano, mentiría en cuanto el router cambiase.
  */
 
 export type AgentId = "biblioteca" | "natacion" | "planificacion";
 
+/**
+ * Alcance del conocimiento RAG del agente.
+ * - `transversal`: consulta `search_knowledge(query, category?)` sin filtros —
+ *   fisiología, material, escaleras (agnóstico de metodología y deporte).
+ * - `scoped`: su prompt le OBLIGA a pasar `methodology` y `sport` para que el
+ *   RAG no mezcle doctrina de otras metodologías ni de otros deportes.
+ */
+export type AgentKnowledgeScope = "transversal" | "scoped";
+
 export interface AgentMeta {
   id: AgentId;
   name: string;
+  /** Qué hace el agente, en una frase legible para el coach. */
+  description: string;
+  /**
+   * CUÁNDO responde este agente. Describe la regla real de enrutado (ver
+   * `routeLibraryAgent` más abajo y la selección de rama de
+   * `app/api/chat/route.ts`), no una intención.
+   */
+  whenRouted: string;
+  knowledgeScope: AgentKnowledgeScope;
 }
 
+/**
+ * Registro de agentes. `Record<AgentId, …>` a propósito: añadir un `AgentId`
+ * sin describirlo aquí es un error de compilación, así la pantalla `/agentes`
+ * nunca puede quedarse callada sobre un agente nuevo.
+ */
 export const AGENT_META: Record<AgentId, AgentMeta> = {
-  biblioteca: { id: "biblioteca", name: "Agente Biblioteca" },
-  natacion: { id: "natacion", name: "Agente Natación" },
-  planificacion: { id: "planificacion", name: "Agente Planificación" },
+  biblioteca: {
+    id: "biblioteca",
+    name: "Agente Biblioteca",
+    description:
+      "Ayuda al entrenador a diseñar contenido reutilizable: familias de 10 niveles, escaleras de peldaños, piezas y sesiones de biblioteca.",
+    whenRouted:
+      "Copiloto de Biblioteca (turnos con contexto de biblioteca). Es el agente por defecto: responde cuando el turno NO es de crear o variar natación — buscar, editar, dudas, otras disciplinas y contenido reutilizable.",
+    knowledgeScope: "transversal",
+  },
+  planificacion: {
+    id: "planificacion",
+    name: "Agente Planificación",
+    description:
+      "Propone sesiones y microciclos para atletas concretos respetando su perfil, fase del mesociclo y metodología activa.",
+    whenRouted:
+      "Superficies de planificación y el chat general (/chat). No pasa por el router de biblioteca: responde en todo turno que NO trae contexto de biblioteca. Sin atleta fijado, el contexto se lo dice y pregunta a cuál se refiere.",
+    knowledgeScope: "scoped",
+  },
+  natacion: {
+    id: "natacion",
+    name: "Agente Natación",
+    description:
+      "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material.",
+    whenRouted:
+      "Copiloto de Biblioteca. El router lo elige cuando el turno pide CREAR o VARIAR natación: léxico de natación (crol, palas, piscina…), una pieza suelta (calentamiento, técnica, kick, pull…) o disciplina activa natación con intención de crear.",
+    knowledgeScope: "transversal",
+  },
 };
+
+/**
+ * Orden de presentación de los agentes. Derivado de `AGENT_META` (que es
+ * exhaustivo por tipo) para que un agente nuevo aparezca solo, sin tocar
+ * ninguna pantalla.
+ */
+export const AGENT_IDS = Object.keys(AGENT_META) as AgentId[];
+
+/**
+ * Composición del toolset de cada agente a partir de los conjuntos de
+ * `lib/ai/agent-tools.ts`. FUENTE ÚNICA: la ruta del chat selecciona las tools
+ * reales con esto (`selectTools`) y `/agentes` pinta exactamente lo mismo.
+ */
+const AGENT_TOOL_SETS: Record<AgentId, ReadonlyArray<ReadonlySet<string>>> = {
+  biblioteca: [LIBRARY_ONLY_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
+  planificacion: [PLANNING_ONLY_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
+  natacion: [NATACION_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
+};
+
+/** Nombres de las tools que este agente puede invocar (sin duplicados). */
+export function agentToolNames(id: AgentId): string[] {
+  return [...new Set(AGENT_TOOL_SETS[id].flatMap((set) => [...set]))];
+}
 
 /** Intención de CREAR o VARIAR un entreno (verbos típicos del coach). */
 const CREATE_INTENT_RE =

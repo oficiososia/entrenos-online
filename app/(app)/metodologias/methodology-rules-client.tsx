@@ -136,7 +136,9 @@ function parseWeeklyPattern(pattern: string): DayChip[] | null {
     chips.push({ day, label: DAY_LABELS[day] ?? day, content, rest });
   }
   // ordena por día de la semana
-  chips.sort((a, b) => DAY_ORDER.indexOf(a.day as any) - DAY_ORDER.indexOf(b.day as any));
+  const dayIndex = (day: string) =>
+    (DAY_ORDER as readonly string[]).indexOf(day);
+  chips.sort((a, b) => dayIndex(a.day) - dayIndex(b.day));
   return chips;
 }
 
@@ -210,6 +212,27 @@ function ZoneDistribution({
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * De dónde salen estas zonas. `methodology_zone_templates` sigue en el
+ * vocabulario de 4 fases del motor (base/build/peak/race) y varias fases reales
+ * caen en la misma plantilla. Decirlo evita dos malentendidos: creer que
+ * "Específico" tiene plantilla propia, y editar "Mantenimiento" sin saber que
+ * también cambia "Base".
+ */
+function ZoneTemplateSource({ phase }: { phase: PhaseGuidance }) {
+  const shared = phase.zone_shared_with
+    .map((code) => PHASE_LABELS[code] ?? code)
+    .join(", ");
+  return (
+    <p className="text-xs leading-relaxed text-muted-foreground">
+      Plantilla{" "}
+      <span className="font-mono text-foreground">{phase.zone_template_phase}</span>{" "}
+      · banda genérica ({phase.zone_distance_band})
+      {shared && <> · compartida con {shared}</>}
+    </p>
   );
 }
 
@@ -514,6 +537,7 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
         {phase.zones.length > 0 && (
           <div className="space-y-2">
             <SectionLabel>Distribución de intensidad (TID)</SectionLabel>
+            <ZoneTemplateSource phase={phase} />
             <ZoneDistribution zones={phase.zones} />
           </div>
         )}
@@ -652,11 +676,14 @@ function PhaseEditCard({
         return;
       }
 
-      // Zones (solo si hay zonas)
+      // Zones (solo si hay zonas). OJO: la plantilla de zona va con
+      // `zone_template_phase` (base/build/peak/race), no con `phase_code`
+      // (base/especifico/pico/…): son dos vocabularios y la tabla solo acepta
+      // el primero.
       if (form.zones.length > 0) {
         const zonesRes = await updateZoneTemplatesAction({
           methodology_id: methodologyId,
-          phase_code: phase.phase_code,
+          phase_code: phase.zone_template_phase,
           zones: form.zones,
         });
         if (!zonesRes.ok) {
@@ -804,11 +831,28 @@ function PhaseEditCard({
 
         {/* TID zones */}
         {form.zones.length > 0 && (
-          <ZonesEditor
-            zones={form.zones}
-            onChange={(v) => set("zones", v)}
-            disabled={isPending}
-          />
+          <div className="space-y-1.5">
+            <ZonesEditor
+              zones={form.zones}
+              onChange={(v) => set("zones", v)}
+              disabled={isPending}
+            />
+            <ZoneTemplateSource phase={phase} />
+            {phase.zone_shared_with.length > 0 && (
+              <p className="flex items-start gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Estas zonas son la plantilla{" "}
+                  <span className="font-mono">{phase.zone_template_phase}</span>: al
+                  guardarlas cambian también en{" "}
+                  {phase.zone_shared_with
+                    .map((code) => PHASE_LABELS[code] ?? code)
+                    .join(", ")}
+                  .
+                </span>
+              </p>
+            )}
+          </div>
         )}
 
         {/* Warnings */}
