@@ -268,6 +268,34 @@ describe("computeAthleteRiskSignals — real-vs-planeado", () => {
     expect(signals.filter((s) => s.source === "planned")).toEqual([]);
   });
 
+  it("no fabrica señales cuando el planeado tiene current_ctl = 0 (centinela de 'sin dato', no un CTL real)", () => {
+    // Mismo fallo que en la Foto, aquí disfrazado de chip de riesgo: el atleta
+    // real llevaba 50 días sin sincronizar y tenía current_ctl=0, así que el
+    // roster proyectaba su TSS planeado sobre un cero inventado y le colgaba
+    // "TSB muy bajo" + "Rampa alta". Sin ancla no se afirma nada.
+    const signals = computeAthleteRiskSignals(
+      baseCtx({
+        real: null,
+        planned: { weeklyTargetTss: [900, 900, 900, 1200], currentCtl: 0 },
+      }),
+    );
+    expect(signals.filter((s) => s.source === "planned")).toEqual([]);
+    expect(signals.find((s) => s.kind === "tsb_very_negative")).toBeUndefined();
+    expect(signals.find((s) => s.kind === "ramp_high")).toBeUndefined();
+  });
+
+  it("con el MISMO plan pero un CTL de partida real, las señales planeadas sí se emiten", () => {
+    // Control del test anterior: la guarda no apaga el camino planeado entero,
+    // solo el caso sin ancla.
+    const signals = computeAthleteRiskSignals(
+      baseCtx({
+        real: null,
+        planned: { weeklyTargetTss: [900, 900, 900, 1200], currentCtl: 60 },
+      }),
+    );
+    expect(signals.filter((s) => s.source === "planned").length).toBeGreaterThan(0);
+  });
+
   it("no fabrica señales cuando el planeado tiene menos de 2 semanas no nulas", () => {
     const signals = computeAthleteRiskSignals(
       baseCtx({

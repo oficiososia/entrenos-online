@@ -49,6 +49,7 @@ import { PeriodizationProposalsPanel } from "@/components/periodization/periodiz
 import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
+import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
 import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
@@ -174,6 +175,16 @@ export default async function PeriodizationDetailPage({
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
   const planWarnings = ((planWarningsRes.data ?? []) as Array<{ code: string; message: string }>);
+
+  // CTL de partida ausente: la foto deja vacías las filas de TSB y rampa (ver
+  // `resolveStartCtl` en lib/periodization/coach-metrics.ts). El aviso se
+  // PERSISTE al generar la foto, pero también se DERIVA aquí al leer para que
+  // los planes ya generados lo muestren sin tener que regenerarse. Dedupe por
+  // código: si el motor ya lo persistió, se respeta el persistido.
+  const derivedCtlWarning = foto ? ctlUnknownWarning(foto.periodization.athlete.current_ctl) : null;
+  if (derivedCtlWarning && !planWarnings.some((w) => w.code === derivedCtlWarning.code)) {
+    planWarnings.push(derivedCtlWarning);
+  }
 
   // The goal event linked to this specific periodization (priority A)
   const linkedGoalEvent = athleteGoalEvents.find(

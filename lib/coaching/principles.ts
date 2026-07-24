@@ -136,6 +136,15 @@ export interface PlannedSessionLoad {
   disciplineCode: string;
   /** Carga comparable de la sesión, o `null`/`<=0` si no es estimable (se excluye por completo). */
   load: number | null;
+  /**
+   * Unidad en la que está medido `load`: segundos de duración o metros de
+   * volumen. El caller la resuelve junto con la carga (duración si la hay,
+   * volumen si no), y `analyzeSessionSpikes` SOLO compara sesiones que
+   * comparten unidad: 3.600 s frente a 2.500 m no es un porcentaje, es un
+   * número sin significado. `undefined` (fixtures/tests que no la declaran)
+   * forma su propio grupo comparable.
+   */
+  loadUnit?: "duration_s" | "volume_m";
 }
 
 /**
@@ -222,6 +231,46 @@ const SESSION_SPIKE_LOOKBACK_DAYS = 30;
 const SESSION_SPIKE_THRESHOLD = 0.3; // +30%
 const SESSION_SPIKE_SOURCE =
   "Frandsen et al. (2025), Br J Sports Med 59(17):e109380 — pico de sesión individual vs. historial de 30 días (n=5.205)";
+
+/**
+ * SUFICIENCIA DEL HISTORIAL: por debajo de esto el guardarraíl SE ABSTIENE.
+ *
+ * El problema que resuelven estas dos constantes (visto en un plan real: 45
+ * avisos de "Pico de sesión", con "+124%" y "+215%"): la referencia de este
+ * guardarraíl es `max()` de las sesiones previas de la misma disciplina dentro
+ * de la ventana de 30 días. Con la ventana casi vacía, ese `max` no es el techo
+ * habitual del atleta — es una anécdota, y CUALQUIER sesión normal sale como
+ * pico. Comparar contra la nada no produce un aviso débil: produce uno FALSO,
+ * y 45 falsos hacen que el entrenador deje de leer también los verdaderos.
+ *
+ * Antes la única guarda era "al menos 1 sesión previa", que es exactamente el
+ * caso degenerado: un rodaje suave de 45' como única referencia convierte la
+ * primera salida larga de 2h20 en un "+211%".
+ *
+ * `MIN_PRIOR_SESSIONS = 3` [heuristica de ingenieria, NO clinica]: un `max`
+ * sobre 1-2 observaciones no describe un techo, describe un dato suelto. Tres
+ * sesiones son, aproximadamente, una semana de esa disciplina a la frecuencia
+ * típica de un triatleta (2-4/semana) — el mínimo para que el máximo represente
+ * "lo más exigente que este atleta viene haciendo" y no "la única sesión que
+ * había".
+ *
+ * `MIN_PRIOR_SPAN_DAYS = 14` [heuristica de ingenieria, NO clinica]: la mitad
+ * de la ventana. Tres sesiones apelotonadas en los últimos 4 días describen un
+ * microciclo, no un techo de 30 días. Además cubre el caso estructural que
+ * disparaba los 45 avisos: este motor SOLO ve el plan (no hay datos reales; el
+ * atleta llevaba 50 días sin sincronizar), así que al principio de un plan la
+ * ventana de 30 días está truncada por su fecha de inicio — antes de ese inicio
+ * no hay historial, hay ausencia de datos. Durante las ~2 primeras semanas de
+ * un plan el guardarraíl calla a propósito.
+ *
+ * La abstención es SILENCIOSA (ni aviso ni "no puedo evaluarlo" por sesión):
+ * emitir un mensaje por cada sesión no evaluable reproduciría exactamente la
+ * fatiga de alertas que estas guardas eliminan. Que falten datos del atleta se
+ * comunica UNA vez a nivel de plan (aviso `ctl_desconocido`,
+ * lib/periodization/plan-warnings.ts), no 45 veces a nivel de sesión.
+ */
+const SESSION_SPIKE_MIN_PRIOR_SESSIONS = 3;
+const SESSION_SPIKE_MIN_PRIOR_SPAN_DAYS = 14;
 
 /**
  * Especificidad / principio SAID ("Specific Adaptations to Imposed Demands";
@@ -465,18 +514,26 @@ function ruleSpecificity(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
  * la MISMA disciplina estrictamente anterior dentro de esos 30 días.
  *
  * Casos borde (decisión documentada, brief §5.1/§7):
- *  - Sin NINGUNA sesión previa de la misma disciplina en los 30 días
- *    anteriores (primeras semanas del plan, o disciplina recién iniciada) →
- *    NO avisa. El brief desaconseja explícitamente sustituir la referencia
- *    móvil del propio atleta por un corte absoluto universal ("no hay un
- *    corte único... usar el propio historial como referencia móvil"); sin
- *    historial no hay referencia, así que no se inventa un número de
+ *  - Historial INSUFICIENTE en la ventana (menos de
+ *    `SESSION_SPIKE_MIN_PRIOR_SESSIONS` sesiones previas de la misma
+ *    disciplina, o menos de `SESSION_SPIKE_MIN_PRIOR_SPAN_DAYS` de recorrido
+ *    entre la más antigua de ellas y la evaluada) → NO avisa. Ver el porqué y
+ *    los números en las constantes. El brief desaconseja explícitamente
+ *    sustituir la referencia móvil del propio atleta por un corte absoluto
+ *    universal ("no hay un corte único... usar el propio historial como
+ *    referencia móvil"); sin referencia suficiente no se inventa un número de
  *    reemplazo ni se avisa "por si acaso".
  *  - Sesión sin carga estimable (`load` `null`/`<=0`) → se excluye por
  *    completo: ni se evalúa como posible pico, ni cuenta como referencia
  *    histórica para otras sesiones de su disciplina (skip silencioso).
  *  - Compara SIEMPRE dentro de la MISMA disciplina (natación vs. natación,
  *    ciclismo vs. ciclismo, carrera vs. carrera) — nunca mezcla disciplinas.
+ *  - Compara SIEMPRE en la MISMA unidad (`loadUnit`): la carga de una sesión
+ *    es duración (s) si la hay y volumen (m) si no, así que dos sesiones de la
+ *    misma disciplina pueden llegar medidas en escalas distintas. Dividir
+ *    3.600 s entre 2.500 m da un porcentaje sin significado — otra forma de
+ *    afirmar algo que no se sabe. Las unidades no comparables se ignoran como
+ *    referencia.
  *
  * Solo usa datos PLANEADOS del propio plan (no datos reales/Strava): mantiene
  * el guardarraíl autocontenido y consistente con el resto de este motor, que
@@ -501,12 +558,27 @@ export function analyzeSessionSpikes(
     const priorLoads = withLoad.filter(
       (s) =>
         s.disciplineCode === session.disciplineCode &&
+        // Misma unidad de carga: comparar segundos con metros no significa nada.
+        s.loadUnit === session.loadUnit &&
         s.date < session.date &&
         s.date >= windowStart,
     );
-    // Sin histórico de 30d en esta disciplina -> no hay referencia móvil del
-    // propio atleta con la que comparar (ver casos borde en el JSDoc).
-    if (priorLoads.length === 0) continue;
+    // HISTORIAL INSUFICIENTE -> no hay referencia móvil del propio atleta con la
+    // que comparar, y comparar contra casi-nada fabrica picos del +200% con
+    // sesiones perfectamente normales (ver constantes y casos borde del JSDoc).
+    if (priorLoads.length < SESSION_SPIKE_MIN_PRIOR_SESSIONS) continue;
+    const oldestPriorDate = priorLoads.reduce(
+      (min, s) => (s.date < min ? s.date : min),
+      priorLoads[0].date,
+    );
+    // Recorrido real cubierto por la referencia (días naturales entre la
+    // sesión previa más antigua y la evaluada). Diferencia simple, NO
+    // `daysBetween` de utils.ts, que cuenta ambos extremos (+1).
+    const spanDays = Math.round(
+      (parseDate(session.date).getTime() - parseDate(oldestPriorDate).getTime()) /
+        86_400_000,
+    );
+    if (spanDays < SESSION_SPIKE_MIN_PRIOR_SPAN_DAYS) continue;
 
     const maxPriorLoad = Math.max(...priorLoads.map((s) => s.load));
     if (maxPriorLoad <= 0) continue;

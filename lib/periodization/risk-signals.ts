@@ -23,9 +23,10 @@
  *      que el plan decía.
  *   2. Si NO hay suficiente REAL pero sí hay carga PLANEADA reciente
  *      (`microcycles.target_tss`, al menos `MIN_PLANNED_WEEKS` semanas no
- *      nulas) y un `current_ctl` ancla → se usa PLANEADO (source: "planned"),
- *      etiquetado explícitamente como tal en el detalle del chip (nunca se
- *      presenta como si fuera real).
+ *      nulas) y un `current_ctl` ancla CONOCIDO (`resolveStartCtl`: ni `null`
+ *      ni el centinela `0`) → se usa PLANEADO (source: "planned"), etiquetado
+ *      explícitamente como tal en el detalle del chip (nunca se presenta como
+ *      si fuera real).
  *   3. Si ninguna de las dos es viable → no se fabrica ningún chip de
  *      TSB/rampa/ACWR (honestidad: preferible "sin dato" a un número
  *      inventado). `no_sync`/`thresholds_stale` pueden seguir disparando
@@ -56,6 +57,7 @@ import {
   computeAcwrSeries,
   computeRampSeries,
   projectWeeklyPmc,
+  resolveStartCtl,
   type AcwrWeekResult,
   type RampWeekResult,
   type WeeklyPmcPoint,
@@ -148,7 +150,8 @@ export interface RealSignalInput {
 
 /** Serie semanal PLANEADA (de `microcycles.target_tss`), en orden cronológico,
  * solo semanas con `week_start <= hoy`. `currentCtl` es el ancla
- * (`athletes.current_ctl`, mismo campo que usa la Foto). */
+ * (`athletes.current_ctl` CRUDO, mismo campo que usa la Foto): se normaliza
+ * aquí con `resolveStartCtl`, que trata `null` y `0` como "sin dato". */
 export interface PlannedSignalInput {
   weeklyTargetTss: Array<number | null>;
   currentCtl: number | null;
@@ -293,14 +296,21 @@ function resolvePmc(
     }
   }
 
+  // El camino PLANEADO necesita un ANCLA real. `currentCtl != null` no basta:
+  // `athletes.current_ctl` vale 0 en todo atleta cuyo CTL nunca se pudo
+  // calcular (centinela de `resolveAthleteCtl`), y proyectar el TSS del plan
+  // sobre ese cero fabricaba chips de "TSB muy bajo" y "Rampa alta" para
+  // atletas de los que sencillamente no se sabe nada — el mismo −167 que salía
+  // en la Foto, aquí disfrazado de señal de riesgo. `resolveStartCtl` distingue
+  // "sin dato" de "cero" y, sin ancla, no se fabrica ninguna señal de carga.
+  const startCtl = planned ? resolveStartCtl(planned.currentCtl) : null;
   if (
     planned &&
-    planned.currentCtl != null &&
-    Number.isFinite(planned.currentCtl) &&
+    startCtl?.known &&
     countNonNullWeeks(planned.weeklyTargetTss) >= MIN_PLANNED_WEEKS
   ) {
     const points = projectWeeklyPmc(
-      planned.currentCtl,
+      startCtl.ctl,
       null,
       planned.weeklyTargetTss.map((weeklyLoad) => ({ weeklyLoad })),
     );
