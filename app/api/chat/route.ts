@@ -29,13 +29,12 @@ import {
   computeCost,
 } from "@/lib/ai/pricing";
 import {
-  PLANNING_ONLY_TOOLS,
-  LIBRARY_ONLY_TOOLS,
-  MODIFICATION_TOOLS,
-  SHARED_TOOLS,
-  NATACION_TOOLS,
-} from "@/lib/ai/agent-tools";
-import { routeLibraryAgent, AGENT_META, type AgentMeta } from "@/lib/ai/agent-router";
+  routeLibraryAgent,
+  agentToolNames,
+  AGENT_META,
+  type AgentId,
+  type AgentMeta,
+} from "@/lib/ai/agent-router";
 import type { Citation } from "@/lib/knowledge/citation";
 
 interface ChatRequestBody {
@@ -51,21 +50,15 @@ interface ChatRequestBody {
 /* Tool filtering                                                              */
 /* -------------------------------------------------------------------------- */
 
-// Tool name sets imported from @/lib/ai/agent-tools (single source of truth).
+// El toolset de cada agente lo compone `agentToolNames` (lib/ai/agent-router.ts,
+// que a su vez lee los conjuntos de lib/ai/agent-tools.ts). FUENTE ÚNICA: la
+// pantalla /agentes pinta EXACTAMENTE lo que se selecciona aquí, así no puede
+// mentir sobre lo que cada agente sabe hacer.
 
 type ChatToolsRecord = typeof chatTools;
 
-function selectTools(
-  agent: "library" | "planning" | "natacion",
-): Partial<ChatToolsRecord> {
-  let allowed: Set<string>;
-  if (agent === "library") {
-    allowed = new Set([...LIBRARY_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
-  } else if (agent === "natacion") {
-    allowed = new Set([...NATACION_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
-  } else {
-    allowed = new Set([...PLANNING_ONLY_TOOLS, ...MODIFICATION_TOOLS, ...SHARED_TOOLS]);
-  }
+function selectTools(agent: AgentId): Partial<ChatToolsRecord> {
+  const allowed = new Set(agentToolNames(agent));
 
   return Object.fromEntries(
     Object.entries(chatTools).filter(([key]) => allowed.has(key)),
@@ -268,7 +261,7 @@ export async function POST(req: Request) {
       // Agente Biblioteca (general): diseñar contenido reutilizable.
       systemPrompt =
         buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
-      activeTools = selectTools("library");
+      activeTools = selectTools("biblioteca");
     }
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
@@ -304,11 +297,11 @@ export async function POST(req: Request) {
     systemPrompt =
       buildPlanningAgentPrompt(methodologyCtx) +
       buildPlanningContextSection(planningContext);
-    activeTools = selectTools("planning");
+    activeTools = selectTools("planificacion");
   } else {
     // Default: planning agent without athlete context.
     systemPrompt = buildPlanningAgentPrompt();
-    activeTools = selectTools("planning");
+    activeTools = selectTools("planificacion");
   }
 
   const result = streamText({

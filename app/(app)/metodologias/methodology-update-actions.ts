@@ -58,10 +58,36 @@ export interface UpdatePhaseGuidanceInput {
 
 export interface UpdateZoneTemplatesInput {
   methodology_id: string;
+  /**
+   * Fase de `methodology_zone_templates` — el vocabulario de 4 fases del motor
+   * ('base' | 'build' | 'peak' | 'race'), NO el de `training_phases`. Lo trae
+   * la UI en `PhaseGuidance.zone_template_phase`, ya traducido con
+   * `toMethodologyPhaseCode`. Mandar 'especifico' aquí rompería el CHECK de la
+   * tabla.
+   */
   phase_code: string;
   /** Cada zona con su nuevo target_pct */
   zones: { zone_code: string; target_pct: number }[];
 }
+
+/**
+ * Fases válidas en `methodology_zone_templates` (CHECK de la migración
+ * 20260603150000). El guard vive aquí para devolver un error legible en vez de
+ * un fallo opaco de constraint si alguien manda una fase real por error.
+ */
+const ZONE_TEMPLATE_PHASES = new Set(["base", "build", "peak", "race"]);
+
+/**
+ * Banda de distancia que edita esta pantalla. `/metodologias` es el CATÁLOGO
+ * (sin atleta ni evento), así que trabaja sobre la genérica — la misma que el
+ * motor usa de fallback. Las bandas long/short se siembran por migración.
+ *
+ * A diferencia de la LECTURA (que cae a un select sin banda si la columna no
+ * existiese, para no tumbar la pantalla entera), aquí NO hay fallback a
+ * propósito: una escritura contra un esquema que no está debe fallar fuerte y
+ * con mensaje legible, no colarse a medias.
+ */
+const CATALOG_DISTANCE_BAND = "all";
 
 // ─── Validations ───────────────────────────────────────────────────────────────
 
@@ -100,6 +126,9 @@ function validatePhaseGuidance(input: UpdatePhaseGuidanceInput): string | null {
 function validateZoneTemplates(input: UpdateZoneTemplatesInput): string | null {
   if (!input.methodology_id) return "Falta el ID de la metodología.";
   if (!input.phase_code) return "Falta el código de fase.";
+  if (!ZONE_TEMPLATE_PHASES.has(input.phase_code)) {
+    return `Fase de plantilla no válida (${input.phase_code}). Las plantillas de zona usan base, build, peak o race.`;
+  }
   for (const z of input.zones) {
     if (z.target_pct < 0 || z.target_pct > 100) {
       return `El target_pct de la zona ${z.zone_code} debe estar entre 0 y 100.`;
@@ -210,12 +239,21 @@ export async function updateZoneTemplatesAction(
     methodology_id: input.methodology_id,
     phase_code: input.phase_code,
     zone_code: z.zone_code,
+    distance_band: CATALOG_DISTANCE_BAND,
     target_pct: z.target_pct,
   }));
 
+  // `onConflict` DEBE listar la PK entera. Desde la migración 20260701120000 la
+  // PK incluye `distance_band`, así que el viejo
+  // "methodology_id,phase_code,zone_code" ya no casa con ninguna constraint
+  // única y Postgres rechaza el upsert entero ("no unique or exclusion
+  // constraint matching the ON CONFLICT specification"): guardar zonas desde
+  // esta pantalla estaba roto.
   const { error } = await supabase
     .from("methodology_zone_templates")
-    .upsert(rows, { onConflict: "methodology_id,phase_code,zone_code" });
+    .upsert(rows, {
+      onConflict: "methodology_id,phase_code,zone_code,distance_band",
+    });
 
   if (error) {
     console.error("[updateZoneTemplatesAction]", error);

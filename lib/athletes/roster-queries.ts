@@ -676,6 +676,36 @@ export async function countCoachPeriodizations(
   return count ?? 0;
 }
 
+/* ---------- Lightweight roster (id + nombre) ---------- */
+
+/** Un atleta reducido a lo justo para nombrarlo y referenciarlo por id. */
+export interface AthleteOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * Roster LIGERO: id + nombre, una sola query, sin PMC ni señales de riesgo.
+ *
+ * Para superficies que solo necesitan saber QUÉ atletas tiene el coach —
+ * p.ej. el chat general (`/chat`), que se lo pasa al copiloto para que
+ * pregunte a cuál se refiere en vez de razonar sin atleta. Misma visibilidad
+ * (`is_test`, activos, tope `ROSTER_CAP`) y mismo fallback defensivo que
+ * `fetchCoachRoster`, para que las dos pantallas nunca discrepen.
+ */
+export async function fetchCoachAthleteOptions(
+  supabase: SC,
+  coachId: string,
+  options: RosterVisibilityOptions = {},
+): Promise<AthleteOption[]> {
+  const includeTest = options.includeTest ?? false;
+  const athletes = await fetchAthletesRaw(supabase, coachId, includeTest);
+  return athletes.map((a) => ({
+    id: a.id,
+    name: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Sin nombre",
+  }));
+}
+
 /* ---------- Main roster fetch (6 queries total instead of 6×N) ---------- */
 
 export async function fetchCoachRoster(

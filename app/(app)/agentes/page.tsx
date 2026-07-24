@@ -1,15 +1,14 @@
 import { cookies } from "next/headers";
-import { CalendarRange, BookOpen, Lock, Waves } from "lucide-react";
+import { Bot, CalendarRange, BookOpen, Lock, Route, Waves } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
-  PLANNING_ONLY_TOOLS,
-  LIBRARY_ONLY_TOOLS,
-  MODIFICATION_TOOLS,
-  SHARED_TOOLS,
-  NATACION_TOOLS,
-} from "@/lib/ai/agent-tools";
+  AGENT_IDS,
+  AGENT_META,
+  agentToolNames,
+  type AgentId,
+} from "@/lib/ai/agent-router";
 import {
   Card,
   CardHeader,
@@ -40,47 +39,27 @@ interface DocWithChunks extends KnowledgeDocRow {
 /* Agent definitions                                                           */
 /* -------------------------------------------------------------------------- */
 
-const AGENTS = [
-  {
-    id: "biblioteca",
-    name: "Agente Biblioteca",
-    icon: BookOpen,
-    description:
-      "Ayuda al entrenador a diseñar contenido reutilizable: familias de 10 niveles, escaleras de peldaños, piezas y sesiones de biblioteca.",
-    tools: [
-      ...Array.from(LIBRARY_ONLY_TOOLS),
-      ...Array.from(MODIFICATION_TOOLS),
-      ...Array.from(SHARED_TOOLS),
-    ],
-    knowledgeScope: "transversal" as const,
-  },
-  {
-    id: "planificacion",
-    name: "Agente Planificación",
-    icon: CalendarRange,
-    description:
-      "Propone sesiones y microciclos para atletas concretos respetando su perfil, fase del mesociclo y metodología activa.",
-    tools: [
-      ...Array.from(PLANNING_ONLY_TOOLS),
-      ...Array.from(MODIFICATION_TOOLS),
-      ...Array.from(SHARED_TOOLS),
-    ],
-    knowledgeScope: "scoped" as const,
-  },
-  {
-    id: "natacion",
-    name: "Agente Natación",
-    icon: Waves,
-    description:
-      "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material.",
-    tools: [
-      ...Array.from(NATACION_TOOLS),
-      ...Array.from(MODIFICATION_TOOLS),
-      ...Array.from(SHARED_TOOLS),
-    ],
-    knowledgeScope: "transversal" as const,
-  },
-];
+/**
+ * ESTA PANTALLA NO DEFINE AGENTES. El registro vive en
+ * `lib/ai/agent-router.ts` (`AGENT_META` + `agentToolNames`), que es el mismo
+ * que usa `app/api/chat/route.ts` para enrutar el turno y seleccionar tools.
+ * Aquí solo se decide el ICONO — lo único que es puramente de UI. Un agente
+ * nuevo aparece automáticamente (con icono genérico si no se le asigna uno).
+ */
+const AGENT_ICONS: Partial<Record<AgentId, typeof BookOpen>> = {
+  biblioteca: BookOpen,
+  planificacion: CalendarRange,
+  natacion: Waves,
+};
+
+const AGENTS = AGENT_IDS.map((id) => ({
+  ...AGENT_META[id],
+  icon: AGENT_ICONS[id] ?? Bot,
+  tools: agentToolNames(id),
+}));
+
+/** Tools distintas alcanzables por algún agente (no la suma de los conjuntos). */
+const ALL_TOOL_NAMES = new Set(AGENTS.flatMap((a) => a.tools));
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
@@ -152,12 +131,7 @@ export default async function AgentesPage() {
   }));
 
   const totalChunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
-  const allToolCount =
-    PLANNING_ONLY_TOOLS.size +
-    LIBRARY_ONLY_TOOLS.size +
-    NATACION_TOOLS.size +
-    MODIFICATION_TOOLS.size +
-    SHARED_TOOLS.size;
+  const allToolCount = ALL_TOOL_NAMES.size;
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
@@ -191,6 +165,20 @@ export default async function AgentesPage() {
                   <CardDescription>{agent.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* Cuándo responde — la regla REAL de enrutado del router */}
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                      Cuándo responde
+                    </p>
+                    <p className="flex items-start gap-1.5 text-sm leading-relaxed text-foreground">
+                      <Route
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{agent.whenRouted}</span>
+                    </p>
+                  </div>
+
                   {/* Tools */}
                   <div>
                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
