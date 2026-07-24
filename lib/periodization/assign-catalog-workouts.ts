@@ -52,12 +52,57 @@
  * campo (`toInsertRow`, más abajo). La generación de un plan NUNCA debe
  * romperse por esta columna nueva.
  *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * LA ESCALERA DE PROGRESIÓN, Y POR QUÉ NO SE PERSISTE
+ * ─────────────────────────────────────────────────────────────────────────────
+ * El entrenador sube UN PELDAÑO POR SEMANA dentro de una familia y BAJA en la
+ * semana de descarga (R1-R5, docs/specs/importacion-historico-coach/
+ * progresiones.md). Hasta este fix el sembrado ni siquiera PEDÍA los datos:
+ * `loadCatalogIndex` no traía `variation_index` ni `family_id`, así que la
+ * elección se reducía a `pickRotating` (`seed % n` ordenando por `workoutId`),
+ * un paseo cíclico que volvía al peldaño 1 cada n semanas y no bajaba nunca en
+ * la descarga. Ahora el índice trae ambos y `stepFamilyLadder` (abajo, con el
+ * razonamiento completo de por qué NO pasa por `selectPeldano`) da el paso.
+ *
+ * El cursor de la escalera es de la PASADA, no de la BD. `athlete_family_
+ * progress` NO se escribe desde aquí, a propósito:
+ *
+ *   1. IDEMPOTENCIA. Este módulo borra y recrea sus propias filas en cada
+ *      pasada, y su contrato es que "regenerar media periodización dé
+ *      exactamente los mismos entrenos que regenerarla entera". Si además
+ *      escribiera el progreso, cada regeneración arrancaría donde la dejó la
+ *      anterior: el MISMO plan daría entrenos distintos en la segunda pasada.
+ *   2. SEMÁNTICA. `athlete_family_progress.current_level` significa "el peldaño
+ *      que el atleta ha ALCANZADO" (tiene `inferred`, `last_assigned_at`,
+ *      `last_microcycle_id`) y lo lee la ruta de IA como verdad de primer nivel
+ *      (`resolveCurrentPeldano`). Aquí se planifica el FUTURO: sembrar hoy la
+ *      semana 28 dejaría al atleta "en el peldaño 10" el primer día.
+ *   3. NO HACE FALTA. El peldaño de una semana es función de las anteriores DEL
+ *      MISMO PLAN, que están en `workout_assignments`: es recomputable, no un
+ *      dato nuevo.
+ * Por el mismo motivo tampoco se LEE: un plan nuevo es un mesociclo nuevo y la
+ * escalera empieza abajo (mediana del histórico: 21 días / 3-5 peldaños — la
+ * escalera ES el mesociclo, R5). Que un plan CONTINÚE la escalera real del
+ * atleta es una decisión del coach, no algo que colar en silencio.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * NIVEL POR DISCIPLINA (no la media)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * `fillFotoGridCore` ya resuelve el nivel REAL de cada disciplina
+ * (`resolveDisciplineLevels`) y antes lo tiraba: esta función lo volvía a leer y
+ * hacía la MEDIA REDONDEADA, así que un atleta N9 en nado y N3 en carrera
+ * recibía N6 en las dos. Ahora llega por `options.levelByDiscipline` y cada
+ * sesión resuelve su entreno con el nivel de SU disciplina; el representativo
+ * queda solo para lo que es de la semana entera (el reparto por días) y como
+ * fallback de una disciplina sin nivel declarado.
+ *
  * Sin `server-only`: SupabaseLike para SSR (acción) y service-role (harness).
  */
 
 import { deriveSessionObjective } from "./session-objective";
 import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import type { ScheduledDay } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
@@ -272,7 +317,152 @@ export function resolveLongDurationOverride(
   return longTargetIndex.get(`${microcycleId}|${discipline}`) ?? null;
 }
 
-/** Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta a 1000). */
+// ─────────────────────────────────────────────────────────────────────────────
+// LA ESCALERA (docs/specs/importacion-historico-coach/progresiones.md, R1-R5)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// El entrenador progresa UN PELDAÑO POR SEMANA dentro de una familia: mantiene
+// la zona (R2) y sube la dosis ~+10-20 % (R3); la escalera termina BAJANDO, en
+// la semana de descarga (R5). En el catálogo eso está modelado como
+// `workouts.variation_index` 1..N dentro de `workout_blocks.family_id`.
+//
+// ── POR QUÉ ESTO NO PASA POR `selectPeldano` (lib/orchestrator/peldano-selection)
+//
+// `selectPeldano` es el motor de peldaños de la ruta de IA y su contrato es
+// "¿qué peldaño encaja MEJOR con este objetivo de VOLUMEN?": ordena por
+// `zone_volume_seconds/meters` (paso 3), usa `variation_index` solo como
+// desempate/escalada entre candidatos de volumen equivalente (paso 4) y define
+// la DESCARGA como "prefiere el peldaño de MENOS volumen" (`pickDeload`).
+//
+// Ese contrato no se cumple en este camino, y no por matices: VERIFICADO en BD
+// (2026-07) `(family_id, level_id)` ↔ `workout_blocks` es 1:1 (338 bloques con
+// familia = 338 pares), y `zone_volume_seconds`, `zone_volume_meters`,
+// `target_duration_seconds`, `estimated_tss` y `level_id` son columnas de
+// `workout_blocks` — o sea, IDÉNTICAS en los ≤10 peldaños de una escalera POR
+// CONSTRUCCIÓN (1.402 pares consecutivos medidos: 0 suben, 0 bajan, 1.402
+// iguales). Consecuencias exactas sobre la escalera de una familia:
+//   · paso 1 (pool por nivel)  → no-op: el pool YA es un solo bloque, un nivel.
+//   · paso 3 (volumen)         → degenerado: todos los peldaños empatan.
+//   · paso 5 (descarga)        → degenerado y ADEMÁS erróneo: con los volúmenes
+//     empatados `pickDeload` cae a `sorted[0]`, que es el peldaño MÁS BAJO de
+//     la escalera — se desploma al 1 en vez de bajar UNO.
+//   · paso 2 (continuidad)     → solo puede DESCARTAR el peldaño correcto, y
+//     exigiría cargar `workouts.structure` (705 kB de JSON) en cada rellenado.
+// Es decir: todo lo que `selectPeldano` discrimina aquí se reduce a
+// "`variation_index` ascendente", y la descarga sale mal. Alimentarlo con
+// `structure: null` para caer a propósito en su `unparsedFallback` sería peor
+// ingeniería (depender de una rama de emergencia con entrada degradada
+// adrede), y "arreglar" su descarga tocaría la ruta de IA, que sí opera con
+// objetivos de volumen reales.
+//
+// Por eso aquí NO hay un tercer selector: `resolveOrGenerate` sigue eligiendo
+// la COORDENADA (qué familia, con su rotación y su variedad) y lo único que se
+// añade es el paso que falta —qué PELDAÑO de esa familia toca esta semana—,
+// expresado como las dos funciones puras de abajo. Si el catálogo llega a
+// diferenciar el volumen por peldaño, `selectPeldano` pasa a ser reutilizable
+// aquí sin cambios de forma.
+
+/**
+ * Semanas en las que la escalera BAJA un peldaño (R5). Mismo criterio que
+ * `composeMesocycle` (compose-mesocycle.ts, `isDeload`): REC/RECU son descarga
+ * real y AJUSTE es la semana recortada del taper. Los tipos desconocidos y el
+ * `null` NO son descarga — la derivación del tipo se hace aguas arriba (ver
+ * `resolveDeloadByMicrocycle`), aquí solo se clasifica.
+ */
+export function isDeloadWeekType(microcycleType: string | null | undefined): boolean {
+  return microcycleType === "REC" || microcycleType === "RECU" || microcycleType === "AJUSTE";
+}
+
+/** Resultado de un paso de escalera: qué entreno se entrega y dónde queda la familia. */
+export interface LadderStep {
+  /** Peldaño ENTREGADO para esta ocurrencia (base + desplazamiento por repetición). */
+  rung: CatalogBlockRow;
+  /**
+   * Peldaño de la SEMANA (la base, sin desplazamiento). Es el que avanza el
+   * cursor de la familia: R1 dice UN peldaño por semana, así que dos sesiones
+   * de la misma familia en la misma semana NO cuentan como dos escalones.
+   */
+  weekVariationIndex: number;
+}
+
+/**
+ * Todos los peldaños de LA MISMA escalera que `block`: misma familia Y mismo
+ * nivel (que en BD es exactamente su bloque — ver el 1:1 de arriba). El filtro
+ * por nivel es imprescindible: una familia ata los 10 niveles y cada uno
+ * reinicia su `variation_index` en 1, así que sin él los números de peldaño
+ * colisionarían entre niveles.
+ */
+export function collectFamilyRungs(
+  index: readonly CatalogBlockRow[],
+  block: CatalogBlockRow,
+): CatalogBlockRow[] {
+  if (block.familyId == null) return [];
+  return index.filter(
+    (r) => r.familyId === block.familyId && r.levelId === block.levelId && r.variationIndex != null,
+  );
+}
+
+/**
+ * UN PASO DE ESCALERA (R1/R3/R5). Puro y determinista.
+ *
+ *   · `previousVariationIndex == null` (la familia estrena en este plan)
+ *       → peldaño MÁS BAJO disponible. Un plan nuevo es un mesociclo nuevo y la
+ *         escalera empieza abajo (la mediana del histórico es 21 días / 3-5
+ *         peldaños: la escalera ES el mesociclo).
+ *   · semana de carga  → el peldaño inmediatamente POR ENCIMA del anterior.
+ *         Si ya estaba en el tope, se QUEDA en el tope (no reinicia solo: la
+ *         bajada la manda la descarga, que es lo que hace el entrenador).
+ *   · semana de descarga → el peldaño inmediatamente POR DEBAJO del anterior.
+ *         Si ya estaba abajo del todo, se queda abajo.
+ *
+ * `occurrence` es el desplazamiento por REPETICIÓN dentro de la misma semana
+ * (0 = primera vez que esa familia sale esa semana). Conserva lo que la
+ * rotación sí aportaba —VARIEDAD, P1 it05 "el mismo rodaje ×36"—: dos sesiones
+ * de la misma familia la misma semana no son clones, salen en peldaños
+ * contiguos. NO mueve el cursor: `weekVariationIndex` es siempre el de la base.
+ *
+ * null si no hay ningún peldaño utilizable (→ el caller se queda con lo que
+ * eligió la rotación).
+ */
+export function stepFamilyLadder(
+  rungs: readonly CatalogBlockRow[],
+  previousVariationIndex: number | null,
+  deload: boolean,
+  occurrence = 0,
+): LadderStep | null {
+  const sorted = [...rungs]
+    .filter((r) => r.variationIndex != null)
+    .sort((a, b) => a.variationIndex! - b.variationIndex! || a.workoutId - b.workoutId);
+  if (sorted.length === 0) return null;
+
+  let baseIdx: number;
+  if (previousVariationIndex == null) {
+    baseIdx = 0;
+  } else if (deload) {
+    // El más alto ESTRICTAMENTE por debajo del anterior; si no hay, el suelo.
+    const below = sorted.map((r, i) => ({ r, i })).filter((x) => x.r.variationIndex! < previousVariationIndex);
+    baseIdx = below.length > 0 ? below[below.length - 1]!.i : 0;
+  } else {
+    // El más bajo ESTRICTAMENTE por encima del anterior; si no hay, el tope.
+    const aboveIdx = sorted.findIndex((r) => r.variationIndex! > previousVariationIndex);
+    baseIdx = aboveIdx >= 0 ? aboveIdx : sorted.length - 1;
+  }
+
+  const offsetIdx = Math.min(baseIdx + Math.max(0, occurrence), sorted.length - 1);
+  return { rung: sorted[offsetIdx]!, weekVariationIndex: sorted[baseIdx]!.variationIndex! };
+}
+
+/**
+ * Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta
+ * a 1000).
+ *
+ * Trae `variation_index` (de `workouts`) y `family_id` (de `workout_blocks`)
+ * porque son los DOS datos que la escalera necesita y que hasta ahora se
+ * descartaban en el SELECT: sin ellos `stepFamilyLadder` no puede existir y el
+ * sembrado se queda en la rotación (paseo cíclico que vuelve al peldaño 1 cada
+ * n semanas y nunca baja en la descarga). Ambos son escalares — el coste de
+ * traerlos es despreciable frente al `structure` que la escalera NO necesita.
+ */
 async function loadCatalogIndex(
   supabase: SupabaseLike,
   zoneCodeById: Map<number, string>,
@@ -281,12 +471,20 @@ async function loadCatalogIndex(
   for (let page = 0; page < 20; page++) {
     const { data } = await supabase
       .from("workouts")
-      .select("id, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss)")
+      .select("id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id)")
       .order("id")
       .range(page * 1000, page * 1000 + 999);
     const batch = (data ?? []) as Array<{
       id: number;
-      workout_blocks: { discipline_id: number; zone_id: number; objective_id: number; level_id: number; estimated_tss: number | null } | null;
+      variation_index?: number | null;
+      workout_blocks: {
+        discipline_id: number;
+        zone_id: number;
+        objective_id: number;
+        level_id: number;
+        estimated_tss: number | null;
+        family_id?: string | null;
+      } | null;
     }>;
     for (const w of batch) {
       const b = w.workout_blocks;
@@ -299,6 +497,8 @@ async function loadCatalogIndex(
         objectiveId: b.objective_id,
         levelId: b.level_id,
         estimatedTss: b.estimated_tss,
+        variationIndex: w.variation_index ?? null,
+        familyId: b.family_id ?? null,
       });
     }
     if (batch.length < 1000) break;
@@ -363,6 +563,22 @@ export interface AssignCatalogOptions {
    * se toca NADA: ni se borra ni se crea.
    */
   microcycleIds?: readonly string[];
+  /**
+   * NIVEL REAL POR DISCIPLINA (código → `athlete_levels.n`), tal cual lo
+   * devuelve `resolveDisciplineLevels` (seed-plan-volume-core.ts).
+   *
+   * Existe porque el nivel del atleta NO es un escalar: `fillFotoGridCore` ya
+   * resuelve nado N9 / bici N8 / carrera N6 y hasta ahora lo tiraba, y esta
+   * función volvía a leerlo y hacía la MEDIA REDONDEADA — un N9 en nado y N3
+   * en carrera recibía N6 en las dos: demasiado fácil en su punto fuerte y
+   * demasiado duro en su punto débil.
+   *
+   * Se usa por sesión, según su disciplina. Una disciplina AUSENTE de este mapa
+   * cae al nivel representativo (`levelOverride`, o la media de los niveles
+   * declarados, o 6) — que es el mismo fallback de antes, pero ahora solo para
+   * la disciplina sin dato, no para todas.
+   */
+  levelByDiscipline?: Readonly<Partial<Record<string, number>>>;
 }
 
 /**
@@ -401,9 +617,10 @@ export async function assignCatalogWorkouts(
   const objectiveIdByCode = new Map<string, number>();
   for (const o of (objRows ?? []) as Array<{ id: number; code: string }>) objectiveIdByCode.set(o.code, o.id);
 
-  // Nivel representativo + DÍAS DISPONIBLES del atleta. El nivel afina la
-  // VARIACIÓN dentro de la coordenada; los días disponibles gobiernan el reparto
-  // por días del scheduler. Defaults: nivel 6, los 7 días.
+  // Nivel representativo + DÍAS DISPONIBLES del atleta. El nivel representativo
+  // gobierna lo que es de la SEMANA ENTERA (el reparto por días del scheduler);
+  // el contenido de cada sesión usa el nivel de SU disciplina (ver
+  // `levelNFor`/`levelIdFor` más abajo). Defaults: nivel 6, los 7 días.
   let repLevelN = levelOverride ?? 6;
   let availableDays: number[] = [1, 2, 3, 4, 5, 6, 7];
   {
@@ -420,6 +637,15 @@ export async function assignCatalogWorkouts(
       }
     }
   }
+
+  // NIVEL POR DISCIPLINA (el fix del promediado). `options.levelByDiscipline`
+  // trae el nivel REAL que `fillFotoGridCore` ya había resuelto con
+  // `resolveDisciplineLevels`; solo las disciplinas que NO están ahí caen al
+  // representativo de arriba. Sin la opción, el comportamiento es idéntico al
+  // anterior (todo al representativo).
+  const levelByDiscipline = options?.levelByDiscipline;
+  const levelNFor = (disciplineCode: string): number => levelByDiscipline?.[disciplineCode] ?? repLevelN;
+  const levelIdFor = (disciplineCode: string): number | null => levelIdByN.get(levelNFor(disciplineCode)) ?? null;
 
   const index = await loadCatalogIndex(supabase, zoneCodeById);
   if (index.length === 0) return { ok: false, error: "Catálogo vacío (sin workouts)." };
@@ -462,11 +688,43 @@ export async function assignCatalogWorkouts(
   const weekIndexByMicro = new Map<string, number>();
   [...micros].sort((a, b) => a.week_start.localeCompare(b.week_start)).forEach((m, i) => weekIndexByMicro.set(m.id, i));
 
+  // ¿QUÉ SEMANAS SON DE DESCARGA? El valor PERSISTIDO en
+  // `microcycles.microcycle_type` manda; las semanas a NULL se DERIVAN con la
+  // misma función pura que sembró las horas (`resolveWeekPlansByMicrocycle`),
+  // exactamente como hace `fetch-foto-core.ts` — el tipado se escribe con
+  // UPDATEs sueltos que pueden quedarse a medias (se han visto planes con 19 de
+  // 28 semanas a NULL), y sin esta derivación la escalera no bajaría nunca en
+  // esos planes. No bloquea nada: si la derivación falla, se cae al valor
+  // persistido (o a "no es descarga").
+  const deloadByMicro = new Map<string, boolean>();
+  for (const m of micros) deloadByMicro.set(m.id, isDeloadWeekType(m.microcycle_type));
+  try {
+    const plans = resolveWeekPlansByMicrocycle(
+      mesos.map((m) => ({ id: m.id, phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(m.id)) })),
+      micros.map((m) => ({ id: m.id, mesocycle_id: m.mesocycle_id, week_start: m.week_start })),
+    );
+    for (const m of micros) {
+      if (m.microcycle_type != null) continue; // el persistido SIEMPRE manda
+      const derived = plans.get(m.id)?.type;
+      if (derived) deloadByMicro.set(m.id, isDeloadWeekType(derived));
+    }
+  } catch (err) {
+    console.error("[assignCatalogWorkouts] derivar el tipo de microciclo para la escalera", err);
+  }
+
+  // OJO — el reparto de zonas se lee del PLAN ENTERO, no solo del ALCANCE. La
+  // escalera es ESTADO ACUMULADO (el peldaño de la semana n depende de las n-1
+  // anteriores), así que para que "regenerar media periodización dé exactamente
+  // los mismos entrenos que regenerarla entera" (el mismo contrato de
+  // determinismo que ya cumplía `weekIndexByMicro`) el cursor tiene que
+  // RECORRER todas las semanas en orden cronológico, aunque solo se EMITAN
+  // filas para las del alcance.
   const { data: zdRows } = await supabase
     .from("microcycle_zone_distribution")
     .select("microcycle_id, zone_id, discipline_id, planned_sessions_count")
-    .in("microcycle_id", scopeIds);
+    .in("microcycle_id", microIds);
   const zd = (zdRows ?? []) as Array<{ microcycle_id: string; zone_id: number; discipline_id: number; planned_sessions_count: number }>;
+  const scopeSet = new Set(scopeIds);
 
   // Duración/sesiones por (microciclo, disciplina) → peso por sesión.
   const { data: pvRows } = await supabase
@@ -513,7 +771,14 @@ export async function assignCatalogWorkouts(
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
   };
-  const levelId = levelIdByN.get(repLevelN) ?? null;
+
+  /**
+   * CURSOR DE LA ESCALERA: familia → peldaño en el que se quedó la última
+   * semana que la usó. Vive SOLO en esta pasada (no se persiste — ver la
+   * decisión sobre `athlete_family_progress` en la cabecera del módulo) y se
+   * recorre en orden cronológico, así que es reproducible al 100 %.
+   */
+  const ladderCursor = new Map<string, number>();
 
   // Celdas agrupadas por microciclo: el reparto por días y la ponderación de la
   // carga se hacen POR SEMANA.
@@ -524,10 +789,23 @@ export async function assignCatalogWorkouts(
     if (arr) arr.push(c);
     else cellsByMicro.set(c.microcycle_id, [c]);
   }
+  // ORDEN CRONOLÓGICO explícito: el cursor de la escalera es estado acumulado,
+  // así que recorrer las semanas en el orden en que PostgREST devolvió las filas
+  // haría que el peldaño dependiera del orden de la respuesta. Con esto, la
+  // semana n siempre ve exactamente las n-1 anteriores.
+  const microIdsChrono = [...cellsByMicro.keys()].sort(
+    (a, b) => (weekIndexByMicro.get(a) ?? 0) - (weekIndexByMicro.get(b) ?? 0),
+  );
 
-  for (const [microId, cells] of cellsByMicro) {
+  for (const microId of microIdsChrono) {
+    const cells = cellsByMicro.get(microId)!;
     const micro = microById.get(microId);
     if (!micro) continue;
+    // Fuera del ALCANCE la semana se RECORRE igual (para que el cursor de la
+    // escalera vea el plan entero) pero no EMITE nada: ni filas, ni días para la
+    // fuerza, ni avisos del scheduler.
+    const inScopeWeek = scopeSet.has(microId);
+    const isDeloadWeek = deloadByMicro.get(microId) === true;
     const phase = planPhaseFromTrainingPhaseCode(phaseByMeso.get(micro.mesocycle_id));
 
     // DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
@@ -542,10 +820,10 @@ export async function assignCatalogWorkouts(
     const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays });
     // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
     // es la fuente de "que dias son duros" para la fuerza (fase 2b).
-    weekSchedules.push({ microcycle_id: microId, days: built.days });
+    if (inScopeWeek) weekSchedules.push({ microcycle_id: microId, days: built.days });
     // Avisos del scheduler (dura sin hueco, largas que no caben…) que ANTES se
     // descartaban en silencio (P2 it12): cuéntalos para avisar al coach.
-    if (built.warnings.length > 0) schedWarningWeeks += 1;
+    if (inScopeWeek && built.warnings.length > 0) schedWarningWeeks += 1;
 
     // Orden canónico de sesiones (el mismo en que se crean) → coordenada + semilla.
     const weekIndex = weekIndexByMicro.get(microId) ?? 0;
@@ -562,7 +840,9 @@ export async function assignCatalogWorkouts(
       const zoneCode = zoneCodeById.get(c.zone_id) ?? null;
       const discCode = discCodeById.get(c.discipline_id) ?? null;
       if (!zoneCode || !discCode) continue;
-      const obj = deriveSessionObjective({ discipline: discCode, zone: zoneCode, phase, microcycleType: micro.microcycle_type, levelN: repLevelN });
+      // NIVEL DE SU DISCIPLINA (no la media del atleta): un N9 en nado y N3 en
+      // carrera ya no recibe N6 en las dos.
+      const obj = deriveSessionObjective({ discipline: discCode, zone: zoneCode, phase, microcycleType: micro.microcycle_type, levelN: levelNFor(discCode) });
       const objectiveId = objectiveIdByCode.get(obj.objectiveCode) ?? null;
       for (let i = 0; i < c.planned_sessions_count; i++) {
         // Salvaguarda: solo confía en el flag si la ocurrencia de built.sessions
@@ -580,22 +860,64 @@ export async function assignCatalogWorkouts(
     // sesión SIN resolver no "gaste" el día de otra de la misma clave (consumo lazy,
     // no eager — P2 it13; dormido hoy porque unresolved=0, pero correcto).
     const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number; isLong: boolean }> = [];
+    // Cuántas veces ha salido ya cada familia ESTA semana → desplazamiento de
+    // variedad dentro del peldaño de la semana (ver `stepFamilyLadder`).
+    const familyOccurrenceThisWeek = new Map<string, number>();
+    // Peldaño que la semana fija para cada familia. Se aplica al cursor UNA sola
+    // vez por semana (R1: un peldaño por semana), al terminar la semana, para
+    // que la segunda sesión de la misma familia no cuente como otro escalón.
+    const weekRungByFamily = new Map<string, number>();
     for (const o of order) {
-      const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelId, o.objectiveId, o.seed);
-      if (!res) { unresolved += 1; continue; }
-      if (res.generated) generated += 1;
+      const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelIdFor(o.discCode), o.objectiveId, o.seed);
+      // Los contadores que ve el coach cuentan SOLO su alcance: recorrer las
+      // semanas de fuera es un detalle interno de la escalera, no puede cambiar
+      // el informe de "he generado N / no he podido resolver M".
+      if (!res) { if (inScopeWeek) unresolved += 1; continue; }
+
+      // ── LA ESCALERA ─────────────────────────────────────────────────────
+      // `resolveOrGenerate` ya decidió la COORDENADA (y con ella la familia,
+      // rotando entre las disponibles: la variedad se conserva). Aquí solo se
+      // corrige QUÉ PELDAÑO de esa familia toca: uno más arriba que la última
+      // vez que este atleta la usó, y uno más abajo en la semana de descarga.
+      // Sin familia, o con un solo peldaño, se respeta lo que eligió la
+      // rotación — que sigue siendo el fallback razonable.
+      let block = res.block;
+      const familyId = block.familyId;
+      if (familyId != null) {
+        const rungs = collectFamilyRungs(index, block);
+        if (rungs.length > 1) {
+          const occurrence = familyOccurrenceThisWeek.get(familyId) ?? 0;
+          // SIEMPRE se parte del cursor de la semana ANTERIOR (nunca del peldaño
+          // que acaba de salir): así la 2ª sesión de la misma familia esta
+          // semana calcula la MISMA base y solo se desplaza por `occurrence`.
+          // Un peldaño por semana (R1), no uno por sesión.
+          const step = stepFamilyLadder(rungs, ladderCursor.get(familyId) ?? null, isDeloadWeek, occurrence);
+          if (step) {
+            block = step.rung;
+            familyOccurrenceThisWeek.set(familyId, occurrence + 1);
+            weekRungByFamily.set(familyId, step.weekVariationIndex);
+          }
+        }
+      }
+
+      if (res.generated && inScopeWeek) generated += 1;
       placed.push({
         zoneCode: o.zoneCode,
         discCode: o.discCode,
-        deliveredZone: res.block.zoneCode || o.zoneCode,
+        deliveredZone: block.zoneCode || o.zoneCode,
         discId: o.c.discipline_id,
-        workoutId: res.block.workoutId,
-        estimatedTss: res.block.estimatedTss,
+        workoutId: block.workoutId,
+        estimatedTss: block.estimatedTss,
         generated: res.generated,
         day: 0,
         isLong: o.isLong,
       });
     }
+    // Cierre de la semana: cada familia que salió avanza (o retrocede) UN peldaño.
+    for (const [familyId, rung] of weekRungByFamily) ladderCursor.set(familyId, rung);
+    // Semana fuera del alcance: ya ha cumplido su único papel (mover el cursor
+    // de la escalera). No se le reparten días ni se le crean filas.
+    if (!inScopeWeek) continue;
     // Días del scheduler repartidos SOLO sobre las sesiones RESUELTAS (assignDays: puro/testeable).
     const days = assignDays(built.days, placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode })), availableDays);
     placed.forEach((p, k) => { p.day = days[k]!; });

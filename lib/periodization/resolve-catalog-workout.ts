@@ -39,6 +39,23 @@ export interface CatalogBlockRow {
   levelId: number;
   /** workout_blocks.estimated_tss (carga PLANEADA real, no estimada). */
   estimatedTss: number | null;
+  /**
+   * `workouts.variation_index` — el PELDAÑO de este entreno dentro de la
+   * escalera de su familia (1..10). OPCIONAL porque este módulo no lo necesita
+   * para resolver una coordenada: lo consume la ESCALERA de
+   * `assign-catalog-workouts.ts` (`stepFamilyLadder`), que progresa un peldaño
+   * por semana. Ausente ⇒ ese entreno no puede participar en una escalera y
+   * cae a la rotación de siempre.
+   */
+  variationIndex?: number | null;
+  /**
+   * `workout_blocks.family_id` — la ESCALERA a la que pertenece este peldaño.
+   * VERIFICADO en BD (2026-07): `(family_id, level_id)` ↔ `workout_blocks` es
+   * 1:1 (338 bloques con familia = 338 pares), así que "la familia a MI nivel"
+   * identifica exactamente un bloque y sus ≤10 peldaños. Opcional por el mismo
+   * motivo que `variationIndex`.
+   */
+  familyId?: string | null;
 }
 
 export interface ResolvedWorkout {

@@ -4,11 +4,15 @@ import {
   assignDays,
   assignCatalogWorkouts,
   buildLongTargetIndex,
+  collectFamilyRungs,
+  isDeloadWeekType,
   isEngineSeededAssignment,
   resolveLongDurationOverride,
+  stepFamilyLadder,
   type SupabaseLike,
 } from "./assign-catalog-workouts";
 import { resolveLongSessionDuration } from "./discipline-volume";
+import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 
 describe("assignDays (reparto de días del scheduler — donde vivía el P0 it11)", () => {
@@ -190,7 +194,10 @@ const WORKOUT_Z4 = 502;
  * llevaba por delante. Shape idéntico al SELECT de propiedad que hace
  * `loadPlannedAssignments`.
  */
-interface FakeExistingAssignment {
+// `type` y no `interface` a propósito: los alias de objeto llevan índice de
+// cadena implícito, así que encajan en el `Record<string, unknown>` que exige
+// `makeFilteredChain` (el fake que sí honra `.in()`/`.eq()`).
+type FakeExistingAssignment = {
   id: string;
   microcycle_id: string;
   scheduled_date: string;
@@ -204,7 +211,7 @@ interface FakeExistingAssignment {
   generated_status?: "pending" | "accepted" | "rejected" | null;
   /** El fake filtra por él, igual que el `.eq("status","planned")` real. */
   status: "planned" | "completed" | "skipped";
-}
+};
 
 interface FakeSupabaseOptions {
   /**
@@ -860,5 +867,463 @@ describe("assignCatalogWorkouts — la propiedad se decide igual sin la columna 
     expect(result.ok).toBe(true);
     expect(deletedIds).toEqual(["generada-vieja"]);
     expect(result.ok && result.preserved).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LA ESCALERA — piezas puras
+// ---------------------------------------------------------------------------
+//
+// R1-R5 (docs/specs/importacion-historico-coach/progresiones.md): un peldaño
+// por semana, la zona no se toca, y la escalera TERMINA BAJANDO (en la semana
+// de descarga). Antes de este fix el sembrado ni pedía `variation_index` ni
+// `family_id`, así que `pickRotating` daba un paseo cíclico (`seed % n`) que
+// volvía al peldaño 1 cada n semanas y NUNCA bajaba en la descarga.
+
+const FAM = "70000000-0000-4000-8000-0000000000aa";
+
+/**
+ * Peldaño de escalera para los tests puros. Los `workoutId` van a PROPÓSITO en
+ * orden INVERSO al `variation_index`: la duda del auditor era si ordenar por
+ * `workoutId` equivale a ordenar por `variation_index`, y la respuesta medida
+ * en BD (2026-07) es que NO en general — coinciden dentro de un bloque (6
+ * discrepancias / 2.466 filas) pero divergen en el 86-88 % de las posiciones en
+ * cuanto el pool abarca varios niveles o familias (los tiers 3 y 4 de
+ * `resolveCatalogWorkout`). Con los ids invertidos, un test que pasara
+ * ordenando por id sería imposible.
+ */
+function rung(variationIndex: number, overrides: Partial<CatalogBlockRow> = {}): CatalogBlockRow {
+  return {
+    workoutId: 900 + (11 - variationIndex),
+    disciplineId: 3,
+    zoneId: 20,
+    zoneCode: "Z2",
+    objectiveId: 1,
+    levelId: 100,
+    estimatedTss: 40,
+    variationIndex,
+    familyId: FAM,
+    ...overrides,
+  };
+}
+
+const LADDER = [1, 2, 3, 4, 5].map((i) => rung(i));
+
+describe("isDeloadWeekType — qué semanas hacen bajar la escalera (R5)", () => {
+  it.each([
+    ["REC", true],
+    ["RECU", true],
+    ["AJUSTE", true],
+    ["CARGA", false],
+    ["IMPACTO", false],
+  ])("%s → %s", (type, expected) => {
+    expect(isDeloadWeekType(type as string)).toBe(expected);
+  });
+
+  it("null/desconocido NO es descarga (la derivación del tipo se hace aguas arriba)", () => {
+    expect(isDeloadWeekType(null)).toBe(false);
+    expect(isDeloadWeekType(undefined)).toBe(false);
+    expect(isDeloadWeekType("LO_QUE_SEA")).toBe(false);
+  });
+});
+
+describe("collectFamilyRungs — la escalera es la familia A MI NIVEL", () => {
+  const index: CatalogBlockRow[] = [
+    ...LADDER,
+    // Misma familia, OTRO nivel: cada nivel reinicia su variation_index en 1,
+    // así que mezclarlos haría colisionar los números de peldaño.
+    rung(1, { workoutId: 800, levelId: 200 }),
+    rung(2, { workoutId: 801, levelId: 200 }),
+    // Otra familia.
+    rung(1, { workoutId: 700, familyId: "70000000-0000-4000-8000-0000000000bb" }),
+    // Sin familia (bloque suelto del catálogo).
+    rung(1, { workoutId: 600, familyId: null }),
+  ];
+
+  it("solo los peldaños de la misma familia Y el mismo nivel", () => {
+    const rungs = collectFamilyRungs(index, LADDER[0]!);
+    expect(rungs.map((r) => r.workoutId).sort()).toEqual(LADDER.map((r) => r.workoutId).sort());
+  });
+
+  it("un bloque SIN familia no tiene escalera (→ el caller cae a la rotación)", () => {
+    expect(collectFamilyRungs(index, rung(1, { workoutId: 600, familyId: null }))).toEqual([]);
+  });
+
+  it("descarta los peldaños sin variation_index (catálogo a medio migrar)", () => {
+    const conHueco = [...LADDER, rung(9, { workoutId: 555, variationIndex: null })];
+    expect(collectFamilyRungs(conHueco, LADDER[0]!).some((r) => r.workoutId === 555)).toBe(false);
+  });
+});
+
+describe("stepFamilyLadder — un peldaño por semana, y abajo en la descarga", () => {
+  it("primera vez en el plan → el peldaño MÁS BAJO (la escalera empieza abajo)", () => {
+    expect(stepFamilyLadder(LADDER, null, false)?.rung.variationIndex).toBe(1);
+  });
+
+  it("semana de carga → el peldaño inmediatamente POR ENCIMA (R1/R3)", () => {
+    expect(stepFamilyLadder(LADDER, 2, false)?.rung.variationIndex).toBe(3);
+  });
+
+  it("semana de descarga → el peldaño inmediatamente POR DEBAJO (R5)", () => {
+    expect(stepFamilyLadder(LADDER, 3, true)?.rung.variationIndex).toBe(2);
+  });
+
+  it("ELIGE POR variation_index, NO por workoutId [SABOTAJE: los ids van invertidos]", () => {
+    // vi=3 ⇒ workoutId 908. Si el paso ordenara por id, el 3.er peldaño sería el
+    // 902 (vi=9) — que es exactamente lo que hacía pickRotating.
+    expect(stepFamilyLadder(LADDER, 2, false)?.rung.workoutId).toBe(908);
+  });
+
+  it("en el tope se QUEDA en el tope (no reinicia solo: bajar lo manda la descarga)", () => {
+    expect(stepFamilyLadder(LADDER, 5, false)?.rung.variationIndex).toBe(5);
+    expect(stepFamilyLadder(LADDER, 99, false)?.rung.variationIndex).toBe(5);
+  });
+
+  it("en el suelo no baja de ahí", () => {
+    expect(stepFamilyLadder(LADDER, 1, true)?.rung.variationIndex).toBe(1);
+  });
+
+  it("`occurrence` da VARIEDAD dentro de la semana sin mover el peldaño de la semana", () => {
+    const first = stepFamilyLadder(LADDER, 2, false, 0)!;
+    const second = stepFamilyLadder(LADDER, 2, false, 1)!;
+    expect(first.rung.variationIndex).toBe(3);
+    expect(second.rung.variationIndex).toBe(4); // no es un clon del primero…
+    // …pero la semana avanza UN solo escalón (R1): las dos declaran la misma base.
+    expect(first.weekVariationIndex).toBe(3);
+    expect(second.weekVariationIndex).toBe(3);
+  });
+
+  it("un `occurrence` que se sale de la escalera se queda en el tope, no rompe", () => {
+    expect(stepFamilyLadder(LADDER, 2, false, 99)?.rung.variationIndex).toBe(5);
+  });
+
+  it("sin peldaños → null (el caller conserva lo que eligió la rotación)", () => {
+    expect(stepFamilyLadder([], 1, false)).toBeNull();
+    expect(stepFamilyLadder([rung(1, { variationIndex: null })], 1, false)).toBeNull();
+  });
+
+  it("es determinista", () => {
+    expect(stepFamilyLadder(LADDER, 2, false)).toEqual(stepFamilyLadder(LADDER, 2, false));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LA ESCALERA + EL NIVEL POR DISCIPLINA, de punta a punta
+// ---------------------------------------------------------------------------
+//
+// Fixture de SEIS semanas (CARGA ×3 → REC → CARGA ×2), DOS disciplinas con
+// niveles MUY distintos (nado N9 / carrera N3) y una familia por disciplina con
+// 5 peldaños en cada uno de los 3 niveles del catálogo.
+//
+// Codificación de `workoutId` (reversible, y con los ids en orden INVERSO al
+// variation_index a propósito — ver `rung` arriba):
+//     workoutId = base(disciplina) + nivelN*100 + (11 - variationIndex)
+//   nado 1000 · carrera 2000.
+
+const DISC_NATACION = 1;
+const FAM_NAT = "70000000-0000-4000-8000-00000000fa01";
+const FAM_RUN = "70000000-0000-4000-8000-00000000fa02";
+/** Niveles que existen en el catálogo de este fixture. */
+const LADDER_LEVELS = [3, 6, 9];
+const LADDER_RUNGS = [1, 2, 3, 4, 5];
+const LADDER_WEEKS = ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02", "2026-02-09"];
+/** La 4.ª semana es la DESCARGA: ahí la escalera tiene que BAJAR (R5). */
+const LADDER_WEEK_TYPES = ["CARGA", "CARGA", "CARGA", "REC", "CARGA", "CARGA"];
+const LADDER_MICRO_IDS = LADDER_WEEKS.map((_, i) => `41000000-0000-4000-8000-00000000000${i + 1}`);
+
+const ladderWorkoutId = (disciplineId: number, levelN: number, vi: number) =>
+  (disciplineId === DISC_NATACION ? 1000 : 2000) + levelN * 100 + (11 - vi);
+/** Decodifica el id: peldaño, nivel y disciplina de una fila insertada. */
+const viOf = (workoutId: number) => 11 - (workoutId % 100);
+const levelNOf = (workoutId: number) => Math.floor((workoutId % 1000) / 100);
+const isSwim = (workoutId: number) => workoutId < 2000;
+
+interface LadderFixtureOptions {
+  /** Borra `family_id` de todo el catálogo: sin escalera, debe caer a la rotación. */
+  noFamily?: boolean;
+  existingAssignments?: FakeExistingAssignment[];
+}
+
+function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
+  supabase: SupabaseLike;
+  insertedRows: FakeAssignmentRow[];
+  deletedIds: string[];
+} {
+  const insertedRows: FakeAssignmentRow[] = [];
+  const deletedIds: string[] = [];
+  const catalog = [DISC_NATACION, DISC_CARRERA].flatMap((discId) =>
+    LADDER_LEVELS.flatMap((levelN) =>
+      LADDER_RUNGS.map((vi) => ({
+        id: ladderWorkoutId(discId, levelN, vi),
+        variation_index: vi,
+        workout_blocks: {
+          discipline_id: discId,
+          zone_id: ZONE_Z2,
+          objective_id: 1,
+          level_id: 100 + levelN,
+          estimated_tss: 40,
+          family_id: opts.noFamily ? null : discId === DISC_NATACION ? FAM_NAT : FAM_RUN,
+        },
+      })),
+    ),
+  );
+  const supabase: SupabaseLike = {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    from(table: string): any {
+      switch (table) {
+        case "disciplines":
+          return makeChain({
+            data: [
+              { id: DISC_NATACION, code: "natacion" },
+              { id: DISC_CARRERA, code: "carrera" },
+            ],
+            error: null,
+          });
+        case "zones":
+          return makeChain({ data: [{ id: ZONE_Z2, code: "Z2" }], error: null });
+        case "athlete_levels":
+          return makeChain({ data: LADDER_LEVELS.map((n) => ({ id: 100 + n, n })), error: null });
+        case "objectives":
+          return makeChain({ data: [], error: null });
+        case "periodizations":
+          return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
+        case "athletes":
+          return makeChain({ data: { available_days: [1, 2, 3, 4, 5, 6, 7] }, error: null });
+        case "athlete_discipline_levels":
+          // Nado N9 + carrera N3 ⇒ la MEDIA REDONDEADA que hacía el motor era
+          // N6, que es justo el nivel que ninguna de las dos debe recibir.
+          return makeChain({ data: [{ level_id: 109 }, { level_id: 103 }], error: null });
+        case "workouts":
+          return makeChain({ data: catalog, error: null });
+        case "mesocycles":
+          return makeChain({ data: [{ id: MESO_ID, phase_id: PHASE_ID }], error: null });
+        case "training_phases":
+          return makeChain({ data: [{ id: PHASE_ID, code: "especifico" }], error: null });
+        case "microcycles":
+          return makeChain({
+            data: LADDER_MICRO_IDS.map((id, i) => ({
+              id,
+              week_start: LADDER_WEEKS[i]!,
+              microcycle_type: LADDER_WEEK_TYPES[i]!,
+              mesocycle_id: MESO_ID,
+              target_tss: 300,
+            })),
+            error: null,
+          });
+        case "microcycle_zone_distribution":
+          return makeFilteredChain(
+            LADDER_MICRO_IDS.flatMap((microcycle_id) =>
+              [DISC_NATACION, DISC_CARRERA].map((discipline_id) => ({
+                microcycle_id,
+                zone_id: ZONE_Z2,
+                discipline_id,
+                planned_sessions_count: 1,
+              })),
+            ),
+          );
+        case "microcycle_plan_volume":
+          return makeFilteredChain(
+            LADDER_MICRO_IDS.flatMap((microcycle_id) =>
+              [DISC_NATACION, DISC_CARRERA].map((discipline_id) => ({
+                microcycle_id,
+                discipline_id,
+                planned_duration_s: 3 * 3600,
+                planned_sessions_count: 1,
+              })),
+            ),
+          );
+        case "workout_assignments":
+          return {
+            select: () => makeFilteredChain(opts.existingAssignments ?? []),
+            delete: () => {
+              const chain: Record<string, unknown> = {};
+              chain.in = (_c: string, ids: string[]) => {
+                deletedIds.push(...ids);
+                return makeChain({ error: null });
+              };
+              chain.eq = () => chain;
+              chain.then = (resolve: (v: unknown) => void) => Promise.resolve({ error: null }).then(resolve);
+              return chain;
+            },
+            insert: (rows: FakeAssignmentRow[]) => {
+              insertedRows.push(...rows);
+              return Promise.resolve({ error: null });
+            },
+          };
+        default:
+          throw new Error(`fake supabase (escalera): tabla no esperada: "${table}"`);
+      }
+    },
+  };
+  return { supabase, insertedRows, deletedIds };
+}
+
+/** Peldaño entregado en cada una de las 6 semanas, para una disciplina. */
+function rungsByWeek(rows: FakeAssignmentRow[], swim: boolean): number[] {
+  return LADDER_MICRO_IDS.map((microId) => {
+    const row = rows.find((r) => r.microcycle_id === microId && isSwim(r.workout_id) === swim);
+    return row ? viOf(row.workout_id) : -1;
+  });
+}
+
+const NIVELES_POR_DISCIPLINA = { natacion: 9, carrera: 3 } as const;
+
+describe("assignCatalogWorkouts — (a) semanas consecutivas: la escalera SUBE un peldaño por semana", () => {
+  it("nado y carrera suben 1→2→3 en las tres semanas de carga", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(rungsByWeek(insertedRows, true).slice(0, 3)).toEqual([1, 2, 3]);
+    expect(rungsByWeek(insertedRows, false).slice(0, 3)).toEqual([1, 2, 3]);
+  });
+
+  it("NO es el paseo cíclico de la rotación: 6 semanas sobre 5 peldaños no cierran el círculo [SABOTAJE]", async () => {
+    // `pickRotating` (`seed % n`, n=5, ORDENANDO POR workoutId) da en este
+    // fixture 5,4,3,2,1,5: recorre la escalera y vuelve al punto de partida.
+    // Que la semana 6 NO repita la semana 1, y que además esté MÁS ARRIBA, es
+    // justo lo que un paseo cíclico no puede cumplir.
+    const { supabase, insertedRows } = makeLadderSupabase();
+    await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+    const nado = rungsByWeek(insertedRows, true);
+    expect(nado[5]).not.toBe(nado[0]);
+    expect(nado[5]!).toBeGreaterThan(nado[0]!);
+  });
+});
+
+describe("assignCatalogWorkouts — (b) la semana de DESCARGA baja de peldaño (R5)", () => {
+  it("la 4.ª semana (REC) entrega un peldaño MENOR que la 3.ª, y luego se retoma la subida", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase();
+
+    await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    const nado = rungsByWeek(insertedRows, true);
+    const carrera = rungsByWeek(insertedRows, false);
+    expect(nado[3]!).toBeLessThan(nado[2]!);
+    expect(carrera[3]!).toBeLessThan(carrera[2]!);
+    // Volcado completo de las 6 semanas: sube, baja en la descarga, vuelve a subir.
+    expect(nado).toEqual([1, 2, 3, 2, 3, 4]);
+    expect(carrera).toEqual([1, 2, 3, 2, 3, 4]);
+  });
+});
+
+describe("assignCatalogWorkouts — (c) cada disciplina recibe SU nivel, no la media", () => {
+  it("N9 en nado y N3 en carrera: ninguna sesión sale con el N6 promediado", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows.length).toBeGreaterThan(0);
+    const nado = insertedRows.filter((r) => isSwim(r.workout_id));
+    const carrera = insertedRows.filter((r) => !isSwim(r.workout_id));
+    expect(nado).toHaveLength(LADDER_WEEKS.length);
+    expect(carrera).toHaveLength(LADDER_WEEKS.length);
+    expect(nado.every((r) => levelNOf(r.workout_id) === 9)).toBe(true);
+    expect(carrera.every((r) => levelNOf(r.workout_id) === 3)).toBe(true);
+    // El bug: media redondeada de (9,3) = 6 en las DOS.
+    expect(insertedRows.some((r) => levelNOf(r.workout_id) === 6)).toBe(false);
+  });
+
+  it("SIN el mapa por disciplina se sigue promediando a N6 [SABOTAJE: el bug, reproducido]", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase();
+
+    await assignCatalogWorkouts(supabase, PERIO_ID);
+
+    expect(insertedRows.every((r) => levelNOf(r.workout_id) === 6)).toBe(true);
+  });
+
+  it("una disciplina AUSENTE del mapa cae al representativo, sin arrastrar a la que sí está", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase();
+
+    await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: { natacion: 9 },
+    });
+
+    expect(insertedRows.filter((r) => isSwim(r.workout_id)).every((r) => levelNOf(r.workout_id) === 9)).toBe(true);
+    expect(insertedRows.filter((r) => !isSwim(r.workout_id)).every((r) => levelNOf(r.workout_id) === 6)).toBe(true);
+  });
+});
+
+describe("assignCatalogWorkouts — (d) sin escalera disponible cae a la rotación, sin romper", () => {
+  it("catálogo sin family_id: siembra igual y CONSERVA LA VARIEDAD (no clava el mismo entreno)", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({ noFamily: true });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.created).toBe(LADDER_WEEKS.length * 2);
+    expect(result.unresolved).toBe(0);
+    // Sin escalera manda la rotación: variedad semana a semana (P1 it05).
+    const nado = insertedRows.filter((r) => isSwim(r.workout_id)).map((r) => r.workout_id);
+    expect(new Set(nado).size).toBeGreaterThan(1);
+    // …y el nivel por disciplina se sigue respetando.
+    expect(nado.every((id) => levelNOf(id) === 9)).toBe(true);
+  });
+});
+
+describe("assignCatalogWorkouts — la escalera NO rompe el determinismo del alcance (P0 69fed57)", () => {
+  it("regenerar SOLO las 3 últimas semanas da los MISMOS entrenos que regenerar el plan entero", async () => {
+    const full = makeLadderSupabase();
+    await assignCatalogWorkouts(full.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    const partial = makeLadderSupabase();
+    await assignCatalogWorkouts(partial.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+      microcycleIds: LADDER_MICRO_IDS.slice(3),
+    });
+
+    const key = (r: FakeAssignmentRow) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`;
+    const lateWeeks = new Set(LADDER_MICRO_IDS.slice(3));
+    expect(partial.insertedRows.map(key).sort()).toEqual(
+      full.insertedRows.filter((r) => lateWeeks.has(r.microcycle_id)).map(key).sort(),
+    );
+    // Y el peldaño de la semana 4 (la primera del alcance) es el que le tocaba
+    // por historia, no el 1 de "familia estrenada".
+    expect(rungsByWeek(partial.insertedRows, true)[3]).toBe(2);
+  });
+});
+
+describe("assignCatalogWorkouts — (e) el fix de 69fed57 sigue vivo con la escalera puesta", () => {
+  it("lo del coach se preserva y solo se regenera lo del motor", async () => {
+    const delCoach = existingAssignment({
+      id: "coach-w1",
+      microcycle_id: LADDER_MICRO_IDS[0]!,
+      scheduled_date: LADDER_WEEKS[0]!,
+      session_id: "90000000-0000-4000-8000-000000000001",
+    });
+    const delMotor = engineSeededAssignment({
+      id: "motor-w1",
+      microcycle_id: LADDER_MICRO_IDS[0]!,
+      scheduled_date: LADDER_WEEKS[0]!,
+      workout_id: ladderWorkoutId(DISC_NATACION, 9, 1),
+    });
+    const { supabase, deletedIds } = makeLadderSupabase({
+      existingAssignments: [delCoach, delMotor],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).toEqual(["motor-w1"]); // [SABOTAJE] el gemelo del motor SÍ cae
+    expect(result.preserved).toBe(1);
+    expect(result.deleted).toBe(1);
   });
 });

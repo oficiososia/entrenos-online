@@ -197,6 +197,14 @@ export async function fillFotoGridCore(
   }
   const disciplines = getEnduranceDisciplines(sportCode);
 
+  // NIVEL REAL POR DISCIPLINA (nado N9 / bici N8 / carrera N6…). Se resuelve en
+  // el paso 1c de abajo y se declara AQUÍ, fuera de aquel try, porque además de
+  // los avisos lo consume `assignCatalogWorkouts` al final (Capa 3): antes se
+  // resolvía, se usaba solo para el aviso y se tiraba, y el sembrado volvía a
+  // leerlo para hacer la MEDIA — un N9 en nado y N3 en carrera acababa con N6
+  // en las dos. Vacío = no se pudo resolver → el sembrado usa su fallback.
+  let disciplineLevels: Partial<Record<Discipline, number>> = {};
+
   // 1c. AVISOS del plan (P1 it01: degradación silenciosa). El motor computa y
   //     PERSISTE los avisos de honestidad (ventana insuficiente por distancia,
   //     horas/nivel asumidos, sin evento, limitador elegido pero sin efecto) en
@@ -215,7 +223,6 @@ export async function fillFotoGridCore(
     // resolveDisciplineLevels / resolveEffectiveLimiterDiscipline) para que el
     // aviso no pueda divergir de lo que realmente se aplica.
     let limiterDisciplines: Array<Discipline | "none"> = [];
-    let disciplineLevels: Partial<Record<Discipline, number>> = {};
     // `undefined` mientras no se haya podido consultar el atleta: distinto de
     // `null` (consultado y sin dato) — solo el segundo genera aviso.
     let currentCtl: number | null | undefined;
@@ -614,6 +621,9 @@ export async function fillFotoGridCore(
       requestedSet == null ? microIdsToFill : microIdsToFill.filter((id) => requestedSet.has(id));
     const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
       microcycleIds: calendarMicrocycleIds,
+      // El nivel REAL de cada disciplina, ya resuelto arriba (paso 1c). Sin
+      // esto, assignCatalogWorkouts volvía a leerlo y lo promediaba.
+      levelByDiscipline: disciplineLevels,
     });
     let weekSchedules: WeekSchedule[] = [];
     if (assigned.ok) {
