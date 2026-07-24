@@ -166,6 +166,41 @@ export interface MesocycleModePreviewResult {
 }
 export type MesocycleModePreviewError = { ok: false; error: string };
 
+/**
+ * Microciclos de los mesociclos indicados — el ALCANCE del re-render del
+ * CALENDARIO (P0, ver `FillFotoOptions` en lib/periodization/foto-fill-core.ts).
+ *
+ * Por qué basta con el mesociclo editado: el modo de bloque y el limitador
+ * por bloque solo entran en `recomputeZoneTargetsForDials` (que lee el modo de
+ * CADA mesociclo por separado) y en los hooks de intención de
+ * `fillFotoGridCore` (mapeados microciclo→mesociclo). El presupuesto de horas
+ * NO los mira: `seedPlanVolumeCore` resuelve el limitador del ATLETA
+ * (`resolveDeclaredLimiter`), nunca `mesocycles.coach_limiter_discipline`. Así
+ * que cambiar el modo del bloque 3 no altera ni la rejilla ni el calendario de
+ * los bloques 1, 2 y 4 — y no hay razón para rehacerlos (antes se borraban
+ * enteros).
+ *
+ * Ante cualquier fallo devuelve `null` = "no sé acotar" → el caller no acota y
+ * se comporta como siempre (nunca acota de MENOS por un error de lectura).
+ */
+async function microcycleIdsOfMesocycles(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: { from: (table: string) => any },
+  mesocycleIds: readonly string[],
+): Promise<string[] | null> {
+  if (mesocycleIds.length === 0) return null;
+  const { data, error } = await supabase
+    .from("microcycles")
+    .select("id")
+    .in("mesocycle_id", [...new Set(mesocycleIds)]);
+  if (error) {
+    console.error("[mesocycle-mode-actions] microcycleIdsOfMesocycles", error);
+    return null;
+  }
+  const ids = ((data ?? []) as Array<{ id: string }>).map((m) => m.id);
+  return ids.length > 0 ? ids : null;
+}
+
 function aggregateMesoDeltas(diffs: MicrocycleZoneTargetDiff[]): MesocycleModeZoneDelta[] {
   const recomputed = diffs.filter((d) => d.after !== null);
   if (recomputed.length === 0) return [];
@@ -379,7 +414,17 @@ export async function saveMesocycleBlockMode(input: {
   }
 
   // 4. Re-renderizar la foto (sesiones por zona x disciplina) desde los % nuevos.
-  const fillResult = await fillFotoGridCore(supabase, input.periodizationId, "overwrite", coachId);
+  //    El CALENDARIO solo se rehace en las semanas de ESTE bloque (ver
+  //    microcycleIdsOfMesocycles): elegir un modo no puede llevarse por delante
+  //    los entrenos que el coach o la IA pusieron en el resto del plan.
+  const calendarMicrocycleIds = await microcycleIdsOfMesocycles(supabase, [input.mesocycleId]);
+  const fillResult = await fillFotoGridCore(
+    supabase,
+    input.periodizationId,
+    "overwrite",
+    coachId,
+    calendarMicrocycleIds ? { calendarMicrocycleIds } : undefined,
+  );
   if (!fillResult.ok) {
     return { ok: false, error: `Targets actualizados pero falló el re-render de la foto: ${fillResult.error}` };
   }
@@ -716,8 +761,19 @@ export async function saveBlockIntents(
     }
   }
 
-  // 5. UN SOLO re-render de la foto.
-  const fillResult = await fillFotoGridCore(supabase, periodizationId, "overwrite", coachId);
+  // 5. UN SOLO re-render de la foto, con el CALENDARIO acotado a los bloques
+  //    que esta llamada ha tocado (mismo criterio que saveMesocycleBlockMode).
+  const calendarMicrocycleIds = await microcycleIdsOfMesocycles(
+    supabase,
+    blocks.map((b) => b.mesocycleId),
+  );
+  const fillResult = await fillFotoGridCore(
+    supabase,
+    periodizationId,
+    "overwrite",
+    coachId,
+    calendarMicrocycleIds ? { calendarMicrocycleIds } : undefined,
+  );
   if (!fillResult.ok) {
     return {
       ok: false,

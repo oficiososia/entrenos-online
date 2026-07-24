@@ -261,6 +261,14 @@ export async function saveCoachDials(input: {
   }
 
   // 4. Re-renderizar la foto (sesiones por zona x disciplina) desde los % nuevos.
+  //    SIN acotar el calendario, a diferencia de los modos de bloque o los
+  //    targets de una semana: un dial es PLAN-WIDE de verdad.
+  //    `volume_vs_intensity` mueve el presupuesto de horas del plan entero un
+  //    +-12% (lib/periodization/seed-plan-volume-core.ts:313-326) y con el el
+  //    numero de sesiones de CADA semana, asi que la rejilla y el calendario
+  //    cambian en todas. Lo que protege aqui el trabajo del coach y de la IA no
+  //    es el alcance sino el criterio de propiedad de
+  //    `isEngineSeededAssignment` (lib/periodization/assign-catalog-workouts.ts).
   const fillResult = await fillFotoGridCore(supabase, input.periodizationId, "overwrite", coachId);
   if (!fillResult.ok) {
     return { ok: false, error: `Targets actualizados pero fallo el re-render de la foto: ${fillResult.error}` };
@@ -319,6 +327,9 @@ export async function revertCoachDials(periodizationId: string): Promise<DialAct
     }
   }
 
+  // Plan-wide a proposito, por el mismo motivo que saveCoachDials (el dial de
+  // volumen mueve las horas de TODO el plan). El trabajo del coach lo protege
+  // el criterio de propiedad, no el alcance.
   const fillResult = await fillFotoGridCore(supabase, periodizationId, "overwrite", coachId);
   if (!fillResult.ok) {
     return { ok: false, error: `Targets revertidos pero fallo el re-render de la foto: ${fillResult.error}` };

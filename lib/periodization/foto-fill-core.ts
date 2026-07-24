@@ -64,12 +64,46 @@ export type FillFotoResult =
        * 0 cuando el atleta no hace gimnasio o ya estaban puestas.
        */
       strengthAssignmentsCreated?: number;
+      /**
+       * P0 (§ "QUÉ SE BORRA Y QUÉ NO" de assign-catalog-workouts.ts):
+       * asignaciones planificadas del alcance que NO eran del motor y por tanto
+       * NO se tocaron — trabajo del coach o de la IA. Antes este número era
+       * siempre 0 porque el rellenado se lo llevaba todo por delante.
+       */
+      assignmentsPreserved?: number;
     }
   | { ok: false; error: string };
 
 export interface SupabaseLike extends SeedSupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
+}
+
+export interface FillFotoOptions {
+  /**
+   * Microciclos cuyo CALENDARIO (`workout_assignments`) puede rehacer esta
+   * llamada. Ausente = los que esta pasada rellena (en "overwrite", todos).
+   *
+   * Existe porque no todo disparo del rellenado cambia el plan entero: guardar
+   * los targets de UNA semana (`upsertMicrocycleZoneTargets`) o aceptar un
+   * objetivo de UN tramo (`acceptPeriodObjective`) no tiene por qué rehacer el
+   * calendario de las otras 50. Acota SOLO el calendario, NO la rejilla:
+   *   - la rejilla (`microcycle_zone_distribution`) se sigue recomputando con
+   *     TODAS las semanas del plan porque `computeZoneDistribution` usa la
+   *     POSICIÓN de la semana en el array como semilla de su rotación
+   *     determinista (foto-fill.ts:672) — trocearla cambiaría los valores;
+   *   - los recomputos deterministas (horas, TSS, tipado) dan lo mismo semana a
+   *     semana, así que las semanas fuera del alcance conservan exactamente la
+   *     rejilla que ya tenían y su calendario no queda desfasado.
+   *
+   * Quien SÍ cambia el plan entero (los diales: `volume_vs_intensity` mueve el
+   * presupuesto de horas ±12% de todo el plan en
+   * seed-plan-volume-core.ts:313-326, y con él el nº de sesiones de cada
+   * semana) NO debe pasar esto: ahí el re-render completo es correcto, y lo que
+   * protege el trabajo del coach es el criterio de propiedad de
+   * `isEngineSeededAssignment`.
+   */
+  calendarMicrocycleIds?: readonly string[];
 }
 
 /**
@@ -89,6 +123,7 @@ export async function fillFotoGridCore(
    * volume is written (e.g. callers that cannot supply the owner).
    */
   coachId?: string,
+  options?: FillFotoOptions,
 ): Promise<FillFotoResult> {
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
@@ -566,14 +601,26 @@ export async function fillFotoGridCore(
   let assignmentsCreated: number | undefined;
   let assignmentsGenerated: number | undefined;
   let assignmentsUnresolved: number | undefined;
+  let assignmentsPreserved: number | undefined;
   let strengthAssignmentsCreated: number | undefined;
   try {
-    const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets);
+    // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
+    // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
+    // una semana cuya rejilla ni ha mirado. Si el caller acota más
+    // (calendarMicrocycleIds), se intersecta: nunca puede AMPLIAR el alcance.
+    const requested = options?.calendarMicrocycleIds;
+    const requestedSet = requested == null ? null : new Set(requested);
+    const calendarMicrocycleIds =
+      requestedSet == null ? microIdsToFill : microIdsToFill.filter((id) => requestedSet.has(id));
+    const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
+      microcycleIds: calendarMicrocycleIds,
+    });
     let weekSchedules: WeekSchedule[] = [];
     if (assigned.ok) {
       assignmentsCreated = assigned.created;
       assignmentsGenerated = assigned.generated;
       assignmentsUnresolved = assigned.unresolved;
+      assignmentsPreserved = assigned.preserved;
       weekSchedules = assigned.weekSchedules;
       // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
       // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
@@ -616,6 +663,7 @@ export async function fillFotoGridCore(
     assignmentsCreated,
     assignmentsGenerated,
     assignmentsUnresolved,
+    assignmentsPreserved,
     strengthAssignmentsCreated,
   };
 }

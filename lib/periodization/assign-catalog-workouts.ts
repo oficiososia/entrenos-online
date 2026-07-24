@@ -12,8 +12,38 @@
  * duración×IF² (una salida larga pesa más que un opener); progresa por semana y
  * descarga en REC. Los GENERADOS llevan nota honesta en `custom_description`
  * ("⚙ adaptado… pendiente de validación") — semilla de la cola de validación
- * del coach (docs/specs/planificacion-3-capas). Idempotente: borra las
- * asignaciones del plan antes de recrear. No-fatal por contrato del caller.
+ * del coach (docs/specs/planificacion-3-capas). No-fatal por contrato del caller.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * P0 — QUÉ SE BORRA Y QUÉ NO (antes: pérdida de trabajo del coach y de la IA)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Hasta este fix la idempotencia se conseguía con un
+ * `DELETE … WHERE microcycle_id IN (TODOS los del plan) AND status='planned'`
+ * — es decir, el plan ENTERO en CADA pasada, sin mirar de quién era cada fila.
+ * Como TODO lo que se planifica nace con `status='planned'`, ese borrado se
+ * llevaba por delante las propuestas de IA aceptadas
+ * (app/(app)/chat/proposals-actions.ts), los entrenos y sesiones asignados a
+ * mano (app/(app)/periodization/actions.ts · assignWorkout/assignSession), la
+ * fuerza (assign-strength-sessions.ts), las semanas duplicadas
+ * (duplicate-week.ts) y la cola "Por validar" ya revisada. Y no lo disparaba
+ * solo "Regenerar": también guardar un dial, un modo de bloque o un objetivo
+ * de periodo.
+ *
+ * Ahora el borrado tiene DOS límites, ambos verificables:
+ *
+ *  1. ALCANCE — solo los microciclos que ESTA ejecución regenera
+ *     (`options.microcycleIds`; sin él, todo el plan, como antes).
+ *     `fillFotoGridCore` le pasa los microciclos que acaba de rellenar, así que
+ *     "Rellenar" (fill-empty) ya no puede tocar una semana que no tocó.
+ *
+ *  2. PROPIEDAD — solo las filas que el motor puede DEMOSTRAR que sembró él
+ *     (`isEngineSeededAssignment`, abajo, con el inventario de columnas y sus
+ *     límites). Todo lo demás sobrevive; y para no duplicar encima de lo que
+ *     sobrevive, las filas nuevas se saltan los huecos
+ *     (microciclo, fecha, workout) ya ocupados.
+ *
+ * El criterio lo copia de su hermana `assign-strength-sessions.ts` (§
+ * "Idempotente SIN borrar nada ajeno"), que ya lo hacía bien a propósito.
  *
  * Obj6 completo: además del texto, cada fila GENERADA escribe
  * `generated_status: 'pending'` (columna nueva, supabase/migrations/
@@ -38,6 +68,102 @@ export interface SupabaseLike {
   from: (table: string) => any;
 }
 
+/**
+ * Marcador de texto que este módulo escribe en `custom_description` de las
+ * filas GENERADAS (zona adyacente adaptada). Duplicado a propósito del
+ * privado de `validation-queue.ts`: aquí es el ÚNICO texto que el motor firma,
+ * y por tanto parte del criterio de propiedad de abajo.
+ */
+export const GENERATED_MARKER = "⚙ GENERADO:";
+
+/**
+ * Lo mínimo que hay que leer de una `workout_assignments` para saber DE QUIÉN
+ * es. Los campos opcionales son los que un despliegue viejo puede no servir
+ * (`generated_status` antes de su migración) — `undefined` = "sin información",
+ * nunca "no".
+ */
+export interface AssignmentOwnershipFields {
+  workout_id: number | null;
+  session_id?: string | null;
+  scheduled_time?: string | null;
+  custom_description: string | null;
+  /** `numeric(6,1)`: PostgREST puede servirlo como number o como string. */
+  planned_tss?: number | string | null;
+  generated_status?: string | null;
+  override_warmup_session_id?: string | null;
+  override_cooldown_session_id?: string | null;
+}
+
+/**
+ * ¿Esta asignación la sembró EL MOTOR (y por tanto puede regenerarla), o la
+ * puso una persona (o la aceptó)?
+ *
+ * INVENTARIO DE COLUMNAS (verificado contra los escritores reales, no supuesto).
+ * El motor escribe SIEMPRE, y solo, este shape:
+ *   `{microcycle_id, workout_id≠null, scheduled_date, status:'planned',
+ *     planned_tss, planned_duration_s, custom_description: null|'⚙ GENERADO:…',
+ *     generated_status: null|'pending'}`
+ * y NUNCA toca `scheduled_time`, `session_id` ni los `override_*`.
+ *
+ * De ahí las seis condiciones de abajo, cada una atada a un escritor concreto:
+ *
+ *  - `workout_id == null`   → fuerza (assign-strength-sessions.ts), texto libre
+ *                             del coach (assignWorkout) o propuesta de IA
+ *                             aceptada como custom
+ *                             (chat/proposals-actions.ts · acceptAsCustom).
+ *  - `session_id != null`   → sesión de biblioteca (assignSession, y el
+ *                             copiloto que asigna una pieza).
+ *  - `scheduled_time != null` → alguien le puso hora; el motor no pone ninguna.
+ *  - `override_*  != null`  → alguien le cambió el calentamiento/vuelta a la
+ *                             calma (effective-segments).
+ *  - `custom_description` con texto que NO es el marcador del motor → lo
+ *                             escribió una persona o la IA.
+ *  - `generated_status` 'accepted'/'rejected' → el coach YA pasó por la cola
+ *                             "Por validar" y decidió (actions.ts ·
+ *                             acceptGeneratedAssignment). 'pending' y null
+ *                             siguen siendo del motor.
+ *
+ * ── LÍMITE CONOCIDO (leer antes de tocar esto) ───────────────────────────────
+ * `planned_tss == null` también protege. NO es una firma del motor: es la
+ * ÚNICA señal que hoy separa una fila sembrada por el motor de un entreno de
+ * catálogo que el coach asignó A MANO, porque `assignWorkout`
+ * (app/(app)/periodization/actions.ts:479, y sus 3 puntos de UI:
+ * add-assignment-sheet.tsx, quick-add-popover.tsx, periodization-timeline.tsx)
+ * inserta EXACTAMENTE `{microcycle_id, scheduled_date, workout_id}` — byte a
+ * byte lo mismo que el motor salvo la carga por sesión, que el coach nunca
+ * escribe. Igual que `buildDuplicatedAssignmentRows` (duplicate-week.ts), que
+ * tampoco copia `planned_tss`.
+ *
+ * La condición solo puede ESTRECHAR el borrado (es una AND más): todo lo que
+ * clasifica mal queda PROTEGIDO, nunca destruido. Sus dos costes, asumidos y
+ * acotados:
+ *   a) una fila del motor sin carga (plan sin rango de TSS en la metodología Y
+ *      bloque de catálogo sin `estimated_tss`) sobrevive a su regeneración —
+ *      el anti-duplicado por hueco (microciclo, fecha, workout) evita que se
+ *      duplique al repetir la pasada;
+ *   b) NO protege las filas de `orchestrate_micro_commit`
+ *      (supabase/migrations/20260611130100_patch_micro_commit.sql), que
+ *      escribe `workout_id + planned_tss` sin ninguna otra marca y por tanto
+ *      es indistinguible del motor.
+ *
+ * (b) no se puede cerrar con las columnas de hoy. El dato que falta es una
+ * PROCEDENCIA explícita en `workout_assignments` — p.ej.
+ * `source text check (source in ('engine','coach','ai'))`, escrita por cada
+ * insertador — que convertiría todo esto en un `where source = 'engine'`.
+ * Mientras no exista, este predicado es el mejor límite demostrable.
+ */
+export function isEngineSeededAssignment(a: AssignmentOwnershipFields): boolean {
+  if (a.workout_id == null) return false;
+  if (a.session_id != null) return false;
+  if (a.scheduled_time != null) return false;
+  if (a.override_warmup_session_id != null) return false;
+  if (a.override_cooldown_session_id != null) return false;
+  if (a.custom_description != null && !a.custom_description.startsWith(GENERATED_MARKER)) return false;
+  if (a.generated_status != null && a.generated_status !== "pending") return false;
+  if (a.planned_tss == null) return false;
+  return true;
+}
+
 export type AssignResult =
   | {
       ok: true;
@@ -45,6 +171,20 @@ export type AssignResult =
       generated: number;
       unresolved: number;
       schedWarningWeeks: number;
+      /** Filas del motor borradas para regenerarlas (0 = no había nada suyo). */
+      deleted: number;
+      /**
+       * Asignaciones PLANIFICADAS del alcance que NO se tocaron por no ser del
+       * motor (trabajo del coach / de la IA). Es la métrica del P0: antes,
+       * todas estas se perdían en cada pasada.
+       */
+      preserved: number;
+      /**
+       * Filas nuevas que NO se insertaron porque su hueco (microciclo, fecha,
+       * workout) ya estaba ocupado por una asignación preservada — el
+       * anti-duplicado que sostiene la idempotencia.
+       */
+      skippedOccupied: number;
       /**
        * Semana de RESISTENCIA ya colocada en dias, por microciclo — el mismo
        * `buildWeekSchedule` que se usa aqui dentro, expuesto para que
@@ -166,6 +306,65 @@ async function loadCatalogIndex(
   return index;
 }
 
+/** Fila existente, con lo justo para decidir propiedad y ocupación de hueco. */
+interface ExistingAssignmentRow extends AssignmentOwnershipFields {
+  id: string;
+  microcycle_id: string;
+  scheduled_date: string;
+}
+
+/** Columnas de propiedad SIN `generated_status` (el fallback defensivo). */
+const OWNERSHIP_SELECT_BASE =
+  "id, microcycle_id, scheduled_date, workout_id, session_id, scheduled_time, custom_description, planned_tss, override_warmup_session_id, override_cooldown_session_id";
+
+/**
+ * Asignaciones PLANIFICADAS de los microciclos dados, con las columnas que
+ * `isEngineSeededAssignment` necesita.
+ *
+ * DEFENSIVO (mismo patrón que `queries.ts` y que el INSERT de más abajo): si
+ * `workout_assignments.generated_status` todavía no está desplegada (42703),
+ * reintenta sin ella. Las filas llegan entonces con el campo AUSENTE
+ * (`undefined`, no `null`) y el predicado lo lee como "sin información" — cae
+ * al marcador de texto, que es la señal que existía antes de esa columna.
+ *
+ * Un fallo aquí NO se traga: sin saber de quién es cada fila no se puede
+ * borrar nada, así que se propaga como error y el caller (no-fatal) deja el
+ * calendario intacto.
+ */
+async function loadPlannedAssignments(
+  supabase: SupabaseLike,
+  microcycleIds: readonly string[],
+): Promise<{ ok: true; rows: ExistingAssignmentRow[] } | { ok: false; error: string }> {
+  const query = (select: string) =>
+    supabase
+      .from("workout_assignments")
+      .select(select)
+      .in("microcycle_id", microcycleIds)
+      .eq("status", "planned");
+
+  const { data, error } = await query(`${OWNERSHIP_SELECT_BASE}, generated_status`);
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[assignCatalogWorkouts] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — leyendo la propiedad de las asignaciones sin ese campo",
+    );
+    const retry = await query(OWNERSHIP_SELECT_BASE);
+    if (retry.error) return { ok: false, error: retry.error.message };
+    return { ok: true, rows: (retry.data ?? []) as ExistingAssignmentRow[] };
+  }
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, rows: (data ?? []) as ExistingAssignmentRow[] };
+}
+
+/** Opciones de ALCANCE — ver el §P0 de la cabecera del módulo. */
+export interface AssignCatalogOptions {
+  /**
+   * Microciclos que esta ejecución puede regenerar (borrar lo suyo + recrear).
+   * Ausente = todos los del plan (comportamiento histórico). Lista vacía = no
+   * se toca NADA: ni se borra ni se crea.
+   */
+  microcycleIds?: readonly string[];
+}
+
 /**
  * Enlaza cada sesión de la foto con un entreno del catálogo (o generado) y crea
  * las workout_assignments. `defaultLevelN` = nivel representativo del atleta.
@@ -182,6 +381,7 @@ export async function assignCatalogWorkouts(
    * recibe override; el comportamiento es el de antes (duración = catálogo).
    */
   longSessionTargets?: LongSessionTarget[],
+  options?: AssignCatalogOptions,
 ): Promise<AssignResult> {
   // Lookups.
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -244,20 +444,35 @@ export async function assignCatalogWorkouts(
   if (micros.length === 0) return { ok: false, error: "El plan no tiene microciclos." };
   const microById = new Map(micros.map((m) => [m.id, m] as const));
   const microIds = micros.map((m) => m.id);
+  // ALCANCE (§P0 de la cabecera): los microciclos que ESTA ejecución regenera.
+  // Se intersecta con los del plan para que un id ajeno/viejo no pueda colar un
+  // borrado fuera de la periodización.
+  const inScope = options?.microcycleIds != null ? new Set(options.microcycleIds) : null;
+  const scopeIds = inScope ? microIds.filter((id) => inScope.has(id)) : microIds;
+  if (scopeIds.length === 0) {
+    // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
+    // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
+    // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
+    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [] };
+  }
+  // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
+  // la semilla determinista de la variación por semana, así que regenerar media
+  // periodización debe dar exactamente los mismos entrenos que regenerarla
+  // entera.
   const weekIndexByMicro = new Map<string, number>();
   [...micros].sort((a, b) => a.week_start.localeCompare(b.week_start)).forEach((m, i) => weekIndexByMicro.set(m.id, i));
 
   const { data: zdRows } = await supabase
     .from("microcycle_zone_distribution")
     .select("microcycle_id, zone_id, discipline_id, planned_sessions_count")
-    .in("microcycle_id", microIds);
+    .in("microcycle_id", scopeIds);
   const zd = (zdRows ?? []) as Array<{ microcycle_id: string; zone_id: number; discipline_id: number; planned_sessions_count: number }>;
 
   // Duración/sesiones por (microciclo, disciplina) → peso por sesión.
   const { data: pvRows } = await supabase
     .from("microcycle_plan_volume")
     .select("microcycle_id, discipline_id, planned_duration_s, planned_sessions_count")
-    .in("microcycle_id", microIds);
+    .in("microcycle_id", scopeIds);
   const durHByMicroDisc = new Map<string, number>();
   const sessByMicroDisc = new Map<string, number>();
   for (const r of (pvRows ?? []) as Array<{ microcycle_id: string; discipline_id: number; planned_duration_s: number | null; planned_sessions_count: number | null }>) {
@@ -414,14 +629,35 @@ export async function assignCatalogWorkouts(
     }
   }
 
-  // Idempotente: borra las asignaciones PLANIFICADAS del plan y recrea. (No toca
-  // las completadas: si el atleta ya hizo entrenos, no se pisan.)
-  const { error: delErr } = await supabase
-    .from("workout_assignments")
-    .delete()
-    .in("microcycle_id", microIds)
-    .eq("status", "planned");
-  if (delErr) return { ok: false, error: delErr.message };
+  // ── Idempotencia SIN pérdida de trabajo (§P0 de la cabecera) ───────────────
+  // 1. Lee las asignaciones PLANIFICADAS del ALCANCE (las completadas nunca
+  //    entran: si el atleta ya lo hizo, no se pisa).
+  const existing = await loadPlannedAssignments(supabase, scopeIds);
+  if (!existing.ok) return { ok: false, error: existing.error };
+
+  // 2. Sepáralas por PROPIEDAD. Solo lo del motor se regenera.
+  const engineOwned: typeof existing.rows = [];
+  const survivors: typeof existing.rows = [];
+  for (const row of existing.rows) (isEngineSeededAssignment(row) ? engineOwned : survivors).push(row);
+
+  // 3. Borra lo del motor por ID (no por microciclo): lo que no está en la
+  //    lista no se puede perder ni por un where mal escrito.
+  for (let i = 0; i < engineOwned.length; i += 200) {
+    const ids = engineOwned.slice(i, i + 200).map((r) => r.id);
+    const { error: delErr } = await supabase.from("workout_assignments").delete().in("id", ids);
+    if (delErr) return { ok: false, error: delErr.message };
+  }
+
+  // 4. ANTI-DUPLICADO: no siembres encima de un hueco (microciclo, fecha,
+  //    workout) que ya ocupa una asignación preservada. Es lo que mantiene la
+  //    idempotencia cuando el motor NO pudo reconocer una fila suya (ver el
+  //    "límite conocido" de isEngineSeededAssignment) y lo que evita duplicar
+  //    el mismo entreno el mismo día que el coach ya lo puso a mano.
+  const occupied = new Set(survivors.map((r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id ?? ""}`));
+  const rowsToInsert = occupied.size === 0
+    ? rows
+    : rows.filter((r) => !occupied.has(`${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`));
+  const skippedOccupied = rows.length - rowsToInsert.length;
 
   /**
    * Fila lista para el INSERT real. `includeGeneratedStatus=false` omite el
@@ -441,8 +677,8 @@ export async function assignCatalogWorkouts(
   // workout_assignments.generated_status sin desplegar todavía) — evita
   // reintentar (y volver a fallar) en cada chunk siguiente de un plan grande.
   let generatedStatusColumnMissing = false;
-  for (let i = 0; i < rows.length; i += 500) {
-    const batch = rows.slice(i, i + 500);
+  for (let i = 0; i < rowsToInsert.length; i += 500) {
+    const batch = rowsToInsert.slice(i, i + 500);
     const { error } = await supabase
       .from("workout_assignments")
       .insert(batch.map((r) => toInsertRow(r, !generatedStatusColumnMissing)));
@@ -456,12 +692,22 @@ export async function assignCatalogWorkouts(
         .from("workout_assignments")
         .insert(batch.map((r) => toInsertRow(r, false)));
       if (retryError) return { ok: false, error: retryError.message };
-      created += Math.min(500, rows.length - i);
+      created += batch.length;
       continue;
     }
 
     if (error) return { ok: false, error: error.message };
-    created += Math.min(500, rows.length - i);
+    created += batch.length;
   }
-  return { ok: true, created, generated, unresolved, schedWarningWeeks, weekSchedules };
+  return {
+    ok: true,
+    created,
+    generated,
+    unresolved,
+    schedWarningWeeks,
+    deleted: engineOwned.length,
+    preserved: survivors.length,
+    skippedOccupied,
+    weekSchedules,
+  };
 }
