@@ -6,7 +6,12 @@
  */
 
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
-import { parseDate, splitIntoMesocycles } from "@/lib/periodization/utils";
+import {
+  buildAnchoredDefaultMacro,
+  buildPostEventTail,
+  type EventTier,
+  type MacroPhaseCode,
+} from "@/lib/periodization/build-default-macro";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -479,6 +484,34 @@ export interface BuildMesocycleStructureInput {
   methodology_id: string | null;
   methodologies: Pick<MethodologyListItem, "id" | "code">[];
   trainingPhases: { id: number | string; code: string; name: string }[];
+  /** Distancia del evento objetivo (EventDistance) — calibra el taper. */
+  event_distance?: string | null;
+  /** Prioridad del evento (A/B/C) — decide cuántas semanas de taper. */
+  event_tier?: EventTier;
+}
+
+/** Meta-fase equivalente de cada código canónico (para catálogos de fases raros). */
+const META_BY_CANONICAL: Record<MacroPhaseCode, MetaPhase> = {
+  base: "base",
+  especifico: "build",
+  pico: "peak",
+  descarga: "race",
+  transicion: "race",
+};
+
+/**
+ * Traduce un código canónico del proyecto al código real disponible en la BD.
+ * Coincidencia exacta primero (el caso normal: base/especifico/pico/descarga/
+ * transicion); si el catálogo usa otra nomenclatura, cae en `fromMetaPhase`.
+ */
+function resolvePhaseCode(
+  canonical: MacroPhaseCode,
+  phases: { id: number | string; code: string; name: string }[],
+): string {
+  if (phases.length === 0) return canonical;
+  const exact = phases.find((p) => p.code.toLowerCase() === canonical);
+  if (exact) return exact.code;
+  return fromMetaPhase(META_BY_CANONICAL[canonical], phases);
 }
 
 /**
@@ -486,11 +519,24 @@ export interface BuildMesocycleStructureInput {
  * (NewPeriodizationDialog) and the conversational surface
  * (ConversationalPeriodizationSurface).
  *
- * Decision logic (identical to the previous inline implementations):
- *   - If a methodology is selected AND real training phases are available,
- *     use the deterministic `proposeMesocycleStructure`.
- *   - If that returns [] (or there is no methodology), fall back to the
- *     legacy 4-week blocks via `splitIntoMesocycles`.
+ * Reglas (las tres las rompía el fallback legacy de bloques de 4 semanas, que
+ * ciclaba base→base→específico→pico→descarga→transición y volvía a empezar:
+ * generaba un SEGUNDO PICO inventado, ocho semanas de descarga+transición en
+ * mitad de la preparación y terminaba el plan en "pico" el día de la carrera):
+ *
+ *   1. La estructura ANCLA EN EL EVENTO y termina en el taper ese día.
+ *   2. Un solo pico. Sin transición en mitad de la preparación — la única
+ *      transición legítima va DESPUÉS de competir.
+ *   3. Sin fecha de evento no se inventa un ciclo doble: se ancla en el fin
+ *      del plan y se dice (nota del taper + `anchored_on_plan_end` en el
+ *      constructor, que la UI usa para avisar).
+ *
+ * Decisión de generador:
+ *   - Con metodología seleccionada y fases reales → `proposeMesocycleStructure`
+ *     (reparto de fases propio de la metodología; ya ancla y cierra en taper).
+ *   - Sin metodología (o si eso devuelve []) → `buildAnchoredDefaultMacro`, el
+ *     macro por defecto del proyecto (`buildDefaultMacro`: base amplia por
+ *     distancia, pico único y taper por tier), anclado al evento.
  *
  * Pure function, no I/O. Always returns at least one mesocycle when the
  * date range is valid.
@@ -520,15 +566,28 @@ export function buildMesocycleStructure(
       available_phases: trainingPhases,
     });
     if (proposed.length > 0) {
-      return proposed.map((p) => ({
+      const drafts: MesocycleDraft[] = proposed.map((p) => ({
         phase_code: p.phase_code,
         start_date: p.start_date,
         end_date: p.end_date,
         notes: p.notes,
       }));
+      // `proposeMesocycleStructure` cierra en el evento; si el plan sigue
+      // después, el hueco es la transición de fin de temporada (+ vuelta a
+      // base si sobra), no un segundo ciclo.
+      const last = drafts[drafts.length - 1];
+      for (const tail of buildPostEventTail(last.end_date, end_date)) {
+        drafts.push({
+          phase_code: resolvePhaseCode(tail.phase_code, trainingPhases),
+          start_date: tail.start_date,
+          end_date: tail.end_date,
+          notes: tail.notes,
+        });
+      }
+      return drafts;
     }
     console.error(
-      "[buildMesocycleStructure] proposeMesocycleStructure returned [] — falling back to legacy",
+      "[buildMesocycleStructure] proposeMesocycleStructure returned [] — usando el macro por defecto",
       {
         start_date,
         end_date,
@@ -538,12 +597,18 @@ export function buildMesocycleStructure(
     );
   }
 
-  // Legacy fallback: 4-week blocks.
-  const draft = splitIntoMesocycles(parseDate(start_date), parseDate(end_date), 4);
-  return draft.map((d) => ({
-    phase_code: d.phase_code,
-    start_date: d.start,
-    end_date: d.end,
-    notes: "",
+  // Sin metodología: macro por defecto del proyecto, anclado al evento.
+  const { mesocycles } = buildAnchoredDefaultMacro({
+    start_date,
+    end_date,
+    event_date,
+    distance: input.event_distance ?? null,
+    tier: input.event_tier ?? "A",
+  });
+  return mesocycles.map((m) => ({
+    phase_code: resolvePhaseCode(m.phase_code, trainingPhases),
+    start_date: m.start_date,
+    end_date: m.end_date,
+    notes: m.notes,
   }));
 }

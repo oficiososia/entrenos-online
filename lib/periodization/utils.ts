@@ -69,46 +69,18 @@ export function isDateInRange(iso: string, start: string, end: string): boolean 
   return iso >= start && iso <= end;
 }
 
-/**
- * Split a date range into mesocycle blocks of (default) 4 weeks each,
- * alternating canonical triathlon phases:
- *   base → base → especifico → pico → descarga → transicion → (loop)
+/*
+ * ELIMINADO: `splitIntoMesocycles` (bloques rígidos de 4 semanas ciclando
+ * base→base→específico→pico→descarga→transición→loop).
  *
- * The last block is truncated to `end` if the range isn't a multiple of
- * `weeksPerBlock`.
+ * Era el fallback de la propuesta de estructura cuando no había metodología
+ * seleccionada, y generaba planes sin sentido de entrenamiento: un SEGUNDO PICO
+ * inventado sin carrera que lo justificase, ocho semanas seguidas de
+ * descarga+transición en plena preparación, y el plan terminando en "pico" el
+ * día de la carrera (sin taper). La estructura por defecto la construye ahora
+ * `buildAnchoredDefaultMacro` (build-default-macro.ts): anclada al evento,
+ * pico único y taper por tier.
  */
-export function splitIntoMesocycles(
-  start: Date,
-  end: Date,
-  weeksPerBlock = 4,
-): Array<{ start: string; end: string; phase_code: PhaseCode }> {
-  const sequence: PhaseCode[] = [
-    "base",
-    "base",
-    "especifico",
-    "pico",
-    "descarga",
-    "transicion",
-  ];
-
-  const blocks: Array<{ start: string; end: string; phase_code: PhaseCode }> =
-    [];
-
-  let cursor = start;
-  let idx = 0;
-  while (cursor <= end) {
-    const blockEndCandidate = addDays(cursor, weeksPerBlock * 7 - 1);
-    const blockEnd = blockEndCandidate > end ? end : blockEndCandidate;
-    blocks.push({
-      start: formatDate(cursor),
-      end: formatDate(blockEnd),
-      phase_code: sequence[idx % sequence.length],
-    });
-    cursor = addDays(blockEnd, 1);
-    idx += 1;
-  }
-  return blocks;
-}
 
 /** Returns the list of week-start (Monday) dates that intersect [start, end]. */
 export function enumerateWeekStarts(start: Date, end: Date): Date[] {
