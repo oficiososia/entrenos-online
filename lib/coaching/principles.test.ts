@@ -38,12 +38,26 @@ function input(
     zoneBands: bands(),
     currentLoad: current,
     previousLoad: null,
+    previousPhaseCode: null,
     recentLoads: [current],
-    phaseCode: "base",
+    upcomingWeeks: [],
+    // OJO: la fase por defecto es `especifico`, no `base`. El suelo de alta
+    // intensidad DEPENDE de la fase y en `base` es 0 (nunca avisa), así que un
+    // default de `base` haría que los tests del suelo pasaran por el motivo
+    // equivocado. `especifico` es la fase donde la regla sí opina.
+    phaseCode: "especifico",
     eventType: null,
     weeksToEvent: null,
     ...partial,
   };
+}
+
+/** Semana siguiente para la ventana hacia adelante de `ruleRecovery`. */
+function upcoming(
+  total_duration_s: number,
+  phaseCode: string | null = "base",
+): MicrocycleAnalysisInput["upcomingWeeks"][number] {
+  return { load: load({ total_duration_s }), phaseCode };
 }
 
 function byPrinciple(
@@ -113,16 +127,18 @@ describe("polarización 80/20", () => {
     expect(byPrinciple(out, "polarization")).toHaveLength(0);
   });
 
-  it("muy poca alta intensidad fuera de descarga → info", () => {
+  it("muy poca alta intensidad en fase específica → info", () => {
     const out = analyzeMicrocycle(
       input({
-        phaseCode: "base",
-        zoneBands: bands({ low_s: 9800, high_s: 200 }), // 2% Z4+
+        phaseCode: "especifico",
+        zoneBands: bands({ low_s: 9800, high_s: 200 }), // 2% Z4+ (< 3%)
       }),
     );
     const pol = byPrinciple(out, "polarization");
     expect(pol).toHaveLength(1);
     expect(pol[0].severity).toBe("info");
+    // El mensaje debe nombrar la fase: el suelo no es universal.
+    expect(pol[0].detail).toContain("Específico");
   });
 
   it("muy poca alta intensidad en fase de descarga → sin aviso", () => {
@@ -140,6 +156,121 @@ describe("polarización 80/20", () => {
       input({ zoneBands: bands({ unknown_s: 10_000 }) }),
     );
     expect(byPrinciple(out, "polarization")).toHaveLength(0);
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Suelo POR FASE (fix: "0% en Z4+" en casi todas las semanas de un plan)  */
+  /* ---------------------------------------------------------------------- */
+
+  describe("suelo de alta intensidad por fase", () => {
+    it("fase BASE con 0% en Z4+ → SIN aviso (el trabajo de base ES aeróbico)", () => {
+      // El caso real: 20+ semanas de base con "Poco trabajo de alta intensidad
+      // (0% en Z4+)". Pedir Z4+ en base contradice la periodización que el
+      // propio motor acaba de construir.
+      const out = analyzeMicrocycle(
+        input({ phaseCode: "base", zoneBands: bands({ low_s: 10_000 }) }),
+      );
+      expect(byPrinciple(out, "polarization")).toHaveLength(0);
+    });
+
+    it("fase BASE con poca (no nula) Z4+ → SIN aviso", () => {
+      const out = analyzeMicrocycle(
+        input({
+          phaseCode: "base",
+          zoneBands: bands({ low_s: 8000, mid_s: 1800, high_s: 200 }), // 2%
+        }),
+      );
+      expect(byPrinciple(out, "polarization")).toHaveLength(0);
+    });
+
+    it("fase ESPECÍFICO con 7% en Z4+ → SIN aviso (por encima del suelo del 3%)", () => {
+      // La semana del 12-oct del plan real: el motor mete la calidad cuando
+      // toca y el aviso protestaba igual.
+      const out = analyzeMicrocycle(
+        input({
+          phaseCode: "especifico",
+          zoneBands: bands({ low_s: 8300, mid_s: 1000, high_s: 700 }), // 7%
+        }),
+      );
+      expect(byPrinciple(out, "polarization")).toHaveLength(0);
+    });
+
+    it("fase PICO sin nada de calidad → SÍ avisa (suelo 5%)", () => {
+      // El contrario que sí debe hablar: en pico, cero Z4+ es un plan roto.
+      const out = analyzeMicrocycle(
+        input({ phaseCode: "pico", zoneBands: bands({ low_s: 10_000 }) }),
+      );
+      const pol = byPrinciple(out, "polarization");
+      expect(pol).toHaveLength(1);
+      expect(pol[0].severity).toBe("info");
+      expect(pol[0].detail).toContain("Pico");
+    });
+
+    it("fase PICO con 4% en Z4+ → avisa; con 6% → no (frontera del 5%)", () => {
+      const low = analyzeMicrocycle(
+        input({
+          phaseCode: "pico",
+          zoneBands: bands({ low_s: 9600, high_s: 400 }), // 4%
+        }),
+      );
+      expect(byPrinciple(low, "polarization")).toHaveLength(1);
+
+      const ok = analyzeMicrocycle(
+        input({
+          phaseCode: "pico",
+          zoneBands: bands({ low_s: 9400, high_s: 600 }), // 6%
+        }),
+      );
+      expect(byPrinciple(ok, "polarization")).toHaveLength(0);
+    });
+
+    it("fase ESPECÍFICO con 2% en Z4+ → avisa; con 4% → no (frontera del 3%)", () => {
+      const low = analyzeMicrocycle(
+        input({
+          phaseCode: "especifico",
+          zoneBands: bands({ low_s: 9800, high_s: 200 }), // 2%
+        }),
+      );
+      expect(byPrinciple(low, "polarization")).toHaveLength(1);
+
+      const ok = analyzeMicrocycle(
+        input({
+          phaseCode: "especifico",
+          zoneBands: bands({ low_s: 9600, high_s: 400 }), // 4%
+        }),
+      );
+      expect(byPrinciple(ok, "polarization")).toHaveLength(0);
+    });
+
+    it("mantenimiento / transición sin Z4+ → sin aviso", () => {
+      for (const phaseCode of ["mantenimiento", "transicion"]) {
+        const out = analyzeMicrocycle(
+          input({ phaseCode, zoneBands: bands({ low_s: 10_000 }) }),
+        );
+        expect(byPrinciple(out, "polarization")).toHaveLength(0);
+      }
+    });
+
+    it("fase desconocida (null o código raro) → se abstiene, no inventa suelo", () => {
+      for (const phaseCode of [null, "fase-que-no-existe"]) {
+        const out = analyzeMicrocycle(
+          input({ phaseCode, zoneBands: bands({ low_s: 10_000 }) }),
+        );
+        expect(byPrinciple(out, "polarization")).toHaveLength(0);
+      }
+    });
+
+    it("el TECHO de intensidad no depende de la fase: 60% Z4+ en base sigue siendo alert", () => {
+      const out = analyzeMicrocycle(
+        input({
+          phaseCode: "base",
+          zoneBands: bands({ low_s: 4000, high_s: 6000 }),
+        }),
+      );
+      const pol = byPrinciple(out, "polarization");
+      expect(pol).toHaveLength(1);
+      expect(pol[0].severity).toBe("alert");
+    });
   });
 });
 
@@ -224,6 +355,105 @@ describe("sobrecarga progresiva", () => {
       }),
     );
     expect(byPrinciple(out, "progressive_overload")).toHaveLength(0);
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Referencia tras una descarga (fix: "+60%" medido desde la semana suave) */
+  /* ---------------------------------------------------------------------- */
+
+  describe("la referencia es la última semana de CARGA REAL", () => {
+    it("subida tras una descarga → SIN aviso (se mide contra la semana de carga, no contra la descarga)", () => {
+      // Números del plan real: 18:52 h → descarga de 9:26 h → vuelta a 15:06 h.
+      // Contra la descarga eso es +60%; contra la última carga real, -20%.
+      const w1 = load({ total_duration_s: 60_000 });
+      const w2 = load({ total_duration_s: 67_920 }); // 18:52 h
+      const deload = load({ total_duration_s: 33_960 }); // 9:26 h (-50%)
+      const curr = load({ total_duration_s: 54_360 }); // +60% sobre la descarga
+
+      const out = analyzeMicrocycle(
+        input({
+          previousLoad: deload,
+          currentLoad: curr,
+          recentLoads: [w1, w2, deload, curr],
+        }),
+      );
+      expect(byPrinciple(out, "progressive_overload")).toHaveLength(0);
+    });
+
+    it("la descarga la declara la FASE aunque el volumen no caiga un 40%", () => {
+      // Semana previa marcada como `descarga` con una caída de solo -25%: la
+      // detección por volumen no la vería, pero el entrenador la declaró.
+      const w1 = load({ total_duration_s: 10_000 });
+      const deload = load({ total_duration_s: 7_500 }); // -25%
+      const curr = load({ total_duration_s: 10_400 }); // +39% sobre 7.500
+
+      const out = analyzeMicrocycle(
+        input({
+          previousLoad: deload,
+          previousPhaseCode: "descarga",
+          currentLoad: curr,
+          recentLoads: [w1, deload, curr],
+        }),
+      );
+      expect(byPrinciple(out, "progressive_overload")).toHaveLength(0);
+    });
+
+    it("tras una descarga, un salto que TAMBIÉN lo es contra la carga real SÍ se avisa", () => {
+      // El contrario: 10.000 → descarga 5.000 → 14.000. Contra la descarga es
+      // +180% (falso); contra la carga real es +40%, que sigue siendo brusco.
+      const w1 = load({ total_duration_s: 9_500 });
+      const w2 = load({ total_duration_s: 10_000 });
+      const deload = load({ total_duration_s: 5_000 });
+      const curr = load({ total_duration_s: 14_000 }); // +40% sobre 10.000
+
+      const out = analyzeMicrocycle(
+        input({
+          previousLoad: deload,
+          currentLoad: curr,
+          recentLoads: [w1, w2, deload, curr],
+        }),
+      );
+      const ov = byPrinciple(out, "progressive_overload");
+      expect(ov).toHaveLength(1);
+      expect(ov[0].severity).toBe("alert");
+      expect(ov[0].title).toContain("+40%");
+      // Y debe DECIR contra qué se mide, o el número no cuadra con el calendario.
+      expect(ov[0].detail).toContain("carga real");
+    });
+
+    it("sin ninguna semana de carga real en la ventana → se abstiene", () => {
+      // Única semana previa y declarada como descarga: no hay referencia.
+      const deload = load({ total_duration_s: 3_000 });
+      const curr = load({ total_duration_s: 12_000 }); // +300%
+
+      const out = analyzeMicrocycle(
+        input({
+          previousLoad: deload,
+          previousPhaseCode: "descarga",
+          currentLoad: curr,
+          recentLoads: [deload, curr],
+        }),
+      );
+      expect(byPrinciple(out, "progressive_overload")).toHaveLength(0);
+    });
+
+    it("sin descarga previa, la referencia sigue siendo la semana anterior", () => {
+      const w1 = load({ total_duration_s: 9_000 });
+      const prev = load({ total_duration_s: 10_000 });
+      const curr = load({ total_duration_s: 14_000 }); // +40%
+
+      const out = analyzeMicrocycle(
+        input({
+          previousLoad: prev,
+          currentLoad: curr,
+          recentLoads: [w1, prev, curr],
+        }),
+      );
+      const ov = byPrinciple(out, "progressive_overload");
+      expect(ov).toHaveLength(1);
+      expect(ov[0].detail).toContain("la semana previa");
+      expect(ov[0].detail).not.toContain("carga real");
+    });
   });
 });
 
@@ -347,6 +577,78 @@ describe("recuperación / descarga", () => {
       }),
     );
     expect(byPrinciple(out, "recovery")).toHaveLength(0);
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Ventana HACIA ADELANTE (fix: pedía programar lo que ya estaba programado)*/
+  /* ---------------------------------------------------------------------- */
+
+  describe("descarga ya programada más adelante", () => {
+    /** 4 semanas de carga sostenida: la ventana hacia atrás no ve descarga. */
+    const loadedBlock = [
+      load({ total_duration_s: 60_000 }),
+      load({ total_duration_s: 64_000 }),
+      load({ total_duration_s: 67_920 }), // 18:52 h
+      load({ total_duration_s: 67_000 }),
+    ];
+
+    function recovery(
+      upcomingWeeks: MicrocycleAnalysisInput["upcomingWeeks"],
+    ): CoachingSuggestion[] {
+      return byPrinciple(
+        analyzeMicrocycle(
+          input({
+            recentLoads: loadedBlock,
+            currentLoad: loadedBlock[loadedBlock.length - 1],
+            phaseCode: "base",
+            upcomingWeeks,
+          }),
+        ),
+        "recovery",
+      );
+    }
+
+    it("descarga programada la semana SIGUIENTE → SIN aviso", () => {
+      // El caso real: aviso el 10-ago con la descarga el 17-ago (9:26 h frente
+      // a 18:52 h, 9 sesiones frente a 13). Decirle al entrenador que programe
+      // lo que ya tiene programado.
+      expect(recovery([upcoming(33_960)])).toHaveLength(0);
+    });
+
+    it("descarga programada dentro de 2 semanas → SIN aviso", () => {
+      expect(recovery([upcoming(66_000), upcoming(33_960)])).toHaveLength(0);
+    });
+
+    it("descarga programada dentro de 3 semanas → SÍ avisa (6 semanas seguidas sin respiro)", () => {
+      const out = recovery([
+        upcoming(66_000),
+        upcoming(68_000),
+        upcoming(33_960), // fuera del horizonte de 2 semanas
+      ]);
+      expect(out).toHaveLength(1);
+      expect(out[0].severity).toBe("info");
+    });
+
+    it("la fase declarada `descarga` cuenta aunque la semana aún esté vacía", () => {
+      // El entrenador ya decidió el mesociclo de descarga; que todavía no tenga
+      // sesiones asignadas no lo convierte en ausencia de descarga.
+      expect(recovery([upcoming(0, "descarga")])).toHaveLength(0);
+      expect(recovery([upcoming(0, "transicion")])).toHaveLength(0);
+    });
+
+    it("una semana futura VACÍA (sin fase de descarga) NO silencia el aviso", () => {
+      // "Sin planificar todavía" no es "descarga programada": si contara, la
+      // regla callaría en todo plan a medio construir.
+      expect(recovery([upcoming(0, "base"), upcoming(0, null)])).toHaveLength(1);
+    });
+
+    it("semanas siguientes igual de cargadas → SÍ avisa", () => {
+      expect(recovery([upcoming(68_000), upcoming(69_000)])).toHaveLength(1);
+    });
+
+    it("final del plan (sin semanas siguientes) → mantiene el aviso", () => {
+      expect(recovery([])).toHaveLength(1);
+    });
   });
 });
 
