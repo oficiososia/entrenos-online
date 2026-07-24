@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   proposeMesocycleStructure,
+  buildMesocycleStructure,
   fromMetaPhase,
   type ProposeInput,
 } from "@/lib/methodologies/propose-structure";
@@ -342,5 +343,167 @@ describe("proposeMesocycleStructure — notes", () => {
     for (const m of result) {
       expect(m.notes.length).toBeGreaterThan(0);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildMesocycleStructure — lo que ve el entrenador en el paso 2 del formulario
+// ---------------------------------------------------------------------------
+
+const METHODOLOGIES = [
+  { id: "m-cejuela", code: "cejuela" as const },
+  { id: "m-polar", code: "polarized_80_20" as const },
+];
+
+/** Caso REAL reportado: plan 01/09/2026 → 30/05/2027 (39 semanas). */
+const OBSERVED = { start: "2026-09-01", end: "2027-05-30" };
+
+function codesOf(rows: { phase_code: string }[]) {
+  return rows.map((r) => r.phase_code);
+}
+
+describe("buildMesocycleStructure — regresión del caso observado (sin metodología)", () => {
+  const draft = buildMesocycleStructure({
+    start_date: OBSERVED.start,
+    end_date: OBSERVED.end,
+    event_date: null,
+    methodology_id: null,
+    methodologies: METHODOLOGIES,
+    trainingPhases: STANDARD_PHASES,
+  });
+
+  it("YA NO produce la secuencia legacy de bloques de 4 semanas", () => {
+    // El fallback legacy daba exactamente 10 bloques ciclando
+    // base,base,especifico,pico,descarga,transicion,base,base,especifico,pico.
+    expect(codesOf(draft).join(",")).not.toBe(
+      "base,base,especifico,pico,descarga,transicion,base,base,especifico,pico",
+    );
+    expect(draft.every((m) => m.notes.length > 0)).toBe(true);
+  });
+
+  it("un solo pico: sin doble periodización inventada", () => {
+    expect(draft.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+  });
+
+  it("sin descarga + transición encadenadas en mitad de la preparación", () => {
+    expect(draft.some((m) => m.phase_code === "transicion")).toBe(false);
+    expect(draft.filter((m) => m.phase_code === "descarga")).toHaveLength(1);
+  });
+
+  it("termina en taper el último día del plan (ancla honesta) y lo dice", () => {
+    const last = draft[draft.length - 1];
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe(OBSERVED.end);
+    expect(last.notes).toContain("sin fecha de evento");
+  });
+
+  it("bloques de duración adaptable, no todos de 4 semanas", () => {
+    const spans = draft.map(
+      (m) => (Date.parse(m.end_date) - Date.parse(m.start_date)) / (7 * 86400000),
+    );
+    expect(spans.every((s) => Math.round(s) === 4)).toBe(false);
+  });
+
+  it("empieza el día que dice el entrenador y cubre el plan sin huecos", () => {
+    expect(draft[0].start_date).toBe(OBSERVED.start);
+    for (let i = 1; i < draft.length; i++) {
+      const prevEnd = Date.parse(draft[i - 1].end_date);
+      expect(draft[i].start_date).toBe(
+        new Date(prevEnd + 86400000).toISOString().slice(0, 10),
+      );
+    }
+  });
+});
+
+describe("buildMesocycleStructure — con fecha de evento", () => {
+  it("sin metodología: la última fase es el taper y cierra el día de la carrera", () => {
+    const draft = buildMesocycleStructure({
+      start_date: OBSERVED.start,
+      end_date: OBSERVED.end,
+      event_date: OBSERVED.end,
+      methodology_id: null,
+      methodologies: METHODOLOGIES,
+      trainingPhases: STANDARD_PHASES,
+      event_distance: "ironman",
+      event_tier: "A",
+    });
+    const last = draft[draft.length - 1];
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe(OBSERVED.end);
+    expect(draft.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    expect(draft.some((m) => m.phase_code === "transicion")).toBe(false);
+  });
+
+  it("con metodología: también acaba en taper el día de la carrera, un solo pico", () => {
+    const draft = buildMesocycleStructure({
+      start_date: OBSERVED.start,
+      end_date: OBSERVED.end,
+      event_date: OBSERVED.end,
+      methodology_id: "m-cejuela",
+      methodologies: METHODOLOGIES,
+      trainingPhases: STANDARD_PHASES,
+      event_distance: "ironman",
+      event_tier: "A",
+    });
+    const last = draft[draft.length - 1];
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe(OBSERVED.end);
+    expect(draft.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    expect(draft.some((m) => m.phase_code === "transicion")).toBe(false);
+  });
+
+  it("evento antes del fin: la transición va DESPUÉS de competir, nunca antes", () => {
+    for (const methodology_id of [null, "m-cejuela"]) {
+      const draft = buildMesocycleStructure({
+        start_date: OBSERVED.start,
+        end_date: OBSERVED.end,
+        event_date: "2027-04-11",
+        methodology_id,
+        methodologies: METHODOLOGIES,
+        trainingPhases: STANDARD_PHASES,
+        event_distance: "ironman",
+        event_tier: "A",
+      });
+      const idxTaper = draft.findIndex((m) => m.phase_code === "descarga");
+      const idxTrans = draft.findIndex((m) => m.phase_code === "transicion");
+      expect(draft[idxTaper].end_date).toBe("2027-04-11");
+      expect(idxTrans).toBeGreaterThan(idxTaper);
+      expect(draft[idxTrans].start_date).toBe("2027-04-12");
+      // El plan se cubre entero: nada de mesociclos que dejen semanas huérfanas.
+      expect(draft[draft.length - 1].end_date).toBe(OBSERVED.end);
+      expect(draft.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    }
+  });
+});
+
+describe("buildMesocycleStructure — catálogos de fases alternativos", () => {
+  it("mapea los códigos canónicos a la nomenclatura preparatorio/competición", () => {
+    const draft = buildMesocycleStructure({
+      start_date: OBSERVED.start,
+      end_date: OBSERVED.end,
+      event_date: OBSERVED.end,
+      methodology_id: null,
+      methodologies: METHODOLOGIES,
+      trainingPhases: EXTENDED_PHASES,
+      event_distance: "ironman",
+      event_tier: "A",
+    });
+    const available = new Set(EXTENDED_PHASES.map((p) => p.code));
+    for (const m of draft) expect(available.has(m.phase_code)).toBe(true);
+    expect(draft[0].phase_code).toBe("preparatorio_general");
+    expect(draft[draft.length - 1].phase_code).toBe("competicion");
+  });
+
+  it("sin fases en BD devuelve los códigos canónicos del proyecto", () => {
+    const draft = buildMesocycleStructure({
+      start_date: OBSERVED.start,
+      end_date: OBSERVED.end,
+      event_date: OBSERVED.end,
+      methodology_id: null,
+      methodologies: METHODOLOGIES,
+      trainingPhases: [],
+    });
+    expect(draft.length).toBeGreaterThan(0);
+    expect(draft[draft.length - 1].phase_code).toBe("descarga");
   });
 });

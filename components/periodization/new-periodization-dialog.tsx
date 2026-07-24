@@ -246,13 +246,14 @@ export function NewPeriodizationDialog({
    * When this key changes, the proposal is stale.
    */
   function proposalKey() {
-    return `${startDate}::${endDate}::${methodologyId}::${eventDate}`;
+    return `${startDate}::${endDate}::${methodologyId}::${eventDate}::${eventDistance}::${eventPriority}`;
   }
 
   /**
-   * Computes and applies the mesocycle proposal. If a methodology is set and
-   * training phases are available, uses the deterministic algorithm; otherwise
-   * falls back to the legacy 4-week blocks.
+   * Computes and applies the mesocycle proposal. Con metodología usa su reparto
+   * de fases; sin metodología, el macro por defecto del proyecto. En ambos
+   * casos la estructura ancla en el evento y cierra en el taper (la distancia y
+   * la prioridad calibran cuántas semanas de afinamiento).
    */
   function applyProposal() {
     if (!startDate || !endDate || startDate > endDate) return;
@@ -264,6 +265,8 @@ export function NewPeriodizationDialog({
       methodology_id: methodologyId || null,
       methodologies,
       trainingPhases,
+      event_distance: eventDistance || null,
+      event_tier: eventPriority,
     });
     setMesos(
       draft.map((d) => ({
@@ -812,8 +815,9 @@ export function NewPeriodizationDialog({
                     </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      Selecciona una metodología en el paso 1 para obtener una
-                      estructura sugerida. Puedes añadir mesociclos manualmente.
+                      Estructura por defecto: base → específico → pico →
+                      afinamiento. Selecciona una metodología en el paso 1 para
+                      ajustar el reparto de fases.
                     </p>
                   );
                 })()}
@@ -841,20 +845,29 @@ export function NewPeriodizationDialog({
                     )}
                     {refining ? "Refinando..." : "Refinar con IA"}
                   </Button>
-                  {methodologyId ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs text-muted-foreground hover:text-foreground"
-                      onClick={() => applyProposal()}
-                      title="Reiniciar a estructura sugerida"
-                    >
-                      <RotateCcw className="size-3 mr-1" aria-hidden="true" />
-                      Reiniciar
-                    </Button>
-                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => applyProposal()}
+                    title="Reiniciar a estructura sugerida"
+                  >
+                    <RotateCcw className="size-3 mr-1" aria-hidden="true" />
+                    Reiniciar
+                  </Button>
                 </div>
               </div>
+              {/* Sin fecha de evento la estructura se ancla en el fin del plan.
+                  Es una SUPOSICIÓN: hay que decirla, no generar semanas sin
+                  propósito en silencio. */}
+              {!eventDate ? (
+                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+                  Sin fecha de evento: la estructura se ancla en el{" "}
+                  <span className="font-medium">fin del plan</span> y el
+                  afinamiento cierra ese día. Si hay una carrera objetivo,
+                  ponle fecha en el paso 1 y la estructura se re-anclará a ella.
+                </p>
+              ) : null}
               {/* AI-REFINE: result card shown above the mesocycle list */}
               {refineResult ? (
                 <MesocycleRefineCard

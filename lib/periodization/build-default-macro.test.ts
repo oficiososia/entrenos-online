@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 
-import { buildDefaultMacro, taperWeeksFor } from "./build-default-macro";
+import {
+  buildAnchoredDefaultMacro,
+  buildDefaultMacro,
+  taperWeeksFor,
+} from "./build-default-macro";
 
 function weeksOf(spec: { start_date: string; end_date: string }): number {
   const ms = Date.parse(spec.end_date) - Date.parse(spec.start_date);
@@ -91,5 +95,226 @@ describe("buildDefaultMacro", () => {
     const a = buildDefaultMacro({ startMonday: "2026-02-02", weeks: 16, distance: "70.3" });
     const b = buildDefaultMacro({ startMonday: "2026-02-02", weeks: 16, distance: "70.3" });
     expect(a).toEqual(b);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildAnchoredDefaultMacro — la estructura ancla en el evento y acaba en taper
+// ---------------------------------------------------------------------------
+
+/**
+ * Caso REAL observado por el entrenador: plan de 39 semanas (01/09/2026 →
+ * 30/05/2027). El generador anterior (fallback legacy de bloques de 4 semanas)
+ * ciclaba base→base→específico→pico→descarga→transición y volvía a empezar:
+ * un pico completo en diciembre sin carrera, ocho semanas seguidas de
+ * descarga+transición en plena preparación, y el plan terminaba en "pico" el
+ * día de la carrera (sin taper).
+ */
+const PLAN_START = "2026-09-01";
+const PLAN_END = "2027-05-30";
+
+function nextStart(iso: string): string {
+  return new Date(Date.parse(iso) + 86400000).toISOString().slice(0, 10);
+}
+
+function assertContiguous(
+  blocks: { start_date: string; end_date: string }[],
+  start: string,
+  end: string,
+) {
+  expect(blocks[0]!.start_date).toBe(start);
+  expect(blocks[blocks.length - 1]!.end_date).toBe(end);
+  for (const b of blocks) expect(b.start_date <= b.end_date).toBe(true);
+  for (let i = 1; i < blocks.length; i++) {
+    expect(blocks[i]!.start_date).toBe(nextStart(blocks[i - 1]!.end_date));
+  }
+}
+
+describe("buildAnchoredDefaultMacro — 39 semanas + evento (caso del entrenador)", () => {
+  const { mesocycles, anchor_date, anchored_on_plan_end } =
+    buildAnchoredDefaultMacro({
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: PLAN_END,
+      distance: "ironman",
+      tier: "A",
+    });
+
+  it("TERMINA EN TAPER el día de la carrera", () => {
+    const last = mesocycles[mesocycles.length - 1]!;
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe(PLAN_END);
+    expect(anchor_date).toBe(PLAN_END);
+    expect(anchored_on_plan_end).toBe(false);
+    // IM tier A con ventana ≥28s → 3 semanas de afinamiento.
+    expect(weeksOf(last)).toBe(3);
+  });
+
+  it("UN SOLO PICO, y va justo antes del taper", () => {
+    const picos = mesocycles.filter((m) => m.phase_code === "pico");
+    expect(picos).toHaveLength(1);
+    expect(mesocycles[mesocycles.length - 2]!.phase_code).toBe("pico");
+  });
+
+  it("SIN transición (ni descarga) intercalada en mitad de la preparación", () => {
+    const intermedios = mesocycles.slice(0, -1);
+    expect(intermedios.some((m) => m.phase_code === "transicion")).toBe(false);
+    expect(intermedios.some((m) => m.phase_code === "descarga")).toBe(false);
+  });
+
+  it("orden doctrinal base → específico → pico → descarga, sin volver atrás", () => {
+    const RANK = { base: 0, especifico: 1, pico: 2, descarga: 3, transicion: 4 };
+    const ranks = mesocycles.map((m) => RANK[m.phase_code]);
+    for (let i = 1; i < ranks.length; i++) {
+      expect(ranks[i]!).toBeGreaterThanOrEqual(ranks[i - 1]!);
+    }
+  });
+
+  it("bloques de duración ADAPTABLE (no todos de 4 semanas clavadas)", () => {
+    const lens = new Set(mesocycles.map((m) => weeksOf(m)));
+    expect(lens.size).toBeGreaterThan(1);
+    expect(mesocycles.every((m) => weeksOf(m) === 4)).toBe(false);
+  });
+
+  it("cubre el plan entero, contiguo y sin huecos", () => {
+    assertContiguous(mesocycles, PLAN_START, PLAN_END);
+  });
+});
+
+describe("buildAnchoredDefaultMacro — sin fecha de evento (comportamiento honesto)", () => {
+  const { mesocycles, anchor_date, anchored_on_plan_end } =
+    buildAnchoredDefaultMacro({ start_date: PLAN_START, end_date: PLAN_END });
+
+  it("ancla en el FIN DEL PLAN y lo declara (no inventa un ciclo doble)", () => {
+    expect(anchor_date).toBe(PLAN_END);
+    expect(anchored_on_plan_end).toBe(true);
+    const last = mesocycles[mesocycles.length - 1]!;
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe(PLAN_END);
+    // La suposición se DICE en la nota, no se genera en silencio.
+    expect(last.notes).toContain("sin fecha de evento");
+    expect(last.notes).toContain("fin del plan");
+  });
+
+  it("sigue habiendo un solo pico y ninguna transición", () => {
+    expect(mesocycles.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    expect(mesocycles.some((m) => m.phase_code === "transicion")).toBe(false);
+  });
+
+  it("no repite la secuencia legacy base→base→esp→pico→descarga→transición", () => {
+    const codes = mesocycles.map((m) => m.phase_code);
+    expect(codes.join(",")).not.toContain("descarga,transicion");
+    expect(codes.filter((c) => c === "descarga")).toHaveLength(1);
+  });
+});
+
+describe("buildAnchoredDefaultMacro — evento ANTES del fin del plan", () => {
+  const EVENT = "2027-04-11";
+  const { mesocycles, anchor_date } = buildAnchoredDefaultMacro({
+    start_date: PLAN_START,
+    end_date: PLAN_END,
+    event_date: EVENT,
+    distance: "ironman",
+    tier: "A",
+  });
+
+  it("el taper cierra EL DÍA del evento, no el día del fin de plan", () => {
+    expect(anchor_date).toBe(EVENT);
+    const taper = mesocycles.find((m) => m.phase_code === "descarga")!;
+    expect(taper.end_date).toBe(EVENT);
+  });
+
+  it("la transición es POST-carrera (fin de temporada), nunca antes", () => {
+    const idxTaper = mesocycles.findIndex((m) => m.phase_code === "descarga");
+    const idxTrans = mesocycles.findIndex((m) => m.phase_code === "transicion");
+    expect(idxTrans).toBeGreaterThan(idxTaper);
+    expect(mesocycles[idxTrans]!.start_date).toBe(nextStart(EVENT));
+    // Techo de 4 semanas: lo que sobre es vuelta a base, no más transición.
+    expect(weeksOf(mesocycles[idxTrans]!)).toBeLessThanOrEqual(4);
+    expect(mesocycles.filter((m) => m.phase_code === "transicion")).toHaveLength(1);
+  });
+
+  it("un solo pico y cobertura completa del plan", () => {
+    expect(mesocycles.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    assertContiguous(mesocycles, PLAN_START, PLAN_END);
+  });
+});
+
+describe("buildAnchoredDefaultMacro — tier, distancia y bordes", () => {
+  it("tier C = train-through: sin meso de descarga", () => {
+    const { mesocycles } = buildAnchoredDefaultMacro({
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: PLAN_END,
+      distance: "olimpico",
+      tier: "C",
+    });
+    expect(mesocycles.some((m) => m.phase_code === "descarga")).toBe(false);
+    expect(mesocycles[mesocycles.length - 1]!.end_date).toBe(PLAN_END);
+  });
+
+  it("tier B = 1 semana de afinamiento", () => {
+    const { mesocycles } = buildAnchoredDefaultMacro({
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: PLAN_END,
+      distance: "ironman",
+      tier: "B",
+    });
+    const last = mesocycles[mesocycles.length - 1]!;
+    expect(last.phase_code).toBe("descarga");
+    expect(weeksOf(last)).toBe(1);
+  });
+
+  it("ventana corta (10 semanas): sigue habiendo taper y cierra en el evento", () => {
+    const { mesocycles } = buildAnchoredDefaultMacro({
+      start_date: "2026-09-01",
+      end_date: "2026-11-08",
+      event_date: "2026-11-08",
+      distance: "ironman",
+      tier: "A",
+    });
+    const last = mesocycles[mesocycles.length - 1]!;
+    expect(last.phase_code).toBe("descarga");
+    expect(last.end_date).toBe("2026-11-08");
+    assertContiguous(mesocycles, "2026-09-01", "2026-11-08");
+  });
+
+  it("evento fuera de rango → se ignora y se ancla en el fin del plan", () => {
+    const { anchor_date, anchored_on_plan_end } = buildAnchoredDefaultMacro({
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: "2027-09-01",
+    });
+    expect(anchor_date).toBe(PLAN_END);
+    expect(anchored_on_plan_end).toBe(true);
+  });
+
+  it("rango inválido (fin < inicio) → sin mesociclos", () => {
+    const { mesocycles } = buildAnchoredDefaultMacro({
+      start_date: "2027-01-01",
+      end_date: "2026-01-01",
+    });
+    expect(mesocycles).toHaveLength(0);
+  });
+
+  it("rango de días sueltos (< 1 semana) → un bloque que cubre el rango", () => {
+    const { mesocycles } = buildAnchoredDefaultMacro({
+      start_date: "2026-09-01",
+      end_date: "2026-09-04",
+    });
+    expect(mesocycles.length).toBeGreaterThan(0);
+    assertContiguous(mesocycles, "2026-09-01", "2026-09-04");
+  });
+
+  it("determinista: mismo input → mismo output", () => {
+    const args = {
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: PLAN_END,
+      distance: "70.3",
+      tier: "A" as const,
+    };
+    expect(buildAnchoredDefaultMacro(args)).toEqual(buildAnchoredDefaultMacro(args));
   });
 });

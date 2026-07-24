@@ -194,8 +194,10 @@ interface MesoDraft {
  *
  *   - Si hay metodología seleccionada Y fases reales disponibles, usa el
  *     algoritmo determinista `proposeMesocycleStructure`.
- *   - Si eso devuelve [] (o no hay metodología), cae al fallback de bloques de
- *     4 semanas con `splitIntoMesocycles`.
+ *   - Si eso devuelve [] (o no hay metodología), usa el macro por defecto
+ *     `buildAnchoredDefaultMacro`: anclado al evento, pico único y taper por
+ *     tier al final (antes: bloques rígidos de 4 semanas que ciclaban fases y
+ *     se inventaban un segundo pico).
  *
  * Siempre devuelve al menos un mesociclo (createPeriodization lo exige).
  */
