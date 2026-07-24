@@ -31,7 +31,7 @@ import {
 } from "@/lib/planning/plan-quality-score";
 import type { ProposedAssignment } from "@/lib/planning/plan-quality-score";
 import {
-  computeEventWindow,
+  taperWeeksForEvent,
   type EventDistance,
   type EventPriority,
 } from "@/lib/planning/event-windows";
@@ -506,7 +506,10 @@ export type { MesocyclePlan, GoalEventForDistrib };
  * realidad escala target_tss (VOLUMEN), no la intensidad real de la sesion.
  *
  * Applied to the last N weeks before a priority-A event when we inject a
- * dedicated taper mesocycle.  The number of weeks is ceil(taper_days / 7).
+ * dedicated taper mesocycle. El número de semanas lo decide `taperWeeksForEvent`
+ * (lib/planning/event-windows.ts), fuente única del proyecto — NO
+ * `ceil(taper_days / 7)`, que topaba en 2 y dejaba el escalón de 3 semanas
+ * inalcanzable.
  *
  * Three-week taper: [0.60, 0.55, 0.50]  (oldest -> most-recent)
  * Two-week taper:   [0.60, 0.50]
@@ -742,7 +745,7 @@ function normalizeMethodologyCode(code: string | null | undefined): MethodologyC
 //
 // Delegates phase distribution to proposeMesocycleStructure (uses RATIOS per
 // methodology), then adapts the result to MesocyclePlan[] and applies taper
-// week overrides derived from computeEventWindow.
+// week overrides sized by taperWeeksForEvent (lib/planning/event-windows.ts).
 //
 // Preserved behaviours from the old heuristic:
 //   - If no event A or total < 8 weeks: proposeMesocycleStructure returns a
@@ -894,21 +897,27 @@ function buildMaintenancePlan(
   start_date: string,
   phaseMap: Map<string, number>,
   goal_events: GoalEventForDistrib[],
-  athlete_age: number | null,
   methodology_taper?: MethodologyTaperParams | null,
 ): MesocyclePlan[] {
   const firstEventA = goal_events.find((ev) => ev.priority === "A");
 
   // If there's an A event and enough room, insert a mini-taper (1–2 weeks)
   if (firstEventA) {
-    const win = computeEventWindow({
-      priority: firstEventA.priority,
-      distance: firstEventA.distance,
-      athlete_age,
-      methodology_taper,
-    });
-    // Keep the taper short (max 2 weeks) — this is a maintenance context
-    const taperWeeks = Math.min(2, Math.max(1, Math.ceil(win.taper_days / 7)));
+    // Misma fuente única que el resto (`taperWeeksForEvent`), pero SIN
+    // `plan_weeks`: en mantenimiento no hay semanas de "carga" que proteger
+    // (no hay build ni pico), así que ni el suelo de 4 semanas ni la 3ª
+    // semana de ventana larga tienen sentido aquí. El contexto de
+    // mantenimiento impone su propio techo: taper corto, máx. 2 semanas.
+    const taperWeeks = Math.min(
+      2,
+      Math.max(
+        1,
+        taperWeeksForEvent({
+          priority: firstEventA.priority,
+          distance: firstEventA.distance,
+        }),
+      ),
+    );
     const maintenanceWeeks = Math.max(1, total_weeks - taperWeeks);
 
     const maintEnd = addDays(start_date, maintenanceWeeks * 7 - 1);
@@ -988,7 +997,6 @@ export function distributeMesocycles(
       start_date,
       phaseMap,
       goal_events,
-      athlete_age,
       methodology_taper,
     );
     return applyBEventMiniDischarge(maintenancePlans, goal_events);
@@ -998,16 +1006,22 @@ export function distributeMesocycles(
   const firstEventA = goal_events.find((ev) => ev.priority === "A");
   const eventDateForAnchor = hasEventA && firstEventA ? firstEventA.event_date : null;
 
-  // Compute taper requirements (only when there is a priority-A event)
+  // Compute taper requirements (only when there is a priority-A event).
+  // FUENTE ÚNICA: `taperWeeksForEvent` — la misma que usa el formulario de
+  // nueva periodización (vía `taperWeeksFor`/`buildDefaultMacro`) y el juez
+  // `scoreMacroStructure`. Antes esto era `ceil(taper_days / 7)`, que ignoraba
+  // la ventana del plan y topaba en 2 semanas: un Ironman A preparado en ≥28
+  // semanas recibía 2 aquí y 3 por el formulario (y `TAPER_INTENSITY[3]` era
+  // inalcanzable). `athlete_age` y `methodology_taper` NO entran: el primero
+  // solo mueve `recovery_days` y el segundo solo `volume_reduction`; ninguno
+  // cambia la DURACIÓN del taper.
   const taperWeeks = (() => {
     if (!hasEventA || !firstEventA) return 0;
-    const win = computeEventWindow({
+    return taperWeeksForEvent({
       priority: firstEventA.priority,
       distance: firstEventA.distance,
-      athlete_age,
-      methodology_taper,
+      plan_weeks: total_weeks,
     });
-    return Math.ceil(win.taper_days / 7);
   })();
 
   const useSeparateTaperMeso = taperWeeks >= 2;

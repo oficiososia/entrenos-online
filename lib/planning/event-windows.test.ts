@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeEventWindow,
+  taperWeeksForEvent,
   validateEventLabeling,
   type EventDistance,
 } from "@/lib/planning/event-windows";
@@ -880,5 +881,141 @@ describe("computeEventWindow — taper que DIVERGE por metodología", () => {
       methodology_taper: { volume_reduction: 0.4 },
     });
     expect(w.volume_reduction).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// taperWeeksForEvent — FUENTE ÚNICA de las semanas del mesociclo de descarga
+// ---------------------------------------------------------------------------
+
+describe("taperWeeksForEvent — la prioridad manda", () => {
+  it("C = train-through: 0 semanas en cualquier distancia y ventana", () => {
+    for (const d of ["ironman", "marathon", "olympic", "5k"] as EventDistance[]) {
+      expect(taperWeeksForEvent({ priority: "C", distance: d, plan_weeks: 40 })).toBe(0);
+    }
+  });
+
+  it("B = afilamiento corto (1 sem): una carrera B no merece perder forma", () => {
+    for (const d of ["ironman", "ultra", "marathon", "70.3", "sprint"] as EventDistance[]) {
+      expect(taperWeeksForEvent({ priority: "B", distance: d, plan_weeks: 40 })).toBe(1);
+    }
+  });
+
+  it("un Ironman B NO afina como un Ironman A", () => {
+    const a = taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: 32 });
+    const b = taperWeeksForEvent({ priority: "B", distance: "ironman", plan_weeks: 32 });
+    expect(a).toBeGreaterThan(b);
+  });
+});
+
+describe("taperWeeksForEvent — la distancia manda (un IM no afina como un 10k)", () => {
+  it("prioridad A escala con la distancia en ventana normal (<28 sem)", () => {
+    const w = (d: EventDistance) =>
+      taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 20 });
+    expect(w("5k")).toBe(1);
+    expect(w("10k")).toBe(1);
+    expect(w("sprint")).toBe(1);
+    expect(w("olympic")).toBe(1);
+    expect(w("half_marathon")).toBe(2);
+    expect(w("70.3")).toBe(2);
+    expect(w("marathon")).toBe(2);
+    expect(w("ironman")).toBe(2);
+    expect(w("ultra")).toBe(2);
+  });
+
+  it("es monótona: a más distancia, nunca menos taper", () => {
+    const orden: EventDistance[] = ["5k", "10k", "olympic", "70.3", "ironman"];
+    const vals = orden.map((d) =>
+      taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 32 }),
+    );
+    for (let i = 1; i < vals.length; i++) {
+      expect(vals[i]!).toBeGreaterThanOrEqual(vals[i - 1]!);
+    }
+  });
+
+  it("distancia nula/desconocida → genérico (1 sem), no revienta", () => {
+    expect(taperWeeksForEvent({ priority: "A", distance: null, plan_weeks: 32 })).toBe(1);
+    expect(taperWeeksForEvent({ priority: "A", distance: undefined, plan_weeks: 32 })).toBe(1);
+    expect(taperWeeksForEvent({ priority: "A", distance: "olimpico", plan_weeks: 32 })).toBe(1);
+    expect(taperWeeksForEvent({ priority: "A", distance: "custom", plan_weeks: 32 })).toBe(1);
+  });
+});
+
+describe("taperWeeksForEvent — la 3ª semana es de fondo, no solo de ventana larga", () => {
+  it("A + fondo (14 días de taper) + ventana ≥28 sem → 3 semanas", () => {
+    for (const d of ["ironman", "marathon", "ultra"] as EventDistance[]) {
+      expect(taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 28 })).toBe(3);
+      expect(taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 39 })).toBe(3);
+      // Justo por debajo del umbral: sigue en 2.
+      expect(taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 27 })).toBe(2);
+    }
+  });
+
+  it("70.3 y media maratón NO afinan 3 semanas por muy largo que sea el plan", () => {
+    // Doctrina: 10 días (docs/CREAR-METODOLOGIA-cuestionario-entrenador §6),
+    // no 14 → nunca 3 semanas. La versión anterior de `taperWeeksFor` metía a
+    // toda la banda "long" (incluida media maratón) en el mismo saco y les
+    // daba 3 semanas de afinamiento en planes largos.
+    for (const d of ["70.3", "half_marathon"] as EventDistance[]) {
+      expect(taperWeeksForEvent({ priority: "A", distance: d, plan_weeks: 40 })).toBe(2);
+    }
+  });
+
+  it("una B nunca se gana la 3ª semana, ni con ventana enorme", () => {
+    expect(taperWeeksForEvent({ priority: "B", distance: "ironman", plan_weeks: 52 })).toBe(1);
+  });
+
+  it("sin plan_weeks no se aplica la 3ª semana (el llamante no tiene ventana)", () => {
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman" })).toBe(2);
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: null })).toBe(2);
+  });
+});
+
+describe("taperWeeksForEvent — el taper nunca se come la carga", () => {
+  it("recorta para dejar ≥4 semanas de carga", () => {
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: 6 })).toBe(2);
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: 5 })).toBe(1);
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: 4 })).toBe(0);
+  });
+
+  it("con la 3ª semana en juego el suelo se sigue respetando", () => {
+    // 30 sem: 3 de taper dejan 27 de carga → cabe.
+    expect(taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: 30 })).toBe(3);
+  });
+
+  it("plan_weeks no finito se ignora sin romper", () => {
+    expect(
+      taperWeeksForEvent({ priority: "A", distance: "ironman", plan_weeks: Number.NaN }),
+    ).toBe(2);
+  });
+});
+
+describe("taperWeeksForEvent vs taper_days — DOS PREGUNTAS DISTINTAS", () => {
+  it("las semanas del mesociclo NO son taper_days/7, y no deben serlo", () => {
+    // El mesociclo baja en rampa (0.60 → 0.55 → 0.50); el recorte profundo del
+    // 41-60% son los últimos 10-14 días. Las dos cifras son correctas y miden
+    // cosas distintas — ver la cabecera de event-windows.ts.
+    const win = computeEventWindow({
+      priority: "A",
+      distance: "ironman",
+      athlete_age: null,
+    });
+    const weeks = taperWeeksForEvent({
+      priority: "A",
+      distance: "ironman",
+      plan_weeks: 39,
+    });
+    expect(win.taper_days).toBe(14);
+    expect(weeks).toBe(3);
+    expect(weeks).not.toBe(Math.ceil(win.taper_days / 7));
+  });
+
+  it("taper_days sigue siendo la ventana en DÍAS (la convergencia no la toca)", () => {
+    const w = (d: EventDistance) =>
+      computeEventWindow({ priority: "A", distance: d, athlete_age: null }).taper_days;
+    expect(w("ironman")).toBe(14);
+    expect(w("70.3")).toBe(10);
+    expect(w("10k")).toBe(7);
+    expect(w("5k")).toBe(5);
   });
 });

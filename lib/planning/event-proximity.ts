@@ -6,7 +6,12 @@
  *   2. 2 A-races: mínimo 42 días entre ellas → error "two_a_races_too_close".
  *   3. B antes de A: mínimo 14 días entre fin de B (B.date + recovery_days)
  *      e inicio de taper A (A.date - taper_days) → warning
- *      "b_too_close_to_a_taper".
+ *      "b_too_close_to_a_taper". Se usa `taper_days` (ventana en DÍAS del
+ *      recorte fuerte), NO las semanas del mesociclo de descarga
+ *      (`taperWeeksForEvent`): son dos preguntas distintas y ambas correctas
+ *      — ver la cabecera de event-windows.ts. Una B a 3 semanas de la A puede
+ *      caer dentro del mesociclo de descarga y aun así ser legítima; lo que
+ *      no puede es comerse los últimos 14 días.
  *   4. C el mismo día de evento mayor: info "c_same_day_as_major".
  *
  * Las C nunca generan error/warning de proximidad (excepto info "mismo día").

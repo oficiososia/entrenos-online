@@ -20,6 +20,7 @@
 import { computePeakWeeks, type LoadingPattern, type WeekSlot } from "./peak-weeks";
 import {
   computeEventWindow,
+  taperWeeksForEvent,
   type EventDistance,
   type EventPriority,
 } from "./event-windows";
@@ -310,6 +311,12 @@ function scoreTaperCompliance(input: ScorePlanInput): TaperResult {
       distance: ev.distance,
       athlete_age: ev.athlete_age ?? athlete.age,
     });
+    // OJO: aquí se pregunta «¿cuándo empieza el recorte fuerte?» (grano DÍA),
+    // que NO es «¿cuántas semanas dura el mesociclo de descarga?» (grano
+    // SEMANA, `taperWeeksForEvent`, ver scoreMacroStructure más abajo). No hay
+    // que reconciliar las dos cifras: el mesociclo baja en rampa y sus primeras
+    // semanas aún llevan carga; el recorte del 41-60% son los últimos 10-14
+    // días. Un taper de 3 semanas con ventana de 14 días es coherente.
     const taperDays = win.taper_days;
     const expectedReduction = win.volume_reduction; // 0.5 A, 0.3 B
 
@@ -737,7 +744,7 @@ function scoreMacroStructure(input: ScorePlanInput): {
   warnings: QualityWarning[];
 } {
   const phases = input.context.macro_phases ?? [];
-  const { events, athlete } = input.context;
+  const { events } = input.context;
   const warnings: QualityWarning[] = [];
   if (phases.length === 0) return { score: 70, warnings: [] };
 
@@ -756,12 +763,20 @@ function scoreMacroStructure(input: ScorePlanInput): {
   const eventA = events.find((e) => e.priority === "A");
   let taperScore = 100;
   if (eventA) {
-    const win = computeEventWindow({
-      priority: "A",
-      distance: eventA.distance,
-      athlete_age: eventA.athlete_age ?? athlete.age,
-    });
-    const expectedWeeks = Math.max(1, Math.ceil(win.taper_days / 7));
+    // MISMA fuente que los generadores (`taperWeeksForEvent`): si el juez
+    // esperase otra cifra, penalizaría planes correctos. Antes usaba
+    // `ceil(taper_days / 7)`, que topa en 2 semanas y no mira la ventana del
+    // plan → castigaba con 80/100 el taper de 3 semanas —correcto— que el
+    // formulario genera para un Ironman A preparado en ≥28 semanas.
+    const planWeeks = phases.reduce((s, p) => s + (p.duration_weeks || 0), 0);
+    const expectedWeeks = Math.max(
+      1,
+      taperWeeksForEvent({
+        priority: "A",
+        distance: eventA.distance,
+        plan_weeks: planWeeks > 0 ? planWeeks : null,
+      }),
+    );
     const taper = phases.find((p) => p.phase_label === "taper");
     if (!taper) {
       // Maintenance plan with A event but no taper: warn but don't score critically —

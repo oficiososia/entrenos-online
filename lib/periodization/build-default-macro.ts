@@ -9,18 +9,19 @@
  * descarga→race en zonas) existía pero era inalcanzable, y la semana más
  * grande del plan quedaba a 2 semanas de un Ironman.
  *
- * TAPER POR TIER (doctrina TrainingPeaks-ATP, memoria del proyecto):
- *   - tier A  → taper completo: larga distancia 2 semanas (3 si la ventana es
- *     muy larga, ≥28s), corta 1 semana.
- *   - tier B  → 1 semana de afilamiento.
- *   - tier C  → train-through (sin taper; se compite entrenando).
+ * TAPER POR TIER (doctrina TrainingPeaks-ATP, memoria del proyecto): la
+ * decisión NO vive aquí — vive en `taperWeeksForEvent` (lib/planning/
+ * event-windows.ts), fuente única compartida con el wizard «Plan IA — fases»
+ * y con el juez de calidad. Este módulo solo la consume.
  * [evidencia] recorte de volumen 41-60% manteniendo intensidad (Bosquet 2007,
  * Mujika) — el recorte lo ejecutan PHASE_VOLUME_FACTOR.taper y taperWeekPlan;
- * aquí solo se decide CUÁNTAS semanas. [heuristica] las longitudes exactas.
+ * aquí solo se coloca el bloque.
  *
  * Pura (sin DB): el harness de la batería y cualquier flujo de producto
  * (wizard/acciones) construyen los specs aquí y los persisten ellos.
  */
+
+import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 
 import { distanceToBand } from "./zone-emphasis";
 
@@ -60,26 +61,22 @@ function daysInclusive(startIso: string, endIso: string): number {
 }
 
 /**
- * Semanas de taper para un tier + distancia + ventana. Garantiza que queden
- * ≥4 semanas de carga (si no caben, el taper se recorta — y con ventanas
- * imposibles cae a 0; el aviso `ventana_insuficiente` de plan-warnings.ts es
- * quien comunica el problema, no este constructor).
+ * Semanas de taper para un tier + distancia + ventana. Alias posicional de
+ * `taperWeeksForEvent` — la doctrina (prioridad → distancia → ventana → suelo
+ * de 4 semanas de carga) vive allí y es la MISMA que usan el wizard «Plan IA —
+ * fases» y el juez de calidad. Se conserva el nombre y la firma porque es la
+ * forma cómoda de llamarla desde el constructor del macro.
  */
 export function taperWeeksFor(
   tier: EventTier,
   distance: string | null | undefined,
   weeks: number,
 ): number {
-  if (tier === "C") return 0;
-  let t: number;
-  if (tier === "B") {
-    t = 1;
-  } else {
-    const band = distanceToBand(distance);
-    t = band === "long" ? (weeks >= 28 ? 3 : 2) : 1;
-  }
-  while (t > 0 && weeks - t < 4) t--;
-  return t;
+  return taperWeeksForEvent({
+    priority: tier,
+    distance,
+    plan_weeks: weeks,
+  });
 }
 
 export interface BuildDefaultMacroInput {

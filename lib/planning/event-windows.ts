@@ -1,6 +1,29 @@
 /**
  * Cálculo de la ventana de tratamiento (taper + recovery) de un evento.
  *
+ * ─────────────────────────────────────────────────────────────────────────
+ * DOS PREGUNTAS DISTINTAS SOBRE EL TAPER — NO son la misma, no se unifican
+ * ─────────────────────────────────────────────────────────────────────────
+ *
+ *   (a) «¿CUÁNDO empieza el recorte fuerte de volumen?»  → `taper_days`
+ *       Ventana en DÍAS pegada al evento: [evento - taper_days, evento).
+ *       La usan `plan-quality-score` (¿bajó de verdad el TSS en esos días?)
+ *       y `event-proximity` (¿choca la recuperación de una B con el inicio
+ *       del taper de la A?). Es doctrina de día: 7 / 10 / 14 días según
+ *       distancia (Bosquet 2007, Mujika & Padilla 2003).
+ *
+ *   (b) «¿CUÁNTAS SEMANAS dura el MESOCICLO de descarga?» → `taperWeeksForEvent`
+ *       El macro es de grano SEMANAL: hay que darle un nº entero de semanas
+ *       al bloque de descarga. Fuente ÚNICA para todos los caminos de alta
+ *       (formulario y wizard «Plan IA — fases»).
+ *
+ * `taper_days` NO es `taperWeeksForEvent * 7` y no debe reconciliarse: el
+ * mesociclo de descarga baja EN RAMPA (TAPER_INTENSITY = [0.60, 0.55, 0.50]
+ * en macro-pipeline), así que sus primeras semanas todavía son de carga
+ * apreciable; el recorte profundo del 41-60% son los últimos 10-14 días. Un
+ * taper de 3 semanas y una ventana de 14 días describen la misma preparación
+ * vista con dos lupas distintas, y las dos cifras son correctas.
+ *
  * Modelo basado en doctrina universal (TrainingPeaks + Friel + Bompa + Coggan
  * + Daniels + Magness + Scientific Triathlon + Pfitzinger):
  *
@@ -230,6 +253,104 @@ export function computeEventWindow(
     recovery_days: recoveryDays,
     target_tsb: { min: 15, max: 25 },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Semanas del MESOCICLO de descarga — FUENTE ÚNICA (ver cabecera, pregunta (b))
+// ---------------------------------------------------------------------------
+
+/**
+ * Umbral de `taper_days` que marca el fondo de verdad (maratón / Ironman /
+ * ultra). Se lee de las tablas de arriba en vez de repetir una lista de
+ * distancias: si mañana se recalibra una distancia a 14 días, la regla de la
+ * 3ª semana la sigue sola.
+ */
+const ULTRA_ENDURANCE_TAPER_DAYS = 14;
+
+/**
+ * Ventana de plan a partir de la cual una preparación de fondo se gana la 3ª
+ * semana de afinamiento: ≥28 semanas implica meses de acumulación y una fatiga
+ * de fondo que no se disipa en 14 días. [heuristica] el umbral exacto.
+ */
+const LONG_PREP_WEEKS = 28;
+
+/** Semanas de carga que NUNCA se sacrifican para meter taper. */
+const MIN_LOAD_WEEKS = 4;
+
+/** Distancia desconocida / nula / en castellano → `custom` (genérico, 7 días). */
+function normalizeDistance(
+  distance: EventDistance | string | null | undefined,
+): EventDistance {
+  if (distance && Object.hasOwn(A_TAPER_DAYS, distance)) {
+    return distance as EventDistance;
+  }
+  return "custom";
+}
+
+/**
+ * Semanas del mesociclo de DESCARGA (taper) para un evento. **Único** cálculo
+ * de semanas de taper del proyecto: lo consumen el formulario de nueva
+ * periodización (`taperWeeksFor` → `buildDefaultMacro`), el wizard «Plan IA —
+ * fases» (`distributeMesocycles`) y el juez de calidad (`scoreMacroStructure`).
+ * Antes había tres cuentas distintas y el mismo atleta recibía un taper u otro
+ * según por dónde entrase.
+ *
+ * Doctrina, en orden de precedencia:
+ *
+ *   1. **Prioridad** (Friel / ATP TrainingPeaks). C = train-through, 0 semanas:
+ *      se compite entrenando. B = afilamiento corto: una carrera B no merece
+ *      perder forma. A = taper completo.
+ *   2. **Distancia** (tabla `A_TAPER_DAYS`/`B_TAPER_DAYS`, la misma que
+ *      documenta `docs/CREAR-METODOLOGIA-cuestionario-entrenador.md` §6):
+ *      5k 5d · sprint/olímpico/10k 7d · 70.3/media 10d · maratón/IM/ultra 14d.
+ *      Un Ironman no afina como un 10k.
+ *   3. **Ventana del plan**: una preparación de fondo ≥28 semanas se gana una
+ *      3ª semana. Solo la ganan las pruebas de 14 días (maratón/IM/ultra) — un
+ *      70.3 o una media NO afinan tres semanas por muy largo que sea el plan.
+ *   4. **Suelo de carga**: si el taper deja menos de 4 semanas de carga, se
+ *      recorta. Con ventanas imposibles cae a 0 y es el aviso
+ *      `ventana_insuficiente` (plan-warnings) quien lo comunica.
+ *
+ * [evidencia] duración 7-14 días y recorte 41-60% manteniendo intensidad:
+ * Bosquet 2007 (meta-análisis n=27), Mujika & Padilla 2003; 3 semanas en
+ * maratón: Pfitzinger. [heuristica] el umbral de 28 semanas y el suelo de 4.
+ *
+ * @param plan_weeks Semanas totales del plan. Sin ella no se aplican ni la 3ª
+ *   semana ni el suelo de carga (el llamante no tiene ventana que proteger).
+ */
+export function taperWeeksForEvent(input: {
+  priority: EventPriority;
+  distance: EventDistance | string | null | undefined;
+  plan_weeks?: number | null;
+}): number {
+  const { priority, plan_weeks } = input;
+
+  // 1. Prioridad C: train-through, sin bloque de descarga.
+  if (priority === "C") return 0;
+
+  // 2. Distancia: la ventana en días manda, redondeada hacia arriba a semana.
+  const distance = normalizeDistance(input.distance);
+  const taperDays =
+    priority === "B" ? B_TAPER_DAYS[distance] : A_TAPER_DAYS[distance];
+  let weeks = Math.max(1, Math.ceil(taperDays / 7));
+
+  // 3. Ventana larga + fondo de verdad → 3ª semana (solo prioridad A).
+  if (
+    priority === "A" &&
+    taperDays >= ULTRA_ENDURANCE_TAPER_DAYS &&
+    plan_weeks != null &&
+    Number.isFinite(plan_weeks) &&
+    plan_weeks >= LONG_PREP_WEEKS
+  ) {
+    weeks = 3;
+  }
+
+  // 4. Nunca a costa de la carga.
+  if (plan_weeks != null && Number.isFinite(plan_weeks)) {
+    while (weeks > 0 && plan_weeks - weeks < MIN_LOAD_WEEKS) weeks--;
+  }
+
+  return weeks;
 }
 
 export type EventLabelingWarning = {
