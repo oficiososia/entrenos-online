@@ -737,3 +737,108 @@ describe("fetchPeriodizationFotoWithClient - weeks with tests", () => {
     expect(result!.weeks[1].test).toBe("FTP de 20 min");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Fila TIPO de la foto: nunca "—" en una semana que el motor sí periodizó     */
+/* -------------------------------------------------------------------------- */
+
+describe("fetchPeriodizationFotoWithClient - tipo de microciclo", () => {
+  /** Meso de 5 semanas: el motor lo tipa CARGA×3 → IMPACTO → REC (pico único). */
+  function fiveWeekMeso(types: Array<string | null>) {
+    return buildPeriodization({
+      mesocycles: [
+        {
+          id: "m1",
+          phase_id: 1, // base
+          order_index: 0,
+          start_date: "2025-01-06",
+          end_date: "2025-02-09",
+          microcycles: [
+            { id: "mc1", week_start: "2025-01-06", microcycle_type: types[0] },
+            { id: "mc2", week_start: "2025-01-13", microcycle_type: types[1] },
+            { id: "mc3", week_start: "2025-01-20", microcycle_type: types[2] },
+            { id: "mc4", week_start: "2025-01-27", microcycle_type: types[3] },
+            { id: "mc5", week_start: "2025-02-03", microcycle_type: types[4] },
+          ],
+        },
+      ],
+    });
+  }
+
+  it("deriva el tipo de las semanas con microcycle_type NULL en BD", async () => {
+    // El caso real observado: el tipado quedó a medias en BD (solo la semana
+    // IMPACTO persistida) mientras las HORAS sí salieron moduladas por el mismo
+    // motor. La foto pintaba "—" justo en la descarga.
+    const fx = defaultFixture();
+    fx.periodizations.push(fiveWeekMeso([null, null, null, "IMPACTO", null]));
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks.map((w) => w.microcycle_type)).toEqual([
+      "CARGA",
+      "CARGA",
+      "CARGA",
+      "IMPACTO",
+      "REC",
+    ]);
+    // Ninguna semana se queda sin etiqueta.
+    expect(result!.weeks.every((w) => w.microcycle_type != null)).toBe(true);
+  });
+
+  it("marca como derivadas SOLO las semanas que no estaban en BD", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(fiveWeekMeso([null, null, null, "IMPACTO", null]));
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks.map((w) => w.microcycle_type_is_derived)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it("el valor persistido manda sobre el derivado (respeta la edición del coach)", async () => {
+    const fx = defaultFixture();
+    // El coach marcó a mano la semana 2 como REC: el motor derivaría CARGA.
+    fx.periodizations.push(fiveWeekMeso([null, "REC", null, null, null]));
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[1].microcycle_type).toBe("REC");
+    expect(result!.weeks[1].microcycle_type_is_derived).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Fila MESOCICLO: order_index es 0-based en BD → se numera por posición       */
+/* -------------------------------------------------------------------------- */
+
+describe("fetchPeriodizationFotoWithClient - mesocycle_label", () => {
+  it("numera los bloques desde 1 aunque order_index sea 0-based", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(
+      buildPeriodization({
+        mesocycles: [
+          {
+            id: "m1",
+            phase_id: 1,
+            order_index: 0, // BD real: 0-based → antes la fila mostraba "0"
+            start_date: "2025-01-06",
+            end_date: "2025-01-12",
+            microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+          },
+          {
+            id: "m2",
+            phase_id: 2,
+            order_index: 1,
+            start_date: "2025-01-13",
+            end_date: "2025-01-19",
+            microcycles: [{ id: "mc2", week_start: "2025-01-13" }],
+          },
+        ],
+      }),
+    );
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks.map((w) => w.mesocycle_label)).toEqual(["1", "2"]);
+  });
+});

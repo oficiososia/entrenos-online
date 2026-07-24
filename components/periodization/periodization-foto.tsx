@@ -39,17 +39,63 @@ import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus
 /* Constants                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const MICROCYCLE_TYPES = ["AJUSTE", "CARGA", "REC", "IMPACTO", "RECU"] as const;
+/**
+ * Tipos de microciclo, en el orden en que los propone el picker: primero los
+ * dos de trabajo (carga → pico), luego los tres de bajada (afinamiento →
+ * descarga → recuperación). Es la lista exacta de `MicrocycleType`
+ * (lib/planning/peak-weeks.ts), que es lo que se guarda en
+ * `microcycles.microcycle_type`.
+ */
+const MICROCYCLE_TYPES = ["CARGA", "IMPACTO", "AJUSTE", "REC", "RECU"] as const;
 type MicrocycleType = (typeof MICROCYCLE_TYPES)[number];
 
-const MICROCYCLE_TYPE_BG: Record<MicrocycleType, string> = {
-  AJUSTE: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
-  CARGA: "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200",
-  REC: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200",
-  IMPACTO:
-    "bg-purple-100 text-purple-900 dark:bg-purple-900/30 dark:text-purple-200",
-  RECU: "bg-sky-100 text-sky-900 dark:bg-sky-900/30 dark:text-sky-200",
+/**
+ * Etiqueta legible + estilo de cada tipo de semana. El código de BD (REC, RECU)
+ * es jerga del motor: en la rejilla se lee la palabra del entrenador
+ * ("DESCARGA", "RECUPERA") y el código queda en el tooltip y en el picker.
+ *
+ * Paleta: la MISMA que ya usaba la fila (IMPACTO morado, CARGA rojo, AJUSTE
+ * ámbar, REC verde, RECU azul) — no se inventa ninguna. Lo único que cambia es
+ * el PESO: las semanas de bajada (REC/RECU) llevan aro + negrita para que la
+ * descarga cante de un vistazo, que es lo que el entrenador busca al barrer la
+ * fila; CARGA (la más frecuente, la línea base) se queda como el fondo tranquilo
+ * sobre el que destacan las otras.
+ */
+const MICROCYCLE_TYPE_META: Record<
+  MicrocycleType,
+  { label: string; description: string; cls: string }
+> = {
+  CARGA: {
+    label: "CARGA",
+    description: "Semana de carga: el trabajo de acumulación del bloque.",
+    cls: "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200",
+  },
+  IMPACTO: {
+    label: "IMPACTO",
+    description: "Semana pico: la de más carga del bloque.",
+    cls: "bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/30 dark:text-purple-200",
+  },
+  AJUSTE: {
+    label: "AJUSTE",
+    description: "Afinamiento (taper): el volumen baja hacia la competición.",
+    cls: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+  },
+  REC: {
+    label: "DESCARGA",
+    description:
+      "Descarga (REC): el volumen cae para asimilar el bloque. Cierra el ciclo de carga.",
+    cls: "bg-emerald-100 font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-500/60 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-400/50",
+  },
+  RECU: {
+    label: "RECUPERA",
+    description: "Recuperación / transición: semana regenerativa, sin estímulo.",
+    cls: "bg-sky-100 font-semibold text-sky-900 ring-1 ring-inset ring-sky-500/60 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-400/50",
+  },
 };
+
+function isMicrocycleType(t: string): t is MicrocycleType {
+  return Object.prototype.hasOwnProperty.call(MICROCYCLE_TYPE_META, t);
+}
 
 const PHASE_BG: Record<string, string> = {
   PREPARATORIO:
@@ -274,11 +320,18 @@ function ContextField({ label, value }: { label: string; value: string }) {
 function MicrocycleTypeCell({
   microcycleId,
   currentType,
+  isDerived,
   isPending,
   startAction,
 }: {
   microcycleId: string;
   currentType: string | null;
+  /**
+   * true si `currentType` lo ha recompuesto el motor en la consulta de la foto
+   * (la columna de BD está a NULL). Se marca con borde punteado para no fingir
+   * que hay un valor guardado: "Limpiar" sobre una celda derivada la deja igual.
+   */
+  isDerived: boolean;
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
 }) {
@@ -296,10 +349,10 @@ function MicrocycleTypeCell({
     });
   };
 
-  const cls =
-    currentType && currentType in MICROCYCLE_TYPE_BG
-      ? MICROCYCLE_TYPE_BG[currentType as MicrocycleType]
-      : "bg-muted text-muted-foreground";
+  const meta =
+    currentType && isMicrocycleType(currentType)
+      ? MICROCYCLE_TYPE_META[currentType]
+      : null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -308,28 +361,44 @@ function MicrocycleTypeCell({
           <button
             type="button"
             disabled={isPending}
+            title={
+              meta
+                ? `${meta.label} (${currentType}) — ${meta.description}${
+                    isDerived
+                      ? " · Previsto por el motor: aún no está guardado en la semana. Elige un tipo para fijarlo."
+                      : ""
+                  }`
+                : "Sin tipo de semana. Elige uno o usa «Rellenar foto» para que el motor lo asigne."
+            }
             className={cn(
-              "h-6 w-full rounded px-1 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
-              cls,
+              "h-6 w-full truncate rounded border border-transparent px-0.5 text-center text-[10px] font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
+              meta ? meta.cls : "bg-muted text-muted-foreground",
+              // Derivado: mismo color (es el plan del motor), borde punteado
+              // para distinguir "calculado ahora" de "guardado en la semana".
+              isDerived && meta && "border-dashed border-foreground/30",
             )}
           >
-            {currentType ?? "—"}
+            {meta ? meta.label : "—"}
           </button>
         }
       />
-      <PopoverContent className="w-40 p-1">
+      <PopoverContent className="w-52 p-1">
         <div className="flex flex-col">
           {MICROCYCLE_TYPES.map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => handlePick(t)}
+              title={MICROCYCLE_TYPE_META[t].description}
               className={cn(
-                "rounded px-2 py-1 text-left text-xs hover:bg-muted",
-                MICROCYCLE_TYPE_BG[t],
+                "flex items-baseline justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:opacity-80",
+                MICROCYCLE_TYPE_META[t].cls,
               )}
             >
-              {t}
+              <span>{MICROCYCLE_TYPE_META[t].label}</span>
+              {MICROCYCLE_TYPE_META[t].label !== t ? (
+                <span className="font-mono text-[10px] opacity-60">{t}</span>
+              ) : null}
             </button>
           ))}
           <button
@@ -744,6 +813,13 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
         />
         Editado a mano: el motor nunca recalcula estas celdas.
       </span>
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span
+          aria-hidden
+          className="inline-block h-3 w-4 rounded border border-dashed border-foreground/30 bg-muted"
+        />
+        Tipo de semana punteado: lo prevé el motor, todavía sin guardar.
+      </span>
 
       <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
         <AlertDialogContent>
@@ -1084,6 +1160,7 @@ function FotoTable({
                 <MicrocycleTypeCell
                   microcycleId={w.microcycle_id}
                   currentType={w.microcycle_type}
+                  isDerived={w.microcycle_type_is_derived}
                   isPending={isPending}
                   startAction={startAction}
                 />

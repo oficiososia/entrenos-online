@@ -8,6 +8,8 @@
 
 import { addDays, parseDate, formatDate } from "./utils";
 import { modulateZoneTargetsByType } from "./foto-fill";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
@@ -50,7 +52,21 @@ export type PeriodizationFoto = {
     mesocycle_label: string;
     phase_code: string | null;
     phase_label: string | null;
+    /**
+     * Tipo de la semana (CARGA/IMPACTO/REC/RECU/AJUSTE). El valor PERSISTIDO en
+     * `microcycles.microcycle_type` manda; si está a NULL se DERIVA con el mismo
+     * motor determinista que sembró las horas (`resolveWeekPlansByMicrocycle`),
+     * de forma que la foto nunca muestra "—" en una semana que el motor sí
+     * periodizó. Ver `microcycle_type_is_derived`.
+     */
     microcycle_type: string | null;
+    /**
+     * true cuando `microcycle_type` NO viene de BD sino de la derivación del
+     * motor. La UI lo marca para no mentir sobre lo que hay guardado (un
+     * "Limpiar" sobre una celda derivada la devuelve al valor derivado, no a
+     * vacío).
+     */
+    microcycle_type_is_derived: boolean;
     target_tss: number | null;
     /** TSS real: suma de workout_assignments.actual_tss del microciclo. null si sin asignaciones. */
     tss_real: number | null;
@@ -476,6 +492,46 @@ export async function fetchPeriodizationFotoWithClient(
     for (const mc of meso.microcycles ?? []) typeByMicro.set(mc.id, mc.microcycle_type ?? null);
   }
 
+  /* -------------------------------------------------------------------- */
+  /* Tipo DERIVADO para las semanas sin `microcycle_type` persistido        */
+  /* -------------------------------------------------------------------- */
+  // El motor SÍ periodiza (las horas de la semana ya salen moduladas por
+  // `resolveWeekPlansByMicrocycle`: una REC baja a ~0.6× y pierde sesiones),
+  // pero el tipado se escribe en `microcycles.microcycle_type` con un batch de
+  // UPDATEs sueltos (`fillFotoGridCore` paso 3a, Promise.allSettled sin
+  // comprobar `error`) que puede quedarse a medias. Resultado observado en
+  // producción: planes con 19 de 28 semanas a NULL — la fila TIPO de la foto
+  // salía "—" en una semana que baja de 18:52 h a 9:26 h. El motor lo hacía y
+  // la interfaz no lo contaba.
+  //
+  // Aquí la foto lo RECOMPONE con la MISMA función pura que sembró las horas,
+  // así que tipo y volumen no pueden divergir. El valor persistido SIEMPRE
+  // manda (incluidas las ediciones del coach); la derivación solo rellena los
+  // huecos y se marca como derivada para no fingir que está guardada.
+  const derivedTypeByMicro = new Map<string, string>();
+  try {
+    const microsNeedingType = raw.mesocycles.flatMap((meso) =>
+      (meso.microcycles ?? []).map((mc) => ({
+        id: mc.id,
+        mesocycle_id: meso.id,
+        week_start: mc.week_start,
+      })),
+    );
+    if (microsNeedingType.length > 0) {
+      const plans = resolveWeekPlansByMicrocycle(
+        raw.mesocycles.map((meso) => ({
+          id: meso.id,
+          phase: planPhaseFromTrainingPhaseCode(phaseById.get(meso.phase_id)?.code),
+        })),
+        microsNeedingType,
+      );
+      for (const [microId, plan] of plans) derivedTypeByMicro.set(microId, plan.type);
+    }
+  } catch (err) {
+    // Nunca bloquear la foto por la derivación: sin ella se vuelve al "—".
+    console.error("[fetchPeriodizationFoto] derive microcycle types", err);
+  }
+
   // Zone targets por microciclo (para eco_planned + estado de celda P0.1/P0.2).
   // Se agrupan las filas crudas y se MODULAN por tipo de semana (REC/AJUSTE
   // fácil, IMPACTO más calidad) → la fila de zonas de la foto y el ECO reflejan
@@ -526,7 +582,12 @@ export async function fetchPeriodizationFotoWithClient(
   let weekCounter = 0;
   for (let mIdx = 0; mIdx < mesoSorted.length; mIdx += 1) {
     const m = mesoSorted[mIdx];
-    const mesoLabel = String(m.order_index ?? mIdx + 1);
+    // Nº de bloque 1-based POSICIONAL. `mesocycles.order_index` es 0-based en BD
+    // (0,1,2,3), así que pintarlo crudo dejaba la fila MESOCICLO de la foto a "0"
+    // en todas las semanas del primer bloque. Se numera por posición dentro del
+    // orden ya resuelto (order_index → start_date), que además es inmune a
+    // order_index nulo o duplicado.
+    const mesoLabel = String(mIdx + 1);
     const phase = phaseById.get(m.phase_id);
     const microsSorted = [...(m.microcycles ?? [])].sort((a, b) =>
       a.week_start.localeCompare(b.week_start),
@@ -618,7 +679,9 @@ export async function fetchPeriodizationFotoWithClient(
         mesocycle_label: mesoLabel,
         phase_code: phase?.code ?? null,
         phase_label: mapPhaseCodeToLabel(phase?.code ?? null),
-        microcycle_type: mc.microcycle_type,
+        microcycle_type: mc.microcycle_type ?? derivedTypeByMicro.get(mc.id) ?? null,
+        microcycle_type_is_derived:
+          mc.microcycle_type == null && derivedTypeByMicro.has(mc.id),
         target_tss: mc.target_tss,
         tss_real,
         eco_planned,

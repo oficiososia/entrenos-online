@@ -18,6 +18,7 @@ function makeWeek(
     phase_code: "build",
     phase_label: "PREPARATORIO",
     microcycle_type: "CARGA",
+    microcycle_type_is_derived: false,
     target_tss: 500,
     tss_real: null,
     eco_planned: null,
