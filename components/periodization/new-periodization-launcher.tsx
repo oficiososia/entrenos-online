@@ -80,8 +80,17 @@ export function NewPeriodizationLauncher({
     value?: PeriodizationDraftHandoff;
   }>({ done: false });
 
+  // `readDraftHandoff` CONSUME (borra) el borrador: es de un solo uso. En
+  // desarrollo React Strict Mode invoca los efectos DOS veces al montar; sin
+  // este guard, la primera pasada leía y borraba el borrador y la segunda ya no
+  // encontraba nada, así que `value` acababa en undefined y el diálogo se abría
+  // vacío (o no se abría) — justo el fallo del escape "Prefiero el formulario".
+  // El ref garantiza una única lectura por montaje, en dev y en prod.
+  const consumedRef = React.useRef(false);
   React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage solo existe en cliente; lectura de un solo uso al montar
+    // Lectura de un solo uso al montar (sessionStorage solo existe en cliente).
+    if (consumedRef.current) return;
+    consumedRef.current = true;
     setHandoff({
       done: true,
       value: autoOpenForm ? (readDraftHandoff() ?? undefined) : undefined,
@@ -96,9 +105,13 @@ export function NewPeriodizationLauncher({
       </Button>
 
       {/* Escape hatch discreto hacia el formulario clásico. El diálogo se
-          controla por su propio trigger interno. */}
+          controla por su propio trigger interno. La `key` cambia en cuanto
+          resolvemos el traspaso (haya borrador o no), forzando el remontaje
+          para que el diálogo lea `autoOpen`/`initialValues` en sus
+          inicializadores de estado. Antes dependía de `value`, así que con
+          `?form=1` pero sin borrador nunca remontaba y no llegaba a abrirse. */}
       <NewPeriodizationDialog
-        key={handoff.value ? "seeded" : "blank"}
+        key={handoff.done ? "resolved" : "pending"}
         athletes={athletes}
         testAthleteIds={testAthleteIds}
         methodologies={methodologies}
