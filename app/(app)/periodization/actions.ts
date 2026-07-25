@@ -21,11 +21,21 @@ import {
   parseDate,
 } from "@/lib/periodization/utils";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
-import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
 import type { BlockMode } from "@/lib/periodization/block-modes";
-import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
-import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import {
+  computeGapNormalizado,
+  type Discipline,
+  type Modality,
+  type EventDistance,
+} from "@/lib/periodization/discipline-volume";
+import {
+  resolveDeclaredLimiter,
+  resolveDisciplineLevels,
+  resolveModality,
+} from "@/lib/periodization/seed-plan-volume-core";
+import { proposeBlockObjectives } from "@/lib/periodization/propose-block-objectives";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 import {
   buildDuplicatedAssignmentRows,
   type CopyableAssignmentFields,
@@ -123,6 +133,57 @@ export async function createPeriodization(
     };
   }
 
+  // -------------------------------------------------------------------------
+  // Contexto del atleta para (a) la PROPUESTA de objetivos de bloque — el
+  // copiloto propone modo + limitador + intención por disciplina al crear,
+  // determinista y sin IA — y (b) el sesgo de zona del seed. Se resuelve UNA
+  // vez. NO-FATAL: ante cualquier fallo cae a valores neutros/seguros y la
+  // creación del plan sigue igual (nunca bloquea crear por no poder proponer).
+  // -------------------------------------------------------------------------
+  let planDistanceBand: DistanceBand = "all";
+  let declaredLimiter: Discipline | "none" = "none";
+  let disciplineLevels: Partial<Record<Discipline, number>> = {};
+  let planModality: Modality = "triathlon";
+  let includesGym = false;
+  try {
+    const { data: evRows } = await supabase
+      .from("athlete_goal_events")
+      .select("distance, periodization_id, sport")
+      .eq("athlete_id", data.athlete_id);
+    const evs = (evRows ?? []) as Array<{
+      distance: string | null;
+      periodization_id: string | null;
+      sport: string | null;
+    }>;
+    const linked = evs.find((e) => e.periodization_id === created.id) ?? evs[0] ?? null;
+    planDistanceBand = distanceToBand(linked?.distance ?? null);
+    planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
+    declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
+    disciplineLevels = await resolveDisciplineLevels(supabase, data.athlete_id);
+    const { data: athRow } = await supabase
+      .from("athletes")
+      .select("includes_gym")
+      .eq("id", data.athlete_id)
+      .maybeSingle();
+    includesGym = (athRow as { includes_gym: boolean | null } | null)?.includes_gym ?? false;
+  } catch (err) {
+    console.error("[createPeriodization] resolve block-objective context (non-fatal)", err);
+  }
+
+  // Propuesta del copiloto por bloque (idempotente: al crear todo está vacío, así
+  // que se propone todo; nunca pisaría un valor ya fijado). Cada mesociclo se
+  // identifica por su índice, que coincide con order_index más abajo.
+  const proposals = proposeBlockObjectives(
+    data.mesocycles.map((m, idx) => ({ key: idx, phaseCode: m.phase_code })),
+    {
+      distanceBand: planDistanceBand,
+      modality: planModality,
+      declaredLimiter,
+      includesGym,
+    },
+  );
+  const proposalByIndex = new Map(proposals.map((p) => [p.key, p]));
+
   // Build phase_code-per-meso for later auto-seed (index maps to mesocycle order)
   const mesoPhaseCodeByIdx: string[] = data.mesocycles.map((m) => m.phase_code);
 
@@ -132,6 +193,7 @@ export async function createPeriodization(
     if (pid == null) {
       return null;
     }
+    const proposal = proposalByIndex.get(idx);
     return {
       periodization_id: created.id,
       phase_id: pid,
@@ -140,6 +202,14 @@ export async function createPeriodization(
       order_index: idx,
       notes: m.notes ?? null,
       weekly_hours_target: m.weekly_hours_target ?? null,
+      // El copiloto PROPONE el modo (por fase) y el limitador (el declarado del
+      // atleta) ya puestos, para que la pantalla de objetivos salga rellena y el
+      // coach revise en vez de partir de 4 tarjetas en blanco. No es un candado:
+      // el coach los cambia y su valor manda (el seed y el recompute los leen de
+      // BD). Ambas columnas son de 20260714130000_mesocycle_block_mode.sql — la
+      // MISMA que el .select() de más abajo ya asume aplicada.
+      coach_block_mode: proposal?.mode ?? null,
+      coach_limiter_discipline: proposal?.limiter ?? null,
     };
   });
 
@@ -220,6 +290,43 @@ export async function createPeriodization(
   }
 
   // -------------------------------------------------------------------------
+  // El copiloto PROPONE la intención por disciplina de cada bloque: activa las
+  // disciplinas que el atleta practica (su modalidad + fuerza si la incluye),
+  // con énfasis NEUTRO (0) y banda de calidad por distancia. Es un punto de
+  // partida para que el coach revise, no rellene en blanco. Al crear, cada
+  // bloque llega sin filas, así que se INSERTA (no upsert): idempotente por
+  // construcción — no puede pisar intención previa porque no la hay.
+  //
+  // DEFENSIVO (igual que fetchBlockDisciplineIntents/saveBlockIntents): si la
+  // tabla mesocycle_discipline_intent aún no existe (42P01), se omite la
+  // propuesta por disciplina sin romper la creación del plan.
+  // -------------------------------------------------------------------------
+  if (insertedMesos.length > 0) {
+    const now = new Date().toISOString();
+    const intentRows = insertedMesos.flatMap((m) => {
+      const proposal = proposalByIndex.get(m.order_index);
+      return (proposal?.disciplineIntents ?? []).map((d) => ({
+        mesocycle_id: m.id,
+        discipline_code: d.disciplineCode,
+        intent_text: d.intentText,
+        quality_emphasis: d.qualityEmphasis,
+        quality_band: d.qualityBand,
+        updated_at: now,
+      }));
+    });
+    if (intentRows.length > 0) {
+      const { error: intentErr } = await supabase
+        .from("mesocycle_discipline_intent")
+        .insert(intentRows);
+      if (intentErr && !isMissingRelationError(intentErr)) {
+        // No-fatal: el plan ya está creado y es usable; el coach puede fijar la
+        // intención a mano. Solo se registra (no se revierte la creación).
+        console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Auto-seed microcycle_zone_targets if a methodology was chosen.
   // Extracted to seedMicrocycleZoneTargets so the deterministic integration
   // harness (scripts/eval/integration.ts) exercises the EXACT same code path.
@@ -235,32 +342,18 @@ export async function createPeriodization(
   // ajustar (mismo comportamiento que antes de Fase 3).
   // -------------------------------------------------------------------------
   if (data.methodology_id && insertedMicroIds.length > 0) {
-    let emphasisContext: ZoneEmphasisContext | null = null;
-    try {
-      const { data: evRows } = await supabase
-        .from("athlete_goal_events")
-        .select("distance, periodization_id")
-        .eq("athlete_id", data.athlete_id);
-      const evs = (evRows ?? []) as Array<{ distance: string | null; periodization_id: string | null }>;
-      const linked = evs.find((e) => e.periodization_id === created.id) ?? evs[0] ?? null;
-      const distanceBand = distanceToBand(linked?.distance ?? null);
-
-      const declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
-      const disciplineLevels = await resolveDisciplineLevels(supabase, data.athlete_id);
-      const { gapNormalizado } = computeGapNormalizado(
-        declaredLimiter as Discipline | "none",
-        disciplineLevels,
-      );
-
-      emphasisContext = {
-        distanceBand,
-        limiterDiscipline: declaredLimiter,
-        limiterGapNormalizado: gapNormalizado,
-      };
-    } catch (err) {
-      console.error("[createPeriodization] resolve zone-emphasis context (non-fatal)", err);
-      emphasisContext = null;
-    }
+    // Reusa el contexto ya resuelto arriba (banda de distancia + limitador
+    // declarado + niveles) — mismo gap_normalizado que el sesgo de volumen
+    // (D-A). El emphasisContext se construye SIEMPRE (aunque el contexto cayera
+    // a defaults): sin él, seedMicrocycleZoneTargets ignoraría el modo de
+    // bloque propuesto y sembraría el % crudo. Con él, los modos que el
+    // copiloto acaba de proponer moldean el reparto de zona desde el minuto 0.
+    const { gapNormalizado } = computeGapNormalizado(declaredLimiter, disciplineLevels);
+    const emphasisContext: ZoneEmphasisContext = {
+      distanceBand: planDistanceBand,
+      limiterDiscipline: declaredLimiter,
+      limiterGapNormalizado: gapNormalizado,
+    };
 
     const seed = await seedMicrocycleZoneTargets(
       supabase,

@@ -87,6 +87,7 @@ import {
   type LimiterZoneBiasResult,
   type ApplyZoneEmphasisResult,
 } from "./zone-emphasis";
+import { motorPhaseFromTrainingPhaseCodeOrNull, type MotorPhase } from "./phase-map";
 
 // ---------------------------------------------------------------------------
 // Tipos y constantes
@@ -153,6 +154,96 @@ export interface BlockModeEngineParams {
  */
 export function distanceQualityBand(distanceBand: DistanceBand): QualityBand {
   return distanceBand === "long" ? "mid" : "high";
+}
+
+// ---------------------------------------------------------------------------
+// suggestBlockModeByPhase — el copiloto PROPONE el modo por fase (determinista)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normaliza un codigo de fase (training_phases.code en ESPANOL — base,
+ * especifico, pico, descarga, transicion, mantenimiento — o el codigo INGLES
+ * del motor/metodologia, o texto legacy) a la meta-fase de 6 valores del motor.
+ * Reusa el diccionario CANONICO de phase-map.ts para los codigos ES reales y
+ * cae a coincidencia parcial para el resto (build/peak/taper/recovery/legacy),
+ * de forma que la sugerencia distinga taper (fase de competicion) de recovery
+ * (transicion) — la granularidad que las 4 fases colapsadas pierden.
+ */
+function motorPhaseForSuggestion(phaseCode: string): MotorPhase {
+  const canonical = motorPhaseFromTrainingPhaseCodeOrNull(phaseCode);
+  if (canonical) return canonical;
+  const lower = phaseCode.trim().toLowerCase();
+  if (lower.includes("recovery") || lower.includes("transic")) return "recovery";
+  if (
+    lower.includes("taper") ||
+    lower.includes("descarga") ||
+    lower.includes("afil") ||
+    lower.includes("afin") ||
+    lower.includes("race") ||
+    lower.includes("competi")
+  ) {
+    return "taper";
+  }
+  if (lower.includes("peak") || lower.includes("pico")) return "peak";
+  if (lower.includes("build") || lower.includes("especific") || lower.includes("specific")) {
+    return "build";
+  }
+  // base / preparatorio / mantenimiento / desconocido -> base
+  return "base";
+}
+
+/**
+ * PROPONE el MODO de bloque por defecto para una fase — determinista, sin IA,
+ * gratis y reproducible. Es el punto de partida que el copiloto pone en cada
+ * mesociclo al crear el plan para que el coach REVISE en vez de rellenar en
+ * blanco; NO es un candado (el coach lo cambia y su valor manda).
+ *
+ * Mapeo (fase -> caracter del bloque), anclado a la doctrina de periodizacion
+ * ya documentada arriba y en zone-emphasis.ts:
+ *   - base                -> `base`        (construir base aerobica: mas volumen, Z1/Z2).
+ *   - especifico / build  -> `calidad`     (trabajo especifico de calidad de su distancia).
+ *   - pico / peak         -> `calidad`     (el bloque de MAXIMA calidad especifica;
+ *                                           el recorte de volumen del taper es la fase
+ *                                           de descarga, aparte — por eso `calidad` y no
+ *                                           `afinamiento`: el pico SOSTIENE volumen y sube
+ *                                           calidad, no afina todavia).
+ *   - descarga / taper    -> `afinamiento` (taper clasico de competicion: recorta volumen,
+ *                                           MANTIENE la intensidad — Bosquet 2007/Mujika).
+ *   - transicion / recovery -> `descarga`  (bloque de transicion/recuperacion: recorte
+ *                                           profundo de volumen).
+ *   - mantenimiento / desconocido -> `base`.
+ *
+ * `isDeload` tiene PRECEDENCIA: un bloque marcado como descarga/recuperacion es
+ * `descarga` sea cual sea su fase (recorte profundo conservando el estimulo de
+ * calidad, P8). Resuelve el "segun corresponda" de una fase `descarga` que en
+ * realidad es una semana de recuperacion intra-plan y no el taper de competicion.
+ *
+ * `distanceBand` se acepta por simetria con blockModeToEngineParams y para
+ * futuros ajustes por distancia, pero HOY no cambia QUE modo se elige: la
+ * distancia cambia COMO se expande el modo (Z3-Z4 en larga, Z5+ en corta, via
+ * blockModeToEngineParams/distanceQualityBand), no cual se propone.
+ */
+export function suggestBlockModeByPhase(
+  phaseCode: string,
+  distanceBand?: DistanceBand,
+  isDeload?: boolean,
+): BlockMode {
+  if (isDeload) return "descarga";
+  switch (motorPhaseForSuggestion(phaseCode)) {
+    case "base":
+      return "base";
+    case "build":
+      return "calidad";
+    case "peak":
+      return "calidad";
+    case "taper":
+    case "race":
+      return "afinamiento";
+    case "recovery":
+      return "descarga";
+    default:
+      return "base";
+  }
 }
 
 // ---------------------------------------------------------------------------
