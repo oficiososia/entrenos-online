@@ -3,6 +3,7 @@ import {
   blockModeToEngineParams,
   applyBlockMode,
   distanceQualityBand,
+  suggestBlockModeByPhase,
   qualityFactorForZone,
   resolveEffectiveBlockMode,
   BLOCK_MODES,
@@ -283,5 +284,56 @@ describe("resolveEffectiveBlockMode — increment 2: el modo por-mesociclo (BD) 
   it("mapa con null Y fallback ausente -> null", () => {
     const map = new Map<string, BlockMode | null>([["meso-1", null]]);
     expect(resolveEffectiveBlockMode("meso-1", map, undefined)).toBeNull();
+  });
+});
+
+describe("suggestBlockModeByPhase — el copiloto propone el modo por fase", () => {
+  it("mapea cada fase canonica (training_phases.code, ES) a su modo", () => {
+    expect(suggestBlockModeByPhase("base")).toBe("base");
+    expect(suggestBlockModeByPhase("especifico")).toBe("calidad");
+    expect(suggestBlockModeByPhase("pico")).toBe("calidad");
+    expect(suggestBlockModeByPhase("descarga")).toBe("afinamiento");
+    expect(suggestBlockModeByPhase("transicion")).toBe("descarga");
+    expect(suggestBlockModeByPhase("mantenimiento")).toBe("base");
+  });
+
+  it("acepta tambien los codigos ingleses del motor/metodologia", () => {
+    expect(suggestBlockModeByPhase("build")).toBe("calidad");
+    expect(suggestBlockModeByPhase("peak")).toBe("calidad");
+    expect(suggestBlockModeByPhase("taper")).toBe("afinamiento");
+    expect(suggestBlockModeByPhase("race")).toBe("afinamiento");
+    expect(suggestBlockModeByPhase("recovery")).toBe("descarga");
+  });
+
+  it("es case-insensitive y tolera espacios", () => {
+    expect(suggestBlockModeByPhase("  ESPECIFICO ")).toBe("calidad");
+    expect(suggestBlockModeByPhase("Pico")).toBe("calidad");
+  });
+
+  it("codigo desconocido -> base (fallback seguro)", () => {
+    expect(suggestBlockModeByPhase("")).toBe("base");
+    expect(suggestBlockModeByPhase("no-existe")).toBe("base");
+  });
+
+  it("isDeload TIENE PRECEDENCIA: cualquier fase marcada deload -> descarga", () => {
+    expect(suggestBlockModeByPhase("base", "long", true)).toBe("descarga");
+    expect(suggestBlockModeByPhase("especifico", "short", true)).toBe("descarga");
+    expect(suggestBlockModeByPhase("pico", "all", true)).toBe("descarga");
+    // isDeload=false / undefined -> se ignora, manda la fase.
+    expect(suggestBlockModeByPhase("base", "long", false)).toBe("base");
+  });
+
+  it("la banda de distancia NO cambia el modo elegido (solo como se expande, aguas abajo)", () => {
+    for (const band of ["long", "short", "all"] as const) {
+      expect(suggestBlockModeByPhase("base", band)).toBe("base");
+      expect(suggestBlockModeByPhase("especifico", band)).toBe("calidad");
+      expect(suggestBlockModeByPhase("descarga", band)).toBe("afinamiento");
+    }
+  });
+
+  it("siempre devuelve un BlockMode valido para las fases canonicas", () => {
+    for (const phase of ["base", "especifico", "pico", "descarga", "transicion", "mantenimiento"]) {
+      expect(BLOCK_MODES).toContain(suggestBlockModeByPhase(phase));
+    }
   });
 });
