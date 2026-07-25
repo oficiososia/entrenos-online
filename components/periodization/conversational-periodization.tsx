@@ -42,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { formatDays } from "@/lib/format";
 
 import {
   emptyDraft,
@@ -65,8 +66,10 @@ import { writeDraftHandoff } from "@/components/periodization/draft-handoff";
 import {
   extractDraftPatch,
   getAthleteProfileLite,
+  setAthleteAvailableDays,
   setAthleteWeeklyHoursTarget,
 } from "@/app/(app)/periodization/conversational-actions";
+import { VoiceInputGuide } from "@/components/periodization/voice-input-guide";
 import type { AthleteProfileLite } from "@/lib/periodization/conversational-draft";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
@@ -271,6 +274,18 @@ export function ConversationalPeriodizationSurface({
   const [thinking, setThinking] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [textInput, setTextInput] = React.useState("");
+  /**
+   * Días de entrenamiento dictados por voz EN ESTA sesión (ISO 1-7). Los días son
+   * un atributo del atleta, no del plan (no están en el borrador), así que viven
+   * aparte: se muestran en el lienzo y se persisten en su perfil al crear. Van
+   * ETIQUETADOS con el atleta al que pertenecen: así, si luego se cambia de
+   * atleta, no se arrastran al perfil equivocado (y sin un efecto de reseteo que
+   * los borre en el mismo turno en que se nombra al atleta). null = nada dictado.
+   */
+  const [capturedDays, setCapturedDays] = React.useState<{
+    athleteId: string;
+    days: number[];
+  } | null>(null);
   const [highlighted, setHighlighted] = React.useState<Set<DraftField>>(
     () => new Set(),
   );
@@ -297,6 +312,7 @@ export function ConversationalPeriodizationSurface({
   const mesosRef = React.useRef(mesos);
   const mesosDirtyRef = React.useRef(mesosDirty);
   const submittingRef = React.useRef(submitting);
+  const capturedDaysRef = React.useRef(capturedDays);
   React.useEffect(() => {
     draftRef.current = draft;
     touchedRef.current = touched;
@@ -305,7 +321,8 @@ export function ConversationalPeriodizationSurface({
     mesosRef.current = mesos;
     mesosDirtyRef.current = mesosDirty;
     submittingRef.current = submitting;
-  }, [draft, touched, athleteProfile, messages, mesos, mesosDirty, submitting]);
+    capturedDaysRef.current = capturedDays;
+  }, [draft, touched, athleteProfile, messages, mesos, mesosDirty, submitting, capturedDays]);
 
   const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
   const openedOnceRef = React.useRef(false);
@@ -453,6 +470,23 @@ export function ConversationalPeriodizationSurface({
           }
         }
 
+        // Aterrizar los días de entrenamiento dictados por voz en el perfil del
+        // atleta (mismo criterio best-effort que las horas). Solo si se dictaron
+        // para ESTE atleta (no arrastrar los de otro).
+        const captured = capturedDaysRef.current;
+        const days =
+          captured && captured.athleteId === d.athlete_id ? captured.days : null;
+        if (days && days.length > 0) {
+          try {
+            await setAthleteAvailableDays(d.athlete_id, days);
+          } catch (err) {
+            console.error(
+              "[ConversationalPeriodization] setAthleteAvailableDays",
+              err,
+            );
+          }
+        }
+
         toast.success("Periodización creada.");
         // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
         // (modo + frase por mesociclo), ANTES de la foto.
@@ -512,6 +546,15 @@ export function ConversationalPeriodizationSurface({
         setDraft(next);
         draftRef.current = next;
         flashHighlight(changed);
+
+        // Días de entrenamiento dictados este turno: no van en el borrador (son
+        // del atleta), se guardan aparte (etiquetados con el atleta ya resuelto en
+        // `next`) para mostrarlos y persistirlos al crear.
+        if (result.availableDays && result.availableDays.length > 0) {
+          const rec = { athleteId: next.athlete_id, days: result.availableDays };
+          setCapturedDays(rec);
+          capturedDaysRef.current = rec;
+        }
 
         // ¿El entrenador ha pedido CERRAR? Dos señales: el intent del modelo y un
         // detector determinista sobre lo que ha escrito. Basta con una: el fallo
@@ -879,6 +922,15 @@ export function ConversationalPeriodizationSurface({
 
   const distanceOptions = getDistanceOptions(draft.sport);
 
+  // Días a mostrar en el lienzo: los dictados esta sesión para ESTE atleta mandan;
+  // si no, los de su perfil (contexto). null/[] => aún no hay días.
+  const capturedForAthlete =
+    capturedDays && capturedDays.athleteId === draft.athlete_id
+      ? capturedDays.days
+      : null;
+  const effectiveDays =
+    capturedForAthlete ?? athleteProfile?.available_days ?? null;
+
   function ringFor(field: DraftField): string {
     return highlighted.has(field)
       ? "ring-2 ring-primary/60 rounded-md transition-shadow"
@@ -917,6 +969,11 @@ export function ConversationalPeriodizationSurface({
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border border-border lg:grid-cols-2">
         {/* ── IZQUIERDA: CONVERSACIÓN ─────────────────────────────────── */}
         <div className="flex min-h-[22rem] flex-col border-b border-border lg:min-h-0 lg:border-b-0 lg:border-r">
+            {/* Guía "qué decir por voz": fija arriba (colapsable) para que el
+                entrenador sepa qué mencionar sin ir a tientas. */}
+            <div className="px-4 pt-4">
+              <VoiceInputGuide />
+            </div>
             <div
               className="flex-1 space-y-3 overflow-y-auto px-5 py-4"
               aria-live="polite"
@@ -1144,6 +1201,33 @@ export function ConversationalPeriodizationSurface({
                     >
                       El motor reparte menos en base y descarga
                       automáticamente.
+                    </p>
+                  </div>
+
+                  {/* Días de entrenamiento: atributo del atleta (no del plan).
+                      Solo lectura: se dicta por voz y se guarda en su perfil al
+                      crear. Se muestra aquí, junto a las horas, porque es
+                      disponibilidad del atleta. */}
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cp-days">Días de entrenamiento</Label>
+                    <div
+                      id="cp-days"
+                      className="flex min-h-9 items-center rounded-md border border-input bg-muted/30 px-3 py-1.5 text-sm"
+                    >
+                      {effectiveDays && effectiveDays.length > 0 ? (
+                        <span className="font-medium text-foreground">
+                          {formatDays(effectiveDays)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Dilo por voz: p. ej. martes, jueves y sábado
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {capturedForAthlete && capturedForAthlete.length > 0
+                        ? "Se guardan en el perfil del atleta al crear."
+                        : "Se toman del perfil del atleta."}
                     </p>
                   </div>
                 </div>

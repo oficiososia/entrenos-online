@@ -18,9 +18,12 @@ import {
   detectCreateIntent,
   methodologyNameById,
   missingRequiredFields,
+  parseAvailableDays,
   parseIntent,
   sanitizeCopilotReply,
+  sanitizeDraftPatch,
   truthfulCreationReply,
+  type RawDraftPatch,
 } from "@/lib/ai/periodization-draft-prompt";
 import {
   emptyDraft,
@@ -419,5 +422,143 @@ describe("methodologyNameById", () => {
     expect(methodologyNameById(CEJUELA_UUID, METHODOLOGIES)).toBe("Cejuela");
     expect(methodologyNameById("", METHODOLOGIES)).toBe("");
     expect(methodologyNameById("no-existe", METHODOLOGIES)).toBe("");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 5. Extracción: un mensaje completo puebla TODOS los campos                   */
+/* -------------------------------------------------------------------------- */
+
+const CODES = METHODOLOGIES.map((m) => m.code);
+
+describe("parseAvailableDays", () => {
+  it("acepta números ISO, deduplica, ordena y descarta fuera de rango", () => {
+    expect(parseAvailableDays([2, 4, 6, 7])).toEqual([2, 4, 6, 7]);
+    expect(parseAvailableDays([7, 2, 2, 4, 6])).toEqual([2, 4, 6, 7]);
+    expect(parseAvailableDays([0, 8, 3, 9])).toEqual([3]);
+  });
+
+  it("mapea nombres de día (voz) e iniciales de la app a ISO 1-7", () => {
+    expect(parseAvailableDays(["martes", "jueves", "sábado", "domingo"])).toEqual([
+      2, 4, 6, 7,
+    ]);
+    // L=1, M=martes=2, X=miércoles=3, J=4, V=5, S=6, D=7 (WEEKDAY_LABELS).
+    expect(parseAvailableDays(["L", "M", "X", "J", "V"])).toEqual([1, 2, 3, 4, 5]);
+    expect(parseAvailableDays(["Lunes", "MIÉRCOLES", "viernes"])).toEqual([
+      1, 3, 5,
+    ]);
+  });
+
+  it("acepta cadenas numéricas y devuelve null si no hay nada válido", () => {
+    expect(parseAvailableDays(["1", "3", "5"])).toEqual([1, 3, 5]);
+    expect(parseAvailableDays([])).toBeNull();
+    expect(parseAvailableDays(["ninguno", "9", 0])).toBeNull();
+    expect(parseAvailableDays(null)).toBeNull();
+    expect(parseAvailableDays("martes")).toBeNull(); // no es array
+  });
+});
+
+describe("sanitizeDraftPatch", () => {
+  /**
+   * Salida cruda del modelo para el mensaje-plantilla de la guía de voz:
+   * "Para Miguel Benito, prepara el Ironman de Vitoria como prueba principal.
+   *  Empieza el 1 de septiembre de 2026 y compite el 30 de mayo de 2027. Serán
+   *  unas 15 horas a la semana con metodología Cejuela. Entrena martes, jueves,
+   *  sábado y domingo; tiene poco tiempo entre semana, prioriza el rodillo."
+   */
+  const FULL_RAW: RawDraftPatch = {
+    athlete_name: "Miguel Benito",
+    periodization_name: "Ironman Vitoria 2027",
+    event_name: "Ironman de Vitoria",
+    event_date: "2027-05-30",
+    sport: "triathlon",
+    distance: "ironman",
+    priority: "A",
+    start_date: "2026-09-01",
+    end_date: "2027-05-30",
+    weekly_hours: 15,
+    methodology_code: "cejuela",
+    preferences_text: "poco tiempo entre semana, prioriza el rodillo en casa",
+    available_days: [2, 4, 6, 7],
+    ambiguities: null,
+  };
+
+  it("un mensaje completo puebla deporte, distancia, prioridad, días y preferencias", () => {
+    const { patch, availableDays } = sanitizeDraftPatch(FULL_RAW, {
+      draftSport: "",
+      methodologyCodes: CODES,
+    });
+
+    // Los campos que ANTES se quedaban fuera:
+    expect(patch.sport).toBe("triathlon");
+    expect(patch.distance).toBe("ironman");
+    expect(patch.priority).toBe("A");
+    expect(patch.preferences_text).toBe(
+      "poco tiempo entre semana, prioriza el rodillo en casa",
+    );
+    expect(availableDays).toEqual([2, 4, 6, 7]);
+
+    // Y sigue cogiendo lo de siempre, sin ambigüedades.
+    expect(patch.athlete_name).toBe("Miguel Benito");
+    expect(patch.event_name).toBe("Ironman de Vitoria");
+    expect(patch.event_date).toBe("2027-05-30");
+    expect(patch.start_date).toBe("2026-09-01");
+    expect(patch.end_date).toBe("2027-05-30");
+    expect(patch.weekly_hours).toBe(15);
+    expect(patch.methodology_code).toBe("cejuela");
+    expect(patch.ambiguities).toBeUndefined();
+  });
+
+  it("rechaza la distancia que no encaja con el deporte y lo anota", () => {
+    const { patch } = sanitizeDraftPatch(
+      { sport: "triathlon", distance: "marathon" },
+      { draftSport: "", methodologyCodes: CODES },
+    );
+    expect(patch.sport).toBe("triathlon");
+    expect(patch.distance).toBeUndefined();
+    expect(patch.ambiguities?.join(" ")).toContain("no encaja");
+  });
+
+  it("valida la distancia contra el deporte YA presente en el borrador", () => {
+    const { patch } = sanitizeDraftPatch(
+      { distance: "marathon" },
+      { draftSport: "triathlon", methodologyCodes: CODES },
+    );
+    expect(patch.distance).toBeUndefined();
+    // Coherente cuando el deporte del borrador sí admite la distancia.
+    const ok = sanitizeDraftPatch(
+      { distance: "marathon" },
+      { draftSport: "run", methodologyCodes: CODES },
+    );
+    expect(ok.patch.distance).toBe("marathon");
+  });
+
+  it("descarta enums inválidos y códigos de metodología desconocidos", () => {
+    const { patch, availableDays } = sanitizeDraftPatch(
+      {
+        sport: "quidditch",
+        priority: "Z",
+        weekly_hours: 80,
+        methodology_code: "inventada_xyz",
+        available_days: [3, 5],
+      },
+      { draftSport: "", methodologyCodes: CODES },
+    );
+    expect(patch.sport).toBeUndefined();
+    expect(patch.priority).toBeUndefined();
+    expect(patch.weekly_hours).toBeUndefined(); // fuera de rango 0-40
+    expect(patch.methodology_code).toBeUndefined();
+    // los días válidos sí pasan aunque el resto se descarte
+    expect(availableDays).toEqual([3, 5]);
+  });
+
+  it("mapea el literal none a sin metodología y anota fechas no ISO", () => {
+    const { patch } = sanitizeDraftPatch(
+      { methodology_code: "none", event_date: "próximamente" },
+      { draftSport: "", methodologyCodes: CODES },
+    );
+    expect(patch.methodology_code).toBeNull();
+    expect(patch.event_date).toBeUndefined();
+    expect(patch.ambiguities?.join(" ")).toContain("fecha del evento no resuelta");
   });
 });

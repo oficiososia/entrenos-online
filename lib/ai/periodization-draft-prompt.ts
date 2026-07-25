@@ -22,10 +22,23 @@
  * así que TODO aquí es puro y agnóstico de entorno (ni `server-only` ni `"use server"`).
  */
 
-import type { MethodologyListItem } from "@/lib/methodologies/queries";
-import type { ConversationalDraft } from "@/lib/periodization/conversational-draft";
-import type { GoalPriority, GoalSport } from "@/lib/periodization/goal-events-queries";
-import { distanceLabel } from "@/lib/periodization/distance-options";
+import type {
+  MethodologyCode,
+  MethodologyListItem,
+} from "@/lib/methodologies/queries";
+import type {
+  ConversationalDraft,
+  DraftPatch,
+} from "@/lib/periodization/conversational-draft";
+import type {
+  GoalDistance,
+  GoalPriority,
+  GoalSport,
+} from "@/lib/periodization/goal-events-queries";
+import {
+  distanceLabel,
+  isDistanceValidForSport,
+} from "@/lib/periodization/distance-options";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -430,4 +443,219 @@ export function buildDraftStateBlock(
   }
 
   return parts.join("\n");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Saneo del patch del extractor (LLM crudo -> DraftPatch validado)            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Valores de enum aceptados. Se exponen para que el prompt del extractor
+ * (conversational-actions.ts) enumere exactamente lo que el modelo puede emitir,
+ * y para castear/descartar aquí lo que devuelva.
+ */
+export const SPORT_VALUES = [
+  "triathlon",
+  "run",
+  "bike",
+  "swim",
+  "duathlon",
+  "other",
+] as const satisfies readonly GoalSport[];
+
+export const DISTANCE_VALUES = [
+  "sprint",
+  "olympic",
+  "70.3",
+  "ironman",
+  "half_marathon",
+  "marathon",
+  "5k",
+  "10k",
+  "ultra",
+  "custom",
+] as const satisfies readonly GoalDistance[];
+
+export const PRIORITY_VALUES = [
+  "A",
+  "B",
+  "C",
+] as const satisfies readonly GoalPriority[];
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isSport(v: unknown): v is GoalSport {
+  return typeof v === "string" && (SPORT_VALUES as readonly string[]).includes(v);
+}
+function isDistance(v: unknown): v is GoalDistance {
+  return (
+    typeof v === "string" && (DISTANCE_VALUES as readonly string[]).includes(v)
+  );
+}
+function isPriority(v: unknown): v is GoalPriority {
+  return (
+    typeof v === "string" && (PRIORITY_VALUES as readonly string[]).includes(v)
+  );
+}
+function isIsoDate(v: unknown): v is string {
+  return typeof v === "string" && ISO_DATE.test(v);
+}
+
+/**
+ * Nombres de día -> ISO (lunes=1 .. domingo=7). Incluye las iniciales de la app
+ * (L/M/X/J/V/S/D, donde M=martes y X=miércoles, ver lib/format WEEKDAY_LABELS) y
+ * las formas naturales que puede soltar la transcripción de voz. Es una red de
+ * seguridad: el modelo ya recibe la orden de emitir números ISO en el prompt.
+ */
+const DAY_NAME_TO_ISO: Record<string, number> = {
+  lunes: 1, lun: 1, l: 1, monday: 1, mon: 1,
+  martes: 2, mart: 2, mar: 2, ma: 2, m: 2, tuesday: 2, tue: 2,
+  miercoles: 3, mierc: 3, mier: 3, mie: 3, x: 3, wednesday: 3, wed: 3,
+  jueves: 4, juev: 4, jue: 4, j: 4, thursday: 4, thu: 4,
+  viernes: 5, vier: 5, vie: 5, v: 5, friday: 5, fri: 5,
+  sabado: 6, sab: 6, s: 6, saturday: 6, sat: 6,
+  domingo: 7, dom: 7, d: 7, sunday: 7, sun: 7,
+};
+
+/**
+ * Normaliza los días disponibles que devuelve el extractor a ISO 1-7 únicos y
+ * ordenados. Acepta números (lo esperado) y, defensivamente, cadenas con número
+ * o con nombre de día. Devuelve null si no hay nada válido (no se toca el perfil).
+ */
+export function parseAvailableDays(raw: unknown): number[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = new Set<number>();
+  for (const item of raw) {
+    if (typeof item === "number") {
+      if (Number.isInteger(item) && item >= 1 && item <= 7) out.add(item);
+    } else if (typeof item === "string") {
+      const t = item.trim();
+      if (/^\d+$/.test(t)) {
+        const n = Number(t);
+        if (n >= 1 && n <= 7) out.add(n);
+      } else {
+        const n = DAY_NAME_TO_ISO[normalizeText(t)];
+        if (n) out.add(n);
+      }
+    }
+  }
+  if (out.size === 0) return null;
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * Forma cruda del patch tal y como lo emite el modelo (todo nullable). Es el
+ * `z.infer` del PatchSchema del extractor sin acoplarnos a Zod aquí.
+ */
+export interface RawDraftPatch {
+  athlete_name?: string | null;
+  periodization_name?: string | null;
+  event_name?: string | null;
+  event_date?: string | null;
+  sport?: string | null;
+  distance?: string | null;
+  priority?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  weekly_hours?: number | null;
+  methodology_code?: string | null;
+  preferences_text?: string | null;
+  available_days?: ReadonlyArray<number | string> | null;
+  ambiguities?: string[] | null;
+}
+
+/**
+ * Castea y valida la salida cruda del modelo contra los enums y la coherencia
+ * deporte->distancia, descartando lo inválido en vez de confiar en el LLM. Puro
+ * y testeable sin llamar al modelo (ver periodization-draft-prompt.test.ts).
+ *
+ * Separa `availableDays` del `DraftPatch` a propósito: los días disponibles NO
+ * son un campo del borrador de la periodización sino un atributo del ATLETA (se
+ * persisten en su perfil), así que viajan aparte hasta la UI.
+ */
+export function sanitizeDraftPatch(
+  raw: RawDraftPatch,
+  ctx: {
+    /** Deporte ya presente en el borrador, para validar la distancia. */
+    draftSport: GoalSport | "";
+    /** Códigos de metodología válidos del catálogo. */
+    methodologyCodes: readonly string[];
+  },
+): { patch: DraftPatch; availableDays: number[] | null } {
+  const patch: DraftPatch = {};
+  const ambiguities: string[] = Array.isArray(raw.ambiguities)
+    ? [...raw.ambiguities]
+    : [];
+
+  if (raw.athlete_name && raw.athlete_name.trim()) {
+    patch.athlete_name = raw.athlete_name.trim();
+  }
+  if (raw.periodization_name && raw.periodization_name.trim()) {
+    patch.periodization_name = raw.periodization_name.trim();
+  }
+  if (raw.event_name && raw.event_name.trim()) {
+    patch.event_name = raw.event_name.trim();
+  }
+  if (raw.event_date) {
+    if (isIsoDate(raw.event_date)) patch.event_date = raw.event_date;
+    else ambiguities.push(`fecha del evento no resuelta: "${raw.event_date}"`);
+  }
+  if (raw.start_date) {
+    if (isIsoDate(raw.start_date)) patch.start_date = raw.start_date;
+    else ambiguities.push(`fecha de inicio no resuelta: "${raw.start_date}"`);
+  }
+  if (raw.end_date) {
+    if (isIsoDate(raw.end_date)) patch.end_date = raw.end_date;
+    else ambiguities.push(`fecha de fin no resuelta: "${raw.end_date}"`);
+  }
+  if (raw.sport) {
+    if (isSport(raw.sport)) patch.sport = raw.sport;
+    // deporte inválido => se descarta.
+  }
+  if (raw.distance) {
+    if (isDistance(raw.distance)) {
+      // Validar coherencia deporte -> distancia. El deporte de referencia es el
+      // del patch (si llega) o el ya presente en el borrador.
+      const refSport: GoalSport | "" =
+        patch.sport ?? (isSport(ctx.draftSport) ? ctx.draftSport : "");
+      if (
+        !refSport ||
+        raw.distance === "custom" ||
+        isDistanceValidForSport(raw.distance, refSport)
+      ) {
+        patch.distance = raw.distance;
+      } else {
+        ambiguities.push(
+          `la distancia "${raw.distance}" no encaja con el deporte "${refSport}"`,
+        );
+      }
+    }
+  }
+  if (raw.priority && isPriority(raw.priority)) {
+    patch.priority = raw.priority;
+  }
+  if (typeof raw.weekly_hours === "number" && !Number.isNaN(raw.weekly_hours)) {
+    if (raw.weekly_hours > 0 && raw.weekly_hours <= 40) {
+      patch.weekly_hours = raw.weekly_hours;
+    }
+  }
+  if (raw.methodology_code !== undefined && raw.methodology_code !== null) {
+    const code = raw.methodology_code.trim();
+    if (code === "none" || code === "") {
+      patch.methodology_code = null;
+    } else if (ctx.methodologyCodes.includes(code)) {
+      patch.methodology_code = code as MethodologyCode;
+    }
+    // code desconocido => se descarta (no se inventa metodología).
+  }
+  if (raw.preferences_text && raw.preferences_text.trim()) {
+    patch.preferences_text = raw.preferences_text.trim();
+  }
+
+  const availableDays = parseAvailableDays(raw.available_days);
+
+  if (ambiguities.length > 0) {
+    patch.ambiguities = ambiguities;
+  }
+  return { patch, availableDays };
 }

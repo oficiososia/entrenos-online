@@ -20,75 +20,30 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
-import { isDistanceValidForSport } from "@/lib/periodization/distance-options";
+import { formatDays } from "@/lib/format";
 import {
   buildDraftStateBlock,
   buildHistoryBlock,
   claimsPlanCreated,
+  DISTANCE_VALUES,
   missingRequiredFields,
   parseIntent,
+  PRIORITY_VALUES,
   sanitizeCopilotReply,
+  sanitizeDraftPatch,
+  SPORT_VALUES,
   truthfulCreationReply,
   type CopilotTurn,
   type DraftIntent,
 } from "@/lib/ai/periodization-draft-prompt";
 import type {
   AthleteProfileLite,
-  DraftPatch,
   ExtractDraftInput,
   ExtractDraftResult,
 } from "@/lib/periodization/conversational-draft";
-import type {
-  GoalDistance,
-  GoalPriority,
-  GoalSport,
-} from "@/lib/periodization/goal-events-queries";
-import type { MethodologyCode } from "@/lib/methodologies/queries";
 
-// ─── Enums válidos (para castear/descartar lo que devuelva el LLM) ──────────
-
-const SPORT_VALUES = [
-  "triathlon",
-  "run",
-  "bike",
-  "swim",
-  "duathlon",
-  "other",
-] as const satisfies readonly GoalSport[];
-
-const DISTANCE_VALUES = [
-  "sprint",
-  "olympic",
-  "70.3",
-  "ironman",
-  "half_marathon",
-  "marathon",
-  "5k",
-  "10k",
-  "ultra",
-  "custom",
-] as const satisfies readonly GoalDistance[];
-
-const PRIORITY_VALUES = ["A", "B", "C"] as const satisfies readonly GoalPriority[];
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isSport(v: unknown): v is GoalSport {
-  return typeof v === "string" && (SPORT_VALUES as readonly string[]).includes(v);
-}
-function isDistance(v: unknown): v is GoalDistance {
-  return (
-    typeof v === "string" && (DISTANCE_VALUES as readonly string[]).includes(v)
-  );
-}
-function isPriority(v: unknown): v is GoalPriority {
-  return (
-    typeof v === "string" && (PRIORITY_VALUES as readonly string[]).includes(v)
-  );
-}
-function isIsoDate(v: unknown): v is string {
-  return typeof v === "string" && ISO_DATE.test(v);
-}
+// Los enums válidos, sus guardas y el saneo del patch viven en
+// lib/ai/periodization-draft-prompt.ts (puro y testeable sin LLM).
 
 // ─── Esquema de salida del LLM ──────────────────────────────────────────────
 // Todo opcional / nullable: el modelo solo devuelve lo entendido. Castearemos y
@@ -102,8 +57,8 @@ function isIsoDate(v: unknown): v is string {
 // llamada no-apertura; el try/catch de extractDraftPatch la traga y el copiloto
 // devuelve el fallbackReply enlatado SIN rellenar el borrador (bug de producción:
 // "Tomo nota. ¿Me confirmas la prueba objetivo y la fecha?" en bucle). Con .nullable()
-// el campo queda en `required` pero admite null = "no lo he entendido"; sanitizePatch
-// ya trata null igual que vacío. NO volver a .nullish()/.optional() aquí.
+// el campo queda en `required` pero admite null = "no lo he entendido";
+// sanitizeDraftPatch ya trata null igual que vacío. NO volver a .nullish()/.optional() aquí.
 const PatchSchema = z.object({
   athlete_name: z.string().nullable(),
   periodization_name: z.string().nullable(),
@@ -121,6 +76,12 @@ const PatchSchema = z.object({
    */
   methodology_code: z.string().nullable(),
   preferences_text: z.string().nullable(),
+  /**
+   * Días que el atleta puede entrenar, en ISO (lunes=1 .. domingo=7). Es un
+   * atributo del ATLETA, no del plan: la UI lo persiste en su perfil. null => no
+   * se toca. Se normaliza con parseAvailableDays.
+   */
+  available_days: z.array(z.number()).nullable(),
   ambiguities: z.array(z.string()).nullable(),
 });
 
@@ -137,8 +98,6 @@ const ExtractSchema = z.object({
   intent: z.string(),
 });
 
-type RawPatch = z.infer<typeof PatchSchema>;
-
 /**
  * Salida del extractor + la intención detectada. Extiende `ExtractDraftResult`
  * (contrato en lib/periodization/conversational-draft) sin tocarlo.
@@ -147,6 +106,12 @@ export interface ExtractDraftOutcome extends ExtractDraftResult {
   intent: DraftIntent;
   /** Campos requeridos que faltan, en lenguaje de entrenador. [] = se puede crear. */
   missing: string[];
+  /**
+   * Días de entrenamiento (ISO 1-7) entendidos en este turno, o null si el
+   * entrenador no los mencionó. NO van en `patch` porque no son un campo del plan
+   * sino del perfil del atleta: la UI los muestra y los persiste en su perfil.
+   */
+  availableDays: number[] | null;
 }
 
 /**
@@ -180,9 +145,9 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
     ? [
         `Nombre: ${nonEmpty(p.first_name)} ${nonEmpty(p.last_name)}`,
         `Horas/semana objetivo: ${p.weekly_hours_target ?? "(sin especificar)"}`,
-        `Días disponibles/semana: ${
+        `Días que puede entrenar: ${
           Array.isArray(p.available_days) && p.available_days.length > 0
-            ? p.available_days.length
+            ? `${formatDays(p.available_days)} (${p.available_days.length} días/semana)`
             : "(sin especificar)"
         }`,
         `Nivel/condición: ${nonEmpty(p.current_fitness_level)}`,
@@ -224,18 +189,25 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
     '- Di "el atleta", "la fecha de la prueba", "la fecha de fin", "las horas por semana". Nunca el nombre del campo.',
     "- Nunca pidas un identificador al entrenador. Él elige atletas por su nombre, no por su id.",
     "",
+    "CAPTÚRALO TODO DE UNA VEZ (regla dura):",
+    "- El entrenador puede dictarte el plan ENTERO en un solo mensaje. Extrae en `patch` TODOS los campos que aparezcan de una pasada; no te guardes datos para preguntarlos de uno en uno.",
+    "- Rellena tantos campos como puedas de cada turno: atleta, nombre del plan, prueba, fechas, deporte, distancia, prioridad, horas, metodología, días de entrenamiento y preferencias.",
+    "- Lo que el entrenador diga, se pone en el patch. Solo dejas fuera lo que de verdad NO se pueda deducir (y entonces lo anotas en ambiguities). No inventes datos que no ha dado.",
+    "",
     "REGLAS DE MAPEO (spec §5):",
     `- HOY es ${input.today}. Resuelve fechas relativas ("en octubre", "dentro de 16 semanas") a ISO yyyy-mm-dd contra HOY. Si el AÑO es ambiguo, NO pongas la fecha: anótalo en ambiguities.`,
     "- Solo emite event_date/start_date/end_date en formato ISO yyyy-mm-dd. Si no puedes, no lo emitas.",
     "- end_date por defecto = event_date si el entrenador no dice otra cosa.",
+    "- DEDUCE deporte Y distancia del nombre o tipo de prueba aunque el entrenador no los diga con esas palabras. Guía: 'Ironman'/'IM' -> deporte triathlon, distancia ironman; '70.3'/'medio ironman'/'half' -> triathlon, 70.3; 'olímpico' -> triathlon, olympic; 'sprint' -> triathlon, sprint; 'maratón' -> run, marathon; 'media maratón'/'21k' -> run, half_marathon; '10k' -> run, 10k; '5k' -> run, 5k; 'ultra'/'trail largo' -> run, ultra. Si menciona 'duatlón' -> duathlon.",
     "- deporte => distancias válidas. NO propongas una distancia que no encaje con el deporte (p.ej. maratón en triatlón). Si choca, deja la distancia fuera del patch y anótalo en ambiguities.",
     `- sport solo puede ser uno de: ${SPORT_VALUES.join(", ")}.`,
     `- distance solo puede ser uno de: ${DISTANCE_VALUES.join(", ")}.`,
-    `- priority solo puede ser uno de: ${PRIORITY_VALUES.join(", ")} (por defecto A si el entrenador la menciona como principal).`,
+    `- priority: ${PRIORITY_VALUES.join(", ")}. Mapea el lenguaje natural: 'prioridad A'/'prueba principal'/'objetivo del año'/'la clave' -> A; 'B'/'secundaria'/'de preparación' -> B; 'C'/'auxiliar'/'de entrenamiento'/'sin presión' -> C. Si no la menciona, déjalo null (el borrador ya trae A por defecto).`,
+    "- available_days: si el entrenador dice qué días entrena, emítelos como array de números ISO donde lunes=1, martes=2, miércoles=3, jueves=4, viernes=5, sábado=6, domingo=7. Ej: 'entrena martes, jueves y sábado' -> [2,4,6]; 'de lunes a viernes' -> [1,2,3,4,5]; 'todos los días' -> [1,2,3,4,5,6,7]; 'findes y un día entre semana' -> anótalo en ambiguities si no puedes concretar los días. Si no los menciona, déjalo null.",
     "- METODOLOGÍA: si el entrenador NO la menciona explícitamente y el borrador no tiene ninguna, NO la pongas en methodology_code (déjalo null) y SUGIÉRELA en `reply` con criterio (evento + distancia + nivel + horas), por su nombre legible. Si SÍ la menciona, mapea al code del catálogo de abajo. Para 'sin metodología' usa el literal \"none\".",
     `- methodology_code válidos (SOLO para el JSON, nunca para el texto): ${codes.length > 0 ? codes.join(", ") : "(catálogo vacío)"} o "none".`,
-    "- preferences_text: captura preferencias/restricciones en lenguaje natural (p.ej. 'poco tiempo entre semana', 'priorizar rodillo'). Es ACUMULATIVO; devuelve SOLO lo nuevo de este turno (la app lo concatena). Si no hay nada nuevo, déjalo null.",
-    "- periodization_name: nombre claro de la periodización (p.ej. 'Ironman Vitoria 2027').",
+    "- preferences_text: captura preferencias/restricciones en lenguaje natural (p.ej. 'poco tiempo entre semana', 'priorizar rodillo', 'nada de series los lunes'). NO metas aquí los días de entrenamiento (esos van en available_days). Es ACUMULATIVO; devuelve SOLO lo nuevo de este turno (la app lo concatena). Si no hay nada nuevo, déjalo null.",
+    "- periodization_name: nombre claro de la periodización (p.ej. 'Ironman Vitoria 2027'). Si el entrenador nombra la prueba pero no el plan, usa un nombre razonable derivado de la prueba y su año.",
     "",
     "CATÁLOGO DE METODOLOGÍAS:",
     methodologyCatalog || "(vacío)",
@@ -300,84 +272,6 @@ function buildOpeningPrompt(input: ExtractDraftInput): string {
   ].join("\n");
 }
 
-// ─── Saneo del patch (cast + descartar inválidos contra enums) ──────────────
-
-function sanitizePatch(raw: RawPatch, input: ExtractDraftInput): DraftPatch {
-  const patch: DraftPatch = {};
-  const ambiguities: string[] = Array.isArray(raw.ambiguities)
-    ? [...raw.ambiguities]
-    : [];
-
-  if (raw.athlete_name && raw.athlete_name.trim()) {
-    patch.athlete_name = raw.athlete_name.trim();
-  }
-  if (raw.periodization_name && raw.periodization_name.trim()) {
-    patch.periodization_name = raw.periodization_name.trim();
-  }
-  if (raw.event_name && raw.event_name.trim()) {
-    patch.event_name = raw.event_name.trim();
-  }
-  if (raw.event_date) {
-    if (isIsoDate(raw.event_date)) patch.event_date = raw.event_date;
-    else ambiguities.push(`fecha del evento no resuelta: "${raw.event_date}"`);
-  }
-  if (raw.start_date) {
-    if (isIsoDate(raw.start_date)) patch.start_date = raw.start_date;
-    else ambiguities.push(`fecha de inicio no resuelta: "${raw.start_date}"`);
-  }
-  if (raw.end_date) {
-    if (isIsoDate(raw.end_date)) patch.end_date = raw.end_date;
-    else ambiguities.push(`fecha de fin no resuelta: "${raw.end_date}"`);
-  }
-  if (raw.sport) {
-    if (isSport(raw.sport)) patch.sport = raw.sport;
-    // si no es un deporte válido, simplemente se descarta.
-  }
-  if (raw.distance) {
-    if (isDistance(raw.distance)) {
-      // Validar coherencia deporte -> distancia. El deporte de referencia es el
-      // del patch (si llega) o el ya presente en el borrador.
-      const refSport: GoalSport | "" =
-        patch.sport ?? (isSport(input.draft.sport) ? input.draft.sport : "");
-      if (
-        !refSport ||
-        raw.distance === "custom" ||
-        isDistanceValidForSport(raw.distance, refSport)
-      ) {
-        patch.distance = raw.distance;
-      } else {
-        ambiguities.push(
-          `la distancia "${raw.distance}" no encaja con el deporte "${refSport}"`,
-        );
-      }
-    }
-  }
-  if (raw.priority && isPriority(raw.priority)) {
-    patch.priority = raw.priority;
-  }
-  if (typeof raw.weekly_hours === "number" && !Number.isNaN(raw.weekly_hours)) {
-    if (raw.weekly_hours > 0 && raw.weekly_hours <= 40) {
-      patch.weekly_hours = raw.weekly_hours;
-    }
-  }
-  if (raw.methodology_code !== undefined && raw.methodology_code !== null) {
-    const code = raw.methodology_code.trim();
-    if (code === "none" || code === "") {
-      patch.methodology_code = null;
-    } else if (input.methodologies.some((m) => m.code === code)) {
-      patch.methodology_code = code as MethodologyCode;
-    }
-    // code desconocido => se descarta (no se inventa metodología).
-  }
-  if (raw.preferences_text && raw.preferences_text.trim()) {
-    patch.preferences_text = raw.preferences_text.trim();
-  }
-  if (ambiguities.length > 0) {
-    patch.ambiguities = ambiguities;
-  }
-  return patch;
-}
-
 // ─── Acción principal ────────────────────────────────────────────────────────
 
 /**
@@ -424,13 +318,19 @@ export async function extractDraftPatch(
     const intent = isOpening ? "continue" : parseIntent(object.intent);
 
     // En apertura forzamos patch vacío aunque el modelo devuelva algo.
-    const patch = isOpening ? {} : sanitizePatch(object.patch, input);
+    const { patch, availableDays } = isOpening
+      ? { patch: {}, availableDays: null }
+      : sanitizeDraftPatch(object.patch, {
+          draftSport: input.draft.sport,
+          methodologyCodes: input.methodologies.map((m) => m.code),
+        });
 
     return {
       patch,
       reply: guardReply(rawReply, input.methodologies, missing),
       intent,
       missing,
+      availableDays,
     };
   } catch (err) {
     console.error("[extractDraftPatch]", err);
@@ -439,6 +339,7 @@ export async function extractDraftPatch(
       reply: fallbackReply(input, isOpening),
       intent: "continue",
       missing,
+      availableDays: null,
     };
   }
 }
@@ -503,6 +404,40 @@ export async function setAthleteWeeklyHoursTarget(
     athleteId,
     field: "weekly_hours_target",
     value: parsed,
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+// ─── Captura de días disponibles en el perfil del atleta ────────────────────
+
+/**
+ * Persiste `available_days` del atleta a partir de los días que el entrenador
+ * dictó por voz en el alta conversacional. Los días son un atributo del ATLETA
+ * (no del plan), así que aterrizan en su perfil igual que las horas objetivo.
+ *
+ * Reutiliza `upsertAthleteField`, que valida el shape (array ISO 1-7), el rol via
+ * RLS y registra el cambio en `athlete_field_history`. Best-effort: el llamante
+ * NO debe bloquear la creación de la periodización si esto falla.
+ *
+ * @param days ISO 1-7 (lunes=1 .. domingo=7). Vacío/undefined => no-op.
+ */
+export async function setAthleteAvailableDays(
+  athleteId: string,
+  days: number[] | null | undefined,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!athleteId) return { ok: false, error: "Falta el atleta." };
+  if (!Array.isArray(days) || days.length === 0) return { ok: true }; // no-op
+
+  // Normalizamos aquí también (defensa): únicos, en rango, ordenados.
+  const clean = [...new Set(days)]
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+  if (clean.length === 0) return { ok: false, error: "Días no válidos." };
+
+  const res = await upsertAthleteField({
+    athleteId,
+    field: "available_days",
+    value: clean,
   });
   return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
