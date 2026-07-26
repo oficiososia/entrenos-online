@@ -70,7 +70,7 @@ import {
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
-const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
+export const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
   base: {
     label: "Base",
     hint: "Más volumen (horas ↑), distribución hacia Z1/Z2 (base aeróbica).",
@@ -105,8 +105,13 @@ const LIMITER_OPTIONS: Array<{ code: LimiterDisciplineOption; label: string }> =
   { code: "carrera", label: "Carrera" },
 ];
 
-/** Derivado de LIMITER_OPTIONS para que las etiquetas no puedan divergir. */
-const LIMITER_LABELS = Object.fromEntries(
+/**
+ * Derivado de LIMITER_OPTIONS para que las etiquetas no puedan divergir.
+ * Exportado: block-objective-editor.tsx lo reusa para la línea-resumen de la
+ * tarjeta PLEGADA ("Base · refuerza Natación · 4 disc · umbral") en vez de
+ * mantener una segunda copia de las mismas etiquetas.
+ */
+export const LIMITER_LABELS = Object.fromEntries(
   LIMITER_OPTIONS.map((o) => [o.code, o.label]),
 ) as Record<LimiterDisciplineOption, string>;
 
@@ -117,6 +122,16 @@ function isZoneCode(code: string): code is ZoneCode {
 function formatShort(iso: string): string {
   const [, m, d] = iso.split("-");
   return `${d}/${m}`;
+}
+
+/**
+ * true si hay una frase de verdad ("" / solo espacios / null / undefined NO
+ * cuentan). La usa el objetivo del bloque para decidir si su disclosure
+ * "+ Añadir nota" arranca ABIERTA (ya había algo escrito) o CERRADA (mejora 3
+ * de la auditoría, "plegado por defecto").
+ */
+function hasNoteContent(value: string | null | undefined): boolean {
+  return !!value && value.trim().length > 0;
 }
 
 interface MesocycleModePanelProps {
@@ -274,6 +289,19 @@ export function MesocycleModeEditor({
   const [draftObjective, setDraftObjective] = React.useState<string>(
     mesocycle.coach_block_objective ?? "",
   );
+  /**
+   * Mejora 3 (jerarquía por importancia, auditoría de usabilidad): el
+   * Textarea "Objetivo del bloque" es una FRASE INERTE -- ver el docblock de
+   * propose-block-objectives.ts, "hoy NADIE la lee en el motor" -- así que
+   * vive plegada bajo "+ Añadir nota", separada de Modo/Limitador (que sí
+   * mueven la foto). Arranca abierta SOLO si ya había una frase (para no
+   * esconder algo que el coach ya escribió); estado propio en vez de derivarlo
+   * de `mesocycle` en cada render para no pelear con `open` si algún día este
+   * editor deja de remontarse por `key` al cambiar de bloque.
+   */
+  const [objectiveNoteOpen, setObjectiveNoteOpen] = React.useState(() =>
+    hasNoteContent(mesocycle.coach_block_objective),
+  );
   const [preview, setPreview] = React.useState<MesocycleModePreviewResult | null>(null);
   const [previewLoading, setPreviewLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -403,7 +431,10 @@ export function MesocycleModeEditor({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-medium text-foreground">Modo</span>
+        {/* Mueve la foto (mejora 3): más peso que la frase de abajo -- text-xs
+            semibold en vez de [11px] medium -- para que la jerarquía visual
+            hable antes que el copy. */}
+        <span className="text-xs font-semibold text-foreground">Modo</span>
         <Select value={draftMode ?? NO_MODE} onValueChange={(v) => onModeChange(v as string)} disabled={inverseActive}>
           <SelectTrigger size="sm" className="w-full">
             {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
@@ -434,7 +465,7 @@ export function MesocycleModeEditor({
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-medium text-foreground">
+        <span className="text-xs font-semibold text-foreground">
           Punto débil a reforzar (limitador)
         </span>
         <Select
@@ -469,28 +500,47 @@ export function MesocycleModeEditor({
       </div>
 
       {withObjective ? (
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor={`block-objective-${mesocycle.id}`}
-            className="text-[11px] font-medium text-foreground"
-          >
-            Objetivo del bloque
-          </label>
-          <Textarea
-            id={`block-objective-${mesocycle.id}`}
-            value={draftObjective}
-            onChange={(e) => onObjectiveChange(e.target.value)}
-            disabled={inverseActive}
-            maxLength={500}
-            rows={3}
-            placeholder="p. ej. Construir base aeróbica y técnica; sin trabajo de intensidad todavía."
-            className="min-h-16 text-sm"
-          />
-          <span className="text-[10px] leading-snug text-muted-foreground">
-            Frase libre con la intención de TODO el bloque (máx. 500). La
-            intención por disciplina va un nivel más abajo, en los chips.
-          </span>
-        </div>
+        <details
+          className="group/objective rounded-md border border-border/50 bg-muted/20 px-2.5 py-1.5"
+          open={objectiveNoteOpen}
+          onToggle={(e) => setObjectiveNoteOpen(e.currentTarget.open)}
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-[11px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+            <span
+              aria-hidden="true"
+              className="inline-block w-3 text-center transition-transform duration-150 group-open/objective:rotate-45"
+            >
+              +
+            </span>
+            Añadir nota
+            <span className="ml-auto rounded-full bg-muted px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-muted-foreground/70">
+              solo anotación
+            </span>
+          </summary>
+          <div className="flex flex-col gap-1 pt-2">
+            <label
+              htmlFor={`block-objective-${mesocycle.id}`}
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Objetivo del bloque
+            </label>
+            <Textarea
+              id={`block-objective-${mesocycle.id}`}
+              value={draftObjective}
+              onChange={(e) => onObjectiveChange(e.target.value)}
+              disabled={inverseActive}
+              maxLength={500}
+              rows={3}
+              placeholder="p. ej. Construir base aeróbica y técnica; sin trabajo de intensidad todavía."
+              className="min-h-16 text-sm"
+            />
+            <span className="text-[10px] leading-snug text-muted-foreground">
+              Frase libre con la intención de TODO el bloque (máx. 500). No
+              mueve la foto: solo queda anotada para quien lea el plan. La
+              intención por disciplina va un nivel más abajo, en cada chip.
+            </span>
+          </div>
+        </details>
       ) : null}
 
       {isDirty && deferApply ? (

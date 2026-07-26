@@ -44,10 +44,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import {
   Select,
   SelectContent,
@@ -57,6 +60,8 @@ import {
 } from "@/components/ui/select";
 import {
   MesocycleModeEditor,
+  MODE_META,
+  LIMITER_LABELS,
   type MesocycleModeDraft,
 } from "@/components/periodization/mesocycle-mode-panel";
 import {
@@ -84,13 +89,6 @@ import {
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
-const MODE_LABELS: Record<string, string> = {
-  base: "Base",
-  calidad: "Calidad",
-  descarga: "Descarga",
-  afinamiento: "Afinamiento",
-};
-
 /** Escalón del énfasis: símbolo compacto + etiqueta legible (la larga va debajo). */
 const EMPHASIS_STEPS: Array<{ value: number; symbol: string }> = [
   { value: -2, symbol: "−−" },
@@ -100,9 +98,31 @@ const EMPHASIS_STEPS: Array<{ value: number; symbol: string }> = [
   { value: 2, symbol: "++" },
 ];
 
+/** Forma corta de la banda para la línea-resumen de la tarjeta plegada. */
+const QUALITY_BAND_SHORT: Record<QualityBand, string> = {
+  mid: "umbral",
+  high: "VO2",
+};
+
+/** Tag "esto mueve la foto" — reusado junto a Modo/Limitador y junto a los
+ * controles de énfasis/banda por disciplina (mejora 3, jerarquía por
+ * importancia). Tinte primary para diferenciarlo de ANNOTATION_TAG_CLASS. */
+const MOVES_FOTO_TAG_CLASS =
+  "rounded-full bg-primary/10 px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-primary/80";
+
+/** Tag "esto NO mueve la foto, solo queda anotado" — junto a cada "+ Añadir
+ * nota". Gris neutro a propósito, para no competir con MOVES_FOTO_TAG_CLASS. */
+const ANNOTATION_TAG_CLASS =
+  "rounded-full bg-muted px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-muted-foreground/70";
+
 function formatShort(iso: string): string {
   const [, m, d] = iso.split("-");
   return `${d}/${m}`;
+}
+
+/** true si hay una frase de verdad ("" / solo espacios / null no cuentan). */
+function hasNoteContent(value: string | null | undefined): boolean {
+  return !!value && value.trim().length > 0;
 }
 
 /** Borrador COMPLETO de un bloque: lo del editor de modo + las disciplinas. */
@@ -138,6 +158,40 @@ function sameBlockDraft(a: BlockDraft, b: BlockDraft): boolean {
     normalizeIntentText(a.objectiveText) === normalizeIntentText(b.objectiveText) &&
     sameDisciplineIntents(a.disciplines, b.disciplines)
   );
+}
+
+/**
+ * Banda de calidad DOMINANTE entre las disciplinas activas, para la
+ * línea-resumen de la tarjeta plegada. `null` si ninguna disciplina activa
+ * declaró banda; "calidad mixta" si difieren entre sí — nunca se inventa una
+ * banda única cuando el bloque en realidad combina umbral y VO2.
+ */
+function dominantQualityBandLabel(disciplines: readonly BlockDisciplineIntent[]): string | null {
+  const bands = disciplines
+    .map((d) => d.qualityBand)
+    .filter((b): b is QualityBand => b != null);
+  if (bands.length === 0) return null;
+  const [first, ...rest] = bands;
+  return rest.every((b) => b === first) ? QUALITY_BAND_SHORT[first] : "calidad mixta";
+}
+
+/**
+ * Línea-resumen de la tarjeta PLEGADA (mejora 1 de la auditoría de
+ * usabilidad): p. ej. "Base · refuerza Natación · 4 disc · umbral". Compone
+ * SOLO lo que MUEVE la foto (modo, limitador, nº de disciplinas activas,
+ * banda dominante) — las frases son inertes (propose-block-objectives.ts) y
+ * no aportan nada que valga la pena resumir aquí; viven bajo "+ Añadir nota"
+ * dentro de la tarjeta expandida.
+ */
+function blockSummaryLine(draft: BlockDraft): string {
+  const parts: string[] = [draft.mode ? MODE_META[draft.mode].label : "Sin modo"];
+  if (draft.limiterDiscipline) {
+    parts.push(`refuerza ${LIMITER_LABELS[draft.limiterDiscipline]}`);
+  }
+  parts.push(draft.disciplines.length === 1 ? "1 disc" : `${draft.disciplines.length} disc`);
+  const band = dominantQualityBandLabel(draft.disciplines);
+  if (band) parts.push(band);
+  return parts.join(" · ");
 }
 
 interface BlockObjectiveEditorProps {
@@ -198,6 +252,58 @@ export function BlockObjectiveEditor({
         }),
     [mesocycles, drafts, baseline],
   );
+
+  /**
+   * Mejora 2 (chip de PROCEDENCIA): "tocado" compara el borrador vivo contra
+   * `initial` — el snapshot que llegó por props al MONTAR este componente —,
+   * no contra `baseline`. Por eso NO se vacía al guardar (a diferencia de
+   * `dirtyIds`): mientras el coach no edite nada, el bloque sigue siendo
+   * literalmente la propuesta del copiloto (propose-block-objectives.ts) y el
+   * chip dice "Propuesta del plan"; en cuanto edita algo, deja de serlo y pasa
+   * a "Ajustado por ti" — y lo sigue diciendo aunque guarde.
+   *
+   * LÍMITE conocido (alcance de este cambio: solo estos 2 componentes, sin
+   * columna nueva en BD): es un estado DE SESIÓN. Si el coach guarda un ajuste
+   * y VUELVE a cargar la pantalla en una visita nueva, `initial` se recalcula
+   * desde los props frescos y el chip arranca otra vez en "Propuesta del
+   * plan" — no hay forma de distinguir "recién propuesto" de "el coach ya lo
+   * ajustó ayer" sin persistir esa procedencia (fuera de alcance aquí).
+   */
+  const touchedIds = React.useMemo(
+    () =>
+      new Set(
+        mesocycles
+          .map((m) => m.id)
+          .filter((id) => {
+            const a = drafts[id];
+            const b = initial[id];
+            if (!a || !b) return false;
+            return !sameBlockDraft(a, b);
+          }),
+      ),
+    [mesocycles, drafts, initial],
+  );
+
+  /**
+   * Mejora 1 (acordeón + fila-resumen): plegada por defecto. Cada tarjeta ya
+   * trae SIEMPRE modo/limitador/disciplinas propuestos por el copiloto al
+   * crear el plan (propose-block-objectives.ts), así que lo habitual es leer
+   * la fila-resumen y abrir SOLO el bloque que necesita un ajuste — no
+   * desplazarse por ~4 tarjetas altas idénticas. Nada la reabre/repliega sola:
+   * una vez que el coach la pliega (la haya revisado o no), se queda plegada
+   * hasta que él mismo vuelva a tocarla.
+   */
+  const [expandedIds, setExpandedIds] = React.useState<Set<string>>(() => new Set());
+
+  const setExpanded = React.useCallback((mesocycleId: string, open: boolean) => {
+    setExpandedIds((prev) => {
+      if (prev.has(mesocycleId) === open) return prev;
+      const next = new Set(prev);
+      if (open) next.add(mesocycleId);
+      else next.delete(mesocycleId);
+      return next;
+    });
+  }, []);
 
   const patchDraft = React.useCallback(
     (mesocycleId: string, patch: Partial<BlockDraft>) => {
@@ -302,85 +408,122 @@ export function BlockObjectiveEditor({
       {mesocycles.map((m, idx) => {
         const draft = drafts[m.id] ?? initial[m.id];
         const isDirty = dirtyIds.includes(m.id);
+        const isTouched = touchedIds.has(m.id);
+        const isExpanded = expandedIds.has(m.id);
         return (
-          <section
+          <Card
             key={m.id}
+            role="region"
             aria-label={`Bloque ${idx + 1}: ${m.phase_name}`}
-            className={cn(
-              "flex flex-col gap-3 rounded-lg border bg-card p-4",
-              isDirty ? "border-primary/50" : "border-border",
-            )}
+            className={cn("py-0", isDirty ? "ring-2 ring-primary/40" : undefined)}
           >
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-                  Bloque {idx + 1}
-                </span>
-                <span
-                  className="inline-block size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: m.phase_color_hex }}
+            {/* Mejora 1 — acordeón: plegada, la tarjeta es SOLO esta fila
+                (chevron + bloque/fase/fechas + fila-resumen + chips de
+                estado). El resto (grupo 1 + grupo 2) vive dentro de
+                <details> y solo se pinta al expandir. */}
+            <details
+              className="group/block"
+              open={isExpanded}
+              onToggle={(e) => setExpanded(m.id, e.currentTarget.open)}
+            >
+              <summary
+                className="flex w-full cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 rounded-t-xl px-4 py-3 outline-none [&::-webkit-details-marker]:hidden hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+              >
+                <ChevronDown
+                  className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/block:rotate-180"
                   aria-hidden="true"
                 />
-                <span className="truncate text-sm font-semibold text-foreground">
-                  {m.phase_name}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {formatShort(m.start_date)}–{formatShort(m.end_date)}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {isDirty ? (
-                  <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                    Sin guardar
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                    Bloque {idx + 1}
                   </span>
-                ) : null}
-                {m.coach_block_mode ? (
-                  <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                    {MODE_LABELS[m.coach_block_mode] ?? m.coach_block_mode}
+                  <span
+                    className="inline-block size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: m.phase_color_hex }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-sm font-semibold text-foreground">
+                    {m.phase_name}
                   </span>
-                ) : (
-                  <span className="text-[10px] text-muted-foreground">Sin modo</span>
-                )}
-              </div>
-            </header>
+                  <span className="text-xs text-muted-foreground">
+                    {formatShort(m.start_date)}–{formatShort(m.end_date)}
+                  </span>
+                </div>
 
-            {/* GRUPO 1 — el bloque ENTERO. Modo, punto débil y frase describen
-                el bloque como un todo; ningún control de aquí elige qué
-                disciplinas se entrenan (eso es el grupo 2). */}
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  1 · Todo el bloque
+                {/* Fila-resumen: lo único que hace falta leer para decidir si
+                    este bloque necesita abrirse o no. */}
+                <span className="min-w-0 truncate text-xs font-medium text-foreground/90">
+                  {draft ? blockSummaryLine(draft) : null}
                 </span>
-                <span className="text-[10px] leading-snug text-muted-foreground">
-                  Su carácter, su frase y el punto débil que refuerza.
-                </span>
+
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {isDirty ? (
+                    <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                      Sin guardar
+                    </span>
+                  ) : null}
+                  {/* Mejora 2 — chip de PROCEDENCIA (patrón visual del badge
+                      "Sugerido por IA" de mesocycle-refine-card.tsx, adaptado
+                      a un pill muted/sólido en vez de <Badge>, para no
+                      desentonar con el resto de píldoras YA establecidas en
+                      esta misma tarjeta, p.ej. "Sin guardar"). */}
+                  {isTouched ? (
+                    <span className="rounded-full border border-primary/40 bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                      Ajustado por ti
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <span aria-hidden="true">✦</span> Propuesta del plan
+                    </span>
+                  )}
+                </div>
+              </summary>
+
+              <div className="flex flex-col gap-3 rounded-b-xl border-t border-border/60 px-4 pt-3 pb-4">
+                {/* GRUPO 1 — el bloque ENTERO. Modo y punto débil describen el
+                    bloque como un todo y MUEVEN la foto; ningún control de
+                    aquí elige qué disciplinas se entrenan (eso es el grupo
+                    2). La frase (inerte) vive plegada dentro del propio
+                    editor, bajo "+ Añadir nota". */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        1 · Todo el bloque
+                      </span>
+                      <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
+                    </div>
+                    <span className="text-[10px] leading-snug text-muted-foreground">
+                      Su carácter y el punto débil que refuerza.
+                    </span>
+                  </div>
+
+                  <MesocycleModeEditor
+                    // Remonta el editor cuando cambia el mesociclo o cuando se
+                    // descarta todo: el borrador arranca desde `m` sin efecto de reset.
+                    key={`${m.id}:${resetToken}`}
+                    periodizationId={periodizationId}
+                    mesocycle={m}
+                    inverseActive={inverseActive}
+                    withObjective
+                    // Fase 2a: guarda el PADRE, de una sola vez, para todos los bloques.
+                    deferApply
+                    onDraftChange={(d) => onModeDraftChange(m.id, d)}
+                    // Nunca se llama en modo deferApply (el hijo no guarda), pero la
+                    // prop es obligatoria en el editor.
+                    onSaved={() => router.refresh()}
+                  />
+                </div>
+
+                <DisciplineIntentFields
+                  mesocycleId={m.id}
+                  value={draft?.disciplines ?? []}
+                  disabled={saving}
+                  onChange={(rows) => onDisciplinesChange(m.id, rows)}
+                />
               </div>
-
-              <MesocycleModeEditor
-                // Remonta el editor cuando cambia el mesociclo o cuando se
-                // descarta todo: el borrador arranca desde `m` sin efecto de reset.
-                key={`${m.id}:${resetToken}`}
-                periodizationId={periodizationId}
-                mesocycle={m}
-                inverseActive={inverseActive}
-                withObjective
-                // Fase 2a: guarda el PADRE, de una sola vez, para todos los bloques.
-                deferApply
-                onDraftChange={(d) => onModeDraftChange(m.id, d)}
-                // Nunca se llama en modo deferApply (el hijo no guarda), pero la
-                // prop es obligatoria en el editor.
-                onSaved={() => router.refresh()}
-              />
-            </div>
-
-            <DisciplineIntentFields
-              mesocycleId={m.id}
-              value={draft?.disciplines ?? []}
-              disabled={saving}
-              onChange={(rows) => onDisciplinesChange(m.id, rows)}
-            />
-          </section>
+            </details>
+          </Card>
         );
       })}
 
@@ -438,6 +581,24 @@ function DisciplineIntentFields({
 }: DisciplineIntentFieldsProps) {
   const byCode = new Map(value.map((r) => [r.disciplineCode, r]));
 
+  /**
+   * Qué notas por disciplina arrancan ABIERTAS: solo las que YA traían una
+   * frase al montar esta tarjeta, para no esconder algo que el coach ya
+   * había escrito ("plegado por defecto", mejora 3, es la regla general, no
+   * un candado). Estado propio en vez de derivarlo de `value` en cada
+   * render: si se derivara del valor VIVO, borrar el texto mientras la nota
+   * está abierta la cerraría de golpe a mitad de edición.
+   */
+  const [notesOpen, setNotesOpen] = React.useState<Partial<Record<IntentDisciplineCode, boolean>>>(
+    () => {
+      const init: Partial<Record<IntentDisciplineCode, boolean>> = {};
+      for (const row of value) {
+        if (hasNoteContent(row.intentText)) init[row.disciplineCode] = true;
+      }
+      return init;
+    },
+  );
+
   const toggle = (code: IntentDisciplineCode) => {
     if (byCode.has(code)) {
       onChange(value.filter((r) => r.disciplineCode !== code));
@@ -476,7 +637,7 @@ function DisciplineIntentFields({
               onClick={() => toggle(code)}
               aria-pressed={active}
               className={cn(
-                "rounded-full border px-3 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                "rounded-full border px-3 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                 active
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -496,39 +657,37 @@ function DisciplineIntentFields({
 
       {sortDisciplineIntents(value).map((row) => {
         const meta = INTENT_DISCIPLINE_META[row.disciplineCode];
-        const textareaId = `intent-${mesocycleId}-${row.disciplineCode}`;
+        const noteOpen = notesOpen[row.disciplineCode] ?? false;
         return (
           <div
             key={row.disciplineCode}
             className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/30 p-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={textareaId} className="text-[11px] font-semibold text-foreground">
-                {meta.label}
-              </label>
+              {/* DisciplineBadge cubre natación/ciclismo/carrera (sus tokens
+                  --discipline-*); la fuerza no tiene código de disciplina ahí
+                  (§3.3 discipline-intent.ts, gimnasio no vive en la rejilla de
+                  zonas), así que cae al mismo rótulo de siempre. */}
+              {row.disciplineCode !== "gimnasio" ? (
+                <DisciplineBadge code={row.disciplineCode} size="sm" />
+              ) : (
+                <span className="text-[11px] font-semibold text-foreground">{meta.label}</span>
+              )}
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => onChange(value.filter((r) => r.disciplineCode !== row.disciplineCode))}
-                className="text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-sm text-[10px] text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Quitar
               </button>
             </div>
 
-            <Textarea
-              id={textareaId}
-              value={row.intentText ?? ""}
-              onChange={(e) => patch(row.disciplineCode, { intentText: e.target.value })}
-              disabled={disabled}
-              maxLength={INTENT_TEXT_MAX_LENGTH}
-              rows={2}
-              placeholder={meta.placeholder}
-              className="min-h-14 text-sm"
-            />
-
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-medium text-foreground">Énfasis de calidad</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-foreground">Énfasis de calidad</span>
+                <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
+              </div>
               <div className="flex gap-1">
                 {EMPHASIS_STEPS.map((step) => (
                   <button
@@ -540,7 +699,7 @@ function DisciplineIntentFields({
                     aria-label={`Énfasis: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
                     title={QUALITY_EMPHASIS_LABELS[step.value]}
                     className={cn(
-                      "flex-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                      "flex-1 rounded-md border px-2 py-1 font-mono text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                       row.qualityEmphasis === step.value
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -575,9 +734,12 @@ function DisciplineIntentFields({
                     "cuánta". Llamarlo énfasis de zona prometería un eje de banda
                     baja (Z1/Z2) que qualityFactorForZone no entrega — su banda
                     objetivo es SIEMPRE mid o high, nunca low. */}
-                <span className="text-[10px] font-medium text-foreground">
-                  Tipo de calidad (cuando la haya)
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-foreground">
+                    Tipo de calidad (cuando la haya)
+                  </span>
+                  <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
+                </div>
                 <Select
                   // @base-ui NO acepta value="": el estado "sin especificar"
                   // viaja como la sentinela NO_QUALITY_BAND.
@@ -622,6 +784,40 @@ function DisciplineIntentFields({
                 reps × %1RM, no un porcentaje de tiempo por zona.
               </span>
             )}
+
+            {/* Frase de intención — INERTE (mejora 3): discipline-intent-bias.ts
+                no sabe de `intentText`, solo de `qualityEmphasis`/`qualityBand`.
+                Plegada por defecto para no competir visualmente con los
+                controles de arriba, que sí mueven la foto. */}
+            <details
+              className="group/note rounded-md border border-border/50 bg-background/60 px-2 py-1.5"
+              open={noteOpen}
+              onToggle={(e) =>
+                setNotesOpen((prev) => ({ ...prev, [row.disciplineCode]: e.currentTarget.open }))
+              }
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-[10px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-2.5 text-center transition-transform duration-150 group-open/note:rotate-45"
+                >
+                  +
+                </span>
+                Añadir nota
+                <span className={cn(ANNOTATION_TAG_CLASS, "ml-auto")}>solo anotación</span>
+              </summary>
+              <Textarea
+                id={`intent-${mesocycleId}-${row.disciplineCode}`}
+                value={row.intentText ?? ""}
+                onChange={(e) => patch(row.disciplineCode, { intentText: e.target.value })}
+                disabled={disabled}
+                maxLength={INTENT_TEXT_MAX_LENGTH}
+                rows={2}
+                placeholder={meta.placeholder}
+                aria-label={`Nota de intención — ${meta.label}`}
+                className="mt-1.5 min-h-14 text-sm"
+              />
+            </details>
           </div>
         );
       })}
