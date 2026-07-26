@@ -97,9 +97,42 @@ export type PeriodizationFoto = {
         is_manual_override: boolean;
       }
     >;
+    /**
+     * Fallback COMPUTADO (sin migracion) de `plan_volume_by_discipline` para
+     * cuando la celda no trae dato propio (el coach no ha escrito nada, o
+     * "Rellenar foto" no llego a esta semana): `duration_s` = misma fuente que
+     * `eco_planned` (horas planeadas por disciplina); `sessions_count` = suma
+     * de `zone_distribution[].sessions_by_discipline[disc]` en TODAS las
+     * zonas — una fuente INDEPENDIENTE de `microcycle_plan_volume`, asi que
+     * rellena el hueco incluso cuando esa tabla esta vacia del todo. Un
+     * override manual en `microcycle_plan_volume` SIEMPRE manda; este objeto
+     * solo aporta el "plan B" que pinta la UI, nunca sobreescribe BD.
+     * Opcional para no romper fixtures de test que construyen
+     * `PeriodizationFoto["weeks"]` a mano sin este campo.
+     */
+    plan_volume_computed_by_discipline?: Record<
+      string,
+      { duration_s: number | null; sessions_count: number | null }
+    >;
     zone_distribution: Array<{
       zone_code: string;
       sessions_by_discipline: Record<string, number>;
+      /**
+       * Minutos planeados por disciplina EN ESTA ZONA (vista "tiempo" del
+       * toggle sesion/tiempo de la foto): horas planeadas de la disciplina esa
+       * semana (segundos) × % de ESTA zona / 100 / 60, redondeado. MISMA
+       * fuente que `eco_planned` (hoursByDisc + zonePct via
+       * `plannedEcoFromZonePct`) → nunca puede divergir del ECO ni del toggle
+       * TSS/ECO. `{}` cuando no hay % de zona sembrado para este microciclo
+       * (sin filas en `microcycle_zone_targets`).
+       *
+       * Deliberadamente NO se fuerza a cuadrar con `sessions_by_discipline`:
+       * una zona al 3% del tiempo semanal puede redondear a 0 sesiones y aun
+       * asi aparecer aqui con minutos > 0 — es el objetivo de la vista
+       * "tiempo" (revela lo que "sesion" esconde por redondeo), no un bug.
+       * Opcional por el mismo motivo que `plan_volume_computed_by_discipline`.
+       */
+      minutes_by_discipline?: Record<string, number>;
     }>;
     /**
      * % objetivo por zona (microcycle_zone_targets) + si esa fila es un
@@ -617,6 +650,20 @@ export async function fetchPeriodizationFotoWithClient(
       }
 
       const zdMap = zoneDistByMicrocycle.get(mc.id) ?? new Map();
+
+      // % objetivo por zona + horas planeadas por disciplina (segundos): se
+      // calculan ANTES de construir zone_distribution para que la vista
+      // "tiempo" (minutes_by_discipline, mas abajo) use EXACTAMENTE la misma
+      // fuente que `eco_planned` — un solo calculo, varios consumidores, cero
+      // riesgo de que el toggle sesion/tiempo diverja del ECO.
+      const zonePct = zoneTargetsByMicrocycle.get(mc.id) ?? {};
+      const hoursByDisc: Record<string, number> = {};
+      for (const [discCode, vol] of Object.entries(planByDisc)) {
+        if (vol.planned_duration_s != null && vol.planned_duration_s > 0) {
+          hoursByDisc[discCode] = vol.planned_duration_s;
+        }
+      }
+
       const zoneDistribution: PeriodizationFoto["weeks"][number]["zone_distribution"] = zones.map((z) => {
         const inner = zdMap.get(z.code);
         const sessionsByDiscipline: Record<string, number> = {};
@@ -625,23 +672,49 @@ export async function fetchPeriodizationFotoWithClient(
             sessionsByDiscipline[discCode] = count;
           }
         }
-        return { zone_code: z.code, sessions_by_discipline: sessionsByDiscipline };
+        // Tiempo-en-zona (toggle sesion/tiempo, sin migracion): minutos =
+        // horas planeadas de la disciplina × % de ESTA zona / 60. Solo se
+        // calcula si hay un % sembrado para la zona (si no, `{}`, igual que
+        // sessions_by_discipline cuando no hay fila de la rejilla).
+        const pct = zonePct[z.code];
+        const minutesByDiscipline: Record<string, number> = {};
+        if (pct != null) {
+          for (const [discCode, seconds] of Object.entries(hoursByDisc)) {
+            minutesByDiscipline[discCode] = Math.round((seconds * (pct / 100)) / 60);
+          }
+        }
+        return {
+          zone_code: z.code,
+          sessions_by_discipline: sessionsByDiscipline,
+          minutes_by_discipline: minutesByDiscipline,
+        };
       });
 
       // ECO planeado: plannedEcoFromZonePct(horas por disciplina, % por zona).
-      const zonePct = zoneTargetsByMicrocycle.get(mc.id) ?? {};
       let eco_planned: number | null = null;
-      if (Object.keys(zonePct).length > 0) {
-        // Build hoursByDisciplineSeconds from plan_volume.
-        const hoursByDisc: Record<string, number> = {};
-        for (const [discCode, vol] of Object.entries(planByDisc)) {
-          if (vol.planned_duration_s != null && vol.planned_duration_s > 0) {
-            hoursByDisc[discCode] = vol.planned_duration_s;
-          }
+      if (Object.keys(zonePct).length > 0 && Object.keys(hoursByDisc).length > 0) {
+        eco_planned = plannedEcoFromZonePct(hoursByDisc, zonePct).totalEco;
+      }
+
+      // Fallback COMPUTADO de plan_volume_by_discipline (filas "PLAN … (h:mm)"
+      // / "Nº ses …" de la foto): duration_s = hoursByDisc (misma fuente que
+      // el ECO); sessions_count = suma de zone_distribution por disciplina en
+      // TODAS las zonas — fuente independiente de microcycle_plan_volume, asi
+      // que rellena el hueco incluso cuando esa tabla esta vacia del todo. El
+      // override manual sigue mandando: lo decide la UI (periodization-foto),
+      // esto solo aporta el "plan B".
+      const planVolumeComputedByDisc: NonNullable<
+        PeriodizationFoto["weeks"][number]["plan_volume_computed_by_discipline"]
+      > = {};
+      for (const d of disciplines) {
+        let sessionsSum = 0;
+        for (const z of zones) {
+          sessionsSum += zdMap.get(z.code)?.get(d.code) ?? 0;
         }
-        if (Object.keys(hoursByDisc).length > 0) {
-          eco_planned = plannedEcoFromZonePct(hoursByDisc, zonePct).totalEco;
-        }
+        planVolumeComputedByDisc[d.code] = {
+          duration_s: hoursByDisc[d.code] ?? null,
+          sessions_count: sessionsSum > 0 ? sessionsSum : null,
+        };
       }
 
       // TSS real y ECO real: desde las asignaciones del microciclo.
@@ -708,6 +781,7 @@ export async function fetchPeriodizationFotoWithClient(
           : null,
         test: testsByMicrocycle.get(mc.id) ?? null,
         plan_volume_by_discipline: planByDisc,
+        plan_volume_computed_by_discipline: planVolumeComputedByDisc,
         zone_distribution: zoneDistribution,
         zone_targets: zoneTargetRowsByMicrocycle.get(mc.id) ?? [],
         // Placeholder: se rellena en el post-proceso de abajo (necesita la

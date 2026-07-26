@@ -231,18 +231,33 @@ function formatShortDateEs(iso: string): string {
 }
 
 function buildZoneCellString(
-  sessionsByDiscipline: Record<string, number>,
+  valuesByDiscipline: Record<string, number>,
   disciplines: PeriodizationFoto["disciplines"],
 ): string {
   // Format: count-letter-count-letter for the 3 endurance disciplines in
   // order natacion / ciclismo / carrera. Gym does not contribute to zones.
+  // Reused verbatim for minutes (buildZoneMinutesCellString, toggle
+  // sesión/tiempo): the join format doesn't care about the unit.
   const parts: string[] = [];
   for (const d of disciplines) {
     if (d.code === "gimnasio") continue;
-    const n = sessionsByDiscipline[d.code] ?? 0;
+    const n = valuesByDiscipline[d.code] ?? 0;
     if (n > 0) parts.push(`${n}${DISCIPLINE_LETTER[d.code] ?? "?"}`);
   }
   return parts.join("·");
+}
+
+/**
+ * Mismo formato que `buildZoneCellString` pero para minutos (vista "tiempo"
+ * del toggle sesión/tiempo, §DISEÑO EXACTO punto 3). Delega en la misma
+ * función — el join no distingue sesiones de minutos — para que un cambio de
+ * formato futuro no pueda divergir entre las dos vistas.
+ */
+function buildZoneMinutesCellString(
+  minutesByDiscipline: Record<string, number>,
+  disciplines: PeriodizationFoto["disciplines"],
+): string {
+  return buildZoneCellString(minutesByDiscipline, disciplines);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -430,6 +445,16 @@ interface PlanVolumeCellProps {
   field: "km" | "hhmm" | "sessions";
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
+  /**
+   * Fallback COMPUTADO (fetch-foto-core: `plan_volume_computed_by_discipline`)
+   * para cuando `current` no trae dato propio: en "hhmm" es `hoursByDisc`
+   * (misma fuente que el ECO planeado); en "sessions" es la suma de
+   * `zone_distribution` por disciplina. Solo cambia lo que se MUESTRA — el
+   * `commit()` de abajo sigue escribiendo sobre el `current` real, nunca sobre
+   * este valor, así que nunca contamina otros campos de la fila al guardar.
+   * Ignorado en field="km" (no hay distancia computada sin migración).
+   */
+  computedFallback?: number | null;
 }
 
 function PlanVolumeCell({
@@ -439,14 +464,25 @@ function PlanVolumeCell({
   field,
   isPending,
   startAction,
+  computedFallback = null,
 }: PlanVolumeCellProps) {
+  const storedValue =
+    field === "km"
+      ? current.planned_distance_m
+      : field === "hhmm"
+        ? current.planned_duration_s
+        : current.planned_sessions_count;
+  const displayValue = storedValue ?? (field === "km" ? null : computedFallback);
+  /** true cuando lo que se ve es el "plan B" calculado, no un dato propio de la celda (manual o sembrado por "Rellenar"). */
+  const isComputedFallback = storedValue == null && displayValue != null;
+
   const initial =
     field === "km"
-      ? formatKm(current.planned_distance_m)
+      ? formatKm(displayValue)
       : field === "hhmm"
-        ? formatHHMM(current.planned_duration_s)
-        : current.planned_sessions_count != null
-          ? String(current.planned_sessions_count)
+        ? formatHHMM(displayValue)
+        : displayValue != null
+          ? String(displayValue)
           : "";
   const [value, setValue] = React.useState(initial);
   // Ajuste de estado durante el render (en vez de useEffect+setState): si
@@ -512,14 +548,25 @@ function PlanVolumeCell({
         }}
         disabled={isPending}
         placeholder="—"
-        title={isOverride ? "Editado a mano: el motor no recalcula esta celda." : undefined}
+        title={
+          isOverride
+            ? "Editado a mano: el motor no recalcula esta celda."
+            : isComputedFallback
+              ? "Estimación calculada (misma fuente que el ECO planeado / suma de la rejilla de zonas). El coach no ha escrito un valor aquí todavía."
+              : undefined
+        }
         className={cn(
           "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
           isOverride && CELL_OVERRIDE_CLS,
+          isComputedFallback && "italic text-muted-foreground/70",
         )}
       />
       {isOverride ? (
         <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} />
+      ) : isComputedFallback ? (
+        <span aria-hidden className={COMPUTED_FALLBACK_DOT_CLS}>
+          ≈
+        </span>
       ) : null}
     </span>
   );
@@ -669,6 +716,37 @@ function ZoneDistributionCell({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/* ---------- Zone minutes cell (solo lectura — toggle "tiempo") ---------- */
+
+/**
+ * Vista "tiempo" del toggle sesión/tiempo (§DISEÑO EXACTO punto 3): minutos
+ * por disciplina en esta zona, calculados en fetch-foto-core
+ * (`minutes_by_discipline`, misma fuente que el ECO planeado). A diferencia
+ * de `ZoneDistributionCell` NO es un popover editable — no hay columna de BD
+ * que guardar (por diseño, sin migración): el número sale de horas × % de
+ * zona, así que "editarlo" pasa por cambiar esos dos insumos, no esta celda.
+ */
+function ZoneMinutesCell({
+  minutesByDiscipline,
+  disciplines,
+}: {
+  minutesByDiscipline: Record<string, number>;
+  disciplines: PeriodizationFoto["disciplines"];
+}) {
+  const display = buildZoneMinutesCellString(minutesByDiscipline, disciplines);
+  return (
+    <span
+      title="Minutos planeados por disciplina en esta zona (horas planeadas × % de zona). Calculado — sin edición aquí; para cambiarlo, edita las horas de PLAN o el % de zona."
+      className={cn(
+        "flex h-6 w-full items-center justify-center rounded px-1 text-center font-mono text-xs tabular-nums",
+        display ? "text-foreground/80" : EMPTY_CELL_CLS,
+      )}
+    >
+      {display || "·"}
+    </span>
   );
 }
 
@@ -857,25 +935,33 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Load metric toggle (TSS vs ECO)                                           */
+/* Segmented toggle (patrón compartido: TSS/ECO y, ahora, sesión/tiempo)      */
 /* -------------------------------------------------------------------------- */
 
-type LoadMetric = "ECO" | "TSS";
-
-function LoadMetricToggle({
+/**
+ * Toggle de 2 (o más) opciones en pastilla, con la opción activa resaltada.
+ * Extraído del toggle TSS/ECO original para que el nuevo toggle sesión/tiempo
+ * de las filas de zona (§DISEÑO EXACTO punto 3) reuse el MISMO patrón visual
+ * en vez de duplicar el JSX — un solo sitio si cambia el estilo del grupo.
+ */
+function SegmentedToggle<T extends string>({
   value,
+  options,
   onChange,
+  ariaLabel,
 }: {
-  value: LoadMetric;
-  onChange: (v: LoadMetric) => void;
+  value: T;
+  options: readonly T[];
+  onChange: (v: T) => void;
+  ariaLabel: string;
 }) {
   return (
     <div
       role="group"
-      aria-label="Moneda de carga"
+      aria-label={ariaLabel}
       className="inline-flex items-center rounded border border-border bg-muted/40 p-0.5 text-[10px] font-medium uppercase tracking-wider"
     >
-      {(["ECO", "TSS"] as const).map((opt) => (
+      {options.map((opt) => (
         <button
           key={opt}
           type="button"
@@ -891,6 +977,53 @@ function LoadMetricToggle({
         </button>
       ))}
     </div>
+  );
+}
+
+type LoadMetric = "ECO" | "TSS";
+
+function LoadMetricToggle({
+  value,
+  onChange,
+}: {
+  value: LoadMetric;
+  onChange: (v: LoadMetric) => void;
+}) {
+  return (
+    <SegmentedToggle
+      value={value}
+      options={["ECO", "TSS"] as const}
+      onChange={onChange}
+      ariaLabel="Moneda de carga"
+    />
+  );
+}
+
+/**
+ * Toggle de las filas de zona (§DISEÑO EXACTO punto 3): "sesión" es la vista
+ * de siempre (conteo editable vía ZoneDistributionCell); "tiempo" es de solo
+ * lectura — minutos por disciplina calculados a partir de horas planeadas ×
+ * % de zona (fetch-foto-core: `minutes_by_discipline`), la MISMA fuente que
+ * el ECO planeado. No hay dato que editar en "tiempo": no hay columna de BD
+ * para minutos por zona (por diseño, sin migración) — cambiarlo pasa por
+ * editar horas totales o % de zona, no esta celda derivada.
+ */
+type ZoneMetric = "sesiones" | "tiempo";
+
+function ZoneMetricToggle({
+  value,
+  onChange,
+}: {
+  value: ZoneMetric;
+  onChange: (v: ZoneMetric) => void;
+}) {
+  return (
+    <SegmentedToggle
+      value={value}
+      options={["sesiones", "tiempo"] as const}
+      onChange={onChange}
+      ariaLabel="Vista de las filas de zona"
+    />
   );
 }
 
@@ -989,6 +1122,15 @@ const CELL_OVERRIDE_CLS =
   "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200";
 const CELL_OVERRIDE_DOT_CLS =
   "pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 dark:bg-amber-400";
+/**
+ * Marca "estimado" (plan B COMPUTADO, no override manual): mismo "≈" que ya
+ * usa la fila ECO/TSS PLANEADO para una carga sin entrenos asociados —
+ * reutiliza ese idioma visual en vez de inventar uno nuevo, deliberadamente
+ * más discreta que el punto ámbar de CELL_OVERRIDE_DOT_CLS (aquí no hay nada
+ * que el motor esté "pisando": la celda seguía vacía).
+ */
+const COMPUTED_FALLBACK_DOT_CLS =
+  "pointer-events-none absolute left-0.5 top-0 text-[9px] leading-none text-muted-foreground/50";
 
 function FotoTable({
   data,
@@ -1002,6 +1144,10 @@ function FotoTable({
   onActiveMicrocycleChange?: (microcycleId: string) => void;
 }) {
   const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
+  // Toggle sesión↔tiempo de las filas de zona (§DISEÑO EXACTO punto 3).
+  // Default "sesiones": la vista de siempre no cambia para quien no toca el
+  // toggle.
+  const [zoneMetric, setZoneMetric] = React.useState<ZoneMetric>("sesiones");
   const weeks = data.weeks;
   const disciplines = data.disciplines;
   // For the foto we use the 3 endurance disciplines for KM/HHMM/sessions rows
@@ -1307,6 +1453,7 @@ function FotoTable({
                       field="hhmm"
                       isPending={isPending}
                       startAction={startAction}
+                      computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.duration_s ?? null}
                     />
                   </td>
                 ))}
@@ -1331,6 +1478,7 @@ function FotoTable({
                       field="sessions"
                       isPending={isPending}
                       startAction={startAction}
+                      computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.sessions_count ?? null}
                     />
                   </td>
                 ))}
@@ -1665,6 +1813,25 @@ function FotoTable({
             })}
           </tr>
 
+          {/* Selector sesión↔tiempo de las filas de zona: la doctrina
+              (Cejuela/ECO) reparte por TIEMPO, no por nº de sesión — "tiempo"
+              usa la MISMA fuente que el ECO planeado (hoursByDisc × % zona) y
+              puede revelar zonas que "sesiones" esconde por redondeo (p.ej.
+              una Z5 al 3% del tiempo que redondea a 0 sesiones). Eso es el
+              objetivo de la vista, no un bug: no se fuerza a cuadrar. */}
+          <tr>
+            <td className={cn(ROW_LABEL_CLS, "py-1")}>
+              <ZoneMetricToggle value={zoneMetric} onChange={setZoneMetric} />
+            </td>
+            {/* fila vacía — solo sirve como separador visual, mismo patrón que el selector ECO/TSS */}
+            {weeks.map((w, idx) => (
+              <td
+                key={w.microcycle_id}
+                className={cn(CELL_CLS, "bg-muted/20", isBlockStart(idx) && BLOCK_START_CLS)}
+              />
+            ))}
+          </tr>
+
           {/* Zones — Z8 .. Z1 (desc). Mismo idioma de color que el catálogo
               (P1.4): ZoneBadge ancla el color en la etiqueta sticky y el
               tinte --zone-* marca la fila, en vez del ámbar genérico que
@@ -1699,15 +1866,22 @@ function FotoTable({
                       key={w.microcycle_id}
                       className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
                     >
-                      <ZoneDistributionCell
-                        microcycleId={w.microcycle_id}
-                        zoneCode={z.code}
-                        sessionsByDiscipline={zd?.sessions_by_discipline ?? {}}
-                        disciplines={disciplines}
-                        isPending={isPending}
-                        startAction={startAction}
-                        isOverride={zt?.is_manual_override === true}
-                      />
+                      {zoneMetric === "sesiones" ? (
+                        <ZoneDistributionCell
+                          microcycleId={w.microcycle_id}
+                          zoneCode={z.code}
+                          sessionsByDiscipline={zd?.sessions_by_discipline ?? {}}
+                          disciplines={disciplines}
+                          isPending={isPending}
+                          startAction={startAction}
+                          isOverride={zt?.is_manual_override === true}
+                        />
+                      ) : (
+                        <ZoneMinutesCell
+                          minutesByDiscipline={zd?.minutes_by_discipline ?? {}}
+                          disciplines={disciplines}
+                        />
+                      )}
                     </td>
                   );
                 })}
