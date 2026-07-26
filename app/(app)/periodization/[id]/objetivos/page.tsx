@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -174,19 +174,6 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           disciplineIntents={disciplineIntents}
           inverseActive={inverseActive}
         />
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <Link
-            href={`/periodization/${periodization.id}?tab=foto`}
-            className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Ir a la foto sin fijar objetivos
-          </Link>
-          <Button render={<Link href={`/periodization/${periodization.id}?tab=foto`} />}>
-            Continuar a la Foto
-            <ArrowRight aria-hidden="true" />
-          </Button>
-        </div>
       </div>
     </PlanningPageShell>
   );

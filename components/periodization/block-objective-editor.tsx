@@ -238,7 +238,12 @@ export function BlockObjectiveEditor({
     setResetToken((t) => t + 1);
   }, [baseline]);
 
-  const onApplyAll = React.useCallback(() => {
+  // Persiste SOLO los bloques que cambiaron; resuelve a `true` si fue bien (o si
+  // no había nada que guardar). Separo el guardado de la navegación para que
+  // "Guardar y continuar" pueda ESPERAR el resultado antes de moverse: antes
+  // "Continuar a la Foto" era un <Link> plano en la página padre que se llevaba
+  // el borrador sucio por delante sin avisar (pérdida silenciosa de trabajo).
+  const persistDirty = React.useCallback(async (): Promise<boolean> => {
     // Solo viajan los bloques que CAMBIARON: guardar el paso no debe reescribir
     // (ni tocar `updated_at` de) bloques que el coach no ha tocado.
     const payload: BlockIntentInput[] = dirtyIds.map((id) => ({
@@ -248,24 +253,32 @@ export function BlockObjectiveEditor({
       objectiveText: drafts[id].objectiveText,
       disciplines: drafts[id].disciplines,
     }));
-    if (payload.length === 0) return;
+    if (payload.length === 0) return true;
 
     setSaving(true);
-    void saveBlockIntents(periodizationId, payload).then((result) => {
-      setSaving(false);
-      if (result.ok) {
-        toast.success(
-          payload.length === 1
-            ? "Bloque guardado. La foto se ha recalculado."
-            : `${payload.length} bloques guardados. La foto se ha recalculado.`,
-        );
-        setBaseline(drafts);
-        router.refresh();
-      } else {
-        toast.error(result.error);
-      }
+    const result = await saveBlockIntents(periodizationId, payload);
+    setSaving(false);
+    if (result.ok) {
+      toast.success(
+        payload.length === 1
+          ? "Bloque guardado. La foto se ha recalculado."
+          : `${payload.length} bloques guardados. La foto se ha recalculado.`,
+      );
+      setBaseline(drafts);
+      return true;
+    }
+    toast.error(result.error);
+    return false;
+  }, [dirtyIds, drafts, periodizationId]);
+
+  // Guardar (si hay cambios) y SOLO entonces navegar a la Foto, para que la foto
+  // de destino refleje lo editado. Sustituye al viejo <Link> "Continuar" que no
+  // guardaba. Si el guardado falla, no se mueve: el borrador se conserva.
+  const onSaveAndContinue = React.useCallback(() => {
+    void persistDirty().then((ok) => {
+      if (ok) router.push(`/periodization/${periodizationId}?tab=foto`);
     });
-  }, [dirtyIds, drafts, periodizationId, router]);
+  }, [persistDirty, router, periodizationId]);
 
   if (mesocycles.length === 0) {
     return (
@@ -375,19 +388,20 @@ export function BlockObjectiveEditor({
         <span className="text-xs text-muted-foreground">
           {dirtyIds.length === 0
             ? "Todo guardado."
-            : `${dirtyIds.length} bloque(s) con cambios sin guardar. Se aplican todos juntos: la foto se recalcula UNA vez.`}
+            : `${dirtyIds.length} bloque(s) con cambios sin guardar. Al continuar se aplican todos juntos: la foto se recalcula UNA vez.`}
         </span>
         <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onDiscardAll}
-            disabled={saving || dirtyIds.length === 0}
-          >
-            Descartar
-          </Button>
-          <Button size="sm" onClick={onApplyAll} disabled={saving || dirtyIds.length === 0}>
-            {saving ? "Guardando…" : "Aplicar todo"}
+          {dirtyIds.length > 0 ? (
+            <Button variant="ghost" size="sm" onClick={onDiscardAll} disabled={saving}>
+              Descartar
+            </Button>
+          ) : null}
+          <Button size="sm" onClick={onSaveAndContinue} disabled={saving}>
+            {saving
+              ? "Guardando…"
+              : dirtyIds.length > 0
+                ? "Guardar y continuar a la Foto"
+                : "Continuar a la Foto"}
           </Button>
         </div>
       </div>
