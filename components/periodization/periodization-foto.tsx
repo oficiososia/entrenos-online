@@ -1031,6 +1031,14 @@ function ZoneMetricToggle({
 /* Main component                                                             */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Ventana del debounce de cola del refresco tras editar una celda (ver
+ * `scheduleFotoRefresh` en `PeriodizationFotoView`). 500ms colapsa una ráfaga
+ * de commits (tabular por una fila, guardar varias celdas seguidas) en un
+ * único `router.refresh()`, sin que una edición suelta se note lenta.
+ */
+const CELL_REFRESH_DEBOUNCE_MS = 500;
+
 export interface PeriodizationFotoViewProps {
   data: PeriodizationFoto;
   /**
@@ -1049,7 +1057,57 @@ export function PeriodizationFotoView({
   data,
   onActiveMicrocycleChange,
 }: PeriodizationFotoViewProps) {
+  const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
+
+  /**
+   * Refresco coalescido (debounce de cola) tras guardar una celda inline
+   * (Tipo, Test, PLAN km/h:mm/nº sesiones, Zona). Mismo problema que ya
+   * resolvió `router.refresh()` en `FotoFillToolbar` más abajo — con
+   * `cacheComponents:true`, el `revalidatePath` de foto-actions.ts solo marca
+   * la caché para la PRÓXIMA visita, no empuja datos frescos al árbol
+   * cliente ya montado — pero aquí hay muchas más celdas que un solo botón, y
+   * cada una dispara su propio guardado por separado.
+   *
+   * Por qué NO se llama a `router.refresh()` a ciegas en cada guardado (P0
+   * perf): la página de periodización arma su RSC payload con ~12 queries en
+   * paralelo (`Promise.all` en app/(app)/periodization/[id]/page.tsx), con
+   * historial de `statement_timeout` (57014) bajo carga — ver el comentario
+   * sobre por qué el cambio de pestaña usa `history.replaceState` en vez de
+   * `router.replace()` en periodization-detail-tabs.tsx. Un refresh INMEDIATO
+   * por celda dispararía esas 12 queries una vez POR CELDA: si el coach
+   * tabula por una fila de 10 semanas, son 10 ráfagas de 12 queries en
+   * paralelo casi simultáneas — el mismo patrón que ya disparó el 57014 una
+   * vez, y la razón por la que el fix del botón "Rellenar foto" no se
+   * extendió aquí a ciegas.
+   *
+   * En su lugar: cada guardado (éxito o error, ver `startAction`) reinicia UN
+   * temporizador compartido de `CELL_REFRESH_DEBOUNCE_MS`; solo cuando pasa
+   * ese hueco sin una nueva edición se dispara un único `router.refresh()`
+   * (trailing edge). El temporizador vive aquí, a nivel de vista — no por
+   * celda — así que coalesce ediciones aunque toquen filas o celdas
+   * distintas: 1 edición → se ve sola (sin recarga manual, ~500ms después);
+   * 10 ediciones seguidas → 1 refresh, no 10.
+   */
+  const refreshTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleFotoRefresh = React.useCallback(() => {
+    if (refreshTimerRef.current != null) {
+      clearTimeout(refreshTimerRef.current);
+    }
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
+      router.refresh();
+    }, CELL_REFRESH_DEBOUNCE_MS);
+  }, [router]);
+
+  // Si la vista se desmonta (el coach navega fuera) con un refresh pendiente,
+  // se cancela: no tiene sentido refrescar una ruta que ya no está montada.
+  React.useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current != null) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
 
   const handleActiveMicrocycleChange = React.useCallback(
     (microcycleId: string) => {
@@ -1062,13 +1120,22 @@ export function PeriodizationFotoView({
   const startAction = React.useCallback(
     (fn: () => Promise<void>) => {
       startTransition(() => {
-        fn().catch((e: unknown) => {
-          console.error("[foto action]", e);
-          toast.error("Error inesperado");
-        });
+        fn()
+          .catch((e: unknown) => {
+            console.error("[foto action]", e);
+            toast.error("Error inesperado");
+          })
+          .finally(() => {
+            // Se programa SIEMPRE, incluso si `fn()` acabó en error: en ese
+            // camino la propia celda ya revierte su estado local (p.ej.
+            // `PlanVolumeCell.commit` hace `setValue(initial)`), así que un
+            // refresh de más solo reconfirma el mismo dato del servidor — no
+            // hay nada que corromper, y sigue coalescido a 1 por ráfaga.
+            scheduleFotoRefresh();
+          });
       });
     },
-    [],
+    [scheduleFotoRefresh],
   );
 
   if (data.weeks.length === 0) {
