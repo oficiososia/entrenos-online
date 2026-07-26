@@ -3,7 +3,8 @@
  *
  * Dado un `workout_blocks.id`, devuelve una propuesta de `progression_rules`
  * generada por LLM:
- *   1. Lee el block (structure + zone + discipline + tags).
+ *   1. Lee el block + la estructura REAL del canónico de su familia (N10) —
+ *      ver `fetchCanonicalStructure` — más zone + discipline + tags.
  *   2. Recupera 2-3 blocks similares con `findSimilarBlocks()` como few-shot.
  *   3. Llama al LLM (gpt-5-mini vía `modelFor("workout_variation")`) con un
  *      schema zod que define `ProgressionRules` ancladas en N10 (porque el
@@ -18,7 +19,12 @@
  * - Si el LLM devuelve valores fuera de rango, dejamos que Zod los rechace —
  *   NO clampamos en silencio (decisión del coach revisarlo).
  * - En natación con `dimension: "distance_m"` el schema exige múltiplos de 25 m
- *   (la longitud real de la piscina). Ver `buildOutputSchema`.
+ *   (la longitud real de la piscina) SALVO en `mode: "relative"` (ver más abajo).
+ *   Ver `buildOutputSchema`.
+ * - `mode`: el LLM puede proponer `"relative"` (factores sobre la medida real de
+ *   la semilla — preferido) o `"absolute"` (valor final dictado). Si este campo
+ *   no sobrevive el parseo de Zod, TODA regla nueva cae a "absoluto" en
+ *   silencio — ver `lib/library/block-resolver.ts::resolveWithRule`.
  */
 
 import { generateObject } from "ai";
@@ -56,13 +62,19 @@ const LevelRuleSchema = z.object({
     .number()
     .positive()
     .max(1000)
-    .describe("Valor base en semana 1 para este nivel (reps, segundos o metros)"),
+    .describe(
+      "Valor base en semana 1 para este nivel. Su significado depende de `mode` " +
+        '(campo hermano en ProgressionRules): en "absolute" es el valor FINAL ' +
+        '(reps, segundos o metros); en "relative" es un FACTOR adimensional ' +
+        "(N10 = 1.00) que el motor multiplica por la medida real de la semilla.",
+    ),
   increment: z
     .number()
     .min(0)
     .max(1000)
     .describe(
-      "Incremento semanal: semana W aplica base + (W-1)*increment. 0 = volumen constante.",
+      "Incremento semanal: semana W aplica base + (W-1)*increment. 0 = volumen " +
+        "(o factor, en modo relative) constante. Mismo `mode` que `base`.",
     ),
 });
 
@@ -90,6 +102,24 @@ const ProgressionRulesSchema = z.object({
       "Factor aplicado en la semana de descarga (0.3-1). Típico 0.5-0.7.",
     ),
   dimension: z.enum(["reps", "duration_s", "distance_m"]),
+  // P0 fix: sin este campo, Zod lo descartaba silenciosamente al parsear (un
+  // z.object sin .passthrough() elimina claves no declaradas) y
+  // `resolveWithRule` trataba TODA regla nueva como "absolute" — ver
+  // `lib/library/block-resolver.ts:184` (`rule.mode === "relative" ? ... :
+  // "absolute"`). El default ausente SIGUE siendo "absolute" (retrocompat con
+  // las reglas ya calibradas); este campo solo permite que las reglas NUEVAS
+  // puedan ser "relative" explícitamente.
+  mode: z
+    .enum(["relative", "absolute"])
+    .optional()
+    .describe(
+      'Cómo leer `base`/`increment` de `by_level`. "relative" (PREFIERE este ' +
+        "por defecto): son factores adimensionales (N10 = 1.00) que el motor " +
+        'multiplica por la medida real de la semilla — la semilla manda siempre. ' +
+        '"absolute": son el valor final que TÚ fijas, sin derivarlo de la ' +
+        "semilla — solo cuando el coach dicta un número concreto. Si no se " +
+        'envía, se trata como "absolute" por retrocompatibilidad.',
+    ),
   by_level: ByLevelSchema,
 });
 
@@ -99,7 +129,7 @@ const OutputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "1-2 frases en español explicando la elección de dimensión, el anclaje en N10 y la curva de progresión.",
+      "1-2 frases en español explicando la elección de dimensión, el `mode` (relative/absolute), el anclaje en N10 y la curva de progresión.",
     ),
 });
 
@@ -146,6 +176,14 @@ function buildOutputSchema(disciplineCode: string) {
 
   return OutputSchema.superRefine((value, ctx) => {
     if (value.proposed.dimension !== "distance_m") return;
+    // Modo relativo: `base`/`increment` son FACTORES (p.ej. 0.364), no metros.
+    // La piscina se respeta DESPUÉS, cuando el resolver multiplica el factor
+    // por la medida real de la semilla y cuantiza a 25 m
+    // (`quantizeForDimension` en block-resolver.ts) — exigir aquí que el
+    // FACTOR sea múltiplo de 25 rechazaría CUALQUIER propuesta relativa en
+    // natación. La restricción dura solo aplica a valores ya absolutos
+    // (ausente o "absolute").
+    if (value.proposed.mode === "relative") return;
     for (const level of LEVEL_KEYS) {
       const rule = value.proposed.by_level[level];
       for (const field of ["base", "increment"] as const) {
@@ -190,13 +228,20 @@ export async function POST(req: Request) {
   // 3. Fetch the target block
   const { data: block, error: blockError } = await supabase
     .from("workout_blocks")
-    .select("id, discipline_id, zone_id, level_id, structure, notes")
+    .select("id, discipline_id, zone_id, level_id, family_id, structure, notes")
     .eq("id", block_id)
     .single();
 
   if (blockError || !block) {
     return new Response("Block no encontrado.", { status: 404 });
   }
+
+  // 3.5. Resolve the REAL structure for the prompt. `workout_blocks.structure`
+  // can be a collapsed parse for multi-peldaño families (a placeholder
+  // `interval` + the real text in `note` — ver `lib/workouts/parser.ts`); la
+  // fuente fiable es `workouts.structure` del canónico (N10) de la familia.
+  // Degrada a `block.structure` si el block no tiene familia o algo falla.
+  const realStructure = await fetchCanonicalStructure(supabase, block);
 
   // 4. Fetch discipline + zone codes (for the prompt)
   const [{ data: discRow }, { data: zoneRow }] = await Promise.all([
@@ -241,7 +286,7 @@ export async function POST(req: Request) {
   const userPrompt = buildUserPrompt({
     block: {
       id: block.id,
-      structure: block.structure,
+      structure: realStructure,
       notes: block.notes,
       discipline_code: disciplineCode,
       discipline_name: disciplineName,
@@ -336,6 +381,70 @@ async function fetchTagCodesForBlock(
   return codes;
 }
 
+/**
+ * Devuelve la estructura REAL del entreno canónico para alimentar al LLM, en
+ * vez de `workout_blocks.structure`.
+ *
+ * Por qué: `workout_blocks.structure` es una foto puntual (ver
+ * `supabase/migrations/20260608150000_backfill_workout_blocks_structure.sql`)
+ * y, para familias multi-peldaño, puede ser un parse colapsado — un único
+ * `interval` placeholder (p.ej. "1 metro") con el texto real del entreno en
+ * `note` (ver el modo de fallo de `lib/workouts/parser.ts`). La estructura
+ * fiable — los peldaños/variaciones reales — vive en `workouts.structure`.
+ *
+ * Resolución:
+ * 1. Si el block pertenece a una familia (`family_id`), busca el
+ *    `canonical_block_id` (N10) de esa familia: el coach define el workout en
+ *    su versión máxima ahí, sea cual sea el nivel del `block_id` recibido.
+ * 2. Lee los peldaños (`workouts`) de ese block canónico (o del propio
+ *    `block_id` si no hay familia — block de catálogo standalone), ordenados
+ *    por `variation_index`, y usa el primero con `structure` no nula — mismo
+ *    criterio que `propagateFamily` usa para el peldaño "base" al calcular
+ *    targets del block-nivel (ver `lib/library/propagate-family.ts`).
+ * 3. Si cualquier paso falla o no hay peldaños con estructura, degrada a
+ *    `block.structure` (comportamiento histórico) — nunca lanza.
+ */
+async function fetchCanonicalStructure(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  block: { id: number; family_id: string | null; structure: unknown },
+): Promise<unknown> {
+  try {
+    let canonicalBlockId: number = block.id;
+
+    if (block.family_id) {
+      const { data: familyRow } = await supabase
+        .from("workout_families")
+        .select("canonical_block_id")
+        .eq("id", block.family_id)
+        .maybeSingle();
+      if (familyRow?.canonical_block_id) {
+        canonicalBlockId = familyRow.canonical_block_id;
+      }
+    }
+
+    const { data: peldanos, error } = await supabase
+      .from("workouts")
+      .select("structure, variation_index")
+      .eq("block_id", canonicalBlockId)
+      .order("variation_index", { ascending: true });
+
+    if (error || !peldanos) return block.structure ?? null;
+
+    const withStructure = (peldanos as Array<{ structure: unknown }>).find(
+      (p) => p.structure != null,
+    );
+
+    return withStructure?.structure ?? block.structure ?? null;
+  } catch (err) {
+    console.warn(
+      "[propose-progression] real structure fetch error (non-fatal, using workout_blocks.structure):",
+      err,
+    );
+    return block.structure ?? null;
+  }
+}
+
 function buildSystemPrompt(disciplineCode: string): string {
   const swim = isSwimDiscipline(disciplineCode);
 
@@ -392,6 +501,14 @@ REGLAS OBLIGATORIAS:
   · Si la estructura tiene pasos \`repeat\` con \`reps\` como driver del volumen → "reps".
   · Si la estructura tiene intervalos definidos por tiempo (running, ciclismo de resistencia) → "duration_s".
   · Si es natación, atletismo de pista o ciclismo con boyas/marcas → "distance_m".
+- Elige \`mode\` según cómo obtuviste el valor de cada nivel:
+  · \`"relative"\` (PREFIÉRELO por defecto) — \`base\`/\`increment\` son FACTORES
+    adimensionales (N10 = 1.00): el motor los multiplica por la medida REAL de
+    la estructura del block de arriba, así que la semilla manda siempre. Es el
+    modo que ya usa el motor determinista del sistema (\`defaultScalingRule\`).
+  · \`"absolute"\` — SOLO cuando fijas tú el valor final (reps, segundos o
+    metros) sin derivarlo de la semilla, p.ej. porque el coach dicta un número
+    concreto que no es una fracción de N10. Si dudas, usa \`"relative"\`.
 - La estructura del workout (zona, modalidad, tipo de pasos) NO cambia entre niveles — SOLO escala la \`dimension\` elegida.
 - \`weeks\` = \`deload_week\` para un mesociclo estándar (la última semana es la descarga).
 - Responde en español.`;
@@ -466,12 +583,13 @@ ${examplesSection}
 ## Tarea
 Propón un objeto \`progression_rules\` completo (con todos los niveles N1..N10) más un \`rationale\` de 1-2 frases en español explicando:
 1. Qué \`dimension\` elegiste y por qué.
-2. Cómo escalaste de N1 a N10 (anclando N10 en el volumen del coach).
-3. Qué \`deload_pct\` aplicaste y por qué.
+2. Qué \`mode\` elegiste (relative/absolute) y por qué.
+3. Cómo escalaste de N1 a N10 (anclando N10 en el volumen del coach).
+4. Qué \`deload_pct\` aplicaste y por qué.
 
 Recuerda: \`weeks\` debe ser ${mesoWeeks} y \`deload_week\` típicamente también ${mesoWeeks}.
 
-Para inferir los valores de N10, MIRA la \`structure\` del block: los campos relevantes según dimension son \`reps\` de los \`repeat\`, o \`duration_s\` / \`distance_m\` de los \`interval\`. Anclate ahí y baja la curva hasta N1.`;
+Para inferir los valores de N10, MIRA la \`structure\` del block: los campos relevantes según dimension son \`reps\` de los \`repeat\`, o \`duration_s\` / \`distance_m\` de los \`interval\`. Anclate ahí y baja la curva hasta N1. Si eliges \`mode: "relative"\`, N10 vale 1.00 (factor neutro: la semilla intacta, tal cual la definió el coach) y el resto de niveles son fracciones de esa medida real — no inventes un valor absoluto.`;
 }
 
 // Re-export schemas for tests

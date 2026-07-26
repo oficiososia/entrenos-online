@@ -63,11 +63,21 @@ const levelRuleSchema = z.object({
   increment: z.number().nonnegative(),
 });
 
+// P0 fix: `mode` faltaba aquí, así que `acceptInputSchema.safeParse(input)` lo
+// descartaba en silencio (un z.object sin .passthrough() elimina claves no
+// declaradas) antes de persistir en `workout_families.scaling_rule` — ver
+// `parsed.data` más abajo en `acceptFamilyScalingRule`. Consecuencia: incluso
+// si la IA (o el coach editando) proponía `mode: "relative"`, esta acción lo
+// tiraba y `resolveWithRule` (lib/library/block-resolver.ts) trataba la regla
+// como "absolute". El default ausente sigue siendo "absolute" (retrocompat
+// con las reglas ya calibradas); este campo solo deja pasar el valor cuando
+// SÍ viene explícito.
 const progressionRulesSchema = z.object({
   weeks: z.number().int().min(1).max(12),
   deload_week: z.number().int().min(1).max(12),
   deload_pct: z.number().min(0.3).max(1),
   dimension: z.enum(["reps", "duration_s", "distance_m"]),
+  mode: z.enum(["relative", "absolute"]).optional(),
   by_level: z.record(z.string(), levelRuleSchema),
 });
 
