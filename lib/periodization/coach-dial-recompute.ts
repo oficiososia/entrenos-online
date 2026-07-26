@@ -38,6 +38,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
+import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import {
   applyZoneEmphasis,
   computeLimiterZoneBias,
@@ -130,7 +131,7 @@ export async function recomputeZoneTargetsForDials(
   const { data: perio, error: perioErr } = await supabase
     .from("periodizations")
     .select(
-      `id, athlete_id, methodology_id, is_inverse_active,
+      `id, athlete_id, methodology_id, is_inverse_active, start_date, end_date,
        mesocycles ( id, training_phases ( code ), coach_block_mode, coach_limiter_discipline, microcycles ( id, week_start ) )`,
     )
     .eq("id", periodizationId)
@@ -141,6 +142,11 @@ export async function recomputeZoneTargetsForDials(
   }
   const methodologyId = (perio as { methodology_id: string | null }).methodology_id;
   const athleteId = (perio as { athlete_id: string }).athlete_id;
+  // Ventana del plan -- selectPlanTargetEvent (mas abajo) la usa para elegir
+  // el evento del atleta por proximidad de fecha en vez de un fallback
+  // arbitrario (mismo criterio que createPeriodization/reseedPlanZoneTargets).
+  const planStartDate = (perio as { start_date: string }).start_date;
+  const planEndDate = (perio as { end_date: string }).end_date;
   if (!methodologyId) {
     return { ok: false, error: "La periodizacion no tiene metodologia asignada; los diales no tienen plantilla base sobre la que operar." };
   }
@@ -188,13 +194,16 @@ export async function recomputeZoneTargetsForDials(
     return { ok: false, error: "La periodizacion no tiene microciclos todavia." };
   }
 
-  // --- distance band del evento vinculado (mismo criterio que createPeriodization) ---
+  // --- distance band del evento vinculado (misma seleccion que createPeriodization,
+  // via selectPlanTargetEvent -- lib/periodization/resolve-target-event.ts;
+  // antes caia a evs[0] arbitrario, lo que podia re-sembrar la banda de
+  // distancia equivocada en cada movimiento de dial) ---
   const { data: evRows } = await supabase
     .from("athlete_goal_events")
-    .select("distance, periodization_id")
+    .select("distance, periodization_id, event_date")
     .eq("athlete_id", athleteId);
-  const evs = (evRows ?? []) as Array<{ distance: string | null; periodization_id: string | null }>;
-  const linked = evs.find((e) => e.periodization_id === periodizationId) ?? evs[0] ?? null;
+  const evs = (evRows ?? []) as Array<{ distance: string | null; periodization_id: string | null; event_date: string | null }>;
+  const linked = selectPlanTargetEvent(evs, periodizationId, planStartDate, planEndDate);
   const distanceBand = distanceToBand(linked?.distance ?? null);
 
   // --- limitador declarado + gap (mismo camino que Fase 2/3) ---

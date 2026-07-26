@@ -34,6 +34,7 @@ import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { strengthSessionsForPhase } from "./strength-volume";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { selectPlanTargetEvent } from "./resolve-target-event";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -259,21 +260,31 @@ export async function seedPlanVolumeCore(
   // 1. Periodization → athlete.
   const { data: perio } = await supabase
     .from("periodizations")
-    .select("id, athlete_id")
+    .select("id, athlete_id, start_date, end_date")
     .eq("id", periodizationId)
     .maybeSingle();
   if (!perio) return { ok: false, error: "Periodización no encontrada." };
   const athleteId = (perio as { athlete_id: string }).athlete_id;
+  // Ventana del plan -- selectPlanTargetEvent (mas abajo) la usa para elegir
+  // el evento del atleta por proximidad de fecha en vez de un fallback
+  // arbitrario (mismo criterio que createPeriodization/reseedPlanZoneTargets).
+  const planStartDate = (perio as { start_date: string }).start_date;
+  const planEndDate = (perio as { end_date: string }).end_date;
 
   // 2. Resolve athlete context: level (weakest-link), event distance, modality, limiter.
   const levelN = await resolveLevelNInline(supabase, athleteId);
 
   const { data: events } = await supabase
     .from("athlete_goal_events")
-    .select("distance, periodization_id, sport")
+    .select("distance, periodization_id, sport, event_date")
     .eq("athlete_id", athleteId);
-  const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null; sport: string | null }>;
-  const linked = evRows.find((e) => e.periodization_id === periodizationId) ?? evRows[0] ?? null;
+  const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null; sport: string | null; event_date: string | null }>;
+  // Evento objetivo del plan por proximidad de fecha (selectPlanTargetEvent,
+  // lib/periodization/resolve-target-event.ts) -- mismo criterio que
+  // createPeriodization/reseedPlanZoneTargets; antes caia a evRows[0]
+  // arbitrario, lo que podia sembrar horas/volumen con la distancia/modalidad
+  // de un evento equivocado del atleta.
+  const linked = selectPlanTargetEvent(evRows, periodizationId, planStartDate, planEndDate);
   const distance = (linked?.distance ?? "custom") as EventDistance;
   const modality: Modality = resolveModality(linked?.sport, distance);
   const weakest = modality === "triathlon" ? await resolveWeakestDiscipline(supabase, athleteId) : null;

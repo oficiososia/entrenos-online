@@ -22,6 +22,7 @@ import {
 } from "@/lib/periodization/utils";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
+import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import {
   computeGapNormalizado,
@@ -157,32 +158,14 @@ export async function createPeriodization(
       event_date: string | null;
     }>;
     // Evento OBJETIVO del plan → banda de distancia con la que se SIEMBRAN los
-    // %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos). El
-    // `find(periodization_id === created.id)` casi siempre falla AQUÍ: el plan
-    // se acaba de insertar y su evento se enlaza DESPUÉS. El fallback histórico
-    // a `evs[0]` cogía un evento ARBITRARIO del atleta → para uno con varias
-    // carreras de distinta distancia (Ironman + Olímpico) el plan olímpico se
-    // sembraba con banda del Ironman (long) y el pico salía SIN Z5 (VO2). Señal
-    // correcta y determinista: la carrera cuyo día cae en/junto a la ventana del
-    // plan; la fecha fin ≈ día de carrera (ahí ancla el taper) → el más cercano
-    // a end_date, priorizando los que caen dentro de [start, end].
-    const endMs = Date.parse(data.end_date);
-    const startMs = Date.parse(data.start_date);
-    const byProximityToRace = [...evs]
-      .filter((e) => e.event_date)
-      .sort((a, b) => {
-        const da = Date.parse(a.event_date as string);
-        const db = Date.parse(b.event_date as string);
-        const aIn = da >= startMs && da <= endMs ? 0 : 1;
-        const bIn = db >= startMs && db <= endMs ? 0 : 1;
-        if (aIn !== bIn) return aIn - bIn;
-        return Math.abs(da - endMs) - Math.abs(db - endMs);
-      });
-    const linked =
-      evs.find((e) => e.periodization_id === created.id) ??
-      byProximityToRace[0] ??
-      evs[0] ??
-      null;
+    // %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos).
+    // Selección extraída a selectPlanTargetEvent (lib/periodization/
+    // resolve-target-event.ts) — ese módulo documenta el bug que arregla
+    // (evs[0] arbitrario → Ironman+Olímpico sembraba el olímpico con banda
+    // "long", pico sin Z5) y es la MISMA función que usa
+    // lib/periodization/reseed-zone-targets.ts para re-sembrar planes ya
+    // creados con la banda equivocada — una sola fuente de verdad.
+    const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
     planDistanceBand = distanceToBand(linked?.distance ?? null);
     planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
     declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
