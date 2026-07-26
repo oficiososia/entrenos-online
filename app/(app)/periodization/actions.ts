@@ -148,14 +148,41 @@ export async function createPeriodization(
   try {
     const { data: evRows } = await supabase
       .from("athlete_goal_events")
-      .select("distance, periodization_id, sport")
+      .select("distance, periodization_id, sport, event_date")
       .eq("athlete_id", data.athlete_id);
     const evs = (evRows ?? []) as Array<{
       distance: string | null;
       periodization_id: string | null;
       sport: string | null;
+      event_date: string | null;
     }>;
-    const linked = evs.find((e) => e.periodization_id === created.id) ?? evs[0] ?? null;
+    // Evento OBJETIVO del plan → banda de distancia con la que se SIEMBRAN los
+    // %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos). El
+    // `find(periodization_id === created.id)` casi siempre falla AQUÍ: el plan
+    // se acaba de insertar y su evento se enlaza DESPUÉS. El fallback histórico
+    // a `evs[0]` cogía un evento ARBITRARIO del atleta → para uno con varias
+    // carreras de distinta distancia (Ironman + Olímpico) el plan olímpico se
+    // sembraba con banda del Ironman (long) y el pico salía SIN Z5 (VO2). Señal
+    // correcta y determinista: la carrera cuyo día cae en/junto a la ventana del
+    // plan; la fecha fin ≈ día de carrera (ahí ancla el taper) → el más cercano
+    // a end_date, priorizando los que caen dentro de [start, end].
+    const endMs = Date.parse(data.end_date);
+    const startMs = Date.parse(data.start_date);
+    const byProximityToRace = [...evs]
+      .filter((e) => e.event_date)
+      .sort((a, b) => {
+        const da = Date.parse(a.event_date as string);
+        const db = Date.parse(b.event_date as string);
+        const aIn = da >= startMs && da <= endMs ? 0 : 1;
+        const bIn = db >= startMs && db <= endMs ? 0 : 1;
+        if (aIn !== bIn) return aIn - bIn;
+        return Math.abs(da - endMs) - Math.abs(db - endMs);
+      });
+    const linked =
+      evs.find((e) => e.periodization_id === created.id) ??
+      byProximityToRace[0] ??
+      evs[0] ??
+      null;
     planDistanceBand = distanceToBand(linked?.distance ?? null);
     planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
     declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
