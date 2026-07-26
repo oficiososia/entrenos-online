@@ -15,10 +15,26 @@
  * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
  *   peldaño y no se sobrescribe.
  *
- * La regla de escalado proviene EXCLUSIVAMENTE de la familia
+ * La regla de escalado que se ESCRIBE proviene EXCLUSIVAMENTE de la familia
  * (`family.scaling_rule`). Si la familia no tiene regla calibrada, la
- * propagación se ABORTA con `code: "no_scaling_rule"` en lugar de caer a
- * `defaultScalingRule(...)`. Ver "Contención" en el paso 3 de `propagateFamily`.
+ * propagación se ABORTA con `code: "no_scaling_rule"` — CERO escrituras — en
+ * lugar de caer a `defaultScalingRule(...)` para escribir. Ver "Contención" en
+ * el paso 3 de `propagateFamily`.
+ *
+ * AJUSTE DE ALCANCE (coach, dueño del producto): "los niveles antes de sembrar
+ * hay que evaluar si lo que se propone es correcto y variable" — nada se siembra
+ * a ciegas, ni siquiera cuando la zona tiene tabla MEDIDA. Por eso el resultado
+ * de abortar puede incluir, ADEMÁS del error, una `defaultRuleProposal`: la
+ * salida de `defaultScalingRule(...)` ya evaluada contra la semilla REAL,
+ * **calculada pero NUNCA persistida ni propagada por esta función** (dry-run).
+ * Ver `computeDefaultRuleProposal` para el gating exacto (zona MEDIDA + semilla
+ * de verdad escalable). El camino para convertirla en escritura real es el
+ * flujo YA existente de propuesta→revisión→aceptación
+ * (`app/(app)/library/families/[familyId]/actions.ts::acceptFamilyScalingRule`,
+ * el mismo que usa la IA): el caller pasa `defaultRuleProposal.rule` como
+ * `rules` ahí — el coach puede editarla primero en el mismo `ProgressionEditor`
+ * de siempre, y si la edita queda registrado `progression_proposal_source:
+ * "coach"` (mecanismo ya existente, sin cambios en esta tarea).
  *
  * La matemática de resolución reutiliza `resolveWithRule` (refactorizado de
  * `resolveBlockFor` — la regla se pasa como argumento en lugar de leerse de
@@ -36,6 +52,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Database } from "@/lib/database.types"
 import type { Json } from "@/lib/database.types"
 import { resolveWithRule, type ProgressionRules } from "@/lib/library/block-resolver"
+import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import { isValidStructure } from "@/lib/workouts/structure"
 
@@ -61,15 +78,17 @@ export interface PropagateFamilyOptions {
   /**
    * Código de metodología del coach/atleta.
    *
-   * INERTE desde la contención: solo alimentaba `defaultScalingRule`, que ya no
-   * se usa (ver paso 3). Se conserva en la firma porque los callers lo pasan y
-   * el fix de raíz del escalado volverá a necesitarlo.
+   * INERTE para la ESCRITURA: nunca alimenta la regla que se persiste (esa
+   * sigue siendo exclusivamente `family.scaling_rule`). SÍ se usa, desde el
+   * ajuste de "propuesta revisable", para calcular `defaultRuleProposal` en el
+   * resultado de abortar (ver `computeDefaultRuleProposal`) — un dry-run que
+   * nunca se escribe. Si no se pasa, la propuesta usa las tablas medias.
    */
   methodologyCode?: string | null
 
   /**
-   * Código de fase actual del macro. INERTE por el mismo motivo que
-   * `methodologyCode`.
+   * Código de fase actual del macro. Mismo estatus que `methodologyCode`:
+   * inerte para la escritura, usado solo para calcular `defaultRuleProposal`.
    */
   phaseCode?: string | null
 
@@ -89,13 +108,64 @@ export interface PropagateFamilyOptions {
  * (reintentar) de una condición que el coach puede resolver.
  *
  * - `no_scaling_rule`: la familia no tiene `scaling_rule` calibrada → no se
- *   propaga nada (ver "Contención" en el paso 3 de `propagateFamily`).
+ *   propaga nada (ver "Contención" en el paso 3 de `propagateFamily`). Puede
+ *   venir acompañado de `defaultRuleProposal` (ver más abajo) cuando hay un
+ *   default fiable que el coach puede revisar.
  */
 export type PropagateFamilyErrorCode = "no_scaling_rule"
 
+/** Tiers de zona con tabla de escalado MEDIDA (no heurística) en `defaultScalingRule`. */
+export type MeasuredZoneTier = "quality" | "highzone" | "neuromuscular"
+
+/**
+ * Propuesta de escalado DEFAULT (determinista), calculada en modo DRY-RUN: esta
+ * función NUNCA la persiste ni la usa para escribir — solo la calcula y la
+ * adjunta al resultado para que un caller la muestre al coach como punto de
+ * partida editable.
+ *
+ * Solo aparece cuando (ver `computeDefaultRuleProposal`):
+ * 1. La zona de la familia cae en un tier con tabla MEDIDA sobre entrenos
+ *    reales del entrenador (`tier`: calidad Z4-Z5 n=50, o alta/neuromuscular
+ *    Z6-Z8 n=148) — NUNCA para aeróbico (Z1-Z2) ni umbral (Z3): esas tablas son
+ *    heurísticas sin validar y `defaultScalingRule` seguiría produciendo una
+ *    escalera no contrastada con datos.
+ * 2. La semilla REAL (el peldaño canónico) es de verdad escalable: produce al
+ *    menos 2 valores distintos entre los 9 niveles derivados. Si la estructura
+ *    no tiene ningún peldaño parseado, o no tiene `interval`s medibles (p.ej.
+ *    una estructura solo de `ramp`), los 9 niveles saldrían IDÉNTICOS al N10 —
+ *    mostrar eso como "propuesta de 10 niveles" sería más engañoso que no
+ *    proponer nada, así que se omite.
+ *
+ * Cómo convertirla en escritura real (reutiliza el flujo YA existente de
+ * propuesta→revisión→aceptación, el mismo que usa la IA — no inventar uno
+ * nuevo): pasar `proposal.rule` como `rules` a
+ * `acceptFamilyScalingRule({ familyId, rules })`
+ * (`app/(app)/library/families/[familyId]/actions.ts`). Esa acción persiste la
+ * regla, dispara `propagateFamily` de verdad, y dispone ya del mismo
+ * `ProgressionEditor` que usan las propuestas de IA para que el coach la edite
+ * antes de aceptar — si la edita, queda registrado
+ * `progression_proposal_source: "coach"` (mecanismo existente, sin cambios).
+ */
+export interface DefaultRuleProposal {
+  /** La regla calculada — lista para pasar como `rules` a `acceptFamilyScalingRule`. */
+  rule: ProgressionRules
+  /** Código de zona usado para elegir la tabla (p.ej. "Z4"). */
+  zoneCode: string
+  /** Tier de la tabla MEDIDA aplicada. */
+  tier: MeasuredZoneTier
+  /** Nivel ancla usado para renormalizar la regla (el mismo que la propagación real usaría). */
+  anchorLevel: number
+}
+
 export type PropagateFamilyResult =
   | { ok: true; levelsWritten: number; levelsSkipped: number }
-  | { ok: false; error: string; code?: PropagateFamilyErrorCode }
+  | {
+      ok: false
+      error: string
+      code?: PropagateFamilyErrorCode
+      /** Ver `DefaultRuleProposal`. Ausente si la zona es heurística o la semilla no es escalable. */
+      defaultRuleProposal?: DefaultRuleProposal
+    }
 
 /**
  * Mensaje único para el caso "familia sin regla de escalado calibrada".
@@ -111,6 +181,95 @@ export const NO_SCALING_RULE_MESSAGE =
 /* -------------------------------------------------------------------------- */
 /* Helpers internos                                                            */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Clasifica una zona en su tier de fiabilidad para `defaultScalingRule`.
+ *
+ * Espejo INTENCIONAL — no import — de la clasificación privada
+ * `getZoneTier`/`LEVEL_FACTORS_*` de `lib/library/default-scaling-rule.ts`
+ * (ese fichero no se toca en esta tarea y no exporta el tier). Si esa tabla
+ * cambia allí, esta clasificación debe revisarse en conjunto.
+ *
+ * - Z1/Z2 (aeróbico) y Z3 (umbral) → `null`: heurística NO validada (sin
+ *   datos suficientes del entrenador). NUNCA se propone un default aquí.
+ * - Z4/Z5 (calidad) → `"quality"`: MEDIDO, n=50 grupos / 5 familias.
+ * - Z6 (alta) y Z7/Z8 (neuromuscular) → `"highzone"`/`"neuromuscular"`:
+ *   MEDIDO, n=148 grupos / 16 familias / 3 disciplinas (comparten tabla).
+ */
+function measuredTierForZone(zoneCode: string): MeasuredZoneTier | null {
+  switch (zoneCode) {
+    case "Z4":
+    case "Z5":
+      return "quality"
+    case "Z6":
+      return "highzone"
+    case "Z7":
+    case "Z8":
+      return "neuromuscular"
+    default:
+      return null
+  }
+}
+
+/**
+ * Calcula (DRY-RUN, sin escribir nada) la propuesta de escalado default para
+ * una familia sin `scaling_rule`, gateada por fiabilidad — ver `DefaultRuleProposal`.
+ *
+ * Devuelve `undefined` cuando:
+ * - La zona no tiene tabla MEDIDA (`measuredTierForZone` → null).
+ * - No hay ningún peldaño canónico con estructura parseada (nada que medir).
+ * - La semilla no es de verdad escalable: los 9 niveles derivados colapsarían
+ *   al MISMO `computed_value` (semilla sin `interval`s medibles — p.ej.
+ *   ramp-only — sale con `computed_value: 0` en los 9 vía el guard de
+ *   `resolveWithRule`; ver ese fichero). Nótese que 2-3 valores distintos SÍ
+ *   se deja pasar a propósito: es el comportamiento MEDIDO y esperado de las
+ *   zonas altas (escalonan de 2 en 2 niveles) y de semillas pequeñas
+ *   cuantizadas a la unidad legible más cercana (25 m de piscina, series
+ *   enteras) — verificado empíricamente contra las familias reales bloqueadas
+ *   antes de cablear este gate.
+ */
+async function computeDefaultRuleProposal(
+  supabase: Db,
+  params: {
+    zoneId: number
+    peldanos: Array<{ structure: Json | null }>
+    anchorLevel: number
+    methodologyCode?: string | null
+    phaseCode?: string | null
+  },
+): Promise<DefaultRuleProposal | undefined> {
+  const { data: zone } = await supabase
+    .from("zones")
+    .select("code")
+    .eq("id", params.zoneId)
+    .maybeSingle()
+
+  const zoneCode = zone?.code
+  if (!zoneCode) return undefined
+
+  const tier = measuredTierForZone(zoneCode)
+  if (!tier) return undefined
+
+  const seedPeldano = params.peldanos.find((p) => p.structure != null)
+  if (!seedPeldano) return undefined
+
+  const rule = defaultScalingRule(
+    zoneCode,
+    params.methodologyCode ?? null,
+    params.phaseCode ?? null,
+    params.anchorLevel,
+  )
+
+  const distinctValues = new Set<number>()
+  for (let n = 1; n <= 10; n++) {
+    if (n === params.anchorLevel) continue
+    const resolved = resolveWithRule(seedPeldano.structure, n, 1, rule)
+    distinctValues.add(resolved.computed_value)
+  }
+  if (distinctValues.size <= 1) return undefined
+
+  return { rule, zoneCode, tier, anchorLevel: params.anchorLevel }
+}
 
 /**
  * Lee o crea el block-nivel para (familyId, levelId, discipline/zone/objective/owner).
@@ -242,21 +401,49 @@ export async function propagateFamily(
 
   // CONTENCIÓN (riesgo de pérdida de datos, medido):
   // Aquí antes se caía a `defaultScalingRule(zone, methodology, phase, anchor)`
-  // cuando la familia no tenía regla. Ese default emite un `by_level.base`
-  // ABSOLUTO (REFERENCE_VALUE: 3600 para duration_s, 10 para reps) que
-  // `resolveWithRule` aplica DIRECTAMENTE sobre la estructura — la estructura
-  // semilla nunca entra en el cálculo. Consecuencias reales: `8x100`, `4x1'` y
-  // `14x50` colapsan a la MISMA escalera; `10x200 Z2` (2.000 m) sale como
-  // `10x3600` = 36.000 m (segundos aplicados como metros); `4x10'` en bici sale
-  // como 4 h de Z2. Propagar en ese estado sobrescribe los entrenos reales del
-  // entrenador con valores genéricos, así que se corta el camino: sin regla
-  // calibrada NO se escribe nada. (El fix de raíz del escalado va aparte; esto
-  // solo evita la pérdida de datos mientras tanto.)
+  // cuando la familia no tenía regla, para ESCRIBIR con ella. Ese default en
+  // modo absoluto emitía un `by_level.base` con REFERENCE_VALUE inventado que
+  // `resolveWithRule` aplicaba DIRECTAMENTE sobre la estructura — la estructura
+  // semilla nunca entraba en el cálculo. Consecuencias reales: `8x100`, `4x1'` y
+  // `14x50` colapsaban a la MISMA escalera; `10x200 Z2` (2.000 m) salía como
+  // `10x3600` = 36.000 m; `4x10'` en bici salía como 4 h de Z2. Propagar en ese
+  // estado sobrescribe los entrenos reales del entrenador con valores
+  // genéricos, así que se corta el camino: sin regla calibrada NO se escribe
+  // nada, NUNCA — ni con la tabla MEDIDA de `defaultScalingRule` (modo
+  // relativo, ya arreglado) de por medio. Eso sigue siendo cierto tras el
+  // ajuste de alcance de más abajo: lo único que cambia es que el resultado
+  // puede llevar una PROPUESTA calculada (dry-run) para que el coach la revise
+  // — nunca una escritura.
   //
-  // Este guard va ANTES de cualquier escritura: los pasos 1–2 son lecturas y la
-  // primera escritura ocurre en el paso 5.
+  // AJUSTE DE ALCANCE (coach): "los niveles antes de sembrar hay que evaluar si
+  // lo que se propone es correcto y variable" — ni siquiera con tabla MEDIDA se
+  // siembra a ciegas. `computeDefaultRuleProposal` calcula (sin escribir) lo
+  // que `defaultScalingRule` propondría, SOLO si la zona es de tabla MEDIDA
+  // (calidad Z4-Z5 / alta-neuromuscular Z6-Z8 — nunca aeróbico/umbral, sin
+  // validar) Y la semilla real produce una escalera de verdad diferenciada
+  // (no un N1..N9 idéntico al N10, p.ej. por ser una estructura ramp-only sin
+  // `interval`s medibles). Convertirla en escritura real es responsabilidad del
+  // caller, vía el flujo YA existente de propuesta→revisión→aceptación
+  // (`acceptFamilyScalingRule`) — ver `DefaultRuleProposal`.
+  //
+  // Este guard va ANTES de cualquier escritura: los pasos 1–2 son lecturas, el
+  // cálculo de la propuesta es OTRA lectura (`zones` + cómputo puro en
+  // memoria), y la primera escritura de esta función ocurre en el paso 5 (que
+  // ya no se alcanza en esta rama).
   if (!family.scaling_rule) {
-    return { ok: false, error: NO_SCALING_RULE_MESSAGE, code: "no_scaling_rule" }
+    const defaultRuleProposal = await computeDefaultRuleProposal(supabase, {
+      zoneId: family.zone_id,
+      peldanos,
+      anchorLevel,
+      methodologyCode: opts.methodologyCode,
+      phaseCode: opts.phaseCode,
+    })
+    return {
+      ok: false,
+      error: NO_SCALING_RULE_MESSAGE,
+      code: "no_scaling_rule",
+      ...(defaultRuleProposal ? { defaultRuleProposal } : {}),
+    }
   }
 
   const effectiveRule = family.scaling_rule as unknown as ProgressionRules

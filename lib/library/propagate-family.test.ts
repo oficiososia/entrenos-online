@@ -41,6 +41,7 @@ vi.mock("@/lib/library/variation-cache", () => ({
 }))
 
 import { propagateFamily } from "@/lib/library/propagate-family"
+import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
@@ -234,6 +235,8 @@ function buildDefaultHandler(opts: {
   canonicalPeldanosOverride?: unknown
   /** level_id → true para simular level_locked */
   lockedLevels?: Set<number>
+  /** Código de zona devuelto por la tabla `zones` (default "Z4", tier calidad/medida). */
+  zoneCodeOverride?: string
 } = {}): Handler {
   let blockIdCounter = 200
 
@@ -246,7 +249,7 @@ function buildDefaultHandler(opts: {
 
     // ── zones ───────────────────────────────────────────────────────────────
     if (table === "zones") {
-      return { data: { code: "Z4" }, error: null }
+      return { data: { code: opts.zoneCodeOverride ?? "Z4" }, error: null }
     }
 
     // ── athlete_levels ──────────────────────────────────────────────────────
@@ -452,6 +455,128 @@ describe("propagateFamily — contención: familia sin regla de escalado calibra
     expect(escalera).toEqual([4, 5, 5, 6, 6, 7, 8, 8, 9])
     // N10 es el ancla (la semilla): no se re-deriva.
     expect(derivedReps.has(10)).toBe(false)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* AJUSTE DE ALCANCE: defaultRuleProposal (dry-run, gateado por zona + semilla) */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * "los niveles antes de sembrar hay que evaluar si lo que se propone es
+ * correcto y variable" (coach) — el guard `no_scaling_rule` sigue sin escribir
+ * NUNCA, pero ahora puede adjuntar una `defaultRuleProposal` calculada
+ * (dry-run) para que el caller la muestre al coach vía el flujo YA existente
+ * de propuesta→revisión→aceptación (`acceptFamilyScalingRule`).
+ */
+describe("propagateFamily — defaultRuleProposal (dry-run, sin escritura)", () => {
+  it("zona MEDIDA (Z4, calidad) + semilla escalable → adjunta defaultRuleProposal, sigue sin escribir", async () => {
+    const { handler, writes } = spyWrites(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    const supabase = buildSupabaseFake(handler)
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.code).toBe("no_scaling_rule")
+    expect(result.defaultRuleProposal).toBeDefined()
+    expect(result.defaultRuleProposal?.zoneCode).toBe("Z4")
+    expect(result.defaultRuleProposal?.tier).toBe("quality")
+    expect(result.defaultRuleProposal?.anchorLevel).toBe(10)
+    expect(result.defaultRuleProposal?.rule.mode).toBe("relative")
+
+    // La regla adjunta es EXACTAMENTE la que produce defaultScalingRule — no una
+    // aproximación: el caller la pasa tal cual a `acceptFamilyScalingRule`.
+    const expectedRule = defaultScalingRule("Z4", null, null, 10)
+    expect(result.defaultRuleProposal?.rule).toEqual(expectedRule)
+
+    // Sigue sin escribir NADA — la propuesta es puro cálculo + una lectura extra
+    // (zones), nunca una escritura.
+    expect(writes).toEqual([])
+    expect(generateAllVariationsMock).not.toHaveBeenCalled()
+  })
+
+  it("zona heurística NO validada (Z2, aeróbico) → NO adjunta defaultRuleProposal", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE, zoneCodeOverride: "Z2" }),
+    )
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.code).toBe("no_scaling_rule")
+    expect(result.defaultRuleProposal).toBeUndefined()
+  })
+
+  it("zona heurística NO validada (Z3, umbral) → NO adjunta defaultRuleProposal", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE, zoneCodeOverride: "Z3" }),
+    )
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.defaultRuleProposal).toBeUndefined()
+  })
+
+  it("zona MEDIDA pero canónico sin ningún peldaño parseado → NO adjunta propuesta (nada que medir)", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({
+        familyOverride: FAMILY_WITHOUT_RULE,
+        canonicalPeldanosOverride: { data: [], error: null },
+      }),
+    )
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.defaultRuleProposal).toBeUndefined()
+  })
+
+  it("zona MEDIDA pero semilla no medible (ramp-only, sin interval) → NO adjunta propuesta (evitar N1..N9 = N10 disfrazado de propuesta)", async () => {
+    const RAMP_ONLY_STRUCTURE = {
+      version: 1,
+      steps: [{ type: "ramp", duration_s: 600, from_pct: 50, to_pct: 90 }],
+    }
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({
+        familyOverride: FAMILY_WITHOUT_RULE,
+        canonicalPeldanosOverride: {
+          data: [
+            { id: 9001, variation_index: 1, description: "rampa", structure: RAMP_ONLY_STRUCTURE, structure_status: "parsed" },
+          ],
+          error: null,
+        },
+      }),
+    )
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    // Sigue marcando la zona medida correctamente, pero sin propuesta accionable.
+    expect(result.defaultRuleProposal).toBeUndefined()
+  })
+
+  it("respeta anchorLevel explícito (8): defaultRuleProposal.anchorLevel=8 y la regla está renormalizada a ese ancla", async () => {
+    const supabase = buildSupabaseFake(
+      buildDefaultHandler({ familyOverride: FAMILY_WITHOUT_RULE }),
+    )
+    const result = await propagateFamily(
+      FAMILY_ID,
+      supabase as unknown as PropagateParam,
+      { anchorLevel: 8 },
+    )
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.defaultRuleProposal?.anchorLevel).toBe(8)
+    // El ancla renormaliza a factor 1.0 en su propio nivel (N8), no en N10.
+    expect(result.defaultRuleProposal?.rule.by_level["N8"]?.base).toBe(1)
+    const expectedRule = defaultScalingRule("Z4", null, null, 8)
+    expect(result.defaultRuleProposal?.rule).toEqual(expectedRule)
+  })
+
+  it("CON scaling_rule ya calibrada → NUNCA adjunta defaultRuleProposal (ni se calcula)", async () => {
+    const supabase = buildSupabaseFake(buildDefaultHandler())
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    // ok:true no tiene el campo en absoluto (discriminated union).
   })
 })
 
