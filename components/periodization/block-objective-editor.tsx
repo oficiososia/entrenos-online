@@ -182,9 +182,26 @@ function dominantQualityBandLabel(disciplines: readonly BlockDisciplineIntent[])
  * banda dominante) — las frases son inertes (propose-block-objectives.ts) y
  * no aportan nada que valga la pena resumir aquí; viven bajo "+ Añadir nota"
  * dentro de la tarjeta expandida.
+ *
+ * PULIDO (modo redundante con la fase): la cabecera de la tarjeta YA muestra
+ * la FASE ("Bloque 1 · <FASE> · <fechas>", ver el render de abajo) justo al
+ * lado de esta línea-resumen. Cuando la etiqueta del MODO coincide (sin
+ * distinguir mayúsculas/minúsculas) con la etiqueta de la fase — fase Base +
+ * modo `base` → las dos dicen "Base" — el segmento de modo se OMITE aquí para
+ * no repetir la misma palabra dos veces seguidas ("Base…Base"). El resto de
+ * combinaciones (Específico·Calidad, Pico·Calidad, Descarga·Afinamiento)
+ * tienen etiquetas DISTINTAS entre fase y modo, así que se siguen mostrando
+ * igual que antes — la comparación es genérica, no una lista de casos.
  */
-function blockSummaryLine(draft: BlockDraft): string {
-  const parts: string[] = [draft.mode ? MODE_META[draft.mode].label : "Sin modo"];
+function blockSummaryLine(draft: BlockDraft, phaseLabel: string): string {
+  const modeLabel = draft.mode ? MODE_META[draft.mode].label : null;
+  const modeRedundantWithPhase =
+    modeLabel != null && modeLabel.trim().toLowerCase() === phaseLabel.trim().toLowerCase();
+
+  const parts: string[] = [];
+  if (!modeRedundantWithPhase) {
+    parts.push(modeLabel ?? "Sin modo");
+  }
   if (draft.limiterDiscipline) {
     parts.push(`refuerza ${LIMITER_LABELS[draft.limiterDiscipline]}`);
   }
@@ -254,20 +271,30 @@ export function BlockObjectiveEditor({
   );
 
   /**
-   * Mejora 2 (chip de PROCEDENCIA): "tocado" compara el borrador vivo contra
-   * `initial` — el snapshot que llegó por props al MONTAR este componente —,
-   * no contra `baseline`. Por eso NO se vacía al guardar (a diferencia de
-   * `dirtyIds`): mientras el coach no edite nada, el bloque sigue siendo
-   * literalmente la propuesta del copiloto (propose-block-objectives.ts) y el
-   * chip dice "Propuesta del plan"; en cuanto edita algo, deja de serlo y pasa
-   * a "Ajustado por ti" — y lo sigue diciendo aunque guarde.
+   * Mejora 2 (chip de PROCEDENCIA), AHORA DURABLE. La señal final que pinta
+   * cada tarjeta (ver `isTouched` en el render de abajo) es
+   * `touchedIds.has(m.id) || m.coach_block_adjusted` — dos mitades:
    *
-   * LÍMITE conocido (alcance de este cambio: solo estos 2 componentes, sin
-   * columna nueva en BD): es un estado DE SESIÓN. Si el coach guarda un ajuste
-   * y VUELVE a cargar la pantalla en una visita nueva, `initial` se recalcula
-   * desde los props frescos y el chip arranca otra vez en "Propuesta del
-   * plan" — no hay forma de distinguir "recién propuesto" de "el coach ya lo
-   * ajustó ayer" sin persistir esa procedencia (fuera de alcance aquí).
+   * - `m.coach_block_adjusted` es la mitad PERSISTIDA (columna
+   *   `mesocycles.coach_block_adjusted`, supabase/migrations/
+   *   20260726090000_mesocycle_coach_block_adjusted.sql). `saveBlockIntents`
+   *   la marca `true` para cada bloque que guarda, así que "Ajustado por ti"
+   *   SOBREVIVE a recargar la pantalla o volver en una visita nueva — ya no
+   *   hace falta distinguir "recién propuesto" de "el coach ya lo ajustó
+   *   ayer" comparando snapshots de sesión.
+   * - `touchedIds` (este memo) sigue siendo la mitad DE SESIÓN: compara el
+   *   borrador vivo contra `initial` — el snapshot que llegó por props al
+   *   MONTAR este componente —, no contra `baseline`. Por eso NO se vacía al
+   *   guardar (a diferencia de `dirtyIds`). Sigue haciendo falta como
+   *   feedback INMEDIATO: la PRIMERA edición de un bloque en esta visita
+   *   (antes de pulsar "Guardar") debe encender el chip al instante, sin
+   *   esperar un roundtrip a BD.
+   *
+   * TOLERANCIA (columna sin aplicar, migración deploy-gated):
+   * `fetchMesocyclesForModePicker` degrada `coach_block_adjusted` a `false`
+   * si la migración aún no está aplicada (mismo patrón defensivo 42703 que ya
+   * usa para `coach_block_objective`) — el chip cae entero al comportamiento
+   * de sesión de `touchedIds`, igual que antes de esta mejora.
    */
   const touchedIds = React.useMemo(
     () =>
@@ -408,7 +435,9 @@ export function BlockObjectiveEditor({
       {mesocycles.map((m, idx) => {
         const draft = drafts[m.id] ?? initial[m.id];
         const isDirty = dirtyIds.includes(m.id);
-        const isTouched = touchedIds.has(m.id);
+        // Sesión (edición en curso, antes de guardar) OR durable (ya guardado
+        // alguna vez, sobrevive a recargar) — ver el docblock de `touchedIds`.
+        const isTouched = touchedIds.has(m.id) || m.coach_block_adjusted;
         const isExpanded = expandedIds.has(m.id);
         return (
           <Card
@@ -453,7 +482,7 @@ export function BlockObjectiveEditor({
                 {/* Fila-resumen: lo único que hace falta leer para decidir si
                     este bloque necesita abrirse o no. */}
                 <span className="min-w-0 truncate text-xs font-medium text-foreground/90">
-                  {draft ? blockSummaryLine(draft) : null}
+                  {draft ? blockSummaryLine(draft, m.phase_name) : null}
                 </span>
 
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">

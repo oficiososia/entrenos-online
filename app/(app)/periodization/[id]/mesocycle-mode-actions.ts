@@ -82,6 +82,16 @@ export interface MesocycleModeOption {
   /** G7 Fase 1: frase de objetivo del coach para este bloque. NULL = sin objetivo. */
   coach_block_objective: string | null;
   coach_limiter_discipline: LimiterDisciplineOption | null;
+  /**
+   * Procedencia DURABLE (mejora 2, supabase/migrations/
+   * 20260726090000_mesocycle_coach_block_adjusted.sql): true si el coach ha
+   * guardado alguna vez un cambio en este bloque via `saveBlockIntents`.
+   * Alimenta el chip "Ajustado por ti" de block-objective-editor.tsx de forma
+   * que sobreviva a recargar la pantalla. Siempre un boolean concreto (nunca
+   * `null`/`undefined`): si la columna aún no existe en BD, esta función la
+   * degrada a `false` (ver el fallback 42703 más abajo).
+   */
+  coach_block_adjusted: boolean;
 }
 
 /**
@@ -100,21 +110,37 @@ export async function fetchMesocyclesForModePicker(
   const supabase = await createClient();
 
   // DEFENSIVO pre-deploy (mismo patrón que fetchPeriodizationById con
-  // generated_status): intenta traer coach_block_objective (columna nueva,
-  // 20260720130000_mesocycle_block_objective.sql). Si aún no existe en BD
-  // (42703), reintenta SIN ella — el picker de modo sigue funcionando y el
-  // objetivo cae a null hasta que se aplique la migración.
+  // generated_status): intenta traer coach_block_objective (columna de
+  // 20260720130000_mesocycle_block_objective.sql) y coach_block_adjusted
+  // (columna de 20260726090000_mesocycle_coach_block_adjusted.sql, mejora 2 —
+  // procedencia durable — DEPLOY-GATED, puede no estar aplicada todavía). Si
+  // el SELECT completo falla por columna ausente (42703), se pela la MÁS
+  // NUEVA primero (coach_block_adjusted puede faltar aunque
+  // coach_block_objective ya lleve tiempo en producción) y, si aún así falla,
+  // se pela también coach_block_objective — el picker de modo sigue
+  // funcionando en cualquier combinación, degradando a null/false lo que la
+  // BD todavía no tenga.
   const MODE_PICKER_SELECT_BASE =
     "id, order_index, start_date, end_date, coach_block_mode, coach_limiter_discipline, training_phases ( name, color_hex )";
+  const MODE_PICKER_SELECT_WITH_OBJECTIVE = `${MODE_PICKER_SELECT_BASE}, coach_block_objective`;
+  const MODE_PICKER_SELECT_FULL = `${MODE_PICKER_SELECT_WITH_OBJECTIVE}, coach_block_adjusted`;
 
   let data: unknown[] | null;
   let error: Pick<PostgrestError, "code" | "message"> | null;
 
   ({ data, error } = await supabase
     .from("mesocycles")
-    .select(`${MODE_PICKER_SELECT_BASE}, coach_block_objective`)
+    .select(MODE_PICKER_SELECT_FULL)
     .eq("periodization_id", periodizationId)
     .order("order_index", { ascending: true }));
+
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await supabase
+      .from("mesocycles")
+      .select(MODE_PICKER_SELECT_WITH_OBJECTIVE)
+      .eq("periodization_id", periodizationId)
+      .order("order_index", { ascending: true }));
+  }
 
   if (error && isMissingColumnError(error)) {
     ({ data, error } = await supabase
@@ -132,6 +158,7 @@ export async function fetchMesocyclesForModePicker(
     coach_block_mode: string | null;
     coach_block_objective?: string | null;
     coach_limiter_discipline: string | null;
+    coach_block_adjusted?: boolean | null;
     training_phases: { name: string; color_hex: string } | null;
   };
 
@@ -145,6 +172,7 @@ export async function fetchMesocyclesForModePicker(
     coach_block_mode: (m.coach_block_mode ?? null) as BlockMode | null,
     coach_block_objective: (m.coach_block_objective ?? null) as string | null,
     coach_limiter_discipline: (m.coach_limiter_discipline ?? null) as LimiterDisciplineOption | null,
+    coach_block_adjusted: m.coach_block_adjusted ?? false,
   }));
 }
 
@@ -620,22 +648,32 @@ export async function saveBlockIntents(
   }
 
   // 1. Modo / limitador / frase por bloque. Solo se escriben los campos que el
-  //    caller pasó explícitamente (undefined = no tocar esa columna).
+  //    caller pasó explícitamente (undefined = no tocar esa columna) — EXCEPTO
+  //    `coach_block_adjusted`, que se marca `true` incondicionalmente: llegar
+  //    hasta aquí (dentro de `blocks`) YA significa "el coach acaba de guardar
+  //    este bloque" (persistDirty en block-objective-editor.tsx solo envía los
+  //    `dirtyIds`), así que también cubre un bloque donde SOLO cambiaron las
+  //    disciplinas (mode/limiterDiscipline/objectiveText undefined). Mejora 2
+  //    (procedencia DURABLE): alimenta el chip "Ajustado por ti" para que
+  //    sobreviva a recargar la pantalla — antes solo vivía en memoria
+  //    (touchedIds, comparado contra el snapshot de props al montar).
   for (const block of blocks) {
+    const includeObjective = block.objectiveText !== undefined;
     const updatePayload: {
       coach_block_mode?: BlockMode | null;
       coach_limiter_discipline?: LimiterDisciplineOption | null;
       coach_block_objective?: string | null;
-    } = {};
+      coach_block_adjusted?: boolean;
+    } = {
+      coach_block_adjusted: true,
+    };
     if (block.mode !== undefined) updatePayload.coach_block_mode = block.mode;
     if (block.limiterDiscipline !== undefined) {
       updatePayload.coach_limiter_discipline = block.limiterDiscipline;
     }
-    const includeObjective = block.objectiveText !== undefined;
     if (includeObjective) {
       updatePayload.coach_block_objective = normalizeIntentText(block.objectiveText);
     }
-    if (Object.keys(updatePayload).length === 0) continue;
 
     const upd1 = await supabase
       .from("mesocycles")
@@ -644,23 +682,45 @@ export async function saveBlockIntents(
       .eq("periodization_id", periodizationId);
     let updateErr = upd1.error;
 
-    // DEFENSIVO pre-deploy, igual que en saveMesocycleBlockMode: si
-    // coach_block_objective aún no existe (42703), reintenta sin ella.
-    if (updateErr && includeObjective && isMissingColumnError(updateErr)) {
+    // DEFENSIVO pre-deploy: pela las columnas MÁS NUEVAS primero.
+    // coach_block_adjusted (20260726090000, DEPLOY-GATED -- el usuario la
+    // aplica aparte) puede faltar aunque coach_block_objective ya lleve
+    // tiempo en producción. Si tras quitarla el guardado AÚN falla por
+    // columna ausente, se asume que coach_block_objective tampoco existe
+    // (mismo fallback que ya había) y se guarda solo modo+limitador. En
+    // cualquier combinación, el resto del bloque se guarda igual -- la
+    // procedencia durable cae al fallback de sesión (touchedIds) mientras la
+    // migración no esté aplicada.
+    if (updateErr && isMissingColumnError(updateErr)) {
       console.warn(
-        "[saveBlockIntents] columna coach_block_objective no existe todavía (migración sin aplicar) — persistiendo modo+limitador sin el objetivo",
+        "[saveBlockIntents] columna coach_block_adjusted no existe todavía (migración sin aplicar) — persistiendo el bloque sin marcar procedencia durable",
       );
-      const { coach_block_objective: _omit, ...withoutObjective } = updatePayload;
-      void _omit;
-      if (Object.keys(withoutObjective).length > 0) {
-        const upd2 = await supabase
-          .from("mesocycles")
-          .update(withoutObjective)
-          .eq("id", block.mesocycleId)
-          .eq("periodization_id", periodizationId);
-        updateErr = upd2.error;
-      } else {
-        updateErr = null;
+      const { coach_block_adjusted: _omitAdjusted, ...withoutAdjusted } = updatePayload;
+      void _omitAdjusted;
+      const upd2 = await supabase
+        .from("mesocycles")
+        .update(withoutAdjusted)
+        .eq("id", block.mesocycleId)
+        .eq("periodization_id", periodizationId);
+      updateErr = upd2.error;
+
+      if (updateErr && includeObjective && isMissingColumnError(updateErr)) {
+        console.warn(
+          "[saveBlockIntents] columna coach_block_objective no existe todavía (migración sin aplicar) — persistiendo modo+limitador sin el objetivo",
+        );
+        const { coach_block_objective: _omitObjective, ...withoutObjectiveOrAdjusted } =
+          withoutAdjusted;
+        void _omitObjective;
+        if (Object.keys(withoutObjectiveOrAdjusted).length > 0) {
+          const upd3 = await supabase
+            .from("mesocycles")
+            .update(withoutObjectiveOrAdjusted)
+            .eq("id", block.mesocycleId)
+            .eq("periodization_id", periodizationId);
+          updateErr = upd3.error;
+        } else {
+          updateErr = null;
+        }
       }
     }
 

@@ -83,6 +83,12 @@ interface Fx {
    * update que la incluya devuelve 42703 (ruta defensiva pre-deploy).
    */
   objectiveColumnMissing: boolean;
+  /**
+   * Simula que `coach_block_adjusted` (procedencia DURABLE, mejora 2,
+   * 20260726090000_mesocycle_coach_block_adjusted.sql, DEPLOY-GATED) NO
+   * existe todavía en BD: cualquier update que la incluya devuelve 42703.
+   */
+  adjustedColumnMissing: boolean;
   forceUpdateError: string | null;
   /**
    * Fase 2a: simula que la TABLA `mesocycle_discipline_intent` no existe
@@ -98,6 +104,7 @@ function makeFixture(): Fx {
     isInverseActive: false,
     ops: [],
     objectiveColumnMissing: false,
+    adjustedColumnMissing: false,
     forceUpdateError: null,
     intentTableMissing: false,
     mesocycleIds: [],
@@ -136,6 +143,15 @@ function makeSupabase(fx: Fx) {
         return { data: null, error: MISSING_TABLE_ERROR };
       }
       if (pendingUpdate !== null) {
+        if (
+          fx.adjustedColumnMissing &&
+          Object.prototype.hasOwnProperty.call(pendingUpdate, "coach_block_adjusted")
+        ) {
+          return {
+            data: null,
+            error: { code: "42703", message: 'column "coach_block_adjusted" does not exist' },
+          };
+        }
         if (
           fx.objectiveColumnMissing &&
           Object.prototype.hasOwnProperty.call(pendingUpdate, "coach_block_objective")
@@ -505,6 +521,7 @@ describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", (
       coach_block_mode: "base",
       coach_limiter_discipline: "natacion",
       coach_block_objective: "Base aeróbica",
+      coach_block_adjusted: true,
     });
     expect(updates[0].filters).toEqual([
       { col: "id", val: MESOCYCLE_UUID },
@@ -592,16 +609,35 @@ describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", (
     ]);
     expect(intentUpsert()).toBeUndefined();
     expect(intentDeletes()).toHaveLength(0);
-    expect(mesocycleUpdates()[0].values).toEqual({ coach_block_mode: "descarga" });
+    expect(mesocycleUpdates()[0].values).toEqual({
+      coach_block_mode: "descarga",
+      coach_block_adjusted: true,
+    });
   });
 
-  it("solo escribe las columnas que el caller pasó (undefined = no tocar)", async () => {
+  it("solo escribe las columnas OPCIONALES que el caller pasó (undefined = no tocar); coach_block_adjusted es la EXCEPCIÓN, siempre se marca", async () => {
     await saveBlockIntents(PERIODIZATION_UUID, [
       { mesocycleId: MESOCYCLE_UUID, objectiveText: "Solo la frase", disciplines: [] },
     ]);
     const values = mesocycleUpdates()[0].values as Record<string, unknown>;
-    expect(values).toEqual({ coach_block_objective: "Solo la frase" });
+    expect(values).toEqual({ coach_block_objective: "Solo la frase", coach_block_adjusted: true });
     expect(Object.prototype.hasOwnProperty.call(values, "coach_block_mode")).toBe(false);
+  });
+
+  it("marca coach_block_adjusted = true (procedencia DURABLE, mejora 2) para cada bloque guardado, incluso si SOLO cambiaron las disciplinas", async () => {
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      { mesocycleId: MESOCYCLE_UUID, mode: "base", disciplines: [intent("natacion")] },
+      // Sin mode/limiterDiscipline/objectiveText: solo disciplinas. Igualmente
+      // se marca ajustado -- llegar hasta `blocks` ya significa que el coach
+      // guardó algo en este bloque (ver el docblock del paso 1).
+      { mesocycleId: MESO_2_UUID, disciplines: [intent("carrera")] },
+    ]);
+
+    expect(r.ok).toBe(true);
+    const updates = mesocycleUpdates();
+    expect(updates).toHaveLength(2);
+    expect((updates[0].values as Record<string, unknown>).coach_block_adjusted).toBe(true);
+    expect((updates[1].values as Record<string, unknown>).coach_block_adjusted).toBe(true);
   });
 });
 
@@ -785,6 +821,55 @@ describe("saveBlockIntents · guards", () => {
     expect(r.ok).toBe(true);
     expect(mesocycleUpdates()[0].values).toEqual({ coach_block_mode: "base" });
     expect(intentUpsert()).toBeDefined();
+    expect(recomputeMock).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("si coach_block_adjusted aún no existe (42703, migración DEPLOY-GATED sin aplicar), reintenta sin ella y guarda el resto del bloque", async () => {
+    fx.adjustedColumnMissing = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        mode: "base",
+        limiterDiscipline: "natacion",
+        disciplines: [intent("natacion")],
+      },
+    ]);
+
+    expect(r.ok).toBe(true);
+    // La procedencia durable no se pudo marcar, pero modo+limitador+intención
+    // se guardan igual -- el chip cae al fallback de sesión (touchedIds) en
+    // block-objective-editor.tsx mientras la migración no esté aplicada.
+    expect(mesocycleUpdates()[0].values).toEqual({
+      coach_block_mode: "base",
+      coach_limiter_discipline: "natacion",
+    });
+    expect(intentUpsert()).toBeDefined();
+    expect(recomputeMock).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("si coach_block_adjusted Y coach_block_objective faltan a la vez, pela las dos y guarda solo modo+limitador", async () => {
+    fx.adjustedColumnMissing = true;
+    fx.objectiveColumnMissing = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r = await saveBlockIntents(PERIODIZATION_UUID, [
+      {
+        mesocycleId: MESOCYCLE_UUID,
+        mode: "calidad",
+        limiterDiscipline: "ciclismo",
+        objectiveText: "Subir umbral",
+      },
+    ]);
+
+    expect(r.ok).toBe(true);
+    expect(mesocycleUpdates()[0].values).toEqual({
+      coach_block_mode: "calidad",
+      coach_limiter_discipline: "ciclismo",
+    });
     expect(recomputeMock).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
