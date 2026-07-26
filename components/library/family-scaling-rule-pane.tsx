@@ -8,7 +8,10 @@
  *
  * Three states (derived from props):
  *
- *   1. EMPTY    — scaling_rule is NULL (deterministic default will be used).
+ *   1. EMPTY    — scaling_rule is NULL. Sin regla calibrada, `propagateFamily`
+ *      NO deriva niveles automáticamente (aborta con code: "no_scaling_rule",
+ *      contención cca4ad9) salvo que se acepte una propuesta explícita
+ *      revisable.
  *      └─ "Pedir regla de escalado a la IA" button.
  *
  *   2. PENDING  — AI proposed a scaling_rule (scalingRule SET, pendingReview=true).
@@ -18,8 +21,9 @@
  *      └─ Green banner + read-only table + "Editar" toggle.
  *
  * IMPORTANT (additive / optional):
- * If `scalingRule` stays NULL (EMPTY state), the deterministic default is used
- * unchanged by `propagateFamily`. F6 is purely additive.
+ * Si `scalingRule` se queda NULL (estado EMPTY), la propagación de esta
+ * familia queda BLOQUEADA hasta que se acepte una regla — ya NO hay fallback
+ * silencioso a un default determinista. F6 sigue siendo puramente aditivo.
  */
 
 import * as React from "react";
@@ -43,7 +47,7 @@ import {
 
 export interface FamilyScalingRulePaneProps {
   familyId: string;
-  /** The current scaling_rule stored in workout_families (NULL = default deterministic). */
+  /** The current scaling_rule stored in workout_families (NULL = sin regla calibrada: propagateFamily no deriva niveles automáticamente). */
   scalingRule: ProgressionRules | null;
   /**
    * Whether this scaling_rule is awaiting review (AI proposed but not yet accepted).
@@ -190,7 +194,7 @@ export function FamilyScalingRulePane({
   function handleReject() {
     if (
       !window.confirm(
-        "¿Eliminar la regla de escalado IA y volver al default determinista? Los niveles derivados NO se re-generan automáticamente.",
+        "¿Eliminar la regla de escalado? Sin una regla calibrada la propagación de esta familia quedará bloqueada, y los niveles ya derivados NO se re-generan ni se borran automáticamente.",
       )
     ) {
       return;
@@ -199,7 +203,7 @@ export function FamilyScalingRulePane({
       const res = await rejectFamilyScalingRule({ familyId });
       if (res.ok) {
         toast.success(
-          "Regla de escalado eliminada. La familia volverá al default determinista en la próxima propagación.",
+          "Regla de escalado eliminada. Sin una regla calibrada, la próxima propagación de esta familia quedará bloqueada hasta que definas una nueva.",
         );
         router.refresh();
       } else {
@@ -214,11 +218,13 @@ export function FamilyScalingRulePane({
     return (
       <div className="rounded-lg border border-dashed bg-muted/20 p-6 text-center">
         <p className="text-sm text-muted-foreground">
-          Usando regla de escalado determinista (por zona × metodología × fase).
+          Sin regla de escalado calibrada: la propagación de esta familia no
+          derivará niveles automáticamente.
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           La IA puede proponer una curva N1..N10 personalizada basada en el bloque
-          canónico (N10) y bloques similares.
+          canónico (N10) y bloques similares — revisa la propuesta antes de
+          aceptarla para poder propagar.
         </p>
         <Button
           type="button"
@@ -290,8 +296,8 @@ export function FamilyScalingRulePane({
     <div className="space-y-4">
       <div className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100">
         <span aria-hidden="true">✓ </span>
-        Regla de escalado personalizada activa. La propagación usa esta regla en
-        lugar del default determinista.
+        Regla de escalado personalizada activa. La propagación de esta familia
+        usa esta regla calibrada.
       </div>
 
       {isEditing ? (

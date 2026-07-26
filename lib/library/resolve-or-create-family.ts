@@ -4,8 +4,11 @@
  * N10 como canonical_block_id.
  *
  * La scaling_rule NO se sobreescribe aquí — si ya existe en la familia se
- * conserva; si no existe la dejamos NULL y la propagación usará
- * defaultScalingRule en runtime (spec §5.1).
+ * conserva; si no existe la dejamos NULL. OJO: sin regla calibrada, la
+ * propagación (`propagateFamily`) NO deriva niveles automáticamente — aborta
+ * con `code: "no_scaling_rule"` en lugar de caer a `defaultScalingRule` en
+ * runtime (contención cca4ad9, ver propagate-family.ts), salvo que se acepte
+ * una propuesta explícita revisable (F6, family-scaling-rule-pane.tsx).
  *
  * NO aplicar a DB remota — solo build/typecheck (F3).
  */
