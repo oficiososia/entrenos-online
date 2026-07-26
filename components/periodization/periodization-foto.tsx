@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
@@ -756,6 +757,7 @@ function TestCell({
 /* ---------- Fill toolbar (deterministic zone-grid auto-fill) ---------- */
 
 function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
+  const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   const [confirmOverwrite, setConfirmOverwrite] = React.useState(false);
 
@@ -768,6 +770,15 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
           toast.error(r.error);
           return;
         }
+        // El server action ya hace `revalidatePath` (foto-actions.ts), pero
+        // eso solo marca la cache para la PRÓXIMA visita: no basta para que
+        // ESTA página, ya montada, reciba los props frescos (mismo patrón
+        // que el resto de mutaciones de periodización — ver p.ej. el
+        // comentario en periodization-voice-drawer.tsx sobre
+        // ProposalActionWrapper). router.refresh() es lo que fuerza a Next a
+        // re-renderizar la página actual con datos frescos, sin esperar a
+        // un F5 manual.
+        router.refresh();
         if (r.filledMicrocycles === 0) {
           toast.info(
             "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla.",
