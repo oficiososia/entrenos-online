@@ -52,11 +52,23 @@ const levelRuleSchema = z.object({
   increment: z.number().nonnegative(),
 });
 
+// P0 fix (mismo bug que en app/(app)/library/families/[familyId]/actions.ts):
+// sin `mode`, `acceptInputSchema.safeParse(input)` lo descartaba en silencio
+// (un z.object sin .passthrough() elimina claves no declaradas) antes de
+// persistir en `workout_blocks.progression_rules` — ver `update.progression_rules`
+// en `acceptProgressionRules` más abajo. Consecuencia: una regla `mode:
+// "relative"` (propuesta por la IA o editada por el coach) se guardaba SIN el
+// campo, y `resolveWithRule` (lib/library/block-resolver.ts) trata la ausencia
+// de `mode` como "absolute" — la escalera relativa a la semilla se perdía en
+// silencio. El default ausente SIGUE siendo "absolute" (retrocompat con las
+// reglas ya calibradas); este campo solo deja pasar el valor cuando SÍ viene
+// explícito.
 const progressionRulesSchema = z.object({
   weeks: z.number().int().min(1).max(12),
   deload_week: z.number().int().min(1).max(12),
   deload_pct: z.number().min(0.3).max(1),
   dimension: z.enum(["reps", "duration_s", "distance_m"]),
+  mode: z.enum(["relative", "absolute"]).optional(),
   by_level: z.record(z.string(), levelRuleSchema),
 });
 

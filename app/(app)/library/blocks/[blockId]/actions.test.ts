@@ -233,6 +233,33 @@ describe("acceptProgressionRules — edit & accept", () => {
     expect(upd.values.progression_rules_accepted_at).toBeTruthy();
     expect(generateAllVariationsMock).toHaveBeenCalledWith(100);
   });
+
+  it("P0 fix: una regla con mode:\"relative\" sobrevive el parseo (antes progressionRulesSchema la descartaba en silencio)", async () => {
+    fixture.blocks.push(
+      ownedBlock({
+        progression_rules: SAMPLE_RULES,
+        progression_proposal_source: "ai",
+      }),
+    );
+
+    const relativeRules = { ...SAMPLE_RULES, mode: "relative" as const };
+    const res = await acceptProgressionRules({
+      blockId: 100,
+      rules: relativeRules,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    // Antes del fix, `progressionRulesSchema` no declaraba `mode`, así que
+    // `acceptInputSchema.safeParse(input)` lo eliminaba en silencio (un
+    // z.object sin .passthrough() descarta claves no declaradas) antes de
+    // llegar al UPDATE — `resolveWithRule` (block-resolver.ts) trataba
+    // entonces la regla como "absolute".
+    expect(upd.values.progression_rules).toEqual(relativeRules);
+    expect(
+      (upd.values.progression_rules as { mode?: string }).mode,
+    ).toBe("relative");
+  });
 });
 
 describe("acceptProgressionRules — ownership", () => {

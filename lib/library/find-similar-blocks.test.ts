@@ -14,6 +14,9 @@
  *  - Empate por score → tie-break por id DESC (proxy de created_at)
  *  - Honors `limit`
  *  - No lanza si la query de tags falla (degrada elegante)
+ *  - P0 fix (fetchCanonicalStructure): estructura REAL vía familia→canónico,
+ *    vía peldaños propios sin familia, fallback a workout_blocks.structure
+ *    sin peldaños, y nunca lanza si falla la resolución del canónico.
  */
 
 import { describe, it, expect } from "vitest"
@@ -39,6 +42,12 @@ interface BlockRow {
   notes: string | null
   progression_rules: ProgressionRules | null
   structure?: unknown
+  family_id?: string | null
+}
+
+interface FamilyRow {
+  id: string
+  canonical_block_id: number
 }
 
 interface TagAssignmentRow {
@@ -68,6 +77,8 @@ interface FakeDb {
   zones: ZoneRow[]
   disciplines: DisciplineRow[]
   workouts: WorkoutRow[]
+  /** Familias (P0 fix: resolución del canónico en fetchCanonicalStructure). */
+  workout_families?: FamilyRow[]
   /** Forzar error en una tabla concreta (para tests de error). */
   errorOn?: { table: string; message: string }
 }
@@ -131,7 +142,10 @@ function makeClient(db: FakeDb) {
           error: { message: db.errorOn.message },
         })
       }
-      const rows = db[table] as unknown as Record<string, unknown>[]
+      // `?? []`: tablas opcionales (p.ej. `workout_families`) que un fixture
+      // no declara deben comportarse como "sin filas", no como un TypeError —
+      // igual que un Supabase real que no encuentra nada.
+      const rows = (db[table] as unknown as Record<string, unknown>[]) ?? []
       const filtered = applyFilters(rows)
       if (singleMode === "maybe") {
         return Promise.resolve({
@@ -411,18 +425,93 @@ describe("findSimilarBlocks", () => {
     expect(result[0].shared_tag_count).toBe(1)
   })
 
-  it("incluye structure leída directamente de workout_blocks (no de workouts)", async () => {
-    // La structure vive en workout_blocks.structure (backfilled desde la
-    // variación de mayor variation_index por la migration 20260608150000).
-    // Esto verifica que NO leemos de la tabla `workouts`: aunque la tabla
-    // tenga datos, sólo cuenta lo que esté en workout_blocks.structure.
+  /**
+   * P0 fix: antes esta función devolvía `workout_blocks.structure` tal cual.
+   * Para familias multi-peldaño ese campo puede ser un parse degenerado (un
+   * placeholder "1 metro" con el texto real en `note`), así que los ejemplos
+   * few-shot mostraban al LLM la forma EQUIVOCADA. Ahora resuelve la
+   * estructura REAL vía `fetchCanonicalStructure` — mismo patrón que
+   * `app/api/ai/propose-progression/route.ts` ya aplicó para el block
+   * objetivo. Los 4 tests siguientes cubren sus 3 pasos + el fallback.
+   */
+  it("P0 fix: usa la estructura REAL del canónico de la familia, no workout_blocks.structure", async () => {
+    const degenerateStructure = {
+      version: 1,
+      steps: [{ type: "interval", duration_s: 1 }], // placeholder "1 metro"
+    }
+    const realCanonicalStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 10,
+          children: [{ type: "interval", duration_s: 30 }],
+        },
+      ],
+    }
+    const db: FakeDb = {
+      workout_blocks: [
+        {
+          id: 1,
+          discipline_id: 10,
+          zone_id: 5,
+          notes: "a",
+          progression_rules: RULES_A,
+          structure: degenerateStructure,
+          family_id: "fam-1",
+        },
+      ],
+      workout_tag_assignments: [],
+      zones: [{ id: 5, code: "Z3" }],
+      disciplines: [{ id: 10, code: "swim" }],
+      workout_families: [{ id: "fam-1", canonical_block_id: 99 }],
+      // El canónico (N10) de la familia es el block 99, NO el block 1.
+      workouts: [
+        { block_id: 99, variation_index: 10, structure: realCanonicalStructure },
+      ],
+    }
+    const result = await findSimilarBlocks(
+      { disciplineId: 10, zoneId: 5, tagCodes: [] },
+      { client: makeClient(db) },
+    )
+    expect(result[0].structure).toEqual(realCanonicalStructure)
+  })
+
+  it("sin family_id: lee los peldaños del propio block_id (block standalone)", async () => {
+    const ownPeldanoStructure = {
+      version: 1,
+      steps: [{ type: "interval", duration_s: 45 }],
+    }
+    const db: FakeDb = {
+      workout_blocks: [
+        {
+          id: 1,
+          discipline_id: 10,
+          zone_id: 5,
+          notes: "standalone",
+          progression_rules: RULES_A,
+          // No debería usarse: el peldaño en `workouts` manda.
+          structure: { version: 1, steps: [] },
+        },
+      ],
+      workout_tag_assignments: [],
+      zones: [{ id: 5, code: "Z3" }],
+      disciplines: [{ id: 10, code: "swim" }],
+      workouts: [
+        { block_id: 1, variation_index: 1, structure: ownPeldanoStructure },
+      ],
+    }
+    const result = await findSimilarBlocks(
+      { disciplineId: 10, zoneId: 5, tagCodes: [] },
+      { client: makeClient(db) },
+    )
+    expect(result[0].structure).toEqual(ownPeldanoStructure)
+  })
+
+  it("fallback a workout_blocks.structure si no hay peldaños con estructura", async () => {
     const blockStructure = {
       version: 1,
       steps: [{ type: "interval", duration_s: 60 }],
-    }
-    const distractorWorkoutStructure = {
-      version: 1,
-      steps: [{ type: "interval", duration_s: 999 }],
     }
     const db: FakeDb = {
       workout_blocks: [
@@ -438,15 +527,44 @@ describe("findSimilarBlocks", () => {
       workout_tag_assignments: [],
       zones: [{ id: 5, code: "Z3" }],
       disciplines: [{ id: 10, code: "swim" }],
-      // Distractor: si por error volvieran a leer de `workouts`, fallaría.
-      workouts: [
-        { block_id: 1, variation_index: 10, structure: distractorWorkoutStructure },
-      ],
+      workouts: [], // sin peldaños
     }
     const result = await findSimilarBlocks(
       { disciplineId: 10, zoneId: 5, tagCodes: [] },
       { client: makeClient(db) },
     )
+    expect(result[0].structure).toEqual(blockStructure)
+  })
+
+  it("nunca lanza si falla la resolución del canónico — degrada a workout_blocks.structure", async () => {
+    const blockStructure = {
+      version: 1,
+      steps: [{ type: "interval", duration_s: 60 }],
+    }
+    const db: FakeDb = {
+      workout_blocks: [
+        {
+          id: 1,
+          discipline_id: 10,
+          zone_id: 5,
+          notes: "a",
+          progression_rules: RULES_A,
+          structure: blockStructure,
+          family_id: "fam-1",
+        },
+      ],
+      workout_tag_assignments: [],
+      zones: [{ id: 5, code: "Z3" }],
+      disciplines: [{ id: 10, code: "swim" }],
+      workout_families: [{ id: "fam-1", canonical_block_id: 99 }],
+      workouts: [],
+      errorOn: { table: "workouts", message: "down" },
+    }
+    const result = await findSimilarBlocks(
+      { disciplineId: 10, zoneId: 5, tagCodes: [] },
+      { client: makeClient(db) },
+    )
+    expect(result).toHaveLength(1)
     expect(result[0].structure).toEqual(blockStructure)
   })
 

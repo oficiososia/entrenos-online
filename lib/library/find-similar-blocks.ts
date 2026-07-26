@@ -110,14 +110,23 @@ export async function findSimilarBlocks(
 
   // 1. Candidatos: blocks de la misma disciplina con progression_rules NOT NULL.
   //    Ordenados por id DESC (proxy de created_at — la columna no existe).
-  //    Cogemos `structure` directamente del block (backfilled desde la
-  //    variación de mayor `variation_index` por la migration 20260608150000).
-  //    Antes leíamos de `workouts.variation_index = 0`, pero ese índice NO
+  //    Traemos `structure` (fallback histórico — backfilled desde la variación
+  //    de mayor `variation_index` por la migration 20260608150000) y
+  //    `family_id`: este último es lo que permite resolver la estructura REAL
+  //    del canónico en el paso 6 — ver `fetchCanonicalStructure` más abajo.
+  //    P0 fix: mismo bug que `app/api/ai/propose-progression/route.ts` arregló
+  //    para el block OBJETIVO — para familias multi-peldaño,
+  //    `workout_blocks.structure` puede ser un parse degenerado (un placeholder
+  //    tipo "1 metro" con el texto real en `note`), así que ya no basta con
+  //    leer este campo tal cual para los ejemplos few-shot.
+  //    (Antes leíamos de `workouts.variation_index = 0`, pero ese índice NO
   //    existe en producción (rango real: 1..10) — devolvía structure=null
-  //    siempre. Ver `catalog/variation-index-semantics` en engram.
+  //    siempre. Ver `catalog/variation-index-semantics` en engram.)
   let candidatesQuery = client
     .from("workout_blocks")
-    .select("id, discipline_id, zone_id, name, notes, progression_rules, structure")
+    .select(
+      "id, discipline_id, zone_id, name, notes, progression_rules, structure, family_id",
+    )
     .eq("discipline_id", input.disciplineId)
     .not("progression_rules", "is", null)
     .order("id", { ascending: false })
@@ -195,8 +204,10 @@ export async function findSimilarBlocks(
   const disciplineCode: string =
     (discRow as { code?: string } | null)?.code ?? ""
 
-  // 4. Structure ya viene en cada candidate (campo `structure` del block).
-  //    No hace falta query adicional a `workouts`.
+  // 4. Structure: NO la resolvemos aquí para los 20 candidatos del pool —
+  //    dispararía hasta 20 queries extra a `workout_families` + `workouts`.
+  //    Se resuelve en el paso 6, SOLO para los `limit` finalistas ya
+  //    puntuados (ver `fetchCanonicalStructure`).
 
   // 5. Scoring + ordenación.
   const inputTagSet = new Set(input.tagCodes)
@@ -217,6 +228,7 @@ export async function findSimilarBlocks(
       notes: string | null
       progression_rules: ProgressionRules
       structure: unknown
+      family_id: string | null
     }
     let score = 0
     if (input.zoneId !== null && c.zone_id === input.zoneId) {
@@ -238,25 +250,103 @@ export async function findSimilarBlocks(
     return (b.row as { id: number }).id - (a.row as { id: number }).id
   })
 
-  // 6. Mapear a output.
-  return scored.slice(0, limit).map((s) => {
-    const c = s.row as {
-      id: number
-      zone_id: number | null
-      name: string | null
-      notes: string | null
-      progression_rules: ProgressionRules
-      structure: unknown
+  // 6. Mapear a output. La `structure` de cada finalista se resuelve al
+  //    canónico REAL (ver `fetchCanonicalStructure`) en vez de usar
+  //    `c.structure` (el campo del block) directamente — mismo P0 fix que
+  //    `app/api/ai/propose-progression/route.ts` aplicó para el block
+  //    objetivo, ahora también para los ejemplos few-shot que se muestran al
+  //    lado. Solo tocamos los `limit` finalistas (no los 20 del pool).
+  const finalists = scored.slice(0, limit)
+  return Promise.all(
+    finalists.map(async (s) => {
+      const c = s.row as {
+        id: number
+        zone_id: number | null
+        name: string | null
+        notes: string | null
+        progression_rules: ProgressionRules
+        structure: unknown
+        family_id: string | null
+      }
+      const realStructure = await fetchCanonicalStructure(client, c)
+      return {
+        id: c.id,
+        // F2-T1: use name column (preferred) with notes as fallback
+        name: c.name ?? c.notes,
+        discipline_code: disciplineCode,
+        zone_code: c.zone_id !== null ? zoneCodeById.get(c.zone_id) ?? "" : "",
+        structure: realStructure,
+        progression_rules: c.progression_rules,
+        shared_tag_count: s.sharedTagCount,
+      }
+    }),
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Estructura REAL del canónico (para los ejemplos few-shot)                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Devuelve la estructura REAL del entreno canónico de un block "similar", para
+ * usarla como ejemplo few-shot — en vez de `workout_blocks.structure`
+ * directamente.
+ *
+ * P0 fix: esta función RAG alimenta al LLM (vía `/api/ai/propose-progression`)
+ * con blocks "similares" como ejemplos few-shot de cómo lucen una `structure`
+ * y sus `progression_rules` ya calibradas. Para familias multi-peldaño,
+ * `workout_blocks.structure` puede ser un parse degenerado — un único
+ * `interval` placeholder (p.ej. "1 metro") con el texto real del entreno en
+ * `note` (ver el modo de fallo de `lib/workouts/parser.ts`) — así que el LLM
+ * aprendía la forma EQUIVOCADA a partir de los ejemplos. Replica la lógica de
+ * `fetchCanonicalStructure` en `app/api/ai/propose-progression/route.ts` (que
+ * ya arregló esto para el block OBJETIVO, no para los ejemplos de referencia):
+ *
+ * 1. Si el block pertenece a una familia (`family_id`), busca el
+ *    `canonical_block_id` (N10) de esa familia: el coach define el workout en
+ *    su versión máxima ahí, sea cual sea el nivel del block recibido.
+ * 2. Lee los peldaños (`workouts`) de ese block canónico (o del propio
+ *    `block.id` si no hay familia — block de catálogo standalone), ordenados
+ *    por `variation_index`, y usa el primero con `structure` no nula.
+ * 3. Si cualquier paso falla o no hay peldaños con estructura, degrada a
+ *    `block.structure` (comportamiento histórico) — NUNCA lanza.
+ */
+async function fetchCanonicalStructure(
+  client: SupabaseLike,
+  block: { id: number; family_id: string | null; structure: unknown },
+): Promise<unknown> {
+  try {
+    let canonicalBlockId: number = block.id
+
+    if (block.family_id) {
+      const { data: familyRow } = await client
+        .from("workout_families")
+        .select("canonical_block_id")
+        .eq("id", block.family_id)
+        .maybeSingle()
+      if (familyRow?.canonical_block_id) {
+        canonicalBlockId = familyRow.canonical_block_id
+      }
     }
-    return {
-      id: c.id,
-      // F2-T1: use name column (preferred) with notes as fallback
-      name: c.name ?? c.notes,
-      discipline_code: disciplineCode,
-      zone_code: c.zone_id !== null ? zoneCodeById.get(c.zone_id) ?? "" : "",
-      structure: c.structure ?? null,
-      progression_rules: c.progression_rules,
-      shared_tag_count: s.sharedTagCount,
-    }
-  })
+
+    const { data: peldanos, error } = await client
+      .from("workouts")
+      .select("structure, variation_index")
+      .eq("block_id", canonicalBlockId)
+      .order("variation_index", { ascending: true })
+
+    if (error || !peldanos) return block.structure ?? null
+
+    const withStructure = (peldanos as Array<{ structure: unknown }>).find(
+      (p) => p.structure != null,
+    )
+
+    return withStructure?.structure ?? block.structure ?? null
+  } catch (err) {
+    console.warn(
+      "[findSimilarBlocks] real structure fetch error (non-fatal, using workout_blocks.structure):",
+      err,
+    )
+    return block.structure ?? null
+  }
 }
