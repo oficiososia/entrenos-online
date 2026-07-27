@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Sparkles, Trophy } from "lucide-react";
+import { Sparkles, Trophy, CalendarClock } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -33,6 +33,9 @@ import {
   upsertMicrocycleTest,
   deleteMicrocycleTest,
   fillFotoGrid,
+  fetchCalendarDrift,
+  resyncCalendarWithFoto,
+  type CalendarDriftSummary,
 } from "@/app/(app)/periodization/[id]/foto-actions";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 
@@ -832,12 +835,115 @@ function TestCell({
   );
 }
 
+/* ---------- Desfase foto ↔ calendario (PROPONE, no pisa) ---------- */
+
+/**
+ * Cuando la foto se mueve DESPUÉS de derivarse el calendario —el coach edita una
+ * celda de zona (`upsertZoneDistribution` no toca las asignaciones), o la Capa 3
+ * de `fillFotoGridCore` se cae dentro de su `try/catch` mudo— el calendario se
+ * queda con el reparto anterior y hoy NADIE lo dice: el toast de "Regenerar"
+ * habla de semanas y celdas, nunca de sesiones.
+ *
+ * Este banner es la superficie de ese hueco, y solo eso: AVISA y OFRECE. No
+ * rehace nada hasta que el coach pulsa. Al aceptar, el servidor vuelve a
+ * detectar el alcance por su cuenta (nunca se fía de estos ids) y re-deriva SOLO
+ * las asignaciones que el motor puede demostrar que sembró él
+ * (`isEngineSeededAssignment`): lo manual, lo validado y las propuestas de IA
+ * aceptadas quedan intactas, como en cualquier otra pasada del motor.
+ *
+ * La detección vive en lib/periodization/calendar-drift.ts (sello de tiempo de
+ * la rejilla contra el de las asignaciones del motor; el porqué de NO comparar
+ * zonas está ahí). `refreshKey` lo sube el toolbar tras cada rellenado para que
+ * el veredicto se re-lea en el mismo gesto, sin recargar la página.
+ */
+function CalendarDriftBanner({
+  periodizationId,
+  refreshKey,
+}: {
+  periodizationId: string;
+  refreshKey: number;
+}) {
+  const router = useRouter();
+  const [drift, setDrift] = React.useState<CalendarDriftSummary | null>(null);
+  const [isPending, startTransition] = React.useTransition();
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchCalendarDrift(periodizationId)
+      .then((d) => {
+        if (!cancelled) setDrift(d);
+      })
+      .catch(() => {
+        // Sin veredicto no se avisa de nada: el silencio es el fallback seguro.
+        if (!cancelled) setDrift(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [periodizationId, refreshKey]);
+
+  if (!drift || drift.staleWeeks === 0) return null;
+
+  const accept = () => {
+    startTransition(async () => {
+      try {
+        const r = await resyncCalendarWithFoto({ periodizationId });
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setDrift({ staleWeeks: 0, replaceable: 0, weekStarts: [] });
+        router.refresh();
+        toast.success(
+          `Calendario actualizado: ${r.weeks} ${r.weeks === 1 ? "semana" : "semanas"} · ${r.created} sesiones.`,
+        );
+      } catch (e) {
+        toast.error(
+          e instanceof Error ? e.message : "Error al actualizar el calendario",
+        );
+      }
+    });
+  };
+
+  const weeksLabel =
+    drift.weekStarts.length > 0 && drift.weekStarts.length <= 4
+      ? ` (${drift.weekStarts.map(formatShortDateEs).join(", ")})`
+      : "";
+
+  return (
+    <div className="w-full rounded-xl border border-amber-300/60 bg-amber-50 p-3 dark:border-amber-700/50 dark:bg-amber-950/30">
+      <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
+        <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
+        El calendario va por detrás de la foto
+      </div>
+      <p className="text-[13px] leading-snug text-amber-800/90 dark:text-amber-200/90">
+        {drift.staleWeeks === 1 ? "1 semana tiene" : `${drift.staleWeeks} semanas tienen`}{" "}
+        sesiones del reparto anterior{weeksLabel}. Actualizarlas las rehace con la
+        distribución actual ({drift.replaceable}{" "}
+        {drift.replaceable === 1 ? "sesión automática" : "sesiones automáticas"}).
+        Lo que hayas puesto, editado o validado a mano no se toca.
+      </p>
+      <div className="mt-2">
+        <Button size="sm" onClick={accept} disabled={isPending}>
+          {isPending ? "Actualizando…" : "Actualizar las sesiones del calendario"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Fill toolbar (deterministic zone-grid auto-fill) ---------- */
 
 function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   const [confirmOverwrite, setConfirmOverwrite] = React.useState(false);
+  /**
+   * Sube tras CADA rellenado (con éxito o no): es lo que hace que el veredicto
+   * de desfase se vuelva a leer justo después de "Regenerar", que es el momento
+   * en el que el coach necesita saber si el calendario le siguió el paso.
+   */
+  const [driftKey, setDriftKey] = React.useState(0);
 
   const run = (mode: "fill-empty" | "overwrite") => {
     setConfirmOverwrite(false);
@@ -868,12 +974,17 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
         }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Error al rellenar la foto");
+      } finally {
+        // Siempre, también tras un fallo: si la Capa 3 se quedó a medias, el
+        // desfase que deja es justo lo que hay que enseñar.
+        setDriftKey((k) => k + 1);
       }
     });
   };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <CalendarDriftBanner periodizationId={periodizationId} refreshKey={driftKey} />
       <Button
         size="sm"
         onClick={() => run("fill-empty")}

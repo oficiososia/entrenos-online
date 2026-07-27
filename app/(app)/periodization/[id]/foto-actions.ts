@@ -7,6 +7,10 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fillFotoGridCore, type FillFotoResult } from "@/lib/periodization/foto-fill-core";
 import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
+import {
+  loadCalendarDrift,
+  resyncCalendarWithFotoCore,
+} from "@/lib/periodization/calendar-drift";
 
 /**
  * Server actions used by the inline editors of the periodization "foto" pivot
@@ -623,4 +627,80 @@ export async function fillFotoGrid(input: {
     revalidatePath(`/periodization/${input.periodizationId}`, "page");
   }
   return result;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Desfase foto ↔ calendario — DETECTAR y (solo si el coach acepta) RE-DERIVAR */
+/* Ver lib/periodization/calendar-drift.ts para el porqué y la señal exacta.   */
+/* -------------------------------------------------------------------------- */
+
+export interface CalendarDriftSummary {
+  /** Semanas cuyo calendario va por detrás de la foto. 0 = todo al día. */
+  staleWeeks: number;
+  /** Sesiones AUTOMÁTICAS que se rehacen si el coach acepta. */
+  replaceable: number;
+  /** `week_start` de las semanas desfasadas, en orden, para redactar el aviso. */
+  weekStarts: string[];
+}
+
+/**
+ * Lee el estado del desfase para el banner de la foto. Solo lectura: no escribe
+ * ni propone nada por su cuenta. Ante cualquier fallo devuelve "sin desfase"
+ * (`loadCalendarDrift` nunca lanza) — un banner falso empujaría al coach a
+ * rehacer un calendario que estaba bien.
+ */
+export async function fetchCalendarDrift(
+  periodizationId: string,
+): Promise<CalendarDriftSummary> {
+  const none: CalendarDriftSummary = { staleWeeks: 0, replaceable: 0, weekStarts: [] };
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return none;
+
+  const supabase = await createClient();
+  const drift = await loadCalendarDrift(supabase, periodizationId);
+  const stale = drift.weeks.filter((w) => w.stale);
+  return {
+    staleWeeks: stale.length,
+    replaceable: drift.replaceableInStale,
+    weekStarts: stale
+      .map((w) => w.weekStart)
+      .filter((d): d is string => d != null)
+      .sort(),
+  };
+}
+
+/**
+ * ACEPTACIÓN del coach: rehace las sesiones del calendario de las semanas
+ * desfasadas con el reparto ACTUAL de la foto.
+ *
+ * El alcance NO viene del cliente: se vuelve a detectar en el servidor
+ * (`resyncCalendarWithFotoCore` llama a `loadCalendarDrift` otra vez), así que
+ * un id manipulado no puede ampliar lo que se toca ni colar un microciclo de
+ * otro plan. Lo manual, lo validado y lo aceptado sigue intacto por el criterio
+ * de propiedad de siempre (`isEngineSeededAssignment`).
+ */
+export async function resyncCalendarWithFoto(input: {
+  periodizationId: string;
+}): Promise<
+  | { ok: true; weeks: number; created: number; generated: number; preserved: number }
+  | { ok: false; error: string }
+> {
+  const { id: coachId } = await requireUser();
+
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  const supabase = await createClient();
+  const result = await resyncCalendarWithFotoCore(supabase, input.periodizationId, coachId);
+  if (!result.ok) return result;
+
+  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  return {
+    ok: true,
+    weeks: result.weeks,
+    created: result.created,
+    generated: result.generated,
+    preserved: result.preserved,
+  };
 }
