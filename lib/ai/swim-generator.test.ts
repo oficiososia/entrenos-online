@@ -17,6 +17,7 @@ vi.mock("@/lib/knowledge/search", () => ({
 
 import {
   generateSwimSession,
+  generateSwimBlock,
   type SwimGenParams,
 } from "@/lib/ai/swim-generator"
 import type { KnowledgeChunk } from "@/lib/knowledge/search"
@@ -27,6 +28,7 @@ import {
   roundSwimDistancesToPool,
   assembleSwimVariation,
   assembleSwimBlock,
+  enforceSingleSeriesPerBlock,
   capContinuousUmbral,
   dominantZone,
   mainSignature,
@@ -928,6 +930,142 @@ describe("assembleSwimBlock", () => {
   })
 })
 
+/* -------------------------------------------------------------------------- */
+/* REGRESIÓN: dos SERIES ALTERNATIVAS apiladas en UNA pieza (bloque #514)      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Payload REAL que produjo el bloque `workout_blocks` #514 (natación Z4 ·
+ * desarrollo_progresion · N5): dos series principales alternativas apiladas
+ * como pasos secuenciales, con la disyuntiva SOLO en las notas. Para el motor
+ * (summarizeWorkload/ECO/TSS) eran 12x100 + 16x50 = 2000 m de Z4: dosis doble
+ * silenciosa.
+ */
+function stackedAlternativesPayload() {
+  return {
+    pool_length_m: 25,
+    rationale: "serie de umbral con dos variantes",
+    segments: [
+      {
+        role: "main" as const,
+        text: `12x100Z4 r=15"`,
+        stroke: "crol" as const,
+        mode: "nado" as const,
+        equipment: ["snorkel" as const],
+        note: "Variante con snorkel para fijar la posición; elige UNA de las dos variantes.",
+      },
+      {
+        role: "main" as const,
+        text: "16x50Z4 c/0'55",
+        stroke: "crol" as const,
+        mode: "nado" as const,
+        equipment: null,
+        note: "Alternativa sin material; elige UNA de las dos variantes.",
+      },
+    ],
+  }
+}
+
+describe("enforceSingleSeriesPerBlock — una pieza = UNA serie", () => {
+  it("bloque #514: colapsa las dos alternativas a UNA (la que no depende de material) y avisa", () => {
+    const { segments, warnings } = enforceSingleSeriesPerBlock(
+      stackedAlternativesPayload().segments,
+      "main",
+    )
+    expect(segments).toHaveLength(1)
+    // Sobrevive la variante SIN material (reutilizable por cualquier atleta).
+    expect(segments[0].text).toBe("16x50Z4 c/0'55")
+    expect(segments[0].equipment ?? null).toBeNull()
+    // La nota ya no le pide al coach elegir entre dos cosas que no están.
+    expect(segments[0].note ?? "").not.toMatch(/elige|variante|alternativa/i)
+    // La descartada queda TRAZADA (los warnings llegan al chat vía la tool).
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/12x100Z4/)
+    expect(warnings[0]).toMatch(/dosis doble/i)
+  })
+
+  it("es idempotente: una segunda pasada sobre su propia salida no toca nada", () => {
+    const first = enforceSingleSeriesPerBlock(stackedAlternativesPayload().segments, "main")
+    const second = enforceSingleSeriesPerBlock(first.segments, "main")
+    expect(second.segments).toEqual(first.segments)
+    expect(second.warnings).toHaveLength(0)
+  })
+
+  it("dos mains apilados SIN palabras de alternativa: se queda con el PRIMERO (regla estructural)", () => {
+    const { segments, warnings } = enforceSingleSeriesPerBlock(
+      [
+        { role: "main" as const, text: `8x100Z4 r=15"`, equipment: ["palas" as const] },
+        { role: "main" as const, text: `6x200Z4 r=20"` },
+      ],
+      "main",
+    )
+    expect(segments).toHaveLength(1)
+    expect(segments[0].text).toBe(`8x100Z4 r=15"`)
+    expect(warnings[0]).toMatch(/Segunda serie principal descartada/i)
+  })
+
+  it("todas las alternativas con material: se queda con la PRIMERA", () => {
+    const { segments } = enforceSingleSeriesPerBlock(
+      [
+        { role: "drill" as const, text: "8x50Z2 r=20\"", equipment: ["aletas" as const], note: "Variante con aletas; elige una." },
+        { role: "drill" as const, text: "6x50Z2 r=20\"", equipment: ["snorkel" as const], note: "Variante con snorkel; elige una." },
+      ],
+      "drill",
+    )
+    expect(segments).toHaveLength(1)
+    expect(segments[0].text).toBe("8x50Z2 r=20\"")
+  })
+
+  it("NO toca una pieza legítima de 2 segmentos (calentamiento = soltar + drill)", () => {
+    const segments = [
+      { role: "warmup" as const, text: "400Z1" },
+      { role: "drill" as const, text: `4x50Z2 r=20"`, note: "variante de puntos muertos" },
+    ]
+    const result = enforceSingleSeriesPerBlock(segments, "warmup")
+    expect(result.segments).toEqual(segments)
+    expect(result.warnings).toHaveLength(0)
+  })
+
+  it("prioriza el ROL del bloque: un bloque 'main' nunca se queda con el drill alternativo", () => {
+    const { segments } = enforceSingleSeriesPerBlock(
+      [
+        { role: "drill" as const, text: `8x50Z2 r=20"`, note: "Alternativa sin material; elige una." },
+        {
+          role: "main" as const,
+          text: `10x100Z4 r=15"`,
+          equipment: ["palas" as const],
+          note: "Variante con palas; elige una de las dos.",
+        },
+      ],
+      "main",
+    )
+    expect(segments).toHaveLength(1)
+    expect(segments[0].role).toBe("main")
+  })
+
+  it("un ÚNICO segmento marcado como variante no dispara nada (describe esa pieza)", () => {
+    const segments = [
+      { role: "pull" as const, text: `6x100Z2 r=20"`, equipment: ["palas" as const], note: "Variante con palas." },
+    ]
+    const result = enforceSingleSeriesPerBlock(segments, "pull")
+    expect(result.segments).toEqual(segments)
+    expect(result.warnings).toHaveLength(0)
+  })
+})
+
+describe("assembleSwimBlock — alternativas apiladas (regresión #514)", () => {
+  it("el volumen de la pieza refleja SOLO la serie superviviente (800 m, no 2000)", () => {
+    const { structure, warnings } = assembleSwimBlock(stackedAlternativesPayload(), "main")
+    // Antes: 12*100 + 16*50 = 2000 m de Z4 (dosis doble). Ahora: solo 16x50.
+    expect(summarizeWorkload(structure).total_distance_m).toBe(800)
+    // UNA sola serie de primer nivel en la estructura guardable.
+    expect(structure.steps.filter((s) => s.type === "repeat")).toHaveLength(1)
+    // Y ni rastro del material de la variante descartada.
+    expect(intervals(structure.steps).some((s) => s.equipment?.includes("snorkel"))).toBe(false)
+    expect(warnings.some((w) => /Alternativa apilada descartada/i.test(w))).toBe(true)
+  })
+})
+
 describe("blockSignature", () => {
   it("usa TODOS los segmentos del bloque (no filtra por main)", () => {
     const segs: SwimSegmentMeta[] = [
@@ -1798,6 +1936,41 @@ describe("generateSwimSession — impone volumen-en-rango y piso de calentamient
     // (visible para el coach), no es un cambio silencioso.
     expect(proposal.warnings.some((w) => /Calentamiento de \d+ m por debajo del piso/.test(w))).toBe(true)
     expect(proposal.warnings.some((w) => /Volumen \d+ m fuera del rango/.test(w))).toBe(true)
+  })
+
+  it("BLOQUE #514 (dos series alternativas apiladas): la propuesta REAL sale con UNA sola serie", async () => {
+    // Payload exacto del bug reproducido en vivo (ver stackedAlternativesPayload).
+    generateObjectMock.mockResolvedValue({ object: stackedAlternativesPayload() })
+
+    const proposal = await generateSwimBlock(fakeSupabase(), {
+      role: "main",
+      zone_code: "Z4",
+      objective_code: "desarrollo_progresion",
+      level_n: 5,
+      pool_length_m: 25,
+    })
+
+    // UNA sola serie principal en la pieza guardable (antes: dos apiladas).
+    expect(proposal.structure.steps.filter((s) => s.type === "repeat")).toHaveLength(1)
+
+    // El volumen refleja SOLO esa serie: el main lo reconstruye applyMainPattern
+    // (determinista) sobre la variante superviviente, no la suma de las dos.
+    const built = mainPatternForLevel({
+      levelN: 5,
+      objective: "desarrollo_progresion",
+      zone: "Z4",
+      poolLenM: 25,
+    })
+    expect(proposal.total_volume_m).toBe(built.totalVolumeM)
+    expect(proposal.total_volume_m).toBeLessThan(2000) // antes: 12x100 + 16x50 = 2000
+
+    // La variante descartada era la que dependía de material: no queda rastro.
+    expect(intervals(proposal.structure.steps).some((s) => s.equipment?.includes("snorkel"))).toBe(
+      false,
+    )
+
+    // Trazabilidad para el coach (los warnings viajan en el resultado de la tool).
+    expect(proposal.warnings.some((w) => /Alternativa apilada descartada/i.test(w))).toBe(true)
   })
 
   it("sesión ya sana (calentamiento y volumen ya en rango) → no añade avisos de corrección", async () => {

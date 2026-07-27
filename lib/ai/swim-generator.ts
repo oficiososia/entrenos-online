@@ -39,6 +39,8 @@ import {
   restSecondsForRep,
   defaultVolumeForLevel,
   sessionVolumeRangeForLevel,
+  mentionsAlternativeVariant,
+  stripAlternativeVariantMentions,
 } from "@/lib/ai/swim/session-validity";
 import {
   isValidStructure,
@@ -1780,11 +1782,151 @@ export function blockSignature(segments: SwimSegmentMeta[]): string {
     .join("+");
 }
 
+/* -------------------------------------------------------------------------- */
+/* REGLA DURA: una PIEZA = UNA serie (nunca dos alternativas apiladas)          */
+/* -------------------------------------------------------------------------- */
+
+/** Lo mínimo que necesita `enforceSingleSeriesPerBlock` de un segmento. */
+interface SingleSeriesSegment {
+  role: SwimSegmentRole;
+  text: string;
+  note?: string | null;
+  equipment?: SwimEquipment[] | null;
+}
+
+/** ¿Este segmento se ofrece como UNA OPCIÓN entre varias (nota o notación)? */
+function isAlternativeSegment(seg: SingleSeriesSegment): boolean {
+  return mentionsAlternativeVariant(seg.note) || mentionsAlternativeVariant(seg.text);
+}
+
+/** ¿El segmento depende de material extra (palas, snorkel, aletas…)? */
+function needsExtraEquipment(seg: SingleSeriesSegment): boolean {
+  return (seg.equipment?.length ?? 0) > 0;
+}
+
+/**
+ * Elige QUÉ alternativa sobrevive, en este orden de criterios:
+ *  1. Las que tienen el ROL del bloque pedido (si alguna lo tiene): una pieza
+ *     "main" debe quedarse con una serie principal, nunca con el drill que el
+ *     LLM ofrecía como alternativa suelta.
+ *  2. De entre esas, la PRIMERA que NO dependa de material extra.
+ *  3. Si todas llevan material, la PRIMERA a secas.
+ *
+ * Por qué el material decide (criterio documentado a propósito, ver cabecera
+ * de `enforceSingleSeriesPerBlock`): una pieza de biblioteca la ejecuta
+ * cualquier atleta de ese nivel, y el material (snorkel/palas/aletas)
+ * RESTRINGE esa reutilización — mientras que volver a añadirlo es trivial y ya
+ * está soportado (`vary_swim_block`, "este bloque con snorkel"). Quedarse con
+ * la variante sin material es por tanto la elección que menos información
+ * destruye. El empate se rompe por ORDEN de emisión: la primera es la
+ * propuesta principal del LLM.
+ */
+function pickSurvivingAlternative(
+  segments: SingleSeriesSegment[],
+  candidates: number[],
+  blockRole: SwimSegmentRole,
+): number {
+  const sameRole = candidates.filter((i) => segments[i].role === blockRole);
+  const pool = sameRole.length > 0 ? sameRole : candidates;
+  return pool.find((i) => !needsExtraEquipment(segments[i])) ?? pool[0];
+}
+
+/** Deja el segmento sin las frases que ofrecían la disyuntiva ya resuelta. */
+function withoutAlternativeMentions<T extends SingleSeriesSegment>(seg: T): T {
+  const cleaned = stripAlternativeVariantMentions(seg.note);
+  return { ...seg, note: cleaned.length > 0 ? cleaned : null } as T;
+}
+
+/**
+ * REGLA DURA (determinista, NO una sugerencia del prompt): una pieza guardable
+ * de tipo BLOQUE contiene UNA sola serie — nunca dos SERIES ALTERNATIVAS
+ * apiladas como pasos secuenciales.
+ *
+ * Bug real que cierra (bloque `workout_blocks` #514, natación Z4 ·
+ * desarrollo_progresion · N5): el LLM emitió `12x100Z4` con snorkel Y
+ * `16x50Z4` sin material como DOS `repeat` de primer nivel, con la disyuntiva
+ * escrita solo en las notas ("elige UNA de las dos variantes"). Esa nota es
+ * TEXTO: para `summarizeWorkload` (y por tanto para ECO/TSS, el reparto de la
+ * foto y lo que ve el atleta) la pieza son 12x100 + 16x50 = 2000 m de Z4,
+ * **dosis doble silenciosa**. El validador de volumen lo OLIÓ (aviso "2000 m
+ * se aleja >30% del objetivo (800 m)") pero no lo impidió: era un aviso, no
+ * una guarda. Mismo espíritu que `capContinuousUmbral`/`enforceVolumeRange` —
+ * el sistema IMPONE, no confía en que el LLM se porte bien.
+ *
+ * Dos detecciones complementarias (una semántica, otra estructural):
+ *  R1 — ALTERNATIVAS MARCADAS (cualquier rol): ≥2 segmentos cuyo `note`/`text`
+ *       usa fórmulas de elección (`mentionsAlternativeVariant`,
+ *       `session-validity.ts` §6). Sobrevive UNA (`pickSurvivingAlternative`:
+ *       rol del bloque → sin material → primera) y se le limpia la nota; el
+ *       resto se descarta con aviso. Con <2 marcados NO hace nada (un único
+ *       "variante con aletas" describe esa pieza, no una disyuntiva).
+ *  R2 — DOS SERIES PRINCIPALES (estructural, sin depender de cómo lo redacte
+ *       el LLM): ≥2 segmentos con `role === "main"`. Sobrevive el PRIMERO
+ *       (aquí no hay señal de "variante de material" que interpretar: son dos
+ *       mains apilados, y el primero es la propuesta principal — además es el
+ *       que `applyMainPattern` reconstruye de forma determinista, ya
+ *       dimensionado ÉL SOLO al volumen objetivo, con lo que cualquier main
+ *       extra es sobredosis por construcción). Complementa la regla que ya
+ *       existía en `assembleSwimBlock` (para roles que NO son main se
+ *       descartan TODOS los "main"): faltaba justo el caso del bloque que SÍ
+ *       es main.
+ *
+ * FUERA DE ALCANCE a propósito: las SESIONES completas
+ * (`assembleSwimStructure`), donde varios segmentos son la forma normal
+ * (calentamiento + técnica + main + vuelta a la calma) y el volumen ya se
+ * encaja en el rango del nivel con `enforceVolumeRange`. Esta regla es del
+ * contrato de BLOQUE ("1-2 segmentos, UNA pieza reutilizable").
+ *
+ * PURA e IDEMPOTENTE: una segunda pasada sobre su propia salida es un no-op
+ * (por eso puede aplicarse en el generador y otra vez en el ensamblador).
+ */
+export function enforceSingleSeriesPerBlock<T extends SingleSeriesSegment>(
+  segments: T[],
+  blockRole: SwimSegmentRole,
+): { segments: T[]; warnings: string[] } {
+  const warnings: string[] = [];
+  let current = segments;
+
+  // R1 — alternativas marcadas en la nota/notación.
+  const alternatives = current.flatMap((seg, i) => (isAlternativeSegment(seg) ? [i] : []));
+  if (alternatives.length >= 2) {
+    const keep = pickSurvivingAlternative(current, alternatives, blockRole);
+    const drop = new Set(alternatives.filter((i) => i !== keep));
+    for (const i of drop) {
+      warnings.push(
+        `Alternativa apilada descartada: "${current[i].text}". Un bloque es UNA pieza con UNA serie: ` +
+          `apilarlas las SUMA como dosis doble (la disyuntiva solo vivía en la nota). ` +
+          `Si quieres ofrecer la otra opción, cuéntala en el chat o genera otra pieza aparte.`,
+      );
+    }
+    current = current
+      .map((seg, i) => (i === keep ? withoutAlternativeMentions(seg) : seg))
+      .filter((_, i) => !drop.has(i));
+  }
+
+  // R2 — dos series principales apiladas (detección estructural).
+  const mains = current.flatMap((seg, i) => (seg.role === "main" ? [i] : []));
+  if (mains.length >= 2) {
+    const drop = new Set(mains.slice(1));
+    for (const i of drop) {
+      warnings.push(
+        `Segunda serie principal descartada: "${current[i].text}". Un bloque "${blockRole}" tiene UNA sola ` +
+          `serie principal; dos se sumarían como dosis doble.`,
+      );
+    }
+    current = current.filter((_, i) => !drop.has(i));
+  }
+
+  return { segments: current, warnings };
+}
+
 /**
  * Ensambla un BLOQUE suelto a partir de la salida del LLM. Reusa la misma
  * lógica que `assembleSwimStructure` (parseo + inyección de metadatos) pero
  * valida que la pieza no se desborde a una sesión: para roles que NO son main
- * NO debe aparecer un segmento "main". Devuelve avisos no bloqueantes.
+ * NO debe aparecer un segmento "main", y en ningún caso sobreviven dos series
+ * alternativas apiladas (`enforceSingleSeriesPerBlock`). Devuelve avisos no
+ * bloqueantes.
  */
 export function assembleSwimBlock(
   out: SwimAssembleInput,
@@ -1792,15 +1934,21 @@ export function assembleSwimBlock(
 ): AssembledSwim {
   // Para piezas que no son la serie principal, descartamos cualquier "main"
   // que el LLM intente colar (eso convertiría el bloque en media sesión).
-  const segments =
+  const roleFiltered =
     role === "main"
       ? out.segments
       : out.segments.filter((s) => s.role !== "main");
-  const dropped = out.segments.length - segments.length;
+  const dropped = out.segments.length - roleFiltered.length;
+  // REGLA DURA: una pieza = UNA serie. Aquí actúa como red para TODOS los
+  // llamadores del ensamblador (variación de bloque, evals, tests); en
+  // `generateSwimBlock` se aplica ANTES de `applyMainPattern` (ver allí) y
+  // esta segunda pasada es entonces un no-op (la función es idempotente).
+  const single = enforceSingleSeriesPerBlock(roleFiltered, role);
   const { structure, warnings, accepted } = assembleSwimStructure({
     pool_length_m: out.pool_length_m,
-    segments,
+    segments: single.segments,
   });
+  warnings.push(...single.warnings);
   if (dropped > 0) {
     warnings.push(
       `Se ignoró ${dropped} segmento(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
@@ -1815,6 +1963,11 @@ REGLA CLAVE DE ALCANCE:
 - Genera SOLO el bloque del rol pedido, autocontenido y reutilizable. NADA de añadir calentamiento + main + cooldown: eso es una sesión, no un bloque.
 - Puedes emitir 1-2 segmentos SOLO si el propio rol lo implica de forma natural (p.ej. un calentamiento = nado suave + un drill corto). Nunca un main acompañado de cooldown salvo que el rol sea "main".
 - Si el rol NO es "main", NO emitas ningún segmento con role "main".
+
+UNA SOLA SERIE POR PIEZA (regla DURA, el sistema la impone):
+- Los segmentos que emitas se EJECUTAN TODOS, uno detrás de otro: son trabajo SUMADO, no un menú. Todo lo que emitas cuenta en el volumen, en la carga (ECO/TSS) y en lo que hará el atleta.
+- PROHIBIDO apilar DOS versiones del mismo trabajo (con material / sin material, corta / larga, "opción A" / "opción B") y dejar la elección en la nota: escribir "elige UNA de las dos variantes" NO evita que el motor las sume — es DOSIS DOBLE. El sistema descarta la sobrante automáticamente, así que la pierdes.
+- Si quieres ofrecer una alternativa: elige TÚ una para la pieza (por defecto, la que NO dependa de material extra: es la reutilizable por cualquier atleta) y menciona la otra en UNA frase del "rationale". El coach puede pedir esa otra versión después como pieza aparte.
 
 FORMATO DE CADA SEGMENTO (igual que el catálogo del coach):
 - "text": SOLO notación numérica, SIN palabras de estilo ni material.
@@ -1889,7 +2042,7 @@ export function buildSwimBlockPrompt(
   prompt += buildReferenceSection(ragResults);
 
   prompt += `\n\n## Tarea
-Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos, autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". ${
+Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos, autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". UNA sola serie: no apiles dos versiones alternativas del mismo trabajo (se SUMARÍAN); si tienes una alternativa, dila en una frase del rationale. ${
     p.role === "main"
       ? `Zona principal ${p.zone_code} (fija).`
       : easy
@@ -1936,6 +2089,14 @@ export async function generateSwimBlock(
     });
     object.pool_length_m = poolLen;
 
+    // REGLA DURA: una pieza = UNA serie (nunca dos alternativas apiladas). Va
+    // ANTES de `applyMainPattern` a propósito: así la notación determinista
+    // aterriza sobre la variante que SOBREVIVE (si no, se reconstruiría el
+    // main de una alternativa que luego se descarta, y el bloque acabaría con
+    // la notación libre del LLM). Ver `enforceSingleSeriesPerBlock`.
+    const singleSeries = enforceSingleSeriesPerBlock(object.segments, params.role);
+    object.segments = singleSeries.segments;
+
     // F1 (entrenos-complejos): si el bloque pedido ES la serie principal, se
     // CONSTRUYE (roto/pirámide/compuesto/progresivo por nivel+objetivo) en vez
     // de dejarla en prosa libre del LLM. Para el resto de roles no aplica.
@@ -1952,7 +2113,7 @@ export async function generateSwimBlock(
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
     const capped = capContinuousUmbral(assembled.structure, poolLen);
     const structure = capped.structure;
-    const warnings = [...assembled.warnings, ...capped.warnings];
+    const warnings = [...singleSeries.warnings, ...assembled.warnings, ...capped.warnings];
     const accepted = assembled.accepted;
     const total = summarizeWorkload(structure).total_distance_m;
 
@@ -2019,6 +2180,7 @@ const SWIM_BLOCK_VARIATION_SYSTEM = `Eres un entrenador de natación experto. Te
 
 REGLAS:
 - El resultado sigue siendo UN bloque del mismo rol, NO una sesión. Genera SOLO ese bloque (1-2 segmentos). Si el rol NO es "main", no emitas segmentos "main".
+- UNA SOLA SERIE POR PIEZA: todo lo que emitas se EJECUTA y SE SUMA (volumen, ECO/TSS). PROHIBIDO apilar dos versiones del mismo trabajo (con/sin material, corta/larga) dejando la elección en la nota — es dosis doble y el sistema descarta la sobrante. Si tienes una alternativa, elige una (por defecto la que NO dependa de material extra) y menciona la otra en una frase del "rationale".
 - Mantén el carácter del bloque: un calentamiento sigue suave (Z1-Z2), un main mantiene su zona, un kick sigue siendo patada. Cambia lo que pide el coach (material, estilo, matiz técnico), no el rol.
 - "text": EXCLUSIVAMENTE notación numérica (PROHIBIDO escribir palabras dentro de "text": rompe el parser y se descarta). Formas válidas: "8x50Z2 r=20\"", "4x(25+25)Z2 r=15\"", "6x50Z2 c/1'10". Trabajo por tramos dentro de una repe SIEMPRE como Nx(A+B), con zona/salida del grupo tras el paréntesis ("Nx(A+B)Zn c/T"); "c/" minúscula, "r=" intra / "R=" serie, zona pegada a la distancia. El estilo/modo/material va en campos estructurados (stroke/mode/equipment); el nombre del drill va en "note".
 - MATERIAL COHERENTE (máx. 2 equipos por serie): kick→tabla, pull→pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, ≥3 equipos; si pones equipment pon el mode acorde. Brazada+palas (sin pull_buoy) es legítimo. Respeta el material disponible si se da. send-off "c/" siempre mayor que el tiempo de nado; descansos cortos con "r=".

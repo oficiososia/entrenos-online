@@ -16,6 +16,8 @@ import {
   TRIATHLETE_TECHNICAL_EMPHASIS,
   defaultVolumeForLevel,
   sessionVolumeRangeForLevel,
+  mentionsAlternativeVariant,
+  stripAlternativeVariantMentions,
 } from "@/lib/ai/swim/session-validity"
 
 /* -------------------------------------------------------------------------- */
@@ -311,5 +313,56 @@ describe("sessionVolumeRangeForLevel (±20% de defaultVolumeForLevel)", () => {
     const high = sessionVolumeRangeForLevel(10)
     expect(low.min).toBeLessThan(high.min)
     expect(low.max).toBeLessThan(high.max)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Alternativas apiladas ("elige UNA de las dos") — §6                         */
+/* -------------------------------------------------------------------------- */
+
+describe("mentionsAlternativeVariant", () => {
+  it("detecta las notas REALES del bug del bloque #514 (dos series alternativas apiladas)", () => {
+    expect(
+      mentionsAlternativeVariant(
+        "Variante con snorkel para fijar la posición; elige UNA de las dos variantes, no las hagas seguidas.",
+      ),
+    ).toBe(true)
+    expect(
+      mentionsAlternativeVariant("Alternativa sin material; elige UNA de las dos variantes."),
+    ).toBe(true)
+  })
+
+  it("detecta otras fórmulas de elección habituales", () => {
+    expect(mentionsAlternativeVariant("Opción B si no tienes palas")).toBe(true)
+    expect(mentionsAlternativeVariant("En su lugar puedes hacer 8x50")).toBe(true)
+    expect(mentionsAlternativeVariant("Escoge una de las dos según el material")).toBe(true)
+  })
+
+  it("NO se dispara con el uso legítimo de 'variante' para nombrar un drill", () => {
+    expect(mentionsAlternativeVariant("variante de puntos muertos")).toBe(false)
+    expect(mentionsAlternativeVariant("variante del catch-up con rolido")).toBe(false)
+    expect(mentionsAlternativeVariant("Progresivo: aprieta el ritmo repe a repe")).toBe(false)
+    expect(mentionsAlternativeVariant(null)).toBe(false)
+    expect(mentionsAlternativeVariant("")).toBe(false)
+  })
+})
+
+describe("stripAlternativeVariantMentions", () => {
+  it("quita SOLO las frases de la disyuntiva y conserva el resto", () => {
+    const note = "Codo alto en la fase de agarre. Elige una de las dos variantes."
+    expect(stripAlternativeVariantMentions(note)).toBe("Codo alto en la fase de agarre.")
+  })
+
+  it("devuelve cadena vacía si toda la nota era la disyuntiva", () => {
+    expect(
+      stripAlternativeVariantMentions("Alternativa sin material; elige UNA de las dos variantes."),
+    ).toBe("")
+  })
+
+  it("deja intacta una nota sin disyuntiva", () => {
+    expect(stripAlternativeVariantMentions("variante de puntos muertos")).toBe(
+      "variante de puntos muertos",
+    )
+    expect(stripAlternativeVariantMentions(null)).toBe("")
   })
 })

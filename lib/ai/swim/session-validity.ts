@@ -36,6 +36,10 @@
  *    `expert-checks.ts` ya importa de `swim-generator.ts` y este no podía
  *    importar de vuelta sin crear un ciclo. Al vivir en este módulo hoja
  *    (sin dependencias), ambos lados importan de aquí y no pueden divergir.
+ * 6. Alternativas apiladas — `ALTERNATIVE_VARIANT_PATTERNS`,
+ *    `mentionsAlternativeVariant`, `stripAlternativeVariantMentions`.
+ *    Detección del texto con el que el LLM ofrece DOS variantes de la misma
+ *    serie ("elige UNA de las dos") dentro de UNA sola pieza.
  */
 
 /* ========================================================================== */
@@ -353,4 +357,68 @@ export function defaultVolumeForLevel(levelN: number): number {
 export function sessionVolumeRangeForLevel(levelN: number): { min: number; max: number } {
   const typical = defaultVolumeForLevel(levelN);
   return { min: Math.round(typical * 0.8), max: Math.round(typical * 1.2) };
+}
+
+/* ========================================================================== */
+/* 6. Alternativas apiladas ("elige UNA de las dos") — detección de texto      */
+/* ========================================================================== */
+
+/**
+ * Marcadores de que un segmento NO es trabajo a ejecutar sino UNA DE VARIAS
+ * OPCIONES entre las que el atleta debe elegir. Nacen de un bug REAL en
+ * producción (bloque `workout_blocks` #514, natación Z4 · desarrollo_progresion
+ * · N5): el LLM emitió DOS series principales apiladas como pasos
+ * SECUENCIALES — `12x100Z4` con snorkel y `16x50Z4` sin material — y dejó la
+ * disyuntiva SOLO en las notas ("elige UNA de las dos variantes"). Para el
+ * motor (`summarizeWorkload`, ECO/TSS, asignación al atleta) la nota es
+ * invisible: la pieza valía 2000 m de Z4, DOSIS DOBLE silenciosa.
+ *
+ * Igual que `COOLDOWN_OVERSELL_PHRASES` (§3), esto es un filtro GRUESO de
+ * primera pasada sobre el texto, no NLP: solo dispara sobre fórmulas de
+ * ELECCIÓN ("elige una", "una de las dos", "en su lugar", "si no tienes") o
+ * sobre "variante/alternativa" cualificada POR MATERIAL ("variante con
+ * snorkel", "alternativa sin material") — nunca sobre el uso legítimo y
+ * frecuentísimo de "variante" para nombrar un drill ("variante de puntos
+ * muertos", "variante del catch-up"), que se queda fuera a propósito.
+ *
+ * Además, quien lo consume (`enforceSingleSeriesPerBlock` en
+ * `swim-generator.ts`) solo actúa cuando hay DOS O MÁS segmentos marcados: un
+ * único "Variante con aletas" en una pieza de un solo segmento describe ESA
+ * pieza y no se toca.
+ */
+export const ALTERNATIVE_VARIANT_PATTERNS: readonly RegExp[] = [
+  /\belige\s+(una|uno|entre|solo|s[oó]lo)\b/i,
+  /\belegir\s+(una|uno|entre)\b/i,
+  /\bescoge[rs]?\s+(una|uno|entre)\b/i,
+  /\bhaz\s+(solo|s[oó]lo)\s+(una|uno)\b/i,
+  /\bno\s+(las|los)\s+hagas\s+(seguidas|seguidos|ambas|ambos|las\s+dos)\b/i,
+  /\buna\s+de\s+(las\s+dos|estas\s+dos|las\s+variantes|estas\s+variantes|las\s+opciones)\b/i,
+  /\b(variante|alternativa)\s+(con|sin)\b/i,
+  /\b(variante|alternativa|opci[oó]n)\s+[12ab]\b/i,
+  /\bopci[oó]n\s+(a|b|1|2)\b/i,
+  /\ben\s+su\s+lugar\b/i,
+  /\bsi\s+no\s+(tienes|dispones|hay)\b/i,
+];
+
+/** ¿El texto ofrece este trabajo como UNA OPCIÓN entre varias? (case-insensitive). */
+export function mentionsAlternativeVariant(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return ALTERNATIVE_VARIANT_PATTERNS.some((re) => re.test(text));
+}
+
+/**
+ * Quita del texto las FRASES que ofrecen alternativas, dejando el resto
+ * intacto. Se usa sobre la nota del segmento SUPERVIVIENTE tras descartar las
+ * alternativas apiladas: si no se limpiara, la pieza guardada seguiría
+ * diciéndole al coach "elige UNA de las dos variantes" cuando ya solo queda
+ * una. Devuelve "" si toda la nota era la disyuntiva.
+ */
+export function stripAlternativeVariantMentions(text: string | null | undefined): string {
+  if (!text) return "";
+  return text
+    .split(/(?<=[.;:!?·])\s+/)
+    .filter((sentence) => !mentionsAlternativeVariant(sentence))
+    .join(" ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
