@@ -7,6 +7,8 @@ import {
   type PeriodizationDetail,
 } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
+import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
+import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
@@ -167,9 +169,94 @@ interface FlatMicro {
   load: WeeklyLoad;
 }
 
+/**
+ * Forma MÍNIMA que necesita `resolveMicrocycleTypes` — un mesociclo con su
+ * código de fase y sus microciclos. Se declara aquí (y no se reusa
+ * `PeriodizationDetail`) para que el test colocado pueda construir el caso con
+ * cuatro campos en vez de una periodización entera.
+ */
+export interface MicrocycleTypeInput {
+  id: string;
+  phaseCode: string | null;
+  microcycles: Array<{
+    id: string;
+    week_start: string | null;
+    microcycle_type: string | null;
+  }>;
+}
+
+/**
+ * TIPO DE SEMANA (`CARGA|IMPACTO|AJUSTE|REC|RECU`) por microciclo, con la MISMA
+ * política que la foto (`fetch-foto-core.ts`): el valor PERSISTIDO en
+ * `microcycles.microcycle_type` SIEMPRE manda —incluidas las ediciones del
+ * coach— y las semanas a `null` se DERIVAN con la misma función pura que sembró
+ * las horas (`resolveWeekPlansByMicrocycle`), así que tipo y volumen no pueden
+ * divergir.
+ *
+ * Por qué hace falta aquí: el panel de avisos decide "¿hubo/habrá descarga?" y
+ * el tipado se escribe con un batch de UPDATEs sueltos que puede quedarse a
+ * medias (se han visto planes con 19 de 28 semanas a `null`). Sin la
+ * derivación, esas semanas volverían a leerse como semanas de carga y el falso
+ * "Sin semana de descarga en 4 semanas" reaparecería justo en los planes peor
+ * tipados.
+ *
+ * Nunca lanza: si la derivación falla se cae al valor persistido (o a `null`,
+ * que las reglas tratan como "tipo desconocido" y resuelven por volumen/fase).
+ * Exportada para el test colocado.
+ */
+export function resolveMicrocycleTypes(
+  mesos: MicrocycleTypeInput[],
+): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const meso of mesos) {
+    for (const mc of meso.microcycles) out.set(mc.id, mc.microcycle_type ?? null);
+  }
+
+  try {
+    const micros = mesos.flatMap((meso) =>
+      meso.microcycles.map((mc) => ({
+        id: mc.id,
+        mesocycle_id: meso.id,
+        week_start: mc.week_start,
+      })),
+    );
+    if (micros.length === 0) return out;
+
+    const plans = resolveWeekPlansByMicrocycle(
+      mesos.map((meso) => ({
+        id: meso.id,
+        phase: planPhaseFromTrainingPhaseCode(meso.phaseCode),
+      })),
+      micros,
+    );
+    for (const [microId, plan] of plans) {
+      if (out.get(microId) != null) continue; // el persistido SIEMPRE manda
+      out.set(microId, plan.type);
+    }
+  } catch (err) {
+    // Nunca bloquear el panel por la derivación: sin ella se vuelve al `null`.
+    console.error("[getMicrocycleSuggestions] derivar el tipo de microciclo", err);
+  }
+
+  return out;
+}
+
 /** Aplana los microciclos del plan (en orden cronológico) con sus agregados. */
 function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
   const flat: FlatMicro[] = [];
+
+  // Tipo de semana (persistido o derivado) — ver `resolveMicrocycleTypes`.
+  const typeByMicro = resolveMicrocycleTypes(
+    p.mesocycles.map((meso) => ({
+      id: meso.id,
+      phaseCode: meso.phase.code,
+      microcycles: (meso.microcycles as MicrocycleRow[]).map((mc) => ({
+        id: mc.id,
+        week_start: mc.week_start,
+        microcycle_type: mc.microcycle_type,
+      })),
+    })),
+  );
 
   for (const meso of p.mesocycles) {
     for (const mc of meso.microcycles as MicrocycleRow[]) {
@@ -210,6 +297,11 @@ function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
           total_volume_m: volume,
           total_duration_s: duration,
           sessions: mc.assignments.length,
+          // La fila TIPO viaja con la carga: es lo que permite a `ruleRecovery`
+          // y a `referenceLoadForOverload` reconocer una descarga PROGRAMADA
+          // aunque su volumen no caiga el 40% de Bompa & Haff (la de este
+          // proyecto cae un 33%).
+          microcycle_type: typeByMicro.get(mc.id) ?? null,
         },
       });
     }

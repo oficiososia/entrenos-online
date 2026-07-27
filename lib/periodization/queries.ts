@@ -165,6 +165,16 @@ export interface MicrocycleRow {
   intensity_target: string | null;
   notes: string | null;
   target_tss: number | null;
+  /**
+   * Tipo de semana PROGRAMADO (`CARGA|IMPACTO|AJUSTE|REC|RECU`, la fila TIPO de
+   * la foto). `null` cuando no se ha persistido — se DERIVA aguas arriba con
+   * `resolveWeekPlansByMicrocycle`, igual que hace `fetch-foto-core.ts`.
+   *
+   * Lo lee el panel de avisos (`lib/coaching/analysis-queries.ts`): sin él, la
+   * regla de recuperación solo veía la fase del MESOCICLO y pedía programar una
+   * descarga que ya estaba programada como microciclo REC.
+   */
+  microcycle_type: string | null;
   assignments: AssignmentRow[];
 }
 
@@ -327,6 +337,7 @@ interface RawMicro {
   intensity_target: string | null;
   notes: string | null;
   target_tss: number | null;
+  microcycle_type: string | null;
   workout_assignments: RawAssignment[];
 }
 
@@ -440,7 +451,7 @@ export async function fetchPeriodizationById(
         mesocycles (
           id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target, coach_block_mode,
           microcycles (
-            id, mesocycle_id, week_start, intensity_target, notes, target_tss
+            id, mesocycle_id, week_start, intensity_target, notes, target_tss, microcycle_type
           )
         )
       `,
@@ -670,6 +681,7 @@ export async function fetchPeriodizationById(
           intensity_target: mc.intensity_target,
           notes: mc.notes,
           target_tss: mc.target_tss ?? null,
+          microcycle_type: mc.microcycle_type ?? null,
           assignments: (mc.workout_assignments ?? []).map<AssignmentRow>((a) => {
             const rawWorkout = a.workout_id != null ? workoutMap.get(a.workout_id) ?? null : null;
             const rawSession = a.session_id != null ? sessionMap.get(a.session_id) ?? null : null;

@@ -52,12 +52,19 @@ function input(
   };
 }
 
-/** Semana siguiente para la ventana hacia adelante de `ruleRecovery`. */
+/**
+ * Semana siguiente para la ventana hacia adelante de `ruleRecovery`.
+ * `microcycleType` = la fila TIPO de la foto (`CARGA|IMPACTO|AJUSTE|REC|RECU`).
+ */
 function upcoming(
   total_duration_s: number,
   phaseCode: string | null = "base",
+  microcycleType: string | null = null,
 ): MicrocycleAnalysisInput["upcomingWeeks"][number] {
-  return { load: load({ total_duration_s }), phaseCode };
+  return {
+    load: load({ total_duration_s, microcycle_type: microcycleType }),
+    phaseCode,
+  };
 }
 
 function byPrinciple(

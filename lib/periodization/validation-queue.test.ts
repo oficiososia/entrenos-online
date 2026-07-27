@@ -94,6 +94,7 @@ function makeMesocycles(assignments: AssignmentRow[]): MesocycleRow[] {
           intensity_target: null,
           notes: null,
           target_tss: null,
+          microcycle_type: null,
           assignments,
         },
       ],

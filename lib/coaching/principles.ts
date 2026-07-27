@@ -41,6 +41,23 @@
  * Cuarenta y cinco alarmas casi todas falsas hacen que el entrenador deje de
  * leerlas, y entre ellas se pierde la única que sí importaría. Ante la duda,
  * este motor CALLA: pocos avisos ciertos antes que muchos "por si acaso".
+ *
+ * SEGUNDA VUELTA (plan "Olímpico QA", 26 sem, patrón 3:1 correcto). Los dos
+ * últimos avisos de esa lista volvieron, y por la misma razón de fondo: el
+ * contexto que miraban era el EQUIVOCADO. La descarga de este proyecto no es
+ * una fase de mesociclo ni una caída del 40-50% — es un TIPO de microciclo
+ * (`REC`, la fila TIPO de la foto) con factor ×0,67 (-33%), justo por dentro
+ * del umbral. Sus propios detectores no podían verla:
+ *
+ *   - "Sin semana de descarga en 4 semanas" en cascada, afirmando además que
+ *     "tampoco hay ninguna programada" cuando NUNCA había leído la
+ *     programación (`ruleRecovery`, ahora consulta `microcycle_type`).
+ *   - "Salto de carga brusco (+39%)" en el rebote post-descarga, midiendo
+ *     desde el valle que el propio plan programó (`referenceLoadForOverload`,
+ *     ahora salta las descargas por TIPO y por valle, no solo por fase).
+ *
+ * La lección se repite: antes de afirmar algo sobre el plan, mirar lo que el
+ * plan dice. Ver `WeeklyLoad.microcycle_type`.
  */
 
 import { disciplineLabel } from "@/lib/format";
@@ -103,12 +120,43 @@ export interface WeeklyLoad {
   total_duration_s: number;
   /** Nº de sesiones planificadas esa semana. */
   sessions: number;
+  /**
+   * TIPO DE SEMANA PROGRAMADO (`CARGA|IMPACTO|AJUSTE|REC|RECU` — la fila TIPO
+   * de la foto, `microcycles.microcycle_type`). Es la INTENCIÓN declarada del
+   * entrenador/motor para esa semana, y va aquí —pegado a la carga— para que
+   * TODAS las ventanas de este motor (`currentLoad`, `previousLoad`,
+   * `recentLoads`, `upcomingWeeks[].load`) la lleven sin arrastrar arrays
+   * paralelos que puedan desalinearse.
+   *
+   * EL FALLO QUE CORRIGE (plan real "Olímpico QA", 26 sem, patrón 3:1 correcto
+   * CARGA·CARGA·CARGA·IMPACTO·DESCARGA): las dos reglas que dependen de "¿hubo
+   * descarga?" solo miraban (a) la fase del MESOCICLO y (b) una caída de
+   * volumen >= 40% respecto al pico de la ventana. Pero en este proyecto la
+   * descarga NO es una fase: es un TIPO de microciclo dentro de un mesociclo de
+   * base/específico, y su factor de volumen medido es 0,67
+   * (`MICROCYCLE_TYPE_FACTORS`, dato del entrenador destinatario), es decir
+   * -33%: por debajo del umbral del -40%. Las descargas del propio motor eran
+   * literalmente invisibles para sus propios detectores, así que el plan
+   * mejor construido era el que más falsos positivos generaba:
+   *   - "Sin semana de descarga en 4 semanas" en cascada, afirmando que
+   *     "tampoco hay ninguna programada" sin haber mirado NUNCA la programación.
+   *   - "Salto de carga brusco (+39%)" en el rebote post-descarga, midiendo
+   *     desde el valle que el propio plan había programado.
+   *
+   * `undefined`/`null` = no se conoce el tipo (planes viejos, fixtures): las
+   * reglas caen a los criterios por volumen/fase de antes.
+   */
+  microcycle_type?: string | null;
 }
 
 /**
  * Una semana POSTERIOR a la analizada, con su fase. `ruleRecovery` la necesita
  * para no pedir una descarga que YA está programada (el aviso miraba solo hacia
  * atrás y saltaba la semana justo anterior a la descarga).
+ *
+ * El TIPO de esa semana futura (REC/RECU/AJUSTE) viaja dentro de
+ * `load.microcycle_type` — es lo que permite decir "ya hay una descarga
+ * programada" con la programación delante.
  */
 export interface UpcomingWeek {
   load: WeeklyLoad;
@@ -136,12 +184,20 @@ export interface MicrocycleAnalysisInput {
    * semana previa o no se conoce. Si es `descarga`/`transicion`, esa semana es
    * una descarga DECLARADA por el entrenador y no sirve como base del delta de
    * sobrecarga (ver `ruleProgressiveOverload`).
+   *
+   * Es el camino ANTIGUO de declarar una descarga —un mesociclo entero de
+   * bajada— y sigue valiendo, pero el habitual es el TIPO de microciclo
+   * (`WeeklyLoad.microcycle_type`), que además se conoce de todas las semanas
+   * de la ventana y no solo de la inmediatamente anterior.
    */
   previousPhaseCode: string | null;
   /**
    * Cargas de las últimas N semanas hasta (e incluyendo) la actual, ordenadas
    * de más antigua a más reciente. Se usa para detectar ausencia de descarga.
    * Incluye al menos `currentLoad` como último elemento.
+   *
+   * Cada elemento lleva su `microcycle_type` (fila TIPO): las descargas se
+   * reconocen por lo PROGRAMADO, no solo por la caída de volumen.
    */
   recentLoads: WeeklyLoad[];
   /**
@@ -324,6 +380,53 @@ const RECOVERY_SOURCE =
   'Bompa & Haff, "Periodization" — descarga cada 3-4 semanas (~40-50% menos volumen)';
 
 /**
+ * VALLE respecto a la SEMANA ANTERIOR: una caída >= 20% de una semana a la
+ * siguiente es una bajada deliberada, no una progresión.
+ *
+ * Es el criterio de reserva de `referenceLoadForOverload` para los planes cuyo
+ * `microcycle_type` no llega (planes viejos, o el batch de UPDATEs que se queda
+ * a medias — se han visto planes con 19 de 28 semanas a NULL). El corte del
+ * -40% frente al PICO de la ventana (`RECOVERY_DELOAD_DROP`, el de Bompa &
+ * Haff) NO sirve para esto: la descarga real de este proyecto vale ×0,67
+ * (`MICROCYCLE_TYPE_FACTORS`, medido sobre 2 años del entrenador destinatario),
+ * o sea -33% respecto a una CARGA y -39% respecto a un IMPACTO — siempre por
+ * dentro del umbral, siempre invisible. Medir la rampa desde ese valle es
+ * exactamente el falso "+39%" del rebote post-descarga.
+ *
+ * `= 0.2` [heuristica de ingenieria]: por debajo del recorte más suave que este
+ * motor programa (AJUSTE = ×0,8, el taper) para no dejarse ninguno fuera, y
+ * holgadamente por encima del ruido de una semana con una sesión menos. Se
+ * compara SIEMPRE contra la semana ANTERIOR al valle, nunca contra la semana
+ * que se está evaluando: usar la actual sería circular (cualquier subida
+ * grande "demostraría" que la previa era un valle y se silenciaría a sí misma).
+ */
+const DELOAD_DROP_VS_PREVIOUS = 0.2;
+
+/**
+ * TIPOS de microciclo que son DESCARGA (`microcycles.microcycle_type`). Mismo
+ * criterio que `isDeloadWeekType` (lib/periodization/assign-catalog-workouts.ts)
+ * y que `composeMesocycle`: REC/RECU son descarga real y AJUSTE es la semana
+ * recortada del taper — las tres son "esta semana el volumen baja a propósito".
+ *
+ * Se aceptan además las etiquetas que el entrenador ve en pantalla
+ * (`DESCARGA` = REC, `RECUPERA`/`RECUPERACION` = RECU, ver
+ * `MICROCYCLE_TYPE_META` en components/periodization/periodization-foto.tsx),
+ * para que un valor tecleado a mano o migrado no se lea como semana de carga.
+ * NO se replica aquí `isDeloadWeekType` por import porque este módulo es PURO y
+ * aquel arrastra Supabase; la lista se mantiene en sincronía por este comentario
+ * y por los tests.
+ */
+const DELOAD_WEEK_TYPES = new Set([
+  "rec",
+  "recu",
+  "ajuste",
+  "descarga",
+  "recupera",
+  "recuperacion",
+  "recuperación",
+]);
+
+/**
  * Semanas que la regla de recuperación mira HACIA ADELANTE antes de pedir una
  * descarga.
  *
@@ -431,6 +534,27 @@ const RECOVERY_PHASES = new Set(["descarga", "transicion"]);
 /** ¿Es `phaseCode` una fase de recuperación/descarga? (normaliza el código). */
 function isRecoveryPhase(phaseCode: string | null): boolean {
   return RECOVERY_PHASES.has((phaseCode ?? "").trim().toLowerCase());
+}
+
+/** ¿Es `microcycleType` un tipo de semana de descarga PROGRAMADA? */
+function isDeloadWeekType(microcycleType: string | null | undefined): boolean {
+  if (microcycleType == null) return false;
+  return DELOAD_WEEK_TYPES.has(microcycleType.trim().toLowerCase());
+}
+
+/**
+ * ¿Esta semana es una DESCARGA DECLARADA? Une las dos formas en que un plan
+ * puede declararla: el TIPO del microciclo (la fila TIPO de la foto — lo normal
+ * en este proyecto: la descarga es una semana dentro de un mesociclo de
+ * base/específico) y la FASE del mesociclo (`descarga`/`transicion`, un
+ * mesociclo entero de bajada). Solo mira lo DECLARADO; el criterio por VOLUMEN
+ * lo aplica cada regla con su propia ventana.
+ */
+function isDeclaredDeloadWeek(
+  load: WeeklyLoad | null | undefined,
+  phaseCode: string | null,
+): boolean {
+  return isDeloadWeekType(load?.microcycle_type) || isRecoveryPhase(phaseCode);
 }
 
 /**
@@ -550,11 +674,19 @@ function rulePolarization(
  * suave y llamarlo "salto peligroso" es un falso positivo por construcción — el
  * plan estaba bien; la referencia estaba mal.
  *
- * Una semana anterior cuenta como descarga si:
- *   - su fase es `descarga`/`transicion` (la declaró el entrenador), o
- *   - su carga está >= `RECOVERY_DELOAD_DROP` por debajo del pico de la ventana
- *     previa — MISMO criterio que `ruleRecovery`, para que "descarga" signifique
- *     una única cosa dentro de este módulo.
+ * Una semana anterior cuenta como descarga si (por orden de fiabilidad):
+ *   1. su TIPO de microciclo es de descarga (`REC`/`RECU`/`AJUSTE` — la fila
+ *      TIPO de la foto). Es la declaración más directa que existe y ahora se
+ *      conoce de TODAS las semanas de la ventana, no solo de la anterior;
+ *   2. su fase es `descarga`/`transicion` (mesociclo entero de bajada) — solo
+ *      se conoce de la semana inmediatamente anterior (`previousPhaseCode`);
+ *   3. su carga está >= `RECOVERY_DELOAD_DROP` por debajo del pico de la
+ *      ventana previa — el corte de Bompa & Haff, MISMO criterio que
+ *      `ruleRecovery`;
+ *   4. su carga cae >= `DELOAD_DROP_VS_PREVIOUS` respecto a la semana ANTERIOR
+ *      a ella: el VALLE del patrón 3:1. Sin esto, la descarga propia de este
+ *      proyecto (×0,67 → -33%) se cuela por debajo del corte del -40% y el
+ *      rebote normal post-descarga se publica como "+39% brusco".
  *
  * Retrocede saltándose descargas hasta la primera semana de carga real. Si
  * TODAS las semanas de la ventana son descarga, devuelve `null` y la regla SE
@@ -577,14 +709,24 @@ function referenceLoadForOverload(
   if (peak <= 0) return null;
   const deloadCeiling = peak * (1 - RECOVERY_DELOAD_DROP);
 
-  // La fase declarada solo se conoce de la semana INMEDIATAMENTE anterior.
+  // La fase declarada solo se conoce de la semana INMEDIATAMENTE anterior; el
+  // TIPO de microciclo, en cambio, viaja con cada semana de la ventana.
   const lastIdx = prior.length - 1;
 
   for (let i = lastIdx; i >= 0; i -= 1) {
     const metric = metrics[i];
     if (metric <= 0) continue; // semana sin carga estimable: no es referencia
-    const declaredDeload = i === lastIdx && isRecoveryPhase(previousPhaseCode);
-    if (declaredDeload || metric <= deloadCeiling) continue; // descarga: no es referencia
+    const declaredDeload = isDeclaredDeloadWeek(
+      prior[i],
+      i === lastIdx ? previousPhaseCode : null,
+    );
+    // VALLE del patrón 3:1 — comparado con la semana ANTERIOR a ella (nunca con
+    // la que se está evaluando: eso sería circular). Ver `DELOAD_DROP_VS_PREVIOUS`.
+    const previousMetric = i > 0 ? metrics[i - 1] : 0;
+    const isValley =
+      previousMetric > 0 &&
+      metric <= previousMetric * (1 - DELOAD_DROP_VS_PREVIOUS);
+    if (declaredDeload || metric <= deloadCeiling || isValley) continue;
     return { value: metric, afterDeload: i !== lastIdx };
   }
 
@@ -597,10 +739,11 @@ function ruleProgressiveOverload(
 ): CoachingSuggestion[] {
   const { currentLoad, microcycleId, phaseCode } = input;
 
-  // En fases de descarga un descenso de carga es lo deseable: no avisamos de
+  // En una semana de descarga —declarada por TIPO de microciclo (REC/RECU/
+  // AJUSTE) o por fase— el descenso de carga es lo deseable: no avisamos de
   // saltos al alza porque rara vez ocurren; la regla de recuperación cubre el
   // resto.
-  if (isRecoveryPhase(phaseCode)) return [];
+  if (isDeclaredDeloadWeek(currentLoad, phaseCode)) return [];
 
   const reference = referenceLoadForOverload(input);
   if (!reference) return [];
@@ -648,14 +791,25 @@ function ruleProgressiveOverload(
  * Regla 4 — Recuperación / descarga cada 3-4 semanas.
  *
  * Mira hacia ATRÁS (`RECOVERY_BLOCK_WEEKS`) **y hacia ADELANTE**
- * (`RECOVERY_LOOKAHEAD_WEEKS`): si la descarga ya está programada en las
- * próximas semanas no hay nada que avisar. Ver `RECOVERY_LOOKAHEAD_WEEKS`.
+ * (`RECOVERY_LOOKAHEAD_WEEKS`), y en ambas direcciones consulta primero la
+ * PROGRAMACIÓN (`microcycle_type`: REC/RECU/AJUSTE, la fila TIPO de la foto) y
+ * solo después el volumen. Ver `RECOVERY_LOOKAHEAD_WEEKS`.
+ *
+ * El aviso afirmaba "tampoco hay ninguna programada" sin haber mirado nunca la
+ * programación: solo conocía la fase del MESOCICLO, y en este proyecto la
+ * descarga es una SEMANA (tipo REC) dentro de un mesociclo de base/específico.
+ * Con el detector por volumen tampoco la veía, porque la descarga real vale
+ * ×0,67 (-33%) y el corte estaba en -40%. Resultado en un plan 3:1 impecable:
+ * el aviso en cascada semana tras semana. Una afirmación sobre lo PROGRAMADO
+ * exige haber leído lo programado — ver `WeeklyLoad.microcycle_type`.
  */
 function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
-  const { recentLoads, upcomingWeeks, microcycleId, phaseCode } = input;
+  const { currentLoad, recentLoads, upcomingWeeks, microcycleId, phaseCode } =
+    input;
 
-  // Si el microciclo actual ya es de descarga/transición, no hay nada que avisar.
-  if (isRecoveryPhase(phaseCode)) return [];
+  // Si el microciclo actual ya es de descarga —por TIPO o por fase—, no hay
+  // nada que avisar.
+  if (isDeclaredDeloadWeek(currentLoad, phaseCode)) return [];
 
   // Necesitamos al menos RECOVERY_BLOCK_WEEKS semanas para juzgar la ausencia
   // de descarga (incluida la actual).
@@ -664,6 +818,11 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
   // Tomamos la ventana de las últimas RECOVERY_BLOCK_WEEKS semanas.
   const window = recentLoads.slice(-RECOVERY_BLOCK_WEEKS);
   const metrics = window.map(loadMetric);
+
+  // ¿Alguna semana de la ventana está PROGRAMADA como descarga? Esto se mira
+  // ANTES que el volumen: es la intención declarada del plan, y ninguna cuenta
+  // de horas puede contradecirla.
+  if (window.some((w) => isDeloadWeekType(w.microcycle_type))) return [];
 
   // Pico de carga de la ventana (referencia para medir una caída de descarga).
   const peak = Math.max(...metrics);
@@ -674,19 +833,29 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
   // del pico)? Si la hay, no avisamos.
   if (metrics.some((m) => m <= deloadCeiling)) return [];
 
-  // ¿Y está ya PROGRAMADA en las próximas semanas? Cuenta como descarga si la
-  // fase la declara (`descarga`/`transicion`, aunque aún no tenga sesiones
-  // asignadas: el entrenador ya la decidió) o si su carga cae por debajo del
-  // mismo techo. Una semana futura VACÍA (carga 0) NO cuenta: eso es "sin
-  // planificar todavía", no una descarga programada — si contase, la regla
+  // ¿Y está ya PROGRAMADA en las próximas semanas? Cuenta como descarga si el
+  // TIPO del microciclo la declara (REC/RECU/AJUSTE), si la fase la declara
+  // (`descarga`/`transicion`) —en ambos casos aunque aún no tenga sesiones
+  // asignadas: el entrenador ya la decidió— o si su carga cae por debajo del
+  // mismo techo. Una semana futura VACÍA y SIN TIPO (carga 0) NO cuenta: eso es
+  // "sin planificar todavía", no una descarga programada — si contase, la regla
   // callaría en todo plan a medio construir.
   const ahead = upcomingWeeks.slice(0, RECOVERY_LOOKAHEAD_WEEKS);
   const deloadAhead = ahead.some((w) => {
-    if (isRecoveryPhase(w.phaseCode)) return true;
+    if (isDeclaredDeloadWeek(w.load, w.phaseCode)) return true;
     const m = loadMetric(w.load);
     return m > 0 && m <= deloadCeiling;
   });
   if (deloadAhead) return [];
+
+  // La frase sobre lo que viene solo se dice si de verdad hay semanas
+  // siguientes que mirar: al final del plan no existe "las 2 semanas
+  // siguientes", y afirmar que no hay descarga programada en ellas sería otra
+  // forma de hablar de lo que no se ha visto.
+  const aheadClause =
+    ahead.length > 0
+      ? ` y en las ${ahead.length} ${ahead.length === 1 ? "semana siguiente" : "semanas siguientes"} tampoco hay ninguna programada (ningún microciclo REC/RECU/AJUSTE ni caída de volumen)`
+      : " y el plan no continúa más allá de esta semana";
 
   return [
     {
@@ -694,7 +863,7 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
       principle: "recovery",
       severity: "info",
       title: `Sin semana de descarga en ${window.length} semanas`,
-      detail: `Llevas ${window.length} semanas sin una descarga clara (no se detecta una bajada de ~40-50% del volumen) y tampoco hay ninguna programada en las ${RECOVERY_LOOKAHEAD_WEEKS} semanas siguientes. Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
+      detail: `Llevas ${window.length} semanas sin una descarga clara —ninguna marcada como REC/RECU/AJUSTE en la fila TIPO ni con una bajada de ~40-50% del volumen—${aheadClause}. Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
       source: RECOVERY_SOURCE,
     },
   ];
