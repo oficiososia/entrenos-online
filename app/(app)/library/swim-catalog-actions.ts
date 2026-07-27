@@ -322,7 +322,7 @@ function defaultSwimSessionName(totalVolumeM: number | null | undefined): string
  */
 export async function saveSwimSessionToLibrary(
   input: SaveSwimSessionInput,
-): Promise<ActionResult<{ session_id: string }>> {
+): Promise<ActionResult<{ session_id: string; name: string }>> {
   const user = await requireUser();
 
   const parsed = saveSwimSessionSchema.safeParse(input);
@@ -397,7 +397,10 @@ export async function saveSwimSessionToLibrary(
   revalidatePath("/library", "page");
   revalidatePath("/sessions", "page");
 
-  return { ok: true, data: { session_id: sessionRow.id } };
+  // `name` viaja de vuelta porque el llamador (SwimSessionCard) no lo conoce:
+  // cuando el coach no da uno, lo compone aquí `defaultSwimSessionName`. Sin
+  // esto, la confirmación tendría que ADIVINARLO y podría mentir.
+  return { ok: true, data: { session_id: sessionRow.id, name } };
 }
 
 /* -------------------------------------------------------------------------- */

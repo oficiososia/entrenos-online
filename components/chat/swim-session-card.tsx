@@ -385,15 +385,40 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
 /* -------------------------------------------------------------------------- */
 
 /**
+ * DESTINO de una sesión completa guardada: la pestaña "Sesiones" de la
+ * biblioteca, filtrada por natación. No existe (todavía) una ficha por sesión
+ * —`app/(app)/sessions/` solo tiene `new/`—, así que el enlace aterriza en la
+ * rejilla y el ancla `#session-<id>` lleva a SU tarjeta (`SessionCard` de
+ * `components/library/library-sessions-grid.tsx` la expone con ese id).
+ */
+const SESSION_DESTINATION_LABEL = "Biblioteca · Sesiones (natación)";
+
+function savedSessionHref(sessionId: string): string {
+  return `/library?type=session&disc=natacion#session-${sessionId}`;
+}
+
+/**
  * Botón "Guardar sesión en biblioteca": persiste la SESIÓN COMPLETA generada
  * (calentamiento + serie principal + vuelta a la calma) como `workout_sessions`
  * + `session_segments`. Se renderiza para propuestas de sesión sin coordenada
  * de catálogo (no son un `block`) y sin entreno referenciado (no son un
  * `applyTarget`) — el caso `generate_swim_session` que antes solo ofrecía
  * "Copiar para TrainingPeaks".
+ *
+ * Confirmación con DESTINO, igual que su hermano `SaveBlockButton` (que ya lo
+ * arregló para las piezas): el toast decía "Sesión guardada en la biblioteca."
+ * —sin nombre, sin dónde, sin cómo llegar— y la card se quedaba con un ✓ mudo.
+ * Ahora el toast nombra la sesión REAL guardada (el nombre lo compone la action
+ * cuando el coach no da uno, así que viene de vuelta con el id), dice a qué
+ * pestaña fue, dura 8 s y ofrece "Ver sesión"; y la card conserva el enlace
+ * cuando el toast ya se ha ido.
  */
 function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
+  const router = useRouter();
   const [state, setState] = React.useState<SaveState>("idle");
+  const [saved, setSaved] = React.useState<{ id: string; name: string } | null>(
+    null,
+  );
 
   const handleSave = async () => {
     setState("saving");
@@ -405,8 +430,21 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
         segments: data.segments,
       });
       if (res.ok) {
+        const sessionId = res.data?.session_id ?? null;
+        const name = res.data?.name ?? "Sesión de natación";
         setState("saved");
-        toast.success("Sesión guardada en la biblioteca.");
+        setSaved(sessionId != null ? { id: sessionId, name } : null);
+        toast.success(`Guardada: ${name}`, {
+          description: SESSION_DESTINATION_LABEL,
+          duration: 8000,
+          action:
+            sessionId != null
+              ? {
+                  label: "Ver sesión",
+                  onClick: () => router.push(savedSessionHref(sessionId)),
+                }
+              : undefined,
+        });
       } else {
         setState("error");
         toast.error(res.error);
@@ -417,11 +455,21 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
     }
   };
 
+  // Confirmación PERSISTENTE en la card (el toast se va; esto se queda): dice
+  // dónde aterrizó y enlaza a la sesión, igual que `SaveBlockButton`.
   if (state === "saved") {
-    return (
+    return saved ? (
+      <a
+        href={savedSessionHref(saved.id)}
+        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+      >
+        <Check aria-hidden className="size-3.5" />
+        Guardada en {SESSION_DESTINATION_LABEL} — ver sesión
+      </a>
+    ) : (
       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
         <Check aria-hidden className="size-3.5" />
-        Guardada en la biblioteca
+        Guardada en {SESSION_DESTINATION_LABEL}
       </span>
     );
   }
@@ -443,7 +491,7 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
         ? "Guardando…"
         : state === "error"
           ? "Reintentar guardar"
-          : "Guardar sesión en biblioteca"}
+          : `Guardar en ${SESSION_DESTINATION_LABEL}`}
     </Button>
   );
 }

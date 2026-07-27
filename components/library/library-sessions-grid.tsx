@@ -46,9 +46,13 @@ function disciplineAccentClass(code: string): string {
 function SessionCard({ card }: { card: SessionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (
+    // `id` = destino del ancla `#session-<id>` con el que las confirmaciones de
+    // guardado enlazan a ESTA tarjeta (no existe ficha por sesión todavía):
+    // ver `savedSessionHref` en components/chat/swim-session-card.tsx.
     <div
+      id={`session-${card.session_id}`}
       className={cn(
-        "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all",
+        "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
       )}

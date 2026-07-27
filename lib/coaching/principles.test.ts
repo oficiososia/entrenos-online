@@ -660,6 +660,157 @@ describe("recuperación / descarga", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+/* 4-bis. REGRESIÓN del muro de avisos (fix 6f61bb2): los detectores leen la   */
+/*        fila TIPO (`microcycle_type`) antes de alarmar.                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Plan "Olímpico QA" reproducido en vivo: patrón 3:1 CORRECTO
+ * (CARGA·CARGA·CARGA·IMPACTO·DESCARGA) que, antes del fix, producía ~22 avisos
+ * falsos de dos tipos ("Sin semana de descarga en 4 semanas" en cascada y
+ * "Salto de carga brusco" en el rebote post-descarga).
+ *
+ * Volúmenes realistas del proyecto, con los factores de `MICROCYCLE_TYPE_FACTORS`:
+ * CARGA ×1,00 · IMPACTO ×1,10 · REC ×0,67. Ese ×0,67 (-33%) es justo lo que
+ * hacía invisible la descarga para el detector por volumen, cuyo corte está en
+ * -40% (`RECOVERY_DELOAD_DROP`): 34.170 s siguen POR ENCIMA del techo de
+ * descarga (51.000 × 0,6 = 30.600). Si alguien quita la lectura de
+ * `microcycle_type`, estos tests vuelven a rojo.
+ */
+const W1_CARGA = load({
+  week_start: "2026-01-05",
+  total_duration_s: 43_200, // 12:00 h
+  sessions: 11,
+  microcycle_type: "CARGA",
+});
+const W2_CARGA = load({
+  week_start: "2026-01-12",
+  total_duration_s: 45_000, // 12:30 h
+  sessions: 11,
+  microcycle_type: "CARGA",
+});
+const W3_CARGA = load({
+  week_start: "2026-01-19",
+  total_duration_s: 46_800, // 13:00 h
+  sessions: 12,
+  microcycle_type: "CARGA",
+});
+const W4_IMPACTO = load({
+  week_start: "2026-01-26",
+  total_duration_s: 51_000, // 14:10 h (~×1,10 sobre la CARGA previa)
+  sessions: 13,
+  microcycle_type: "IMPACTO",
+});
+const W5_DESCARGA = load({
+  week_start: "2026-02-02",
+  total_duration_s: 34_170, // 9:29 h (×0,67 — solo -33%, invisible al corte del -40%)
+  sessions: 9,
+  microcycle_type: "REC",
+});
+
+/** Semana de rebote post-descarga con la carga que se quiera probar. */
+function rebote(total_duration_s: number): WeeklyLoad {
+  return load({
+    week_start: "2026-02-09",
+    total_duration_s,
+    sessions: 12,
+    microcycle_type: "CARGA",
+  });
+}
+
+/** Análisis del rebote dentro del plan 3:1 (ventana completa hacia atrás). */
+function analyze31Rebote(total_duration_s: number): CoachingSuggestion[] {
+  const curr = rebote(total_duration_s);
+  return analyzeMicrocycle(
+    input({
+      currentLoad: curr,
+      previousLoad: W5_DESCARGA,
+      recentLoads: [W1_CARGA, W2_CARGA, W3_CARGA, W4_IMPACTO, W5_DESCARGA, curr],
+      phaseCode: "base",
+    }),
+  );
+}
+
+describe("plan 3:1 con la fila TIPO poblada (regresión 6f61bb2)", () => {
+  it("(a) 3:1 correcto → CERO 'sin descarga' y CERO 'salto brusco' en el rebote", () => {
+    // Rebote a 13:20 h: por debajo del IMPACTO previo (-6%), o sea el paso
+    // NORMAL de bloque a bloque. Medido contra el valle programado serían +40%.
+    const out = analyze31Rebote(48_000);
+    expect(byPrinciple(out, "recovery")).toHaveLength(0);
+    expect(byPrinciple(out, "progressive_overload")).toHaveLength(0);
+  });
+
+  it("(a) la semana ANTERIOR a la descarga tampoco avisa: la descarga ya está programada", () => {
+    // El aviso en cascada: 4 semanas de carga sin descarga hacia atrás, pero la
+    // fila TIPO dice REC la semana siguiente. Decirle al entrenador que programe
+    // lo que ya tiene programado es exactamente el falso positivo del fix.
+    const out = analyzeMicrocycle(
+      input({
+        currentLoad: W4_IMPACTO,
+        previousLoad: W3_CARGA,
+        recentLoads: [W1_CARGA, W2_CARGA, W3_CARGA, W4_IMPACTO],
+        upcomingWeeks: [{ load: W5_DESCARGA, phaseCode: "base" }],
+        phaseCode: "base",
+      }),
+    );
+    expect(byPrinciple(out, "recovery")).toHaveLength(0);
+  });
+
+  it("(b) sin descarga real NI programada en más de 4 semanas → el aviso SÍ salta", () => {
+    // Misma fila TIPO poblada, pero ninguna semana es REC/RECU/AJUSTE y ninguna
+    // baja de volumen: leer la programación no puede silenciar un problema real.
+    const cargas = [
+      load({ total_duration_s: 43_200, microcycle_type: "CARGA" }),
+      load({ total_duration_s: 45_000, microcycle_type: "CARGA" }),
+      load({ total_duration_s: 46_800, microcycle_type: "IMPACTO" }),
+      load({ total_duration_s: 47_000, microcycle_type: "CARGA" }),
+      load({ total_duration_s: 48_000, microcycle_type: "IMPACTO" }),
+    ];
+    const out = analyzeMicrocycle(
+      input({
+        currentLoad: cargas[cargas.length - 1],
+        previousLoad: cargas[cargas.length - 2],
+        recentLoads: cargas,
+        upcomingWeeks: [
+          upcoming(48_000, "base", "CARGA"),
+          upcoming(49_000, "base", "CARGA"),
+        ],
+        phaseCode: "base",
+      }),
+    );
+    const rec = byPrinciple(out, "recovery");
+    expect(rec).toHaveLength(1);
+    expect(rec[0].severity).toBe("info");
+    expect(rec[0].title).toContain("Sin semana de descarga");
+    // Y la afirmación sobre lo que viene se sostiene: se han mirado las 2
+    // semanas siguientes y ninguna está marcada como descarga.
+    expect(rec[0].detail).toContain("tampoco hay ninguna programada");
+  });
+
+  it("(c) el rebote que SUPERA la última CARGA pre-descarga → 'salto brusco' SÍ salta", () => {
+    // +33% sobre el IMPACTO previo (51.000 → 68.000 s): saltarse el valle no
+    // significa callar, significa medir contra la referencia correcta.
+    const out = byPrinciple(analyze31Rebote(68_000), "progressive_overload");
+    expect(out).toHaveLength(1);
+    expect(out[0].severity).toBe("alert");
+    expect(out[0].title).toContain("Salto de carga brusco");
+    expect(out[0].title).toContain("+33%");
+    // Dice contra qué se mide, o el número no cuadra con el calendario.
+    expect(out[0].detail).toContain("carga real");
+  });
+
+  it("(c) un rebote que solo supera el 10% → warn de la regla del 10%", () => {
+    // 51.000 → 58.000 s = +14%: por encima del 10% de Bompa & Haff pero lejos
+    // del +25% de alerta. El detector gradúa, no se calla ni exagera.
+    const out = byPrinciple(analyze31Rebote(58_000), "progressive_overload");
+    expect(out).toHaveLength(1);
+    expect(out[0].severity).toBe("warn");
+    expect(out[0].title).toContain("+14%");
+    expect(out[0].detail).toContain("carga real");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* Orquestador                                                                */
 /* -------------------------------------------------------------------------- */
 

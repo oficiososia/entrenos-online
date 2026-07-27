@@ -53,9 +53,13 @@ export function FamilyScalingRuleTrigger({
   const scalingState: "empty" | "pending" | "accepted" =
     scalingRule === null ? "empty" : pendingReview ? "pending" : "accepted";
 
+  // "empty" ya NO significa "se usa un default": desde la contención (cca4ad9)
+  // la propagación se BLOQUEA sin regla calibrada, y desde hoy el pane ofrece
+  // la propuesta medida ("Proponer desde tus datos"). La copy anterior
+  // ("Usando el default determinista") mentía al coach.
   const statusLabel =
     scalingState === "empty"
-      ? "Usando el default determinista"
+      ? "Sin regla — propagación bloqueada (pide una propuesta)"
       : scalingState === "pending"
         ? "Propuesta de la IA pendiente de revisión"
         : "Regla personalizada activa";
