@@ -1350,10 +1350,34 @@ const SWIM_USE_MAIN_PATTERNS = true;
  * puesto el LLM. Si el LLM no emitió ningún segmento "main" (no debería pasar:
  * el prompt siempre lo pide), no hace nada — fallback silencioso al pipeline
  * anterior para esa llamada.
+ *
+ * `ctx.targetVolumeM` (opcional) es el volumen objetivo DEL MAIN en metros: se
+ * pasa tal cual a `mainPatternForLevel`, que dimensiona la serie contra él
+ * (respetando su cuantización a piscina y sus topes de doctrina). Si se omite,
+ * `mainPatternForLevel` lo deriva de `mainVolumeForLevel(nivel, zona)` —
+ * comportamiento previo a este cableado, intacto.
+ *
+ * Quién lo pasa y quién NO (a propósito):
+ *  · `generateSwimBlock` con `role === "main"`: SÍ. Ahí la pieza ES la serie
+ *    principal, así que el `total_volume_m` que pidió el coach describe justo
+ *    ese main. Antes se calculaba `volumeTarget` para el PROMPT y luego el
+ *    patrón determinista lo ignoraba: el coach pedía 800 m y el bloque salía
+ *    a 1200 (el volumen del nivel), y el propio aviso ">30% del objetivo"
+ *    disparaba contra la generación del sistema, no contra el LLM.
+ *  · `generateSwimSession`: NO. Allí `total_volume_m` es el volumen de la
+ *    SESIÓN entera (calentamiento + técnica + main + vuelta a la calma);
+ *    usarlo como objetivo del main lo inflaría hasta comerse la sesión. El
+ *    volumen total de sesión ya se impone después con `enforceVolumeRange`.
  */
 function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?: string | null }>(
   segments: T[],
-  ctx: { levelN: number; objectiveCode: string; zone: string; poolLenM: number },
+  ctx: {
+    levelN: number;
+    objectiveCode: string;
+    zone: string;
+    poolLenM: number;
+    targetVolumeM?: number;
+  },
 ): T[] {
   if (!SWIM_USE_MAIN_PATTERNS) return segments;
   const idx = segments.findIndex((s) => s.role === "main");
@@ -1364,6 +1388,7 @@ function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?
     objective: ctx.objectiveCode,
     zone: ctx.zone,
     poolLenM: ctx.poolLenM,
+    targetVolumeM: ctx.targetVolumeM,
   });
 
   const original = segments[idx];
@@ -2106,6 +2131,13 @@ export async function generateSwimBlock(
         objectiveCode: params.objective_code,
         zone: params.zone_code,
         poolLenM: poolLen,
+        // El bloque ES el main: el volumen que pidió el COACH dimensiona la
+        // serie que se construye, no solo el prompt (si no, el patrón cae al
+        // volumen del nivel y el aviso de abajo dispara contra nosotros
+        // mismos). Se pasa `params.total_volume_m` CRUDO, no `volumeTarget`:
+        // sin objetivo del coach queda `undefined` y `mainPatternForLevel`
+        // sigue derivándolo de `mainVolumeForLevel` (comportamiento previo).
+        targetVolumeM: params.total_volume_m,
       });
     }
 

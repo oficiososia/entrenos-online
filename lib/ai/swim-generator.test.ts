@@ -2001,3 +2001,115 @@ describe("generateSwimSession — impone volumen-en-rango y piso de calentamient
     expect(report.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* generateSwimBlock — el volumen objetivo del COACH dimensiona el main        */
+/* -------------------------------------------------------------------------- */
+
+describe("generateSwimBlock — el objetivo de volumen del coach llega al patrón del main", () => {
+  /** Aviso no bloqueante que disparaba contra la PROPIA generación del sistema. */
+  const OFF_TARGET = /se aleja >30% del objetivo/i
+
+  beforeEach(() => {
+    generateObjectMock.mockReset()
+    searchKnowledgeMock.mockReset()
+    searchKnowledgeMock.mockResolvedValue([])
+    // El texto del main lo reescribe applyMainPattern (determinista): lo que
+    // devuelva el LLM aquí es irrelevante para el volumen resultante.
+    generateObjectMock.mockResolvedValue({
+      object: {
+        pool_length_m: 25,
+        rationale: "serie principal de umbral",
+        segments: [
+          {
+            role: "main",
+            text: "placeholder (se sobrescribe)",
+            stroke: "crol",
+            mode: "nado",
+            equipment: null,
+            note: null,
+          },
+        ],
+      },
+    })
+  })
+
+  it("objetivo 800 m → el main sale a ~800 m (±cuantización de piscina), no al volumen del nivel", async () => {
+    const proposal = await generateSwimBlock(fakeSupabase(), {
+      role: "main",
+      zone_code: "Z4",
+      objective_code: "mantenimiento",
+      level_n: 2,
+      pool_length_m: 25,
+      total_volume_m: 800,
+    })
+
+    // ±25 m = la unidad de piscina: el patrón CUANTIZA a distancias nadables,
+    // no clava el número al metro.
+    expect(Math.abs(proposal.total_volume_m - 800)).toBeLessThanOrEqual(25)
+    expect(proposal.warnings.some((w) => OFF_TARGET.test(w))).toBe(false)
+
+    // No vacuo: sin cablear el objetivo, el patrón caía al volumen del NIVEL
+    // (mainVolumeForLevel N2/Z4 = 600 m), que es OTRO número.
+    const sinObjetivo = mainPatternForLevel({
+      levelN: 2,
+      objective: "mantenimiento",
+      zone: "Z4",
+      poolLenM: 25,
+    })
+    expect(sinObjetivo.totalVolumeM).not.toBe(proposal.total_volume_m)
+  })
+
+  it("bug real (N5 Z4: objetivo 800 m salía a 1200 m) → el aviso >30% ya no dispara contra la propia generación", async () => {
+    // Escenario ANTES del cableado: el patrón se dimensionaba con el volumen
+    // del nivel e IGNORABA el objetivo del coach → 8x(100+50) = 1200 m para un
+    // objetivo de 800, y el aviso de abajo señalaba a la propia generación.
+    const previo = mainPatternForLevel({
+      levelN: 5,
+      objective: "mantenimiento",
+      zone: "Z4",
+      poolLenM: 25,
+    })
+    expect(Math.abs(previo.totalVolumeM - 800) / 800).toBeGreaterThan(0.3)
+
+    const proposal = await generateSwimBlock(fakeSupabase(), {
+      role: "main",
+      zone_code: "Z4",
+      objective_code: "mantenimiento",
+      level_n: 5,
+      pool_length_m: 25,
+      total_volume_m: 800,
+    })
+
+    // El main lo construye el MISMO patrón, ya dimensionado al objetivo.
+    const conObjetivo = mainPatternForLevel({
+      levelN: 5,
+      objective: "mantenimiento",
+      zone: "Z4",
+      poolLenM: 25,
+      targetVolumeM: 800,
+    })
+    expect(proposal.total_volume_m).toBe(conObjetivo.totalVolumeM)
+    expect(proposal.total_volume_m).not.toBe(previo.totalVolumeM)
+    expect(Math.abs(proposal.total_volume_m - 800) / 800).toBeLessThanOrEqual(0.3)
+    expect(proposal.warnings.some((w) => OFF_TARGET.test(w))).toBe(false)
+  })
+
+  it("SIN objetivo del coach → volumen IDÉNTICO al de antes (mainVolumeForLevel, regresión)", async () => {
+    const proposal = await generateSwimBlock(fakeSupabase(), {
+      role: "main",
+      zone_code: "Z4",
+      objective_code: "mantenimiento",
+      level_n: 5,
+      pool_length_m: 25,
+    })
+
+    const previo = mainPatternForLevel({
+      levelN: 5,
+      objective: "mantenimiento",
+      zone: "Z4",
+      poolLenM: 25,
+    })
+    expect(proposal.total_volume_m).toBe(previo.totalVolumeM)
+  })
+})
