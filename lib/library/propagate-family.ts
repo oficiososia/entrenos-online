@@ -155,6 +155,50 @@ export interface DefaultRuleProposal {
   tier: MeasuredZoneTier
   /** Nivel ancla usado para renormalizar la regla (el mismo que la propagación real usaría). */
   anchorLevel: number
+  /**
+   * Cuántos valores DISTINTOS produce esta escalera en los 9 niveles derivados,
+   * ya cuantizados a la unidad legible (múltiplos de 25 m de piscina, series
+   * enteras — ver `quantizeForDimension` en `block-resolver.ts`).
+   *
+   * El gate solo descarta la propuesta con 1 valor (escalera muerta), pero 2-3
+   * tampoco son 9 peldaños reales: sobre semillas pequeñas el redondeo funde
+   * niveles contiguos. Se expone para que la UI lo AVISE antes de aceptar en vez
+   * de que el coach lo descubra con los 10 niveles ya sembrados.
+   */
+  distinctValues: number
+}
+
+/**
+ * Motivo por el que una familia NO recibe propuesta default. Cada código es un
+ * GATE deliberado (ver `DefaultRuleProposal`), no un fallo técnico: el caller lo
+ * traduce a lenguaje de coach en vez de pintarlo como error.
+ *
+ * - `zone_unknown`        — no se pudo leer `zones.code` de la familia.
+ * - `zone_not_measured`   — Z1–Z3: tabla heurística sin validar → calibración manual.
+ * - `seed_not_measurable` — el canónico no tiene ningún peldaño con estructura.
+ * - `ladder_collapses`    — los 9 niveles derivados saldrían con el MISMO valor.
+ */
+export type DefaultRuleProposalBlockedReason =
+  | "zone_unknown"
+  | "zone_not_measured"
+  | "seed_not_measurable"
+  | "ladder_collapses"
+
+/** Resultado del dry-run: propuesta revisable, o el gate exacto que la impide. */
+export type DefaultRuleProposalOutcome =
+  | { ok: true; proposal: DefaultRuleProposal }
+  | { ok: false; reason: DefaultRuleProposalBlockedReason }
+
+/** Entrada de `evaluateDefaultRuleProposal` (lo que el caller debe haber leído ya). */
+export interface DefaultRuleProposalParams {
+  /** `workout_families.zone_id` — determina qué tabla aplica y si está MEDIDA. */
+  zoneId: number
+  /** Peldaños del canónico ordenados por `variation_index` (la semilla es el 1º con estructura). */
+  peldanos: Array<{ structure: Json | null }>
+  /** Nivel que representa la semilla. DEBE ser el mismo que usará la propagación al aceptar. */
+  anchorLevel: number
+  methodologyCode?: string | null
+  phaseCode?: string | null
 }
 
 export type PropagateFamilyResult =
@@ -215,29 +259,29 @@ function measuredTierForZone(zoneCode: string): MeasuredZoneTier | null {
  * Calcula (DRY-RUN, sin escribir nada) la propuesta de escalado default para
  * una familia sin `scaling_rule`, gateada por fiabilidad — ver `DefaultRuleProposal`.
  *
- * Devuelve `undefined` cuando:
- * - La zona no tiene tabla MEDIDA (`measuredTierForZone` → null).
- * - No hay ningún peldaño canónico con estructura parseada (nada que medir).
+ * Rechaza (`ok: false` + `reason`, ver `DefaultRuleProposalBlockedReason`) cuando:
+ * - La zona no tiene tabla MEDIDA (`measuredTierForZone` → null) → `zone_not_measured`.
+ * - No hay ningún peldaño canónico con estructura parseada (nada que medir)
+ *   → `seed_not_measurable`.
  * - La semilla no es de verdad escalable: los 9 niveles derivados colapsarían
  *   al MISMO `computed_value` (semilla sin `interval`s medibles — p.ej.
  *   ramp-only — sale con `computed_value: 0` en los 9 vía el guard de
- *   `resolveWithRule`; ver ese fichero). Nótese que 2-3 valores distintos SÍ
- *   se deja pasar a propósito: es el comportamiento MEDIDO y esperado de las
- *   zonas altas (escalonan de 2 en 2 niveles) y de semillas pequeñas
- *   cuantizadas a la unidad legible más cercana (25 m de piscina, series
- *   enteras) — verificado empíricamente contra las familias reales bloqueadas
- *   antes de cablear este gate.
+ *   `resolveWithRule`; ver ese fichero) → `ladder_collapses`. Nótese que 2-3
+ *   valores distintos SÍ se deja pasar a propósito: es el comportamiento MEDIDO
+ *   y esperado de las zonas altas (escalonan de 2 en 2 niveles) y de semillas
+ *   pequeñas cuantizadas a la unidad legible más cercana (25 m de piscina,
+ *   series enteras) — verificado empíricamente contra las familias reales
+ *   bloqueadas antes de cablear este gate. Ese recuento viaja en
+ *   `proposal.distinctValues` para que la UI lo AVISE antes de aceptar.
+ *
+ * El motivo existe para la SUPERFICIE (el coach necesita saber por qué no hay
+ * propuesta); la propagación solo necesita saber si la hay — ver el adaptador
+ * `computeDefaultRuleProposal` justo debajo.
  */
-async function computeDefaultRuleProposal(
+export async function evaluateDefaultRuleProposal(
   supabase: Db,
-  params: {
-    zoneId: number
-    peldanos: Array<{ structure: Json | null }>
-    anchorLevel: number
-    methodologyCode?: string | null
-    phaseCode?: string | null
-  },
-): Promise<DefaultRuleProposal | undefined> {
+  params: DefaultRuleProposalParams,
+): Promise<DefaultRuleProposalOutcome> {
   const { data: zone } = await supabase
     .from("zones")
     .select("code")
@@ -245,13 +289,13 @@ async function computeDefaultRuleProposal(
     .maybeSingle()
 
   const zoneCode = zone?.code
-  if (!zoneCode) return undefined
+  if (!zoneCode) return { ok: false, reason: "zone_unknown" }
 
   const tier = measuredTierForZone(zoneCode)
-  if (!tier) return undefined
+  if (!tier) return { ok: false, reason: "zone_not_measured" }
 
   const seedPeldano = params.peldanos.find((p) => p.structure != null)
-  if (!seedPeldano) return undefined
+  if (!seedPeldano) return { ok: false, reason: "seed_not_measurable" }
 
   const rule = defaultScalingRule(
     zoneCode,
@@ -266,9 +310,32 @@ async function computeDefaultRuleProposal(
     const resolved = resolveWithRule(seedPeldano.structure, n, 1, rule)
     distinctValues.add(resolved.computed_value)
   }
-  if (distinctValues.size <= 1) return undefined
+  if (distinctValues.size <= 1) return { ok: false, reason: "ladder_collapses" }
 
-  return { rule, zoneCode, tier, anchorLevel: params.anchorLevel }
+  return {
+    ok: true,
+    proposal: {
+      rule,
+      zoneCode,
+      tier,
+      anchorLevel: params.anchorLevel,
+      distinctValues: distinctValues.size,
+    },
+  }
+}
+
+/**
+ * Adaptador fino sobre `evaluateDefaultRuleProposal` para el guard de
+ * `propagateFamily`, que solo distingue "hay propuesta" de "no hay" (el motivo
+ * lo consume la SUPERFICIE, no la propagación). Se conserva para no tocar el
+ * guard: misma firma y mismo comportamiento que antes de exponer los motivos.
+ */
+async function computeDefaultRuleProposal(
+  supabase: Db,
+  params: DefaultRuleProposalParams,
+): Promise<DefaultRuleProposal | undefined> {
+  const outcome = await evaluateDefaultRuleProposal(supabase, params)
+  return outcome.ok ? outcome.proposal : undefined
 }
 
 /**

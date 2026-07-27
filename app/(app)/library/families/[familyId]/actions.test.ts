@@ -37,8 +37,11 @@ vi.mock("next/cache", () => ({
 vi.mock("server-only", () => ({}));
 
 const propagateFamilyMock = vi.fn();
+const evaluateDefaultRuleProposalMock = vi.fn();
 vi.mock("@/lib/library/propagate-family", () => ({
   propagateFamily: (...args: unknown[]) => propagateFamilyMock(...args),
+  evaluateDefaultRuleProposal: (...args: unknown[]) =>
+    evaluateDefaultRuleProposalMock(...args),
 }));
 
 let fixture: Fixture = emptyFixture();
@@ -48,6 +51,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import {
   requestAiFamilyScalingRule,
+  requestDefaultFamilyScalingRule,
   acceptFamilyScalingRule,
   rejectFamilyScalingRule,
 } from "./actions";
@@ -73,15 +77,29 @@ interface BlockRow {
   progression_rules_accepted_at: string | null;
 }
 
+/** Peldaños del canónico — los lee `requestDefaultFamilyScalingRule`. */
+interface WorkoutRow {
+  block_id: number;
+  variation_index: number;
+  structure: unknown | null;
+}
+
 interface Fixture {
   families: FamilyRow[];
   blocks: BlockRow[];
+  workouts: WorkoutRow[];
   familyUpdates: Array<{ id: string; values: Record<string, unknown> }>;
   blockUpdates: Array<{ id: number; values: Record<string, unknown> }>;
 }
 
 function emptyFixture(): Fixture {
-  return { families: [], blocks: [], familyUpdates: [], blockUpdates: [] };
+  return {
+    families: [],
+    blocks: [],
+    workouts: [],
+    familyUpdates: [],
+    blockUpdates: [],
+  };
 }
 
 function makeSupabase(fx: Fixture) {
@@ -128,6 +146,13 @@ function makeSupabase(fx: Fixture) {
         return { data: rows[0] ?? null, error: null };
       }
 
+      // `workouts` se lee como LISTA (peldaños del canónico ordenados), no como
+      // fila única: por eso devuelve el array completo.
+      if (table === "workouts") {
+        const rows = applyFilters(fx.workouts as unknown as Record<string, unknown>[]);
+        return { data: rows, error: null };
+      }
+
       return { data: null, error: null };
     };
 
@@ -142,6 +167,11 @@ function makeSupabase(fx: Fixture) {
       },
       update(values: Record<string, unknown>) {
         pendingUpdate = values;
+        return api;
+      },
+      order(_col: string, _opts?: Record<string, unknown>) {
+        void _col;
+        void _opts;
         return api;
       },
       async single() {
@@ -216,10 +246,38 @@ function canonicalBlock(overrides: Partial<BlockRow> = {}): BlockRow {
 /* beforeEach                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Propuesta determinista tal cual la devuelve el motor
+ * (`evaluateDefaultRuleProposal`, mockeado): la action NO la calcula, solo la
+ * traduce. `distinctValues` es la metadata que el pane usa para el aviso de
+ * colapso.
+ */
+const SAMPLE_PROPOSAL = {
+  rule: { ...SAMPLE_RULES, mode: "relative" as const },
+  zoneCode: "Z4",
+  tier: "quality" as const,
+  anchorLevel: 10,
+  distinctValues: 5,
+};
+
+function canonicalPeldano(overrides: Partial<WorkoutRow> = {}): WorkoutRow {
+  return {
+    block_id: CANONICAL_BLOCK_ID,
+    variation_index: 1,
+    structure: { version: 1, steps: [] },
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   fixture = emptyFixture();
   propagateFamilyMock.mockReset();
   propagateFamilyMock.mockResolvedValue({ ok: true, levelsWritten: 9, levelsSkipped: 0 });
+  evaluateDefaultRuleProposalMock.mockReset();
+  evaluateDefaultRuleProposalMock.mockResolvedValue({
+    ok: true,
+    proposal: SAMPLE_PROPOSAL,
+  });
   vi.stubGlobal("fetch", vi.fn());
 });
 
@@ -334,6 +392,127 @@ describe("requestAiFamilyScalingRule", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+/* requestDefaultFamilyScalingRule                                              */
+/* -------------------------------------------------------------------------- */
+
+describe("requestDefaultFamilyScalingRule", () => {
+  it("devuelve la propuesta del motor SIN escribir nada (dry-run)", async () => {
+    fixture.families.push(ownedFamily());
+    fixture.blocks.push(canonicalBlock());
+    fixture.workouts.push(canonicalPeldano());
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.proposal).toEqual(SAMPLE_PROPOSAL);
+
+    // Es una PROPUESTA: ni familia, ni bloque canónico, ni propagación.
+    expect(fixture.familyUpdates).toEqual([]);
+    expect(fixture.blockUpdates).toEqual([]);
+    expect(propagateFamilyMock).not.toHaveBeenCalled();
+  });
+
+  it("pasa la zona, los peldaños del canónico y ancla N10 (el mismo que usa la propagación al aceptar)", async () => {
+    fixture.families.push(ownedFamily({ zone_id: 7 }));
+    fixture.blocks.push(canonicalBlock());
+    const peldano = canonicalPeldano();
+    fixture.workouts.push(peldano);
+    // Peldaño de OTRO bloque: no debe entrar en la medida de la semilla.
+    fixture.workouts.push(canonicalPeldano({ block_id: 999 }));
+
+    await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+
+    expect(evaluateDefaultRuleProposalMock).toHaveBeenCalledTimes(1);
+    const [, params] = evaluateDefaultRuleProposalMock.mock.calls[0] as [
+      unknown,
+      {
+        zoneId: number;
+        peldanos: Array<{ structure: unknown }>;
+        anchorLevel: number;
+        methodologyCode: string | null;
+        phaseCode: string | null;
+      },
+    ];
+    expect(params.zoneId).toBe(7);
+    expect(params.anchorLevel).toBe(10);
+    expect(params.peldanos).toHaveLength(1);
+    expect(params.peldanos[0]!.structure).toEqual(peldano.structure);
+  });
+
+  it("gate de zona heurística → motivo en lenguaje de coach (Z1–Z3 se calibra a mano)", async () => {
+    fixture.families.push(ownedFamily());
+    fixture.blocks.push(canonicalBlock());
+    evaluateDefaultRuleProposalMock.mockResolvedValue({
+      ok: false,
+      reason: "zone_not_measured",
+    });
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("tabla medida");
+    expect(res.reason).toContain("Z1–Z3");
+  });
+
+  it("gate de semilla no medible → motivo en lenguaje de coach", async () => {
+    fixture.families.push(ownedFamily());
+    fixture.blocks.push(canonicalBlock());
+    evaluateDefaultRuleProposalMock.mockResolvedValue({
+      ok: false,
+      reason: "seed_not_measurable",
+    });
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("no es medible");
+  });
+
+  it("gate de escalera colapsada → motivo en lenguaje de coach", async () => {
+    fixture.families.push(ownedFamily());
+    fixture.blocks.push(canonicalBlock());
+    evaluateDefaultRuleProposalMock.mockResolvedValue({
+      ok: false,
+      reason: "ladder_collapses",
+    });
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("colapsar");
+  });
+
+  it("rechaza familias canónicas (seed) sin llegar a llamar al motor", async () => {
+    fixture.families.push(ownedFamily({ owner_user_id: null }));
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("canónica");
+    expect(evaluateDefaultRuleProposalMock).not.toHaveBeenCalled();
+  });
+
+  it("rechaza familias de otro coach", async () => {
+    fixture.families.push(ownedFamily({ owner_user_id: "other-user" }));
+
+    const res = await requestDefaultFamilyScalingRule({ familyId: FAMILY_ID });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("permisos");
+    expect(evaluateDefaultRuleProposalMock).not.toHaveBeenCalled();
+  });
+
+  it("rechaza family_id inválido (no UUID)", async () => {
+    const res = await requestDefaultFamilyScalingRule({
+      familyId: "not-a-uuid" as string,
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason.toLowerCase()).toContain("uuid");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* acceptFamilyScalingRule                                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -406,6 +585,49 @@ describe("acceptFamilyScalingRule — edit & accept", () => {
     expect(blockUpd!.values.progression_rules).toEqual(edited);
 
     expect(propagateFamilyMock).toHaveBeenCalledWith(FAMILY_ID, expect.anything());
+  });
+});
+
+describe("acceptFamilyScalingRule — aceptar una propuesta DETERMINISTA", () => {
+  it("persiste la propuesta revisada aunque la familia no tuviera scaling_rule (nunca se guardó como pending)", async () => {
+    fixture.families.push(ownedFamily({ scaling_rule: null }));
+    fixture.blocks.push(canonicalBlock());
+
+    const res = await acceptFamilyScalingRule({
+      familyId: FAMILY_ID,
+      rules: SAMPLE_PROPOSAL.rule,
+    });
+    expect(res.ok).toBe(true);
+
+    const famUpd = fixture.familyUpdates.find((u) => u.id === FAMILY_ID);
+    expect(famUpd!.values.scaling_rule).toEqual(SAMPLE_PROPOSAL.rule);
+
+    // El autor de la regla guardada es el coach que la revisó y aceptó: no hay
+    // IA en este camino y el vocabulario de la columna es cerrado
+    // ("coach" | "ai" | "imported").
+    const blockUpd = fixture.blockUpdates.find((u) => u.id === CANONICAL_BLOCK_ID);
+    expect(blockUpd!.values.progression_proposal_source).toBe("coach");
+    expect(propagateFamilyMock).toHaveBeenCalledWith(FAMILY_ID, expect.anything());
+  });
+
+  it("no tira `mode` ni `rest_progression` al validar (la propuesta medida es relativa; Z7/Z8 progresa en densidad)", async () => {
+    fixture.families.push(ownedFamily({ scaling_rule: null }));
+    fixture.blocks.push(canonicalBlock());
+
+    const neuromuscularRule = {
+      ...SAMPLE_RULES,
+      mode: "relative" as const,
+      rest_progression: { factor_per_week: 0.75, min_s: 30 },
+    };
+
+    const res = await acceptFamilyScalingRule({
+      familyId: FAMILY_ID,
+      rules: neuromuscularRule,
+    });
+    expect(res.ok).toBe(true);
+
+    const famUpd = fixture.familyUpdates.find((u) => u.id === FAMILY_ID);
+    expect(famUpd!.values.scaling_rule).toEqual(neuromuscularRule);
   });
 });
 

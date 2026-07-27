@@ -23,6 +23,10 @@
  *       canonical N10 block as the representative block, stores the proposal in
  *       `workout_families.scaling_rule` and marks the canonical block's proposal
  *       columns as pending review.
+ *   - `requestDefaultFamilyScalingRule` — hermano DETERMINISTA del anterior (sin
+ *       IA): devuelve la propuesta de las tablas MEDIDAS del entrenador para esta
+ *       familia, o el motivo del gate. NO escribe nada — la propuesta vive en el
+ *       cliente hasta que el coach la acepta con `acceptFamilyScalingRule`.
  *   - `acceptFamilyScalingRule`     — accepts the stored scaling_rule (optionally
  *       replacing it with coach-edited rules), then calls propagateFamily so all
  *       10 levels regenerate from the new rule.
@@ -40,7 +44,12 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
-import { propagateFamily } from "@/lib/library/propagate-family";
+import {
+  propagateFamily,
+  evaluateDefaultRuleProposal,
+  type DefaultRuleProposal,
+  type DefaultRuleProposalBlockedReason,
+} from "@/lib/library/propagate-family";
 
 /* -------------------------------------------------------------------------- */
 /* Result types                                                                */
@@ -51,6 +60,15 @@ export type FamilyScalingResult =
   | { ok: false; error: string };
 
 export type SimpleResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Resultado de `requestDefaultFamilyScalingRule`. NO es un "error" cuando
+ * `ok:false`: `reason` explica el GATE en lenguaje de coach (por qué el motor no
+ * propone nada para esta familia) para pintarlo como estado, no como fallo.
+ */
+export type DefaultScalingProposalResult =
+  | { ok: true; proposal: DefaultRuleProposal }
+  | { ok: false; reason: string };
 
 /* -------------------------------------------------------------------------- */
 /* Input schemas                                                               */
@@ -72,6 +90,18 @@ const levelRuleSchema = z.object({
 // como "absolute". El default ausente sigue siendo "absolute" (retrocompat
 // con las reglas ya calibradas); este campo solo deja pasar el valor cuando
 // SÍ viene explícito.
+// Mismo hermano del fix de `mode`: `rest_progression` tampoco estaba declarado,
+// así que el schema lo TIRABA en silencio. Con la propuesta MEDIDA accesible
+// desde la biblioteca eso deja de ser teórico: `defaultScalingRule` emite
+// `rest_progression` en Z7/Z8 (neuromuscular: el trabajo no crece, progresa la
+// densidad acortando el descanso) y esas zonas son justamente uno de los dos
+// tiers con tabla medida que el gate deja pasar. Sin esta clave, aceptar una
+// propuesta de Z7/Z8 persistía una regla sin su mecánica semanal.
+const restProgressionSchema = z.object({
+  factor_per_week: z.number().positive().max(1),
+  min_s: z.number().nonnegative(),
+});
+
 const progressionRulesSchema = z.object({
   weeks: z.number().int().min(1).max(12),
   deload_week: z.number().int().min(1).max(12),
@@ -79,6 +109,7 @@ const progressionRulesSchema = z.object({
   dimension: z.enum(["reps", "duration_s", "distance_m"]),
   mode: z.enum(["relative", "absolute"]).optional(),
   by_level: z.record(z.string(), levelRuleSchema),
+  rest_progression: restProgressionSchema.optional(),
 });
 
 const requestInputSchema = z.object({
@@ -93,6 +124,10 @@ const acceptInputSchema = z.object({
 });
 
 const rejectInputSchema = z.object({
+  familyId: familyIdSchema,
+});
+
+const defaultProposalInputSchema = z.object({
   familyId: familyIdSchema,
 });
 
@@ -271,6 +306,100 @@ export async function requestAiFamilyScalingRule(input: {
   revalidatePath(pathForFamily(familyId), "page");
   revalidatePath(pathForBlock(canonicalBlockId), "page");
   return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* requestDefaultFamilyScalingRule                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Nivel ANCLA con el que se calcula la propuesta default.
+ *
+ * DEBE coincidir con el que usará la propagación al aceptar: esta pantalla
+ * acepta vía `acceptFamilyScalingRule`, que llama `propagateFamily(familyId,
+ * supabase)` SIN `anchorLevel` → 10. Calcular la propuesta con otro ancla
+ * (p.ej. el nivel del autor) renormalizaría la escalera contra un nivel que la
+ * propagación no usa: el coach revisaría una escalera y se sembraría otra.
+ * Si algún día esta acción acepta anclando en el nivel del autor, hay que
+ * moverlos LOS DOS a la vez.
+ */
+const FAMILY_PANE_ANCHOR_LEVEL = 10;
+
+/**
+ * Traducción de los GATES del motor a lenguaje de coach. Ninguno es un fallo:
+ * son las tres razones por las que el motor NO se atreve a proponer una escalera
+ * (ver `DefaultRuleProposalBlockedReason` en lib/library/propagate-family.ts).
+ */
+const BLOCKED_REASON_MESSAGE: Record<DefaultRuleProposalBlockedReason, string> = {
+  zone_unknown:
+    "No se pudo leer la zona de esta familia, así que no hay tabla que aplicar.",
+  zone_not_measured:
+    "Zona sin tabla medida (Z1–Z3: calibración manual). Solo hay escalera medida sobre tus entrenos en calidad (Z4–Z5) y alta/neuromuscular (Z6–Z8); en aeróbico y umbral la curva sería una heurística sin validar.",
+  seed_not_measurable:
+    "La semilla del canónico no es medible: ningún peldaño tiene estructura de la que sacar la medida. Escribe o parsea el entreno del bloque canónico y vuelve a intentarlo.",
+  ladder_collapses:
+    "La escalera colapsaría a un solo valor: los 9 niveles saldrían idénticos al canónico (semilla sin series medibles), así que no sería una propuesta de 10 niveles.",
+};
+
+/**
+ * Calcula la propuesta de escalado DETERMINISTA (tablas MEDIDAS sobre los
+ * entrenos reales del entrenador) para una familia sin `scaling_rule`.
+ *
+ * Acción FINA: autentica, lee los peldaños del canónico y delega TODO el criterio
+ * en el motor (`evaluateDefaultRuleProposal` — el mismo cálculo y el mismo doble
+ * gate que ya usa `propagateFamily` en su dry-run; aquí no se replica nada).
+ *
+ * NO ESCRIBE NADA. Es el paso "propuesta" del flujo ya existente
+ * propuesta→revisión→aceptación: el coach revisa/edita la regla en el
+ * `ProgressionEditor` de siempre y la persiste con `acceptFamilyScalingRule({
+ * familyId, rules })`, que es quien escribe y propaga (y registra
+ * `progression_proposal_source: "coach"`, porque el autor de la regla guardada es
+ * quien la revisó y aceptó — no hay IA de por medio en este camino).
+ */
+export async function requestDefaultFamilyScalingRule(input: {
+  familyId: string;
+}): Promise<DefaultScalingProposalResult> {
+  const parsed = defaultProposalInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, reason: "Datos inválidos: " + parsed.error.message };
+  }
+  const { familyId } = parsed.data;
+
+  const loaded = await loadOwnedFamily(familyId);
+  if (!loaded.ok) return { ok: false, reason: loaded.error };
+
+  const { family, supabase } = loaded;
+  const canonicalBlockId = family.canonical_block_id!;
+
+  // Peldaños del canónico en el MISMO orden que los lee `propagateFamily`
+  // (variation_index asc): la semilla es el primero con estructura.
+  const { data: peldanos, error: peldErr } = await supabase
+    .from("workouts")
+    .select("structure")
+    .eq("block_id", canonicalBlockId)
+    .order("variation_index", { ascending: true });
+
+  if (peldErr) {
+    console.error("[requestDefaultFamilyScalingRule] peldaños:", peldErr);
+    return {
+      ok: false,
+      reason: "No se pudieron leer los peldaños del bloque canónico.",
+    };
+  }
+
+  const outcome = await evaluateDefaultRuleProposal(supabase, {
+    zoneId: family.zone_id,
+    peldanos: peldanos ?? [],
+    anchorLevel: FAMILY_PANE_ANCHOR_LEVEL,
+    methodologyCode: null,
+    phaseCode: null,
+  });
+
+  if (!outcome.ok) {
+    return { ok: false, reason: BLOCKED_REASON_MESSAGE[outcome.reason] };
+  }
+
+  return { ok: true, proposal: outcome.proposal };
 }
 
 /* -------------------------------------------------------------------------- */
