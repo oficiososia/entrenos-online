@@ -947,4 +947,43 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     });
     expect(zone(cells, "Z5")).toBeGreaterThanOrEqual(1);
   });
+
+  // ── GUARDA DEL SUELO frente al hardCap (P0 pico-corta, 2026-07-27) ────────
+  // Reproducido en vivo: olímpico con agenda de 4 días (hardCap = 4−2 = 2). El
+  // reparto pedía 2×Z4 + 1×Z5 del suelo y el recorte del cap degradaba "desde
+  // la zona más alta" → se comía justo el Z5 del suelo. Doctrina: si solo caben
+  // N duras en pico/build de corta, UNA es la VO2 (la específica de la prueba).
+  const hardTotalOf = (cells: ReturnType<typeof computeZoneDistribution>) =>
+    ["Z4", "Z5", "Z6", "Z7", "Z8"].reduce((a, z) => a + zone(cells, z), 0);
+
+  it("cap de duras (4 días → cap 2): el pico corto conserva 1 VO2 + 1 umbral, no 2 umbrales", () => {
+    const cells = computeZoneDistribution([peakWk()], {
+      ...triOpts,
+      availableDaysCount: 4,
+      distanceBand: "short",
+    });
+    expect(zone(cells, "Z5")).toBe(1); // la VO2 del suelo sobrevive al cap
+    expect(hardTotalOf(cells)).toBeLessThanOrEqual(2); // el cap sigue mandando
+    expect(zone(cells, "Z4")).toBe(1); // la otra dura es el umbral
+  });
+
+  it("cap extremo (3 días → cap 1): la única dura del pico corto es la VO2", () => {
+    const cells = computeZoneDistribution([peakWk()], {
+      ...triOpts,
+      availableDaysCount: 3,
+      distanceBand: "short",
+    });
+    expect(zone(cells, "Z5")).toBe(1);
+    expect(hardTotalOf(cells)).toBeLessThanOrEqual(1);
+  });
+
+  it("larga con la misma agenda apretada: sin cambios (el guard no aplica, 0 Z5+)", () => {
+    const cells = computeZoneDistribution([peakWk()], {
+      ...triOpts,
+      availableDaysCount: 4,
+      distanceBand: "long",
+    });
+    expect(z5plus(cells)).toBe(0);
+    expect(hardTotalOf(cells)).toBeLessThanOrEqual(2);
+  });
 });

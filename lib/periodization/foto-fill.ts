@@ -731,6 +731,39 @@ export function computeZoneDistribution(
       }
       return n;
     };
+    // ── GUARDA DEL SUELO DE VO2 frente al cap (P0 pico-corta, 2026-07-27) ────
+    // Reproducido en vivo: olímpico (banda short) con agenda de 4 días →
+    // hardCap = 2. El reparto pedía 2×Z4 + el suelo de VO2 añadía 1×Z5, y el
+    // recorte de abajo ("degrada desde la zona MÁS ALTA") se comía EXACTAMENTE
+    // el Z5 que el suelo acababa de garantizar — pico de corta sin VO2 otra
+    // vez, contradiciendo la razón de ser del propio suelo ("en corta la banda
+    // alta ES específica de la prueba", ver allocateSessionsByZone ~537).
+    // Doctrina: si en pico/build de CORTA solo caben N duras, UNA es la VO2 —
+    // con cap=2 → 1×Z5 + 1×Z4 (no 2×Z4); con cap=1 la superviviente es la VO2.
+    // Mecánica: la ÚLTIMA sesión GLOBAL en la zona VO2 del suelo (la Z5-Z8
+    // activa más baja, mismo criterio que el suelo) no es candidata al demote;
+    // esa disciplina ofrece su siguiente dura más alta (p.ej. su Z4). Si nada
+    // queda recortable sin romper suelos → `break` (mismo precedente que
+    // `floorProtected`). Solo corta + build/peak + CARGA/IMPACTO; el resto de
+    // caminos quedan byte-idénticos.
+    const vo2GuardActive =
+      enforceShortVo2Floor &&
+      week.phase != null &&
+      HARD_FLOOR_PHASES.has(week.phase) &&
+      (week.microcycle_type === "CARGA" || week.microcycle_type === "IMPACTO");
+    let vo2ProtectedCode: string | null = null;
+    if (vo2GuardActive) {
+      for (const z of activeZones) {
+        if (!/^Z[5-8]$/.test(z.zone_code) || z.weight <= 0) continue;
+        if (vo2ProtectedCode == null || z.zone_code < vo2ProtectedCode) vo2ProtectedCode = z.zone_code;
+      }
+    }
+    /** Sesiones GLOBALES (todas las disciplinas) en una zona esta semana. */
+    const globalInZone = (zoneCode: string) => {
+      let n = 0;
+      for (const byZone of weekAlloc.values()) n += byZone.get(zoneCode) ?? 0;
+      return n;
+    };
     const demoteTarget = activeCodes.has("Z3") ? "Z3" : activeCodes.has("Z2") ? "Z2" : activeCodes.has("Z1") ? "Z1" : null;
     if (demoteTarget) {
       // ¿A quién se le protege el suelo cuando no caben todas? Prioridad
@@ -758,6 +791,15 @@ export function computeZoneDistribution(
         })
         .filter((c) => c.hard > 0)
         .sort((a, b) => {
+          // GUARDA DEL SUELO DE VO2: la disciplina que lleva la sesión VO2 del
+          // suelo ocupa SIEMPRE el primer slot de protección — su dura es la
+          // específica de la prueba en pico/build de corta. Sin esto, con
+          // agenda apretada podía quedarse fuera del slice(0, hardCap) y el
+          // recorte no encontraba nada recortable (break) dejando la semana
+          // sobre-prescrita (schedUnplaced) o, peor, recortándole el Z5.
+          const aVo2 = vo2ProtectedCode != null && (weekAlloc.get(a.discipline)?.get(vo2ProtectedCode) ?? 0) > 0 ? 0 : 1;
+          const bVo2 = vo2ProtectedCode != null && (weekAlloc.get(b.discipline)?.get(vo2ProtectedCode) ?? 0) > 0 ? 0 : 1;
+          if (aVo2 !== bVo2) return aVo2 - bVo2;
           const aLimiter = a.discipline === limiterDiscipline ? 0 : 1;
           const bLimiter = b.discipline === limiterDiscipline ? 0 : 1;
           if (aLimiter !== bLimiter) return aLimiter - bLimiter;
@@ -773,38 +815,54 @@ export function computeZoneDistribution(
         });
       const floorProtected = new Set(floorCandidates.slice(0, hardCap).map((c) => c.discipline));
 
-      let guard = 64;
-      while (hardTotal() > hardCap && guard-- > 0) {
-        let pick: { discipline: string; zone: string; count: number } | null = null;
-        for (const [discipline, byZone] of weekAlloc) {
-          let discHard = 0;
-          let topZone: { zone: string; count: number } | null = null;
-          for (const [zone, count] of byZone) {
-            if (!isHardZone(zone) || count <= 0) continue;
-            discHard += count;
-            // Degrada desde la zona dura MÁS ALTA (Z6 antes que Z4).
-            if (!topZone || zone > topZone.zone) topZone = { zone, count };
+      const demotePass = (respectFloor: boolean) => {
+        let guard = 64;
+        while (hardTotal() > hardCap && guard-- > 0) {
+          let pick: { discipline: string; zone: string; count: number } | null = null;
+          for (const [discipline, byZone] of weekAlloc) {
+            let discHard = 0;
+            let topZone: { zone: string; count: number } | null = null;
+            for (const [zone, count] of byZone) {
+              if (!isHardZone(zone) || count <= 0) continue;
+              discHard += count;
+              // GUARDA DEL SUELO DE VO2: la última sesión GLOBAL en la zona VO2
+              // del suelo no es candidata al recorte (ver bloque de arriba) —
+              // esta disciplina ofrece su siguiente dura más alta en su lugar.
+              if (zone === vo2ProtectedCode && globalInZone(zone) <= 1) continue;
+              // Degrada desde la zona dura MÁS ALTA (Z6 antes que Z4).
+              if (!topZone || zone > topZone.zone) topZone = { zone, count };
+            }
+            if (discHard <= 0 || !topZone) continue;
+            // No toques la ÚLTIMA dura de una disciplina PROTEGIDA: ahí solo se
+            // recorta el EXCESO (>1). Una disciplina SIN protección (agenda
+            // demasiado apretada para darle suelo — no está entre las
+            // `hardCap` prioritarias de `floorProtected`) sí puede bajar a 0:
+            // preferible a prescribir más duras de las que caben esta semana.
+            if (respectFloor && discHard <= 1 && floorProtected.has(discipline)) continue;
+            const better =
+              pick == null ||
+              discHard > pick.count ||
+              (discHard === pick.count &&
+                DEMOTE_ORDER.indexOf(discipline) < DEMOTE_ORDER.indexOf(pick.discipline));
+            if (better) pick = { discipline, zone: topZone.zone, count: discHard };
           }
-          if (discHard <= 0 || !topZone) continue;
-          // No toques la ÚLTIMA dura de una disciplina PROTEGIDA: ahí solo se
-          // recorta el EXCESO (>1). Una disciplina SIN protección (agenda
-          // demasiado apretada para darle suelo — no está entre las
-          // `hardCap` prioritarias de `floorProtected`) sí puede bajar a 0:
-          // preferible a prescribir más duras de las que caben esta semana.
-          if (discHard <= 1 && floorProtected.has(discipline)) continue;
-          const better =
-            pick == null ||
-            discHard > pick.count ||
-            (discHard === pick.count &&
-              DEMOTE_ORDER.indexOf(discipline) < DEMOTE_ORDER.indexOf(pick.discipline));
-          if (better) pick = { discipline, zone: topZone.zone, count: discHard };
+          if (!pick) break;
+          const byZone = weekAlloc.get(pick.discipline)!;
+          byZone.set(pick.zone, (byZone.get(pick.zone) ?? 0) - 1);
+          if ((byZone.get(pick.zone) ?? 0) <= 0) byZone.delete(pick.zone);
+          byZone.set(demoteTarget, (byZone.get(demoteTarget) ?? 0) + 1);
         }
-        if (!pick) break;
-        const byZone = weekAlloc.get(pick.discipline)!;
-        byZone.set(pick.zone, (byZone.get(pick.zone) ?? 0) - 1);
-        if ((byZone.get(pick.zone) ?? 0) <= 0) byZone.delete(pick.zone);
-        byZone.set(demoteTarget, (byZone.get(demoteTarget) ?? 0) + 1);
-      }
+      };
+      demotePass(true);
+      // GUARDA DEL SUELO DE VO2, 2ª pasada: con agenda EXTREMA (p.ej. cap=1)
+      // el floor por disciplina y el guard del VO2 pueden quedar mutuamente
+      // intocables (la Z4 protegida por floor + la Z5 protegida por guard >
+      // cap) y la semana quedaría sobre-prescrita. En ese caso la doctrina del
+      // pico corto manda: la dura que sobrevive es la VO2 → se repite el
+      // recorte SIN el floor por disciplina (el guard del VO2 se mantiene).
+      // Solo corre en corta+build/peak+CARGA/IMPACTO con el cap aún violado;
+      // el resto de caminos no cambian.
+      if (vo2ProtectedCode != null && hardTotal() > hardCap) demotePass(false);
     }
 
     for (const [discipline, byZone] of weekAlloc) {

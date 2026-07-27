@@ -215,20 +215,25 @@ const GOLDEN: Record<string, string[]> = {
     "A7|ciclismo|Z2=1", "A7|ciclismo|Z4=1",
     "A7|carrera|Z1=1", "A7|carrera|Z2=1", "A7|carrera|Z4=1",
   ],
+  // ACTUALIZADO (guarda del suelo VO2 vs hardCap, 2026-07-27): en las semanas
+  // de TRABAJO (B1/B2 CARGA-build, B4 IMPACTO-peak, B5 CARGA-peak) la dura de
+  // natación pasa de Z4 a Z5 — con cap=2, las duras del pico/build corto son
+  // 1×VO2 + 1×umbral (antes el recorte del cap se comía el Z5 del suelo y
+  // quedaban 2×Z4). B3/B6 (REC) idénticas: el guard no toca recuperación.
   "Sprint corta · 3 disciplinas · build+peak · 4 días (rotación del suelo)": [
-    "B1|natacion|Z2=1", "B1|natacion|Z4=1", "B1|natacion|Z3=1",
+    "B1|natacion|Z2=1", "B1|natacion|Z5=1", "B1|natacion|Z3=1",
     "B1|ciclismo|Z2=1", "B1|ciclismo|Z3=2",
     "B1|carrera|Z1=1", "B1|carrera|Z2=1", "B1|carrera|Z4=1", "B1|carrera|Z3=1",
-    "B2|natacion|Z2=1", "B2|natacion|Z4=1", "B2|natacion|Z3=1",
+    "B2|natacion|Z2=1", "B2|natacion|Z5=1", "B2|natacion|Z3=1",
     "B2|ciclismo|Z2=1", "B2|ciclismo|Z3=2",
     "B2|carrera|Z1=1", "B2|carrera|Z2=1", "B2|carrera|Z4=1", "B2|carrera|Z3=1",
     "B3|natacion|Z2=1", "B3|natacion|Z3=1",
     "B3|ciclismo|Z2=1", "B3|ciclismo|Z4=1",
     "B3|carrera|Z1=1", "B3|carrera|Z2=1", "B3|carrera|Z4=1",
-    "B4|natacion|Z2=1", "B4|natacion|Z4=1", "B4|natacion|Z3=1",
+    "B4|natacion|Z2=1", "B4|natacion|Z5=1", "B4|natacion|Z3=1",
     "B4|ciclismo|Z2=1", "B4|ciclismo|Z3=2",
     "B4|carrera|Z1=1", "B4|carrera|Z2=1", "B4|carrera|Z4=1", "B4|carrera|Z3=1",
-    "B5|natacion|Z2=1", "B5|natacion|Z4=1", "B5|natacion|Z3=1",
+    "B5|natacion|Z2=1", "B5|natacion|Z5=1", "B5|natacion|Z3=1",
     "B5|ciclismo|Z2=1", "B5|ciclismo|Z3=2",
     "B5|carrera|Z1=1", "B5|carrera|Z2=1", "B5|carrera|Z4=1", "B5|carrera|Z3=1",
     "B6|natacion|Z2=1", "B6|natacion|Z3=1",
