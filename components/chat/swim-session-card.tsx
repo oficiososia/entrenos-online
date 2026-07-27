@@ -19,6 +19,7 @@ import {
   Replace,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,18 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import {
+  SCAFFOLD_OBJECTIVES,
+  SCAFFOLD_LEVELS,
+} from "@/lib/library/catalog-scaffold";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
 import {
   saveSwimBlockToCatalog,
@@ -180,28 +192,83 @@ function Chip({ children }: { children: React.ReactNode }) {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
+/** Etiqueta corta del objetivo del catálogo (`desarrollo_progresion` → "Progresión"). */
+function objectiveShort(code: string): string {
+  return SCAFFOLD_OBJECTIVES.find((o) => o.code === code)?.short ?? code;
+}
+
+/** Coordenada de aterrizaje legible: "Z4 · Progresión · N5". */
+function catalogCoordLabel(
+  zoneCode: string,
+  objectiveCode: string,
+  levelN: number,
+): string {
+  return `${zoneCode} · ${objectiveShort(objectiveCode)} · N${levelN}`;
+}
+
 /**
- * Botón "Guardar como pieza": persiste la pieza (bloque) generada como
- * variación reutilizable del catálogo, preservando la estructura ensamblada
- * (stroke/mode/equipment). Solo se renderiza para propuestas de BLOQUE con
- * coordenada completa.
+ * Guardado de la pieza (bloque) generada como variación reutilizable del
+ * catálogo, preservando la estructura ensamblada (stroke/mode/equipment). Solo
+ * se renderiza para propuestas de BLOQUE con coordenada completa.
+ *
+ * La coordenada DESTINO es explícita ANTES de guardar: el copiloto la rellena
+ * en su tool-call (`generate_swim_block`/`vary_swim_block` la exigen), pero el
+ * coach no la había pedido y la pieza aterrizaba en una celda que nunca vio
+ * (p.ej. "para todos los niveles" → N5 en silencio). Ahora:
+ *   - la zona se muestra fija (la impone el contenido generado: una serie Z4 no
+ *     se archiva en otra zona),
+ *   - objetivo y nivel — que son decisiones de ARCHIVADO, no de contenido — son
+ *     editables con el mismo selector que la tarjeta de dictado
+ *     (`components/voice/workout-split-card.tsx`),
+ *   - el botón dice a dónde va: "Guardar en Z4 · Progresión · N5".
+ * Tras guardar, el toast repite la coordenada y enlaza a la pieza.
  */
 function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
+  const router = useRouter();
   const [state, setState] = React.useState<SaveState>("idle");
+  const [savedBlockId, setSavedBlockId] = React.useState<number | null>(null);
+  const [objectiveCode, setObjectiveCode] = React.useState(block.objective_code);
+  const [levelN, setLevelN] = React.useState(block.level_n);
+
+  // Re-siembra si el copiloto propone OTRA coordenada. `block` se recrea en cada
+  // render (lo produce `parseSwimSession` en chat-message), así que comparamos
+  // por VALOR: por identidad borraríamos la elección del coach en cada render.
+  const proposedCoord = `${block.objective_code}__${block.level_n}`;
+  const [syncedCoord, setSyncedCoord] = React.useState(proposedCoord);
+  if (syncedCoord !== proposedCoord) {
+    setSyncedCoord(proposedCoord);
+    setObjectiveCode(block.objective_code);
+    setLevelN(block.level_n);
+  }
+
+  const zone = asZoneCode(block.zone_code);
+  const destination = catalogCoordLabel(block.zone_code, objectiveCode, levelN);
 
   const handleSave = async () => {
     setState("saving");
     try {
       const res = await saveSwimBlockToCatalog({
         zone_code: block.zone_code,
-        objective_code: block.objective_code,
-        level_n: block.level_n,
+        objective_code: objectiveCode,
+        level_n: levelN,
         description: block.description,
         structure: block.structure,
       });
       if (res.ok) {
+        const blockId = res.data?.block_id ?? null;
         setState("saved");
-        toast.success("Pieza guardada en el catálogo.");
+        setSavedBlockId(blockId);
+        toast.success(`Guardada en ${destination}`, {
+          description: "Natación · catálogo",
+          duration: 8000,
+          action:
+            blockId != null
+              ? {
+                  label: "Ver pieza",
+                  onClick: () => router.push(`/library/blocks/${blockId}`),
+                }
+              : undefined,
+        });
       } else {
         setState("error");
         toast.error(res.error);
@@ -212,34 +279,104 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
     }
   };
 
+  // Confirmación PERSISTENTE en la card (el toast se va; esto se queda): dice en
+  // qué celda aterrizó y enlaza a la pieza, como las variaciones aplicadas.
   if (state === "saved") {
-    return (
+    const label = `Guardada en ${destination}`;
+    return savedBlockId != null ? (
+      <a
+        href={`/library/blocks/${savedBlockId}`}
+        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+      >
+        <Check aria-hidden className="size-3.5" />
+        {label} — ver pieza
+      </a>
+    ) : (
       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
         <Check aria-hidden className="size-3.5" />
-        Guardado en el catálogo
+        {label}
       </span>
     );
   }
 
+  const busy = state === "saving";
+
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      onClick={handleSave}
-      disabled={state === "saving"}
-    >
-      {state === "saving" ? (
-        <Loader2 aria-hidden className="animate-spin" />
-      ) : (
-        <Save aria-hidden />
-      )}
-      {state === "saving"
-        ? "Guardando…"
-        : state === "error"
-          ? "Reintentar guardar"
-          : "Guardar como pieza"}
-    </Button>
+    <div className="flex flex-col gap-2">
+      {/* Coordenada DESTINO — visible y corregible ANTES de guardar. */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          Destino
+        </span>
+        {zone ? (
+          <ZoneBadge code={zone} size="sm" />
+        ) : (
+          <span className="font-mono text-[11px] text-foreground">{block.zone_code}</span>
+        )}
+
+        <Select
+          value={objectiveCode}
+          onValueChange={(v: string | null) => {
+            if (v) setObjectiveCode(v);
+          }}
+          disabled={busy}
+        >
+          <SelectTrigger size="sm" className="text-[11px]" aria-label="Objetivo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SCAFFOLD_OBJECTIVES.map((o) => (
+              <SelectItem key={o.code} value={o.code}>
+                {o.short}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={String(levelN)}
+          onValueChange={(v: string | null) => {
+            if (v) setLevelN(Number.parseInt(v, 10));
+          }}
+          disabled={busy}
+        >
+          <SelectTrigger size="sm" className="text-[11px]" aria-label="Nivel">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SCAFFOLD_LEVELS.map((n) => (
+              <SelectItem key={n} value={String(n)}>
+                N{n}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[10px] text-muted-foreground">
+          Propuesta — revisa la celda antes de guardarla en el catálogo.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={handleSave}
+          disabled={busy}
+        >
+          {busy ? (
+            <Loader2 aria-hidden className="animate-spin" />
+          ) : (
+            <Save aria-hidden />
+          )}
+          {busy
+            ? "Guardando…"
+            : state === "error"
+              ? `Reintentar · ${destination}`
+              : `Guardar en ${destination}`}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -557,11 +694,11 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
           <ApplyVariationButtons target={data.applyTarget} />
         </div>
       ) : data.block ? (
-        // Pieza de generación libre con coordenada: guardar como pieza nueva.
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
-          <p className="text-[10px] text-muted-foreground">
-            Propuesta — revísala antes de guardarla en el catálogo.
-          </p>
+        // Pieza de generación libre con coordenada: guardar como pieza nueva en
+        // una celda EXPLÍCITA (el propio botón dice a dónde va y deja corregir
+        // objetivo/nivel — antes aterrizaba en silencio en la celda que eligió
+        // el copiloto en su tool-call).
+        <div className="border-t border-border/60 pt-2">
           <SaveBlockButton block={data.block} />
         </div>
       ) : (
