@@ -20,7 +20,8 @@ export interface PlanWarning {
    * Código estable (dedupe + estilado): sin_evento | ventana_insuficiente |
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
-   * contenido_generado | calendario_ajustado | ctl_desconocido.
+   * contenido_generado | calendario_ajustado | ctl_desconocido |
+   * brecha_nivel.
    */
   code: string;
   message: string;
@@ -298,6 +299,163 @@ export function schedulerAdjustedWarning(count: number): PlanWarning | null {
   return {
     code: "calendario_ajustado",
     message: `En ${count} ${count === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BRECHA DE NIVEL (el fallback de NIVEL, que hasta ahora era mudo)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// `resolveCatalogWorkout` (resolve-catalog-workout.ts) resuelve una coordenada
+// por TIERS: (disc, zona, nivel, objetivo) → (disc, zona, nivel) → (disc, zona,
+// objetivo) → (disc, zona). Los DOS ÚLTIMOS tiers NO filtran por nivel: cuando
+// la biblioteca no tiene esa (disciplina, zona) al nivel del atleta, el motor
+// entrega igualmente un entreno REAL de la intensidad correcta… pero del nivel
+// que haya. Eso es lo correcto —mejor un entreno de verdad que un hueco— y por
+// eso NO se toca el comportamiento; lo que faltaba era DECIRLO.
+//
+// Medido en un plan real (decdbf61, atleta ~N8): 27 asignaciones de nado Z3
+// servidas con una pieza N3 (brecha −5: todo el tempo de nado del plan era una
+// dosis de un tercio), 11 de bici Z5 con pieza N10 y 2 de bici Z4 con N10
+// (brecha +2 justo donde pasarse es caro). Las otras 164 clavaban el nivel. El
+// coach no tenía NINGUNA señal.
+//
+// Se avisa AGREGADO POR COORDENADA, nunca por asignación: 27 avisos de nado Z3
+// serían otro muro de ruido. Y solo cuenta el fallback de NIVEL — el de ZONA
+// (degradar a la adyacente) ya tiene su propio aviso, `contenido_generado`.
+
+/**
+ * Brecha |nivel_pedido − nivel_asignado| a partir de la cual se avisa. Un
+ * peldaño de diferencia entra dentro del ruido normal de un catálogo (y de la
+ * propia estimación del nivel del atleta); dos ya cambian la dosis de verdad.
+ */
+export const LEVEL_GAP_MIN = 2;
+
+/**
+ * Zona a partir de la cual el tier del atleta está MEDIDO (umbral y arriba): ahí
+ * hay datos propios con los que proponer el escalado, así que la acción es
+ * PROPAGAR la familia. Por debajo (Z1-Z3) el reparto es por función y volumen,
+ * no por un test, y la acción es generar los niveles o crear la familia.
+ */
+const MEASURED_TIER_MIN_ZONE = 4;
+
+/**
+ * Una coordenada (disciplina × zona) servida con un nivel distinto al pedido.
+ * La produce `assignCatalogWorkouts` mientras siembra el calendario (es el único
+ * sitio donde se conocen a la vez el nivel PEDIDO y el ENTREGADO) y la consume
+ * `levelGapWarning`, que agrupa por coordenada y redacta.
+ */
+export interface LevelGapCoord {
+  /** Código de disciplina (`disciplines.code`: natacion | ciclismo | carrera…). */
+  discipline: string;
+  /** Código de la zona PRESCRITA ("Z3"). */
+  zone: string;
+  /** Nivel N que pidió el motor = el del atleta EN ESA disciplina. */
+  requestedLevelN: number;
+  /** Nivel N del entreno que la biblioteca pudo dar. */
+  assignedLevelN: number;
+  /** Nº de asignaciones de esa coordenada servidas con ese nivel. */
+  count: number;
+  /** ¿El bloque entregado pertenece a una familia (escalera propagable)? */
+  hasFamily: boolean;
+}
+
+/** Nº de zona de un código "Z3" → 3; NaN si no aplica. */
+function zoneNumber(zoneCode: string): number {
+  const n = Number(zoneCode.replace(/\D/g, ""));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Etiqueta de coach para una disciplina; el código crudo si no se conoce. */
+function disciplineLabel(code: string): string {
+  const meta = (INTENT_DISCIPLINE_META as Record<string, { label: string } | undefined>)[code];
+  return meta?.label ?? code;
+}
+
+/** "N3" | "N3 y N5" | "N3, N5 y N7". */
+function joinLevels(levels: readonly number[]): string {
+  const ns = levels.map((n) => `N${n}`);
+  if (ns.length <= 1) return ns[0] ?? "";
+  return `${ns.slice(0, -1).join(", ")} y ${ns[ns.length - 1]}`;
+}
+
+/** "Natación Z3" | "Bici Z5 y Bici Z4". */
+function joinCoords(coords: readonly string[]): string {
+  if (coords.length <= 1) return coords[0] ?? "";
+  return `${coords.slice(0, -1).join(", ")} y ${coords[coords.length - 1]}`;
+}
+
+/**
+ * Aviso de BRECHA DE NIVEL: coordenadas cuya biblioteca no tiene el nivel del
+ * atleta y que el motor sirvió con el peldaño más cercano. Puro y determinista.
+ *
+ * Agrega por COORDENADA (disciplina × zona) sumando las asignaciones y juntando
+ * los niveles servidos, filtra las brechas < `LEVEL_GAP_MIN` (defensivo: el
+ * caller ya lo hace) y ordena por impacto (nº de sesiones) para que la primera
+ * frase sea la que más duele. `null` si no hay ninguna brecha.
+ *
+ * La ACCIÓN depende del caso: en zonas de tier MEDIDO (Z4+) con familia se
+ * propaga la escalera desde los datos del propio atleta; sin familia, o en
+ * Z1-Z3, hay que generar los niveles con el copiloto de biblioteca (o crear la
+ * familia primero).
+ */
+export function levelGapWarning(gaps: readonly LevelGapCoord[]): PlanWarning | null {
+  const merged = new Map<
+    string,
+    { discipline: string; zone: string; requestedLevelN: number; levels: Set<number>; count: number; hasFamily: boolean }
+  >();
+  for (const g of gaps) {
+    if (!Number.isFinite(g.requestedLevelN) || !Number.isFinite(g.assignedLevelN)) continue;
+    if (Math.abs(g.assignedLevelN - g.requestedLevelN) < LEVEL_GAP_MIN) continue;
+    if (g.count <= 0) continue;
+    const key = `${g.discipline}|${g.zone}`;
+    const prev = merged.get(key);
+    if (prev) {
+      prev.levels.add(g.assignedLevelN);
+      prev.count += g.count;
+      // Conservador: basta que UNA de las piezas servidas no tenga familia para
+      // que la acción sea "crea la familia" en vez de "propágala".
+      prev.hasFamily = prev.hasFamily && g.hasFamily;
+    } else {
+      merged.set(key, {
+        discipline: g.discipline,
+        zone: g.zone,
+        requestedLevelN: g.requestedLevelN,
+        levels: new Set([g.assignedLevelN]),
+        count: g.count,
+        hasFamily: g.hasFamily,
+      });
+    }
+  }
+  if (merged.size === 0) return null;
+
+  const rows = [...merged.values()].sort(
+    (a, b) => b.count - a.count || a.discipline.localeCompare(b.discipline) || a.zone.localeCompare(b.zone),
+  );
+  const label = (r: (typeof rows)[number]) => `${disciplineLabel(r.discipline)} ${r.zone}`;
+  const detalle = rows
+    .map((r) => {
+      const niveles = joinLevels([...r.levels].sort((x, y) => x - y));
+      const verbo = r.levels.size === 1 ? "se asignó" : "se asignaron";
+      return `${label(r)} pedía N${r.requestedLevelN} y ${verbo} ${niveles} (${r.count} ${r.count === 1 ? "sesión" : "sesiones"})`;
+    })
+    .join("; ");
+
+  const propaga = rows.filter((r) => zoneNumber(r.zone) >= MEASURED_TIER_MIN_ZONE && r.hasFamily);
+  const genera = rows.filter((r) => !(zoneNumber(r.zone) >= MEASURED_TIER_MIN_ZONE && r.hasFamily));
+  const acciones = [
+    propaga.length > 0
+      ? ` En ${joinCoords(propaga.map(label))}, propaga la familia con la propuesta desde tus datos (biblioteca → bloque → escalado).`
+      : "",
+    genera.length > 0
+      ? ` En ${joinCoords(genera.map(label))}, genera los niveles con el copiloto de biblioteca o crea la familia.`
+      : "",
+  ].join("");
+
+  const n = rows.length;
+  return {
+    code: "brecha_nivel",
+    message: `En ${n} ${n === 1 ? "coordenada" : "coordenadas"} (disciplina × zona) la biblioteca no tiene el nivel del atleta y el motor sirvió el entreno más cercano: ${detalle}. Por debajo la dosis se queda corta; por encima, y más en las zonas de calidad, se pasa.${acciones}`,
   };
 }
 

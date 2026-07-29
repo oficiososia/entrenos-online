@@ -5,7 +5,9 @@ import {
   computePlanWarnings,
   ctlUnknownWarning,
   generatedContentWarning,
+  levelGapWarning,
   CTL_UNKNOWN_WARNING_CODE,
+  type LevelGapCoord,
 } from "./plan-warnings";
 
 const BASE = {
@@ -305,6 +307,113 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   });
 });
 
+// ---------------------------------------------------------------------------
+// levelGapWarning — el fallback de NIVEL deja de ser mudo
+// ---------------------------------------------------------------------------
+//
+// Medido en el plan real decdbf61 (atleta ~N8): 27 asignaciones de nado Z3 con
+// pieza N3, 11 de bici Z5 con N10 y 2 de bici Z4 con N10; las otras 164
+// clavaban el nivel. El aviso tiene que salir UNA vez, agregado por coordenada
+// y con el conteo — no 40 veces.
+
+function gap(overrides: Partial<LevelGapCoord> = {}): LevelGapCoord {
+  return {
+    discipline: "natacion",
+    zone: "Z3",
+    requestedLevelN: 8,
+    assignedLevelN: 3,
+    count: 27,
+    hasFamily: true,
+    ...overrides,
+  };
+}
+
+describe("levelGapWarning (brecha de nivel: la biblioteca no tiene el nivel del atleta)", () => {
+  it("sin brechas → sin aviso", () => {
+    expect(levelGapWarning([])).toBeNull();
+  });
+
+  it("brecha de 1 peldaño → NO avisa (ruido normal del catálogo)", () => {
+    expect(levelGapWarning([gap({ assignedLevelN: 7 })])).toBeNull();
+    expect(levelGapWarning([gap({ assignedLevelN: 9 })])).toBeNull();
+  });
+
+  it("brecha ≥ 2 → UN aviso con código estable, la coordenada, pedido vs asignado y el conteo", () => {
+    const w = levelGapWarning([gap()]);
+    expect(w?.code).toBe("brecha_nivel");
+    expect(w?.message).toContain("Natación Z3");
+    expect(w?.message).toContain("N8");
+    expect(w?.message).toContain("N3");
+    expect(w?.message).toContain("27 sesiones");
+  });
+
+  it("brecha POR ARRIBA también avisa (pasarse en calidad es caro)", () => {
+    const w = levelGapWarning([gap({ discipline: "ciclismo", zone: "Z5", assignedLevelN: 10, count: 11 })]);
+    expect(w?.message).toContain("Bici Z5");
+    expect(w?.message).toContain("N10");
+    expect(w?.message).toContain("11 sesiones");
+  });
+
+  it("AGREGA por coordenada: 40 asignaciones en 3 coordenadas → 1 aviso con 3 cláusulas", () => {
+    const w = levelGapWarning([
+      gap(),
+      gap({ discipline: "ciclismo", zone: "Z5", assignedLevelN: 10, count: 11 }),
+      gap({ discipline: "ciclismo", zone: "Z4", assignedLevelN: 10, count: 2 }),
+    ]);
+    expect(w?.message).toContain("En 3 coordenadas");
+    // Ordenado por impacto: la de más sesiones va primero.
+    expect(w!.message.indexOf("Natación Z3")).toBeLessThan(w!.message.indexOf("Bici Z5"));
+    expect(w!.message.indexOf("Bici Z5")).toBeLessThan(w!.message.indexOf("Bici Z4"));
+  });
+
+  it("misma coordenada servida con DOS niveles distintos → sigue siendo UNA cláusula, con la suma", () => {
+    const w = levelGapWarning([
+      gap({ assignedLevelN: 3, count: 20 }),
+      gap({ assignedLevelN: 5, count: 7 }),
+    ]);
+    expect(w?.message).toContain("En 1 coordenada");
+    expect(w?.message).toContain("se asignaron N3 y N5");
+    expect(w?.message).toContain("27 sesiones");
+  });
+
+  it("ACCIÓN — zona de tier MEDIDO (Z4+) con familia → propagar la familia desde tus datos", () => {
+    const w = levelGapWarning([gap({ discipline: "ciclismo", zone: "Z5", assignedLevelN: 10, hasFamily: true })]);
+    expect(w?.message).toContain("propaga la familia");
+    expect(w?.message).toContain("biblioteca → bloque → escalado");
+    expect(w?.message).not.toContain("copiloto de biblioteca");
+  });
+
+  it("ACCIÓN — Z1-Z3 → generar los niveles con el copiloto o crear la familia (aunque haya familia)", () => {
+    const w = levelGapWarning([gap({ zone: "Z2", hasFamily: true })]);
+    expect(w?.message).toContain("copiloto de biblioteca");
+    expect(w?.message).not.toContain("propaga la familia");
+  });
+
+  it("ACCIÓN — Z4+ SIN familia → tampoco se puede propagar: crear la familia", () => {
+    const w = levelGapWarning([gap({ zone: "Z5", hasFamily: false })]);
+    expect(w?.message).toContain("crea la familia");
+    expect(w?.message).not.toContain("propaga la familia");
+  });
+
+  it("cada coordenada recibe SU acción cuando se mezclan los dos casos", () => {
+    const w = levelGapWarning([
+      gap({ discipline: "ciclismo", zone: "Z5", assignedLevelN: 10, count: 11, hasFamily: true }),
+      gap(),
+    ]);
+    expect(w?.message).toContain("En Bici Z5, propaga la familia");
+    expect(w?.message).toContain("En Natación Z3, genera los niveles");
+  });
+
+  it("es determinista y no depende del orden de entrada", () => {
+    const a = [gap(), gap({ discipline: "ciclismo", zone: "Z5", assignedLevelN: 10, count: 11 })];
+    expect(levelGapWarning(a)).toEqual(levelGapWarning([...a].reverse()));
+  });
+
+  it("descarta entradas sin sesiones (defensivo)", () => {
+    expect(levelGapWarning([gap({ count: 0 })])).toBeNull();
+  });
+});
+
 describe("appendPlanWarning (P2 auditoría: upsert por periodization_id+code, no INSERT plano)", () => {
   it("hace upsert con onConflict periodization_id,code — evita fila duplicada en regeneraciones solapadas (doble clic)", async () => {
     const calls: Array<{ table: string; payload: unknown; opts: unknown }> = [];
@@ -344,5 +453,31 @@ describe("appendPlanWarning (P2 auditoría: upsert por periodization_id+code, no
 
     const err = await appendPlanWarning(supabase, "p1", { code: "x", message: "y" });
     expect(err).toBe("boom");
+  });
+
+  it("re-asignar NO duplica el aviso: dos upserts del mismo código dejan UNA fila (unique periodization_id,code)", async () => {
+    // Fake que honra el `onConflict` real de la tabla (20260711130000_plan_warnings.sql).
+    const table: Array<{ periodization_id: string; code: string; message: string }> = [];
+    const supabase = {
+      from() {
+        return {
+          upsert(payload: { periodization_id: string; code: string; message: string }) {
+            const i = table.findIndex(
+              (r) => r.periodization_id === payload.periodization_id && r.code === payload.code,
+            );
+            if (i >= 0) table[i] = payload;
+            else table.push(payload);
+            return Promise.resolve({ error: null });
+          },
+        };
+      },
+    };
+
+    const warn = levelGapWarning([gap()])!;
+    await appendPlanWarning(supabase, "p1", warn);
+    await appendPlanWarning(supabase, "p1", warn);
+
+    expect(table).toHaveLength(1);
+    expect(table[0].code).toBe("brecha_nivel");
   });
 });

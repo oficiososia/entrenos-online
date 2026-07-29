@@ -104,6 +104,7 @@ import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-worko
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
+import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
 import type { ScheduledDay } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { isMissingColumnError } from "./validation-queue";
@@ -238,6 +239,15 @@ export type AssignResult =
        * arriesgarse a que los dos no coincidan. Aditivo: nadie mas lo lee.
        */
       weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }>;
+      /**
+       * BRECHA DE NIVEL, agregada por (disciplina, zona, nivel entregado): las
+       * coordenadas del ALCANCE cuya biblioteca no tenía el nivel del atleta y
+       * que `resolveCatalogWorkout` sirvió con otro (sus dos últimos tiers no
+       * filtran por nivel — ver el § de plan-warnings.ts). El fallback es
+       * CORRECTO y no se toca; lo que faltaba era la señal. `fillFotoGridCore`
+       * la convierte en el aviso `brecha_nivel`. Vacío = todo clavado.
+       */
+      levelGaps: LevelGapCoord[];
     }
   | { ok: false; error: string };
 
@@ -679,7 +689,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [] };
+    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [] };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -766,6 +776,11 @@ export async function assignCatalogWorkouts(
   let generated = 0;
   let unresolved = 0;
   let schedWarningWeeks = 0;
+  /**
+   * BRECHA DE NIVEL, acumulada por (disciplina|zona|nivel entregado) — nunca por
+   * asignación: 27 avisos de nado Z3 serían un muro. Ver el § de plan-warnings.ts.
+   */
+  const levelGapByKey = new Map<string, LevelGapCoord>();
   const weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }> = [];
   const addDays = (iso: string, n: number): string => {
     const [y, m, d] = iso.split("-").map(Number);
@@ -901,6 +916,34 @@ export async function assignCatalogWorkouts(
       }
 
       if (res.generated && inScopeWeek) generated += 1;
+
+      // ── BRECHA DE NIVEL ─────────────────────────────────────────────────
+      // `resolveCatalogWorkout` cae al nivel que HAYA cuando la biblioteca no
+      // tiene esa (disciplina, zona) al nivel del atleta (sus tiers 3 y 4 no
+      // filtran por nivel). Se anota la brecha para que el coach la vea; el
+      // comportamiento NO cambia. Solo el fallback de NIVEL: el de ZONA
+      // (`res.generated`) ya se cuenta arriba y tiene su aviso propio
+      // (`contenido_generado`), y ahí el nivel es un efecto secundario del
+      // hueco de zona, no un hueco de nivel de esa coordenada.
+      if (inScopeWeek && !res.generated) {
+        const requestedLevelN = levelNFor(o.discCode);
+        const assignedLevelN = nByLevelId.get(block.levelId);
+        if (assignedLevelN != null && Math.abs(assignedLevelN - requestedLevelN) >= LEVEL_GAP_MIN) {
+          const key = `${o.discCode}|${o.zoneCode}|${assignedLevelN}`;
+          const prev = levelGapByKey.get(key);
+          if (prev) prev.count += 1;
+          else
+            levelGapByKey.set(key, {
+              discipline: o.discCode,
+              zone: o.zoneCode,
+              requestedLevelN,
+              assignedLevelN,
+              count: 1,
+              hasFamily: block.familyId != null,
+            });
+        }
+      }
+
       placed.push({
         zoneCode: o.zoneCode,
         discCode: o.discCode,
@@ -1031,5 +1074,6 @@ export async function assignCatalogWorkouts(
     preserved: survivors.length,
     skippedOccupied,
     weekSchedules,
+    levelGaps: [...levelGapByKey.values()],
   };
 }

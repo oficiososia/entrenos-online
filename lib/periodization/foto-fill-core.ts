@@ -37,7 +37,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 
@@ -645,6 +645,16 @@ export async function fillFotoGridCore(
       if (schedWarn) {
         const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
         if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
+      }
+      // BRECHA DE NIVEL: coordenadas servidas con un nivel que no es el del
+      // atleta porque la biblioteca no lo tiene (el fallback de nivel de
+      // resolveCatalogWorkout, hasta ahora mudo). Agregado por coordenada, con
+      // la acción según el caso. Idempotente por el upsert (periodization_id,
+      // code) de appendPlanWarning + el delete+insert del paso 1c.
+      const gapWarn = levelGapWarning(assigned.levelGaps);
+      if (gapWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, gapWarn);
+        if (wErr) console.error("[fillFotoGridCore] brecha_nivel", wErr);
       }
     }
 

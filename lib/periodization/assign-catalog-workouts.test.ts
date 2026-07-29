@@ -832,6 +832,7 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       preserved: 0,
       skippedOccupied: 0,
       weekSchedules: [],
+      levelGaps: [],
     });
     expect(deletedIds).toEqual([]);
     expect(insertedRows).toEqual([]);
@@ -1295,6 +1296,252 @@ describe("assignCatalogWorkouts — la escalera NO rompe el determinismo del alc
     // Y el peldaño de la semana 4 (la primera del alcance) es el que le tocaba
     // por historia, no el 1 de "familia estrenada".
     expect(rungsByWeek(partial.insertedRows, true)[3]).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BRECHA DE NIVEL — el fallback de NIVEL deja de ser mudo
+// ---------------------------------------------------------------------------
+//
+// `resolveCatalogWorkout` resuelve por tiers y sus DOS ÚLTIMOS no filtran por
+// nivel: si la biblioteca no tiene esa (disciplina, zona) al nivel del atleta,
+// entrega igualmente un entreno real… del nivel que haya. Medido en el plan
+// decdbf61 (atleta ~N8): 27 asignaciones de nado Z3 con pieza N3 y 11 de bici
+// Z5 con N10, sin ninguna señal para el coach. El comportamiento NO cambia
+// (mejor un entreno real que un hueco); lo que se añade es el AVISO, agregado
+// por coordenada.
+//
+// Fixture: 3 semanas × 3 sesiones (nado Z3, nado Z2, carrera Z5) para un atleta
+// N8 en las dos disciplinas. El catálogo tiene nado Z2 a N8 (clava: sin aviso),
+// nado Z3 solo a N3 (brecha −5, sin familia) y carrera Z5 solo a N10 (brecha
+// +2, CON familia de 3 peldaños → acción "propaga la familia").
+
+const ZONE_Z5 = 50;
+const FAM_Z5 = "70000000-0000-4000-8000-00000000fb01";
+const GAP_WEEKS = ["2026-03-02", "2026-03-09", "2026-03-16"];
+const GAP_MICRO_IDS = GAP_WEEKS.map((_, i) => `42000000-0000-4000-8000-00000000000${i + 1}`);
+/** Nivel REAL del atleta en las dos disciplinas del fixture. */
+const GAP_LEVELS = { natacion: 8, carrera: 8 } as const;
+
+interface GapFixtureOptions {
+  /** Pone TODO el catálogo al nivel del atleta (N8) → ninguna brecha. */
+  allAtAthleteLevel?: boolean;
+  existingAssignments?: FakeExistingAssignment[];
+}
+
+function makeGapSupabase(opts: GapFixtureOptions = {}): {
+  supabase: SupabaseLike;
+  insertedRows: FakeAssignmentRow[];
+} {
+  const insertedRows: FakeAssignmentRow[] = [];
+  const levelId = (n: number) => 100 + n;
+  const swimZ3LevelN = opts.allAtAthleteLevel ? 8 : 3;
+  const runZ5LevelN = opts.allAtAthleteLevel ? 8 : 10;
+  const block = (
+    disciplineId: number,
+    zoneId: number,
+    levelN: number,
+    familyId: string | null,
+  ) => ({ discipline_id: disciplineId, zone_id: zoneId, objective_id: 1, level_id: levelId(levelN), estimated_tss: 45, family_id: familyId });
+  const catalog = [
+    // nado Z3: DOS variaciones, ninguna al nivel del atleta (salvo allAtAthleteLevel).
+    { id: 3101, variation_index: null, workout_blocks: block(DISC_NATACION, ZONE_Z3, swimZ3LevelN, null) },
+    { id: 3102, variation_index: null, workout_blocks: block(DISC_NATACION, ZONE_Z3, swimZ3LevelN, null) },
+    // nado Z2: SÍ al nivel del atleta — el control de que no se avisa de más.
+    { id: 2801, variation_index: null, workout_blocks: block(DISC_NATACION, ZONE_Z2, 8, null) },
+    { id: 2802, variation_index: null, workout_blocks: block(DISC_NATACION, ZONE_Z2, 8, null) },
+    // carrera Z5: familia de 3 peldaños, todos al MISMO nivel (equivocado).
+    ...[1, 2, 3].map((vi) => ({
+      id: 5100 + vi,
+      variation_index: vi,
+      workout_blocks: block(DISC_CARRERA, ZONE_Z5, runZ5LevelN, FAM_Z5),
+    })),
+  ];
+  const supabase: SupabaseLike = {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    from(table: string): any {
+      switch (table) {
+        case "disciplines":
+          return makeChain({
+            data: [
+              { id: DISC_NATACION, code: "natacion" },
+              { id: DISC_CARRERA, code: "carrera" },
+            ],
+            error: null,
+          });
+        case "zones":
+          return makeChain({
+            data: [
+              { id: ZONE_Z2, code: "Z2" },
+              { id: ZONE_Z3, code: "Z3" },
+              { id: ZONE_Z5, code: "Z5" },
+            ],
+            error: null,
+          });
+        case "athlete_levels":
+          return makeChain({ data: Array.from({ length: 10 }, (_, i) => ({ id: levelId(i + 1), n: i + 1 })), error: null });
+        case "objectives":
+          return makeChain({ data: [], error: null });
+        case "periodizations":
+          return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
+        case "athletes":
+          return makeChain({ data: { available_days: [1, 2, 3, 4, 5, 6, 7] }, error: null });
+        case "athlete_discipline_levels":
+          return makeChain({ data: [], error: null });
+        case "workouts":
+          return makeChain({ data: catalog, error: null });
+        case "mesocycles":
+          return makeChain({ data: [{ id: MESO_ID, phase_id: PHASE_ID }], error: null });
+        case "training_phases":
+          return makeChain({ data: [{ id: PHASE_ID, code: "especifico" }], error: null });
+        case "microcycles":
+          return makeChain({
+            data: GAP_MICRO_IDS.map((id, i) => ({
+              id,
+              week_start: GAP_WEEKS[i]!,
+              microcycle_type: "CARGA",
+              mesocycle_id: MESO_ID,
+              target_tss: 300,
+            })),
+            error: null,
+          });
+        case "microcycle_zone_distribution":
+          return makeFilteredChain(
+            GAP_MICRO_IDS.flatMap((microcycle_id) => [
+              { microcycle_id, zone_id: ZONE_Z3, discipline_id: DISC_NATACION, planned_sessions_count: 1 },
+              { microcycle_id, zone_id: ZONE_Z2, discipline_id: DISC_NATACION, planned_sessions_count: 1 },
+              { microcycle_id, zone_id: ZONE_Z5, discipline_id: DISC_CARRERA, planned_sessions_count: 1 },
+            ]),
+          );
+        case "microcycle_plan_volume":
+          return makeFilteredChain(
+            GAP_MICRO_IDS.flatMap((microcycle_id) =>
+              [DISC_NATACION, DISC_CARRERA].map((discipline_id) => ({
+                microcycle_id,
+                discipline_id,
+                planned_duration_s: 3 * 3600,
+                planned_sessions_count: 2,
+              })),
+            ),
+          );
+        case "workout_assignments":
+          return {
+            select: () => makeFilteredChain(opts.existingAssignments ?? []),
+            delete: () => {
+              const chain: Record<string, unknown> = {};
+              chain.in = () => makeChain({ error: null });
+              chain.eq = () => chain;
+              chain.then = (resolve: (v: unknown) => void) => Promise.resolve({ error: null }).then(resolve);
+              return chain;
+            },
+            insert: (rows: FakeAssignmentRow[]) => {
+              insertedRows.push(...rows);
+              return Promise.resolve({ error: null });
+            },
+          };
+        default:
+          throw new Error(`fake supabase (brecha de nivel): tabla no esperada: "${table}"`);
+      }
+    },
+  };
+  return { supabase, insertedRows };
+}
+
+describe("assignCatalogWorkouts — brecha de nivel (el fallback de nivel deja de ser mudo)", () => {
+  it("brecha ≥2 → UN registro agregado POR COORDENADA con el conteo, no uno por asignación", async () => {
+    const { supabase } = makeGapSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // 9 asignaciones (3 semanas × 3 sesiones) → 2 coordenadas con brecha, no 6 avisos.
+    expect(result.created).toBe(9);
+    expect(result.levelGaps).toEqual([
+      { discipline: "natacion", zone: "Z3", requestedLevelN: 8, assignedLevelN: 3, count: 3, hasFamily: false },
+      { discipline: "carrera", zone: "Z5", requestedLevelN: 8, assignedLevelN: 10, count: 3, hasFamily: true },
+    ]);
+  });
+
+  it("la coordenada que SÍ tiene el nivel del atleta (nado Z2) no aparece", async () => {
+    const { supabase } = makeGapSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+    });
+
+    expect(result.ok && result.levelGaps.some((g) => g.zone === "Z2")).toBe(false);
+  });
+
+  it("catálogo completo al nivel del atleta → CERO brechas (no se avisa de más)", async () => {
+    const { supabase } = makeGapSupabase({ allAtAthleteLevel: true });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.created).toBe(9);
+    expect(result.levelGaps).toEqual([]);
+  });
+
+  it("re-asignar NO acumula: la segunda pasada da exactamente las mismas brechas", async () => {
+    const first = makeGapSupabase();
+    const r1 = await assignCatalogWorkouts(first.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+    });
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+
+    // Lo que la primera pasada dejó en BD, tal cual, para la segunda.
+    const persisted = first.insertedRows.map((r, i) =>
+      existingAssignment({
+        id: `motor-${i}`,
+        microcycle_id: r.microcycle_id,
+        scheduled_date: r.scheduled_date,
+        workout_id: r.workout_id,
+        planned_tss: r.planned_tss,
+        custom_description: r.custom_description,
+        generated_status: r.generated_status ?? null,
+      }),
+    );
+    const second = makeGapSupabase({ existingAssignments: persisted });
+    const r2 = await assignCatalogWorkouts(second.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+    });
+
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.levelGaps).toEqual(r1.levelGaps);
+  });
+
+  it("solo cuenta las semanas DEL ALCANCE (regenerar una semana no infla el conteo)", async () => {
+    const { supabase } = makeGapSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: GAP_LEVELS,
+      microcycleIds: [GAP_MICRO_IDS[0]!],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.levelGaps.map((g) => g.count)).toEqual([1, 1]);
+  });
+
+  it("una brecha de UN peldaño no se registra (ruido normal del catálogo)", async () => {
+    const { supabase } = makeGapSupabase();
+
+    // El atleta es N9 en carrera: el catálogo solo tiene N10 → brecha 1.
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: { natacion: 8, carrera: 9 },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.levelGaps.map((g) => g.zone)).toEqual(["Z3"]);
   });
 });
 
