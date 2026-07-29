@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+// TYPE-ONLY (se borra al compilar): solo alimenta el guard de deriva de los
+// códigos de deporte/distancia del evento objetivo, más abajo.
+import type {
+  GoalDistance,
+  GoalSport,
+} from "@/lib/periodization/goal-events-queries";
+
 export const signInSchema = z.object({
   email: z
     .string()
@@ -668,6 +675,61 @@ const optionalDateOnly = z.preprocess(
     .optional(),
 );
 
+/* --- Evento objetivo declarado EN EL BORRADOR de creación ------------------ */
+//
+// Códigos de `athlete_goal_events.sport` / `.distance`. El tipo canónico vive en
+// lib/periodization/goal-events-queries.ts (GoalSport/GoalDistance) y el
+// `satisfies` de abajo impide que estas listas se desvíen de él. Se declaran aquí
+// (en vez de importar SPORT_VALUES/DISTANCE_VALUES de
+// lib/ai/periodization-draft-prompt.ts, que son las MISMAS listas con el MISMO
+// guard) porque este módulo es zod puro sin dependencias de runtime y lo importan
+// tanto cliente como servidor; el `import type` de arriba se borra al compilar.
+const GOAL_SPORT_CODES = [
+  "triathlon",
+  "run",
+  "bike",
+  "swim",
+  "duathlon",
+  "other",
+] as const satisfies readonly GoalSport[];
+
+const GOAL_DISTANCE_CODES = [
+  "sprint",
+  "olympic",
+  "70.3",
+  "ironman",
+  "half_marathon",
+  "marathon",
+  "5k",
+  "10k",
+  "ultra",
+  "custom",
+] as const satisfies readonly GoalDistance[];
+
+// Ausente / vacío / código desconocido => null (NO error de validación): estos
+// campos son una PISTA opcional para resolver la banda de distancia, nunca un
+// motivo para bloquear la creación del plan.
+const goalSportSchema = z
+  .preprocess(
+    (v) =>
+      typeof v === "string" && (GOAL_SPORT_CODES as readonly string[]).includes(v)
+        ? v
+        : null,
+    z.enum(GOAL_SPORT_CODES).nullable(),
+  )
+  .transform((v) => v ?? null);
+
+const goalDistanceSchema = z
+  .preprocess(
+    (v) =>
+      typeof v === "string" &&
+      (GOAL_DISTANCE_CODES as readonly string[]).includes(v)
+        ? v
+        : null,
+    z.enum(GOAL_DISTANCE_CODES).nullable(),
+  )
+  .transform((v) => v ?? null);
+
 export const mesocyclePlanSchema = z.object({
   phase_code: phaseCode,
   start_date: dateOnly,
@@ -697,6 +759,24 @@ export const periodizationCreateSchema = z.object({
   mesocycles: z
     .array(mesocyclePlanSchema)
     .min(1, "Define al menos un mesociclo"),
+  /**
+   * Deporte y distancia del evento OBJETIVO tal y como los tiene el BORRADOR en
+   * el momento de crear (lienzo del alta conversacional o formulario del
+   * diálogo). Opcionales y ADITIVOS: quien no los pase se comporta EXACTAMENTE
+   * como antes (la banda se resuelve consultando `athlete_goal_events`).
+   *
+   * POR QUÉ EXISTEN (bug de la clase evs[0], 4º hermano): la carrera se escribe
+   * en `athlete_goal_events` DESPUÉS de crear el plan
+   * (`upsertPeriodizationGoalEvent`), así que dentro de `createPeriodization` la
+   * carrera de ESTE plan todavía no está en BD. Para el caso más común -- atleta
+   * sin eventos previos -- la consulta devolvía [] y la banda caía a "all": el
+   * pico se sembraba con la plantilla GENÉRICA (Z5/Z6/Z7) aunque el borrador
+   * dijera "ironman", y la propuesta de objetivos salía con banda de calidad
+   * VO2 en los 4 bloques. El borrador SÍ sabe la distancia; con estos campos
+   * llega a la siembra sin depender de ninguna consulta.
+   */
+  event_sport: goalSportSchema,
+  event_distance: goalDistanceSchema,
 });
 
 export type PeriodizationCreateInput = z.infer<typeof periodizationCreateSchema>;

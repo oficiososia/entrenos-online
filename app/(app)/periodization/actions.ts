@@ -84,6 +84,17 @@ interface CreatePayload {
     notes: string | null;
     weekly_hours_target: number | null;
   }>;
+  /**
+   * Evento OBJETIVO declarado en el BORRADOR (deporte + distancia), tal y como
+   * está en el lienzo/formulario en el instante de crear. Opcionales: sin ellos
+   * el comportamiento es el de siempre (banda resuelta desde
+   * `athlete_goal_events`). Con ellos, la banda de distancia con la que se
+   * SIEMBRAN los %zona y se PROPONEN los objetivos de bloque sale del borrador,
+   * que es la única fuente que ya sabe la distancia en este punto del flujo
+   * (la carrera se enlaza DESPUÉS, ver periodizationCreateSchema en lib/schemas).
+   */
+  event_sport?: string | null;
+  event_distance?: string | null;
 }
 
 
@@ -147,27 +158,50 @@ export async function createPeriodization(
   let planModality: Modality = "triathlon";
   let includesGym = false;
   try {
-    const { data: evRows } = await supabase
-      .from("athlete_goal_events")
-      .select("distance, periodization_id, sport, event_date")
-      .eq("athlete_id", data.athlete_id);
-    const evs = (evRows ?? []) as Array<{
-      distance: string | null;
-      periodization_id: string | null;
-      sport: string | null;
-      event_date: string | null;
-    }>;
-    // Evento OBJETIVO del plan → banda de distancia con la que se SIEMBRAN los
-    // %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos).
-    // Selección extraída a selectPlanTargetEvent (lib/periodization/
-    // resolve-target-event.ts) — ese módulo documenta el bug que arregla
-    // (evs[0] arbitrario → Ironman+Olímpico sembraba el olímpico con banda
-    // "long", pico sin Z5) y es la MISMA función que usa
-    // lib/periodization/reseed-zone-targets.ts para re-sembrar planes ya
-    // creados con la banda equivocada — una sola fuente de verdad.
-    const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
-    planDistanceBand = distanceToBand(linked?.distance ?? null);
-    planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
+    // -----------------------------------------------------------------------
+    // Banda de distancia + modalidad del evento OBJETIVO. Con ellas se SIEMBRAN
+    // los %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos) y
+    // se PROPONEN los objetivos de bloque. Dos fuentes, en este orden:
+    //
+    //  1. EL BORRADOR (`event_distance`/`event_sport` del payload). Es la fuente
+    //     CORRECTA en creación: quien crea el plan ya eligió la distancia en el
+    //     lienzo/formulario, y la carrera se escribe en `athlete_goal_events`
+    //     DESPUÉS de esta función (upsertPeriodizationGoalEvent), así que la
+    //     consulta de abajo NO puede verla todavía. Sin este camino, un atleta
+    //     sin eventos previos creaba su Ironman con banda "all" → pico sembrado
+    //     con la plantilla GENÉRICA (Z5 5.8 / Z6 4.4 / Z7 1.5, cuando long/peak
+    //     es umbral) y objetivos propuestos con banda de calidad VO2 en los 4
+    //     bloques. El borrador manda: no se "corrige" con la carrera de otro plan.
+    //  2. Sin borrador (llamantes antiguos): `athlete_goal_events` vía
+    //     selectPlanTargetEvent (lib/periodization/resolve-target-event.ts) — ese
+    //     módulo documenta el bug que arregla (evs[0] arbitrario → Ironman+
+    //     Olímpico sembraba el olímpico con banda "long", pico sin Z5) y es la
+    //     MISMA función que usa lib/periodization/reseed-zone-targets.ts para
+    //     re-sembrar planes ya creados con la banda equivocada.
+    // -----------------------------------------------------------------------
+    const draftDistance = data.event_distance ?? null;
+    const draftSport = data.event_sport ?? null;
+    if (draftDistance || draftSport) {
+      planDistanceBand = distanceToBand(draftDistance);
+      planModality = resolveModality(
+        draftSport,
+        (draftDistance ?? "custom") as EventDistance,
+      );
+    } else {
+      const { data: evRows } = await supabase
+        .from("athlete_goal_events")
+        .select("distance, periodization_id, sport, event_date")
+        .eq("athlete_id", data.athlete_id);
+      const evs = (evRows ?? []) as Array<{
+        distance: string | null;
+        periodization_id: string | null;
+        sport: string | null;
+        event_date: string | null;
+      }>;
+      const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
+      planDistanceBand = distanceToBand(linked?.distance ?? null);
+      planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
+    }
     declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
     disciplineLevels = await resolveDisciplineLevels(supabase, data.athlete_id);
     const { data: athRow } = await supabase

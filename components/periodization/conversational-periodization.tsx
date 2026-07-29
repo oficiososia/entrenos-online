@@ -442,6 +442,15 @@ export function ConversationalPeriodizationSurface({
           notes: combinedNotes ? combinedNotes : null,
           methodology_id: d.methodology_id || null,
           mesocycles,
+          // El borrador YA sabe la distancia (el copiloto la dedujo del nombre de
+          // la prueba y la ves en el lienzo). Va con la creación para que la
+          // SIEMBRA de %zona y la PROPUESTA de objetivos usen la banda REAL:
+          // `upsertPeriodizationGoalEvent` corre DESPUÉS (ver justo abajo), así
+          // que dentro de createPeriodization la carrera de este plan todavía no
+          // existe en BD y sin esto la banda caía a "all" (pico genérico con
+          // Z5/Z6/Z7 en un Ironman, objetivos con banda VO2 en los 4 bloques).
+          event_sport: d.sport || null,
+          event_distance: d.distance || null,
         });
 
         if (!res.ok) return { ok: false, error: res.error };

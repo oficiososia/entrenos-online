@@ -448,6 +448,12 @@ export function NewPeriodizationDialog({
         end_date: endDate,
         notes: notes.trim() ? notes.trim() : null,
         methodology_id: methodologyId || null,
+        // El BORRADOR manda la banda de distancia de la siembra. Sin esto, la
+        // carrera se enlaza DESPUÉS de crear (mismo orden que el flujo
+        // conversacional) y la siembra caía a la plantilla genérica "all" para
+        // un atleta sin carreras previas en BD.
+        event_sport: eventSport || null,
+        event_distance: eventDistance || null,
         mesocycles: mesos.map((m) => ({
           phase_code: m.phase_code,
           start_date: m.start_date,
