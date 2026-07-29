@@ -150,6 +150,12 @@
   --color-zone-z6: var(--zone-z6);
   --color-zone-z7: var(--zone-z7);
   --color-zone-z8: var(--zone-z8);
+  --color-phase-base: var(--phase-base);
+  --color-phase-build: var(--phase-build);
+  --color-phase-peak: var(--phase-peak);
+  --color-phase-taper: var(--phase-taper);
+  --color-phase-maintenance: var(--phase-maintenance);
+  --color-phase-transition: var(--phase-transition);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -173,7 +179,12 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  /* Superficie de hover/activo. Lleva el hue de marca (286) con chroma
+     mínima: `hover:bg-accent` debe leerse como un LEVANTE del fondo, no como
+     un highlight de color. 0.945 → 1.18:1 sobre blanco (antes 1.09:1, casi
+     imperceptible). NO es un color de primer plano: para tinta de marca usa
+     `--primary` / `text-primary`. */
+  --accent: oklch(0.945 0.014 286);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
@@ -189,7 +200,7 @@
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.53 0.15 286);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.945 0.014 286);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.53 0.15 286);
@@ -212,26 +223,73 @@
   --zone-z6: #FB923C;
   --zone-z7: #F87171;
   --zone-z8: #E11D48;
+
+  /* Fases del plan (light & dark — mismos valores en ambos temas, como las
+     zonas). Son EXACTAMENTE los `training_phases.color_hex` sembrados en BD
+     (migración 20260524190000 + 20260617155322), traducidos a la fase
+     canónica `PlanPhase` (lib/periodization/discipline-volume.ts):
+       base → base · especifico → build · pico → peak · descarga → taper ·
+       mantenimiento → maintenance · transicion → transition.
+     Antes había CUATRO paletas de fase distintas (foto, calendario-día,
+     timeline, tarjeta de lista) que se contradecían; esta es la única.
+     Se consumen vía `PHASE_TOKENS` (components/domain/zone-tokens.ts). */
+  --phase-base: #94A3B8;
+  --phase-build: #0EA5E9;
+  --phase-peak: #F59E0B;
+  --phase-taper: #22C55E;
+  --phase-maintenance: #64748B;
+  --phase-transition: #A78BFA;
 }
 
+/*
+ * Escalera de superficies en oscuro (auditoría de contraste, medidas reales
+ * sobre sRGB compuesto). El problema medido era que TODO colapsaba:
+ * `card` #171717 sobre `background` #0A0A0A daba 1.10:1 (invisible), el borde
+ * a blanco 10% daba 1.33:1 (UI necesita 3:1) y `secondary`/`muted`/`accent`
+ * eran EL MISMO valor, así que hover, drag-over y aros no existían.
+ *
+ * Escalera resultante (ratios MEDIDOS sobre el CSS ya compilado, no estimados):
+ *   background 0.145  #0A0A0A   —
+ *   card/popover 0.25 #222222   1.25:1 vs background
+ *   muted      0.305  #2F2F2F   1.19:1 vs card
+ *   accent     0.32   #313044   1.24:1 vs card · 1.54:1 vs background
+ *   secondary  0.35   #3A3A3A   1.40:1 vs card
+ * Se deja hueco entre `card` y `muted` a propósito: si `card` sube más, los
+ * `bg-muted/40` que se pintan ENCIMA de las tarjetas dejan de verse.
+ */
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  /* 1.25:1 sobre --background (antes 1.10:1: la tarjeta no existía). */
+  --card: oklch(0.25 0 0);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.25 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.66 0.16 286);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.269 0 0);
+  --secondary: oklch(0.35 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: oklch(0.305 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  /* Superficie de hover/activo con el hue de marca (286) y chroma mínima:
+     #313044. Sube por encima de --card (1.25:1) para que `hover:bg-accent` de
+     los botones ghost y de los items de menú se NOTE, pero se queda muy lejos
+     del violeta saturado de --primary para no convertir cada hover en un
+     highlight. NO es un color de primer plano: para tinta de marca (iconos,
+     chips, énfasis) usa --primary / `text-primary`. */
+  --accent: oklch(0.32 0.035 286);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  /* Separadores y cantos de tarjeta: 1.79:1 sobre --card, 1.64:1 sobre
+     --background (antes 1.33:1). No llega a 3:1 a propósito: son bordes
+     DECORATIVOS y a ese nivel el interfaz se convierte en un wireframe. Los
+     límites que sí exige la norma (controles) van en --input. */
+  --border: oklch(1 0 0 / 18%);
+  /* Borde de CONTROL (input, select, textarea, switch): 3.18:1 sobre --card y
+     3.14:1 sobre --background → cumple WCAG 1.4.11 (3:1 para límites de
+     componentes de UI). Antes 15% (~1.6:1), que además dejaba los campos con
+     MENOS canto que un separador cualquiera. */
+  --input: oklch(1 0 0 / 35%);
   --ring: oklch(0.66 0.16 286);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -242,9 +300,12 @@
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.66 0.16 286);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
+  /* El rail se queda en 0.205 (chrome, no contenido elevado); lo que lo
+     delimita es --sidebar-border. Su hover sube a la misma superficie de
+     acento que el resto: 1.35:1 sobre el rail (antes 1.19:1). */
+  --sidebar-accent: oklch(0.32 0.035 286);
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-border: oklch(1 0 0 / 18%);
   --sidebar-ring: oklch(0.66 0.16 286);
 
   /* Disciplinas (dark) */

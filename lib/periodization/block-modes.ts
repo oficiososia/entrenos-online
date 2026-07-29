@@ -98,6 +98,22 @@ export type BlockMode = "base" | "calidad" | "descarga" | "afinamiento";
 
 export const BLOCK_MODES: readonly BlockMode[] = ["base", "calidad", "descarga", "afinamiento"];
 
+/**
+ * Etiqueta legible de cada modo. Vive AQUI (y no en un componente) porque hoy
+ * hay tres copias locales del mismo mapa —MODE_META (mesocycle-mode-panel),
+ * MODE_BADGE_META (mesocycle-bar) y BLOCK_MODE_LABELS (periodization-timeline)—
+ * y ninguna es importable sin arrastrar un modulo "use client" a un Server
+ * Component. Este es el sitio que el propio comentario de mesocycle-bar señala
+ * como destino ("candidato a extraer a block-modes.ts"); las copias existentes
+ * se dejan intactas a proposito (fuera de alcance), pero lo nuevo consume esta.
+ */
+export const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
+  base: "Base",
+  calidad: "Calidad",
+  descarga: "Descarga",
+  afinamiento: "Afinamiento",
+};
+
 /** Banda de CALIDAD objetivo. En 'long' la calidad es Z3-Z4 (mid); en 'short'/'all' es Z5+ (high). */
 export type QualityBand = "mid" | "high";
 

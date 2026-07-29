@@ -47,7 +47,11 @@ export function DayCell({
       className={cn(
         "group/day flex min-h-[88px] flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
         !withinPeriodization && "bg-muted/40 opacity-50",
-        isOver && "border-accent ring-2 ring-accent/40",
+        // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
+        // oscuro), no con --accent: `accent` es la SUPERFICIE de hover, un
+        // tono a un paso de la tarjeta, y como borde/aro se quedaba en 1.2:1
+        // — el día sobre el que soltabas no se distinguía de los demás.
+        isOver && "border-primary bg-primary/10 ring-2 ring-primary/40",
         isToday && "border-foreground/40",
       )}
     >

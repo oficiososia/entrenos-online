@@ -8,7 +8,11 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import { ZoneBadge } from "@/components/domain/zone-badge";
-import type { ZoneCode } from "@/components/domain/zone-badge";
+import {
+  ZONE_ROW_TINT,
+  isZoneCode,
+  phaseTokenFromCode,
+} from "@/components/domain/zone-tokens";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -99,40 +103,6 @@ const MICROCYCLE_TYPE_META: Record<
 
 function isMicrocycleType(t: string): t is MicrocycleType {
   return Object.prototype.hasOwnProperty.call(MICROCYCLE_TYPE_META, t);
-}
-
-const PHASE_BG: Record<string, string> = {
-  PREPARATORIO:
-    "bg-blue-50 text-blue-900 dark:bg-blue-900/20 dark:text-blue-200",
-  "ESPECÍFICO":
-    "bg-orange-50 text-orange-900 dark:bg-orange-900/20 dark:text-orange-200",
-  COMP: "bg-rose-50 text-rose-900 dark:bg-rose-900/20 dark:text-rose-200",
-  TRANSICION:
-    "bg-stone-50 text-stone-900 dark:bg-stone-800/40 dark:text-stone-200",
-};
-
-/**
- * Tinte de fila por zona (P1.4): mismo idioma de color que el catálogo — las
- * filas de zona dejan de compartir un `bg-amber-50/30` genérico (Z5 se leía
- * igual que Z1) y usan el token `--zone-*` correspondiente. Mismas
- * intensidades que ZONE_BAND_TINT en catalog-sheet.tsx (/15 claro, /20
- * oscuro) para que "color = zona" lea igual en las dos pantallas.
- */
-const ZONE_ROW_TINT: Record<ZoneCode, string> = {
-  Z1: "bg-zone-z1/15 dark:bg-zone-z1/20",
-  Z2: "bg-zone-z2/15 dark:bg-zone-z2/20",
-  Z3: "bg-zone-z3/15 dark:bg-zone-z3/20",
-  Z4: "bg-zone-z4/15 dark:bg-zone-z4/20",
-  Z5: "bg-zone-z5/15 dark:bg-zone-z5/20",
-  Z6: "bg-zone-z6/15 dark:bg-zone-z6/20",
-  Z7: "bg-zone-z7/15 dark:bg-zone-z7/20",
-  Z8: "bg-zone-z8/15 dark:bg-zone-z8/20",
-};
-
-/** `zones.code` llega de BD como `string`; los datos reales son siempre
- * Z1..Z8 pero esto evita un cast ciego si algún día no lo son. */
-function isZoneCode(code: string): code is ZoneCode {
-  return Object.prototype.hasOwnProperty.call(ZONE_ROW_TINT, code);
 }
 
 const DISCIPLINE_LETTER: Record<string, string> = {
@@ -1436,7 +1406,14 @@ function FotoTable({
             <td className={ROW_LABEL_CLS}>Periodo</td>
             {weeks.map((w, idx) => {
               const lbl = w.phase_label ?? "";
-              const bg = lbl ? PHASE_BG[lbl] ?? "" : "";
+              // El tinte sale del `phase_code` (canónico), NO de la etiqueta:
+              // el mapa anterior estaba indexado por la etiqueta en castellano
+              // y solo acertaba con PREPARATORIO y TRANSICION — para
+              // `especifico`, `pico`, `descarga` y `mantenimiento`
+              // `mapPhaseCodeToLabel` devuelve el código en mayúsculas, que no
+              // coincidía con ninguna clave, así que esas fases salían SIN
+              // color. La etiqueta se sigue usando para el texto.
+              const bg = w.phase_code ? phaseTokenFromCode(w.phase_code).tint : "";
               return (
                 <td
                   key={w.microcycle_id}

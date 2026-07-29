@@ -28,6 +28,7 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
+import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import { MesocycleBar } from "./mesocycle-bar";
 import { MicrocycleGrid } from "./microcycle-grid";
 import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
@@ -357,7 +358,7 @@ export function PeriodizationTimeline({
                   "flex flex-col gap-2 rounded-md border border-border bg-card p-3",
                 )}
                 style={{
-                  borderColor: `${m.phase.color_hex}55`,
+                  borderColor: phaseBorderFromHex(m.phase.color_hex),
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -367,10 +368,11 @@ export function PeriodizationTimeline({
                       style={{ backgroundColor: m.phase.color_hex }}
                       aria-hidden="true"
                     />
-                    <span
-                      className="text-sm font-semibold"
-                      style={{ color: m.phase.color_hex }}
-                    >
+                    {/* El punto de la izquierda lleva el color de la fase; el
+                        nombre va en `foreground` — el hex crudo de BD no
+                        garantiza contraste de texto en ninguno de los dos
+                        temas (p. ej. #94A3B8 base sobre tarjeta clara). */}
+                    <span className="text-sm font-semibold text-foreground">
                       {m.phase.name}
                     </span>
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">

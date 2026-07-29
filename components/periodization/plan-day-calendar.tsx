@@ -9,6 +9,11 @@ import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-v
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import {
+  PHASE_TOKENS,
+  ZONE_SESSION_TINT,
+  zoneCodeFromString,
+} from "@/components/domain/zone-tokens";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,28 +32,16 @@ import { cn } from "@/lib/utils";
 const DAY_LABELS = ["", "L", "M", "X", "J", "V", "S", "D"];
 const DISC_ABBR: Record<string, string> = { natacion: "N", ciclismo: "B", carrera: "C", gimnasio: "GYM" };
 
-/** Color de la tarjeta según la zona (banda de intensidad). */
+/**
+ * Color de la tarjeta según la ZONA REAL de la sesión, con los tokens de la
+ * casa (`--zone-*`). Antes esto agrupaba las zonas en cuatro bandas con una
+ * paleta inventada (teal/azul/ámbar/naranja) que contradecía a la Foto: una
+ * sesión Z4 salía ÁMBAR aquí y VERDE allí. Ahora Z1..Z8 se pintan una a una y
+ * las dos vistas dicen lo mismo. Sin zona (fuerza) → superficie neutra.
+ */
 function zoneClasses(zone: string): string {
-  const n = Number(zone.replace(/\D/g, ""));
-  if (n <= 1) return "bg-teal-100 text-teal-900 dark:bg-teal-900/30 dark:text-teal-200";
-  if (n === 2) return "bg-blue-100 text-blue-900 dark:bg-blue-900/30 dark:text-blue-200";
-  if (n <= 4) return "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200";
-  return "bg-orange-100 text-orange-900 dark:bg-orange-900/30 dark:text-orange-200";
-}
-
-function phaseAccent(phase: string): string {
-  switch (phase) {
-    case "base":
-      return "border-b-teal-400";
-    case "build":
-      return "border-b-amber-400";
-    case "peak":
-      return "border-b-orange-400";
-    case "taper":
-      return "border-b-blue-400";
-    default:
-      return "border-b-border";
-  }
+  const code = zoneCodeFromString(zone);
+  return code ? ZONE_SESSION_TINT[code] : "bg-muted text-muted-foreground";
 }
 
 /** Sesión ya colocada en un día — forma unificada, real o simulada, para pintar la celda. */
@@ -211,7 +204,8 @@ export function PlanDayCalendar({
             onClick={() => setSel(i)}
             className={cn(
               "min-w-[30px] rounded-md border border-border border-b-[3px] px-1.5 py-1 text-[11px] tabular-nums transition-colors",
-              phaseAccent(planPhaseFromTrainingPhaseCode(w.phase_code ?? undefined)),
+              PHASE_TOKENS[planPhaseFromTrainingPhaseCode(w.phase_code ?? undefined)]
+                .accentBorder,
               i === sel
                 ? "bg-primary text-primary-foreground"
                 : "bg-background text-muted-foreground hover:bg-muted",
@@ -269,7 +263,7 @@ export function PlanDayCalendar({
                     key={idx}
                     className={cn(
                       "mb-1 rounded-md px-1.5 py-1 text-[11px] leading-tight",
-                      s.zone ? zoneClasses(s.zone) : "bg-muted text-muted-foreground",
+                      zoneClasses(s.zone),
                       s.status === "skipped" && "opacity-50",
                     )}
                   >

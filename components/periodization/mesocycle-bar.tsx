@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { TrainingPhaseRow } from "@/lib/periodization/queries";
 import type { BlockMode } from "@/lib/periodization/block-modes";
+import {
+  phaseBorderFromHex,
+  phaseSurfaceFromHex,
+} from "@/components/domain/zone-tokens";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { MesocycleModePanel } from "./mesocycle-mode-panel";
@@ -389,8 +393,11 @@ export function MesocycleBar({
     <div
       className="relative flex items-center gap-2 rounded-md border px-2 py-1 text-xs"
       style={{
-        backgroundColor: `${phase.color_hex}1a`,
-        borderColor: `${phase.color_hex}55`,
+        // `color-mix` en vez de concatenar alpha al hex (`${hex}1a`): aquello
+        // solo funcionaba si BD devolvía exactamente `#rrggbb` y se rompía en
+        // silencio con cualquier otra notación.
+        backgroundColor: phaseSurfaceFromHex(phase.color_hex),
+        borderColor: phaseBorderFromHex(phase.color_hex),
         width: `${Math.max(8, widthPct)}%`,
         minWidth: "fit-content",
       }}
@@ -400,9 +407,10 @@ export function MesocycleBar({
         style={{ backgroundColor: phase.color_hex }}
         aria-hidden="true"
       />
-      <span className="truncate font-medium" style={{ color: phase.color_hex }}>
-        {phase.name}
-      </span>
+      {/* El nombre va en `foreground`, no en el hex de la fase: el punto de al
+          lado ya identifica el color y el hex crudo (p. ej. #94A3B8 sobre su
+          propio tinte) no llegaba al contraste de texto. */}
+      <span className="truncate font-medium text-foreground">{phase.name}</span>
       {modeControl}
       {mesocycleId ? (
         <>
