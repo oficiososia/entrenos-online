@@ -25,11 +25,49 @@ function isTabValue(value: string | null): value is TabValue {
   return !!value && (TAB_VALUES as readonly string[]).includes(value);
 }
 
+/**
+ * Contador de una pestaña. Extraído del badge inline que ya tenía "Por
+ * validar" para que el de "Foto" (avisos del motor) sea idéntico por
+ * construcción y no una copia que derive. `warn` es la variante ámbar: un
+ * aviso no es una cola de trabajo, y en la misma barra tienen que distinguirse.
+ * Nada que contar → no se renderiza (ni un 0 ni un hueco).
+ */
+function TabCountBadge({
+  count,
+  tone = "primary",
+}: {
+  count?: number;
+  tone?: "primary" | "warn";
+}) {
+  if (!count) return null;
+  return (
+    <span
+      className={
+        tone === "warn"
+          ? "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 font-mono text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
+          : "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-medium tabular-nums text-primary-foreground"
+      }
+      aria-hidden="true"
+    >
+      {count}
+    </span>
+  );
+}
+
 interface PeriodizationDetailTabsProps {
   /** Hero de metodología (PeriodizationEditTrigger) + grid de 4 KPIs. */
   resumen: React.ReactNode;
   /** Sección de la foto del plan (PeriodizationFotoView) o hint si es null. */
   foto: React.ReactNode;
+  /**
+   * Nº de avisos activos del motor (`plan_warnings`), para el badge de la
+   * pestaña Foto. El BLOQUE de avisos ya no vive dentro de esta pestaña —
+   * subió a nivel de página, bajo la cabecera sticky, para ser visible desde
+   * cualquiera de las cinco. Lo que queda aquí es la señal de que el motor
+   * tiene algo que decir sobre la foto, en el mismo idioma que
+   * `porValidarCount`.
+   */
+  avisosCount?: number;
   /** Wizard de fases IA + (si hay mesos) sugerencias, propuestas, timeline y totales. */
   calendario: React.ReactNode;
   /**
@@ -55,6 +93,7 @@ interface PeriodizationDetailTabsProps {
 export function PeriodizationDetailTabs({
   resumen,
   foto,
+  avisosCount,
   calendario,
   porValidar,
   porValidarCount,
@@ -106,18 +145,14 @@ export function PeriodizationDetailTabs({
     <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
       <TabsList>
         <TabsTrigger value="resumen">Resumen</TabsTrigger>
-        <TabsTrigger value="foto">Foto</TabsTrigger>
+        <TabsTrigger value="foto" className="gap-1.5">
+          Foto
+          <TabCountBadge count={avisosCount} tone="warn" />
+        </TabsTrigger>
         <TabsTrigger value="calendario">Calendario</TabsTrigger>
         <TabsTrigger value="porValidar" className="gap-1.5">
           Por validar
-          {porValidarCount ? (
-            <span
-              className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-medium tabular-nums text-primary-foreground"
-              aria-hidden="true"
-            >
-              {porValidarCount}
-            </span>
-          ) : null}
+          <TabCountBadge count={porValidarCount} />
         </TabsTrigger>
         <TabsTrigger value="cumplimiento">Cumplimiento</TabsTrigger>
       </TabsList>

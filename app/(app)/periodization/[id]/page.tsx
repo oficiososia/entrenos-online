@@ -7,7 +7,6 @@ import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
-import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import {
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
@@ -50,6 +49,8 @@ import { PeriodizationProposalsPanel } from "@/components/periodization/periodiz
 import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
+import { PlanCockpitPanel, type CockpitMesocycle } from "@/components/periodization/plan-cockpit";
+import { computePlanCockpit } from "@/lib/periodization/plan-cockpit";
 import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
@@ -90,38 +91,13 @@ export default async function PeriodizationDetailPage({
     parseDate(periodization.start_date),
     parseDate(periodization.end_date),
   );
-  const currentWeekIdx =
-    todayMs < startMs
-      ? 0
-      : todayMs > endMs
-        ? totalWeeks
-        : Math.min(
-            totalWeeks,
-            Math.max(
-              1,
-              Math.ceil(((todayMs - startMs) / 86_400_000 + 1) / 7),
-            ),
-          );
-  const daysRemaining = Math.max(
-    0,
-    Math.ceil((endMs - todayMs) / 86_400_000),
-  );
-
-  // Completion %
+  // Nº de asignaciones del plan (línea de totales de la pestaña Calendario).
   let totalAssignments = 0;
-  let completedAssignments = 0;
   for (const m of periodization.mesocycles) {
     for (const mc of m.microcycles) {
-      for (const a of mc.assignments) {
-        totalAssignments += 1;
-        if (a.status === "completed") completedAssignments += 1;
-      }
+      totalAssignments += mc.assignments.length;
     }
   }
-  const completionPct =
-    totalAssignments > 0
-      ? Math.round((completedAssignments / totalAssignments) * 100)
-      : 0;
 
   // Workouts are no longer fetched server-side — the side panel and
   // add-assignment sheet lazy-load them from /api/library/workouts after the
@@ -393,6 +369,36 @@ export default async function PeriodizationDetailPage({
     ),
   });
 
+  // CABINA DE MANDO del Resumen (lib/periodization/plan-cockpit.ts). Los cuatro
+  // KPIs anteriores (semana N/M, días restantes, % completado, fase actual) eran
+  // cifras de vanidad: ninguna cambiaba lo que el coach hacía después. Estas se
+  // computan SIN una sola query nueva — todo sale de `foto`, `periodization` y
+  // `athleteGoalEvents`, que ya están cargados arriba (la pantalla arrastra
+  // historial de statement_timeout 57014 con sus ~12 lecturas en paralelo).
+  const cockpit = computePlanCockpit({
+    weeks: foto?.weeks ?? [],
+    disciplineCodes: (foto?.disciplines ?? []).map((d) => d.code),
+    today,
+    athleteWeeklyHoursTarget: periodization.athlete.weekly_hours_target,
+    mesocycleWeeklyHours: Object.fromEntries(
+      periodization.mesocycles.map((m) => [m.id, m.weekly_hours_target]),
+    ),
+    linkedEvent: linkedGoalEvent,
+    goalEvents: athleteGoalEvents,
+  });
+
+  // Franja de bloques: los mismos mesociclos que ya alimentan la banda
+  // "Objetivos de los bloques" y el timeline, reducidos a lo que pinta la
+  // cabina (fase + modo + fechas + nº de semanas).
+  const cockpitMesocycles: CockpitMesocycle[] = periodization.mesocycles.map((m) => ({
+    id: m.id,
+    start_date: m.start_date,
+    end_date: m.end_date,
+    coach_block_mode: m.coach_block_mode,
+    phase: { name: m.phase.name, color_hex: m.phase.color_hex },
+    weeks: m.microcycles.length,
+  }));
+
   return (
     <PlanningPageShell
       copilotPanel={
@@ -513,6 +519,14 @@ export default async function PeriodizationDetailPage({
         </div>
       </div>
 
+      {/* Avisos del motor A NIVEL DE PÁGINA. Vivían DENTRO de la pestaña
+          "Foto", así que "faltan 8 semanas para un IM" o "no hay CTL de
+          partida" eran invisibles desde Resumen, Calendario o Cumplimiento —
+          justo las pestañas donde el coach decide lo que ese aviso condiciona.
+          Bajo la cabecera sticky se ven desde cualquiera; la pestaña Foto
+          conserva el contador (`avisosCount`), no el bloque. */}
+      <PlanWarnings warnings={planWarnings} />
+
       {/* Paso "Objetivos de los bloques" (G7 Fase 1, docs/specs/intencion-mesociclo/plan.md):
           entrada PERMANENTE para planes ya creados (el flujo de creación ya
           redirige aquí primero). Junto a los tabs, no dentro de ellos. */}
@@ -539,7 +553,18 @@ export default async function PeriodizationDetailPage({
       <PeriodizationDetailTabs
         resumen={
           <>
-            {/* Methodology hero (CTA if null, badge if set) */}
+            {/* Cabina de mando: lo primero que se ve. */}
+            <PlanCockpitPanel
+              cockpit={cockpit}
+              pendingValidationCount={pendingValidationCount}
+              warningsCount={planWarnings.length}
+              mesocycles={cockpitMesocycles}
+              currentMesocycleId={currentMeso?.id ?? null}
+            />
+
+            {/* Metodología (CTA si no hay, badge si sí). Baja aquí: era lo
+                primero de la pestaña, pero es un ajuste de configuración del
+                plan —se toca una vez y no se vuelve—, no el estado del plan. */}
             <PeriodizationEditTrigger
               id={periodization.id}
               athleteId={periodization.athlete.id}
@@ -557,30 +582,6 @@ export default async function PeriodizationDetailPage({
               methodologies={methodologies}
               activeMethodologyName={activeMethodology?.name ?? null}
             />
-
-            {/* KPIs */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <KpiCard
-                label="Semana"
-                value={`${currentWeekIdx} / ${totalWeeks}`}
-                mono
-              />
-              <KpiCard
-                label="Días restantes"
-                value={daysRemaining.toLocaleString("es-ES")}
-                mono
-              />
-              <KpiCard
-                label="Completado"
-                value={`${completionPct}%`}
-                mono
-              />
-              <KpiCard
-                label="Fase actual"
-                value={currentMeso?.phase.name ?? "—"}
-                accentColor={currentMeso?.phase.color_hex}
-              />
-            </div>
           </>
         }
         foto={
@@ -595,7 +596,8 @@ export default async function PeriodizationDetailPage({
               >
                 Foto del plan
               </h2>
-              <PlanWarnings warnings={planWarnings} />
+              {/* Los avisos ya NO se pintan aquí: viven a nivel de página
+                  (bajo la cabecera sticky), visibles desde cualquier pestaña. */}
               <PeriodizationFotoView data={foto} />
               <section
                 aria-labelledby="cal-dia-heading"
@@ -714,6 +716,7 @@ export default async function PeriodizationDetailPage({
           />
         }
         porValidarCount={pendingValidationCount}
+        avisosCount={planWarnings.length}
         cumplimiento={
           complianceGate.showPanels ? (
             <section aria-labelledby="compliance-heading">
@@ -780,41 +783,5 @@ export default async function PeriodizationDetailPage({
       />
     </div>
     </PlanningPageShell>
-  );
-}
-
-interface KpiCardProps {
-  label: string;
-  value: string;
-  mono?: boolean;
-  accentColor?: string;
-}
-
-function KpiCard({ label, value, mono, accentColor }: KpiCardProps) {
-  return (
-    <div
-      className="flex flex-col gap-1 rounded-md border border-border bg-card p-3"
-      style={
-        accentColor
-          ? { borderColor: phaseBorderFromHex(accentColor) }
-          : undefined
-      }
-    >
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </span>
-      {/* El acento de la fase vive en el BORDE, no en el número: pintar el
-          valor con el `color_hex` crudo de BD (p. ej. #94A3B8 de "Base") lo
-          dejaba por debajo del contraste de texto en los dos temas. */}
-      <span
-        className={
-          mono
-            ? "font-mono text-xl tabular-nums text-foreground"
-            : "text-xl font-semibold text-foreground"
-        }
-      >
-        {value}
-      </span>
-    </div>
   );
 }
