@@ -2,14 +2,35 @@
  * Block detail page — server component.
  *
  * Fetches the block (RLS-scoped to coach's own + canonical), tags, and the
- * cached-variations count, then renders the structure view and the progression
- * review pane.
+ * cached-variations count, then renders the BANCO DE TRABAJO del bloque.
  *
  * Routes:
  *   /library/blocks/[blockId]
  *
- * Auth: requireUser. Ownership is enforced by RLS on `workout_blocks` (and any
- * write done via the server actions in `./actions.ts`).
+ * LAYOUT (banco de trabajo a 2 columnas en `lg:`, apilado en móvil):
+ *   ┌──────────────────────────────────────────────────────────────┐
+ *   │ Cabecera a lo ancho: nombre · badges de coordenada · acciones │
+ *   ├───────────────────────────────┬──────────────────────────────┤
+ *   │ ESCALERA DE PELDAÑOS (~62%)   │ Tabs pegajosos (~38%)        │
+ *   │ tabla densa, 1 fila/peldaño   │ Escalado · Progresión ·      │
+ *   │ (protagonista)                │ Versiones · Estructura ·     │
+ *   │                               │ Calent./Vuelta · Datos       │
+ *   └───────────────────────────────┴──────────────────────────────┘
+ *
+ * Antes eran 7 `<section className="mb-8">` apiladas: 224px solo de huecos y la
+ * escalera —lo único que el coach compara fila a fila— empujada fuera de la
+ * pantalla. Ahora la escalera manda y todo lo demás (que se consulta, no se
+ * compara) vive en un panel lateral por pestañas. Cada pestaña ENVUELVE el
+ * componente que ya existía; ninguna lógica interna cambió.
+ *
+ * SCROLL: el layout de la biblioteca (`app/(app)/library/layout.tsx` →
+ * `LibraryWorkspace`) fija la altura y recorta (`overflow-hidden`), así que cada
+ * página hija es dueña de su propio scroll — igual que la hoja del catálogo. Por
+ * eso el contenedor raíz es `h-full overflow-y-auto`: además de hacer posible el
+ * panel `sticky`, arregla que el contenido por debajo del pliegue quedara
+ * recortado e inalcanzable. Y por eso el `sticky` va a `top-4` y no a
+ * `top-[var(--header-height)]`: el contenedor de scroll YA empieza por debajo de
+ * la cabecera de la app, así que el offset del header sería un hueco muerto.
  *
  * EDICIÓN DE LAPS (notación a mano): esta vista de detalle es de SOLO LECTURA por
  * diseño (`BlockDetailStructureView` / `BlockLadderView` solo pintan). La edición
@@ -31,6 +52,7 @@ import { connection } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DisciplineBadge,
   type DisciplineCode,
@@ -47,6 +69,7 @@ import { BlockDetailProgressionPane } from "@/components/library/block-detail-pr
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
 import { FamilyScalingRuleTrigger } from "@/components/library/family-scaling-rule-trigger";
+import { hasVersionLineage } from "@/lib/library/version-lineage";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
@@ -86,7 +109,27 @@ function asProposalSource(v: string | null): ProposalSource {
   return null;
 }
 
-
+/** Título pequeño de una pestaña del panel lateral. */
+function PaneTitle({
+  children,
+  hint,
+}: {
+  children: React.ReactNode;
+  hint?: string;
+}) {
+  return (
+    <div className="mb-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {children}
+      </h3>
+      {hint ? (
+        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export default async function BlockDetailPage({ params }: BlockDetailPageProps) {
   // connection() ensures this page is NEVER served from any prerender or dev cache.
@@ -216,6 +259,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   // First workout for the legacy "Estructura" section (fallback when no ladder).
   const firstWorkout = ladderRungs[0] ?? null;
 
+  // Entradas de linaje: alimentan el panel "Versiones" y deciden si su pestaña
+  // llega a existir (en piezas de catálogo puro el panel se omite entero).
+  const lineageInputs = ladderRungs.map((r) => ({
+    id: r.id,
+    variation_index: r.variation_index,
+    parent_workout_id: r.parent_workout_id ?? null,
+    source: r.source ?? null,
+  }));
+  const showVersions = hasVersionLineage(lineageInputs);
+
   interface TagRow {
     workout_tags:
       | { code: string; label: string; dimension: string }
@@ -325,139 +378,31 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     (cooldownRes.data ?? []) as WcRaw[]
   ).map(mapWcOption);
 
-  return (
-    <div className="mx-auto w-full max-w-screen-lg px-6 py-6">
-      {/* Migaja del header: nombre del bloque en vez del id numérico crudo. */}
-      <SetBreadcrumbLabel label={displayName} />
+  /* ── Panel lateral: pestañas ────────────────────────────────────────────
+     Cada pestaña ENVUELVE el componente que ya existía en su antigua sección
+     (mismos props, misma lógica). Las que dependían de una condición para
+     renderizarse siguen dependiendo de ella — ahora la condición decide si la
+     pestaña llega a existir, en vez de dejar un hueco de 32px en la página. */
+  const panes: Array<{ value: string; label: string; content: React.ReactNode }> =
+    [];
 
-      {/* Back */}
-      <div className="mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<Link href="/library?content=my_blocks" />}
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Volver a la biblioteca
-        </Button>
-      </div>
-
-      {/* Header */}
-      <header className="mb-6 flex flex-col gap-3 border-b pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {displayName}
-          </h1>
-          {/* Acciones sobre el entreno. "Mejorar con IA" / "Pulir con experto":
-              solo natación y solo si hay un peldaño base que variar. "Adaptar a
-              todos los niveles": para cualquier entreno PROPIO del coach (no
-              canónico); dispara la propagación anclada en el nivel del autor y
-              deja revisar los 10 niveles resultantes. */}
-          {(disc?.code === "natacion" && firstWorkout) || !isCanonical ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {disc?.code === "natacion" && firstWorkout ? (
-                <>
-                  <Button
-                    size="sm"
-                    render={
-                      <Link
-                        href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
-                      />
-                    }
-                  >
-                    <Sparkles className="size-4" aria-hidden="true" />
-                    Mejorar con IA
-                  </Button>
-                  {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
-                      revisión con el rubric del juez + propuesta (Modo B, no pisa
-                      nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
-                      natación y solo con un peldaño base que revisar. */}
-                  <ExpertReviewButton workoutId={firstWorkout.id} />
-                </>
-              ) : null}
-              {/* La propagación ancla en el nivel del AUTOR (Miguel: nado N8,
-                  carrera N6). Solo tiene sentido sobre entrenos propios: los
-                  canónicos (seed, solo lectura) no se adaptan desde aquí. */}
-              {!isCanonical ? <AdaptToLevelsDialog blockId={blockId} /> : null}
-            </div>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {disc?.code && isDisciplineCode(disc.code) ? (
-            <DisciplineBadge code={disc.code} size="md" />
-          ) : disc?.name ? (
-            <span className="text-sm font-medium text-foreground">
-              {disc.name}
-            </span>
-          ) : null}
-          {zone?.code && isZoneCode(zone.code) ? (
-            <ZoneBadge code={zone.code} size="md" />
-          ) : zone?.code ? (
-            <span className="font-mono text-xs text-muted-foreground">
-              {zone.code}
-            </span>
-          ) : null}
-          {level?.n ? <LevelBadge n={level.n} size="md" /> : null}
-          {objective?.name ? (
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {objective.name}
-            </span>
-          ) : null}
-          {isCanonical ? (
-            <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Canónico (solo lectura)
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-          {duration !== "—" ? (
-            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-              <Clock className="size-3" aria-hidden="true" />
-              {duration}
-            </span>
-          ) : null}
-          {volume !== "—" ? (
-            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-              <Ruler className="size-3" aria-hidden="true" />
-              {volume}
-            </span>
-          ) : null}
-        </div>
-      </header>
-
-      {/* ── ESCALERA DE PROGRESIÓN (protagonista) ─────────────────────── */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Escalera de progresión
-        </h2>
-        <BlockLadderView
-          rungs={ladderRungs}
-          disciplineCode={disc?.code}
-        />
-      </section>
-
-      {/* ── ESCALADO ENTRE NIVELES (familia N1→N10) ───────────────────────
-          Eje DISTINTO de la escalera de arriba (peldaños/variantes DENTRO de
-          este mismo nivel, vía workouts.variation_index) y de la progresión
-          semanal de abajo (DENTRO del nivel, a lo largo de las semanas del
-          meso, vía workout_blocks.progression_rules — deprecado). Este es el
-          escalado que usa propagateFamily (lib/library/propagate-family.ts)
-          para derivar N1-N9 desde el bloque canónico N10:
-          workout_families.scaling_rule. Antes solo existía en BD/IA, sin
-          ningún punto de entrada en la UI — FamilyScalingRulePane (F6) era
-          100% huérfano (ver docs/specs/gaps-ui-objetivos.md "Objetivo 4"). ── */}
-      {family ? (
-        <section className="mb-8">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+  // ESCALADO ENTRE NIVELES (familia N1→N10). Eje DISTINTO de la escalera de
+  // peldaños (variantes DENTRO de este mismo nivel, vía workouts.variation_index)
+  // y de la progresión semanal (DENTRO del nivel, semana a semana, vía
+  // workout_blocks.progression_rules — deprecado). Este es el escalado que usa
+  // propagateFamily (lib/library/propagate-family.ts) para derivar N1-N9 desde el
+  // bloque canónico N10: workout_families.scaling_rule. Antes solo existía en
+  // BD/IA, sin ningún punto de entrada en la UI — FamilyScalingRulePane (F6) era
+  // 100% huérfano (ver docs/specs/gaps-ui-objetivos.md "Objetivo 4").
+  if (family) {
+    panes.push({
+      value: "escalado",
+      label: "Escalado",
+      content: (
+        <>
+          <PaneTitle hint="Regla que usa la propagación para derivar los niveles N1–N9 a partir del bloque canónico (N10) de esta familia. Distinto de la escalera de peldaños (variantes dentro de este nivel) y de la progresión semanal (dentro del nivel, semana a semana).">
             Escalado entre niveles (familia N1→N10)
-          </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Regla que usa la propagación para derivar los niveles N1–N9 a
-            partir del bloque canónico (N10) de esta familia. Distinto de la
-            escalera de peldaños de arriba (variantes dentro de este nivel) y
-            de la progresión semanal de abajo (dentro del nivel, semana a
-            semana).
-          </p>
+          </PaneTitle>
           {familyIsEditable ? (
             <FamilyScalingRuleTrigger
               familyId={family.id}
@@ -470,29 +415,65 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               Familia canónica (seed) — el escalado no se puede editar.
             </p>
           )}
-        </section>
-      ) : null}
+        </>
+      ),
+    });
+  }
 
-      {/* ── VERSIONES (linaje: origen + derivado-de) ─────────────────── */}
-      <BlockVersionsPanel
-        rungs={ladderRungs.map((r) => ({
-          id: r.id,
-          variation_index: r.variation_index,
-          parent_workout_id: r.parent_workout_id ?? null,
-          source: r.source ?? null,
-        }))}
-      />
+  // PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working). Distinto del
+  // escalado ENTRE niveles (la pestaña "Escalado") y de la escalera de peldaños
+  // (la tabla de la izquierda), que son ejes independientes.
+  if (!isCanonical) {
+    panes.push({
+      value: "progresion",
+      label: "Progresión",
+      content: (
+        <>
+          <PaneTitle hint="Cómo crece el objetivo semana a semana quedándote en este mismo nivel (mesociclo con descarga incluida). Es distinto del escalado ENTRE niveles (N1→N10, la pestaña «Escalado») — ese paso no se edita desde aquí.">
+            Progresión semanal dentro del nivel
+          </PaneTitle>
+          <BlockDetailProgressionPane
+            blockId={blockId}
+            initialRules={rules}
+            source={source}
+            acceptedAt={acceptedAt}
+          />
+        </>
+      ),
+    });
+  }
 
-      {/* ── ESTRUCTURA (peldaño 1, fallback para bloques sin workouts) ── */}
-      {ladderRungs.length === 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Estructura
-          </h2>
+  // VERSIONES (linaje: origen + derivado-de). `BlockVersionsPanel` ya se omite
+  // solo en piezas de catálogo puro; aquí replicamos el gate para no dejar una
+  // pestaña vacía. `[&>section]:mb-0` neutraliza el margen que el panel traía de
+  // cuando vivía apilado, sin tocar el componente.
+  if (showVersions) {
+    panes.push({
+      value: "versiones",
+      label: "Versiones",
+      content: (
+        <div className="[&>section]:mb-0">
+          <BlockVersionsPanel rungs={lineageInputs} />
+        </div>
+      ),
+    });
+  }
+
+  // ESTRUCTURA (peldaño 1, fallback para bloques sin workouts). Mismo gate que
+  // antes: solo aparece cuando la escalera está vacía.
+  if (ladderRungs.length === 0) {
+    panes.push({
+      value: "estructura",
+      label: "Estructura",
+      content: (
+        <>
+          <PaneTitle>Estructura</PaneTitle>
           <BlockDetailStructureView
             structure={b.structure}
             description={firstWorkout?.description ?? b.notes}
-            structure_status={firstWorkout?.structure_status as StructureStatus | null | undefined}
+            structure_status={
+              firstWorkout?.structure_status as StructureStatus | null | undefined
+            }
           />
           {disc?.code && isDisciplineCode(disc.code) ? (
             <div className="mt-3">
@@ -503,41 +484,17 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               />
             </div>
           ) : null}
-        </section>
-      )}
+        </>
+      ),
+    });
+  }
 
-      {/* ── PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working) ──
-          Distinto del escalado ENTRE niveles (la familia N1→N10): esa es la
-          sección "Escalado entre niveles (familia N1→N10)" de más arriba
-          (editable vía FamilyScalingRuleTrigger → FamilyScalingRulePane,
-          Obj4/F10 — antes huérfana, ahora montada aquí). Ojo: la "Escalera
-          de progresión" (más arriba aún) es un tercer eje distinto: peldaños/
-          variantes DENTRO de este mismo nivel, no relacionado con niveles. ── */}
-      {!isCanonical && (
-        <section className="mb-8">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Progresión semanal dentro del nivel
-          </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Cómo crece el objetivo semana a semana quedándote en este mismo
-            nivel (mesociclo con descarga incluida). Es distinto del
-            escalado ENTRE niveles (N1→N10, la sección de arriba) — ese paso
-            no se edita desde aquí.
-          </p>
-          <BlockDetailProgressionPane
-            blockId={blockId}
-            initialRules={rules}
-            source={source}
-            acceptedAt={acceptedAt}
-          />
-        </section>
-      )}
-
-      {/* Calentamiento y vuelta a la calma */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Calentamiento y vuelta a la calma
-        </h2>
+  panes.push({
+    value: "calentamiento",
+    label: "Calent./Vuelta",
+    content: (
+      <>
+        <PaneTitle>Calentamiento y vuelta a la calma</PaneTitle>
         <BlockWarmupCooldownPicker
           blockId={blockId}
           warmupOptions={warmupOptions}
@@ -546,49 +503,193 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           initialCooldownId={b.default_cooldown_session_id}
           readOnly={isCanonical}
         />
-      </section>
+      </>
+    ),
+  });
 
-      {/* Variaciones cacheadas */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Variaciones cacheadas
-        </h2>
+  // DATOS: lo que antes eran las secciones "Variaciones cacheadas" y "Tags" —
+  // consulta pura, sin acción, así que no merecían ancho de pantalla propio.
+  panes.push({
+    value: "datos",
+    label: "Datos",
+    content: (
+      <>
+        <PaneTitle>Variaciones cacheadas</PaneTitle>
         <p className="text-sm text-foreground">
           <span className="font-mono tabular-nums">
             {variationsCount.toLocaleString("es-ES")}
           </span>{" "}
           {variationsCount === 1 ? "variación" : "variaciones"} en{" "}
-          <code className="font-mono">workout_variations</code>.
+          <code className="font-mono text-xs">workout_variations</code>.
         </p>
         {variationsCount === 0 && rules !== null && acceptedAt !== null ? (
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Hay reglas aceptadas pero ninguna variación cacheada. Vuelve a
             aceptarlas para regenerar la caché.
           </p>
         ) : null}
-      </section>
 
-      {/* Tags */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Tags
-        </h2>
-        {tags.length === 0 ? (
-          <p className="text-sm italic text-muted-foreground">Sin tags.</p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((t) => (
-              <span
-                key={t.code}
-                className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
-                title={t.dimension}
-              >
-                {t.label}
-              </span>
-            ))}
+        <div className="mt-4">
+          <PaneTitle>Tags</PaneTitle>
+          {tags.length === 0 ? (
+            <p className="text-sm italic text-muted-foreground">Sin tags.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((t) => (
+                <span
+                  key={t.code}
+                  className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                  title={t.dimension}
+                >
+                  {t.label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </>
+    ),
+  });
+
+  const defaultPane = panes[0]?.value ?? "datos";
+
+  return (
+    // El layout de la biblioteca recorta: esta página es dueña de su scroll.
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-screen-2xl px-6 py-5">
+        {/* Migaja del header: nombre del bloque en vez del id numérico crudo. */}
+        <SetBreadcrumbLabel label={displayName} />
+
+        {/* Back */}
+        <div className="mb-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link href="/library?content=my_blocks" />}
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Volver a la biblioteca
+          </Button>
+        </div>
+
+        {/* ── CABECERA (a lo ancho) ──────────────────────────────────────── */}
+        <header className="mb-5 flex flex-col gap-2 border-b pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              {displayName}
+            </h1>
+            {/* Acciones sobre el entreno. "Mejorar con IA" / "Pulir con experto":
+                solo natación y solo si hay un peldaño base que variar. "Adaptar a
+                todos los niveles": para cualquier entreno PROPIO del coach (no
+                canónico); dispara la propagación anclada en el nivel del autor y
+                deja revisar los 10 niveles resultantes. */}
+            {(disc?.code === "natacion" && firstWorkout) || !isCanonical ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {disc?.code === "natacion" && firstWorkout ? (
+                  <>
+                    <Button
+                      size="sm"
+                      render={
+                        <Link
+                          href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
+                        />
+                      }
+                    >
+                      <Sparkles className="size-4" aria-hidden="true" />
+                      Mejorar con IA
+                    </Button>
+                    {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
+                        revisión con el rubric del juez + propuesta (Modo B, no pisa
+                        nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
+                        natación y solo con un peldaño base que revisar. */}
+                    <ExpertReviewButton workoutId={firstWorkout.id} />
+                  </>
+                ) : null}
+                {/* La propagación ancla en el nivel del AUTOR (Miguel: nado N8,
+                    carrera N6). Solo tiene sentido sobre entrenos propios: los
+                    canónicos (seed, solo lectura) no se adaptan desde aquí. */}
+                {!isCanonical ? <AdaptToLevelsDialog blockId={blockId} /> : null}
+              </div>
+            ) : null}
           </div>
-        )}
-      </section>
+
+          {/* Coordenada + métricas objetivo, en una sola línea. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {disc?.code && isDisciplineCode(disc.code) ? (
+              <DisciplineBadge code={disc.code} size="md" />
+            ) : disc?.name ? (
+              <span className="text-sm font-medium text-foreground">
+                {disc.name}
+              </span>
+            ) : null}
+            {zone?.code && isZoneCode(zone.code) ? (
+              <ZoneBadge code={zone.code} size="md" />
+            ) : zone?.code ? (
+              <span className="font-mono text-xs text-muted-foreground">
+                {zone.code}
+              </span>
+            ) : null}
+            {level?.n ? <LevelBadge n={level.n} size="md" /> : null}
+            {objective?.name ? (
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {objective.name}
+              </span>
+            ) : null}
+
+            {duration !== "—" ? (
+              <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+                <Clock className="size-3" aria-hidden="true" />
+                {duration}
+              </span>
+            ) : null}
+            {volume !== "—" ? (
+              <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+                <Ruler className="size-3" aria-hidden="true" />
+                {volume}
+              </span>
+            ) : null}
+
+            {isCanonical ? (
+              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Canónico (solo lectura)
+              </span>
+            ) : null}
+          </div>
+        </header>
+
+        {/* ── BANCO DE TRABAJO: escalera (62%) + panel (38%) ─────────────── */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] lg:items-start">
+          {/* IZQUIERDA — la escalera manda. */}
+          <section className="min-w-0">
+            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Escalera de progresión
+            </h2>
+            <BlockLadderView rungs={ladderRungs} disciplineCode={disc?.code} />
+          </section>
+
+          {/* DERECHA — todo lo que se consulta, no se compara. */}
+          <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100svh-var(--header-height,56px)-9rem)] lg:overflow-y-auto lg:overscroll-contain">
+            <Tabs defaultValue={defaultPane} className="w-full">
+              <TabsList variant="line" className="h-auto flex-wrap">
+                {panes.map((p) => (
+                  <TabsTrigger key={p.value} value={p.value} className="text-xs">
+                    {p.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {panes.map((p) => (
+                <TabsContent
+                  key={p.value}
+                  value={p.value}
+                  className="rounded-lg border bg-card/40 p-3"
+                >
+                  {p.content}
+                </TabsContent>
+              ))}
+            </Tabs>
+          </aside>
+        </div>
+      </div>
     </div>
   );
 }

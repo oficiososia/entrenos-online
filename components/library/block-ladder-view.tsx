@@ -1,16 +1,29 @@
 /**
  * BlockLadderView — Escalera de progresión de una familia de bloques.
  *
- * Renderiza los peldaños (variaciones) de un bloque ordenados por
- * `variation_index` ASC. Cada peldaño muestra:
- * - Índice circular ①②③…
- * - Estructura legible (parsed → stringified / fallback a description)
- * - Volumen/duración derivados de `summarizeWorkload`
- * - Indicador de continuidad (fragmentado ↔ continuo) basado en el número
- *   de intervalos efectivos expandidos.
- * - StructureStatusBadge cuando la estructura no está completamente parseada.
+ * Es la PROTAGONISTA de la ficha del bloque, así que se pinta como una TABLA
+ * DENSA (una fila ≈28px por peldaño), con el mismo idioma que la matriz del
+ * catálogo (`components/library/catalog-sheet.tsx`): `table-fixed`,
+ * `border-separate border-spacing-0`, `text-xs` y cabecera sticky. Antes era una
+ * pila de tarjetas (`<ol className="space-y-2">`) que gastaba ~90px por peldaño
+ * y obligaba a hacer scroll para comparar el peldaño 1 con el 10 — justo lo
+ * contrario de lo que necesita una escalera, que se lee COMPARANDO filas.
  *
- * El último peldaño se marca como "Pico".
+ * Columnas (una fila por peldaño, ordenados por `variation_index` ASC):
+ *   Nº · notación (truncada, con `title` completo) · volumen · duración ·
+ *   continuidad · origen · acciones
+ *
+ * Todo lo que había en las tarjetas sigue estando:
+ * - Índice circular ①②③… y ancla `#peldano-N` (los enlaces "derivado de #N" y
+ *   el panel de Versiones siguen saltando a la fila correcta).
+ * - Estructura legible (parsed → texto compacto / fallback a `description`).
+ * - Volumen/duración derivados de `summarizeWorkload`.
+ * - Continuidad (fragmentado ↔ continuo) por número de intervalos efectivos.
+ * - `StructureStatusBadge` cuando la estructura no está completamente parseada.
+ * - Badge de origen del linaje (Coach/IA/Voz) + enlace al peldaño padre.
+ * - Marca "Pico" en el último peldaño.
+ * - Copiar para TrainingPeaks por peldaño — en versión icono
+ *   (`LadderCopyActions`), que conserva el nombre accesible de los botones.
  *
  * Modelo de continuidad (heurística barata, sin red):
  *   intervals_totales (reps expandidas) >= THRESHOLD_FRAGMENTED → "fragmentado"
@@ -19,10 +32,9 @@
  */
 
 import * as React from "react";
-import { Clock, Ruler } from "lucide-react";
 
 import { StructureStatusBadge } from "@/components/library/structure-status-badge";
-import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import { LadderCopyActions } from "@/components/library/ladder-copy-actions";
 import { Badge } from "@/components/ui/badge";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
@@ -134,104 +146,42 @@ function fmtVolume(m: number): string | null {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Compact structure renderer (inline, no table)                               */
+/* Legacy "blocks" structure shape                                             */
 /* -------------------------------------------------------------------------- */
 
-const KNOWN_ZONES = new Set<ZoneCode>([
-  "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8",
-]);
+interface LegacyBlock {
+  reps: number;
+  zone: string;
+  duration_s: number | null;
+  volume_m: number | null;
+}
 
-function CompactStructureBlock({
-  structure,
-  description,
-}: {
-  structure: unknown;
-  description: string | null;
-}) {
-  // The old-style "blocks" structure (from block-detail-structure-view) is
-  // NOT WorkoutStructure — handle it separately so we always render something.
+/**
+ * La forma ANTIGUA (`{ blocks: [...] }`, la del editor de piezas modular) NO es
+ * `WorkoutStructure`. La detectamos aparte para no caer siempre al fallback de
+ * `description` en las piezas viejas.
+ */
+function asLegacyBlocks(structure: unknown): LegacyBlock[] | null {
   if (
     typeof structure === "object" &&
     structure !== null &&
     Array.isArray((structure as Record<string, unknown>).blocks)
   ) {
-    const { blocks } = structure as {
-      blocks: Array<{
-        reps: number;
-        zone: string;
-        duration_s: number | null;
-        volume_m: number | null;
-      }>;
-      description?: string;
-    };
-    if (blocks.length === 0) {
-      return (
-        <p className="font-mono text-[13px] leading-relaxed text-foreground/80">
-          {description ?? "—"}
-        </p>
-      );
-    }
-    const parts = blocks.map((b, i) => {
-      const dur = b.duration_s != null ? fmtDuration(b.duration_s) : null;
-      const vol = b.volume_m != null ? `${b.volume_m}m` : null;
-      const measure = dur ?? vol ?? "?";
-      const isZone = KNOWN_ZONES.has(b.zone as ZoneCode);
-      return (
-        <span key={i} className="inline-flex items-baseline gap-0.5">
-          <span className="font-mono text-[13px] tabular-nums text-foreground">
-            {b.reps}&times;{measure}
-          </span>
-          {isZone ? (
-            <ZoneBadge code={b.zone as ZoneCode} size="sm" />
-          ) : (
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {b.zone}
-            </span>
-          )}
-        </span>
-      );
-    });
-    return (
-      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        {parts.map((p, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && (
-              <span className="text-muted-foreground/50 select-none">+</span>
-            )}
-            {p}
-          </React.Fragment>
-        ))}
-      </span>
-    );
+    const { blocks } = structure as { blocks: LegacyBlock[] };
+    return blocks.length > 0 ? blocks : null;
   }
-
-  if (isValidStructure(structure)) {
-    // Render the new WorkoutStructure as a compact inline text.
-    return (
-      <CompactWorkoutStructure structure={structure as WorkoutStructure} />
-    );
-  }
-
-  // Fallback: raw description
-  return (
-    <p className="font-mono text-[13px] leading-relaxed text-foreground/80">
-      {description ?? "Sin descripción"}
-    </p>
-  );
+  return null;
 }
 
-function CompactWorkoutStructure({
-  structure,
-}: {
-  structure: WorkoutStructure;
-}) {
-  const text = renderSteps(structure.steps);
-  return (
-    <p className="font-mono text-[13px] leading-relaxed text-foreground/80">
-      {text || "Sin pasos"}
-    </p>
-  );
+function legacyMeasure(b: LegacyBlock): string {
+  const dur = b.duration_s != null ? fmtDuration(b.duration_s) : null;
+  const vol = b.volume_m != null ? `${b.volume_m}m` : null;
+  return dur ?? vol ?? "?";
 }
+
+/* -------------------------------------------------------------------------- */
+/* Structure → texto plano (para el `title` de la celda truncada)              */
+/* -------------------------------------------------------------------------- */
 
 function renderSteps(steps: Step[]): string {
   return steps.map(renderStep).filter(Boolean).join(" + ");
@@ -276,56 +226,149 @@ function renderStep(step: Step): string {
   }
 }
 
+/**
+ * Texto plano de la notación — es lo que va al `title` de la celda, para que la
+ * fila pueda truncar sin ocultar información al coach.
+ */
+export function structureToPlainText(
+  structure: unknown,
+  description: string | null,
+): string {
+  const legacy = asLegacyBlocks(structure);
+  if (legacy) {
+    return legacy
+      .map((b) => `${b.reps}×${legacyMeasure(b)} ${b.zone}`.trim())
+      .join(" + ");
+  }
+  if (isValidStructure(structure)) {
+    const text = renderSteps((structure as WorkoutStructure).steps);
+    if (text) return text;
+  }
+  return description ?? "Sin descripción";
+}
+
 /* -------------------------------------------------------------------------- */
-/* Continuity pill                                                             */
+/* Notación en una sola línea (la celda trunca; el `title` lleva el completo)   */
 /* -------------------------------------------------------------------------- */
 
-function ContinuityMeter({
-  continuity,
+const KNOWN_ZONES = new Set<ZoneCode>([
+  "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8",
+]);
+
+function StructureInline({
+  structure,
+  description,
 }: {
-  continuity: Continuity | null;
+  structure: unknown;
+  description: string | null;
 }) {
-  if (!continuity) return null;
+  const legacy = asLegacyBlocks(structure);
 
-  const config: Record<
-    Continuity,
-    { label: string; filled: number; className: string }
-  > = {
-    fragmentado: {
-      label: "fragmentado",
-      filled: 1,
-      className: "text-blue-600 dark:text-blue-400",
-    },
-    mixto: {
-      label: "mixto",
-      filled: 2,
-      className: "text-violet-600 dark:text-violet-400",
-    },
-    continuo: {
-      label: "continuo",
-      filled: 3,
-      className: "text-emerald-600 dark:text-emerald-400",
-    },
-  };
-
-  const { label, filled, className } = config[continuity];
-
-  return (
-    <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", className)}>
-      <span className="inline-flex gap-0.5" aria-hidden="true">
-        {[1, 2, 3].map((i) => (
-          <span
-            key={i}
-            className={cn(
-              "inline-block size-1.5 rounded-full",
-              i <= filled ? "opacity-100" : "opacity-20",
-              continuity === "fragmentado" && "bg-blue-500 dark:bg-blue-400",
-              continuity === "mixto" && "bg-violet-500 dark:bg-violet-400",
-              continuity === "continuo" && "bg-emerald-500 dark:bg-emerald-400",
+  // Forma antigua: conservamos los ZoneBadge (color = idioma de la casa).
+  if (legacy) {
+    return (
+      <>
+        {legacy.map((b, i) => (
+          <React.Fragment key={i}>
+            {i > 0 ? (
+              <span className="mx-1 select-none text-muted-foreground/50">+</span>
+            ) : null}
+            <span className="font-mono tabular-nums text-foreground">
+              {b.reps}&times;{legacyMeasure(b)}
+            </span>{" "}
+            {KNOWN_ZONES.has(b.zone as ZoneCode) ? (
+              <ZoneBadge code={b.zone as ZoneCode} size="sm" />
+            ) : (
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {b.zone}
+              </span>
             )}
-          />
+          </React.Fragment>
         ))}
-      </span>
+      </>
+    );
+  }
+
+  if (isValidStructure(structure)) {
+    const text = renderSteps((structure as WorkoutStructure).steps);
+    if (text) {
+      return <span className="font-mono text-foreground/90">{text}</span>;
+    }
+  }
+
+  // Fallback: prosa cruda (nunca dejamos la celda muda).
+  return (
+    <span className="font-mono text-foreground/70">
+      {description ?? "Sin descripción"}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Continuity meter (3 puntos + etiqueta)                                      */
+/* -------------------------------------------------------------------------- */
+
+const CONTINUITY_CONFIG: Record<
+  Continuity,
+  { label: string; filled: number; text: string; dot: string }
+> = {
+  fragmentado: {
+    label: "fragmentado",
+    filled: 1,
+    text: "text-blue-600 dark:text-blue-400",
+    dot: "bg-blue-500 dark:bg-blue-400",
+  },
+  mixto: {
+    label: "mixto",
+    filled: 2,
+    text: "text-violet-600 dark:text-violet-400",
+    dot: "bg-violet-500 dark:bg-violet-400",
+  },
+  continuo: {
+    label: "continuo",
+    filled: 3,
+    text: "text-emerald-600 dark:text-emerald-400",
+    dot: "bg-emerald-500 dark:bg-emerald-400",
+  },
+};
+
+function ContinuityDots({
+  continuity,
+  className,
+}: {
+  continuity: Continuity;
+  className?: string;
+}) {
+  const { filled, dot } = CONTINUITY_CONFIG[continuity];
+  return (
+    <span className={cn("inline-flex gap-0.5", className)} aria-hidden="true">
+      {[1, 2, 3].map((i) => (
+        <span
+          key={i}
+          className={cn(
+            "inline-block size-1.5 rounded-full",
+            dot,
+            i <= filled ? "opacity-100" : "opacity-20",
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+function ContinuityMeter({ continuity }: { continuity: Continuity | null }) {
+  if (!continuity) {
+    return <span className="text-muted-foreground/40">—</span>;
+  }
+  const { label, text } = CONTINUITY_CONFIG[continuity];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 text-[10px] font-medium",
+        text,
+      )}
+    >
+      <ContinuityDots continuity={continuity} />
       {label}
     </span>
   );
@@ -346,7 +389,7 @@ function RungIndex({ n }: { n: number }) {
   if (ch) {
     return (
       <span
-        className="flex-shrink-0 text-[18px] leading-none text-muted-foreground select-none"
+        className="select-none text-[15px] leading-none text-muted-foreground"
         aria-label={`Peldaño ${n}`}
       >
         {ch}
@@ -355,7 +398,7 @@ function RungIndex({ n }: { n: number }) {
   }
   return (
     <span
-      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold text-muted-foreground"
+      className="inline-flex size-5 items-center justify-center rounded-full border text-[10px] font-semibold text-muted-foreground"
       aria-label={`Peldaño ${n}`}
     >
       {n}
@@ -364,7 +407,7 @@ function RungIndex({ n }: { n: number }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Single rung                                                                 */
+/* Single rung (una fila densa)                                                */
 /* -------------------------------------------------------------------------- */
 
 const COPYABLE_DISCIPLINES = new Set<DisciplineCode>([
@@ -378,6 +421,9 @@ function asCopyableDiscipline(v: string | undefined): DisciplineCode | null {
     ? (v as DisciplineCode)
     : null;
 }
+
+/** Celda base: densidad de la matriz del catálogo (py-1, text-xs, borde inferior). */
+const CELL = "border-b px-2 py-1 align-middle";
 
 function LadderRungRow({
   rung,
@@ -404,88 +450,107 @@ function LadderRungRow({
 
   const lineageBadge = lineage?.badge ?? null;
   const parentVariationIndex = lineage?.parentVariationIndex ?? null;
+  const plain = structureToPlainText(structure, rung.description);
 
   return (
-    <li
+    <tr
       id={`peldano-${rung.variation_index}`}
       className={cn(
-        "group relative flex scroll-mt-20 gap-3 rounded-lg border bg-card p-3 transition-shadow",
-        isPeak &&
-          "border-amber-300/60 bg-amber-50/30 dark:border-amber-700/40 dark:bg-amber-900/10",
+        "scroll-mt-16 transition-colors hover:bg-accent/40",
+        isPeak && "bg-amber-50/50 dark:bg-amber-900/10",
       )}
     >
-      {/* Left: index circle */}
-      <div className="pt-0.5">
+      {/* Nº */}
+      <td className={cn(CELL, "text-center")}>
         <RungIndex n={rung.variation_index} />
-      </div>
+      </td>
 
-      {/* Main content */}
-      <div className="min-w-0 flex-1 space-y-1.5">
-        {/* Structure / description */}
-        <CompactStructureBlock
-          structure={structure}
-          description={rung.description}
-        />
+      {/* Notación — trunca, con el texto completo en `title`. La notación va
+          PRIMERA y pegada al borde: es la columna que el coach lee en vertical,
+          comparando peldaño con peldaño. El aviso de parseo va detrás. */}
+      <td className={cn(CELL, "overflow-hidden")} title={plain}>
+        <span className="flex items-center gap-1.5">
+          <span className="min-w-0 truncate whitespace-nowrap">
+            <StructureInline
+              structure={structure}
+              description={rung.description}
+            />
+          </span>
+          <StructureStatusBadge
+            status={rung.structure_status}
+            className="shrink-0"
+          />
+        </span>
+      </td>
 
-        {/* Meta row: volume + duration + continuity + status + peak badge */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {totalVol && (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-              <Ruler className="size-3" aria-hidden="true" />
-              {totalVol}
+      {/* Volumen */}
+      <td
+        className={cn(
+          CELL,
+          "text-right font-mono tabular-nums",
+          totalVol ? "text-foreground" : "text-muted-foreground/40",
+        )}
+      >
+        {totalVol ?? "—"}
+      </td>
+
+      {/* Duración */}
+      <td
+        className={cn(
+          CELL,
+          "text-right font-mono tabular-nums",
+          totalDur ? "text-foreground" : "text-muted-foreground/40",
+        )}
+      >
+        {totalDur ?? "—"}
+      </td>
+
+      {/* Continuidad */}
+      <td className={cn(CELL, "whitespace-nowrap")}>
+        <ContinuityMeter continuity={continuity} />
+      </td>
+
+      {/* Origen: Pico + linaje + "de #N" */}
+      <td className={cn(CELL, "overflow-hidden")}>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          {isPeak ? (
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+              Pico
             </span>
-          )}
-          {totalDur && (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-              <Clock className="size-3" aria-hidden="true" />
-              {totalDur}
-            </span>
-          )}
-
-          <ContinuityMeter continuity={continuity} />
-
-          <StructureStatusBadge status={rung.structure_status} />
-
-          {/* Origen de la variación (Coach / IA / Voz). Base/catálogo: sin badge. */}
-          {lineageBadge && (
+          ) : null}
+          {lineageBadge ? (
             <Badge
               variant={lineageBadge.variant}
-              className="h-4 px-1.5 py-0 text-[10px]"
+              className="h-4 shrink-0 px-1.5 py-0 text-[10px]"
               title={lineageBadge.title}
             >
               {lineageBadge.label}
             </Badge>
-          )}
-
-          {/* "Derivado de #N" → ancla a la variación padre. */}
-          {parentVariationIndex != null && (
+          ) : null}
+          {parentVariationIndex != null ? (
             <a
               href={`#peldano-${parentVariationIndex}`}
-              className="font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="font-mono text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               title={`Deriva del peldaño ${parentVariationIndex}`}
             >
-              derivado de #{parentVariationIndex}
+              de #{parentVariationIndex}
             </a>
-          )}
+          ) : null}
+        </span>
+      </td>
 
-          {isPeak && (
-            <span className="ml-auto inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-              Pico
-            </span>
-          )}
-        </div>
-
-        {/* Copiar para TrainingPeaks: estructura (laps) + descripción (prosa). */}
+      {/* Acciones */}
+      <td className={cn(CELL, "text-right")}>
         {copyDiscipline ? (
-          <CopyToTrainingPeaks
+          <LadderCopyActions
             structure={structure}
             description={rung.description}
             disciplineCode={copyDiscipline}
-            className="pt-0.5"
+            className="justify-end"
           />
         ) : null}
-      </div>
-    </li>
+      </td>
+    </tr>
   );
 }
 
@@ -493,10 +558,13 @@ function LadderRungRow({
 /* Public component                                                            */
 /* -------------------------------------------------------------------------- */
 
+const HEAD_CELL =
+  "sticky top-0 z-10 border-b bg-background px-2 py-1.5 text-[10px] font-medium text-foreground/70";
+
 export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps) {
   if (rungs.length === 0) {
     return (
-      <p className="text-sm italic text-muted-foreground">
+      <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm italic text-muted-foreground">
         Este bloque no tiene peldaños aún.
       </p>
     );
@@ -518,50 +586,77 @@ export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps)
   );
 
   return (
-    <div className="space-y-3">
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-flex gap-0.5" aria-hidden="true">
-            <span className="inline-block size-1.5 rounded-full bg-blue-500 opacity-100 dark:bg-blue-400" />
-            <span className="inline-block size-1.5 rounded-full bg-blue-500 opacity-20 dark:bg-blue-400" />
-            <span className="inline-block size-1.5 rounded-full bg-blue-500 opacity-20 dark:bg-blue-400" />
-          </span>
-          fragmentado
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-flex gap-0.5" aria-hidden="true">
-            <span className="inline-block size-1.5 rounded-full bg-violet-500 opacity-100 dark:bg-violet-400" />
-            <span className="inline-block size-1.5 rounded-full bg-violet-500 opacity-100 dark:bg-violet-400" />
-            <span className="inline-block size-1.5 rounded-full bg-violet-500 opacity-20 dark:bg-violet-400" />
-          </span>
-          mixto
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-flex gap-0.5" aria-hidden="true">
-            <span className="inline-block size-1.5 rounded-full bg-emerald-500 opacity-100 dark:bg-emerald-400" />
-            <span className="inline-block size-1.5 rounded-full bg-emerald-500 opacity-100 dark:bg-emerald-400" />
-            <span className="inline-block size-1.5 rounded-full bg-emerald-500 opacity-100 dark:bg-emerald-400" />
-          </span>
-          continuo
-        </span>
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-md border">
+        <table
+          className="w-full min-w-[680px] table-fixed border-separate border-spacing-0 text-xs"
+          aria-label="Escalera de progresión"
+        >
+          {/* `min-w` + `overflow-x-auto` en el envoltorio: por debajo de ~680px
+              la tabla desplaza en horizontal en vez de aplastar la notación
+              (en móvil se lee desplazando, no truncando). */}
+          <colgroup>
+            <col style={{ width: "36px" }} />
+            <col />
+            <col style={{ width: "70px" }} />
+            <col style={{ width: "70px" }} />
+            <col style={{ width: "100px" }} />
+            <col style={{ width: "112px" }} />
+            <col style={{ width: "64px" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className={cn(HEAD_CELL, "text-center")}>
+                <span className="sr-only">Peldaño</span>
+                <span aria-hidden="true">Nº</span>
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
+                Notación
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-right")}>
+                Volumen
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-right")}>
+                Duración
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
+                Continuidad
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
+                Origen
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-right")}>
+                <span className="sr-only">Acciones</span>
+                <span aria-hidden="true">·</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((rung) => (
+              <LadderRungRow
+                key={rung.id}
+                rung={rung}
+                isPeak={rung.variation_index === peakIndex}
+                disciplineCode={disciplineCode}
+                lineage={lineages.get(rung.id)}
+              />
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      <ol className="space-y-2" aria-label="Escalera de progresión">
-        {sorted.map((rung) => (
-          <LadderRungRow
-            key={rung.id}
-            rung={rung}
-            isPeak={rung.variation_index === peakIndex}
-            disciplineCode={disciplineCode}
-            lineage={lineages.get(rung.id)}
-          />
+      {/* Leyenda de continuidad + recuento, en una sola línea de pie. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+        {(["fragmentado", "mixto", "continuo"] as const).map((c) => (
+          <span key={c} className="inline-flex items-center gap-1">
+            <ContinuityDots continuity={c} />
+            {c}
+          </span>
         ))}
-      </ol>
-
-      <p className="text-right text-[11px] text-muted-foreground">
-        {sorted.length} {sorted.length === 1 ? "peldaño" : "peldaños"}
-      </p>
+        <span className="ml-auto tabular-nums">
+          {sorted.length} {sorted.length === 1 ? "peldaño" : "peldaños"}
+        </span>
+      </div>
     </div>
   );
 }
