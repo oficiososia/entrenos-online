@@ -20,16 +20,27 @@ const ZONE_BG: Record<ZoneCode, string> = {
   Z8: "bg-zone-z8",
 };
 
-// Z1-Z3: fondo claro -> texto oscuro. Z6-Z8: fondo saturado -> texto blanco.
+/**
+ * Tinta POR ZONA, no por tramo (fix WCAG, auditoría de diseño).
+ *
+ * La regla vieja ("Z6-Z8 saturado → texto blanco") suspendía en dos de las
+ * tres: sobre Z6 (#FB923C, naranja claro) el blanco da 2.26:1 y sobre Z7
+ * (#F87171, rojo claro) 2.77:1 — muy por debajo del 4.5:1 de WCAG AA para
+ * texto pequeño, y estos badges son de 10-12px. Ni Z6 ni Z7 cambian de color
+ * entre temas (globals.css), así que su tinta oscura vale para los dos.
+ *
+ * Z8 sí cambia: #E11D48 en claro (blanco ≈ 5.0:1, pasa) y #F43F5E en oscuro
+ * (blanco ≈ 3.3:1, suspende; slate-900 ≈ 5.1:1, pasa) — de ahí la variante.
+ */
 const ZONE_TEXT: Record<ZoneCode, string> = {
   Z1: "text-slate-900",
   Z2: "text-slate-900",
   Z3: "text-slate-900",
   Z4: "text-slate-900",
   Z5: "text-slate-900",
-  Z6: "text-white",
-  Z7: "text-white",
-  Z8: "text-white",
+  Z6: "text-slate-900",
+  Z7: "text-slate-900",
+  Z8: "text-white dark:text-slate-900",
 };
 
 export function ZoneBadge({

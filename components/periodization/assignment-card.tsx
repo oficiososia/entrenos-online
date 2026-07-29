@@ -10,6 +10,7 @@ import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
+import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
@@ -32,6 +33,12 @@ interface AssignmentCardProps {
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";
+}
+
+const ZONE_CODES = new Set(["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]);
+/** Mismo guard que `session-blocks-summary.tsx`: `zone_code` llega como string. */
+function isZoneCode(s: string | null | undefined): s is ZoneCode {
+  return !!s && ZONE_CODES.has(s);
 }
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
@@ -164,7 +171,12 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           la acción destructiva físicamente lejos. El click NO burbujea al
           card: toggleStatus/handleDelete llaman e.stopPropagation() al entrar
           y el onKeyDown de cada botón corta Enter/Espacio hacia handleKey. */}
-      <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      {/* `group-focus-within:opacity-100` (mismo patrón que los botones de
+          export en microcycle-grid.tsx): con SOLO `group-hover` los tres
+          botones seguían siendo focusables por teclado pero invisibles —
+          tabulabas hacia un control que no se veía. Ahora, en cuanto el foco
+          entra en la tarjeta, las acciones aparecen. */}
+      <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
         <button
           type="button"
           onClick={(e) =>
@@ -268,7 +280,14 @@ function WorkoutCardBody({
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
-        {zoneCode ? (
+        {/* La zona es la variable de intensidad del entreno: en el calendario
+            tiene que LEERSE de un vistazo. Como texto gris de 10px se perdía
+            entre el resto de metadatos y era el único sitio de la app donde una
+            zona salía sin su color (el mismo `ZoneBadge` ya pinta las zonas en
+            el sheet de detalle, en el resumen de bloques y en la biblioteca). */}
+        {isZoneCode(zoneCode) ? (
+          <ZoneBadge code={zoneCode} size="sm" className="shrink-0" />
+        ) : zoneCode ? (
           <span className="font-mono text-[10px] text-muted-foreground">
             {zoneCode}
           </span>
@@ -307,6 +326,7 @@ function SessionCardBody({
   const segments = assignmentEffectiveSegments(assignment);
   const mainSegment = segments.find((s) => s.segment_kind === "main") ?? null;
   const mainBlock = mainSegment?.workout?.block ?? null;
+  const mainZone = mainBlock?.zone_code;
   const discCode = mainBlock?.disc_code ?? session.discipline.code;
   const totalDuration =
     session.total_duration_estimate_s ??
@@ -317,6 +337,14 @@ function SessionCardBody({
       <div className="flex items-center gap-1">
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
+        ) : null}
+        {/* Zona del bloque PRINCIPAL, en la cabecera y con color: es la que
+            define la intensidad de la sesión. Sin ella la tarjeta de sesión
+            compuesta era la única del calendario que no anunciaba intensidad
+            arriba (la del workout suelto sí). Se pinta desde `mainBlock`, ya
+            resuelto sobre los segmentos EFECTIVOS. */}
+        {isZoneCode(mainZone) ? (
+          <ZoneBadge code={mainZone} size="sm" className="shrink-0" />
         ) : null}
         <span className="truncate text-[11px] font-medium text-foreground">
           {session.name}

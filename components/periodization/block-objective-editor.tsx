@@ -49,6 +49,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import {
@@ -764,9 +765,17 @@ function DisciplineIntentFields({
                     baja (Z1/Z2) que qualityFactorForZone no entrega — su banda
                     objetivo es SIEMPRE mid o high, nunca low. */}
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-foreground">
+                  {/* <Label htmlFor> + <SelectTrigger id>: el rótulo era un
+                      <span> suelto y el desplegable llegaba SIN nombre
+                      accesible. El id incluye mesociclo + disciplina porque
+                      esta tarjeta se repite por ambas (misma convención que el
+                      Textarea `intent-…` de abajo). */}
+                  <Label
+                    htmlFor={`quality-band-${mesocycleId}-${row.disciplineCode}`}
+                    className="text-[11px] font-semibold text-foreground"
+                  >
                     Tipo de calidad (cuando la haya)
-                  </span>
+                  </Label>
                   <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
                 </div>
                 <Select
@@ -780,7 +789,11 @@ function DisciplineIntentFields({
                   }
                   disabled={disabled}
                 >
-                  <SelectTrigger size="sm" className="w-full">
+                  <SelectTrigger
+                    id={`quality-band-${mesocycleId}-${row.disciplineCode}`}
+                    size="sm"
+                    className="w-full"
+                  >
                     {/* Sin children explícitos, <SelectValue> pinta el `value`
                         CRUDO ("__none__", "mid") en el estado cerrado. Mismo
                         gotcha que el selector de Modo (commit 095bcf8). */}

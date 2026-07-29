@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import {
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
@@ -592,7 +593,7 @@ export default async function PeriodizationDetailPage({
                 id="foto-heading"
                 className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
               >
-                📊 Foto del plan
+                Foto del plan
               </h2>
               <PlanWarnings warnings={planWarnings} />
               <PeriodizationFotoView data={foto} />
@@ -604,7 +605,7 @@ export default async function PeriodizationDetailPage({
                   id="cal-dia-heading"
                   className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
                 >
-                  📅 Calendario por día
+                  Calendario por día
                 </h2>
                 <PlanDayCalendar
                   foto={foto}
@@ -795,20 +796,22 @@ function KpiCard({ label, value, mono, accentColor }: KpiCardProps) {
       className="flex flex-col gap-1 rounded-md border border-border bg-card p-3"
       style={
         accentColor
-          ? { borderColor: `${accentColor}55` }
+          ? { borderColor: phaseBorderFromHex(accentColor) }
           : undefined
       }
     >
       <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
+      {/* El acento de la fase vive en el BORDE, no en el número: pintar el
+          valor con el `color_hex` crudo de BD (p. ej. #94A3B8 de "Base") lo
+          dejaba por debajo del contraste de texto en los dos temas. */}
       <span
         className={
           mono
             ? "font-mono text-xl tabular-nums text-foreground"
-            : "text-xl font-semibold"
+            : "text-xl font-semibold text-foreground"
         }
-        style={accentColor ? { color: accentColor } : undefined}
       >
         {value}
       </span>

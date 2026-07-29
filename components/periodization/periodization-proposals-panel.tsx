@@ -313,9 +313,7 @@ export function PeriodizationProposalsPanel({
       {visibleCount === 0 ? (
         <p className="text-xs text-muted-foreground">
           Pulsa{" "}
-          <span className="font-medium text-foreground">
-            ✨ Generar semana
-          </span>{" "}
+          <span className="font-medium text-foreground">Generar semana</span>{" "}
           en un microciclo para que la IA proponga entrenos.
         </p>
       ) : (

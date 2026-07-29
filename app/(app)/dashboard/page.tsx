@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentProfile, getCurrentUser, requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -68,10 +68,29 @@ function isDisciplineCode(value: string): value is DisciplineCode {
   return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
 
-function greetingByHour(hour: number): string {
-  if (hour < 12) return "Buenos días";
-  if (hour < 20) return "Buenas tardes";
-  return "Buenas noches";
+/**
+ * Línea de estado del dashboard.
+ *
+ * Sustituye al saludo por hora ("Buenas tardes, Miguel"): un panel de trabajo
+ * abre con DATOS, no con cortesía — el coach ya sabe cómo se llama, y el
+ * espacio de la cabecera vale más diciéndole en qué día está y qué tiene
+ * delante. Misma decisión que toman las herramientas de entrenamiento serias.
+ */
+const LONG_DATE_FORMATTER = new Intl.DateTimeFormat("es-ES", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+function formatLongDate(d: Date): string {
+  const formatted = LONG_DATE_FORMATTER.format(d);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+/** "1 atleta" / "3 atletas" — el español no admite el `${n}s` de andar por casa. */
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 /* ------------------------------------------------------- skeleton fallbacks */
@@ -154,9 +173,6 @@ async function StatsAndGreeting({
   includeTest: boolean;
 }) {
   const supabase = await createClient();
-  const profile = await getCurrentProfile();
-  const displayName = profile?.display_name?.trim() || "coach";
-  const hour = new Date().getHours();
 
   const [totalAthletes, totalPeriodizations, upcomingCount] =
     await Promise.all([
@@ -185,12 +201,20 @@ async function StatsAndGreeting({
       />
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          {greetingByHour(hour)}, {displayName}
+          {formatLongDate(new Date())}
         </h1>
         <p className="text-sm text-muted-foreground">
           {totalAthletes === 0
-            ? "Crea tu primer atleta para empezar."
-            : `${totalAthletes} atleta${totalAthletes !== 1 ? "s" : ""} activo${totalAthletes !== 1 ? "s" : ""} · ${upcomingCount} sesión${upcomingCount !== 1 ? "es" : ""} próximos 7 días`}
+            ? "Sin atletas todavía. Crea el primero para empezar a planificar."
+            : [
+                plural(totalAthletes, "atleta", "atletas"),
+                plural(
+                  totalPeriodizations,
+                  "periodización",
+                  "periodizaciones",
+                ),
+                `${plural(upcomingCount, "sesión planificada", "sesiones planificadas")} en los próximos 7 días`,
+              ].join(" · ")}
         </p>
       </div>
     </>

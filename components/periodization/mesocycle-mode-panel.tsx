@@ -51,6 +51,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -434,9 +435,18 @@ export function MesocycleModeEditor({
         {/* Mueve la foto (mejora 3): más peso que la frase de abajo -- text-xs
             semibold en vez de [11px] medium -- para que la jerarquía visual
             hable antes que el copy. */}
-        <span className="text-xs font-semibold text-foreground">Modo</span>
+        {/* <Label htmlFor> + <SelectTrigger id>: el rótulo era un <span> suelto,
+            así que el desplegable llegaba SIN nombre accesible (mismo patrón de
+            asociación que new-periodization-dialog.tsx). El id lleva el id del
+            mesociclo porque este editor se remonta por mesociclo. */}
+        <Label
+          htmlFor={`meso-mode-${mesocycle.id}`}
+          className="text-xs font-semibold text-foreground"
+        >
+          Modo
+        </Label>
         <Select value={draftMode ?? NO_MODE} onValueChange={(v) => onModeChange(v as string)} disabled={inverseActive}>
-          <SelectTrigger size="sm" className="w-full">
+          <SelectTrigger id={`meso-mode-${mesocycle.id}`} size="sm" className="w-full">
             {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
                 (la sentinela "__none__" o el código del modo) en el estado
                 cerrado. Mismo gotcha que en athlete-levels-editor.tsx. */}
@@ -465,15 +475,22 @@ export function MesocycleModeEditor({
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-foreground">
+        <Label
+          htmlFor={`meso-limiter-${mesocycle.id}`}
+          className="text-xs font-semibold text-foreground"
+        >
           Punto débil a reforzar (limitador)
-        </span>
+        </Label>
         <Select
           value={draftLimiter ?? NO_LIMITER}
           onValueChange={(v) => onLimiterChange(v as string)}
           disabled={inverseActive}
         >
-          <SelectTrigger size="sm" className="w-full">
+          <SelectTrigger
+            id={`meso-limiter-${mesocycle.id}`}
+            size="sm"
+            className="w-full"
+          >
             {/* Children explícitos: sin ellos el trigger pinta el value CRUDO. */}
             <SelectValue placeholder="El del perfil del atleta">
               {draftLimiter ? (
