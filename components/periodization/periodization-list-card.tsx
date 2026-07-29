@@ -3,6 +3,8 @@ import Link from "next/link";
 import { CalendarRange } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { phaseTokenFromCode } from "@/components/domain/zone-tokens";
+import { cn } from "@/lib/utils";
 import {
   formatLongDate,
   parseDate,
@@ -55,13 +57,17 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
                 </span>
               </div>
             </div>
+            {/* El chip de fase usa el token de la casa, no el hex de BD: antes
+                concatenaba `${color_hex}1a` como fondo y pintaba el TEXTO con
+                el hex crudo — un #94A3B8 sobre su propio tinte al 10% se
+                quedaba en ~2:1, ilegible. Ahora el color va en el fondo y el
+                texto en `foreground`. */}
             {row.current_phase ? (
               <span
-                className="shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: `${row.current_phase.color_hex}1a`,
-                  color: row.current_phase.color_hex,
-                }}
+                className={cn(
+                  "shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  phaseTokenFromCode(row.current_phase.code).tint,
+                )}
               >
                 {row.current_phase.name}
               </span>

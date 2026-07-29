@@ -137,6 +137,48 @@ export async function fetchGoalEventsByAthlete(
   }));
 }
 
+/**
+ * TODAS las carreras de prioridad A de los atletas del entrenador, en UNA
+ * consulta. La usa la tabla de `/periodization` para resolver la columna
+ * "Evento A" de N planes sin caer en un N+1 (una consulta por plan).
+ *
+ * No lleva filtro por entrenador: RLS ya acota `athlete_goal_events` a
+ * `athletes.coach_id = auth.uid()` (política `goal_events_coach_modify`,
+ * migración 20260603120000). Selecciona SOLO las cuatro columnas que necesita
+ * el emparejamiento plan↔carrera (`selectPlanAEvent`, plan-list-rows.ts).
+ */
+export async function fetchCoachAGoalEvents(
+  supabase: SupabaseClient<Database>,
+): Promise<
+  Array<{
+    id: string;
+    athlete_id: string;
+    periodization_id: string | null;
+    event_date: string;
+    name: string;
+  }>
+> {
+  const { data, error } = await supabase
+    .from("athlete_goal_events")
+    .select("id, athlete_id, periodization_id, event_date, name")
+    .eq("priority", "A")
+    .order("event_date", { ascending: true });
+
+  if (error || !data) {
+    if (error) console.error("[fetchCoachAGoalEvents]", error);
+    return [];
+  }
+
+  return data.map((row) => ({
+    id: row.id,
+    athlete_id: row.athlete_id,
+    periodization_id:
+      (row as { periodization_id?: string | null }).periodization_id ?? null,
+    event_date: row.event_date,
+    name: row.name,
+  }));
+}
+
 export function nextAEventForAthlete(
   events: CoachGoalEvent[],
   todayIso: string,

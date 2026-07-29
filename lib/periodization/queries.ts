@@ -30,6 +30,16 @@ export interface PeriodizationListRow {
   // Pre-computed
   total_days: number;
   current_phase: TrainingPhaseRow | null;
+  /**
+   * Horas/semana objetivo VIGENTES: las del mesociclo actual (el mismo que
+   * resuelve `current_phase`) y, si ese mesociclo no las fija, las del atleta
+   * (`athletes.weekly_hours_target`, el default de temporada). `null` = nadie
+   * las ha fijado.
+   *
+   * Sale de las relaciones que la consulta YA embebe (`mesocycles`/`athletes`),
+   * así que no añade ni una llamada extra.
+   */
+  weekly_hours_target: number | null;
 }
 
 export interface WorkoutSummary {
@@ -237,11 +247,13 @@ interface RawListRow {
     id: string;
     first_name: string;
     last_name: string;
+    weekly_hours_target: number | null;
   } | null;
   mesocycles: Array<{
     start_date: string;
     end_date: string;
     phase_id: number;
+    weekly_hours_target: number | null;
   }>;
 }
 
@@ -258,8 +270,8 @@ export async function fetchPeriodizationsByCoach(): Promise<
     .select(
       `
       id, name, start_date, end_date, created_at,
-      athletes!inner ( id, first_name, last_name ),
-      mesocycles ( start_date, end_date, phase_id )
+      athletes!inner ( id, first_name, last_name, weekly_hours_target ),
+      mesocycles ( start_date, end_date, phase_id, weekly_hours_target )
     `,
     )
     .limit(100)
@@ -299,6 +311,10 @@ export async function fetchPeriodizationsByCoach(): Promise<
         },
         total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
         current_phase: phase,
+        weekly_hours_target:
+          current?.weekly_hours_target ??
+          r.athletes!.weekly_hours_target ??
+          null,
       };
     });
 
@@ -878,8 +894,8 @@ export async function fetchPeriodizationsByAthlete(
     .select(
       `
       id, name, start_date, end_date, created_at,
-      athletes!inner ( id, first_name, last_name ),
-      mesocycles ( start_date, end_date, phase_id )
+      athletes!inner ( id, first_name, last_name, weekly_hours_target ),
+      mesocycles ( start_date, end_date, phase_id, weekly_hours_target )
     `,
     )
     .eq("athlete_id", athleteId)
@@ -918,6 +934,10 @@ export async function fetchPeriodizationsByAthlete(
         },
         total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
         current_phase: phase,
+        weekly_hours_target:
+          current?.weekly_hours_target ??
+          r.athletes!.weekly_hours_target ??
+          null,
       };
     });
 }

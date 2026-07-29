@@ -307,9 +307,11 @@ test.describe("Historial de versiones / linaje @auth-required @flow", () => {
       "TODO: no se alcanzó ningún detalle de pieza (catálogo de natación sin celdas pobladas en este entorno)",
     );
 
-    const ladder = page.getByRole("list", {
-      name: /escalera de progresi[oó]n/i,
-    });
+    // La escalera es una TABLA densa (una fila por peldaño). Aceptamos también
+    // `list` para no romper si se revierte al layout de tarjetas (`<ol>`).
+    const ladder = page
+      .getByRole("table", { name: /escalera de progresi[oó]n/i })
+      .or(page.getByRole("list", { name: /escalera de progresi[oó]n/i }));
 
     // Si el bloque no tiene peldaños, la escalera muestra un empty-state; en ese
     // caso no hay "Pico" que afirmar → se omite.
