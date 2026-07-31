@@ -272,6 +272,11 @@ function makeFakeSupabase(
           return makeChain({ data: [{ id: LEVEL_ID, n: 6 }], error: null });
         case "objectives":
           return makeChain({ data: [], error: null });
+        case "periodization_day_preferences":
+          // Sin patrón semanal fijado por defecto en estos fixtures — los
+          // tests de pinnedDays viven en session-scheduler.test.ts (puro,
+          // sin DB); aquí solo importa que la query no rompa el fake.
+          return makeChain({ data: [], error: null });
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
         case "athletes":
@@ -1100,6 +1105,11 @@ function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
           return makeChain({ data: LADDER_LEVELS.map((n) => ({ id: 100 + n, n })), error: null });
         case "objectives":
           return makeChain({ data: [], error: null });
+        case "periodization_day_preferences":
+          // Sin patrón semanal fijado por defecto en estos fixtures — los
+          // tests de pinnedDays viven en session-scheduler.test.ts (puro,
+          // sin DB); aquí solo importa que la query no rompa el fake.
+          return makeChain({ data: [], error: null });
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
         case "athletes":
@@ -1396,6 +1406,11 @@ function makeGapSupabase(opts: GapFixtureOptions = {}): {
           return makeChain({ data: Array.from({ length: 10 }, (_, i) => ({ id: levelId(i + 1), n: i + 1 })), error: null });
         case "objectives":
           return makeChain({ data: [], error: null });
+        case "periodization_day_preferences":
+          // Sin patrón semanal fijado por defecto en estos fixtures — los
+          // tests de pinnedDays viven en session-scheduler.test.ts (puro,
+          // sin DB); aquí solo importa que la query no rompa el fake.
+          return makeChain({ data: [], error: null });
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
         case "athletes":
@@ -1668,6 +1683,11 @@ function makeDupSupabase(
         case "athlete_levels":
           return makeChain({ data: [{ id: LEVEL_ID, n: 6 }], error: null });
         case "objectives":
+          return makeChain({ data: [], error: null });
+        case "periodization_day_preferences":
+          // Sin patrón semanal fijado por defecto en estos fixtures — los
+          // tests de pinnedDays viven en session-scheduler.test.ts (puro,
+          // sin DB); aquí solo importa que la query no rompa el fake.
           return makeChain({ data: [], error: null });
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });

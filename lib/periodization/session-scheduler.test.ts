@@ -201,3 +201,114 @@ describe("scheduleWeek", () => {
     }
   });
 });
+
+// F1 autoría-directa-entrenador (docs/specs/app-atleta/direccion-diseno.md):
+// el coach fija el patrón semanal por (disciplina, larga|calidad) y el
+// scheduler lo OBEDECE antes de sus heurísticas — ver `ScheduleConstraints.
+// pinnedDays`. Estos tests son ADITIVOS: ninguno de los `it` de arriba se
+// tocó, y todos siguen pasando sin `pinnedDays` (constraints por defecto).
+describe("scheduleWeek — patrón semanal del coach (pinnedDays)", () => {
+  it("un pin de LARGA fija su día aunque no sea finde", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      sess("carrera", "Z2"),
+      sess("natacion", "Z1"),
+    ];
+    const { days } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [{ discipline: "ciclismo", kind: "long", dayOfWeek: 2 }],
+    });
+    const longDay = days.find((d) => d.sessions.some((s) => s.isLong))!.day;
+    expect(longDay).toBe(2);
+  });
+
+  it("un pin de CALIDAD fija su día entre semana", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z2"), sess("ciclismo", "Z2")];
+    const { days } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [{ discipline: "carrera", kind: "hard", dayOfWeek: 3 }],
+    });
+    const hardDay = days.find((d) => d.sessions.some((s) => s.discipline === "carrera" && isHardZone(s.zone)))!.day;
+    expect(hardDay).toBe(3);
+  });
+
+  it("pin en un día NO disponible: cae a la heurística (se coloca igual) y reporta el conflicto", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      sess("carrera", "Z2"),
+    ];
+    const avail = [1, 2, 3, 4, 5]; // sin finde
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: avail,
+      pinnedDays: [{ discipline: "ciclismo", kind: "long", dayOfWeek: 7 }],
+    });
+    expect(warnings.length).toBeGreaterThan(0);
+    const longDay = days.find((d) => d.sessions.some((s) => s.isLong))!.day;
+    expect(avail).toContain(longDay); // no se pierde: cae dentro de lo disponible
+  });
+
+  it("dos pins al mismo día: gana el primero del array, el otro cede (y se reporta el conflicto)", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      { discipline: "carrera", zone: "Z2", isLong: true },
+      sess("natacion", "Z1"),
+    ];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+        { discipline: "carrera", kind: "long", dayOfWeek: 7 },
+      ],
+    });
+    expect(warnings.length).toBeGreaterThan(0);
+    const ciclismoDay = days.find((d) => d.sessions.some((s) => s.discipline === "ciclismo" && s.isLong))!.day;
+    const carreraDay = days.find((d) => d.sessions.some((s) => s.discipline === "carrera" && s.isLong))!.day;
+    expect(ciclismoDay).toBe(7); // el primer pin del array se lo queda
+    expect(carreraDay).not.toBe(7); // el segundo cede pero SIGUE colocado
+  });
+
+  it("una CALIDAD pinned ancla: el resto de duras de esa disciplina se empaquetan alrededor respetando minRestDaysBetweenHard", () => {
+    const sessions = [sess("ciclismo", "Z4"), sess("ciclismo", "Z5"), sess("ciclismo", "Z4")];
+    const { days } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [{ discipline: "ciclismo", kind: "hard", dayOfWeek: 4 }],
+    });
+    const hardDays = days
+      .filter((d) => d.sessions.some((s) => s.discipline === "ciclismo" && isHardZone(s.zone)))
+      .map((d) => d.day)
+      .sort((a, b) => a - b);
+    expect(hardDays).toHaveLength(3);
+    expect(hardDays).toContain(4); // el ancla se respeta
+    for (let i = 1; i < hardDays.length; i++) {
+      expect(hardDays[i]! - hardDays[i - 1]!).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("un pin de una disciplina/tipo sin sesión esa semana no hace nada (sin aviso)", () => {
+    const sessions = [sess("carrera", "Z2"), sess("natacion", "Z1")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [{ discipline: "ciclismo", kind: "long", dayOfWeek: 7 }],
+    });
+    expect(warnings).toHaveLength(0);
+    const total = days.reduce((a, d) => a + d.sessions.length, 0);
+    expect(total).toBe(sessions.length);
+  });
+
+  it("sin pins (o pinnedDays: []) el resultado es IDÉNTICO al de no pasar la clave — no cambia el comportamiento actual", () => {
+    const sessions = [
+      sess("carrera", "Z4"),
+      sess("carrera", "Z2"),
+      sess("carrera", "Z1"),
+      sess("natacion", "Z2"),
+      sess("natacion", "Z1"),
+      sess("natacion", "Z2"),
+      sess("ciclismo", "Z5"),
+      sess("ciclismo", "Z2"),
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+    ];
+    const withoutKey = scheduleWeek(sessions, { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const withEmptyPins = scheduleWeek(sessions, { availableDays: [1, 2, 3, 4, 5, 6, 7], pinnedDays: [] });
+    expect(withEmptyPins).toEqual(withoutKey);
+  });
+});

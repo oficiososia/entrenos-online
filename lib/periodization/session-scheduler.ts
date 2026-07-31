@@ -47,6 +47,30 @@ export interface ScheduleConstraints {
   minRestDaysBetweenHard?: number;
   /** Permitir dos duras de distinta disciplina el mismo día. Por defecto false. */
   allowSameDayCrossDisciplineHard?: boolean;
+  /**
+   * Patrón semanal declarado por el coach (tabla `periodization_day_preferences`,
+   * F1 autoría-directa-entrenador): "la larga de bici va el domingo", "la
+   * calidad de carrera el martes". Cada pin RECLAMA su día ANTES que
+   * cualquier heurística de las de abajo — `kind: "long"` fija LA sesión
+   * LARGA (isLong) de esa disciplina; `kind: "hard"` fija UNA de sus
+   * sesiones DURAS (Z4+): si la disciplina tiene más duras esa semana, las
+   * demás se siguen empaquetando alrededor del día fijado respetando
+   * `minRestDaysBetweenHard`.
+   *
+   * `discipline` es el CÓDIGO de texto (`disciplines.code`: natacion |
+   * ciclismo | carrera…), igual que `PrescribedSession.discipline` —
+   * este módulo es puro (sin DB) y no conoce `discipline_id`; el caller
+   * (`assignCatalogWorkouts`) hace la conversión id→código con el mismo
+   * mapa que ya usa para todo lo demás.
+   *
+   * Un pin que no puede honrarse (día fuera de `availableDays`, o disputado
+   * por otro pin) CEDE a la heurística de siempre — nunca hace fallar el
+   * reparto — y el conflicto se reporta en `warnings` (mismo canal que
+   * cualquier otro ajuste del scheduler, nunca en silencio). El ORDEN del
+   * array decide qué pin gana un empate de día (primero-en-la-lista se lo
+   * queda); el caller debe pasarlo en un orden determinista.
+   */
+  pinnedDays?: Array<{ discipline: string; kind: "long" | "hard"; dayOfWeek: number }>;
 }
 
 export interface ScheduledDay {
@@ -120,6 +144,33 @@ function stridePack(daysAsc: number[], k: number, minGap: number): number[] {
   return out;
 }
 
+/** Nombres de día para los avisos de conflicto de pin (índice 0 = lunes). */
+const DAY_NAMES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+/**
+ * Coloca `k` días para una disciplina que YA tiene un ANCLA fija (su pin de
+ * calidad, fase 0 de `scheduleWeek`): en cada paso elige, de `free`, el día
+ * que MAXIMIZA la distancia mínima al ancla y a los ya elegidos en esta misma
+ * llamada — generaliza `farthestFreeDay` (que ya hace esto para 1 dura sin
+ * ancla previa) a VARIAS duras alrededor de un día fijo, en vez de empaquetar
+ * al stride mínimo desde el primer día libre (`stridePack`, que no sabe de
+ * anclas). Greedy, no óptimo global; el chequeo de `hasCloseGap` en el
+ * llamador (que incluye el ancla) sigue siendo la red de seguridad si aun así
+ * queda algún par a <minRest — mismo aviso que sin pin.
+ */
+function packAroundAnchor(free: number[], k: number, anchor: number): number[] {
+  const out: number[] = [];
+  const used = new Set<number>([anchor]);
+  for (let i = 0; i < k; i++) {
+    const remaining = free.filter((d) => !used.has(d));
+    const pick = farthestFreeDay(remaining, used);
+    if (pick == null) break;
+    out.push(pick);
+    used.add(pick);
+  }
+  return out;
+}
+
 /**
  * Coloca las sesiones de la semana en días respetando las reglas de entrenador.
  * Coloca primero las DURAS (espaciadas, ≤1/día), luego rellena las fáciles.
@@ -155,12 +206,64 @@ export function scheduleWeek(
   };
   const weekendScore = (day: number): number => (day === 7 ? 2 : day === 6 ? 1 : 0);
 
+  const longDay = new Set<number>();
+
+  // 0. PATRÓN SEMANAL DEL COACH (pinnedDays, periodization_day_preferences):
+  //    reclaman su día ANTES que cualquier heurística. Se procesan en el
+  //    orden dado; el primer pin que reclama un día se lo queda — un pin
+  //    posterior que choque (mismo día ya reclamado por OTRO pin, o día
+  //    fuera de `availableDays`) CEDE a la heurística de siempre (fases 1/2
+  //    de abajo) y el choque se reporta en `warnings` (mismo canal que
+  //    cualquier otro ajuste del scheduler — nunca en silencio).
+  //    `claimedByPin` unifica largas y duras porque el invariante "una larga
+  //    y una dura nunca comparten día" (ver fase 2, `midweekDays`) debe
+  //    cumplirse también cuando el día lo puso un pin, no solo cuando lo
+  //    eligió la heurística.
+  const pinnedSessions = new Set<PrescribedSession>();
+  const pinnedHardAnchor = new Map<string, number>();
+  const claimedByPin = new Set<number>();
+  for (const pin of constraints.pinnedDays ?? []) {
+    const pool = pin.kind === "long" ? longs : hard;
+    const target = pool.find((s) => s.discipline === pin.discipline && !pinnedSessions.has(s));
+    if (!target) continue; // Esta semana no tiene sesión de ese tipo/disciplina: nada que fijar.
+    const day = pin.dayOfWeek;
+    const dayInRange = Number.isInteger(day) && day >= 1 && day <= 7;
+    const free =
+      dayInRange &&
+      availableDays.includes(day) &&
+      !claimedByPin.has(day) &&
+      (byDay.get(day)?.length ?? 0) < maxPerDay;
+    if (!free) {
+      const razon =
+        !dayInRange || !availableDays.includes(day)
+          ? "ese día no está entre los disponibles del atleta"
+          : "el día ya está reclamado por otra sesión fijada del patrón semanal";
+      const tipo = pin.kind === "long" ? "la sesión larga" : "la sesión de calidad";
+      warnings.push(
+        `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`,
+      );
+      continue;
+    }
+    byDay.get(day)!.push(target);
+    claimedByPin.add(day);
+    pinnedSessions.add(target);
+    if (pin.kind === "long") {
+      longDay.add(day);
+    } else {
+      hardDay.add(day);
+      pinnedHardAnchor.set(pin.discipline, day);
+    }
+  }
+
   // 1. LARGAS primero — reclaman el FINDE. ≤1 larga por día: NUNCA la salida
   //    larga de bici y el rodaje largo de carrera el mismo día (cada una es un
   //    pico de volumen; juntas son imposibles). Cada una a un día distinto.
-  const longDay = new Set<number>();
+  //    Las YA fijadas por un pin (fase 0) se saltan aquí.
   for (const s of longs) {
-    const free = availableDays.filter((d) => byDay.get(d)!.length < maxPerDay && !longDay.has(d));
+    if (pinnedSessions.has(s)) continue;
+    const free = availableDays.filter(
+      (d) => byDay.get(d)!.length < maxPerDay && !longDay.has(d) && !claimedByPin.has(d),
+    );
     if (free.length === 0) {
       warnings.push(
         `No cabe la sesión larga de ${s.discipline} sin juntarla con otra larga. Añade un día de finde o reduce las largas.`,
@@ -186,6 +289,7 @@ export function scheduleWeek(
   const midweekDays = availableDays.filter((d) => !longDay.has(d));
   const hardByDisc = new Map<string, PrescribedSession[]>();
   for (const s of hard) {
+    if (pinnedSessions.has(s)) continue; // Ya colocada por un pin (fase 0).
     const q = hardByDisc.get(s.discipline);
     if (q) q.push(s);
     else hardByDisc.set(s.discipline, [s]);
@@ -194,19 +298,31 @@ export function scheduleWeek(
   // espaciados antes de que las demás ocupen huecos. Determinista (empate por
   // orden de aparición: Map preserva inserción).
   const discByLoad = [...hardByDisc.entries()].sort((a, b) => b[1].length - a[1].length);
-  const usedHardDays = new Set<number>();
+  // Pre-sembrado con los días que YA reclamó un pin (largas o duras, fase 0):
+  // ninguna dura SIN pin puede aterrizar ahí, sea de la disciplina que sea.
+  const usedHardDays = new Set<number>(claimedByPin);
   const unplacedHard: PrescribedSession[] = [];
   const tightDiscs: string[] = [];
   for (const [disc, discHard] of discByLoad) {
     const free = midweekDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
-    // 1 dura → el día libre MÁS LEJOS de las duras ya puestas (reparto global,
-    // ritmo); ≥2 → empaquetado al stride mínimo (≥minRest, menor span → deja
-    // huecos para las demás disciplinas).
+    // Con un ANCLA (pin de calidad de ESTA disciplina, fase 0): el resto se
+    // EMPAQUETA ALREDEDOR maximizando distancia al ancla y entre sí
+    // (packAroundAnchor). Sin ancla, el criterio de siempre: 1 dura → el día
+    // libre MÁS LEJOS de las duras ya puestas (reparto global, ritmo); ≥2 →
+    // empaquetado al stride mínimo (≥minRest, menor span → deja huecos para
+    // las demás disciplinas).
+    const anchor = pinnedHardAnchor.get(disc);
     const picks =
-      discHard.length === 1
-        ? [farthestFreeDay(free, usedHardDays)].filter((d): d is number => d != null)
-        : stridePack(free, discHard.length, minRest);
-    if (picks.length >= 2 && hasCloseGap([...picks].sort((a, b) => a - b), minRest)) {
+      anchor != null
+        ? packAroundAnchor(free, discHard.length, anchor)
+        : discHard.length === 1
+          ? [farthestFreeDay(free, usedHardDays)].filter((d): d is number => d != null)
+          : stridePack(free, discHard.length, minRest);
+    // La comprobación de "tight" incluye el ancla: un pin no es una excepción
+    // a la regla de recuperación, así que si el empaquetado no logra ≥minRest
+    // a su alrededor, el aviso debe dispararse igual que sin pin.
+    const gapCheckDays = anchor != null ? [anchor, ...picks] : picks;
+    if (gapCheckDays.length >= 2 && hasCloseGap([...gapCheckDays].sort((a, b) => a - b), minRest)) {
       tightDiscs.push(disc);
     }
     discHard.forEach((s, i) => {

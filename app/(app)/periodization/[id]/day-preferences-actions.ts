@@ -1,0 +1,112 @@
+"use server";
+
+/**
+ * day-preferences-actions.ts — F1 autoría-directa-entrenador
+ * (docs/specs/autoria-directa-entrenador/diseno-plantilla-adaptador.md §L1):
+ * server actions finas del
+ * patrón semanal del coach (`periodization_day_preferences`). Auth + zod +
+ * revalidate aquí; la lectura/escritura real vive en
+ * lib/periodization/day-preferences.ts (RLS hace el chequeo de propiedad —
+ * mismo criterio que el resto de actions de este directorio, ver
+ * foto-actions.ts / dial-actions.ts).
+ *
+ * Guardar una preferencia NO regenera nada: el patrón se aplica en el
+ * siguiente Rellenar/Regenerar de la foto (el motor "propone, no pisa").
+ */
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  fetchDayPreferences as fetchDayPreferencesCore,
+  upsertDayPreference as upsertDayPreferenceCore,
+  deleteDayPreference as deleteDayPreferenceCore,
+  SLOT_KINDS,
+  type DayPreferenceItem,
+  type SlotKind,
+} from "@/lib/periodization/day-preferences";
+
+const UUID = z.string().uuid({ message: "ID inválido." });
+const disciplineCodeSchema = z.string().min(1).max(40);
+const slotKindSchema = z.enum(SLOT_KINDS);
+const dayOfWeekSchema = z.number().int().min(1).max(7);
+
+export type DayPreferenceActionResult = { ok: true } | { ok: false; error: string };
+
+/** Lee el patrón semanal completo de un plan (rejilla "Patrón semanal" en /objetivos). */
+export async function fetchDayPreferences(periodizationId: string): Promise<DayPreferenceItem[]> {
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return [];
+
+  const supabase = await createClient();
+  return fetchDayPreferencesCore(supabase, periodizationId);
+}
+
+/** Fija (o mueve) el día de la larga o la calidad de una disciplina. */
+export async function upsertDayPreference(input: {
+  periodizationId: string;
+  disciplineCode: string;
+  slotKind: SlotKind;
+  dayOfWeek: number;
+}): Promise<DayPreferenceActionResult> {
+  await requireUser();
+
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
+  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  const slotCheck = slotKindSchema.safeParse(input.slotKind);
+  if (!slotCheck.success) return { ok: false, error: slotCheck.error.message };
+  const dayCheck = dayOfWeekSchema.safeParse(input.dayOfWeek);
+  if (!dayCheck.success) return { ok: false, error: dayCheck.error.message };
+
+  const supabase = await createClient();
+  const result = await upsertDayPreferenceCore(supabase, {
+    periodizationId: idCheck.data,
+    disciplineCode: discCheck.data,
+    slotKind: slotCheck.data,
+    dayOfWeek: dayCheck.data,
+  });
+  if (!result.ok) {
+    console.error("[upsertDayPreference]", result.error);
+    return result;
+  }
+
+  revalidatePath(`/periodization/${idCheck.data}`, "page");
+  revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
+  return { ok: true };
+}
+
+/** Quita el pin de una disciplina+tipo (vuelve a la heurística del scheduler). */
+export async function deleteDayPreference(input: {
+  periodizationId: string;
+  disciplineCode: string;
+  slotKind: SlotKind;
+}): Promise<DayPreferenceActionResult> {
+  await requireUser();
+
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
+  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  const slotCheck = slotKindSchema.safeParse(input.slotKind);
+  if (!slotCheck.success) return { ok: false, error: slotCheck.error.message };
+
+  const supabase = await createClient();
+  const result = await deleteDayPreferenceCore(supabase, {
+    periodizationId: idCheck.data,
+    disciplineCode: discCheck.data,
+    slotKind: slotCheck.data,
+  });
+  if (!result.ok) {
+    console.error("[deleteDayPreference]", result.error);
+    return result;
+  }
+
+  revalidatePath(`/periodization/${idCheck.data}`, "page");
+  revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
+  return { ok: true };
+}

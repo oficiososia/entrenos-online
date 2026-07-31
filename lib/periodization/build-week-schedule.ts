@@ -17,7 +17,12 @@
  */
 
 import { deriveSessionObjective } from "./session-objective";
-import { scheduleWeek, type PrescribedSession, type ScheduleResult } from "./session-scheduler";
+import {
+  scheduleWeek,
+  type PrescribedSession,
+  type ScheduleConstraints,
+  type ScheduleResult,
+} from "./session-scheduler";
 
 export interface ZoneCount {
   discipline: string; // natacion | ciclismo | carrera
@@ -37,6 +42,13 @@ export interface BuildWeekInput {
    * Por defecto bici + carrera (el nado rara vez tiene "larga" de finde).
    */
   longDisciplines?: string[];
+  /**
+   * Patrón semanal del coach (F1 autoría-directa-entrenador): pasa tal cual a
+   * `scheduleWeek` — ver `ScheduleConstraints.pinnedDays` para el contrato
+   * completo (reclama su día antes que cualquier heurística; si no se puede
+   * honrar, cae a la heurística y lo reporta en `warnings`).
+   */
+  pinnedDays?: ScheduleConstraints["pinnedDays"];
 }
 
 export interface BuiltWeek extends ScheduleResult {
@@ -86,6 +98,9 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
   }
 
   // 4. Repartir en los días de la semana.
-  const sched = scheduleWeek(sessions, { availableDays: input.availableDays });
+  const sched = scheduleWeek(sessions, {
+    availableDays: input.availableDays,
+    pinnedDays: input.pinnedDays,
+  });
   return { ...sched, sessions };
 }

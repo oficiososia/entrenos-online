@@ -20,11 +20,13 @@ import { PlanningCopilotPanel } from "@/components/periodization/planning-copilo
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
+import { WeeklyPatternGrid } from "@/components/periodization/weekly-pattern-grid";
 import {
   fetchBlockDisciplineIntents,
   fetchMesocyclesForModePicker,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
+import { fetchDayPreferences } from "@/app/(app)/periodization/[id]/day-preferences-actions";
 
 /**
  * Paso "Objetivos de los bloques" (G7 Fase 1, docs/specs/intencion-mesociclo/plan.md).
@@ -45,15 +47,19 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
   await requireUser();
   const { id } = await params;
 
-  const [periodization, mesocycles, disciplineIntents, inverseActive, copilot] = await Promise.all([
-    fetchPeriodizationById(id),
-    fetchMesocyclesForModePicker(id),
-    // Fase 2a: devuelve {} (no lanza) si la migración 20260722120000 aún no
-    // está aplicada — la pantalla sigue funcionando como en Fase 1.
-    fetchBlockDisciplineIntents(id),
-    fetchPeriodizationInverse(id),
-    getOrCreatePlanningConversation(id),
-  ]);
+  const [periodization, mesocycles, disciplineIntents, inverseActive, copilot, dayPreferences] =
+    await Promise.all([
+      fetchPeriodizationById(id),
+      fetchMesocyclesForModePicker(id),
+      // Fase 2a: devuelve {} (no lanza) si la migración 20260722120000 aún no
+      // está aplicada — la pantalla sigue funcionando como en Fase 1.
+      fetchBlockDisciplineIntents(id),
+      fetchPeriodizationInverse(id),
+      getOrCreatePlanningConversation(id),
+      // F1 autoría-directa-entrenador: patrón semanal (larga/calidad por
+      // disciplina). [] si la migración 20260731120000 aún no está aplicada.
+      fetchDayPreferences(id),
+    ]);
 
   if (!periodization) {
     notFound();
@@ -167,6 +173,30 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
             el plan) para que estos objetivos y modos muevan la foto.
           </p>
         ) : null}
+
+        {/* Patrón semanal (F1 autoría-directa-entrenador): declara CUÁNDO
+            —qué día— va la larga y la calidad de cada disciplina, antes de
+            fijar el QUÉ de cada bloque de abajo. Vive aquí (configuración del
+            plan que se toca una vez, no dentro del calendario) para que el
+            scheduler la obedezca en el próximo Rellenar/Regenerar. */}
+        <section
+          aria-labelledby="weekly-pattern-heading"
+          className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="weekly-pattern-heading" className="text-sm font-semibold text-foreground">
+              Patrón semanal
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Fija el día de la <strong className="font-medium text-foreground">larga</strong> y de
+              la <strong className="font-medium text-foreground">calidad</strong> de cada disciplina
+              (p.ej. &ldquo;la larga de bici va el domingo, la calidad de carrera el martes&rdquo;). El scheduler
+              reclama ese día antes de repartir por heurística; si no puede honrarlo (día no
+              disponible del atleta, o disputado por otro pin), avisa en vez de fallar en silencio.
+            </p>
+          </div>
+          <WeeklyPatternGrid periodizationId={periodization.id} initialPreferences={dayPreferences} />
+        </section>
 
         <BlockObjectiveEditor
           periodizationId={periodization.id}

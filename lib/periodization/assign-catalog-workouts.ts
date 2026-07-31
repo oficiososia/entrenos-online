@@ -107,6 +107,7 @@ import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
 import type { ScheduledDay } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
+import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
 
 export interface SupabaseLike {
@@ -663,6 +664,18 @@ export async function assignCatalogWorkouts(
     }
   }
 
+  // PATRÓN SEMANAL DEL COACH (F1 autoría-directa-entrenador,
+  // periodization_day_preferences): "la larga de bici va el domingo, la
+  // calidad de carrera el martes". PLAN-WIDE (no por microciclo) — se lee UNA
+  // vez aquí y se pasa igual a `buildWeekSchedule` en cada semana del bucle de
+  // abajo. `toPinnedDays` traduce discipline_id → código con el MISMO mapa
+  // (`discCodeById`) que ya resuelve todo lo demás de esta función.
+  const { data: dayPrefRows } = await supabase
+    .from("periodization_day_preferences")
+    .select("discipline_id, slot_kind, day_of_week")
+    .eq("periodization_id", periodizationId);
+  const pinnedDays = toPinnedDays((dayPrefRows ?? []) as DayPreferenceRow[], discCodeById);
+
   // NIVEL POR DISCIPLINA (el fix del promediado). `options.levelByDiscipline`
   // trae el nivel REAL que `fillFotoGridCore` ya había resuelto con
   // `resolveDisciplineLevels`; solo las disciplinas que NO están ahí caen al
@@ -891,7 +904,7 @@ export async function assignCatalogWorkouts(
       const zone = zoneCodeById.get(c.zone_id);
       if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
-    const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays });
+    const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays, pinnedDays });
     // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
     // es la fuente de "que dias son duros" para la fuerza (fase 2b).
     if (inScopeWeek) weekSchedules.push({ microcycle_id: microId, days: built.days });

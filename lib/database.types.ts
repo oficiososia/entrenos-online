@@ -1628,6 +1628,48 @@ export type Database = {
           },
         ]
       }
+      periodization_day_preferences: {
+        Row: {
+          created_at: string
+          day_of_week: number
+          discipline_id: number
+          id: string
+          periodization_id: string
+          slot_kind: string
+        }
+        Insert: {
+          created_at?: string
+          day_of_week: number
+          discipline_id: number
+          id?: string
+          periodization_id: string
+          slot_kind: string
+        }
+        Update: {
+          created_at?: string
+          day_of_week?: number
+          discipline_id?: number
+          id?: string
+          periodization_id?: string
+          slot_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "periodization_day_preferences_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "periodization_day_preferences_periodization_id_fkey"
+            columns: ["periodization_id"]
+            isOneToOne: false
+            referencedRelation: "periodizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       periodizations: {
         Row: {
           athlete_id: string
