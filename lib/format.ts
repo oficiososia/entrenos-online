@@ -59,6 +59,37 @@ export function formatVolume(meters: number | null | undefined): string {
   return `${meters}m`;
 }
 
+/** Campos de objetivo de un `workout_blocks` — forma estructural mínima. */
+export interface BlockTarget {
+  target_volume_meters: number | null;
+  target_duration_seconds: number | null;
+}
+
+/**
+ * Objetivo LEGIBLE de un bloque: la DISTANCIA cuando el bloque la fija
+ * (`target_volume_meters` → "19km" / "800m"), si no la DURACIÓN
+ * (`target_duration_seconds` → "1h 30'"). `null` cuando no hay bloque o el
+ * bloque no fija ninguna de las dos — ahí quien llama decide su fallback.
+ *
+ * Fuente ÚNICA del criterio distancia-antes-que-duración: lo usan la tarjeta
+ * del calendario (`assignment-card.tsx`, y su fantasma de drag) y la celda del
+ * calendario por día (`plan-day-calendar.tsx`). Esta última pintaba en su lugar
+ * el `description` CRUDO del catálogo, cuya notación pega medida y zona sin
+ * espacio en metros crudos ("400Z3", legible en piscina) — en carrera/ciclismo
+ * eso degeneraba en "19000Z3": sin unidad y repitiendo la zona que la cabecera
+ * de la celda ya anuncia.
+ */
+export function formatBlockTarget(
+  block: BlockTarget | null | undefined,
+): string | null {
+  if (!block) return null;
+  const meters = block.target_volume_meters;
+  if (meters != null && meters > 0) return formatVolume(meters);
+  const seconds = block.target_duration_seconds;
+  if (seconds != null && seconds > 0) return formatDuration(seconds);
+  return null;
+}
+
 const DISCIPLINE_LABELS: Record<string, string> = {
   natacion: "Natación",
   ciclismo: "Ciclismo",

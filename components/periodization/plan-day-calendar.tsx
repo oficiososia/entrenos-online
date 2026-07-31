@@ -9,6 +9,7 @@ import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-v
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { formatBlockTarget } from "@/lib/format";
 import {
   PHASE_TOKENS,
   ZONE_SESSION_TINT,
@@ -86,10 +87,23 @@ function assignmentToDayView(a: AssignmentRow): DaySessionView {
       status: a.status,
     };
   }
+  // La cabecera de la celda ya dice QUÉ y a QUÉ intensidad ("C Z3"), así que el
+  // cuerpo tiene que decir CUÁNTO. Aquí se pintaba el `description` CRUDO del
+  // catálogo, cuya notación pega la medida a la zona sin espacio y en metros
+  // (`lib/workouts/stringify.ts`): "400Z3" se lee perfecto al borde de la
+  // piscina, pero en carrera/ciclismo salía "19000Z3" — sin unidad y repitiendo
+  // la zona de la cabecera. Ahora se usa el MISMO criterio que `AssignmentCard`
+  // (`formatBlockTarget`, lib/format.ts): distancia si el bloque la fija, si no
+  // duración. Sin bloque —o con un bloque que no fija objetivo— se cae al texto
+  // libre, que en ese caso SÍ es la única información que existe.
   return {
     discipline: block?.disc_code ?? "",
     zone: block?.zone_code ?? "",
-    label: a.workout?.description ?? a.custom_description ?? "—",
+    label:
+      formatBlockTarget(block) ??
+      a.workout?.description ??
+      a.custom_description ??
+      "—",
     status: a.status,
   };
 }

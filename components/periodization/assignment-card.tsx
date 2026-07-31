@@ -11,7 +11,7 @@ import {
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
-import { formatDuration, formatVolume } from "@/lib/format";
+import { formatBlockTarget, formatDuration } from "@/lib/format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
   assignmentDragId,
@@ -49,11 +49,11 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const block = assignment.workout?.block ?? null;
   const desc =
     assignment.workout?.description ?? assignment.custom_description ?? "—";
-  const target = block
-    ? block.target_volume_meters
-      ? formatVolume(block.target_volume_meters)
-      : formatDuration(block.target_duration_seconds)
-    : null;
+  // Distancia si el bloque la fija, si no duración (`formatBlockTarget`,
+  // lib/format.ts — criterio COMPARTIDO con la celda del calendario por día).
+  // El "—" es el marcador propio de esta tarjeta para "hay bloque pero no fija
+  // objetivo"; sin bloque no se pinta nada.
+  const target = block ? (formatBlockTarget(block) ?? "—") : null;
 
   // Fase 0 drag&drop (docs/specs/autoria-directa-entrenador/diagnostico.md § 2C):
   // mover una asignación ya colocada a otro día. `disabled: !draggable` keeps
@@ -235,11 +235,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
   const block = assignment.workout?.block ?? null;
   const desc =
     assignment.workout?.description ?? assignment.custom_description ?? "—";
-  const target = block
-    ? block.target_volume_meters
-      ? formatVolume(block.target_volume_meters)
-      : formatDuration(block.target_duration_seconds)
-    : null;
+  const target = block ? (formatBlockTarget(block) ?? "—") : null;
   const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
