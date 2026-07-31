@@ -344,6 +344,19 @@ export default async function PeriodizationDetailPage({
     }
   }
 
+  // Estructura REAL del plan, para que el wizard de fases IA no sea ciego a lo
+  // que no venga de `ai_plan_proposals`. El flujo conversacional de creación
+  // (copiloto) materializa mesociclos/microciclos/sesiones sin escribir nunca
+  // en esa tabla, así que sin estos conteos un plan de 38 semanas con sesiones
+  // aprobadas se pintaba como "Disponible" + "Generar", igual que uno vacío.
+  // No hace falta query nueva: `fetchPeriodizationById` ya trae todo el árbol.
+  const existingMesocycleCount = periodization.mesocycles.length;
+  const existingMicrocycleCount = allMicrocycles.length;
+  const existingAssignmentCount = allMicrocycles.reduce(
+    (total, mc) => total + mc.assignments.length,
+    0,
+  );
+
   // Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de planificacion-3-capas:
   // conteo de entrenos GENERADOS (adaptados de zona adyacente) pendientes de
   // validar, para el badge de la pestaña "Por validar".
@@ -636,6 +649,9 @@ export default async function PeriodizationDetailPage({
                 mesocycleId={currentMeso?.id ?? null}
                 microcycleId={currentMicrocycle?.id ?? null}
                 proposals={aiPlanProposals}
+                existingMesocycleCount={existingMesocycleCount}
+                existingMicrocycleCount={existingMicrocycleCount}
+                existingAssignmentCount={existingAssignmentCount}
               />
             </section>
 

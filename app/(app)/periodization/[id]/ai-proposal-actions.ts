@@ -27,6 +27,13 @@ export interface MacroConfirmationNeeded {
   needsConfirmation: true;
   mesocycleCount: number;
   assignmentCount: number;
+  /**
+   * `true` cuando NO se ha podido verificar qué contiene el plan (la query de
+   * conteo falló o devolvió `count` nulo: RLS, `statement_timeout 57014`…).
+   * En ese caso `mesocycleCount`/`assignmentCount` son un suelo, no la verdad:
+   * el diálogo debe decirlo en vez de afirmar "se eliminarán 0 mesociclos".
+   */
+  countsUncertain?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -37,9 +44,11 @@ export interface MacroConfirmationNeeded {
  * Marks a proposal as accepted and materializes the proposed structure.
  *
  * - macro: Before materializing, checks whether the periodization already has
- *          workout_assignments. If it does and confirmedReplace is false,
- *          returns a MacroConfirmationNeeded object so the UI can show a
- *          confirmation dialog. The caller must retry with confirmedReplace=true.
+ *          ANYTHING to lose (mesocycles or workout_assignments). The check is
+ *          FAIL-CLOSED: unless it can prove there are 0 mesocycles and 0
+ *          assignments, it returns a MacroConfirmationNeeded object so the UI
+ *          can show a confirmation dialog — a failed/ambiguous count also asks.
+ *          The caller must retry with confirmedReplace=true.
  * - meso:  Replaces microcycles for the mesocycle (DELETE + INSERT via RPC).
  * - micro: commits workout assignments via orchestrate_micro_commit.
  */
@@ -82,8 +91,34 @@ export async function acceptAiProposal(
     const periodizationId = String(p.input_snapshot.periodization_id ?? "");
 
     if (!confirmedReplace) {
-      // Count existing workout_assignments via the mesocycles of this periodization.
-      const { count: assignmentCount, error: countErr } = await supabase
+      // ─── Guarda anti-borrado: FAIL-CLOSED ───────────────────────────────
+      //
+      // Aceptar un macro llama a orchestrate_macro_materialize, que BORRA los
+      // mesociclos de la periodización. El DELETE CASCADE desde `mesocycles`
+      // no se lleva solo las sesiones: arrastra también los microciclos, la
+      // Foto entera (microcycle_plan_volume, microcycle_zone_targets) y los
+      // objetivos de bloque (mesocycle_discipline_intent, coach_block_mode,
+      // coach_block_objective, coach_limiter_discipline).
+      //
+      // Por eso la ÚNICA vía sin confirmación es demostrar POSITIVAMENTE que
+      // no hay nada que perder: 0 mesociclos, con el conteo verificado. Todo
+      // lo demás pide confirmación:
+      //   · mesocycleCount > 0            → hay estructura (aunque no haya sesiones)
+      //   · la query de conteo falla      → no sabemos si es seguro
+      //   · `count` viene null            → tampoco lo sabemos
+      //   · assignmentCount > 0           → hay sesiones asignadas
+      //
+      // Antes esta guarda era fail-OPEN por dos sitios: si la query de
+      // assignments fallaba (doble filtro anidado de PostgREST, frágil ante
+      // RLS/timeout) la condición era `false` y se materializaba sin avisar; y
+      // un plan con mesociclos/foto/objetivos pero 0 sesiones se borraba en
+      // silencio porque solo se miraban las sesiones.
+      const { count: mesoCount, error: mesoErr } = await supabase
+        .from("mesocycles")
+        .select("id", { count: "exact", head: true })
+        .eq("periodization_id", periodizationId);
+
+      const { count: assignmentCount, error: assignmentErr } = await supabase
         .from("workout_assignments")
         .select(
           "id, microcycles!inner(mesocycles!inner(periodization_id))",
@@ -91,17 +126,27 @@ export async function acceptAiProposal(
         )
         .eq("microcycles.mesocycles.periodization_id", periodizationId);
 
-      if (!countErr && assignmentCount != null && assignmentCount > 0) {
-        // Also count mesocycles so the dialog can say "M mesociclos y N sesiones"
-        const { count: mesoCount } = await supabase
-          .from("mesocycles")
-          .select("id", { count: "exact", head: true })
-          .eq("periodization_id", periodizationId);
+      // "No lo sé" cuenta como "puede haber algo que perder".
+      const mesoUnknown = !!mesoErr || mesoCount == null;
+      const assignmentUnknown = !!assignmentErr || assignmentCount == null;
+      const countsUncertain = mesoUnknown || assignmentUnknown;
 
+      if (mesoErr) {
+        console.error("[acceptAiProposal] conteo de mesociclos falló", mesoErr);
+      }
+      if (assignmentErr) {
+        console.error("[acceptAiProposal] conteo de sesiones falló", assignmentErr);
+      }
+
+      const hasSomethingToLose =
+        countsUncertain || (mesoCount ?? 0) > 0 || (assignmentCount ?? 0) > 0;
+
+      if (hasSomethingToLose) {
         return {
           needsConfirmation: true,
           mesocycleCount: mesoCount ?? 0,
-          assignmentCount,
+          assignmentCount: assignmentCount ?? 0,
+          countsUncertain,
         } satisfies MacroConfirmationNeeded;
       }
     }

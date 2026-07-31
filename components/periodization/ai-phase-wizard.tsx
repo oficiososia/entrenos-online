@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Circle,
@@ -13,6 +14,8 @@ import {
   AlertTriangle,
   Info,
   AlertCircle,
+  RefreshCw,
+  Layers,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,6 +57,14 @@ type StepStatus =
   | "available"
   | "generating"
   | "pending"
+  /**
+   * Ya existe estructura REAL persistida para este nivel (mesociclos,
+   * microciclos o sesiones asignadas), sin una propuesta viva en
+   * `ai_plan_proposals`. Típico de los planes creados por el copiloto
+   * conversacional, que nunca escribe en esa tabla. NO es "Disponible": hay
+   * algo que perder si se regenera.
+   */
+  | "generated"
   | "accepted";
 
 // ---------------------------------------------------------------------------
@@ -69,6 +80,20 @@ export interface AiPhaseWizardProps {
   microcycleId: string | null;
   /** Server-fetched proposals (pending + accepted), most-recent first */
   proposals: AiPlanProposalSummary[];
+  /**
+   * Estructura REAL ya persistida en la periodización, contada por el servidor.
+   *
+   * El wizard NO puede derivar su estado solo de `ai_plan_proposals`: el flujo
+   * conversacional de creación (copiloto) materializa mesociclos, microciclos y
+   * sesiones sin escribir jamás una fila en esa tabla. Sin estos conteos, un
+   * plan de 38 semanas con sesiones aprobadas se pintaba igual que uno vacío
+   * ("Disponible" + "Generar"), ocultando que hay algo que perder.
+   *
+   * Opcionales y con default 0 para no romper llamadas antiguas.
+   */
+  existingMesocycleCount?: number;
+  existingMicrocycleCount?: number;
+  existingAssignmentCount?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -166,14 +191,28 @@ function latestByMode(
   return proposals.find((p) => p.mode === mode);
 }
 
-function deriveStepStatus(
+/**
+ * Estado de un paso del wizard.
+ *
+ * `hasExistingStructure` = la periodización YA tiene estructura real para este
+ * nivel. Es la corrección clave: `ai_plan_proposals` no es la única fuente de
+ * verdad (el copiloto conversacional no la escribe), así que sin este dato un
+ * plan lleno se mostraba como "Disponible", indistinguible de uno vacío.
+ *
+ * Un paso bloqueado por dependencia pero con estructura real se muestra como
+ * "generated" (informativo, sin CTA): decir "Bloqueado" sobre algo que
+ * evidentemente existe es mentir en la otra dirección.
+ */
+export function deriveStepStatus(
   proposal: AiPlanProposalSummary | undefined,
   locked: boolean,
+  hasExistingStructure = false,
 ): StepStatus {
-  if (locked) return "locked";
-  if (!proposal) return "available";
-  if (proposal.coach_decision === "accepted") return "accepted";
-  if (proposal.coach_decision === "pending") return "pending";
+  if (locked) return hasExistingStructure ? "generated" : "locked";
+  if (proposal?.coach_decision === "accepted") return "accepted";
+  if (proposal?.coach_decision === "pending") return "pending";
+  // Sin propuesta viva: si hay estructura real, esto NO está "Disponible".
+  if (hasExistingStructure) return "generated";
   return "available";
 }
 
@@ -210,6 +249,8 @@ function StepIcon({ status }: { status: StepStatus }) {
           <span className="size-2 rounded-full bg-yellow-500" />
         </span>
       );
+    case "generated":
+      return <Layers className="size-4 shrink-0 text-foreground" aria-hidden />;
     case "accepted":
       return (
         <CheckCircle2
@@ -303,15 +344,57 @@ function ReviewSheet({
       <AlertDialog open={!!confirmReplace} onOpenChange={(v) => { if (!v) setConfirmReplace(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reemplazar estructura actual</AlertDialogTitle>
+            <AlertDialogTitle>Reemplazar el plan actual</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción eliminará{" "}
-              <strong>{confirmReplace.mesocycleCount} mesociclo{confirmReplace.mesocycleCount !== 1 ? "s" : ""}</strong>{" "}
-              y{" "}
-              <strong>{confirmReplace.assignmentCount} sesión{confirmReplace.assignmentCount !== 1 ? "es" : ""}</strong>{" "}
-              ya asignadas. Esta operación no se puede deshacer. ¿Continuar?
+              {confirmReplace.countsUncertain
+                ? "No se ha podido comprobar qué contiene este plan ahora mismo. Si ya tiene estructura, aceptar la propuesta la reemplazará entera:"
+                : "Aceptar esta propuesta reconstruye el plan desde cero. Se eliminará todo lo que hay ahora:"}
             </AlertDialogDescription>
           </AlertDialogHeader>
+
+          {/* Inventario honesto de lo que se lleva el DELETE CASCADE desde
+              `mesocycles`. Antes el diálogo solo nombraba mesociclos y
+              sesiones, y se perdía además toda la Foto y los objetivos de
+              bloque sin avisar. Va fuera de AlertDialogDescription (un <p>)
+              para no anidar una lista dentro de un párrafo. */}
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
+            <li>
+              {confirmReplace.countsUncertain ? (
+                <>
+                  Los <strong>mesociclos</strong> y las{" "}
+                  <strong>sesiones ya asignadas</strong> (no se ha podido contar
+                  cuántos)
+                </>
+              ) : (
+                <>
+                  <strong>
+                    {confirmReplace.mesocycleCount} mesociclo
+                    {confirmReplace.mesocycleCount !== 1 ? "s" : ""}
+                  </strong>{" "}
+                  con sus microciclos, y{" "}
+                  <strong>
+                    {confirmReplace.assignmentCount === 1
+                      ? "1 sesión"
+                      : `${confirmReplace.assignmentCount} sesiones`}
+                  </strong>{" "}
+                  ya asignada{confirmReplace.assignmentCount !== 1 ? "s" : ""}
+                </>
+              )}
+            </li>
+            <li>
+              <strong>La Foto completa</strong>: volumen semanal por disciplina
+              y objetivos de zona de cada microciclo
+            </li>
+            <li>
+              <strong>Los objetivos de bloque</strong>: modo, objetivo,
+              disciplina limitante y reparto por disciplina de cada mesociclo
+            </li>
+          </ul>
+
+          <p className="text-sm font-medium text-foreground">
+            Esta operación no se puede deshacer.
+          </p>
+
           <AlertDialogFooter>
             <AlertDialogCancel>
               Cancelar
@@ -583,6 +666,17 @@ interface StepRowProps {
   onGenerate: () => Promise<void>;
   onReview: () => void;
   isLast?: boolean;
+  /**
+   * Qué hay ya creado en este nivel, en palabras del entrenador
+   * (ej. "12 mesociclos"). Solo se pinta en estado "generated".
+   */
+  existingSummary?: string;
+  /**
+   * `false` cuando el paso depende de otro que aún no está aceptado. En estado
+   * "generated" oculta el botón "Regenerar" (el paso es informativo): no
+   * abrimos un camino destructivo que hasta ahora estaba bloqueado.
+   */
+  canGenerate?: boolean;
 }
 
 function StepRow({
@@ -594,6 +688,8 @@ function StepRow({
   onGenerate,
   onReview,
   isLast,
+  existingSummary,
+  canGenerate = true,
 }: StepRowProps) {
   return (
     <div className="flex gap-3">
@@ -610,7 +706,9 @@ function StepRow({
                   ? "border-primary bg-primary/10 text-primary"
                   : status === "locked"
                     ? "border-border bg-muted text-muted-foreground"
-                    : "border-border bg-background text-foreground",
+                    : status === "generated"
+                      ? "border-foreground/40 bg-muted text-foreground"
+                      : "border-border bg-background text-foreground",
           )}
         >
           {status === "accepted" ? (
@@ -680,6 +778,32 @@ function StepRow({
               Generando...
             </Button>
           )}
+          {status === "generated" && (
+            <div className="flex flex-col items-start gap-1.5">
+              <p className="text-xs text-muted-foreground">
+                {existingSummary
+                  ? `Ya hay ${existingSummary} en el plan.`
+                  : "Este paso ya está creado en el plan."}
+              </p>
+              {canGenerate && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onGenerate}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw className="size-3.5" aria-hidden />
+                    Regenerar
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Regenerar reemplaza lo que hay ahora; se pedirá confirmación
+                    antes de borrar nada.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           {status === "pending" && (
             <Button
               variant="outline"
@@ -725,6 +849,12 @@ function StepStatusBadge({ status }: { status: StepStatus }) {
           Revisión pendiente
         </Badge>
       );
+    case "generated":
+      return (
+        <Badge variant="secondary" className="text-[10px]">
+          Generado
+        </Badge>
+      );
     case "accepted":
       return (
         <Badge className="bg-green-500/20 text-green-700 text-[10px] dark:text-green-400 hover:bg-green-500/30">
@@ -744,7 +874,11 @@ export function AiPhaseWizard({
   mesocycleId,
   microcycleId,
   proposals: initialProposals,
+  existingMesocycleCount = 0,
+  existingMicrocycleCount = 0,
+  existingAssignmentCount = 0,
 }: AiPhaseWizardProps) {
+  const router = useRouter();
   const [proposals, setProposals] =
     React.useState<AiPlanProposalSummary[]>(initialProposals);
 
@@ -766,20 +900,27 @@ export function AiPhaseWizard({
   const macroAccepted = macroProp?.coach_decision === "accepted";
   const mesoAccepted = mesoProp?.coach_decision === "accepted";
 
+  // Estructura REAL ya persistida, por nivel. Sin esto el wizard es ciego a
+  // todo lo que no venga de `ai_plan_proposals` (p. ej. los planes creados por
+  // el copiloto conversacional).
+  const macroHasStructure = existingMesocycleCount > 0;
+  const mesoHasStructure = existingMicrocycleCount > 0;
+  const microHasStructure = existingAssignmentCount > 0;
+
   const macroStatus: StepStatus =
     generatingStep === "macro"
       ? "generating"
-      : deriveStepStatus(macroProp, false);
+      : deriveStepStatus(macroProp, false, macroHasStructure);
 
   const mesoStatus: StepStatus =
     generatingStep === "meso"
       ? "generating"
-      : deriveStepStatus(mesoProp, !macroAccepted);
+      : deriveStepStatus(mesoProp, !macroAccepted, mesoHasStructure);
 
   const microStatus: StepStatus =
     generatingStep === "micro"
       ? "generating"
-      : deriveStepStatus(microProp, !mesoAccepted);
+      : deriveStepStatus(microProp, !mesoAccepted, microHasStructure);
 
   async function generate(mode: "macro" | "meso" | "micro") {
     setGeneratingStep(mode);
@@ -868,9 +1009,8 @@ export function AiPhaseWizard({
   }
 
   function handleDecided() {
-    // After accept/reject, mark the proposal accordingly in local state.
-    // The server will revalidate the full page on next navigation.
-    // For now, flip pending → accepted so the UI updates immediately.
+    // After accept/reject, mark the proposal accordingly in local state so la
+    // UI responde al instante.
     setProposals((prev) =>
       prev.map((p) =>
         p.id === reviewSheet.proposal?.id
@@ -878,6 +1018,11 @@ export function AiPhaseWizard({
           : p,
       ),
     );
+    // …y refresca desde el servidor: aceptar un macro RECONSTRUYE mesociclos,
+    // microciclos, foto y objetivos de bloque. Sin esto el entrenador se queda
+    // mirando el plan viejo (y los conteos de estructura de arriba) hasta que
+    // navega a otra parte.
+    router.refresh();
   }
 
   return (
@@ -898,6 +1043,11 @@ export function AiPhaseWizard({
           proposal={macroProp}
           onGenerate={() => generate("macro")}
           onReview={() => macroProp && openReview(macroProp)}
+          existingSummary={
+            macroHasStructure
+              ? `${existingMesocycleCount} mesociclo${existingMesocycleCount !== 1 ? "s" : ""}`
+              : undefined
+          }
         />
         <StepRow
           stepNumber={2}
@@ -907,6 +1057,12 @@ export function AiPhaseWizard({
           proposal={mesoProp}
           onGenerate={() => generate("meso")}
           onReview={() => mesoProp && openReview(mesoProp)}
+          canGenerate={macroAccepted}
+          existingSummary={
+            mesoHasStructure
+              ? `${existingMicrocycleCount} microciclo${existingMicrocycleCount !== 1 ? "s" : ""}`
+              : undefined
+          }
         />
         <StepRow
           stepNumber={3}
@@ -916,6 +1072,14 @@ export function AiPhaseWizard({
           proposal={microProp}
           onGenerate={() => generate("micro")}
           onReview={() => microProp && openReview(microProp)}
+          canGenerate={mesoAccepted}
+          existingSummary={
+            microHasStructure
+              ? existingAssignmentCount === 1
+                ? "1 sesión asignada"
+                : `${existingAssignmentCount} sesiones asignadas`
+              : undefined
+          }
           isLast
         />
       </div>

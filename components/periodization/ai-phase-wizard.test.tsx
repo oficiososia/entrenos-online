@@ -21,6 +21,12 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const refreshMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: refreshMock, push: vi.fn() }),
+}));
+
 vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
@@ -106,7 +112,13 @@ vi.mock("@base-ui/react/dialog", () => {
 // Import after mocks
 // ---------------------------------------------------------------------------
 
-import { AiPhaseWizard, type AiPhaseWizardProps, parseWarningSeverity, hasCriticalWarning } from "./ai-phase-wizard";
+import {
+  AiPhaseWizard,
+  type AiPhaseWizardProps,
+  parseWarningSeverity,
+  hasCriticalWarning,
+  deriveStepStatus,
+} from "./ai-phase-wizard";
 import type { AiPlanProposalSummary } from "@/lib/periodization/queries";
 import { toast } from "sonner";
 
@@ -420,6 +432,136 @@ describe("AiPhaseWizard — review sheet", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("sheet-root")).toBeDefined();
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Estructura REAL ya persistida (el wizard era ciego a los planes creados por
+// el copiloto conversacional, que nunca escribe en `ai_plan_proposals`)
+// ---------------------------------------------------------------------------
+
+describe("deriveStepStatus — la verdad no está solo en ai_plan_proposals", () => {
+  it("sin propuesta y sin estructura: 'available'", () => {
+    expect(deriveStepStatus(undefined, false, false)).toBe("available");
+  });
+
+  it("sin propuesta pero CON estructura real: 'generated', no 'available'", () => {
+    expect(deriveStepStatus(undefined, false, true)).toBe("generated");
+  });
+
+  it("bloqueado y sin estructura: 'locked'", () => {
+    expect(deriveStepStatus(undefined, true, false)).toBe("locked");
+  });
+
+  it("bloqueado pero con estructura real: 'generated' (no mentimos diciendo 'Bloqueado')", () => {
+    expect(deriveStepStatus(undefined, true, true)).toBe("generated");
+  });
+
+  it("una propuesta pendiente gana sobre la estructura existente", () => {
+    expect(deriveStepStatus(MACRO_PROPOSAL_PENDING, false, true)).toBe("pending");
+  });
+
+  it("una propuesta aceptada gana sobre la estructura existente", () => {
+    expect(deriveStepStatus(MACRO_PROPOSAL_ACCEPTED, false, true)).toBe("accepted");
+  });
+
+  it("una propuesta rechazada con estructura real cae en 'generated'", () => {
+    const rejected: AiPlanProposalSummary = {
+      ...MACRO_PROPOSAL_PENDING,
+      coach_decision: "rejected",
+    };
+    expect(deriveStepStatus(rejected, false, true)).toBe("generated");
+  });
+});
+
+describe("AiPhaseWizard — plan con estructura real y cero propuestas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // El caso reportado: plan de 38 semanas creado por el copiloto, con sesiones
+  // reales, que se mostraba idéntico a un plan vacío.
+  const REAL_PLAN = {
+    proposals: [] as AiPlanProposalSummary[],
+    existingMesocycleCount: 9,
+    existingMicrocycleCount: 38,
+    existingAssignmentCount: 112,
+  };
+
+  it("no muestra 'Disponible' ni 'Bloqueado': los 3 pasos están 'Generado'", () => {
+    renderWizard(REAL_PLAN);
+    expect(screen.getAllByText("Generado").length).toBe(3);
+    expect(screen.queryAllByText("Disponible").length).toBe(0);
+    expect(screen.queryAllByText("Bloqueado").length).toBe(0);
+  });
+
+  it("la acción del macro es 'Regenerar', nunca 'Generar'", () => {
+    renderWizard(REAL_PLAN);
+    expect(screen.getByRole("button", { name: "Regenerar" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Generar" })).toBeNull();
+  });
+
+  it("dice qué hay que perder en cada nivel", () => {
+    renderWizard(REAL_PLAN);
+    expect(screen.getByText(/9 mesociclos/)).toBeDefined();
+    expect(screen.getByText(/38 microciclos/)).toBeDefined();
+    expect(screen.getByText(/112 sesiones asignadas/)).toBeDefined();
+  });
+
+  it("los pasos dependientes no ofrecen regenerar: solo hay 1 botón 'Regenerar'", () => {
+    renderWizard(REAL_PLAN);
+    expect(screen.getAllByRole("button", { name: "Regenerar" }).length).toBe(1);
+  });
+
+  it("un plan vacío sigue mostrando 'Disponible' + 'Generar' (sin regresión)", () => {
+    renderWizard({
+      proposals: [],
+      existingMesocycleCount: 0,
+      existingMicrocycleCount: 0,
+      existingAssignmentCount: 0,
+    });
+    expect(screen.getByRole("button", { name: "Generar" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Regenerar" })).toBeNull();
+    expect(screen.getByText("Disponible")).toBeDefined();
+  });
+
+  it("con una propuesta de macro pendiente manda la propuesta, no la estructura", () => {
+    renderWizard({ ...REAL_PLAN, proposals: [MACRO_PROPOSAL_PENDING] });
+    expect(screen.getByText("Revisión pendiente")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /Revisar propuesta/i }),
+    ).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Refresh tras aceptar
+// ---------------------------------------------------------------------------
+
+describe("AiPhaseWizard — refresh tras aceptar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("llama a router.refresh() al aceptar una propuesta", async () => {
+    renderWizard({
+      proposals: [
+        MACRO_PROPOSAL_ACCEPTED,
+        MESO_PROPOSAL_ACCEPTED,
+        MICRO_PROPOSAL_PENDING,
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Revisar propuesta/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("sheet-root")).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Aceptar$/i }));
+
+    await waitFor(() => {
+      expect(refreshMock).toHaveBeenCalled();
     });
   });
 });
