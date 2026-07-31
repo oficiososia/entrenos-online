@@ -39,6 +39,29 @@ vi.mock("@/lib/auth", () => ({
   requireUser: vi.fn(async () => ({ id: "coach-1" })),
 }));
 
+// Usados solo por propose_microcycle_plan (describe block al final del
+// fichero) — mockeados a nivel de módulo para no arrastrar rate-limit en
+// memoria compartido entre tests ni las queries reales de zone_targets.
+const workoutSelectorMock = vi.hoisted(() => ({
+  fn: vi.fn(async (_input?: unknown, _supabase?: unknown) => ({ slots: [], warnings: [] })),
+}));
+
+vi.mock("@/lib/planning/workout-selector", () => ({
+  selectWorkoutsForMicrocycle: workoutSelectorMock.fn,
+}));
+
+vi.mock("@/lib/rate-limit", () => ({
+  checkRateLimit: vi.fn(() => ({ ok: true, remaining: 99 })),
+}));
+
+vi.mock("@/lib/methodologies/queries", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/methodologies/queries")>();
+  return {
+    ...actual,
+    fetchMicrocycleZoneTargets: vi.fn(async () => new Map()),
+  };
+});
+
 import { chatTools } from "./tools";
 
 /* -------------------------------------------------------------------------- */
@@ -357,5 +380,112 @@ describe("summarize_microcycle — periodization.temporal_status (Hallazgo #6)",
     });
     const res = await execute({ microcycle_id: "9c1e6b30-0000-4000-8000-000000000009" });
     expect(res).toEqual({ error: "Microciclo no encontrado." });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* propose_microcycle_plan — isDeloadWeek según microcycle_type (regresión)    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * REGRESIÓN: el SELECT de microciclo de esta tool ni siquiera traía
+ * `microcycle_type`, y la llamada a selectWorkoutsForMicrocycle no pasaba
+ * isDeloadWeek (default false). Resultado: toda semana de descarga generada
+ * por el chat intentaba SUBIR peldaño en vez de bajarlo.
+ *
+ * Mismo criterio que isDeloadWeekType (lib/periodization/assign-catalog-workouts.ts):
+ * REC/RECU son descarga real y AJUSTE es la semana recortada del taper.
+ *
+ * selectWorkoutsForMicrocycle está mockeado (spy) devolviendo 0 slots, así que
+ * la tool corta enseguida con `{ error: "El motor no encontró workouts..." }`
+ * — no importa el cuerpo de esa respuesta, solo CON QUÉ input se llamó al
+ * motor. methodology_id=null evita tener que mockear fetchMethodologyAiContextByPeriodizationId.
+ */
+describe("propose_microcycle_plan — isDeloadWeek llega al motor según microcycle_type", () => {
+  const PLAN_MICROCYCLE_ID = "22222222-2222-4222-8222-222222222222";
+
+  function planMicrocycleRow(microcycleType: string | null) {
+    return {
+      id: PLAN_MICROCYCLE_ID,
+      week_start: "2027-03-01",
+      intensity_target: null,
+      notes: null,
+      microcycle_type: microcycleType,
+      mesocycles: {
+        id: "meso-plan-1",
+        weekly_hours_target: 8,
+        start_date: "2027-03-01",
+        end_date: "2027-03-07",
+        training_phases: { code: "base", name: "Base" },
+        periodizations: {
+          id: "perio-plan-1",
+          methodology_id: null, // salta fetchMethodologyAiContextByPeriodizationId
+          athletes: {
+            id: "ath-plan-1",
+            first_name: "A",
+            last_name: "B",
+            available_days: [1, 2, 3, 4, 5, 6],
+            weekly_hours_target: 8,
+            min_weekly_hours: null,
+            max_weekly_hours: null,
+            modality: null,
+            includes_gym: false,
+            constraints_notes: null,
+            athlete_discipline_levels: [
+              { disciplines: { code: "carrera" }, athlete_levels: { n: 5 } },
+            ],
+          },
+        },
+      },
+    };
+  }
+
+  function makePlanSupabase(microcycleType: string | null) {
+    return makeSupabase((q) => {
+      if (q.table === "microcycles") {
+        return { data: planMicrocycleRow(microcycleType), error: null };
+      }
+      // workout_assignments (recientes): sin exclusiones, no afecta al test.
+      return { data: [], error: null };
+    });
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const execute = (chatTools.propose_microcycle_plan as any).execute as (
+    args: Record<string, unknown>,
+    options?: unknown,
+  ) => Promise<Record<string, unknown>>;
+
+  async function isDeloadWeekPassedToPlan(microcycleType: string | null): Promise<unknown> {
+    state.supabase = makePlanSupabase(microcycleType);
+    workoutSelectorMock.fn.mockClear();
+    await execute({ microcycle_id: PLAN_MICROCYCLE_ID });
+    expect(workoutSelectorMock.fn).toHaveBeenCalledTimes(1);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (workoutSelectorMock.fn.mock.calls[0]![0] as any).isDeloadWeek;
+  }
+
+  it("'REC' → true (descarga)", async () => {
+    expect(await isDeloadWeekPassedToPlan("REC")).toBe(true);
+  });
+
+  it("'RECU' → true (descarga)", async () => {
+    expect(await isDeloadWeekPassedToPlan("RECU")).toBe(true);
+  });
+
+  it("'AJUSTE' → true (taper recortado)", async () => {
+    expect(await isDeloadWeekPassedToPlan("AJUSTE")).toBe(true);
+  });
+
+  it("'CARGA' → false", async () => {
+    expect(await isDeloadWeekPassedToPlan("CARGA")).toBe(false);
+  });
+
+  it("'IMPACTO' → false", async () => {
+    expect(await isDeloadWeekPassedToPlan("IMPACTO")).toBe(false);
+  });
+
+  it("sin microcycle_type (null) → false", async () => {
+    expect(await isDeloadWeekPassedToPlan(null)).toBe(false);
   });
 });

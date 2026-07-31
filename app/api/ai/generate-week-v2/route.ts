@@ -13,6 +13,7 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import { fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
+import { isDeloadWeekType } from "@/lib/periodization/assign-catalog-workouts";
 import { logEvent } from "@/lib/logger";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import {
@@ -152,7 +153,7 @@ export async function POST(req: Request) {
     .from("microcycles")
     .select(
       `
-      id, week_start, target_tss, intensity_target,
+      id, week_start, target_tss, intensity_target, microcycle_type,
       mesocycles!inner (
         id, phase_id,
         training_phases ( code, name ),
@@ -358,6 +359,13 @@ export async function POST(req: Request) {
   // Global athlete level (conservative minimum across disciplines) — passed to motor
   const athleteLevelN = getAthleteLevel(null);
 
+  // Semana de descarga: mismo criterio que isDeloadWeekType (Motor A,
+  // lib/periodization/assign-catalog-workouts.ts) — REC/RECU son descarga real
+  // y AJUSTE es la semana recortada del taper. Sin esto, selectWorkoutsForMicrocycle
+  // recibía isDeloadWeek=false (su default) SIEMPRE, así que toda semana de
+  // descarga generada por este botón intentaba SUBIR peldaño en vez de bajarlo.
+  const isDeloadWeek = isDeloadWeekType(microcycle.microcycle_type);
+
   /* ── Stage 3: motor compartido de selección ─────────────────────────────── */
 
   const selectorOutput = await selectWorkoutsForMicrocycle(
@@ -372,6 +380,7 @@ export async function POST(req: Request) {
       zoneTargets,
       recentWorkoutIds,
       athleteLevelN,
+      isDeloadWeek,
     },
     supabase,
   );

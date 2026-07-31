@@ -50,6 +50,7 @@ import {
 import type { Database } from "@/lib/database.types";
 import { selectWorkoutsForMicrocycle, type WorkoutSelectorInput } from "@/lib/planning/workout-selector"
 import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map"
+import { isDeloadWeekType } from "@/lib/periodization/assign-catalog-workouts"
 import { addDaysISO } from "@/lib/ai/generate-week-utils"
 import {
   invertIntensityArc,
@@ -1322,7 +1323,7 @@ const proposeMicrocyclePlan = tool({
     const { data: micro, error: microErr } = await supabase
       .from("microcycles")
       .select(
-        `id, week_start, intensity_target, notes,
+        `id, week_start, intensity_target, notes, microcycle_type,
          mesocycles (
            id, weekly_hours_target, start_date, end_date,
            training_phases ( code, name ),
@@ -1444,6 +1445,14 @@ const proposeMicrocyclePlan = tool({
     const normalizedPhase: WorkoutSelectorInput["phase"] =
       motorPhaseFromTrainingPhaseCode(phaseCode)
 
+    // Semana de descarga: mismo criterio que isDeloadWeekType (Motor A,
+    // lib/periodization/assign-catalog-workouts.ts) — REC/RECU son descarga
+    // real y AJUSTE es la semana recortada del taper. Sin esto,
+    // selectWorkoutsForMicrocycle recibía isDeloadWeek=false (su default)
+    // SIEMPRE, así que toda semana de descarga generada por el chat intentaba
+    // SUBIR peldaño en vez de bajarlo.
+    const isDeloadWeek = isDeloadWeekType(micro.microcycle_type)
+
     const selectorOutput = await selectWorkoutsForMicrocycle(
       {
         athleteId: athlete.id,
@@ -1456,6 +1465,7 @@ const proposeMicrocyclePlan = tool({
         zoneTargets: dbZoneTargets,
         recentWorkoutIds,
         athleteLevelN,
+        isDeloadWeek,
         weeklyHoursMin: athlete.min_weekly_hours,
         weeklyHoursMax: athlete.max_weekly_hours,
         athleteModality: athlete.modality,

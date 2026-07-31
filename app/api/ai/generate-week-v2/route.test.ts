@@ -27,6 +27,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 let trainingPhaseCode: string | null = "base";
+let microcycleType: string | null = "CARGA";
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => makeSupabase()),
@@ -54,8 +55,8 @@ vi.mock("@/lib/methodologies/queries", () => ({
   fetchMicrocycleZoneTargets: vi.fn(async () => new Map()),
 }));
 
-/** Solo nos interesa el campo `phase` del input del motor. */
-type SelectorCall = { phase: unknown };
+/** Solo nos interesa el campo `phase`/`isDeloadWeek` del input del motor. */
+type SelectorCall = { phase: unknown; isDeloadWeek?: unknown };
 
 const selectWorkoutsForMicrocycleMock = vi.fn(async (input: SelectorCall) => {
   void input;
@@ -101,6 +102,7 @@ function microcycleRow() {
     week_start: "2027-03-01",
     target_tss: 350,
     intensity_target: null,
+    microcycle_type: microcycleType,
     mesocycles: {
       id: "meso-1",
       phase_id: 2,
@@ -185,6 +187,14 @@ async function phasePassedToSelector(dbCode: string | null): Promise<unknown> {
   return selectWorkoutsForMicrocycleMock.mock.calls[0]![0].phase;
 }
 
+/** Ejecuta la ruta con ese microcycle_type y devuelve el `isDeloadWeek` que recibió el motor. */
+async function isDeloadWeekPassedToSelector(dbType: string | null): Promise<unknown> {
+  microcycleType = dbType;
+  await POST(makeRequest());
+  expect(selectWorkoutsForMicrocycleMock).toHaveBeenCalledTimes(1);
+  return selectWorkoutsForMicrocycleMock.mock.calls[0]![0].isDeloadWeek;
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -192,6 +202,7 @@ async function phasePassedToSelector(dbCode: string | null): Promise<unknown> {
 beforeEach(() => {
   selectWorkoutsForMicrocycleMock.mockClear();
   trainingPhaseCode = "base";
+  microcycleType = "CARGA";
 });
 
 describe("generate-week-v2 — la fase del mesociclo llega traducida al motor", () => {
@@ -228,5 +239,41 @@ describe("generate-week-v2 — la fase del mesociclo llega traducida al motor", 
       selectWorkoutsForMicrocycleMock.mockClear();
       expect(await phasePassedToSelector(code)).not.toBe(code);
     }
+  });
+});
+
+/**
+ * REGRESIÓN: la ruta llamaba a selectWorkoutsForMicrocycle SIN pasar
+ * isDeloadWeek (default false en workout-selector.ts), y su SELECT de
+ * `microcycles` ni siquiera traía `microcycle_type`. Resultado: toda semana de
+ * descarga (REC/RECU/AJUSTE) generada con el botón "generar semana IA"
+ * intentaba SUBIR peldaño en vez de bajarlo.
+ *
+ * Mismo criterio que isDeloadWeekType (lib/periodization/assign-catalog-workouts.ts):
+ * REC/RECU son descarga real y AJUSTE es la semana recortada del taper.
+ */
+describe("generate-week-v2 — isDeloadWeek llega al motor según microcycle_type", () => {
+  it("'REC' → true (descarga)", async () => {
+    expect(await isDeloadWeekPassedToSelector("REC")).toBe(true);
+  });
+
+  it("'RECU' → true (descarga)", async () => {
+    expect(await isDeloadWeekPassedToSelector("RECU")).toBe(true);
+  });
+
+  it("'AJUSTE' → true (taper recortado)", async () => {
+    expect(await isDeloadWeekPassedToSelector("AJUSTE")).toBe(true);
+  });
+
+  it("'CARGA' → false", async () => {
+    expect(await isDeloadWeekPassedToSelector("CARGA")).toBe(false);
+  });
+
+  it("'IMPACTO' → false", async () => {
+    expect(await isDeloadWeekPassedToSelector("IMPACTO")).toBe(false);
+  });
+
+  it("sin microcycle_type (null) → false", async () => {
+    expect(await isDeloadWeekPassedToSelector(null)).toBe(false);
   });
 });

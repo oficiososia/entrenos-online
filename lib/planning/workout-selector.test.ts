@@ -17,7 +17,8 @@ import { describe, it, expect } from "vitest"
 import { findCatalogMatches, type CatalogWorkout } from "@/lib/ai/workout-matcher"
 import { selectPeldano, type PeldanoCandidate, type SelectionCriteria } from "@/lib/orchestrator/peldano-selection"
 import type { SlotProposal } from "@/lib/ai/week-planner"
-import { mapToWeekPlannerPhase } from "@/lib/planning/workout-selector"
+import { mapToWeekPlannerPhase, selectSlot } from "@/lib/planning/workout-selector"
+import type { FamilyContext } from "@/lib/planning/family-progress"
 import {
   motorPhaseFromTrainingPhaseCode,
   type MotorPhase,
@@ -485,6 +486,101 @@ describe("DELOAD — deloadVolumeTier impide avanzar el peldaño respecto al pro
     expect(noDeload!.variation_index).toBeGreaterThan(3)
     // Con deload: no avanza (variation_index ≤ 3)
     expect(withDeload!.variation_index).toBeLessThanOrEqual(3)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (e-bis) DELOAD — el flag isDeload llega desde el caller REAL: selectSlot
+// ---------------------------------------------------------------------------
+//
+// El bloque DELOAD de arriba prueba selectPeldano llamándolo directamente con
+// un SelectionCriteria construido a mano — no prueba que el booleano que
+// selectWorkoutsForMicrocycle recibe en su input (WorkoutSelectorInput.
+// isDeloadWeek) realmente LLEGUE hasta ahí. selectSlot es la función interna
+// que hace exactamente ese cableado (línea `deloadVolumeTier: isDeload` en
+// workout-selector.ts) y es pura (no toca supabase), así que se exporta solo
+// para tests y se prueba aquí un nivel más cerca del caller real.
+//
+// Catálogo con volumen EMPATADO a propósito (igual que en producción — ver
+// lib/orchestrator/peldano-selection.ts, pickDeload): así el test también
+// pin-ea que el fix de "se desploma al mínimo" funciona de punta a punta
+// desde selectSlot, no solo desde selectPeldano en aislamiento.
+
+describe("selectSlot — el flag isDeload llega desde el caller (WorkoutSelectorInput.isDeloadWeek)", () => {
+  const FAMILY_ID = "fam-uuid-deload-1"
+
+  function makeTiedFamilyCatalog(): CatalogWorkout[] {
+    return [1, 2, 3, 4, 5].map((vi) =>
+      makeWorkout({
+        id: 100 + vi,
+        block_id: 100 + vi,
+        family_id: FAMILY_ID,
+        variation_index: vi,
+        discipline_code: "carrera",
+        zone_code: "Z4",
+        level_n: 5,
+        // Estructura parseable con 2 intervalos de trabajo -> continuidad "mixto",
+        // que es lo que deriveContinuityFromZone deriva para Z4.
+        structure: {
+          version: 1,
+          steps: [
+            {
+              type: "repeat",
+              reps: 2,
+              children: [
+                { type: "interval", duration_s: 300 },
+                { type: "rest", duration_s: 60 },
+              ],
+            },
+          ],
+        },
+        structure_status: "parsed",
+        // Empate real de producción: mismo zone_volume_seconds en los 5 peldaños.
+        zone_volume_seconds: 3600,
+      }),
+    )
+  }
+
+  it("isDeload=true: baja EXACTAMENTE un peldaño respecto al progreso persistido (no avanza, no se desploma)", async () => {
+    const catalog = makeTiedFamilyCatalog()
+    const slot = makeSlot({ discipline: "carrera", primary_zone: "Z4" })
+    const familyContext: FamilyContext = { progressByFamily: new Map([[FAMILY_ID, 3]]) }
+
+    const result = await selectSlot(
+      slot,
+      catalog,
+      new Set(),
+      5,
+      new Map(),
+      new Set(),
+      familyContext,
+      true, // isDeload — el booleano que WorkoutSelectorInput.isDeloadWeek termina produciendo
+      [],
+    )
+
+    expect(result.familyId).toBe(FAMILY_ID)
+    expect(result.peldanoLevel).toBe(2)
+  })
+
+  it("isDeload=false: mismo catálogo y progreso, sube UN peldaño (comportamiento normal intacto)", async () => {
+    const catalog = makeTiedFamilyCatalog()
+    const slot = makeSlot({ discipline: "carrera", primary_zone: "Z4" })
+    const familyContext: FamilyContext = { progressByFamily: new Map([[FAMILY_ID, 3]]) }
+
+    const result = await selectSlot(
+      slot,
+      catalog,
+      new Set(),
+      5,
+      new Map(),
+      new Set(),
+      familyContext,
+      false, // sin deload
+      [],
+    )
+
+    expect(result.familyId).toBe(FAMILY_ID)
+    expect(result.peldanoLevel).toBe(4)
   })
 })
 

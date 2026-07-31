@@ -218,6 +218,22 @@ function pickDeload(
   sorted: PeldanoCandidate[],
   criteria: SelectionCriteria,
 ): { workout_id: number; variation_index: number } {
+  // ── Degenerate-catalog guard ("se desploma al 1 en vez de bajar UNO") ─────
+  // In production every peldaño inside a (family_id, level_id) rung shares the
+  // EXACT same zone_volume_seconds/meters — measured: 1.402 consecutive pairs,
+  // 0 differ (lib/periodization/assign-catalog-workouts.ts:347-374, which
+  // documents this exact degeneracy and is why Motor A does NOT reuse
+  // selectPeldano for its own ladder). When every candidate ties on volume (or
+  // none has volume data at all) the ranking below is meaningless — everything
+  // scores as "equally close to target" — and falling through used to resolve
+  // to the LOWEST variation_index in the whole pool (via the tiebreak in the
+  // sort that built `sorted`) instead of stepping down ONE rung. Mirror
+  // stepFamilyLadder's deload rule instead (same file): go exactly one rung
+  // below previousVariationIndex, clamped at the floor (1).
+  if (!hasVolumeSignal(sorted, criteria)) {
+    return pickDeloadStepDown(sorted, criteria.previousVariationIndex)
+  }
+
   // Deload: keep continuityTarget but prefer LOWER volume-in-zone rung.
   // Strategy: among volume-sorted candidates, pick the one whose zone volume is
   // below the target (or smallest absolute if all are above).
@@ -251,6 +267,49 @@ function pickDeload(
   // All candidates are above target — pick the one with the smallest absolute volume
   // (i.e. closest to target from above = first in the volume-delta ascending sort).
   return pick(sorted[0])
+}
+
+/**
+ * True when at least two candidates score differently against the target
+ * volume — i.e. the ranking in pickDeload actually discriminates between
+ * rungs. False when every candidate ties: identical real zone_volume_*
+ * (production reality, see pickDeload's comment) or no volume data anywhere
+ * (volumeDelta === Infinity for all).
+ */
+function hasVolumeSignal(sorted: PeldanoCandidate[], criteria: SelectionCriteria): boolean {
+  if (sorted.length <= 1) return false
+  const first = volumeDelta(sorted[0], criteria)
+  return sorted.some((c) => volumeDelta(c, criteria) !== first)
+}
+
+/**
+ * Deload step-down for the degenerate case where volume can't discriminate
+ * between rungs (see pickDeload). Same spirit as stepFamilyLadder's deload
+ * branch (lib/periodization/assign-catalog-workouts.ts): go exactly one rung
+ * below previousVariationIndex, clamped at the floor (1) — never collapse to
+ * the bottom of the whole family. No previous rung (family debuts on a
+ * deload week) → start at the bottom, same as a normal first assignment.
+ */
+function pickDeloadStepDown(
+  sorted: PeldanoCandidate[],
+  previousVariationIndex: number | null,
+): { workout_id: number; variation_index: number } {
+  const byIndexAsc = [...sorted].sort((a, b) => a.variation_index - b.variation_index)
+
+  if (previousVariationIndex === null) {
+    return pick(byIndexAsc[0])
+  }
+
+  const target = Math.max(1, previousVariationIndex - 1)
+
+  const exact = byIndexAsc.find((c) => c.variation_index === target)
+  if (exact) return pick(exact)
+
+  // Sparse ladder: the highest rung still strictly below target keeps this a
+  // real step down; if there isn't one, fall to the lowest rung available.
+  // Never climb during a deload.
+  const below = [...byIndexAsc].reverse().find((c) => c.variation_index < target)
+  return pick(below ?? byIndexAsc[0])
 }
 
 function unparsedFallback(

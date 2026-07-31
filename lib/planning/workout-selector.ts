@@ -370,7 +370,14 @@ async function resolveAthleteDisciplineLevels(
 // Selección de un slot
 // ---------------------------------------------------------------------------
 
-async function selectSlot(
+/**
+ * Exported for tests only: it is a pure function (no supabase) that is one
+ * layer closer to the real caller than selectPeldano — it does the actual
+ * `deloadVolumeTier: isDeload` wiring that selectWorkoutsForMicrocycle's
+ * `input.isDeloadWeek` ends up driving. See workout-selector.test.ts
+ * "el flag isDeload llega desde el caller".
+ */
+export async function selectSlot(
   slot: SlotProposal,
   catalog: CatalogWorkout[],
   recentIds: Set<number>,

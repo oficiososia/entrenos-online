@@ -310,6 +310,122 @@ describe("selectPeldano — deload volume tier", () => {
     }))
     expect(result?.workout_id).toBe(2)
   })
+
+  // ── Degenerate catalog: every peldaño shares the SAME zone_volume_* ────────
+  //
+  // Production reality (assign-catalog-workouts.ts:347-374, measured 2026-07):
+  // (family_id, level_id) is 1:1 with workout_blocks, so zone_volume_seconds/
+  // meters is IDENTICAL across every variation_index of a family (1.402
+  // consecutive pairs measured: 0 differ). When that happens, volume-based
+  // ranking can't discriminate between rungs, and pickDeload used to fall
+  // through to the LOWEST variation_index in the whole pool (via the
+  // volume-tie variation_index tiebreak in the sort) instead of stepping down
+  // ONE rung — "se desploma al 1 en vez de bajar UNO". These tests pin the fix:
+  // same spirit as stepFamilyLadder's deload branch (Motor A) — exactly one
+  // rung below previousVariationIndex, clamped at the floor (1).
+
+  it("5d. empate total de volumen: baja EXACTAMENTE un peldaño (5→4), no se desploma al mínimo", () => {
+    const candidates: PeldanoCandidate[] = [1, 2, 3, 4, 5].map((vi) =>
+      makeCandidate({
+        workout_id: vi,
+        variation_index: vi,
+        level_n: 3,
+        zone_volume_seconds: 3600, // idéntico en los 5 peldaños — el caso real
+        structure: makeStructure(1),
+      }),
+    )
+
+    const result = selectPeldano(candidates, makeCriteria({
+      targetZoneVolumeSeconds: 3600,
+      deloadVolumeTier: true,
+      previousVariationIndex: 5,
+    }))
+
+    expect(result?.variation_index).toBe(4)
+    expect(result?.workout_id).toBe(4)
+  })
+
+  it("5e. empate total + previousVariationIndex=1 (ya en el suelo): se queda en 1", () => {
+    const candidates: PeldanoCandidate[] = [1, 2, 3].map((vi) =>
+      makeCandidate({
+        workout_id: vi,
+        variation_index: vi,
+        level_n: 3,
+        zone_volume_seconds: 3600,
+        structure: makeStructure(1),
+      }),
+    )
+
+    const result = selectPeldano(candidates, makeCriteria({
+      targetZoneVolumeSeconds: 3600,
+      deloadVolumeTier: true,
+      previousVariationIndex: 1,
+    }))
+
+    expect(result?.variation_index).toBe(1)
+  })
+
+  it("5f. empate total + sin previousVariationIndex (primera vez): elige el peldaño más bajo disponible", () => {
+    const candidates: PeldanoCandidate[] = [3, 5, 1].map((vi) =>
+      makeCandidate({
+        workout_id: vi,
+        variation_index: vi,
+        level_n: 3,
+        zone_volume_seconds: 3600,
+        structure: makeStructure(1),
+      }),
+    )
+
+    const result = selectPeldano(candidates, makeCriteria({
+      targetZoneVolumeSeconds: 3600,
+      deloadVolumeTier: true,
+      previousVariationIndex: null,
+    }))
+
+    expect(result?.variation_index).toBe(1)
+  })
+
+  it("5g. sin señal de volumen alguna (todo null): mismo paso-abajo de un peldaño, no colapsa por falta de datos", () => {
+    const candidates: PeldanoCandidate[] = [1, 2, 3, 4].map((vi) =>
+      makeCandidate({
+        workout_id: vi,
+        variation_index: vi,
+        level_n: 3,
+        zone_volume_seconds: null,
+        zone_volume_meters: null,
+        structure: makeStructure(1),
+      }),
+    )
+
+    const result = selectPeldano(candidates, makeCriteria({
+      targetZoneVolumeSeconds: 3600, // el criterio pide volumen, pero ningún candidato lo tiene
+      deloadVolumeTier: true,
+      previousVariationIndex: 4,
+    }))
+
+    expect(result?.variation_index).toBe(3)
+  })
+
+  it("5h. escalera con huecos: falta prev-1, baja al peldaño disponible más alto por debajo (nunca sube)", () => {
+    const candidates: PeldanoCandidate[] = [1, 3, 6].map((vi) =>
+      makeCandidate({
+        workout_id: vi,
+        variation_index: vi,
+        level_n: 3,
+        zone_volume_seconds: 3600,
+        structure: makeStructure(1),
+      }),
+    )
+
+    // previous=6 → target=5, pero no existe el 5 → cae al más alto por debajo (3).
+    const result = selectPeldano(candidates, makeCriteria({
+      targetZoneVolumeSeconds: 3600,
+      deloadVolumeTier: true,
+      previousVariationIndex: 6,
+    }))
+
+    expect(result?.variation_index).toBe(3)
+  })
 })
 
 // ---------------------------------------------------------------------------
