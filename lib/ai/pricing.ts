@@ -10,6 +10,9 @@ import { MODEL_KEY_FOR_TASK as MODEL_KEY_FOR_TASK_FROM_CONFIG, type AiTask } fro
 export const MODEL_PRICING = {
   "openai/gpt-5": { input_per_m: 1.25, output_per_m: 10.0, cached_input_per_m: 0.125 },
   "openai/gpt-5-mini": { input_per_m: 0.25, output_per_m: 2.0, cached_input_per_m: 0.025 },
+  // Flagship GPT-5.6 (jul 2026): $5/$30 por M. cached = 10% del input (misma
+  // convención que el resto de entradas OpenAI de esta tabla).
+  "openai/gpt-5.6-sol": { input_per_m: 5.0, output_per_m: 30.0, cached_input_per_m: 0.5 },
   "anthropic/claude-sonnet-4-7": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-sonnet-4-6": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-haiku-4-5": { input_per_m: 1.0, output_per_m: 5.0, cached_input_per_m: 0.10 },

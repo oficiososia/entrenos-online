@@ -59,7 +59,11 @@ export type ModelProvider = "openai" | "anthropic";
 export type ModelId =
   | "gpt-5"
   | "gpt-5-mini"
-  | "gpt-5-nano";
+  | "gpt-5-nano"
+  // Frontera GPT-5.6 (jul 2026). Candidato del A/B de contenido
+  // (scripts/eval/swim-model-ab.ts, dump-generations.ts). NO es default de
+  // ninguna tarea: promocionarlo = cambiar el modelId en TASK_MODEL_SPEC.
+  | "gpt-5.6-sol";
 
 /**
  * Despacha un `(provider, modelId)` al SDK del proveedor correspondiente.
