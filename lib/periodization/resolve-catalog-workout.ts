@@ -24,6 +24,20 @@
  * GENERA la coordenada en la zona CORRECTA en vez de degradar a la adyacente. El
  * hook se INYECTA (este módulo sigue PURO, sin LLM ni DB); sin él, el comportamiento
  * es idéntico al degradado de siempre. Ver `swim-generate-hook.ts`.
+ *
+ * EXCLUSIÓN SEMANAL (P0 "dos días el mismo entreno"): `resolveCatalogWorkout` /
+ * `degradeToNeighbor` / `resolveOrGenerate` aceptan un `excludeWorkoutIds`
+ * opcional al FINAL de su firma (backward-compatible: ausente ⇒ idéntico a
+ * antes). El caller (`assign-catalog-workouts.ts`) lo rellena con los
+ * `workoutId` YA entregados esa MISMA semana, para que `pickRotating` rote
+ * hasta el primer candidato libre en vez de poder repetir el de otra celda —
+ * el bug real era que, con `variationSeed` colisionando entre celdas (o con un
+ * tier de un único candidato), una zona SIN catálogo que degrada a su vecina
+ * podía resolver EXACTAMENTE el mismo workout que la celda real de esa
+ * vecina. Si la exclusión agota TODOS los tiers (incluida la degradación),
+ * `resolveOrGenerate` reintenta SIN exclusión (mejor repetir un entreno real
+ * que dejar un hueco) y lo marca `repeated:true` para que el caller pueda
+ * avisar al coach.
  */
 
 import type { WorkoutStructure } from "@/lib/workouts/structure";
@@ -66,6 +80,16 @@ export interface ResolvedWorkout {
    * la foto lo marca ≈. false = entreno real del catálogo para la coordenada.
    */
   generated: boolean;
+  /**
+   * true = TODOS los candidatos de la coordenada exacta Y de su degradación a
+   * zona vecina estaban en `excludeWorkoutIds` (ya usados esta semana), así
+   * que `resolveOrGenerate` reintentó SIN exclusión y este `block` es un
+   * REPITE forzado (mejor repetir un entreno real que dejar la sesión sin
+   * resolver). Ausente/false en cualquier otro caso — en particular, siempre
+   * que no se pase `excludeWorkoutIds`, para no cambiar el contrato de los
+   * callers que no lo usan.
+   */
+  repeated?: boolean;
 }
 
 /**
@@ -156,12 +180,29 @@ export interface ResolvedWorkoutAsync {
  * ordena por workoutId y toma el índice `seed % n`. Con seed variando por
  * semana/sesión, la MISMA coordenada NO clona el mismo entreno (P1 it05:
  * "bloques clavados", el mismo rodaje ×36). null si la lista está vacía.
+ *
+ * `excludeWorkoutIds` (P0 "dos días el mismo entreno"): si el candidato en
+ * `seed % n` ya está excluido (usado esta semana por otra celda), ROTA hacia
+ * delante hasta el primero libre — sigue siendo determinista (mismo seed +
+ * mismo conjunto excluido ⇒ mismo resultado) y sigue empezando en el mismo
+ * punto que sin exclusión, así que no introduce sesgo nuevo. null si TODOS los
+ * candidatos de esta lista están excluidos (el caller decide: siguiente tier,
+ * degradar, o repetir).
  */
-function pickRotating(rows: CatalogBlockRow[], variationSeed: number): CatalogBlockRow | null {
+function pickRotating(
+  rows: CatalogBlockRow[],
+  variationSeed: number,
+  excludeWorkoutIds?: ReadonlySet<number>,
+): CatalogBlockRow | null {
   if (rows.length === 0) return null;
   const sorted = [...rows].sort((a, b) => a.workoutId - b.workoutId);
   const idx = ((Math.trunc(variationSeed) % sorted.length) + sorted.length) % sorted.length;
-  return sorted[idx]!;
+  if (!excludeWorkoutIds || excludeWorkoutIds.size === 0) return sorted[idx]!;
+  for (let k = 0; k < sorted.length; k++) {
+    const candidate = sorted[(idx + k) % sorted.length]!;
+    if (!excludeWorkoutIds.has(candidate.workoutId)) return candidate;
+  }
+  return null; // todos los candidatos de este tier están excluidos
 }
 
 /**
@@ -174,6 +215,11 @@ function pickRotating(rows: CatalogBlockRow[], variationSeed: number): CatalogBl
  * misma coordenada en semanas distintas dé entrenos distintos, no clones).
  * Determinista para un seed dado. null si no hay bloque para (disciplina, zona)
  * — el motor no inventa contenido.
+ *
+ * `excludeWorkoutIds` (opcional, P0 "dos días el mismo entreno"): se pasa TAL
+ * CUAL a `pickRotating` en cada tier. Si la exclusión vacía un tier entero,
+ * cae al siguiente (más amplio) — nunca al revés, así que solo puede ESTRECHAR
+ * el resultado, jamás inventar un candidato nuevo.
  */
 export function resolveCatalogWorkout(
   index: CatalogBlockRow[],
@@ -182,6 +228,7 @@ export function resolveCatalogWorkout(
   levelId: number | null,
   objectiveId: number | null,
   variationSeed = 0,
+  excludeWorkoutIds?: ReadonlySet<number>,
 ): CatalogBlockRow | null {
   const inDiscZone = index.filter((r) => r.disciplineId === disciplineId && r.zoneId === zoneId);
   if (inDiscZone.length === 0) return null;
@@ -194,7 +241,7 @@ export function resolveCatalogWorkout(
     inDiscZone,
   ];
   for (const tier of tiers) {
-    const picked = pickRotating(tier, variationSeed);
+    const picked = pickRotating(tier, variationSeed, excludeWorkoutIds);
     if (picked) return picked;
   }
   return null;
@@ -229,6 +276,7 @@ function degradeToNeighbor(
   levelId: number | null,
   objectiveId: number | null,
   variationSeed: number,
+  excludeWorkoutIds?: ReadonlySet<number>,
 ): CatalogBlockRow | null {
   const target = zoneNum(zoneCode);
   const inDisc = index.filter((r) => r.disciplineId === disciplineId);
@@ -239,7 +287,12 @@ function degradeToNeighbor(
   for (const zc of zonesByDistance) {
     const zId = inDisc.find((r) => r.zoneCode === zc)?.zoneId;
     if (zId == null) continue;
-    const adapted = resolveCatalogWorkout(index, disciplineId, zId, levelId, objectiveId, variationSeed);
+    // La exclusión VIAJA a cada zona vecina candidata (P0 "dos días el mismo
+    // entreno"): sin esto, una celda sin catálogo que degrada a la vecina de
+    // otra celda real podía resolver EXACTAMENTE su mismo workout. Si esta
+    // zona queda agotada por la exclusión, se prueba la SIGUIENTE más cercana
+    // — nunca se inventa contenido nuevo, solo se cambia el orden de intento.
+    const adapted = resolveCatalogWorkout(index, disciplineId, zId, levelId, objectiveId, variationSeed, excludeWorkoutIds);
     if (adapted) return adapted;
   }
   return null;
@@ -255,10 +308,23 @@ function degradeToNeighbor(
  * hasta que el coach lo valide). NUNCA inventa de cero — parte de contenido real.
  *
  * SÍNCRONO y determinista: es el contrato que usan la batería y el pipeline
- * (assign-catalog-workouts). NO cambiar su firma. Para GENERAR on-demand en el
- * hueco (en vez de degradar) usa la variante asíncrona resolveOrGenerateAsync.
+ * (assign-catalog-workouts). NO cambiar su firma (es decir: no volverla async
+ * ni cambiar su tipo de retorno — para GENERAR on-demand en el hueco usa la
+ * variante asíncrona resolveOrGenerateAsync). El único parámetro que se le ha
+ * añadido, `excludeWorkoutIds`, es OPCIONAL y va al final: los callers que no
+ * lo pasan (la batería, scripts/eval) obtienen exactamente el mismo
+ * comportamiento de siempre.
  *
- * Devuelve null solo si la disciplina no tiene NINGÚN workout.
+ * Devuelve null solo si la disciplina no tiene NINGÚN workout (ni siquiera
+ * reintentando sin exclusión — ver el párrafo de `excludeWorkoutIds` abajo).
+ *
+ * `excludeWorkoutIds` (P0 "dos días el mismo entreno", ver la cabecera del
+ * módulo): workouts YA entregados esta MISMA semana por OTRA celda. Se prueba
+ * primero el exacto y la degradación EXCLUYÉNDOLOS; si eso agota todos los
+ * tiers (incluidas todas las zonas vecinas), se reintenta SIN exclusión — es
+ * mejor repetir un entreno real que dejar la sesión sin resolver — y el
+ * resultado se marca `repeated:true` para que el caller pueda avisar al coach
+ * (ver `noLadderBlockWarning`, plan-warnings.ts).
  */
 export function resolveOrGenerate(
   index: CatalogBlockRow[],
@@ -268,11 +334,21 @@ export function resolveOrGenerate(
   levelId: number | null,
   objectiveId: number | null,
   variationSeed = 0,
+  excludeWorkoutIds?: ReadonlySet<number>,
 ): ResolvedWorkout | null {
-  const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
+  const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed, excludeWorkoutIds);
   if (exact) return { block: exact, generated: false };
-  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
-  return adapted ? { block: adapted, generated: true } : null;
+  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed, excludeWorkoutIds);
+  if (adapted) return { block: adapted, generated: true };
+  if (!excludeWorkoutIds || excludeWorkoutIds.size === 0) return null;
+
+  // TODOS los tiers (exacto + toda zona vecina) se agotaron tras excluir lo ya
+  // usado esta semana: reintenta SIN exclusión (comportamiento de siempre) y
+  // marca `repeated` — mejor repetir un entreno real que dejar un hueco.
+  const exactRepeat = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
+  if (exactRepeat) return { block: exactRepeat, generated: false, repeated: true };
+  const adaptedRepeat = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
+  return adaptedRepeat ? { block: adaptedRepeat, generated: true, repeated: true } : null;
 }
 
 /**

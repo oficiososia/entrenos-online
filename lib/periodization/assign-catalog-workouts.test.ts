@@ -833,6 +833,11 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       skippedOccupied: 0,
       weekSchedules: [],
       levelGaps: [],
+      // P0 "dos días el mismo entreno" + aviso bloque-sin-escalera: campos
+      // nuevos de AssignResult, también en 0 en la salida temprana de alcance
+      // vacío (no se procesó ninguna sesión).
+      noLadderCount: 0,
+      repeatedCount: 0,
     });
     expect(deletedIds).toEqual([]);
     expect(insertedRows).toEqual([]);
@@ -1572,5 +1577,202 @@ describe("assignCatalogWorkouts — (e) el fix de 69fed57 sigue vivo con la esca
     expect(deletedIds).toEqual(["motor-w1"]); // [SABOTAJE] el gemelo del motor SÍ cae
     expect(result.preserved).toBe(1);
     expect(result.deleted).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// P0 — "dos días el mismo entreno"
+// ---------------------------------------------------------------------------
+//
+// El bug: el seed por-celda (`weekIndex + i*37`, `i` reiniciado a 0 en CADA
+// celda) hacía que la PRIMERA sesión de CADA celda de la semana compartiera
+// semilla. Con eso, una zona SIN catálogo (p.ej. Z1) que degrada a su vecina
+// (Z2) podía resolver EXACTAMENTE la misma llamada que la celda Z2 REAL de esa
+// semana → el mismo workout el mismo microciclo, dos días distintos. El fix
+// tiene dos partes que se prueban juntas aquí: (A) semilla única por sesión de
+// la semana (`sessionIdx` global, no `i` por-celda) y (B) una exclusión de
+// workouts ya usados ESTA semana que viaja hasta `degradeToNeighbor`.
+//
+// Fixture dedicado: UNA semana, disciplina "carrera", zona Z1 SIN catálogo
+// (fuerza la degradación) + zona Z2 CON catálogo (1 o 2 workouts según el
+// caso) + opcionalmente Z4 (segundo escalón de degradación).
+
+const ZONE_Z1 = 10;
+const DUP_MICRO_ID = "43000000-0000-4000-8000-000000000001";
+
+interface DupFixtureOptions {
+  /** IDs de los workouts disponibles en Z2. */
+  z2WorkoutIds?: number[];
+  /** Si se da, añade una zona Z4 con este ÚNICO workout (fallback de degradación). */
+  z4WorkoutId?: number;
+  /** Sesiones de la celda Z1 (por defecto 1; 0 = la celda no existe). */
+  z1Sessions?: number;
+  /** Sesiones de la celda Z2 (por defecto 1). */
+  z2Sessions?: number;
+  /** Orden de las celdas en microcycle_zone_distribution — afecta cuál resuelve PRIMERO. */
+  cellOrder?: "z1-first" | "z2-first";
+}
+
+function makeDupSupabase(
+  opts: DupFixtureOptions = {},
+): { supabase: SupabaseLike; insertedRows: FakeAssignmentRow[] } {
+  const z2Ids = opts.z2WorkoutIds ?? [600, 601];
+  const z1Sessions = opts.z1Sessions ?? 1;
+  const z2Sessions = opts.z2Sessions ?? 1;
+  const order = opts.cellOrder ?? "z1-first";
+  const insertedRows: FakeAssignmentRow[] = [];
+  const workoutsData = [
+    ...z2Ids.map((id) => ({
+      id,
+      workout_blocks: { discipline_id: DISC_CARRERA, zone_id: ZONE_Z2, objective_id: 1, level_id: LEVEL_ID, estimated_tss: 40 },
+    })),
+    ...(opts.z4WorkoutId != null
+      ? [
+          {
+            id: opts.z4WorkoutId,
+            workout_blocks: { discipline_id: DISC_CARRERA, zone_id: ZONE_Z4, objective_id: 1, level_id: LEVEL_ID, estimated_tss: 60 },
+          },
+        ]
+      : []),
+  ];
+  const zones = [
+    { id: ZONE_Z1, code: "Z1" },
+    { id: ZONE_Z2, code: "Z2" },
+    ...(opts.z4WorkoutId != null ? [{ id: ZONE_Z4, code: "Z4" }] : []),
+  ];
+  const z1Cell = { microcycle_id: DUP_MICRO_ID, zone_id: ZONE_Z1, discipline_id: DISC_CARRERA, planned_sessions_count: z1Sessions };
+  const z2Cell = { microcycle_id: DUP_MICRO_ID, zone_id: ZONE_Z2, discipline_id: DISC_CARRERA, planned_sessions_count: z2Sessions };
+  const cells = order === "z1-first" ? [z1Cell, z2Cell] : [z2Cell, z1Cell];
+  const supabase: SupabaseLike = {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    from(table: string): any {
+      switch (table) {
+        case "disciplines":
+          return makeChain({ data: [{ id: DISC_CARRERA, code: "carrera" }], error: null });
+        case "zones":
+          return makeChain({ data: zones, error: null });
+        case "athlete_levels":
+          return makeChain({ data: [{ id: LEVEL_ID, n: 6 }], error: null });
+        case "objectives":
+          return makeChain({ data: [], error: null });
+        case "periodizations":
+          return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
+        case "athletes":
+          return makeChain({ data: { available_days: [1, 2, 3, 4, 5, 6, 7] }, error: null });
+        case "workouts":
+          // Deliberadamente SIN workout en ZONE_Z1 — es el hueco del catálogo
+          // que fuerza la degradación (el escenario real del bug).
+          return makeChain({ data: workoutsData, error: null });
+        case "mesocycles":
+          return makeChain({ data: [{ id: MESO_ID, phase_id: PHASE_ID }], error: null });
+        case "training_phases":
+          return makeChain({ data: [{ id: PHASE_ID, code: "especifico" }], error: null });
+        case "microcycles":
+          return makeChain({
+            data: [{ id: DUP_MICRO_ID, week_start: "2026-01-05", microcycle_type: "CARGA", mesocycle_id: MESO_ID, target_tss: 300 }],
+            error: null,
+          });
+        case "microcycle_zone_distribution":
+          return makeFilteredChain(cells);
+        case "microcycle_plan_volume":
+          return makeFilteredChain([
+            { microcycle_id: DUP_MICRO_ID, discipline_id: DISC_CARRERA, planned_duration_s: 5 * 3600, planned_sessions_count: z1Sessions + z2Sessions },
+          ]);
+        case "workout_assignments":
+          return {
+            select: () => makeFilteredChain([]),
+            delete: () => {
+              const chain: Record<string, unknown> = {};
+              chain.in = () => makeChain({ error: null });
+              chain.eq = () => chain;
+              chain.then = (resolve: (v: unknown) => void) => Promise.resolve({ error: null }).then(resolve);
+              return chain;
+            },
+            insert: (rows: FakeAssignmentRow[]) => {
+              insertedRows.push(...rows);
+              return Promise.resolve({ error: null });
+            },
+          };
+        default:
+          throw new Error(`fake supabase (dup): tabla no esperada: "${table}"`);
+      }
+    },
+  };
+  return { supabase, insertedRows };
+}
+
+describe("assignCatalogWorkouts — P0 'dos días el mismo entreno' (seed único por sesión + exclusión semanal)", () => {
+  it("(a) Z1 sin catálogo (degrada) + Z2 con catálogo, misma semana/disciplina → workoutIds DISTINTOS", async () => {
+    const { supabase, insertedRows } = makeDupSupabase({ z2WorkoutIds: [600, 601] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows).toHaveLength(2);
+    const ids = insertedRows.map((r) => r.workout_id);
+    // Antes del fix: [600, 600] (el mismo entreno los dos días) — el bug real.
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("(d) la exclusión no rompe la degradación: si el candidato de Z2 ya está usado, Z1 degrada al OTRO candidato del tier Z2", async () => {
+    // Orden Z2-primero: la celda REAL de Z2 resuelve primero y se queda con el
+    // primer candidato (600); Z1, sin catálogo, degrada a Z2 y —como 600 ya
+    // está excluido— tiene que rotar hasta el otro candidato del mismo tier (601).
+    const { supabase, insertedRows } = makeDupSupabase({ z2WorkoutIds: [600, 601], cellOrder: "z2-first" });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    const z2Row = insertedRows.find((r) => !r.custom_description); // resuelto EXACTO, sin marcador
+    const z1Row = insertedRows.find((r) => r.custom_description?.startsWith("⚙ GENERADO:")); // degradado
+    expect(z2Row).toBeDefined();
+    expect(z1Row).toBeDefined();
+    expect(z2Row!.workout_id).toBe(600);
+    expect(z1Row!.workout_id).toBe(601); // el OTRO candidato del tier, no un duplicado de 600
+  });
+
+  it("degradación en cascada: si TODO Z2 está excluido, Z1 sigue degradando hasta encontrar Z4", async () => {
+    // Z2 tiene un ÚNICO candidato (600, ya usado por su propia celda real);
+    // con Z2 agotado por la exclusión, Z1 debe seguir buscando y llegar a Z4.
+    const { supabase, insertedRows } = makeDupSupabase({
+      z2WorkoutIds: [600],
+      z4WorkoutId: 700,
+      cellOrder: "z2-first",
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    const ids = insertedRows.map((r) => r.workout_id).sort((a, b) => a - b);
+    expect(ids).toEqual([600, 700]); // distintos: Z2 real=600, Z1 degradado hasta Z4=700
+  });
+
+  it("(b) tier con un ÚNICO candidato y planned_sessions_count=2 → se permite repetir, pero se cuenta para el aviso", async () => {
+    // Solo la celda Z2 (Z1 con 0 sesiones no aporta nada), con 2 sesiones y un
+    // único workout disponible: no hay forma de dar variedad — mejor repetir
+    // que dejar una sesión sin resolver.
+    const { supabase, insertedRows } = makeDupSupabase({ z2WorkoutIds: [600], z1Sessions: 0, z2Sessions: 2 });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(insertedRows).toHaveLength(2);
+    expect(insertedRows.map((r) => r.workout_id)).toEqual([600, 600]);
+    // No es un hueco (hay contenido, aunque repetido): unresolved sigue en 0…
+    expect(result.unresolved).toBe(0);
+    // …pero el motor SABE que repitió y lo cuenta para avisar al coach.
+    expect(result.repeatedCount).toBe(1);
+  });
+
+  it("sin degradación posible ni nada que excluir, una única sesión NO se marca como repetida", async () => {
+    const { supabase, insertedRows } = makeDupSupabase({ z2WorkoutIds: [600], z1Sessions: 0, z2Sessions: 1 });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(insertedRows).toHaveLength(1);
+    expect(result.repeatedCount).toBe(0);
   });
 });

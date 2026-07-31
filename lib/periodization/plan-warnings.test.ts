@@ -6,6 +6,7 @@ import {
   ctlUnknownWarning,
   generatedContentWarning,
   levelGapWarning,
+  noLadderBlockWarning,
   CTL_UNKNOWN_WARNING_CODE,
   type LevelGapCoord,
 } from "./plan-warnings";
@@ -304,6 +305,61 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   it("singular vs plural", () => {
     expect(generatedContentWarning(1)?.message).toContain("1 sesión ");
     expect(generatedContentWarning(2)?.message).toContain("2 sesiones");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// noLadderBlockWarning — bloque sin escalera / entreno repetido en la semana
+// ---------------------------------------------------------------------------
+//
+// Dos señales que comparten raíz (poca profundidad de catálogo en una
+// coordenada): sesiones de semana de TRABAJO servidas por un bloque que no
+// puede subir de peldaño (collectFamilyRungs ≤1), y sesiones que tuvieron que
+// REPETIR un entreno ya usado esa misma semana porque la exclusión de
+// assign-catalog-workouts.ts agotó todos los tiers (P0 "dos días el mismo
+// entreno").
+
+describe("noLadderBlockWarning (bloque sin escalera / entreno repetido)", () => {
+  it("las dos cuentas en 0 → sin aviso", () => {
+    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 0 })).toBeNull();
+  });
+
+  it("cuentas negativas (defensivo) → sin aviso", () => {
+    expect(noLadderBlockWarning({ noLadderCount: -1, repeatedCount: -1 })).toBeNull();
+  });
+
+  it("solo noLadderCount > 0 → aviso con código estable y el conteo, sin la cláusula de repetición", () => {
+    const w = noLadderBlockWarning({ noLadderCount: 5, repeatedCount: 0 });
+    expect(w?.code).toBe("bloque_sin_escalera");
+    expect(w?.message).toContain("5");
+    expect(w?.message.toLowerCase()).toContain("escalera");
+    // Sin cláusula de repetición (la CTA final SÍ menciona "repita" en
+    // genérico — "para que… no repita contenido" — así que se comprueba la
+    // cláusula concreta, no la palabra suelta).
+    expect(w?.message).not.toContain("ya usado esa misma semana");
+  });
+
+  it("solo repeatedCount > 0 → aviso mencionando la repetición, sin la cláusula de escalera", () => {
+    const w = noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 3 });
+    expect(w?.code).toBe("bloque_sin_escalera");
+    expect(w?.message).toContain("3");
+    expect(w?.message.toLowerCase()).toContain("repit");
+    expect(w?.message.toLowerCase()).not.toContain("sin escalera");
+  });
+
+  it("las dos cuentas > 0 → un único aviso que menciona AMBAS", () => {
+    const w = noLadderBlockWarning({ noLadderCount: 5, repeatedCount: 2 });
+    expect(w?.message).toContain("5");
+    expect(w?.message).toContain("2");
+    expect(w?.message.toLowerCase()).toContain("escalera");
+    expect(w?.message.toLowerCase()).toContain("repit");
+  });
+
+  it("singular vs plural en las dos cláusulas", () => {
+    expect(noLadderBlockWarning({ noLadderCount: 1, repeatedCount: 0 })?.message).toContain("1 sesión de carga usa");
+    expect(noLadderBlockWarning({ noLadderCount: 2, repeatedCount: 0 })?.message).toContain("2 sesiones de carga usan");
+    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 1 })?.message).toContain("1 sesión repitió");
+    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 2 })?.message).toContain("2 sesiones repitieron");
   });
 });
 

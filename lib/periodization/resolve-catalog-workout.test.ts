@@ -109,6 +109,124 @@ describe("resolveOrGenerate (generador de huecos — Capa 3)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// excludeWorkoutIds — P0 "dos días el mismo entreno"
+// ---------------------------------------------------------------------------
+//
+// El bug real: con el seed colisionando entre celdas de la misma semana (o con
+// un tier de un único candidato), una zona SIN catálogo que degrada a su
+// vecina podía resolver EXACTAMENTE el mismo workout que la celda REAL de esa
+// vecina. `excludeWorkoutIds` es la guarda: workouts YA entregados esta MISMA
+// semana, que `pickRotating` (vía resolveCatalogWorkout/degradeToNeighbor) debe
+// saltar. Aquí se fuerzan colisiones DELIBERADAS (mismo seed en ambas
+// llamadas) para probar el mecanismo con independencia de que, en producción,
+// el seed único por sesión (fix A) ya evite muchos casos por sí solo.
+
+describe("pickRotating / resolveCatalogWorkout — exclusión (rota hasta el primer candidato libre)", () => {
+  // Nivel 6 tiene DOS candidatos (10, 11) para el mismo objetivo — el mejor
+  // tier con más de un elemento en el INDEX de cabecera del fichero.
+  it("con el candidato del seed EXCLUIDO, rota al siguiente del mismo tier (mismo seed que sin exclusión)", () => {
+    const sinExcluir = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0);
+    expect(sinExcluir?.workoutId).toBe(10); // seed=0 → idx=0 → el primero (10)
+
+    const conExclusion = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set([10]));
+    expect(conExclusion?.workoutId).toBe(11); // salta el excluido, coge el siguiente
+  });
+
+  it("excluir TODOS los candidatos de un tier hace caer al tier siguiente (más amplio)", () => {
+    const TIERED: CatalogBlockRow[] = [
+      { workoutId: 10, disciplineId: 1, zoneId: 100, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 40 }, // tier1 exacto (nivel 6 + obj 5)
+      { workoutId: 99, disciplineId: 1, zoneId: 100, zoneCode: "Z2", objectiveId: 7, levelId: 9, estimatedTss: 41 }, // solo tier4 (disc+zona)
+    ];
+    // Sin exclusión: tier1 tiene un único candidato (10) y gana.
+    expect(resolveCatalogWorkout(TIERED, 1, 100, 6, 5, 0)?.workoutId).toBe(10);
+    // Excluyendo 10, tier1 (y tier2 y tier3, que en este fixture son el mismo
+    // candidato) se agotan; cae al tier4 (disc+zona), que SÍ tiene otro (99).
+    expect(resolveCatalogWorkout(TIERED, 1, 100, 6, 5, 0, new Set([10]))?.workoutId).toBe(99);
+  });
+
+  it("excluir TODOS los candidatos de TODOS los tiers → null (el caller decide: degradar o repetir)", () => {
+    expect(resolveCatalogWorkout(INDEX, 1, 100, 6, 5, 0, new Set([10, 11, 12, 13]))).toBeNull();
+  });
+
+  it("Set vacío es un NO-OP: idéntico a omitir el parámetro", () => {
+    const a = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0);
+    const b = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set());
+    expect(a?.workoutId).toBe(b?.workoutId);
+  });
+
+  it("es determinista: mismo seed + misma exclusión → mismo resultado", () => {
+    const a = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set([10]));
+    const b = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set([10]));
+    expect(a?.workoutId).toBe(b?.workoutId);
+  });
+});
+
+describe("resolveOrGenerate — exclusión semanal end-to-end (degradación + repetición forzada)", () => {
+  // Disciplina 1: Z2 con DOS candidatos (600, 601); Z5 con UNO (615). Z1/Z3/Z4
+  // NO tienen catálogo — cualquier sesión ahí degrada.
+  const IDX: CatalogBlockRow[] = [
+    { workoutId: 600, disciplineId: 1, zoneId: 200, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 40 },
+    { workoutId: 601, disciplineId: 1, zoneId: 200, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 42 },
+    { workoutId: 615, disciplineId: 1, zoneId: 205, zoneCode: "Z5", objectiveId: 7, levelId: 6, estimatedTss: 70 },
+  ];
+
+  it("Z1 sin catálogo degrada a Z2 y EXCLUYE lo que ya usó la celda Z2 real: elige el OTRO candidato, no un duplicado", () => {
+    // Sin exclusión, la degradación desde Z1 con el MISMO seed que usó la
+    // celda Z2 real habría colisionado en el mismo workout (600) — el bug.
+    const sinExclusion = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0);
+    expect(sinExclusion?.block.workoutId).toBe(600);
+
+    const conExclusion = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0, new Set([600]));
+    expect(conExclusion?.generated).toBe(true); // sigue siendo degradado (Z1→Z2)
+    expect(conExclusion?.block.workoutId).toBe(601); // el OTRO candidato, no 600 otra vez
+    expect(conExclusion?.repeated).toBeFalsy();
+  });
+
+  it("degradeToNeighbor plumbing: si la zona vecina más cercana se agota por exclusión, sigue buscando en la siguiente", () => {
+    // Z3 (sin catálogo): vecinas por distancia = Z2 (d1) antes que Z5 (d2).
+    // Excluyendo AMBOS candidatos de Z2, debe seguir hasta Z5.
+    const r = resolveOrGenerate(IDX, 1, 999, "Z3", 6, 5, 0, new Set([600, 601]));
+    expect(r?.block.zoneCode).toBe("Z5");
+    expect(r?.block.workoutId).toBe(615);
+    expect(r?.repeated).toBeFalsy(); // SÍ encontró algo real, no tuvo que repetir
+  });
+
+  it("única coordenada de toda la disciplina, ya excluida → repite (mejor que un hueco) y lo MARCA", () => {
+    const SINGLE: CatalogBlockRow[] = [
+      { workoutId: 20, disciplineId: 2, zoneId: 300, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 60 },
+    ];
+    const primera = resolveOrGenerate(SINGLE, 2, 300, "Z2", 6, 5, 0);
+    expect(primera?.block.workoutId).toBe(20);
+    expect(primera?.repeated).toBeFalsy();
+
+    // Ya usada esta semana por otra sesión de la MISMA coordenada: no hay NADA
+    // más en toda la disciplina (ni siquiera degradando) → repite, marcado.
+    const segunda = resolveOrGenerate(SINGLE, 2, 300, "Z2", 6, 5, 1, new Set([20]));
+    expect(segunda?.block.workoutId).toBe(20);
+    expect(segunda?.repeated).toBe(true);
+  });
+
+  it("disciplina sin NINGÚN workout sigue devolviendo null con o sin exclusión (no inventa nada)", () => {
+    expect(resolveOrGenerate(IDX, 9, 999, "Z3", 6, 5, 0)).toBeNull();
+    expect(resolveOrGenerate(IDX, 9, 999, "Z3", 6, 5, 0, new Set([600]))).toBeNull();
+  });
+
+  it("Set de exclusión vacío es un NO-OP: idéntico a omitir el parámetro, `repeated` ausente", () => {
+    const a = resolveOrGenerate(IDX, 1, 200, "Z2", 6, 5, 0);
+    const b = resolveOrGenerate(IDX, 1, 200, "Z2", 6, 5, 0, new Set());
+    expect(a?.block.workoutId).toBe(b?.block.workoutId);
+    expect(b?.repeated).toBeFalsy();
+  });
+
+  it("es determinista: mismo input + misma exclusión → mismo resultado", () => {
+    const a = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0, new Set([600]));
+    const b = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0, new Set([600]));
+    expect(a?.block.workoutId).toBe(b?.block.workoutId);
+    expect(a?.repeated).toBe(b?.repeated);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // resolveOrGenerateAsync — HOOK de generación on-demand (PATH B, eje 2)
 // ---------------------------------------------------------------------------
 //

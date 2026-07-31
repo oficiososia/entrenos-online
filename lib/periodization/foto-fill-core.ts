@@ -37,7 +37,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 
@@ -655,6 +655,17 @@ export async function fillFotoGridCore(
       if (gapWarn) {
         const wErr = await appendPlanWarning(supabase, periodizationId, gapWarn);
         if (wErr) console.error("[fillFotoGridCore] brecha_nivel", wErr);
+      }
+      // BLOQUE SIN ESCALERA / ENTRENO REPETIDO: mismo patrón — el motor ya
+      // sabía esto sesión a sesión (assignCatalogWorkouts) y hasta ahora se
+      // perdía al volver. Ver plan-warnings.ts § "BLOQUE SIN ESCALERA".
+      const ladderWarn = noLadderBlockWarning({
+        noLadderCount: assigned.noLadderCount,
+        repeatedCount: assigned.repeatedCount,
+      });
+      if (ladderWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, ladderWarn);
+        if (wErr) console.error("[fillFotoGridCore] bloque_sin_escalera", wErr);
       }
     }
 

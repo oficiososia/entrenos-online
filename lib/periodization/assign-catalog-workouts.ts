@@ -248,6 +248,21 @@ export type AssignResult =
        * la convierte en el aviso `brecha_nivel`. Vacío = todo clavado.
        */
       levelGaps: LevelGapCoord[];
+      /**
+       * Sesiones de semana de TRABAJO (CARGA/IMPACTO, no descarga) servidas por
+       * un bloque SIN escalera utilizable (`collectFamilyRungs` ≤1: sin
+       * familia, o familia de una única variación) — no pueden subir de
+       * peldaño semana a semana. Ver `noLadderBlockWarning` (plan-warnings.ts).
+       */
+      noLadderCount: number;
+      /**
+       * Sesiones que tuvieron que REPETIR un entreno ya usado esa MISMA
+       * semana porque la exclusión (P0 "dos días el mismo entreno",
+       * resolve-catalog-workout.ts) agotó todos los tiers, incluida la
+       * degradación a zona vecina. Mejor repetir un entreno real que dejar un
+       * hueco; este contador es lo que lo hace visible al coach.
+       */
+      repeatedCount: number;
     }
   | { ok: false; error: string };
 
@@ -689,7 +704,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [] };
+    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0 };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -776,6 +791,9 @@ export async function assignCatalogWorkouts(
   let generated = 0;
   let unresolved = 0;
   let schedWarningWeeks = 0;
+  /** Ver AssignResult.noLadderCount / .repeatedCount. */
+  let noLadderCount = 0;
+  let repeatedCount = 0;
   /**
    * BRECHA DE NIVEL, acumulada por (disciplina|zona|nivel entregado) — nunca por
    * asignación: 27 avisos de nado Z3 serían un muro. Ver el § de plan-warnings.ts.
@@ -866,7 +884,17 @@ export async function assignCatalogWorkouts(
         // en vez de aplicar el override a la sesión equivocada.
         const bs = built.sessions[sessionIdx];
         const isLong = bs?.isLong === true && bs.discipline === discCode && bs.zone === zoneCode;
-        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + i * 37, isLong });
+        // SEMILLA ÚNICA POR SESIÓN DE LA SEMANA (P0 "dos días el mismo
+        // entreno"): antes era `weekIndex + i*37` con `i` reiniciado a 0 en
+        // CADA celda, así que la PRIMERA sesión de CADA celda de la semana
+        // (Z1, Z2, Z4…) compartía semilla — con un tier de un único candidato,
+        // o con degradeToNeighbor repitiendo la llamada exacta de la celda
+        // vecina, dos celdas DISTINTAS podían resolver al MISMO workout.
+        // `sessionIdx` es el contador GLOBAL de la semana (todas las celdas,
+        // ver el comentario de más arriba sobre el alineamiento con
+        // built.sessions), así que cada sesión de la semana pide una semilla
+        // propia. Sigue siendo determinista (mismo plan ⇒ misma semilla).
+        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + sessionIdx * 37, isLong });
         sessionIdx++;
       }
     }
@@ -882,8 +910,26 @@ export async function assignCatalogWorkouts(
     // vez por semana (R1: un peldaño por semana), al terminar la semana, para
     // que la segunda sesión de la misma familia no cuente como otro escalón.
     const weekRungByFamily = new Map<string, number>();
+    // GUARDA ANTI-DUPLICADO DE LA SEMANA (P0 "dos días el mismo entreno"):
+    // workoutId FINALES (tras la escalera) ya entregados esta MISMA semana —
+    // resolveOrGenerate ya filtra por disciplina/zona antes de mirar esta
+    // lista, así que compartirla entre disciplinas es inofensivo y más simple
+    // que una guarda por disciplina. Se reinicia en CADA semana (declarada
+    // dentro de este `for microId`): solo protege colisiones DENTRO de la
+    // semana, nunca entre semanas (ahí la variedad ya la dan `variationSeed` +
+    // la escalera).
+    const usedWorkoutIdsThisWeek = new Set<number>();
     for (const o of order) {
-      const res = resolveOrGenerate(index, o.c.discipline_id, o.c.zone_id, o.zoneCode, levelIdFor(o.discCode), o.objectiveId, o.seed);
+      const res = resolveOrGenerate(
+        index,
+        o.c.discipline_id,
+        o.c.zone_id,
+        o.zoneCode,
+        levelIdFor(o.discCode),
+        o.objectiveId,
+        o.seed,
+        usedWorkoutIdsThisWeek,
+      );
       // Los contadores que ve el coach cuentan SOLO su alcance: recorrer las
       // semanas de fuera es un detalle interno de la escalera, no puede cambiar
       // el informe de "he generado N / no he podido resolver M".
@@ -898,8 +944,13 @@ export async function assignCatalogWorkouts(
       // rotación — que sigue siendo el fallback razonable.
       let block = res.block;
       const familyId = block.familyId;
+      // 0 = sin familia; 1 = familia de una única variación; >1 = escalera
+      // utilizable. Se mide SIEMPRE (no solo cuando engancha la escalera) para
+      // el aviso de "bloque sin escalera" de más abajo.
+      let rungCount = 0;
       if (familyId != null) {
         const rungs = collectFamilyRungs(index, block);
+        rungCount = rungs.length;
         if (rungs.length > 1) {
           const occurrence = familyOccurrenceThisWeek.get(familyId) ?? 0;
           // SIEMPRE se parte del cursor de la semana ANTERIOR (nunca del peldaño
@@ -916,6 +967,17 @@ export async function assignCatalogWorkouts(
       }
 
       if (res.generated && inScopeWeek) generated += 1;
+
+      // ── AVISO: BLOQUE SIN ESCALERA / ENTRENO REPETIDO ───────────────────
+      // Dos síntomas de la MISMA raíz (poca profundidad de catálogo en esta
+      // coordenada): un bloque que no puede subir de peldaño en semana de
+      // TRABAJO, y una sesión que tuvo que repetir un entreno ya usado esta
+      // semana porque la exclusión de arriba agotó todos los tiers. Ver
+      // `noLadderBlockWarning` (plan-warnings.ts).
+      if (inScopeWeek) {
+        if (!isDeloadWeek && rungCount <= 1) noLadderCount += 1;
+        if (res.repeated) repeatedCount += 1;
+      }
 
       // ── BRECHA DE NIVEL ─────────────────────────────────────────────────
       // `resolveCatalogWorkout` cae al nivel que HAYA cuando la biblioteca no
@@ -955,6 +1017,11 @@ export async function assignCatalogWorkouts(
         day: 0,
         isLong: o.isLong,
       });
+      // Marca el workout FINAL (post-escalera: si hubo peldaño, el de la
+      // escalera; si no, el que devolvió resolveOrGenerate) como usado para
+      // que la SIGUIENTE sesión de esta MISMA semana no pueda repetirlo salvo
+      // que ya no quede ninguna otra opción (ver `resolveOrGenerate`).
+      usedWorkoutIdsThisWeek.add(block.workoutId);
     }
     // Cierre de la semana: cada familia que salió avanza (o retrocede) UN peldaño.
     for (const [familyId, rung] of weekRungByFamily) ladderCursor.set(familyId, rung);
@@ -1075,5 +1142,7 @@ export async function assignCatalogWorkouts(
     skippedOccupied,
     weekSchedules,
     levelGaps: [...levelGapByKey.values()],
+    noLadderCount,
+    repeatedCount,
   };
 }

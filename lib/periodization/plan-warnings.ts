@@ -459,6 +459,70 @@ export function levelGapWarning(gaps: readonly LevelGapCoord[]): PlanWarning | n
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// BLOQUE SIN ESCALERA / ENTRENO REPETIDO EN LA SEMANA
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// La escalera (R1-R5, ver la cabecera de assign-catalog-workouts.ts) sube UN
+// peldaño por semana DENTRO de una familia; `collectFamilyRungs` ≤1 significa
+// que el bloque elegido NO tiene con qué progresar (sin familia, o familia de
+// una única variación) — la sesión se queda en el mismo peldaño semana a
+// semana, en silencio, salvo por este aviso.
+//
+// El síntoma más visible de esa misma escasez es la guarda anti-duplicado
+// semanal de `resolveOrGenerate` (P0 "dos días el mismo entreno",
+// resolve-catalog-workout.ts): cuando TODOS los candidatos de una coordenada
+// (y su degradación a zona vecina) ya están usados esta semana, el motor
+// prefiere REPETIR un entreno real a dejar un hueco, y lo marca `repeated`.
+// Ambos cuentan la MISMA raíz (poca profundidad de catálogo en esa
+// coordenada) desde dos ángulos distintos, así que comparten UN aviso — igual
+// que `contenido_generado`/`brecha_nivel` comparten raíz (el fallback de zona
+// vs. el de nivel) pero se avisan por separado.
+
+/** Cuentas que alimentan `noLadderBlockWarning`. Ver `AssignResult` en assign-catalog-workouts.ts. */
+export interface NoLadderGapCounts {
+  /**
+   * Sesiones de semana de TRABAJO (CARGA/IMPACTO — nunca descarga) servidas
+   * por un bloque sin escalera utilizable (`collectFamilyRungs` ≤1): no
+   * pueden subir de peldaño semana a semana aunque la semana sea de carga.
+   */
+  noLadderCount: number;
+  /**
+   * Sesiones que tuvieron que REPETIR un entreno ya usado esa MISMA semana
+   * porque la exclusión (assign-catalog-workouts.ts) agotó todos los tiers,
+   * incluida la degradación a zona vecina.
+   */
+  repeatedCount: number;
+}
+
+/**
+ * Aviso de BLOQUE SIN ESCALERA / ENTRENO REPETIDO. El comportamiento NO
+ * cambia (mejor un entreno real —aunque repetido o sin poder progresar— que un
+ * hueco); lo que faltaba era decirlo. Puro y determinista; `null` si las dos
+ * cuentas son 0.
+ */
+export function noLadderBlockWarning(counts: NoLadderGapCounts): PlanWarning | null {
+  const { noLadderCount, repeatedCount } = counts;
+  if (noLadderCount <= 0 && repeatedCount <= 0) return null;
+  const parts: string[] = [];
+  if (noLadderCount > 0) {
+    const plural = noLadderCount !== 1;
+    parts.push(
+      `${noLadderCount} ${plural ? "sesiones de carga usan bloques" : "sesión de carga usa un bloque"} SIN escalera (una única variación, o ninguna): no puede${plural ? "n" : ""} subir de peldaño semana a semana`,
+    );
+  }
+  if (repeatedCount > 0) {
+    const plural = repeatedCount !== 1;
+    parts.push(
+      `${repeatedCount} ${plural ? "sesiones repitieron" : "sesión repitió"} un entreno ya usado esa misma semana porque no había otro candidato disponible en su coordenada`,
+    );
+  }
+  return {
+    code: "bloque_sin_escalera",
+    message: `${parts.join("; ")}. Añade variaciones (peldaños) a esos bloques en la biblioteca para que el atleta progrese y no repita contenido.`,
+  };
+}
+
 interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
