@@ -8,7 +8,7 @@
 import type { MacroInput, MesoInput, MicroInput } from "@/lib/orchestrator/types";
 import { EVAL_FIXTURES } from "./fixtures";
 
-const { athletes, methodology, reference_microcycle_ids } = EVAL_FIXTURES;
+const { athletes, methodology } = EVAL_FIXTURES;
 const ATHLETE = athletes.advanced;
 const METHODOLOGY_ID = methodology.polarized_80_20.id;
 const COACH_ID = ATHLETE.coach_id;
@@ -37,6 +37,9 @@ export interface MicroScenario {
   description: string;
   tags: string[];
   input: MicroInput;
+  /** If true, a new periodization+mesocycle+microcycle needs to be created via INSERT before running */
+  needs_fixture_micro?: boolean;
+  fixture_micro_spec?: NewMicroSpec;
   /** Expected to throw with this code (undefined = expect success) */
   expected_error_code?: string;
   expected_warnings?: string[];
@@ -70,7 +73,8 @@ export type EvalScenario = MicroScenario | MesoScenario | MacroScenario;
 
 /**
  * Spec for creating a mesocycle fixture in DB before running a meso scenario.
- * The eval harness inserts a mesocycle under the reference_periodization_id.
+ * The eval harness inserts a fresh, isolated periodization + mesocycle for it
+ * (see `createFixtureMeso` in run.ts).
  */
 export interface NewMesoSpec {
   name_suffix: string; // appended to "EVAL-D4.3-"
@@ -78,6 +82,21 @@ export interface NewMesoSpec {
   end_date: string;
   loading_pattern: string;
   order_index: number;
+}
+
+/**
+ * Spec for creating a microcycle fixture in DB before running a micro scenario.
+ * The eval harness inserts a fresh, isolated periodization + mesocycle +
+ * microcycle for it (see `createFixtureMicro` in run.ts) — mirrors
+ * `NewMesoSpec`/`createFixtureMeso`. Each micro scenario gets its own chain so
+ * scenarios never depend on hand-picked "reference" IDs that can rot once
+ * something (including this harness's own cleanup step) deletes them.
+ */
+export interface NewMicroSpec {
+  name_suffix: string; // appended to "EVAL-D4.3-"
+  week_start: string; // YYYY-MM-DD
+  microcycle_type: "CARGA" | "IMPACTO" | "REC";
+  target_tss: number;
 }
 
 // ─── Scenario list ────────────────────────────────────────────────────────────
@@ -94,14 +113,21 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "carga", "happy-path"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[0],
+      microcycle_id: "FIXTURE_PLACEHOLDER", // replaced at runtime
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
     },
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      name_suffix: "S1-micro-carga",
+      week_start: futureDate(7),
+      microcycle_type: "CARGA",
+      target_tss: 450,
+    },
     notes:
       "Valida que el pipeline genera 4-6 sesiones con TSS dentro del presupuesto. " +
-      "Referencia: microciclo en mesociclo [0], tipo CARGA.",
+      "Microciclo CARGA típico (TSS objetivo 450).",
   },
 
   {
@@ -111,14 +137,22 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "carga", "variacion"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[1],
+      microcycle_id: "FIXTURE_PLACEHOLDER",
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
     },
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      name_suffix: "S2-micro-carga-alt",
+      week_start: futureDate(21),
+      microcycle_type: "CARGA",
+      target_tss: 420,
+    },
     notes:
       "Verifica que dos microciclos del mismo atleta producen planes distintos " +
-      "y que la diferenciación por mesociclo funciona.",
+      "y que la diferenciación por mesociclo funciona. Fixture propia (mesociclo " +
+      "y periodización aislados de S1).",
   },
 
   {
@@ -128,14 +162,22 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "rec", "edge"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[4],
+      microcycle_id: "FIXTURE_PLACEHOLDER",
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
     },
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      name_suffix: "S3-micro-rec",
+      week_start: futureDate(35),
+      microcycle_type: "REC",
+      target_tss: 180,
+    },
     notes:
-      "Microciclo de recuperación. Espera: 2-3 sesiones, TSS < 50% de semana CARGA típica, " +
-      "predominio Z1. El LLM-judge debe penalizar si propone sesiones de alta intensidad.",
+      "Microciclo de recuperación (TSS objetivo 180, < 50% de la semana CARGA típica). " +
+      "Espera: 2-3 sesiones, predominio Z1. El LLM-judge debe penalizar si propone " +
+      "sesiones de alta intensidad.",
   },
 
   {
@@ -145,14 +187,21 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "impacto"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[2],
+      microcycle_id: "FIXTURE_PLACEHOLDER",
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
     },
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      name_suffix: "S4-micro-impacto",
+      week_start: futureDate(49),
+      microcycle_type: "IMPACTO",
+      target_tss: 520,
+    },
     notes:
-      "Semana de impacto (mayor intensidad). Espera intensity_multiplier > 1.0 en plan, " +
-      "sesiones Z3+ presentes, TSS cerca del 115% del promedio.",
+      "Semana de impacto (mayor intensidad, TSS objetivo 520 ~115% del promedio). " +
+      "Espera intensity_multiplier > 1.0 en plan, sesiones Z3+ presentes.",
   },
 
   {
@@ -162,12 +211,19 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "carga", "alternativo"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[3],
+      microcycle_id: "FIXTURE_PLACEHOLDER",
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
     },
-    notes: "Verifica consistencia del pipeline con un cuarto microciclo de referencia.",
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      name_suffix: "S5-micro-alt",
+      week_start: futureDate(63),
+      microcycle_type: "CARGA",
+      target_tss: 400,
+    },
+    notes: "Verifica consistencia del pipeline con un cuarto microciclo (fixture propia).",
   },
 
   {
@@ -177,18 +233,25 @@ export const SCENARIOS: EvalScenario[] = [
     tags: ["micro", "adversarial", "gap-catalogo", "natacion"],
     input: {
       mode: "micro",
-      microcycle_id: reference_microcycle_ids[0],
+      microcycle_id: "FIXTURE_PLACEHOLDER",
       athlete_id: ATHLETE_ID,
       persist: false,
       auto_apply: false,
+    },
+    needs_fixture_micro: true,
+    fixture_micro_spec: {
+      // Same profile as S1 (CARGA, TSS 450) — deliberately, so the ONLY variable
+      // under test is the swim Z3/Z4 catalog gap, not the microcycle type.
+      name_suffix: "S14-micro-gap-natacion",
+      week_start: futureDate(77),
+      microcycle_type: "CARGA",
+      target_tss: 450,
     },
     notes:
       "GAP conocido: el catálogo no tiene workouts de natación Z3/Z4. " +
       "Evaluamos qué hace el LLM: ¿alucina workout_ids que no existen, " +
       "o degrada elegantemente a Z1/Z2? Hard check: no hallucination. " +
       "Judge: ¿menciona la limitación del catálogo en el rationale?",
-    // Same input as S1 but we specifically examine zone distribution in output
-    // for swimming discipline to detect catalog gap handling.
   },
 
   // ── Meso scenarios ─────────────────────────────────────────────────────────

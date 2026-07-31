@@ -34,6 +34,7 @@ import {
   type MesoScenario,
   type MacroScenario,
   type NewMesoSpec,
+  type NewMicroSpec,
 } from "./scenarios";
 import {
   checkMicroOutput,
@@ -150,6 +151,120 @@ async function createFixtureMeso(
   return data.id;
 }
 
+function addDaysIso(iso: string, days: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// ─── Fixture micro creation ───────────────────────────────────────────────────
+
+/**
+ * Creates an isolated periodization + mesocycle + microcycle for one micro
+ * scenario. Mirrors `createFixtureMeso` one level deeper.
+ *
+ * Why this exists (eval D4.3, 2026-07-31): S1-S5 and S14 used to reference
+ * hand-picked "reference_microcycle_ids" hardcoded in fixtures.ts, generated
+ * once and assumed permanent. They rotted — this harness's OWN cleanup step
+ * deletes every periodization/mesocycle/microcycle it creates at the end of
+ * each run, so any fixture NOT created (and re-created) by the run itself is
+ * living on borrowed time. The rows were gone, and every micro scenario
+ * failed `OrchestrateError(404, NotFound): Microcycle not found` in under
+ * 1.2s — before the pipeline (and therefore the LLM) ever ran.
+ *
+ * Fix: create a fresh, fully isolated chain per scenario (own periodization →
+ * own mesocycle → own microcycle), exactly like meso/macro scenarios already
+ * do. This also means the microcycle has zero ai_plan_proposals against its
+ * mesocycle, so the meso-pipeline phase lock (`meso_not_accepted`) never
+ * fires. All three created IDs are registered in `ctx` so `runCleanup`
+ * removes them after this run — nothing is left to rot for the next one.
+ *
+ * Returns the new microcycle ID.
+ */
+async function createFixtureMicro(
+  supabase: SupabaseClient<Database>,
+  spec: NewMicroSpec,
+  ctx: EvalRunContext,
+): Promise<string> {
+  const { data: phases } = await supabase
+    .from("training_phases")
+    .select("id, code")
+    .eq("code", "base")
+    .limit(1);
+
+  const phaseId = (phases as Array<{ id: number; code: string }> | null)?.[0]?.id ?? 1;
+  const weekEnd = addDaysIso(spec.week_start, 6);
+
+  const { data: period, error: periodError } = await supabase
+    .from("periodizations")
+    .insert({
+      athlete_id: EVAL_FIXTURES.athletes.advanced.athlete_id,
+      name: `EVAL-D4.3-${spec.name_suffix}`,
+      start_date: spec.week_start,
+      end_date: weekEnd,
+      methodology_id: EVAL_FIXTURES.methodology.polarized_80_20.id,
+    })
+    .select("id")
+    .single();
+
+  if (periodError || !period) {
+    throw new Error(
+      `Failed to create fixture periodization for '${spec.name_suffix}': ${periodError?.message ?? "unknown"}`,
+    );
+  }
+
+  const periodizationId = (period as { id: string }).id;
+  ctx.periodization_ids.add(periodizationId);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data: meso, error: mesoError } = await sb
+    .from("mesocycles")
+    .insert({
+      periodization_id: periodizationId,
+      phase_id: phaseId,
+      start_date: spec.week_start,
+      end_date: weekEnd,
+      loading_pattern: "3+1",
+      order_index: 0,
+    })
+    .select("id")
+    .single();
+
+  if (mesoError || !meso) {
+    throw new Error(
+      `Failed to create fixture mesocycle for '${spec.name_suffix}': ${mesoError?.message ?? "unknown"}`,
+    );
+  }
+
+  const mesocycleId = (meso as { id: string }).id;
+  ctx.mesocycle_ids.add(mesocycleId);
+
+  const { data: micro, error: microError } = await sb
+    .from("microcycles")
+    .insert({
+      mesocycle_id: mesocycleId,
+      week_start: spec.week_start,
+      microcycle_type: spec.microcycle_type,
+      target_tss: spec.target_tss,
+    })
+    .select("id")
+    .single();
+
+  if (microError || !micro) {
+    throw new Error(
+      `Failed to create fixture microcycle for '${spec.name_suffix}': ${microError?.message ?? "unknown"}`,
+    );
+  }
+
+  const microcycleId = (micro as { id: string }).id;
+  ctx.microcycle_ids.add(microcycleId);
+  console.log(
+    `[setup] Created fixture periodization ${periodizationId} + mesocycle ${mesocycleId} + microcycle ${microcycleId} for ${spec.name_suffix}`,
+  );
+  return microcycleId;
+}
+
 // ─── Token tracking ───────────────────────────────────────────────────────────
 
 let _totalTokensIn = 0;
@@ -187,8 +302,44 @@ async function runMicroScenario(
 
   const tokensBefore = { in: _totalTokensIn, out: _totalTokensOut };
 
+  // Resolve fixture microcycle ID — mirrors runMesoScenario's fixture-meso
+  // resolution. Each micro scenario gets its own isolated periodization +
+  // mesocycle + microcycle (see createFixtureMicro) instead of depending on
+  // hand-picked "reference" IDs that rot once the DB (or this harness's own
+  // cleanup) removes them.
+  const input = { ...scenario.input };
+  if (scenario.needs_fixture_micro && scenario.fixture_micro_spec) {
+    try {
+      const fixtureId = await createFixtureMicro(
+        supabase,
+        scenario.fixture_micro_spec,
+        ctx,
+      );
+      input.microcycle_id = fixtureId;
+    } catch (err) {
+      return {
+        id: scenario.id,
+        mode: "micro",
+        description: scenario.description,
+        tags: scenario.tags,
+        input,
+        output: undefined,
+        hard_checks: {
+          passed: false,
+          failures: [`FIXTURE_SETUP_FAILED: ${err instanceof Error ? err.message : String(err)}`],
+          checks_run: ["fixture_setup"],
+        },
+        judge: null,
+        latency_ms: Date.now() - start,
+        tokens_in: 0,
+        tokens_out: 0,
+        error: `Fixture setup failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
   try {
-    output = await runMicroPipeline(scenario.input, supabase, ATHLETE.coach_id);
+    output = await runMicroPipeline(input, supabase, ATHLETE.coach_id);
 
     // Register any persisted artifacts so cleanup can target them precisely.
     if (output) {
@@ -209,7 +360,7 @@ async function runMicroScenario(
       const judgeCtx: JudgeContext = {
         scenario_id: scenario.id,
         mode: "micro",
-        input: scenario.input,
+        input,
         output,
         athlete: {
           name: ATHLETE.name,
@@ -245,7 +396,7 @@ async function runMicroScenario(
     mode: "micro",
     description: scenario.description,
     tags: scenario.tags,
-    input: scenario.input,
+    input,
     output,
     hard_checks: hardChecks,
     judge,

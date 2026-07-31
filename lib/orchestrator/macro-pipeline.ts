@@ -617,18 +617,35 @@ const CYCLE_LENGTH: Record<Exclude<LoadingPattern, "custom">, number> = {
  *    taper (CI), creando rachas de hasta 7 sem (FAIL). Fix: redondear BUILD al
  *    multiplo mas cercano de 4, cediendo/recibiendo semanas de PEAK.
  *
- * Invariante de diseno: PEAK >= 1 semana siempre. Si PEAK no tiene margen para
- * ceder, BUILD crece de todos modos (el exceso < cl semanas lo absorbe
- * normalizeMesocyclePlanDates sin romper la estructura).
+ * Invariante de diseno (CORREGIDO — ver bug MESO_DURATION_MISMATCH):
+ * PEAK >= 1 semana siempre, Y la suma total de semanas de `plans` NUNCA
+ * cambia por esta funcion. Cada paso es un traspaso de suma cero entre
+ * donante y receptor (o un no-op) — nunca "inventa" semanas. Antes, cuando el
+ * donante no tenia margen suficiente, el codigo igual forzaba el redondeo
+ * hacia arriba en el receptor sin descontar el donante correspondiente
+ * (comentario previo, incorrecto: "el exceso lo absorbe
+ * normalizeMesocyclePlanDates" — normalize solo encadena fechas, NO recorta
+ * duraciones, asi que el exceso se colaba en la duracion TOTAL del plan).
+ * Eso inflaba planes cortos con evento A (p.ej. 8 semanas -> 11 semanas
+ * propuestas) y disparaba `MESO_DURATION_MISMATCH` en el eval. Ahora, si el
+ * donante no puede costear la alineacion en ninguna direccion, la fase se
+ * queda sin alinear (racha de carga ligeramente mas larga) en vez de inflar
+ * el plan.
  *
  * Esta funcion MUTA el array `plans` in-place y devuelve el mismo array.
  */
 /**
- * Redondea una duracion al multiplo de `cl` mas cercano, con un minimo de `cl`.
- * Si hay empate (equidistante), prefiere el superior. Puede ceder semanas desde
- * `donor` o robar desde el mismo si hay slack suficiente.
+ * Redondea una duracion al multiplo de `cl` mas cercano. Puede ceder semanas
+ * desde `donor` (recibir, `current` crece) o cederselas al donante (`current`
+ * decrece, el donante las recibe) — el llamador aplica el delta al donante.
  *
- * Devuelve el nuevo valor alineado. El llamador aplica el delta al donante.
+ * Nunca devuelve un valor que requiera mas de `donorSlack` semanas del
+ * donante: si `current` es mas corto que un ciclo completo (`current < cl`,
+ * caso tipico en planes cortos donde una fase estructural solo recibe 1-2
+ * semanas) y el donante no tiene margen suficiente para completar el ciclo,
+ * NO se fuerza el redondeo hacia arriba — se devuelve `current` sin cambios.
+ * Esto es lo que garantiza que la suma total de semanas del plan jamas crezca
+ * por esta alineacion (ver `applyDeloadCycleAlignment`).
  */
 function alignToCycle(
   current: number,
@@ -637,17 +654,26 @@ function alignToCycle(
 ): number {
   if (current % cl === 0) return current; // ya alineado
 
-  const lower = Math.max(cl, Math.floor(current / cl) * cl);
+  // `lower` puede ser 0 cuando current < cl (fase mas corta que un ciclo
+  // completo) — 0 NUNCA es un valor valido (la fase desaparecería), asi que
+  // `lowerIsValid` lo descarta explicitamente mas abajo.
+  const lower = Math.floor(current / cl) * cl;
   const upper = Math.ceil(current / cl) * cl;
-  const dLower = current - lower; // semanas a quitar
-  const dUpper = upper - current; // semanas a anadir (requieren donor)
+  const dLower = current - lower; // semanas a ceder al donante (siempre >= 0)
+  const dUpper = upper - current; // semanas a pedir prestadas al donante
+  const lowerIsValid = lower >= 1;
 
-  // Preferir upper si el donante puede ceder las semanas adicionales.
-  if (dUpper <= dLower && donorSlack >= dUpper) return upper;
-  // Preferir lower si es mas cercano o el donante no tiene margen.
-  if (lower >= cl) return lower;
-  // Fallback: upper aunque el donor no tenga margen (el exceso lo absorbe normalize).
-  return upper;
+  // Preferir upper cuando es la opcion mas cercana (o lower no es una fase
+  // valida) Y el donante puede costearla.
+  if ((dUpper <= dLower || !lowerIsValid) && donorSlack >= dUpper) return upper;
+  // Si no, preferir lower siempre que sea una fase valida (>= 1 semana):
+  // esto SIEMPRE cabe porque es el propio donante (`current`) quien cede el
+  // exceso — no requiere `donorSlack`.
+  if (lowerIsValid) return lower;
+  // Ni lower es valida ni el donante alcanza para upper: no forzar la
+  // alineacion. Mejor una racha de carga un poco mas larga que inflar la
+  // duracion total del plan con semanas que no existen.
+  return current;
 }
 
 function applyDeloadCycleAlignment(plans: MesocyclePlan[]): MesocyclePlan[] {

@@ -653,6 +653,186 @@ describe("distributeMesocycles — taper injection", () => {
 });
 
 // ---------------------------------------------------------------------------
+// distributeMesocycles — total duration invariant (MESO_DURATION_MISMATCH fix)
+//
+// Bug (eval D4.3, 2026-07-31): 8-week macro plans with a priority-A event
+// (S11 10k, S16 sprint, S_CASCADE sprint) proposed base 5w + build 4w +
+// peak 1w + taper 1w = 11 weeks (77d) for a 56d plan window — the hard-check
+// `MESO_DURATION_MISMATCH` failed (diff 21d > 7d tolerance).
+//
+// Root cause: `applyDeloadCycleAlignment`/`alignToCycle` rounds BASE/BUILD up
+// to a multiple of their loading-pattern cycle length by "borrowing" weeks
+// from a donor phase (BUILD donates to BASE, PEAK donates to BUILD). When the
+// donor didn't have enough slack to afford the loan, the old code granted the
+// growth to the recipient ANYWAY (an `alignToCycle` branch that was meant to
+// be a last-resort "the donor is a little short, `normalize` will absorb the
+// leftover" fallback) without deducting the shortfall anywhere — inventing
+// weeks that inflated the TOTAL plan duration past the requested window.
+// These tests lock in the fixed invariant: `distributeMesocycles` must never
+// return a total duration different from `total_weeks`, regardless of how
+// tight the window is relative to the methodology's phase ratios.
+// ---------------------------------------------------------------------------
+
+describe("distributeMesocycles — total duration invariant (MESO_DURATION_MISMATCH fix)", () => {
+  function makePhaseMap(): Map<string, number> {
+    return new Map([
+      ["base", 1], ["build", 2], ["peak", 3], ["race", 4], ["transition", 5],
+    ]);
+  }
+
+  it("8 semanas + evento A 10k (S11 real) — la suma de mesociclos cabe exacta en el plan", () => {
+    // Reproduces the exact S11 eval scenario: 8-week plan, 10k priority-A
+    // event → taperWeeks=1 (no separate taper meso), structural window = the
+    // full 8 weeks. Before the fix: base5+build4+peak1+taper1 = 11 weeks.
+    const phaseMap = makePhaseMap();
+    const goalEvents = [
+      { event_date: "2027-10-23", priority: "A" as const, distance: "10k" as const },
+    ];
+
+    const mesoplans = distributeMesocycles(
+      8,
+      "2027-09-04",
+      true,
+      phaseMap,
+      goalEvents,
+      null,
+      "polarized_80_20",
+      null,
+      55,
+      65,
+      null,
+    );
+
+    const totalWeeksInPlan = mesoplans.reduce((s, m) => s + m.duration_weeks, 0);
+    expect(totalWeeksInPlan).toBe(8);
+
+    // Every mesocycle must still be a valid (>=1 week) phase.
+    for (const m of mesoplans) {
+      expect(m.duration_weeks).toBeGreaterThanOrEqual(1);
+    }
+
+    // normalizeMesocyclePlanDates must keep them contiguous (no gaps/overlaps),
+    // which is what the eval's GAP_BETWEEN_MESOS check relies on.
+    for (let i = 1; i < mesoplans.length; i++) {
+      const prevEnd = new Date(mesoplans[i - 1]!.end_date + "T12:00:00Z").getTime();
+      const currStart = new Date(mesoplans[i]!.start_date + "T12:00:00Z").getTime();
+      expect(currStart - prevEnd).toBe(86_400_000); // exactly 1 day later
+    }
+  });
+
+  it("8 semanas + evento A sprint (S16/S_CASCADE real) — sin inflar la duracion total", () => {
+    const phaseMap = makePhaseMap();
+    const goalEvents = [
+      { event_date: "2029-09-22", priority: "A" as const, distance: "sprint" as const },
+    ];
+
+    const mesoplans = distributeMesocycles(
+      8,
+      "2029-08-04",
+      true,
+      phaseMap,
+      goalEvents,
+      null,
+      "polarized_80_20",
+      null,
+      60,
+      70,
+      null,
+    );
+
+    const totalWeeksInPlan = mesoplans.reduce((s, m) => s + m.duration_weeks, 0);
+    expect(totalWeeksInPlan).toBe(8);
+  });
+
+  it("12 semanas + evento A 70.3 (S10 real) — alineacion normal no se sobre-corrige", () => {
+    // Guard against over-correction: a 12-week window has enough slack for a
+    // dedicated taper meso (70.3 → taperWeeks=2) plus a full base/build/peak
+    // structure. Before the fix this scenario ALREADY silently overflowed by
+    // exactly one week (13w/91d vs the 12w/84d plan) — masked by the eval's
+    // ±7-day tolerance. The fix must land on an EXACT match, not merely
+    // "within tolerance", and must not under-shoot either.
+    const phaseMap = makePhaseMap();
+    const goalEvents = [
+      { event_date: "2027-05-04", priority: "A" as const, distance: "70.3" as const },
+    ];
+
+    const mesoplans = distributeMesocycles(
+      12,
+      "2027-02-16",
+      true,
+      phaseMap,
+      goalEvents,
+      null,
+      "polarized_80_20",
+      null,
+      75,
+      88,
+      null,
+    );
+
+    const totalWeeksInPlan = mesoplans.reduce((s, m) => s + m.duration_weeks, 0);
+    expect(totalWeeksInPlan).toBe(12);
+
+    // A dedicated taper meso is expected (taperWeeks=2 >= 2).
+    const taperMeso = mesoplans.find((m) => m.phase_label === "taper");
+    expect(taperMeso).toBeDefined();
+    expect(taperMeso!.duration_weeks).toBeGreaterThanOrEqual(2);
+  });
+
+  it("barrido 6-24 semanas x metodologias x distancias — invariante de suma total siempre se cumple", () => {
+    // Broad regression net: whatever the methodology/distance/window
+    // combination, distributeMesocycles must never propose a total duration
+    // different from the requested total_weeks (the eval's hard-check has
+    // zero tolerance for anything beyond a +-7 day rounding margin, and the
+    // fix removes the "invent weeks" path entirely — the sum must be exact).
+    const phaseMap = makePhaseMap();
+    const methodologies: import("@/lib/methodologies/queries").MethodologyCode[] = [
+      "polarized_80_20", "pyramidal", "friel", "threshold_sweet_spot", "block_issurin",
+    ];
+    const distances: Array<{ distance: "sprint" | "olympic" | "10k" | "70.3" | "ironman"; weeks: number[] }> = [
+      { distance: "sprint", weeks: [6, 7, 8, 9, 10] },
+      { distance: "10k", weeks: [8, 9, 10, 12] },
+      { distance: "olympic", weeks: [10, 12, 14, 16] },
+      { distance: "70.3", weeks: [12, 16, 20] },
+      { distance: "ironman", weeks: [20, 24, 28] },
+    ];
+
+    for (const methodology_code of methodologies) {
+      for (const { distance, weeks } of distances) {
+        for (const totalWeeks of weeks) {
+          const startDate = "2026-01-05"; // Monday
+          const eventDate = addDaysIso(startDate, totalWeeks * 7 - 3);
+          const mesoplans = distributeMesocycles(
+            totalWeeks,
+            startDate,
+            true,
+            phaseMap,
+            [{ event_date: eventDate, priority: "A" as const, distance }],
+            null,
+            methodology_code,
+            null,
+            60,
+            70,
+            null,
+          );
+          const sum = mesoplans.reduce((s, m) => s + m.duration_weeks, 0);
+          expect(
+            sum,
+            `${methodology_code}/${distance}/${totalWeeks}w: expected ${totalWeeks}, got ${sum} (phases: ${mesoplans.map((m) => `${m.phase_label}:${m.duration_weeks}`).join(",")})`,
+          ).toBe(totalWeeks);
+        }
+      }
+    }
+  });
+});
+
+function addDaysIso(iso: string, days: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------
 // distributeMesocycles — methodology-specific distributions
 // Verifies that the unified engine (proposeMesocycleStructure) produces
 // different phase distributions depending on the methodology_code, proving

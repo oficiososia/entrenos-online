@@ -83,13 +83,22 @@ Devuelve JSON estricto siguiendo exactamente el schema proporcionado.`;
  * Evaluates a pipeline output using an LLM judge.
  * Returns null if the judge call fails (timeout, API error, etc.) — the eval
  * harness marks this as "judge_unavailable" in the report rather than failing.
+ *
+ * Runs by default. A prior version gated this behind `ENABLE_LLM_JUDGE=1`
+ * ("Opus judges the report manually") — that flag was never set by `npm run
+ * eval` or documented anywhere a runner would see it, so the judge silently
+ * returned null on every scenario (eval D4.3, 2026-07-31: "Judge overall
+ * promedio: N/A/10 (0 evaluados)" across all 17 scenarios, including PASS
+ * ones). A human/Claude read of the report is still valuable, but it is a
+ * complement to this score, not a replacement — this judge is the fixed
+ * gpt-5-mini control for the model A/B, and a manual read can't backfill a
+ * missing numeric series. Opt OUT per-run with SKIP_LLM_JUDGE=1 when the
+ * cost/latency genuinely isn't worth it (e.g. an ad hoc structural-only run).
  */
 export async function judgePipelineOutput(
   ctx: JudgeContext,
 ): Promise<JudgeResult | null> {
-  // Skip automated judge by default — Opus 4.7 judges the report manually.
-  // Set ENABLE_LLM_JUDGE=1 in .env.local to re-enable for regression suites.
-  if (process.env.ENABLE_LLM_JUDGE !== "1") {
+  if (process.env.SKIP_LLM_JUDGE === "1") {
     return null;
   }
 
