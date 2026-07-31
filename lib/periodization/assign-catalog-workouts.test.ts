@@ -135,7 +135,7 @@ interface FakeAssignmentRow {
 function makeChain(result: unknown) {
   const chain: Record<string, unknown> = {};
   const pass = () => chain;
-  for (const m of ["select", "eq", "in", "order", "range", "limit"]) chain[m] = pass;
+  for (const m of ["select", "eq", "neq", "not", "in", "order", "range", "limit"]) chain[m] = pass;
   chain.single = () => Promise.resolve(result);
   chain.maybeSingle = () => Promise.resolve(result);
   chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
@@ -159,6 +159,15 @@ function makeFilteredChain<T extends Record<string, unknown>>(rows: readonly T[]
   chain.in = (column: string, values: readonly unknown[]) => {
     const allowed = new Set(values);
     current = current.filter((r) => allowed.has(r[column]));
+    return chain;
+  };
+  chain.neq = (column: string, value: unknown) => {
+    current = current.filter((r) => r[column] !== value);
+    return chain;
+  };
+  // Solo el caso que usa el motor: `.not(col, "is", null)` → col NO nula.
+  chain.not = (column: string, op: string, value: unknown) => {
+    if (op === "is" && value === null) current = current.filter((r) => r[column] != null);
     return chain;
   };
   const resolved = () => Promise.resolve({ data: current, error: null });
@@ -1605,6 +1614,11 @@ interface DupFixtureOptions {
   z2WorkoutIds?: number[];
   /** Si se da, añade una zona Z4 con este ÚNICO workout (fallback de degradación). */
   z4WorkoutId?: number;
+  /**
+   * Filas PREEXISTENTES en workout_assignments (p.ej. una sesión COMPLETADA):
+   * las sirve el select del fake honrando eq/neq/not, igual que producción.
+   */
+  existingAssignments?: Array<Record<string, unknown>>;
   /** Sesiones de la celda Z1 (por defecto 1; 0 = la celda no existe). */
   z1Sessions?: number;
   /** Sesiones de la celda Z2 (por defecto 1). */
@@ -1680,7 +1694,7 @@ function makeDupSupabase(
           ]);
         case "workout_assignments":
           return {
-            select: () => makeFilteredChain([]),
+            select: () => makeFilteredChain(opts.existingAssignments ?? []),
             delete: () => {
               const chain: Record<string, unknown> = {};
               chain.in = () => makeChain({ error: null });
@@ -1712,6 +1726,40 @@ describe("assignCatalogWorkouts — P0 'dos días el mismo entreno' (seed único
     const ids = insertedRows.map((r) => r.workout_id);
     // Antes del fix: [600, 600] (el mismo entreno los dos días) — el bug real.
     expect(new Set(ids).size).toBe(2);
+  });
+
+  it("(e) una sesión COMPLETADA veta su workout esa semana: el motor sirve el OTRO candidato (caso real del plan Ironman)", async () => {
+    // La fila completed NO es 'planned' → loadPlannedAssignments no la ve y el
+    // borrado no la toca; antes de la siembra del set con supervivientes, el
+    // motor volvía a colocar el MISMO workout (600) encima (observado en BD:
+    // completed + planned idénticas el mismo día tras regenerar).
+    const completed = {
+      id: "99000000-0000-4000-8000-000000000001",
+      microcycle_id: DUP_MICRO_ID,
+      scheduled_date: "2026-01-11",
+      workout_id: 600,
+      session_id: null,
+      scheduled_time: null,
+      custom_description: null,
+      planned_tss: null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      generated_status: null,
+      status: "completed",
+    };
+    const { supabase, insertedRows } = makeDupSupabase({
+      z2WorkoutIds: [600, 601],
+      z1Sessions: 0,
+      z2Sessions: 1,
+      existingAssignments: [completed],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows).toHaveLength(1);
+    // Antes del fix: 600 (duplicado contra la completada). Ahora: el otro.
+    expect(insertedRows[0]!.workout_id).toBe(601);
   });
 
   it("(d) la exclusión no rompe la degradación: si el candidato de Z2 ya está usado, Z1 degrada al OTRO candidato del tier Z2", async () => {

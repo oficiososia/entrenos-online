@@ -358,6 +358,15 @@ function makeFakeSupabase(tables: FakeTables, errors: Record<string, FakeError> 
         filters.push((r) => (r[col] ?? null) === val);
         return chain;
       },
+      neq: (col: string, val: unknown) => {
+        filters.push((r) => r[col] !== val);
+        return chain;
+      },
+      // Solo el caso que usa el motor: `.not(col, "is", null)` → col NO nula.
+      not: (col: string, op: string, val: unknown) => {
+        if (op === "is" && val === null) filters.push((r) => (r[col] ?? null) !== null);
+        return chain;
+      },
       update: (p: FakeRow) => {
         action = "update";
         patch = p;

@@ -751,6 +751,47 @@ export async function assignCatalogWorkouts(
   const zd = (zdRows ?? []) as Array<{ microcycle_id: string; zone_id: number; discipline_id: number; planned_sessions_count: number }>;
   const scopeSet = new Set(scopeIds);
 
+  // ── Asignaciones existentes del alcance: UNA carga, dos usos ──────────────
+  // (a) SEMBRAR el anti-duplicado semanal con lo que va a SOBREVIVIR a esta
+  //     pasada, y (b) la fase de escritura de más abajo (propiedad → borrar /
+  //     preservar). Antes esta carga vivía solo en la fase de escritura y el
+  //     resolutor elegía a ciegas: recolocaba el MISMO workout que una sesión
+  //     ya COMPLETADA de esa semana (P0 observado en el plan real: fila
+  //     completed + fila planned idénticas el mismo día).
+  const existing = await loadPlannedAssignments(supabase, scopeIds);
+  if (!existing.ok) return { ok: false, error: existing.error };
+  const engineOwned: typeof existing.rows = [];
+  const survivors: typeof existing.rows = [];
+  for (const row of existing.rows) (isEngineSeededAssignment(row) ? engineOwned : survivors).push(row);
+  // Filas NO planificadas (completed/skipped/…): loadPlannedAssignments las
+  // excluye por diseño (solo se borran filas 'planned'), pero SOBREVIVEN
+  // siempre — su workout también veta repeticiones esa semana y su hueco
+  // (microciclo, fecha, workout) también cuenta como ocupado.
+  const { data: nonPlannedData, error: nonPlannedErr } = await supabase
+    .from("workout_assignments")
+    .select("microcycle_id, workout_id, scheduled_date")
+    .in("microcycle_id", scopeIds)
+    .neq("status", "planned")
+    .not("workout_id", "is", null);
+  if (nonPlannedErr) return { ok: false, error: nonPlannedErr.message };
+  const nonPlannedRows = (nonPlannedData ?? []) as Array<{ microcycle_id: string; workout_id: number | null; scheduled_date: string }>;
+  // El VETO semanal se siembra SOLO con lo no-planificado. Las supervivientes
+  // 'planned' (coach + filas del motor no reconocidas) se quedan con el
+  // mecanismo de COLAPSO de siempre (el hueco ocupado de más abajo): vetarlas
+  // aquí haría que una fila no-reconocida engendrara una hermana con OTRO
+  // workout en vez de absorber su hueco — regresión cubierta por el test
+  // "una fila del motor que no se pudo reconocer… NO se duplica".
+  const survivorWorkoutIdsByMicro = new Map<string, Set<number>>();
+  for (const r of nonPlannedRows) {
+    if (r.workout_id == null) continue;
+    let set = survivorWorkoutIdsByMicro.get(r.microcycle_id);
+    if (!set) {
+      set = new Set<number>();
+      survivorWorkoutIdsByMicro.set(r.microcycle_id, set);
+    }
+    set.add(r.workout_id);
+  }
+
   // Duración/sesiones por (microciclo, disciplina) → peso por sesión.
   const { data: pvRows } = await supabase
     .from("microcycle_plan_volume")
@@ -917,8 +958,10 @@ export async function assignCatalogWorkouts(
     // que una guarda por disciplina. Se reinicia en CADA semana (declarada
     // dentro de este `for microId`): solo protege colisiones DENTRO de la
     // semana, nunca entre semanas (ahí la variedad ya la dan `variationSeed` +
-    // la escalera).
-    const usedWorkoutIdsThisWeek = new Set<number>();
+    // la escalera). ARRANCA con los workouts NO-PLANIFICADOS que sobreviven
+    // en esta semana (completadas/skipped — invisibles para el resto del
+    // flujo): el motor no debe volver a servir lo que el atleta ya hizo.
+    const usedWorkoutIdsThisWeek = new Set<number>(survivorWorkoutIdsByMicro.get(microId) ?? []);
     for (const o of order) {
       const res = resolveOrGenerate(
         index,
@@ -1062,15 +1105,11 @@ export async function assignCatalogWorkouts(
   }
 
   // ── Idempotencia SIN pérdida de trabajo (§P0 de la cabecera) ───────────────
-  // 1. Lee las asignaciones PLANIFICADAS del ALCANCE (las completadas nunca
-  //    entran: si el atleta ya lo hizo, no se pisa).
-  const existing = await loadPlannedAssignments(supabase, scopeIds);
-  if (!existing.ok) return { ok: false, error: existing.error };
-
-  // 2. Sepáralas por PROPIEDAD. Solo lo del motor se regenera.
-  const engineOwned: typeof existing.rows = [];
-  const survivors: typeof existing.rows = [];
-  for (const row of existing.rows) (isEngineSeededAssignment(row) ? engineOwned : survivors).push(row);
+  // 1-2. `existing` (solo filas PLANIFICADAS: las completadas nunca entran —
+  //    si el atleta ya lo hizo, no se pisa) ya se cargó y separó por PROPIEDAD
+  //    al inicio (`engineOwned` / `survivors`), en la MISMA pasada que sembró
+  //    el anti-duplicado semanal. Entre aquella carga y este punto no se
+  //    escribe en workout_assignments, así que la foto sigue siendo válida.
 
   // 3. Borra lo del motor por ID (no por microciclo): lo que no está en la
   //    lista no se puede perder ni por un where mal escrito.
@@ -1085,7 +1124,13 @@ export async function assignCatalogWorkouts(
   //    idempotencia cuando el motor NO pudo reconocer una fila suya (ver el
   //    "límite conocido" de isEngineSeededAssignment) y lo que evita duplicar
   //    el mismo entreno el mismo día que el coach ya lo puso a mano.
-  const occupied = new Set(survivors.map((r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id ?? ""}`));
+  const occupied = new Set([
+    ...survivors.map((r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id ?? ""}`),
+    // Las filas NO planificadas (completed/skipped/…) también ocupan su hueco:
+    // sin esto, una sesión COMPLETADA era invisible aquí y el motor podía
+    // sembrar su mismo (fecha, workout) encima.
+    ...nonPlannedRows.map((r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id ?? ""}`),
+  ]);
   const rowsToInsert = occupied.size === 0
     ? rows
     : rows.filter((r) => !occupied.has(`${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`));
