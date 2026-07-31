@@ -90,7 +90,7 @@ describe("microcycleTypeZoneWeightFactor", () => {
     expect(microcycleTypeZoneWeightFactor("IMPACTO", "Z1")).toBeLessThan(1);
   });
 
-  it("una REC recorta VOLUMEN pero conserva la calidad; la IMPACTO sigue siendo la de más calidad", () => {
+  it("una REC recorta VOLUMEN y CONSERVA el nº de sesiones de calidad (P8); la IMPACTO acumula volumen", () => {
     const zones = [
       { zone_code: "Z1", target_pct: 40 },
       { zone_code: "Z2", target_pct: 30 },
@@ -102,7 +102,9 @@ describe("microcycleTypeZoneWeightFactor", () => {
       microcycle_type: type,
       zone_targets: zones,
     });
-    const cells = computeZoneDistribution([mk("REC"), mk("IMPACTO")], {
+    // CARGA entra en el fixture (antes no estaba): es la referencia contra la
+    // que P8 mide la descarga, y sin ella este test no podía ver el bug.
+    const cells = computeZoneDistribution([mk("CARGA"), mk("REC"), mk("IMPACTO")], {
       disciplines: ["ciclismo"],
       baselineWeeklySessions: { ciclismo: 6 },
     });
@@ -111,14 +113,31 @@ describe("microcycleTypeZoneWeightFactor", () => {
         .filter((c) => c.microcycle_id === mcId && zs.includes(c.zone_code))
         .reduce((a, c) => a + c.sessions, 0);
     const total = (mcId: string) => sum(mcId, ["Z1", "Z2", "Z4", "Z5"]);
+    const hard = (mcId: string) => sum(mcId, ["Z4", "Z5"]);
+    const shareHard = (mcId: string) => hard(mcId) / total(mcId);
     // ANTES: `expect(sum("mc-REC", ["Z4","Z5"])).toBe(0)` — el motor dejaba la
     // descarga literalmente SIN una sola sesión dura. P8: en 10 de 11 semanas de
     // descarga el entrenador sigue prescribiendo Z4+.
-    expect(sum("mc-REC", ["Z4", "Z5"])).toBeGreaterThanOrEqual(1);
+    expect(hard("mc-REC")).toBeGreaterThanOrEqual(1);
     // Lo que sí recorta la REC es el VOLUMEN...
+    expect(total("mc-REC")).toBeLessThan(total("mc-CARGA"));
     expect(total("mc-REC")).toBeLessThan(total("mc-IMPACTO"));
-    // ...y la semana de impacto sigue siendo la que más calidad acumula.
-    expect(sum("mc-IMPACTO", ["Z4", "Z5"])).toBeGreaterThan(sum("mc-REC", ["Z4", "Z5"]));
+    // ...NO el nº de estímulos de calidad (P8 lo mide ×0,94-1,04 vs la carga).
+    //
+    // ANTES aquí ponía `sum("mc-IMPACTO") > sum("mc-REC")` y estaba EN VERDE
+    // documentando el bug de `QUALITY_FRACTION_BY_TYPE.REC = 1.0`: medido en
+    // este mismo escenario, CARGA=2 duras, IMPACTO=2, REC=1. Es decir (a) la
+    // aserción vieja tampoco era cierta frente a CARGA —IMPACTO no acumulaba
+    // más calidad que una semana de carga normal—, solo se sostenía contra una
+    // REC rota; y (b) esa REC rota decía, en la vista de SESIONES, que la
+    // descarga tenía MENOS calidad relativa (25%) que la CARGA (33%) — lo
+    // contrario de lo que dice la vista de % de TIEMPO sobre el mismo dato.
+    expect(hard("mc-REC")).toBe(hard("mc-CARGA"));
+    // La semana de impacto nunca lleva MENOS calidad que la descarga...
+    expect(hard("mc-IMPACTO")).toBeGreaterThanOrEqual(hard("mc-REC"));
+    // ...pero es la REC la que CONCENTRA: misma calidad sobre mucho menos
+    // volumen (esta es la dirección que ya mostraba `modulateZoneTargetsByType`).
+    expect(shareHard("mc-REC")).toBeGreaterThan(shareHard("mc-CARGA"));
   });
 });
 
@@ -213,6 +232,143 @@ describe("P8 — la descarga recorta volumen AERÓBICO, no calidad (doctrina med
     expect(recu.hardSessions).toBeLessThan(rec.hardSessions);
     expect(recu.pctHard).toBeLessThan(carga.pctHard);
     expect(recu.vol).toBeLessThan(rec.vol);
+  });
+});
+
+// ─── la foto de SESIONES no puede contradecir a la fila de % de TIEMPO ──────
+
+/**
+ * REPRODUCCIÓN del caso reportado por el entrenador (2026-07-31): en un plan
+ * real —fase `peak`, banda `long`, 2 natación / 3 bici / 3 carrera fijadas por
+ * él, agenda de 4 días— la semana de descarga salía BYTE-IDÉNTICA a la de carga
+ * en el grid de sesiones ("1B·1C" en cada celda, las tres disciplinas), mientras
+ * la fila de % de tiempo de esa MISMA semana sí mostraba la descarga
+ * (calidad 45,9% en CARGA → 56,1% en REC).
+ *
+ * Dos vistas del mismo dato contradiciéndose. La de % (`modulateZoneTargetsByType`)
+ * era la correcta; la de sesiones no lograba replicar su dirección porque
+ * `QUALITY_FRACTION_BY_TYPE` daba a REC y CARGA el MISMO multiplicador (1.0) y a
+ * estos recuentos (2-3 sesiones/disciplina) el `Math.round` de
+ * `qualitySessionCount` colapsaba ambas al mismo entero.
+ *
+ * Los % de zona del fixture son los del plan real (Cejuela, pico de larga).
+ */
+describe("foto de SESIONES vs fila de % de TIEMPO (caso real: REC ≡ CARGA)", () => {
+  const ZONES = [
+    { zone_code: "Z1", target_pct: 13.7 },
+    { zone_code: "Z2", target_pct: 40.4 },
+    { zone_code: "Z3", target_pct: 27.3 },
+    { zone_code: "Z4", target_pct: 18.6 },
+  ];
+  const DISC = ["natacion", "ciclismo", "carrera"];
+  /** El coach fija las sesiones a mano → NO se aplica MICROCYCLE_TYPE_FACTORS. */
+  const SESSIONS = { natacion: 2, ciclismo: 3, carrera: 3 };
+
+  const wk = (type: string): FotoFillWeekInput => ({
+    microcycle_id: `mc-${type}`,
+    microcycle_type: type,
+    phase: "peak",
+    zone_targets: ZONES,
+    planned_sessions_by_discipline: SESSIONS,
+  });
+
+  const cells = computeZoneDistribution([wk("CARGA"), wk("REC"), wk("IMPACTO")], {
+    disciplines: DISC,
+    availableDaysCount: 4,
+    distanceBand: "long",
+  });
+
+  const isAerobic = (z: string) => z === "Z1" || z === "Z2";
+  /** Huella exacta del grid de una semana: disciplina → zona → nº de sesiones. */
+  const fingerprint = (type: string) =>
+    cells
+      .filter((c) => c.microcycle_id === `mc-${type}`)
+      .map((c) => `${c.discipline_code}/${c.zone_code}=${c.sessions}`)
+      .sort()
+      .join(",");
+  /** Share de CALIDAD en la vista de SESIONES (Z3+ sobre el total). */
+  const sessionQualityShare = (type: string) => {
+    const cs = cells.filter((c) => c.microcycle_id === `mc-${type}`);
+    const tot = cs.reduce((a, c) => a + c.sessions, 0);
+    const q = cs.filter((c) => !isAerobic(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
+    return q / tot;
+  };
+  /** Share de CALIDAD en la vista de % de TIEMPO (la que YA estaba bien). */
+  const timeQualityShare = (type: string) =>
+    modulateZoneTargetsByType(ZONES, type)
+      .filter((r) => !isAerobic(r.zone_code))
+      .reduce((a, r) => a + r.target_pct, 0);
+
+  it("la REC ya NO es byte-idéntica a la CARGA en el grid de sesiones", () => {
+    // El síntoma exacto que reportó el entrenador. Antes del fix: idénticas.
+    expect(fingerprint("REC")).not.toBe(fingerprint("CARGA"));
+    // ...y la diferencia es REAL (celdas distintas), no un reordenamiento.
+    expect(fingerprint("REC")).not.toBe("");
+    expect(fingerprint("CARGA")).not.toBe("");
+  });
+
+  it("la vista de % de TIEMPO ya decía que la REC concentra calidad (no se toca)", () => {
+    // Guarda de la fuente de verdad: si esto cambia, el fix de sesiones se
+    // estaría comparando contra otra cosa.
+    expect(timeQualityShare("REC")).toBeGreaterThan(timeQualityShare("CARGA"));
+    expect(timeQualityShare("CARGA")).toBeCloseTo(45.9, 1);
+    expect(timeQualityShare("REC")).toBeCloseTo(56.1, 1);
+  });
+
+  it("la vista de SESIONES apunta en la MISMA dirección que la de % de tiempo", () => {
+    // Lo que se exige NO es un número concreto, sino coherencia entre las dos
+    // lecturas del mismo dato: si el % dice "en la descarga la calidad pesa
+    // más", las sesiones no pueden decir "igual" (ni lo contrario).
+    expect(sessionQualityShare("REC")).toBeGreaterThan(sessionQualityShare("CARGA"));
+  });
+
+  it("el orden CARGA ≤ IMPACTO ≤ REC de calidad relativa es el mismo en ambas vistas", () => {
+    expect(timeQualityShare("CARGA")).toBeLessThanOrEqual(timeQualityShare("IMPACTO"));
+    expect(timeQualityShare("IMPACTO")).toBeLessThanOrEqual(timeQualityShare("REC"));
+    expect(sessionQualityShare("CARGA")).toBeLessThanOrEqual(sessionQualityShare("IMPACTO"));
+    expect(sessionQualityShare("IMPACTO")).toBeLessThanOrEqual(sessionQualityShare("REC"));
+    // NOTA (residuo conocido, fuera del alcance de este fix): en la vista de
+    // SESIONES la IMPACTO empata con la CARGA en vez de quedar en medio. Es
+    // granularidad de redondeo, no otro cable suelto: con 3 sesiones y
+    // `peak` (0,34), su multiplicador (1,2) da 3×0,34×1,2×freq ≈ 1,29 → sigue
+    // redondeando a 1. Haría falta ≥1,47 para cruzar el 1,5, y ese número NO
+    // sale de la doctrina (IMPACTO es [heuristica], no medido como REC/P8).
+  });
+
+  it("la descarga NO se queda sin calidad DURA (P8) ni pierde el suelo aeróbico", () => {
+    const rec = cells.filter((c) => c.microcycle_id === "mc-REC");
+    expect(rec.filter((c) => /^Z[4-8]$/.test(c.zone_code)).reduce((a, c) => a + c.sessions, 0)).toBeGreaterThanOrEqual(1);
+    // Ninguna disciplina se queda sin sesión fácil (el cap `totalSessions - 1`).
+    for (const d of DISC) {
+      const easy = rec.filter((c) => c.discipline_code === d && isAerobic(c.zone_code));
+      expect(easy.reduce((a, c) => a + c.sessions, 0)).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("el cap de duras por agenda (4 días) sigue mandando en la descarga", () => {
+    // hardCap = 4 días − 2 largas (bici+carrera) = 2. El fix sube la calidad de
+    // la REC, pero no puede prescribir más duras de las que caben.
+    const hardRec = cells
+      .filter((c) => c.microcycle_id === "mc-REC" && /^Z[4-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+    expect(hardRec).toBeLessThanOrEqual(2);
+  });
+
+  it("el sesgo aeróbico↔calidad de ZONE_TYPE_SHIFT y el de QUALITY_FRACTION_BY_TYPE no divergen", () => {
+    // Invariante de coherencia (la que se rompió): el multiplicador de calidad
+    // de una semana debe seguir al sesgo mid/low de la tabla de zonas, que es
+    // la fuente que alimenta la vista de %. Se comprueba por comportamiento,
+    // sin exportar las tablas: para CADA tipo, el cociente entre el factor de
+    // banda media y el de banda baja es el sesgo que la vista de % aplica.
+    const tilt = (type: string) =>
+      microcycleTypeZoneWeightFactor(type, "Z4") / microcycleTypeZoneWeightFactor(type, "Z1");
+    // REC es el caso MEDIDO (P8) → se deriva, coincidencia exacta esperada.
+    expect(tilt("REC")).toBeCloseTo(1.31 / 0.87, 5);
+    // Contraste independiente: conservar el nº de duras sobre un total ya
+    // cortado ×0,67 exige ~1/0,67. Las dos rutas coinciden al 1%.
+    expect(tilt("REC")).toBeCloseTo(1 / MICROCYCLE_TYPE_FACTORS.REC!, 1);
+    // CARGA es el neutro por definición.
+    expect(tilt("CARGA")).toBe(1);
   });
 });
 

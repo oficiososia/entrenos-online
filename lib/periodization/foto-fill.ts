@@ -253,6 +253,26 @@ function weeklySessionsFor(
  *
  * NO altera el % objetivo almacenado (la metodología manda la fase); solo el
  * reparto semanal concreto.
+ *
+ * ── QUÉ PARTE DE ESTA TABLA LLEGA A LAS SESIONES (leer antes de tocarla) ────
+ * Esta tabla gobierna DOS vistas del mismo dato, y NO por el mismo camino:
+ *   · % de TIEMPO (`modulateZoneTargetsByType`): la aplica entera y renormaliza
+ *     → aquí sí se ven las tres bandas moverse unas contra otras.
+ *   · SESIONES (`allocateSessionsByZone`): reparte en DOS BOLSAS separadas
+ *     —calidad (Z3+) y aeróbico (Z1/Z2)— y `allocateByWeights` es INVARIANTE A
+ *     ESCALA, así que un factor uniforme DENTRO de una bolsa se cancela. Y la
+ *     frontera low|mid de `zoneBandFor` coincide EXACTAMENTE con la frontera
+ *     entre bolsas. Consecuencia: de esta tabla, el reparto de sesiones solo
+ *     "oye" las diferencias INTERNAS de cada bolsa (mid vs high, y Z1 vs Z2 —
+ *     que hoy no existen porque la tabla es por banda). Todo lo que dice sobre
+ *     AERÓBICO vs CALIDAD —que para REC es TODO su contenido: low 0,87 contra
+ *     mid/high 1,31— se anula aquí.
+ * Quien traduce ese sesgo aeróbico↔calidad a SESIONES es
+ * `QUALITY_FRACTION_BY_TYPE` (cuántas sesiones caen en cada bolsa). Si tocas los
+ * factores de esta tabla, mira si el multiplicador de allí sigue siendo
+ * coherente: divergieron una vez en silencio (ver el bloque BUG de allí) y la
+ * foto de una REC salía byte-idéntica a la de una CARGA mientras la fila de %
+ * sí mostraba la descarga.
  */
 const ZONE_TYPE_SHIFT: Record<string, { low: number; mid: number; high: number }> = {
   CARGA: { low: 1.0, mid: 1.0, high: 1.0 },
@@ -420,22 +440,51 @@ const QUALITY_FRACTION_BY_PHASE: Record<string, number> = {
 /**
  * Multiplicador de la fracción de calidad por tipo de microciclo.
  *
- * REC = 1.0 [evidencia — P8, docs/specs/importacion-historico-coach/
- * metodologia-destilada.md]: en las 11 semanas de descarga del entrenador
- * destinatario el NÚMERO de sesiones de calidad se mantiene (×0,94-1,04). No
- * se recorta la calidad para bajar la carga: se recorta el volumen aeróbico
- * (eso lo hacen `MICROCYCLE_TYPE_FACTORS.REC` y `ZONE_TYPE_SHIFT.REC`). Antes
- * teníamos 0,4 — que dejaba la descarga literalmente SIN una sola sesión Z4+.
+ * Es la ÚNICA palanca que mueve el reparto AERÓBICO↔CALIDAD de la foto de
+ * SESIONES: `ZONE_TYPE_SHIFT` no puede hacerlo (su sesgo entre bandas se cancela
+ * al repartir en dos bolsas — ver el bloque "QUÉ PARTE DE ESTA TABLA LLEGA A LAS
+ * SESIONES" allí). Este mapa decide cuántas sesiones caen en la bolsa de calidad.
  *
- * RECU = 0.2 se mantiene: es la descarga TOTAL (excepción tipo Navidad), la
- * única vía en la que sí baja el número de estímulos de calidad.
- * [heuristica] CARGA/IMPACTO/AJUSTE siguen siendo magnitudes de ingeniería.
+ * REC [evidencia — P8, docs/specs/importacion-historico-coach/
+ * metodologia-destilada.md]: en las 11 semanas de descarga del entrenador
+ * destinatario el NÚMERO de sesiones de calidad se MANTIENE (×0,94-1,04). No se
+ * recorta la calidad para bajar la carga: se recorta el volumen aeróbico.
+ *
+ *   BUG (corregido 2026-07-31) — aquí ponía REC = 1.0, leyendo literalmente "se
+ *   mantiene". Pero este multiplicador NO fija un número de sesiones: escala una
+ *   FRACCIÓN de un total que `weeklySessionsFor` YA cortó ×0,67
+ *   (`MICROCYCLE_TYPE_FACTORS.REC`). Con 1.0 el nº de sesiones de calidad salía
+ *   ×0,67 — justo lo que P8 dice que el entrenador NO hace. Y como CARGA también
+ *   vale 1.0, a los recuentos reales (2-3 sesiones/disciplina) el `Math.round`
+ *   de `qualitySessionCount` colapsaba ambas al mismo entero: la foto de una REC
+ *   salía BYTE-IDÉNTICA a la de una CARGA mientras la fila de % de tiempo sí
+ *   mostraba más calidad relativa. Dos vistas del mismo dato contradiciéndose.
+ *
+ *   El valor NUEVO no es una recalibración a ojo: se DERIVA de la misma fuente
+ *   que la vista de % (`ZONE_TYPE_SHIFT.REC`), que es donde vive la composición
+ *   medida. El sesgo calidad/aeróbico de esa tabla es mid/low = 1,31/0,87 ≈
+ *   1,506 → ese es el multiplicador. Contraste INDEPENDIENTE: para conservar el
+ *   count sobre un total ya cortado ×0,67 hace falta 1/0,67 ≈ 1,493. Las dos
+ *   rutas coinciden al 1% — no hay número nuevo, hay una identidad que no se
+ *   estaba aplicando.
+ *
+ * Coherencia del resto (mid/low de `ZONE_TYPE_SHIFT` vs este mapa): CARGA
+ * 1,00 vs 1,00 (exacto) · IMPACTO 1,22 vs 1,20 · AJUSTE 0,88 vs 0,85 — ya casi
+ * idénticos. Se dejan como literales: son [heuristica] (magnitudes de
+ * ingeniería, no medidas como P8) y derivarlos solo movería redondeos sin
+ * ganar doctrina. RECU = 0.2 es la EXCEPCIÓN deliberada —descarga TOTAL tipo
+ * Navidad—, por DEBAJO de su propio mid/low (0,39): la única vía en la que sí
+ * baja el número de estímulos de calidad.
  */
 const QUALITY_FRACTION_BY_TYPE: Record<string, number> = {
   CARGA: 1.0,
   IMPACTO: 1.2,
   AJUSTE: 0.85,
-  REC: 1.0,
+  // DERIVADO, no literal (≈1,506): si P8 recalibra la composición de la
+  // descarga, el reparto de sesiones la sigue solo. Mismo pacto de fuente única
+  // que `MICROCYCLE_TYPE_FACTORS` — que existe precisamente porque una COPIA de
+  // esos factores ya divergió en silencio una vez (ver su docstring).
+  REC: ZONE_TYPE_SHIFT.REC.mid / ZONE_TYPE_SHIFT.REC.low,
   RECU: 0.2,
 };
 
@@ -525,8 +574,23 @@ function allocateSessionsByZone(
     isQuality[i] ? Math.max(0, z.weight) * zoneBias(z.zone_code) : 0,
   );
   // Aeróbico (Z1/Z2): peso de SESIONES (Z1 suelo), no % de tiempo.
+  //
+  // El `?? 1` es un guard NEUTRO, inalcanzable por construcción: `isQuality[i]`
+  // solo es false cuando `zoneBandFor` devuelve "low", y eso pasa ÚNICAMENTE en
+  // Z1/Z2 (cualquier código desconocido cae en "high") — las dos que
+  // `AEROBIC_SESSION_WEIGHT` tiene. Aquí ponía `?? Math.max(0, z.weight)`, que
+  // anunciaba un camino de vuelta al % de TIEMPO (y con él al factor de tipo de
+  // semana, ya incorporado en `z.weight`) que NUNCA se ejecutaba: código muerto
+  // que hacía creer que el sesgo "low" de `ZONE_TYPE_SHIFT` movía el reparto
+  // aeróbico. No lo mueve — y no PUEDE moverlo: es uniforme en Z1 y Z2, así que
+  // se cancelaría igual (`allocateByWeights` es invariante a escala). Ese sesgo
+  // se traduce a sesiones en `QUALITY_FRACTION_BY_TYPE` (cuántas van a la bolsa
+  // de calidad y cuántas a esta), que es su camino REAL de efecto.
+  // NO lo multipliques por `z.weight` para "revivirlo": invertiría la doctrina
+  // de arriba (Z2, ~40% del tiempo, aplastaría al Z1-suelo, que es el que debe
+  // ir más poblado en sesiones).
   const aWeights = zones.map((z, i) =>
-    isQuality[i] ? 0 : (AEROBIC_SESSION_WEIGHT[z.zone_code] ?? Math.max(0, z.weight)) * zoneBias(z.zone_code),
+    isQuality[i] ? 0 : (AEROBIC_SESSION_WEIGHT[z.zone_code] ?? 1) * zoneBias(z.zone_code),
   );
 
   // Fases de INTENSIDAD (build/peak): la calidad aterriza en una zona DURA (Z4+)
