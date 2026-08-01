@@ -130,6 +130,35 @@ bloque lo pide. Eso NO se codifica con `if`s — es un agente con este mandato:
    bloques), peldaños 1 ausentes (bl.216/224/241), bloques duplicados exactos
    (bl.259≡260, bl.522≡523).
 
+## 5.bis Ley del detector (aprendida rechazando la tanda 2)
+
+Antes de decidir en qué peldaño está un entreno suelto, **compara siempre con
+la familia hermana o columna vecina que tenga escalera completa al mismo nivel
+y el mismo total**. La hipótesis del coach ("el único es el LÍMITE de la
+progresión") es un buen *default*, pero **no es universal**: en
+carrera/Z8/mantenimiento el entreno existente (`6x10" prog a Z8 r=2’`) resultó
+ser el **suelo**, no el techo — lo probó `bl.287` (hermana
+`desarrollo_generico`, mismo N3, mismo total 60″), cuyo `vi1` es
+estructuralmente idéntico. Generar "hacia abajo" desde un suelo produce filas
+degeneradas casi idénticas entre sí.
+
+Corolarios:
+
+1. **Si existe molde de Borja para esa mecánica, se CALCA — no se extrapola de
+   principios.** La familia hermana completa es siempre mejor guía que la
+   doctrina general.
+2. **La forma del techo depende de la ESCALA de la dosis, no solo de la zona.**
+   A 60″ el techo es pieza única continua (`bl.287 vi10 = 60"Z8`); a dosis alta
+   Borja **nunca** consolida a una pieza y remata en dos con el mayor
+   macro-descanso de la escalera (`bl.291 2x300 R=6’`, `bl.292 2x400 R=7’`,
+   `bl.294 2x500 R=8’`).
+3. **El anidamiento `Nx(Mx…)` es propio de dosis altas** (≥600 m en la hermana);
+   a escala de 60-120″ no aparece nunca.
+4. **`"prog a Z8"` = progresivo HASTA la zona**: el tiempo EN zona es ~50% del
+   tiempo de intervalo (`notes='30"'` con 6×10″; `zone_volume_seconds=60` con
+   6×20″). Al validar el invariante hay que separar *trabajo de intervalo* de
+   *tiempo en zona* — no son lo mismo en las coordenadas progresivas.
+
 ## 6. Confianza por celda
 
 Alta: Z4/Z6/Z8 carrera, Z5/Z6/Z8 bici, Z6/Z8 nado (doble fuente coincidente).
