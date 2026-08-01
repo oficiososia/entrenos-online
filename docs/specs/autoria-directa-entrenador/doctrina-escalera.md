@@ -61,7 +61,16 @@ aplastados en un solo índice.
 7. **Dimensión de prescripción**: bici SIEMPRE minutos (12/12 bloques); nado
    SIEMPRE metros (14/14); carrera mixta — Z4/Z6/Z8 del catálogo van en METROS
    (bl.39/41: `11x1000`, `5000+4000+3000+2000+1000`), rodaje/tempo en minutos.
-8. **Z1/Z2 (y en gran parte Z3): SIN escalera de catálogo.** 0 bloques con
+8. **El peldaño es ZONA-RELATIVO, jamás lleva ritmo embebido.** La prescripción
+   dice "19x1000Z3"; el ritmo real lo pone DESPUÉS el atleta concreto vía la
+   cascada nivel → umbral del atleta → override por zona
+   (`level_thresholds` → `athlete_thresholds` → `athlete_zone_overrides`, con
+   `zone_definitions` como fracciones del umbral). Cualquier tiempo/pace que
+   aparezca en la contabilidad del catálogo (tiempo-en-zona, duraciones
+   nominales) es referencia de dosis, no prescripción de ritmo. (Decisión del
+   coach, 2026-08-01. Nota de estado: la cascada existe en esquema pero está
+   SIN SEMBRAR — chip abierto.)
+9. **Z1/Z2 (y en gran parte Z3): SIN escalera de catálogo.** 0 bloques con
    escalera completa en la Fuente B, en las tres disciplinas; las 8 escaleras
    aeróbicas de la Fuente A progresan duración simple. Doctrina: **sesión
    computada** — zona + duración derivada del presupuesto semanal (que ya
