@@ -112,7 +112,7 @@ export async function fetchAthleteAssignmentsRange(
           structure,
           workout_blocks ( structure, disciplines ( code ) )
         ),
-        workout_sessions (
+        workout_sessions!workout_assignments_session_id_fkey (
           name,
           disciplines ( code )
         ),
@@ -261,7 +261,7 @@ export async function fetchAssignmentsByIds(
     .from("workout_assignments")
     .select(
       `id, scheduled_date,
-       workout_sessions ( name )`,
+       workout_sessions!workout_assignments_session_id_fkey ( name )`,
     )
     .in("id", ids);
   if (error || !data) {
