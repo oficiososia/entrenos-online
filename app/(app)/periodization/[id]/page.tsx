@@ -8,12 +8,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import {
+  fetchCoachAthletes,
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
   fetchAiPlanProposalsByPeriodization,
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
+import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
+import {
+  parseIncludeTestAthletes,
+  type TestVisibilitySearchParams,
+} from "@/lib/athletes/test-visibility";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
   addDays,
@@ -32,6 +38,7 @@ import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
+import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
 import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
@@ -66,13 +73,17 @@ import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
+  /** `?testAthletes=1` revela atletas-plantilla (`is_test`) en el selector de "Clonar a otro atleta" — mismo criterio que `/periodization`. */
+  searchParams: Promise<TestVisibilitySearchParams>;
 }
 
 export default async function PeriodizationDetailPage({
   params,
+  searchParams,
 }: DetailPageProps) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
+  const includeTestAthletes = parseIncludeTestAthletes(await searchParams);
 
   const periodization = await fetchPeriodizationById(id);
   if (!periodization) {
@@ -121,6 +132,8 @@ export default async function PeriodizationDetailPage({
     cooldownSessionsRes,
     athleteGoalEvents,
     planWarningsRes,
+    coachAthletes,
+    testAthleteIds,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -148,6 +161,10 @@ export default async function PeriodizationDetailPage({
       .select("code, message")
       .eq("periodization_id", periodization.id)
       .order("created_at"),
+    // Para el diálogo "Clonar a otro atleta" (ClonePeriodizationDialog) — mismo
+    // listado + criterio de ocultación de plantillas que /periodization.
+    fetchCoachAthletes(),
+    fetchTestAthleteIds(supabase, user.id),
   ]);
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
@@ -512,6 +529,13 @@ export default async function PeriodizationDetailPage({
             type="periodization"
             periodizationId={periodization.id}
             label="Exportar plan (CSV)"
+          />
+          <ClonePeriodizationDialog
+            sourcePeriodizationId={periodization.id}
+            sourcePeriodizationName={periodization.name}
+            sourceAthleteId={periodization.athlete.id}
+            athletes={coachAthletes}
+            testAthleteIds={includeTestAthletes ? [] : Array.from(testAthleteIds)}
           />
           <EditPeriodizationDialog
             id={periodization.id}
