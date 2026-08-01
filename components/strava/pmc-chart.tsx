@@ -238,11 +238,14 @@ export function PmcChart({
               fill="currentColor"
               opacity={isFuture ? 0.10 : 0.22}
             >
-              <title>
-                {p.date}
-                {isFuture ? " (plan)" : ""} — TSS {p.tss} · CTL {p.ctl} · ATL{" "}
-                {p.atl} · TSB {p.tsb}
-              </title>
+              {/* UN SOLO string, no varios hijos. React 19 vacía en silencio
+                  cualquier <title> cuyos `children` sean un array: escrito
+                  como `{p.date}{cond}— TSS {p.tss}…` esto renderizaba
+                  `<title></title>`, sin texto. El tooltip del PMC llevaba
+                  tiempo sin decir nada a NADIE — ni con ratón ni con lector de
+                  pantalla — y el aviso de React se perdía entre el ruido de la
+                  consola. Reproducido con react-dom/server antes de tocarlo. */}
+              <title>{`${p.date}${isFuture ? " (plan)" : ""} — TSS ${p.tss} · CTL ${p.ctl} · ATL ${p.atl} · TSB ${p.tsb}`}</title>
             </rect>
           );
         })}
