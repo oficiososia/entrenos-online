@@ -30,6 +30,22 @@ export interface CellCoord {
 export interface PeldanoInput {
   peldano: number;
   text: string;
+  /**
+   * Eje PELDAÑO-SEMANA (doctrina-escalera.md §1): rampa semanal 1..3 hasta
+   * el FINAL de este peldaño (`text`). Opcional para no romper llamadas
+   * existentes (scripts/eval/catalog-actions-integration.ts, applyLadder en
+   * catalog-sheet.tsx) que aún no la pasan. Cuando se pasa, SIEMPRE debe
+   * incluir las 3 semanas (vacías o no) — ver `writeWeekSteps`: un texto
+   * vacío BORRA la fila existente si la había (vacío ≠ error, pero SÍ es
+   * instrucción de borrado explícita para que una semana que el coach
+   * limpia no reaparezca fantasma tras refrescar).
+   */
+  weeks?: WeekStepInput[];
+}
+
+export interface WeekStepInput {
+  week_in_meso: 1 | 2 | 3;
+  text: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -134,7 +150,12 @@ export async function resolveCellIds(
   };
 }
 
-/** Upsert de la variación base (variation_index=1) por block. */
+/**
+ * Upsert de una variación (workouts) por (block, variation_index). Devuelve
+ * el `id` de la fila escrita — lo necesita `setLadderCore` para colgar la
+ * rampa semanal (workout_week_steps.workout_id) del peldaño recién guardado
+ * en la MISMA llamada, sin una query extra de resolución.
+ */
 async function writeBaseVariation(
   supabase: Db,
   blockId: number,
@@ -142,7 +163,7 @@ async function writeBaseVariation(
   description: string,
   status: string,
   structure: WorkoutStructure | null,
-): Promise<string | null> {
+): Promise<{ ok: true; workoutId: number } | { ok: false; error: string }> {
   const { data: existing } = await supabase
     .from("workouts")
     .select("id")
@@ -156,12 +177,54 @@ async function writeBaseVariation(
   };
   if (existing) {
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
-    return error ? readableSupabaseError(error.message) : null;
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    return { ok: true, workoutId: existing.id };
   }
-  const { error } = await supabase
+  const { data: inserted, error } = await supabase
     .from("workouts")
-    .insert({ block_id: blockId, variation_index: variationIndex, ...payload });
-  return error ? readableSupabaseError(error.message) : null;
+    .insert({ block_id: blockId, variation_index: variationIndex, ...payload })
+    .select("id")
+    .single();
+  if (error || !inserted) return { ok: false, error: readableSupabaseError(error?.message) };
+  return { ok: true, workoutId: inserted.id };
+}
+
+/**
+ * Reconcilia la rampa semanal (workout_week_steps) de UN peldaño ya escrito
+ * contra las 3 semanas recibidas: upsert de las que traen texto, DELETE de
+ * las que llegan vacías (si había fila). Así el guardado es WYSIWYG — una
+ * semana que el coach borra y guarda no reaparece fantasma al refrescar
+ * (vacío ≠ error, pero es una instrucción de borrado si antes había algo).
+ */
+async function writeWeekSteps(
+  supabase: Db,
+  workoutId: number,
+  weeks: WeekStepInput[],
+): Promise<string | null> {
+  const toUpsert = weeks
+    .filter((w) => w.text.trim().length > 0)
+    .map((w) => ({
+      workout_id: workoutId,
+      week_in_meso: w.week_in_meso,
+      description: w.text.trim(),
+    }));
+  const toClear = weeks.filter((w) => w.text.trim().length === 0).map((w) => w.week_in_meso);
+
+  if (toUpsert.length > 0) {
+    const { error } = await supabase
+      .from("workout_week_steps")
+      .upsert(toUpsert, { onConflict: "workout_id,week_in_meso" });
+    if (error) return readableSupabaseError(error.message);
+  }
+  if (toClear.length > 0) {
+    const { error } = await supabase
+      .from("workout_week_steps")
+      .delete()
+      .eq("workout_id", workoutId)
+      .in("week_in_meso", toClear);
+    if (error) return readableSupabaseError(error.message);
+  }
+  return null;
 }
 
 /**
@@ -261,8 +324,8 @@ export async function upsertCellCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
-  if (wErr) return { ok: false, error: wErr };
+  const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
+  if (!w.ok) return w;
 
   return { ok: true, data: { block_id: blockRow.id } };
 }
@@ -473,9 +536,9 @@ export async function upsertCellsBatchCore(
       firstError ??= readableSupabaseError(blockErr?.message);
       continue;
     }
-    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
-    if (wErr) {
-      firstError ??= wErr;
+    const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
+    if (!w.ok) {
+      firstError ??= w.error;
       continue;
     }
     count++;
@@ -639,7 +702,7 @@ export async function setLadderCore(
   let firstError: string | null = null;
   for (const p of peldanos) {
     const pp = parseCell(p.text, coord.discipline_code);
-    const wErr = await writeBaseVariation(
+    const w = await writeBaseVariation(
       supabase,
       blockRow.id,
       p.peldano,
@@ -647,8 +710,20 @@ export async function setLadderCore(
       pp.status,
       pp.structure,
     );
-    if (wErr) firstError ??= wErr;
-    else count++;
+    if (!w.ok) {
+      firstError ??= w.error;
+      continue;
+    }
+    count++;
+
+    // Eje PELDAÑO-SEMANA (doctrina-escalera.md §1): rampa semanal opcional
+    // colgada del peldaño recién escrito. No cuenta para `count` (que sigue
+    // siendo "peldaños guardados", el contrato de siempre) — un fallo aquí no
+    // tumba el guardado del peldaño, solo se reporta como firstError.
+    if (p.weeks?.length) {
+      const weekErr = await writeWeekSteps(supabase, w.workoutId, p.weeks);
+      if (weekErr) firstError ??= weekErr;
+    }
   }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar la escalera." };
   return { ok: true, data: { block_id: blockRow.id, count } };

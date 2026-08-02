@@ -56,7 +56,20 @@ import { formatVolume, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
-import { LadderPreview, NoLadderBadge } from "@/components/library/ladder-preview";
+import {
+  buildPeldanoWeekRows,
+  buildLadderSavePayload,
+  nextPeldanoNumber,
+  blankPeldanoWeekRow,
+  type RawPeldano,
+  type PeldanoWeekRow,
+} from "@/lib/library/week-steps";
+import {
+  LadderPreview,
+  NoLadderBadge,
+  LADDER_VIEW_LABELS,
+  type LadderViewMode,
+} from "@/components/library/ladder-preview";
 import type { SidebarDisc } from "@/lib/library/types";
 import {
   buildScaffoldColumns,
@@ -179,21 +192,31 @@ function subscribeShowLadders(onChange: () => void) {
   return () => showLaddersListeners.delete(onChange);
 }
 
+/** Valores válidos del modo, para no fiarse de lo que haya en localStorage. */
+const LADDER_MODES: readonly LadderViewMode[] = ["off", "compact", "full"];
+
+function readLadderMode(): LadderViewMode {
+  const saved = window.localStorage.getItem(SHOW_LADDERS_KEY);
+  return LADDER_MODES.includes(saved as LadderViewMode)
+    ? (saved as LadderViewMode)
+    : "compact";
+}
+
 /**
- * Preferencia "ver progresiones" leída de localStorage sin romper la
- * hidratación: el servidor no tiene localStorage, así que su snapshot es
- * SIEMPRE el valor por defecto (encendido) y React reconcilia en el cliente.
- * `useSyncExternalStore` es el mecanismo previsto para esto — evita el
- * `setState` dentro de un efecto (que además parpadea en el primer pintado).
+ * Cuánto se enseña de la escalera en la rejilla, recordado entre visitas y
+ * leído sin romper la hidratación: el servidor no tiene localStorage, así que
+ * su snapshot es SIEMPRE el valor por defecto y React reconcilia en el
+ * cliente. `useSyncExternalStore` es el mecanismo previsto para esto — evita
+ * el `setState` dentro de un efecto (que además parpadea al primer pintado).
  */
-function useShowLadders(): [boolean, (next: boolean) => void] {
+function useLadderMode(): [LadderViewMode, (next: LadderViewMode) => void] {
   const value = React.useSyncExternalStore(
     subscribeShowLadders,
-    () => window.localStorage.getItem(SHOW_LADDERS_KEY) !== "0",
-    () => true,
+    readLadderMode,
+    () => "compact" as LadderViewMode,
   );
-  const set = React.useCallback((next: boolean) => {
-    window.localStorage.setItem(SHOW_LADDERS_KEY, next ? "1" : "0");
+  const set = React.useCallback((next: LadderViewMode) => {
+    window.localStorage.setItem(SHOW_LADDERS_KEY, next);
     for (const listener of showLaddersListeners) listener();
   }, []);
   return [value, set];
@@ -215,7 +238,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     return m;
   }, [rows]);
 
-  const [showLadders, setShowLadders] = useShowLadders();
+  const [ladderMode, setLadderMode] = useLadderMode();
 
   const filledCount = rows.length;
   // totalCells = 40 filas × 10 niveles = 400
@@ -770,15 +793,24 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         {/* Ver la PROGRESIÓN de cada celda sin abrirla: por defecto encendido
             (petición del coach — "que cuando entren se vean las progresiones").
             La preferencia se recuerda por disciplina-agnóstica en localStorage. */}
-        <label className="ml-auto flex cursor-pointer select-none items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent">
-          <input
-            type="checkbox"
-            className="size-3 accent-primary"
-            checked={showLadders}
-            onChange={(e) => setShowLadders(e.target.checked)}
-          />
-          Ver progresiones
-        </label>
+        <div className="ml-auto flex items-center gap-1 rounded-md border bg-background p-0.5">
+          {LADDER_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setLadderMode(m)}
+              aria-pressed={ladderMode === m}
+              className={cn(
+                "rounded px-2 py-0.5 text-xs font-medium transition-colors",
+                ladderMode === m
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent",
+              )}
+            >
+              {LADDER_VIEW_LABELS[m]}
+            </button>
+          ))}
+        </div>
         <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">
           <span className="font-bold text-foreground">{filledCount}</span>
           {" / "}
@@ -977,7 +1009,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                                 isEditing={isEditing}
                                 isActive={isActive}
                                 isSelected={isSelected}
-                                showLadder={showLadders}
+                                ladderMode={ladderMode}
                                 bandTint={cn(
                                   ZONE_BAND_TINT[zone],
                                   isN10 && "bg-primary/5",
@@ -1115,7 +1147,7 @@ interface CatalogCellProps {
   isActive: boolean;
   isSelected: boolean;
   /** Pinta la escalera dentro de la celda (toggle "Ver progresiones"). */
-  showLadder: boolean;
+  ladderMode: LadderViewMode;
   /** Tailwind classes for the zone color band tint of this cell. */
   bandTint: string;
   isZoneEnd: boolean;
@@ -1155,7 +1187,7 @@ function CatalogCell({
   isEditing,
   isActive,
   isSelected,
-  showLadder,
+  ladderMode,
   bandTint,
   isZoneEnd,
   registerRef,
@@ -1179,6 +1211,14 @@ function CatalogCell({
     () => (row ? ladderTooltip(row.peldanos) : ""),
     [row],
   );
+  /** Textos en orden — solo los consume el modo `full` de LadderPreview. */
+  const ladderStepTexts = React.useMemo(
+    () =>
+      (row?.peldanos ?? [])
+        .map((p) => (p.text ?? "").trim())
+        .filter((t) => t.length > 0),
+    [row],
+  );
 
   const tdClass = cn(
     "p-0 border-b align-middle",
@@ -1199,18 +1239,24 @@ function CatalogCell({
         "flex w-full cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden px-1",
         // Con la progresión visible la celda necesita ancho REAL o el texto
         // se recorta a nada; la rejilla ya scrollea en horizontal.
-        showLadder ? "min-h-12 min-w-[132px] py-1" : "h-12 min-w-[56px]",
+        ladderMode !== "off" ? "min-h-12 min-w-[132px] py-1" : "h-12 min-w-[56px]",
         "transition-colors duration-150 hover:bg-accent",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       )}
-      title={showLadder ? ladderTitle : undefined}
+      title={ladderMode !== "off" ? ladderTitle : undefined}
       aria-label={`Editar ${coord.zone} ${coord.objCode} N${coord.level} — ${getCellVolume(row)}`}
     >
       <span className="text-sm font-bold tabular-nums leading-none text-foreground">
         {getCellVolume(row) || "·"}
       </span>
       {/* LA PROGRESIÓN, legible sin abrir la celda (ver LadderPreview). */}
-      {showLadder && ladder && <LadderPreview summary={ladder} />}
+      {ladder && (
+        <LadderPreview
+          summary={ladder}
+          mode={ladderMode}
+          steps={ladderStepTexts}
+        />
+      )}
       {/* `flex-wrap`: con la progresión visible caben conteo + 2 badges y sin
           esto se salían de la celda pisando a la vecina. */}
       <div className="flex max-w-full flex-wrap items-center justify-center gap-0.5">
@@ -1289,7 +1335,16 @@ function CatalogCell({
             </button>
           }
         />
-        <PopoverContent align="center" side="bottom" className="w-96">
+        <PopoverContent
+          align="center"
+          side="bottom"
+          // Celda con escalera -> PeldanosEditor pinta una tabla de 4
+          // columnas (Semana 1-3 + FINAL); w-96 la deja apretadísima. Un
+          // popover más ancho SOLO para ese caso evita imponerle el mismo
+          // ensanche a SingleCellEditor (celda vacía / 1 peldaño), que no lo
+          // necesita.
+          className={cn("w-96", (row?.peldanos.length ?? 0) >= 2 && "w-[34rem]")}
+        >
           <CellEditor
             coord={coord}
             disc={disc}
@@ -1330,7 +1385,7 @@ interface CellEditorProps {
   coord: CellCoord;
   disc: SidebarDisc;
   initialText: string;
-  initialPeldanos: Array<{ id: number; idx: number; text: string; peldano_locked: boolean }>;
+  initialPeldanos: RawPeldano[];
   blockId: number | null;
   /** F4: derivation state for badge / override UX. */
   derivationState: CellDerivationState;
@@ -1664,10 +1719,23 @@ function SingleCellEditor({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Editor de PELDAÑOS (celda con varios) — ver/editar TODO lo que hay          */
+/* Editor de PELDAÑOS (celda con varios) — tabla 4 columnas × N peldaños      */
 /* -------------------------------------------------------------------------- */
 
-function PeldanosEditor({
+/** Las 4 columnas de texto de la tabla — las 3 de semana, más "final" aparte. */
+type WeekColumnField = "week1" | "week2" | "week3" | "final";
+
+/** Metadatos de las 3 columnas de semana (Semana 1-3). La columna FINAL se
+ *  pinta aparte, con su propio estilo (texto más grande: es la única con
+ *  dato en casi todas las celdas hoy). Centralizado para no repetir el
+ *  header y las celdas de semana 3 veces. */
+const WEEK_COLUMNS: ReadonlyArray<{ field: "week1" | "week2" | "week3"; label: string; title: string }> = [
+  { field: "week1", label: "S1", title: "Semana 1" },
+  { field: "week2", label: "S2", title: "Semana 2" },
+  { field: "week3", label: "S3", title: "Semana 3" },
+];
+
+export function PeldanosEditor({
   coord,
   disc,
   initialPeldanos,
@@ -1678,26 +1746,25 @@ function PeldanosEditor({
   onRefresh,
 }: CellEditorProps) {
   const router = useRouter();
-  const [rows, setRows] = React.useState(() =>
-    initialPeldanos.map((p) => ({ id: p.id, peldano: p.idx, text: p.text, peldano_locked: p.peldano_locked })),
+  const [rows, setRows] = React.useState<PeldanoWeekRow[]>(() =>
+    buildPeldanoWeekRows(initialPeldanos),
   );
   const [pending, startTransition] = React.useTransition();
   const [lockPending, startLockTransition] = React.useTransition();
 
-  function updateRow(i: number, text: string) {
-    setRows((r) => r.map((row, idx) => (idx === i ? { ...row, text } : row)));
+  function updateRow(i: number, field: WeekColumnField, value: string) {
+    setRows((r) => r.map((row, idx) => (idx === i ? { ...row, [field]: value } : row)));
   }
   function addRow() {
-    setRows((r) => [
-      ...r,
-      { id: 0, peldano: (r.length ? Math.max(...r.map((x) => x.peldano)) : 0) + 1, text: "", peldano_locked: false },
-    ]);
+    setRows((r) => [...r, blankPeldanoWeekRow(nextPeldanoNumber(r))]);
   }
 
   function save() {
-    const peldanos = rows
-      .map((r) => ({ peldano: r.peldano, text: r.text.trim() }))
-      .filter((p) => p.text.length > 0);
+    // Eje PELDAÑO-SEMANA (doctrina-escalera.md §1): cada peldaño viaja con
+    // sus 3 columnas de semana (vacías o no) — el servidor hace upsert de
+    // las que traen texto y borra las vacías, así una semana que el coach
+    // limpia y guarda no reaparece fantasma al refrescar.
+    const peldanos = buildLadderSavePayload(rows);
     if (peldanos.length === 0) {
       toast.error("No hay peldaños que guardar.");
       return;
@@ -1820,47 +1887,98 @@ function PeldanosEditor({
 
       <p className="-mt-1 text-[10px] text-muted-foreground">
         Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que haya.
+        <br />
+        Semana 1-3 = la rampa hasta FINAL (el entreno que ya se ve en la rejilla). Deja en
+        blanco las semanas que no quieras fijar todavía.
       </p>
 
-      <div className="flex max-h-[48vh] flex-col gap-1.5 overflow-y-auto pr-1">
-        {rows.map((row, i) => (
-          <div key={i} className="flex items-start gap-1.5">
-            <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5">
-              <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
-                {row.peldano}
-              </span>
-              {/* F4: per-peldaño lock indicator (visible for derived levels in families) */}
-              {(derivationState === "auto" || derivationState === "locked") && (
-                <button
-                  type="button"
-                  onClick={() => handleTogglePeldanoLock(row.id, row.peldano, row.peldano_locked)}
-                  disabled={lockPending}
-                  className={cn(
-                    "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    row.peldano_locked
-                      ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                      : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-accent",
-                  )}
-                  aria-label={row.peldano_locked ? `Desbloquear peldaño ${row.peldano}` : `Fijar peldaño ${row.peldano}`}
-                  title={row.peldano_locked ? "Fijado — click para desvincular" : "Auto — click para fijar"}
+      <div className="max-h-[48vh] overflow-y-auto pr-1">
+        <table className="w-full table-fixed border-separate border-spacing-1">
+          <caption className="sr-only">
+            Rampa semanal por peldaño: semana 1, semana 2, semana 3 y entreno final.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className="w-[8%]">
+                <span className="sr-only">Peldaño</span>
+              </th>
+              {WEEK_COLUMNS.map((col) => (
+                <th
+                  key={col.field}
+                  scope="col"
+                  title={col.title}
+                  className="w-[23%] text-center text-[9px] font-semibold uppercase text-muted-foreground"
                 >
-                  {row.peldano_locked ? (
-                    <Lock className="size-2.5" />
-                  ) : (
-                    <LockOpen className="size-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-            <Textarea
-              value={row.text}
-              onChange={(e) => updateRow(i, e.target.value)}
-              rows={1}
-              className="min-h-8 resize-y font-mono text-[12px] leading-snug"
-              aria-label={`Peldaño ${row.peldano}`}
-            />
-          </div>
-        ))}
+                  {col.label}
+                </th>
+              ))}
+              <th
+                scope="col"
+                title="Entreno final — el que ya se muestra en la rejilla"
+                className="w-[23%] text-center text-[9px] font-semibold uppercase text-foreground"
+              >
+                Final
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                <td className="align-top">
+                  <div className="flex flex-col items-center gap-0.5 pt-1.5">
+                    <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
+                      {row.peldano}
+                    </span>
+                    {/* F4: per-peldaño lock indicator (visible for derived levels in families) */}
+                    {(derivationState === "auto" || derivationState === "locked") && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleTogglePeldanoLock(row.workoutId, row.peldano, row.peldano_locked)
+                        }
+                        disabled={lockPending}
+                        className={cn(
+                          "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                          row.peldano_locked
+                            ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
+                            : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-accent",
+                        )}
+                        aria-label={row.peldano_locked ? `Desbloquear peldaño ${row.peldano}` : `Fijar peldaño ${row.peldano}`}
+                        title={row.peldano_locked ? "Fijado — click para desvincular" : "Auto — click para fijar"}
+                      >
+                        {row.peldano_locked ? (
+                          <Lock className="size-2.5" />
+                        ) : (
+                          <LockOpen className="size-2.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </td>
+                {WEEK_COLUMNS.map((col) => (
+                  <td key={col.field} className="align-top">
+                    <Textarea
+                      value={row[col.field]}
+                      onChange={(e) => updateRow(i, col.field, e.target.value)}
+                      rows={1}
+                      className="min-h-8 w-full resize-y font-mono text-[11px] leading-snug"
+                      aria-label={`${col.title} · Peldaño ${row.peldano}`}
+                    />
+                  </td>
+                ))}
+                <td className="align-top">
+                  <Textarea
+                    value={row.final}
+                    onChange={(e) => updateRow(i, "final", e.target.value)}
+                    rows={1}
+                    className="min-h-8 w-full resize-y font-mono text-[12px] font-medium leading-snug"
+                    aria-label={`Peldaño ${row.peldano}`}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <Button
@@ -1888,7 +2006,7 @@ function PeldanosEditor({
           type="button"
           size="sm"
           variant="secondary"
-          onClick={() => onGenerateLadder(rows[0]?.text ?? "")}
+          onClick={() => onGenerateLadder(rows[0]?.final ?? "")}
           disabled={pending}
           aria-label="Regenerar peldaños con IA"
           title="Regenerar la escalera con IA"

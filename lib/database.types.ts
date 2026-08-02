@@ -2630,6 +2630,41 @@ export type Database = {
           },
         ]
       }
+      workout_week_steps: {
+        Row: {
+          created_at: string
+          description: string
+          id: number
+          structure: Json | null
+          week_in_meso: number
+          workout_id: number
+        }
+        Insert: {
+          created_at?: string
+          description: string
+          id?: never
+          structure?: Json | null
+          week_in_meso: number
+          workout_id: number
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: never
+          structure?: Json | null
+          week_in_meso?: number
+          workout_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_week_steps_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workouts: {
         Row: {
           block_id: number
@@ -2892,6 +2927,10 @@ export type Database = {
       }
       fn_session_visible_to_athlete: {
         Args: { p_session_id: string }
+        Returns: boolean
+      }
+      fn_workout_week_step_writable: {
+        Args: { p_workout_id: number }
         Returns: boolean
       }
       get_blocks_with_all_tags: {

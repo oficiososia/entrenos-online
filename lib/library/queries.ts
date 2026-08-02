@@ -667,7 +667,18 @@ export interface CatalogSheetRow {
   /** Todos los peldaños (variaciones) de la celda, ordenados por variation_index.
    *  Each entry carries peldano_locked so the editor can show per-step lock state.
    *  id is the workouts.id — required to call togglePeldanoLock server action. */
-  peldanos: Array<{ id: number; idx: number; text: string; peldano_locked: boolean }>;
+  peldanos: Array<{
+    id: number;
+    idx: number;
+    text: string;
+    peldano_locked: boolean;
+    /**
+     * Eje PELDAÑO-SEMANA (doctrina-escalera.md §1): rampa semanal 1..3 de
+     * ESTE peldaño, si el coach la rellenó. Vacío (`[]`) es el caso normal
+     * — la mayoría de peldaños no tienen rampa todavía.
+     */
+    week_steps: Array<{ id: number; week_in_meso: number; description: string }>;
+  }>;
   target_volume_meters: number | null;
   target_duration_seconds: number | null;
   /** Canonical zone volume from coach Excel — minutes-in-zone (time disciplines). */
@@ -693,7 +704,7 @@ async function getCatalogSheetRaw(
   const { data, error } = await client
     .from("workout_blocks")
     .select(
-      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, peldano_locked)"
+      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, peldano_locked, workout_week_steps(id, week_in_meso, description))"
     )
     .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
     .eq("disciplines.code", disc);
@@ -718,11 +729,18 @@ async function getCatalogSheetRaw(
     );
     const baseWorkout = sortedWorkouts[0];
     const peldanos = sortedWorkouts
-      .map((w: { id: number; variation_index: number; description: string | null; peldano_locked: boolean | null }) => ({
+      .map((w: {
+        id: number;
+        variation_index: number;
+        description: string | null;
+        peldano_locked: boolean | null;
+        workout_week_steps?: Array<{ id: number; week_in_meso: number; description: string }> | null;
+      }) => ({
         id: w.id as number,
         idx: w.variation_index,
         text: (w.description ?? "").trim(),
         peldano_locked: w.peldano_locked ?? false,
+        week_steps: Array.isArray(w.workout_week_steps) ? w.workout_week_steps : [],
       }))
       .filter((p: { text: string }) => p.text.length > 0);
 
