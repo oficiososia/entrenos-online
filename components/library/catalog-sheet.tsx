@@ -1196,8 +1196,10 @@ function CatalogCell({
       onClick={(e) => onCellClick(e.shiftKey)}
       tabIndex={-1}
       className={cn(
-        "flex w-full min-w-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 px-1",
-        showLadder ? "min-h-12 py-1" : "h-12",
+        "flex w-full cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden px-1",
+        // Con la progresión visible la celda necesita ancho REAL o el texto
+        // se recorta a nada; la rejilla ya scrollea en horizontal.
+        showLadder ? "min-h-12 min-w-[132px] py-1" : "h-12 min-w-[56px]",
         "transition-colors duration-150 hover:bg-accent",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       )}
@@ -1209,7 +1211,9 @@ function CatalogCell({
       </span>
       {/* LA PROGRESIÓN, legible sin abrir la celda (ver LadderPreview). */}
       {showLadder && ladder && <LadderPreview summary={ladder} />}
-      <div className="flex items-center gap-0.5">
+      {/* `flex-wrap`: con la progresión visible caben conteo + 2 badges y sin
+          esto se salían de la celda pisando a la vecina. */}
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-0.5">
         <span className="text-[11px] tabular-nums leading-none text-muted-foreground">
           {row.ladder_count} pelda{row.ladder_count === 1 ? "ño" : "ños"}
         </span>

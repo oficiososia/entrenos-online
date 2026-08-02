@@ -19,18 +19,21 @@ export function LadderPreview({ summary }: { summary: LadderSummary }) {
   if (summary.count === 0) return null;
 
   return (
+    // `min-w-0` en el contenedor Y en cada span: sin él, un hijo flex se niega
+    // a encogerse por debajo de su contenido y `truncate` no recorta nada — el
+    // texto se desborda y se pisa con el de la celda de al lado.
     <div
       data-testid="ladder-preview"
-      className="flex w-full flex-col items-center gap-px overflow-hidden px-0.5"
+      className="flex w-full min-w-0 flex-col items-center gap-px overflow-hidden px-0.5"
     >
       {summary.prefix && (
-        <span className="max-w-full truncate font-mono text-[10px] leading-tight text-foreground/70">
+        <span className="w-full min-w-0 truncate text-center font-mono text-[10px] leading-tight text-foreground/70">
           {summary.prefix}
         </span>
       )}
       <span
         className={cn(
-          "max-w-full truncate font-mono text-[10px] leading-tight",
+          "w-full min-w-0 truncate text-center font-mono text-[10px] leading-tight",
           // Una escalera que no progresa se pinta apagada: no es contenido
           // que el coach deba leer, es una celda pendiente de trabajo.
           summary.isDegenerate ? "text-muted-foreground" : "text-foreground/90",
