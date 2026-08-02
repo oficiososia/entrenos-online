@@ -38,6 +38,11 @@ interface FlatSegment {
   inZone: boolean;
   /** Dosis del tramo, en la unidad dominante del entreno (s o m). */
   amount: number;
+  /**
+   * true si el tramo tenía su dosis en la OTRA unidad (un descanso en tiempo
+   * dentro de una sesión en metros). No suma, pero corta la racha.
+   */
+  crossUnit?: boolean;
 }
 
 export interface HardnessMetrics {
@@ -49,6 +54,13 @@ export interface HardnessMetrics {
    * propia unidad en vez de descartarlos.
    */
   unit: "s" | "m" | null;
+  /**
+   * false cuando el entreno mezcla unidades (trabajo en metros con descansos
+   * en tiempo, la notación normal del coach): la recuperación queda
+   * infravalorada y `density` sale inflada. En ese caso `hardness` se apoya
+   * SOLO en `continuity`, que sigue siendo exacta.
+   */
+  densityReliable: boolean;
   /** Trabajo en la zona objetivo, en `unit`. */
   zoneSeconds: number;
   /** Fuera de la zona (descansos y tramos de zona menor), en `unit`. */
@@ -185,11 +197,26 @@ function flatten(
       flatten(s.children, targetZone, unit, out, workTolerance);
       continue;
     }
-    // Un entreno se mide ENTERO en su unidad dominante. Los tramos en la otra
-    // unidad se ignoran (mezclar metros y segundos daría un número sin
-    // sentido); si eso vaciara el entreno, `measurable` sale false.
+    // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
+    // segundos daría un número sin sentido.
+    //
+    // PERO un tramo en la OTRA unidad no se puede IGNORAR. `11x1000Z4 r=1'30"`
+    // es trabajo en metros con descansos en tiempo — la notación normal del
+    // coach. Al saltarse esos descansos, las 11 repeticiones se fusionaban en
+    // una sola tirada continua sin recuperación: densidad 1,00 y continuidad
+    // 1,00 en el 61% de los entrenos por distancia (536 de 881). Salían como
+    // "escaleras planas" cuando en realidad estaban mal medidas.
+    //
+    // Solución: el tramo en la otra unidad NO suma dosis (no se puede) pero SÍ
+    // CORTA la racha, que es su efecto real. Y marca la medida: con la
+    // recuperación infravalorada, la densidad deja de ser fiable — la
+    // continuidad, que solo depende de dónde se corta, sigue siendo exacta.
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
-    if (amount <= 0) continue;
+    const otherUnitAmount = unit === "s" ? (s.distance_m ?? 0) : (s.duration_s ?? 0);
+    if (amount <= 0) {
+      if (otherUnitAmount > 0) out.push({ inZone: false, amount: 0, crossUnit: true });
+      continue; // sin dosis en ninguna unidad: no es un tramo real
+    }
     const zone = s.target?.zone;
     // Un `rest` explícito NUNCA es trabajo, diga la zona que diga. Para el
     // resto, cuenta como trabajo si su zona está a `workTolerance` escalones o
@@ -240,6 +267,7 @@ export function measureHardness(
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
     unit: null,
+    densityReliable: false,
     zoneSeconds: 0,
     recoverySeconds: 0,
     longestBoutSeconds: 0,
@@ -266,7 +294,15 @@ export function measureHardness(
   let pieces = 0;
   let longestBout = 0;
   let currentBout = 0;
+  let hasCrossUnit = false;
   for (const seg of flat) {
+    if (seg.crossUnit) {
+      // Dosis en la otra unidad: no suma, pero corta la racha (es un descanso
+      // real). Deja la recuperación infravalorada → la densidad no es fiable.
+      hasCrossUnit = true;
+      currentBout = 0;
+      continue;
+    }
     if (seg.inZone) {
       if (currentBout === 0) pieces += 1;
       currentBout += seg.amount;
@@ -284,11 +320,20 @@ export function measureHardness(
   const density = total > 0 ? zoneSeconds / total : 0;
   const continuity = longestBout / zoneSeconds;
   const w = opts?.weights ?? DEFAULT_HARDNESS_WEIGHTS;
-  const wSum = w.density + w.continuity;
-  const hardness = wSum > 0 ? (density * w.density + continuity * w.continuity) / wSum : 0;
+  // Con descansos en la otra unidad la densidad está inflada (falta la
+  // recuperación que no se pudo sumar). En ese caso la dureza se apoya SOLO en
+  // la continuidad, que sí es exacta porque solo depende de dónde se corta.
+  // Mentir con un número redondo sería peor que apoyarse en lo que sí se sabe.
+  const densityReliable = !hasCrossUnit;
+  const wSum = densityReliable ? w.density + w.continuity : w.continuity;
+  const hardness =
+    wSum > 0
+      ? ((densityReliable ? density * w.density : 0) + continuity * w.continuity) / wSum
+      : 0;
 
   return {
     unit,
+    densityReliable,
     zoneSeconds,
     recoverySeconds,
     longestBoutSeconds: longestBout,

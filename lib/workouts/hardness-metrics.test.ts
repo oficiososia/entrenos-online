@@ -44,6 +44,7 @@ function continuous(seconds: number, zone = "Z4"): WorkoutStructure {
 function fx(overrides: Partial<HardnessMetrics>): HardnessMetrics {
   return {
     unit: "s",
+    densityReliable: true,
     zoneSeconds: 100,
     recoverySeconds: 50,
     longestBoutSeconds: 50,
