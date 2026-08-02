@@ -57,14 +57,6 @@ import { cn } from "@/lib/utils";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
 import {
-  buildPeldanoWeekRows,
-  buildLadderSavePayload,
-  nextPeldanoNumber,
-  blankPeldanoWeekRow,
-  type RawPeldano,
-  type PeldanoWeekRow,
-} from "@/lib/library/week-steps";
-import {
   LadderPreview,
   NoLadderBadge,
   LADDER_VIEW_LABELS,
@@ -1385,7 +1377,7 @@ interface CellEditorProps {
   coord: CellCoord;
   disc: SidebarDisc;
   initialText: string;
-  initialPeldanos: RawPeldano[];
+  initialPeldanos: Array<{ id: number; idx: number; text: string; peldano_locked: boolean }>;
   blockId: number | null;
   /** F4: derivation state for badge / override UX. */
   derivationState: CellDerivationState;
@@ -1735,7 +1727,7 @@ const WEEK_COLUMNS: ReadonlyArray<{ field: "week1" | "week2" | "week3"; label: s
   { field: "week3", label: "S3", title: "Semana 3" },
 ];
 
-export function PeldanosEditor({
+function PeldanosEditor({
   coord,
   disc,
   initialPeldanos,
@@ -1746,25 +1738,26 @@ export function PeldanosEditor({
   onRefresh,
 }: CellEditorProps) {
   const router = useRouter();
-  const [rows, setRows] = React.useState<PeldanoWeekRow[]>(() =>
-    buildPeldanoWeekRows(initialPeldanos),
+  const [rows, setRows] = React.useState(() =>
+    initialPeldanos.map((p) => ({ id: p.id, peldano: p.idx, text: p.text, peldano_locked: p.peldano_locked })),
   );
   const [pending, startTransition] = React.useTransition();
   const [lockPending, startLockTransition] = React.useTransition();
 
-  function updateRow(i: number, field: WeekColumnField, value: string) {
-    setRows((r) => r.map((row, idx) => (idx === i ? { ...row, [field]: value } : row)));
+  function updateRow(i: number, text: string) {
+    setRows((r) => r.map((row, idx) => (idx === i ? { ...row, text } : row)));
   }
   function addRow() {
-    setRows((r) => [...r, blankPeldanoWeekRow(nextPeldanoNumber(r))]);
+    setRows((r) => [
+      ...r,
+      { id: 0, peldano: (r.length ? Math.max(...r.map((x) => x.peldano)) : 0) + 1, text: "", peldano_locked: false },
+    ]);
   }
 
   function save() {
-    // Eje PELDAÑO-SEMANA (doctrina-escalera.md §1): cada peldaño viaja con
-    // sus 3 columnas de semana (vacías o no) — el servidor hace upsert de
-    // las que traen texto y borra las vacías, así una semana que el coach
-    // limpia y guarda no reaparece fantasma al refrescar.
-    const peldanos = buildLadderSavePayload(rows);
+    const peldanos = rows
+      .map((r) => ({ peldano: r.peldano, text: r.text.trim() }))
+      .filter((p) => p.text.length > 0);
     if (peldanos.length === 0) {
       toast.error("No hay peldaños que guardar.");
       return;
@@ -1887,98 +1880,47 @@ export function PeldanosEditor({
 
       <p className="-mt-1 text-[10px] text-muted-foreground">
         Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que haya.
-        <br />
-        Semana 1-3 = la rampa hasta FINAL (el entreno que ya se ve en la rejilla). Deja en
-        blanco las semanas que no quieras fijar todavía.
       </p>
 
-      <div className="max-h-[48vh] overflow-y-auto pr-1">
-        <table className="w-full table-fixed border-separate border-spacing-1">
-          <caption className="sr-only">
-            Rampa semanal por peldaño: semana 1, semana 2, semana 3 y entreno final.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" className="w-[8%]">
-                <span className="sr-only">Peldaño</span>
-              </th>
-              {WEEK_COLUMNS.map((col) => (
-                <th
-                  key={col.field}
-                  scope="col"
-                  title={col.title}
-                  className="w-[23%] text-center text-[9px] font-semibold uppercase text-muted-foreground"
+      <div className="flex max-h-[48vh] flex-col gap-1.5 overflow-y-auto pr-1">
+        {rows.map((row, i) => (
+          <div key={i} className="flex items-start gap-1.5">
+            <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5">
+              <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
+                {row.peldano}
+              </span>
+              {/* F4: per-peldaño lock indicator (visible for derived levels in families) */}
+              {(derivationState === "auto" || derivationState === "locked") && (
+                <button
+                  type="button"
+                  onClick={() => handleTogglePeldanoLock(row.id, row.peldano, row.peldano_locked)}
+                  disabled={lockPending}
+                  className={cn(
+                    "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                    row.peldano_locked
+                      ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
+                      : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-accent",
+                  )}
+                  aria-label={row.peldano_locked ? `Desbloquear peldaño ${row.peldano}` : `Fijar peldaño ${row.peldano}`}
+                  title={row.peldano_locked ? "Fijado — click para desvincular" : "Auto — click para fijar"}
                 >
-                  {col.label}
-                </th>
-              ))}
-              <th
-                scope="col"
-                title="Entreno final — el que ya se muestra en la rejilla"
-                className="w-[23%] text-center text-[9px] font-semibold uppercase text-foreground"
-              >
-                Final
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr key={i}>
-                <td className="align-top">
-                  <div className="flex flex-col items-center gap-0.5 pt-1.5">
-                    <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
-                      {row.peldano}
-                    </span>
-                    {/* F4: per-peldaño lock indicator (visible for derived levels in families) */}
-                    {(derivationState === "auto" || derivationState === "locked") && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleTogglePeldanoLock(row.workoutId, row.peldano, row.peldano_locked)
-                        }
-                        disabled={lockPending}
-                        className={cn(
-                          "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                          row.peldano_locked
-                            ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                            : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-accent",
-                        )}
-                        aria-label={row.peldano_locked ? `Desbloquear peldaño ${row.peldano}` : `Fijar peldaño ${row.peldano}`}
-                        title={row.peldano_locked ? "Fijado — click para desvincular" : "Auto — click para fijar"}
-                      >
-                        {row.peldano_locked ? (
-                          <Lock className="size-2.5" />
-                        ) : (
-                          <LockOpen className="size-2.5" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </td>
-                {WEEK_COLUMNS.map((col) => (
-                  <td key={col.field} className="align-top">
-                    <Textarea
-                      value={row[col.field]}
-                      onChange={(e) => updateRow(i, col.field, e.target.value)}
-                      rows={1}
-                      className="min-h-8 w-full resize-y font-mono text-[11px] leading-snug"
-                      aria-label={`${col.title} · Peldaño ${row.peldano}`}
-                    />
-                  </td>
-                ))}
-                <td className="align-top">
-                  <Textarea
-                    value={row.final}
-                    onChange={(e) => updateRow(i, "final", e.target.value)}
-                    rows={1}
-                    className="min-h-8 w-full resize-y font-mono text-[12px] font-medium leading-snug"
-                    aria-label={`Peldaño ${row.peldano}`}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  {row.peldano_locked ? (
+                    <Lock className="size-2.5" />
+                  ) : (
+                    <LockOpen className="size-2.5" />
+                  )}
+                </button>
+              )}
+            </div>
+            <Textarea
+              value={row.text}
+              onChange={(e) => updateRow(i, e.target.value)}
+              rows={1}
+              className="min-h-8 resize-y font-mono text-[12px] leading-snug"
+              aria-label={`Peldaño ${row.peldano}`}
+            />
+          </div>
+        ))}
       </div>
 
       <Button
@@ -2006,7 +1948,7 @@ export function PeldanosEditor({
           type="button"
           size="sm"
           variant="secondary"
-          onClick={() => onGenerateLadder(rows[0]?.final ?? "")}
+          onClick={() => onGenerateLadder(rows[0]?.text ?? "")}
           disabled={pending}
           aria-label="Regenerar peldaños con IA"
           title="Regenerar la escalera con IA"

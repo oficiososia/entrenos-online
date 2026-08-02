@@ -89,22 +89,12 @@ const batchClearSchema = z.object({
     .max(400),
 });
 
-// Semana 1..3 del eje PELDAÑO-SEMANA (doctrina-escalera.md §1). `text` acepta
-// vacío a propósito: una semana vacía es una instrucción de BORRADO explícita
-// (ver writeWeekSteps en lib/library/catalog-cell-core.ts), no un error — el
-// coach no tiene por qué rellenar las 3.
-const weekStepSchema = z.object({
-  week_in_meso: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  text: z.string().trim().max(4000),
-});
-
 const setLadderSchema = cellCoordSchema.extend({
   peldanos: z
     .array(
       z.object({
         peldano: z.number().int().min(1).max(12),
         text: z.string().trim().min(1).max(4000),
-        weeks: z.array(weekStepSchema).max(3).optional(),
       }),
     )
     .min(1)
