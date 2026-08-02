@@ -18,6 +18,7 @@ import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { measureHardness } from "@/lib/workouts/hardness";
+import { classifyProgressionMechanic } from "@/lib/workouts/hardness-metrics";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 const MIN_RUNGS = 8;
@@ -140,12 +141,11 @@ async function main() {
     const dens = metrics.map((m) => m.density);
     const cont = metrics.map((m) => m.continuity);
 
-    // ¿Qué mecánica domina? La dimensión que más recorrido tiene.
-    const range = (a: number[]) => Math.max(...a) - Math.min(...a);
-    const rd = range(dens);
-    const rc = range(cont);
-    const mecanica =
-      rd < 0.02 && rc < 0.02 ? "PLANA" : rd > rc * 1.5 ? "densidad" : rc > rd * 1.5 ? "consolidacion" : "mixta";
+    // ¿Qué mecánica domina? Regla centralizada en lib/workouts/hardness-metrics.ts
+    // (classifyProgressionMechanic) — D4.3 la extrajo de aquí para que la
+    // persistencia de workout_blocks.progression_mechanic use EXACTAMENTE la
+    // misma regla que este informe, sin dos copias que puedan divergir.
+    const mecanica = classifyProgressionMechanic(dens, cont);
 
     const r0 = rows[0]!;
     results.push({
@@ -249,6 +249,70 @@ async function main() {
     }
   }
   const best3 = grid.reduce((a, b) => (Number.isFinite(b.rho) && b.rho > a.rho ? b : a), grid[0]!);
+
+  /**
+   * ENTRENOS MIXTOS. ¿Cuántas zonas por debajo de la objetivo siguen contando
+   * como TRABAJO? Con tolerancia 0 (solo la zona exacta), en
+   * `4x(60"Z6 + 40"Z7)` el minuto a Z6 cuenta como descanso — absurdo, y son
+   * justo las escaleras que peor reproducían su orden. Se decide por
+   * contraste, no a ojo.
+   */
+  /** ¿Este bloque son entrenos MIXTOS? (dos o más zonas duras distintas). */
+  const isMixedBlock = (rows: Row[]): boolean => {
+    const hard = new Set<number>();
+    const visit = (steps: unknown): void => {
+      if (!Array.isArray(steps)) return;
+      for (const s of steps as Array<Record<string, unknown>>) {
+        visit(s.children);
+        const z = (s.target as Record<string, unknown> | undefined)?.zone;
+        if (typeof z === "string" && s.type !== "rest") {
+          const m = /^Z(\d+)$/i.exec(z);
+          if (m && Number(m[1]) >= 3) hard.add(Number(m[1]));
+        }
+      }
+    };
+    for (const r of rows) visit((r.structure as Record<string, unknown> | null)?.steps);
+    return hard.size >= 2;
+  };
+
+  const tolSweep: Array<{
+    tol: number;
+    rho: number;
+    perfect: number;
+    medibles: number;
+    rhoMixtos: number;
+    nMixtos: number;
+  }> = [];
+  for (const tol of [0, 1, 2]) {
+    const rhos: number[] = [];
+    const rhosMix: number[] = [];
+    let p = 0;
+    let med = 0;
+    for (const [, rowsRaw] of byBlock) {
+      const rows = [...rowsRaw].sort((a, b) => a.variation_index - b.variation_index);
+      if (rows.length < MIN_RUNGS) continue;
+      const ms = rows.map((r) =>
+        measureHardness(r.structure as WorkoutStructure | null, { workTolerance: tol }),
+      );
+      if (ms.filter((m) => m.measurable).length < MIN_RUNGS) continue;
+      med++;
+      const hs = ms.map((m) => m.hardness);
+      const rho = spearman(hs);
+      if (Number.isFinite(rho)) {
+        rhos.push(rho);
+        if (isMixedBlock(rows)) rhosMix.push(rho);
+      }
+      if (inversions(hs) === 0) p++;
+    }
+    tolSweep.push({
+      tol,
+      rho: rhos.length ? rhos.reduce((s, x) => s + x, 0) / rhos.length : NaN,
+      perfect: p,
+      medibles: med,
+      rhoMixtos: rhosMix.length ? rhosMix.reduce((s, x) => s + x, 0) / rhosMix.length : NaN,
+      nMixtos: rhosMix.length,
+    });
+  }
   const good = valid.filter((r) => r.rhoHard >= 0.8).length;
   const bad = [...valid].sort((a, b) => a.rhoHard - b.rhoHard).slice(0, 15);
   const byMec = new Map<string, number>();
@@ -318,6 +382,11 @@ async function main() {
     `MEJOR 3D volumen=${best3.wv.toFixed(1)} densidad=${best3.wd.toFixed(1)} continuidad=${best3.wc.toFixed(1)} → rho ${best3.rho.toFixed(3)} · sin inversiones ${best3.perfect}/${valid.length}`,
   );
   console.log(`Mecánicas: ${[...byMec].map(([k, v]) => `${k}=${v}`).join(" · ")}`);
+  for (const t of tolSweep) {
+    console.log(
+      `Tolerancia ${t.tol} → TODAS rho ${t.rho.toFixed(3)} · MIXTAS rho ${t.rhoMixtos.toFixed(3)} (n=${t.nMixtos}) · sin inversiones ${t.perfect}/${t.medibles}`,
+    );
+  }
   console.log(`Informe: ${out}`);
 }
 

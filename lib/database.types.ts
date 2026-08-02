@@ -2236,6 +2236,7 @@ export type Database = {
           discipline_id: number
           estimated_tss: number | null
           family_id: string | null
+          hardness_span: number | null
           id: number
           level_id: number
           level_locked: boolean
@@ -2243,6 +2244,7 @@ export type Database = {
           notes: string | null
           objective_id: number
           owner_user_id: string | null
+          progression_mechanic: string | null
           progression_proposal_source: string | null
           progression_rules: Json | null
           progression_rules_accepted_at: string | null
@@ -2260,6 +2262,7 @@ export type Database = {
           discipline_id: number
           estimated_tss?: number | null
           family_id?: string | null
+          hardness_span?: number | null
           id?: never
           level_id: number
           level_locked?: boolean
@@ -2267,6 +2270,7 @@ export type Database = {
           notes?: string | null
           objective_id: number
           owner_user_id?: string | null
+          progression_mechanic?: string | null
           progression_proposal_source?: string | null
           progression_rules?: Json | null
           progression_rules_accepted_at?: string | null
@@ -2284,6 +2288,7 @@ export type Database = {
           discipline_id?: number
           estimated_tss?: number | null
           family_id?: string | null
+          hardness_span?: number | null
           id?: never
           level_id?: number
           level_locked?: boolean
@@ -2291,6 +2296,7 @@ export type Database = {
           notes?: string | null
           objective_id?: number
           owner_user_id?: string | null
+          progression_mechanic?: string | null
           progression_proposal_source?: string | null
           progression_rules?: Json | null
           progression_rules_accepted_at?: string | null
@@ -2633,39 +2639,66 @@ export type Database = {
       workouts: {
         Row: {
           block_id: number
+          continuity: number | null
           created_at: string
+          density: number | null
           description: string
+          hardness: number | null
           id: number
+          longest_bout: number | null
+          measure_unit: string | null
+          metrics_computed_at: string | null
           parent_workout_id: number | null
           peldano_locked: boolean
+          pieces: number | null
+          recovery_amount: number | null
           source: string | null
           structure: Json | null
           structure_status: string
           variation_index: number
+          zone_amount: number | null
         }
         Insert: {
           block_id: number
+          continuity?: number | null
           created_at?: string
+          density?: number | null
           description: string
+          hardness?: number | null
           id?: never
+          longest_bout?: number | null
+          measure_unit?: string | null
+          metrics_computed_at?: string | null
           parent_workout_id?: number | null
           peldano_locked?: boolean
+          pieces?: number | null
+          recovery_amount?: number | null
           source?: string | null
           structure?: Json | null
           structure_status?: string
           variation_index: number
+          zone_amount?: number | null
         }
         Update: {
           block_id?: number
+          continuity?: number | null
           created_at?: string
+          density?: number | null
           description?: string
+          hardness?: number | null
           id?: never
+          longest_bout?: number | null
+          measure_unit?: string | null
+          metrics_computed_at?: string | null
           parent_workout_id?: number | null
           peldano_locked?: boolean
+          pieces?: number | null
+          recovery_amount?: number | null
           source?: string | null
           structure?: Json | null
           structure_status?: string
           variation_index?: number
+          zone_amount?: number | null
         }
         Relationships: [
           {

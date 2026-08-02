@@ -11,6 +11,8 @@ import {
   workoutUpdateSchema,
   type BlockTargetsInput,
 } from "@/lib/schemas";
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
+import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 
 export type ActionResult<T = undefined> =
   | (T extends undefined ? { ok: true } : { ok: true } & T)
@@ -142,13 +144,17 @@ export async function createWorkout(
 
   const nextVariation = (maxRow?.variation_index ?? 0) + 1;
 
-  // 3. Insert the workout.
+  // 3. Insert the workout. This path never sets `structure` (no parsing here),
+  // so computeWorkoutHardnessPatch(null) always yields "not measurable" — but
+  // we still stamp it (D4.3: metrics_computed_at distinguishes "computed, not
+  // measurable" from "never computed").
   const { data: created, error: insertErr } = await supabase
     .from("workouts")
     .insert({
       block_id: blockId,
       description: parsed.data.description,
       variation_index: nextVariation,
+      ...computeWorkoutHardnessPatch(null),
     })
     .select("id")
     .single();
@@ -157,6 +163,10 @@ export async function createWorkout(
     console.error("[createWorkout] workout insert error:", insertErr);
     return { ok: false, error: readableSupabaseError(insertErr?.message) };
   }
+
+  // D4.3: este workout puede haberse sumado a un block YA existente (con
+  // peldaños previos) — refresca la mecánica dominante de esa escalera.
+  await syncBlockLadderMechanic(supabase, blockId);
 
   updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");

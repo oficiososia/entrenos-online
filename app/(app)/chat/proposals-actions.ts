@@ -17,6 +17,8 @@ import {
 } from "@/lib/workouts/structure-to-description";
 import { generateAllVariations } from "@/lib/library/variation-cache";
 import { updateFamilyProgress } from "@/lib/planning/family-progress";
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de retorno                                                           */
@@ -596,24 +598,49 @@ export async function acceptNewWorkoutProposal(
 
   const result = data as { workout_id: number; assignment_id: string };
 
-  // Fire-and-forget: generate all level×week variations for the new block.
-  // The workout already exists — variations are a cache, so errors are non-fatal.
+  // Fire-and-forget: refresh D4.3 hardness metrics + generate all level×week
+  // variations for the new block. The workout already exists — both are
+  // derived/cache data, so errors here are non-fatal.
+  //
+  // D4.3 gap this closes: create_workout_and_assign (plpgsql RPC, see
+  // supabase/migrations/20260606065418_rpc_create_workout_and_assign.sql)
+  // writes workouts.structure directly in SQL — it cannot call the TS
+  // measureHardness() pure function, so the hardness columns never get
+  // computed inside the RPC itself. We compute them here, right after the RPC
+  // returns, with the SAME computeWorkoutHardnessPatch used by every other
+  // write site (lib/workouts/hardness-metrics.ts) — no second implementation.
+  // No block-level ladder sync: create_workout_and_assign always creates a
+  // BRAND NEW block with a single peldaño (variation_index=0), and
+  // computeLadderMechanic() needs >=2 measurable peldaños to say anything.
   if (result.workout_id) {
-    // The RPC returns a workout id; we need the block_id. Read it async.
+    // The RPC returns a workout id; we need block_id (for the variation cache)
+    // and structure (for the hardness patch). Read both async.
     (async () => {
       try {
         const supa = await createClient();
         const { data: wRow } = await supa
           .from("workouts")
-          .select("block_id")
+          .select("id, block_id, structure")
           .eq("id", result.workout_id)
           .maybeSingle();
+        if (wRow) {
+          const { error: metricsErr } = await supa
+            .from("workouts")
+            .update(computeWorkoutHardnessPatch(wRow.structure as WorkoutStructure | null))
+            .eq("id", wRow.id);
+          if (metricsErr) {
+            console.error(
+              "[acceptNewWorkoutProposal] hardness metrics update failed (non-fatal):",
+              metricsErr.message,
+            );
+          }
+        }
         if (wRow?.block_id) {
           await generateAllVariations(wRow.block_id);
         }
       } catch (err) {
         console.error(
-          "[acceptNewWorkoutProposal] generateAllVariations failed (non-fatal):",
+          "[acceptNewWorkoutProposal] post-create enrichment failed (non-fatal):",
           err,
         );
       }

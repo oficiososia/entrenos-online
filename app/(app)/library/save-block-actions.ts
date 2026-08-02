@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -272,11 +273,19 @@ export async function createBlockFromSegment(
   // Los tres consumidores activos (metrics-sql, coach-queries, tools.ts) ahora leen
   // coalesce(workouts.structure, workout_blocks.structure) — no es necesario duplicar
   // structure en workouts. La fuente de verdad canónica es workout_blocks.structure.
+  //
+  // D4.3: las MÉTRICAS de dureza sí van en este workout (son escalares
+  // derivados, no el JSON de structure) — se calculan de la misma `structure`
+  // local que se acaba de escribir en workout_blocks, para que el peldaño
+  // recién creado no se quede sin medir. No hay sync de mecánica de escalera
+  // aquí: este block nace con un único peldaño (variation_index=1) y
+  // computeLadderMechanic exige >=2 medibles — ver block-hardness-sync.ts.
   const { error: workoutInsertErr } = await supabase.from("workouts").insert({
     block_id: blockRow.id,
     variation_index: 1,
     description,
     structure_status: structureStatus,
+    ...computeWorkoutHardnessPatch(structure),
   });
 
   if (workoutInsertErr) {

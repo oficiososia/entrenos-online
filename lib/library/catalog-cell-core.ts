@@ -12,6 +12,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
+import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
@@ -153,6 +155,10 @@ async function writeBaseVariation(
     description,
     structure_status: status,
     structure: structure as never,
+    // D4.3: métricas de dureza DERIVADAS de `structure` — se recalculan en
+    // cada escritura para que nunca se desincronicen en silencio (ver
+    // lib/workouts/hardness-metrics.ts y la migración de estas columnas).
+    ...computeWorkoutHardnessPatch(structure),
   };
   if (existing) {
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
@@ -212,6 +218,8 @@ async function insertNextVariation(
       description,
       structure_status: status,
       structure: structure as never,
+      // D4.3: métricas de dureza DERIVADAS — ver writeBaseVariation más arriba.
+      ...computeWorkoutHardnessPatch(structure),
       // Solo se incluyen si el llamante pasa linaje (REFERENCIA→MODIFICACIÓN).
       ...(lineage?.parent_workout_id != null
         ? { parent_workout_id: lineage.parent_workout_id }
@@ -263,6 +271,11 @@ export async function upsertCellCore(
 
   const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
   if (wErr) return { ok: false, error: wErr };
+
+  // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
+  // ya sembrados por setLadderCore/propagateFamily; este peldaño-1 pudo
+  // acabar de cambiar su dureza). Best-effort, ver block-hardness-sync.ts.
+  await syncBlockLadderMechanic(supabase, blockRow.id);
 
   return { ok: true, data: { block_id: blockRow.id } };
 }
@@ -326,6 +339,9 @@ export async function upsertCellWithStructureCore(
   const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure);
   if (!inserted.ok) return inserted;
 
+  // D4.3: la nueva variación puede alargar (o crear) la escalera del block.
+  await syncBlockLadderMechanic(supabase, blockRow.id);
+
   return {
     ok: true,
     data: { block_id: blockRow.id, variation_index: inserted.variation_index },
@@ -377,9 +393,12 @@ export async function applySwimVariationCore(
         description: desc,
         structure: structure as never,
         structure_status: "manual",
+        // D4.3: la estructura cambió → sus métricas de dureza también.
+        ...computeWorkoutHardnessPatch(structure),
       })
       .eq("id", target.id);
     if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    await syncBlockLadderMechanic(supabase, target.block_id);
     return { ok: true, data: { workout_id: target.id, block_id: target.block_id, mode } };
   }
 
@@ -393,6 +412,7 @@ export async function applySwimVariationCore(
     { parent_workout_id: target.id, source: "llm_variation" },
   );
   if (!inserted.ok) return inserted;
+  await syncBlockLadderMechanic(supabase, target.block_id);
   return {
     ok: true,
     data: { workout_id: inserted.workout_id, block_id: target.block_id, mode },
@@ -430,6 +450,18 @@ async function resolveIdMaps(supabase: Db, disciplineCode: string) {
   };
 }
 
+/**
+ * D4.3: cada celda escrita SÍ lleva sus métricas de dureza propias (vía
+ * `writeBaseVariation`, compartido con el resto del fichero) — lo que este
+ * batch NO hace, a propósito, es llamar a `syncBlockLadderMechanic` por cada
+ * celda: un fill-down/paste puede tocar hasta 400 celdas y cada una es
+ * típicamente peldaño único de su block (`computeLadderMechanic` da `null`
+ * con <2 medibles de todas formas), así que el coste de 400 lecturas extra no
+ * compraría nada. Si una celda de un batch resulta ser el 2º+ peldaño de un
+ * block ya existente, su mecánica se pondrá al día en el próximo guardado por
+ * `upsertCellCore`/`setLadderCore`, o en el backfill/guard periódicos
+ * (scripts/backfill-hardness-metrics.ts, scripts/verify-hardness-metrics.ts).
+ */
 export async function upsertCellsBatchCore(
   supabase: Db,
   userId: string,
@@ -651,5 +683,10 @@ export async function setLadderCore(
     else count++;
   }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar la escalera." };
+
+  // D4.3: mecánica dominante de la escalera recién escrita. UNA vez para toda
+  // la escalera (no por peldaño) — evita N lecturas redundantes del mismo block.
+  await syncBlockLadderMechanic(supabase, blockRow.id);
+
   return { ok: true, data: { block_id: blockRow.id, count } };
 }

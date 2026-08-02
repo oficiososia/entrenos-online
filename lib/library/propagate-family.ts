@@ -54,7 +54,9 @@ import type { Json } from "@/lib/database.types"
 import { resolveWithRule, type ProgressionRules } from "@/lib/library/block-resolver"
 import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
-import { isValidStructure } from "@/lib/workouts/structure"
+import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure"
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
+import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync"
 
 type Db = SupabaseClient<Database>
 
@@ -620,20 +622,35 @@ export async function propagateFamily(
         peldano_locked: false,
       }
 
+      // D4.3: métricas de dureza DERIVADAS de la estructura ESCALADA de ESTE
+      // nivel (no de la semilla): cada nivel tiene su propia dosis, así que
+      // recalculamos por peldaño derivado, no copiamos las del canónico.
+      const hardnessPatch = computeWorkoutHardnessPatch(
+        peldanoPayload.structure as unknown as WorkoutStructure | null,
+      )
+
       if (existing) {
         await supabase.from("workouts").update({
           description: peldanoPayload.description,
           structure: peldanoPayload.structure as never,
           structure_status: peldanoPayload.structure_status,
           peldano_locked: false,
+          ...hardnessPatch,
         }).eq("id", existing.id)
       } else {
         await supabase.from("workouts").insert({
           ...peldanoPayload,
           structure: peldanoPayload.structure as never,
+          ...hardnessPatch,
         })
       }
     }
+
+    // D4.3: mecánica dominante de la escalera de ESTE nivel derivado — una
+    // vez por nivel tocado (no por peldaño). Best-effort: ver
+    // lib/library/block-hardness-sync.ts (no deshace los peldaños ya escritos
+    // si este paso falla).
+    await syncBlockLadderMechanic(supabase, blockInfo.block_id)
 
     // 5f. Actualizar targets y derived_from_canonical_at del block-nivel
     await supabase

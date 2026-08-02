@@ -83,6 +83,35 @@ export interface HardnessWeights {
 }
 
 /**
+ * ENTRENOS MIXTOS — hipótesis probada y DESCARTADA con datos.
+ *
+ * Muchas sesiones combinan dos zonas duras: `4x(60"Z6 r'=60"Z1 + 40"Z7) R'=3'`
+ * es Z6 Y Z7. Contando solo la zona más alta (Z7) como trabajo, ese minuto a
+ * Z6 cuenta como recuperación — que parecía un error obvio, porque un minuto
+ * a Z6 no es descansar. La hipótesis era que contar la zona adyacente como
+ * trabajo arreglaría esas escaleras (eran las que peor reproducían el orden
+ * del coach, ρ≈0,48).
+ *
+ * Se midió. Es FALSA, y de forma rotunda (163 escaleras, de ellas 25 mixtas;
+ * scripts/eval/hardness-validate.ts):
+ *
+ *   tolerancia 0 (solo la zona exacta) → todas 0,673 · MIXTAS 0,669
+ *   tolerancia 1 (la adyacente cuenta) → todas 0,636 · MIXTAS 0,426
+ *   tolerancia 2                       → todas 0,637 · MIXTAS 0,426
+ *
+ * La lectura de método: en un entreno mixto el coach PROGRESA LA ZONA ALTA;
+ * el tramo de la zona inferior es sostén/andamio, no la dosis que mueve. Al
+ * meterlo en el saco del trabajo, todos los peldaños se parecen y la medida
+ * pierde la capacidad de distinguirlos — que es justo lo contrario de lo que
+ * se buscaba.
+ *
+ * El parámetro se conserva (ya está medido y podría servir para otra
+ * disciplina o para un análisis puntual), pero el DEFECTO es 0: solo la zona
+ * objetivo es trabajo.
+ */
+export const DEFAULT_WORK_TOLERANCE = 0;
+
+/**
  * CALIBRADOS contra el orden real del coach (163 escaleras completas de su
  * catálogo, scripts/eval/hardness-validate.ts): barriendo el peso, el que
  * mejor reproduce su criterio es ~0,3 densidad / 0,7 continuidad. Es decir:
@@ -144,15 +173,16 @@ function flatten(
   targetZone: string,
   unit: "s" | "m",
   out: FlatSegment[],
+  workTolerance: number,
 ): void {
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
-      for (let i = 0; i < reps; i++) flatten(s.children, targetZone, unit, out);
+      for (let i = 0; i < reps; i++) flatten(s.children, targetZone, unit, out, workTolerance);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out);
+      flatten(s.children, targetZone, unit, out, workTolerance);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante. Los tramos en la otra
@@ -161,7 +191,17 @@ function flatten(
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
     if (amount <= 0) continue;
     const zone = s.target?.zone;
-    const inZone = s.type !== "rest" && typeof zone === "string" && zone.toUpperCase() === targetZone.toUpperCase();
+    // Un `rest` explícito NUNCA es trabajo, diga la zona que diga. Para el
+    // resto, cuenta como trabajo si su zona está a `workTolerance` escalones o
+    // menos por debajo de la objetivo (ver DEFAULT_WORK_TOLERANCE: los mixtos).
+    const targetRank = zoneRank(targetZone);
+    const segRank = typeof zone === "string" ? zoneRank(zone) : null;
+    const inZone =
+      s.type !== "rest" &&
+      segRank !== null &&
+      targetRank !== null &&
+      segRank <= targetRank &&
+      targetRank - segRank <= workTolerance;
     out.push({ inZone, amount });
   }
 }
@@ -196,7 +236,7 @@ function dominantUnit(steps: readonly Step[]): "s" | "m" | null {
  */
 export function measureHardness(
   structure: WorkoutStructure | null | undefined,
-  opts?: { targetZone?: string; weights?: HardnessWeights },
+  opts?: { targetZone?: string; weights?: HardnessWeights; workTolerance?: number },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
     unit: null,
@@ -218,7 +258,7 @@ export function measureHardness(
   if (!unit) return empty;
 
   const flat: FlatSegment[] = [];
-  flatten(structure.steps, targetZone, unit, flat);
+  flatten(structure.steps, targetZone, unit, flat, opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE);
   if (flat.length === 0) return empty;
 
   let zoneSeconds = 0;
