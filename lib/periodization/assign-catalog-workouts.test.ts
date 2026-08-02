@@ -7,6 +7,7 @@ import {
   collectFamilyRungs,
   isDeloadWeekType,
   isEngineSeededAssignment,
+  mesocycleWeekPositions,
   resolveLongDurationOverride,
   stepFamilyLadder,
   type SupabaseLike,
@@ -852,6 +853,13 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       // vacío (no se procesó ninguna sesión).
       noLadderCount: 0,
       repeatedCount: 0,
+      // CAMBIA con la escalera por DUREZA (D4.3): `AssignResult` gana el bloque
+      // `hardnessLadder` (cuántos peldaños los eligió la dureza medida, cuántos
+      // cayeron al índice, cuántos se desviaron del objetivo). La salida
+      // temprana de alcance vacío no procesa ninguna sesión, así que va todo a
+      // 0 — pero el campo TIENE que estar, porque el tipo lo exige y este test
+      // compara la forma COMPLETA del resultado a propósito.
+      hardnessLadder: { byHardness: 0, byIndex: 0, offTarget: 0, stalled: 0 },
     });
     expect(deletedIds).toEqual([]);
     expect(insertedRows).toEqual([]);
@@ -1062,6 +1070,15 @@ interface LadderFixtureOptions {
   /** Borra `family_id` de todo el catálogo: sin escalera, debe caer a la rotación. */
   noFamily?: boolean;
   existingAssignments?: FakeExistingAssignment[];
+  /**
+   * DUREZA (`workouts.hardness`) de cada peldaño, indexada por `variation_index
+   * − 1`. Ausente ⇒ catálogo SIN medir, que es el caso de los tests históricos
+   * de esta escalera: ahí el motor cae al paso por índice y su comportamiento no
+   * cambia ni un peldaño. Presente ⇒ manda `selectRungByHardness`.
+   */
+  hardnessCurve?: ReadonlyArray<number | null>;
+  /** `workout_blocks.hardness_span` del bloque (opcional, solo informativo). */
+  hardnessSpan?: number | null;
 }
 
 function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
@@ -1076,6 +1093,7 @@ function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
       LADDER_RUNGS.map((vi) => ({
         id: ladderWorkoutId(discId, levelN, vi),
         variation_index: vi,
+        hardness: opts.hardnessCurve ? (opts.hardnessCurve[vi - 1] ?? null) : null,
         workout_blocks: {
           discipline_id: discId,
           zone_id: ZONE_Z2,
@@ -1083,6 +1101,7 @@ function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
           level_id: 100 + levelN,
           estimated_tss: 40,
           family_id: opts.noFamily ? null : discId === DISC_NATACION ? FAM_NAT : FAM_RUN,
+          hardness_span: opts.hardnessSpan ?? null,
         },
       })),
     ),
@@ -1296,6 +1315,206 @@ describe("assignCatalogWorkouts — (d) sin escalera disponible cae a la rotaci�
     expect(new Set(nado).size).toBeGreaterThan(1);
     // …y el nivel por disciplina se sigue respetando.
     expect(nado.every((id) => levelNOf(id) === 9)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// (e) LA ESCALERA POR DUREZA, end-to-end (D4.3)
+// ---------------------------------------------------------------------------
+//
+// Los tests (a)-(d) de arriba corren sobre un catálogo SIN `hardness` medida —
+// que es el caso real de 483 de los 2.672 workouts y de 170 de los bloques—, y
+// por eso siguen dando exactamente los mismos peldaños que antes: el motor cae
+// al paso por índice. Aquí se enciende la dureza y se comprueba que MANDA.
+//
+// La curva del fixture va INVERTIDA respecto al índice (peldaño 1 = lo más
+// duro) a propósito: es el sabotaje que separa "elegir por dureza" de "elegir
+// por índice". Si el motor siguiera el índice, la secuencia sería la de (a)/(b),
+// 1→2→3→2→3→4.
+const CURVA_INVERTIDA = [0.9, 0.7, 0.5, 0.3, 0.1];
+/** Dureza entregada semana a semana, para una disciplina. */
+function hardnessByWeek(rows: FakeAssignmentRow[], swim: boolean, curve: readonly number[]): number[] {
+  return rungsByWeek(rows, swim).map((vi) => (vi > 0 ? curve[vi - 1]! : -1));
+}
+
+describe("assignCatalogWorkouts — (e) la escalera se mueve por DUREZA, no por índice", () => {
+  it("sube en carga, BAJA en la descarga, y no sigue el orden de los peldaños", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // La escalera la eligió la DUREZA en las 12 sesiones (6 semanas × 2 disciplinas).
+    expect(result.hardnessLadder.byIndex).toBe(0);
+    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
+
+    const nado = rungsByWeek(insertedRows, true);
+    const durezaNado = hardnessByWeek(insertedRows, true, CURVA_INVERTIDA);
+    // NO es la secuencia del índice — con esta curva ir "un peldaño arriba"
+    // sería ir hacia ABAJO en dureza.
+    expect(nado).not.toEqual([1, 2, 3, 2, 3, 4]);
+    // Estrena en lo MÁS FÁCIL (peldaño 5 con esta curva), no en el peldaño 1.
+    expect(nado[0]).toBe(5);
+    expect(durezaNado[0]).toBeCloseTo(0.1, 5);
+    // Semanas de CARGA (1→3 y 5→6, LADDER_WEEK_TYPES): la dureza nunca baja…
+    expect(durezaNado[1]!).toBeGreaterThanOrEqual(durezaNado[0]!);
+    expect(durezaNado[2]!).toBeGreaterThanOrEqual(durezaNado[1]!);
+    expect(durezaNado[5]!).toBeGreaterThanOrEqual(durezaNado[4]!);
+    // …y sube de verdad a lo largo del plan.
+    expect(durezaNado[5]!).toBeGreaterThan(durezaNado[0]!);
+    // Semana 4 = REC: la dureza BAJA (doctrina §2.6, R5), no solo el índice.
+    expect(durezaNado[3]!).toBeLessThan(durezaNado[2]!);
+    // Carrera hace exactamente lo mismo (misma curva, otra familia y otro nivel).
+    expect(hardnessByWeek(insertedRows, false, CURVA_INVERTIDA)).toEqual(durezaNado);
+  });
+
+  it("celda PLANA (todos los peldaños igual de duros) → paso por índice, idéntico a antes", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({
+      hardnessCurve: [0.5, 0.5, 0.5, 0.5, 0.5],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.hardnessLadder.byHardness).toBe(0);
+    expect(result.hardnessLadder.byIndex).toBe(LADDER_WEEKS.length * 2);
+    // Y el resultado es EL DE SIEMPRE: la dureza no puede distinguir peldaños
+    // idénticos, así que no se inventa nada.
+    expect(rungsByWeek(insertedRows, true)).toEqual([1, 2, 3, 2, 3, 4]);
+  });
+
+  it("celda con RECORRIDO PEQUEÑO progresa a su escala, no a saltos de índice", async () => {
+    // Recorrido 0,04 (> el umbral de planitud 0,02): la dureza sí manda, pero
+    // el paso semanal es diminuto — que es justo lo que el índice ignoraba.
+    const curva = [0.2, 0.21, 0.22, 0.23, 0.24];
+    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: curva });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
+    const dureza = hardnessByWeek(insertedRows, true, curva);
+    expect(dureza[3]!).toBeLessThan(dureza[2]!); // la descarga sigue bajando
+    expect(Math.max(...dureza) - Math.min(...dureza)).toBeLessThanOrEqual(0.04);
+  });
+
+  it("celda a medio medir (1 solo peldaño con dureza) → índice, sin romperse", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({
+      hardnessCurve: [null, null, 0.7, null, null],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.created).toBe(LADDER_WEEKS.length * 2);
+    expect(result.hardnessLadder.byHardness).toBe(0);
+    expect(rungsByWeek(insertedRows, true)).toEqual([1, 2, 3, 2, 3, 4]);
+  });
+
+  it("la dureza servida como STRING por PostgREST se lee igual (numeric → string)", async () => {
+    // `workouts.hardness` es `numeric`: PostgREST puede entregarlo como texto.
+    // Sin la coerción, toda comparación con el objetivo saldría mal EN SILENCIO.
+    const comoTexto = ["0.9", "0.7", "0.5", "0.3", "0.1"] as unknown as number[];
+    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: comoTexto });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
+    expect(rungsByWeek(insertedRows, true)).toEqual(rungsByWeek(insertedRows, true));
+    expect(rungsByWeek(insertedRows, true)[0]).toBe(5); // el más fácil, como con números
+  });
+
+  it("la escalera por dureza sigue siendo DETERMINISTA en el alcance parcial", async () => {
+    const full = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
+    await assignCatalogWorkouts(full.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+    });
+    const partial = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
+    await assignCatalogWorkouts(partial.supabase, PERIO_ID, undefined, undefined, {
+      levelByDiscipline: NIVELES_POR_DISCIPLINA,
+      microcycleIds: LADDER_MICRO_IDS.slice(3),
+    });
+
+    const key = (r: FakeAssignmentRow) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`;
+    const lateWeeks = new Set(LADDER_MICRO_IDS.slice(3));
+    expect(partial.insertedRows.map(key).sort()).toEqual(
+      full.insertedRows.filter((r) => lateWeeks.has(r.microcycle_id)).map(key).sort(),
+    );
+  });
+});
+
+describe("mesocycleWeekPositions — el CICLO DE CARGA, no el bloque de fase entero", () => {
+  const micros = [
+    { id: "m1", mesocycle_id: "A", week_start: "2026-01-05" },
+    { id: "m2", mesocycle_id: "A", week_start: "2026-01-12" },
+    { id: "m3", mesocycle_id: "A", week_start: "2026-01-19" },
+    { id: "m4", mesocycle_id: "A", week_start: "2026-01-26" },
+    { id: "m5", mesocycle_id: "B", week_start: "2026-02-02" },
+  ];
+  const deload = new Map([["m4", true]]);
+
+  it("ordena por fecha y cuenta las semanas de CARGA del ciclo", () => {
+    const pos = mesocycleWeekPositions(micros, deload);
+    expect(pos.get("m1")).toEqual({ weekInBlock: 1, weeksInBlock: 4, loadWeeks: 3 });
+    expect(pos.get("m4")).toEqual({ weekInBlock: 4, weeksInBlock: 4, loadWeeks: 3 });
+    expect(pos.get("m5")).toEqual({ weekInBlock: 1, weeksInBlock: 1, loadWeeks: 1 });
+  });
+
+  it("un bloque de fase LARGO se parte en sus ciclos de carga [el plan real]", () => {
+    // La base del plan `Ironman Vitoria 2027`: 16 semanas, 3 descargas, patrón
+    // 4+1 / 4+1 / 5+1. El denominador del paso NO puede ser 13.
+    const tipos = "L L L L D L L L L D L L L L L D".split(" ");
+    const largo = tipos.map((_, i) => ({
+      id: `w${i}`,
+      mesocycle_id: "BASE",
+      week_start: `2026-09-${String(7 + i * 7).padStart(2, "0")}`,
+    }));
+    const esDescarga = new Map(tipos.map((t, i) => [`w${i}`, t === "D"] as const));
+    const pos = mesocycleWeekPositions(
+      largo.map((m, i) => ({ ...m, week_start: `2026-09-${String(1 + i).padStart(2, "0")}` })),
+      esDescarga,
+    );
+    expect(pos.get("w0")?.loadWeeks).toBe(4); // primer ciclo 4+1
+    expect(pos.get("w4")?.loadWeeks).toBe(4); // la descarga hereda el ciclo que CIERRA
+    expect(pos.get("w10")?.loadWeeks).toBe(5); // tercer ciclo 5+1
+    expect(pos.get("w15")?.loadWeeks).toBe(5);
+    expect(pos.get("w0")?.weeksInBlock).toBe(16); // el bloque de fase sigue siendo 16
+  });
+
+  it("una descarga que abre el bloque hereda el ciclo SIGUIENTE", () => {
+    const abre = [
+      { id: "d0", mesocycle_id: "C", week_start: "2026-03-01" },
+      { id: "l1", mesocycle_id: "C", week_start: "2026-03-08" },
+      { id: "l2", mesocycle_id: "C", week_start: "2026-03-15" },
+    ];
+    const pos = mesocycleWeekPositions(abre, new Map([["d0", true]]));
+    expect(pos.get("d0")?.loadWeeks).toBe(2);
+  });
+
+  it("un bloque TODO descarga declara 1 semana de carga (nunca 0: el paso dividiría por cero)", () => {
+    const todoRec = new Map([["m5", true]]);
+    expect(mesocycleWeekPositions([micros[4]!], todoRec).get("m5")?.loadWeeks).toBe(1);
+  });
+
+  it("el orden de llegada de las filas no cambia el resultado (PostgREST no manda)", () => {
+    const revuelto = [...micros].reverse();
+    expect(mesocycleWeekPositions(revuelto, deload)).toEqual(mesocycleWeekPositions(micros, deload));
   });
 });
 

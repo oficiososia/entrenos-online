@@ -70,6 +70,27 @@ export interface CatalogBlockRow {
    * motivo que `variationIndex`.
    */
   familyId?: string | null;
+  /**
+   * `workouts.hardness` ∈ [0,1] — lo que CUESTA este peldaño a volumen-en-zona
+   * constante (medida de `lib/workouts/hardness.ts`, persistida por la migración
+   * 20260802130000). Este módulo no la usa para resolver la coordenada; la
+   * consume `selectRungByHardness` para elegir el peldaño de la semana por
+   * OBJETIVO DE DUREZA en vez de por índice.
+   *
+   * null/ausente = NO MEDIBLE (sin estructura, sin zona objetivo, series por
+   * distancia sin ritmo…) o catálogo sin backfill: 2.189 de 2.672 workouts la
+   * tienen. Es información honesta, no un cero — la escalera cae al paso por
+   * índice cuando la celda no está medida.
+   */
+  hardness?: number | null;
+  /**
+   * `workout_blocks.hardness_span` — recorrido de dureza del peldaño 1 al último
+   * de ESTA escalera (último medible − primero, con signo). Opcional y solo
+   * informativo para la escalera: el paso semanal se mide sobre la ventana de la
+   * fase (ver `selectRungByHardness`), y el persistido se usa como referencia
+   * cuando la ventana es la celda entera.
+   */
+  hardnessSpan?: number | null;
 }
 
 export interface ResolvedWorkout {
