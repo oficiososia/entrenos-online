@@ -55,6 +55,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatVolume, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CatalogSheetRow } from "@/lib/library/queries";
+import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
+import { LadderPreview, NoLadderBadge } from "@/components/library/ladder-preview";
 import type { SidebarDisc } from "@/lib/library/types";
 import {
   buildScaffoldColumns,
@@ -166,6 +168,37 @@ interface CatalogSheetProps {
   activeDisc: SidebarDisc;
 }
 
+/** Clave de la preferencia "ver progresiones" en la rejilla (localStorage). */
+const SHOW_LADDERS_KEY = "catalog-sheet:show-ladders";
+
+/** Suscriptores del toggle: permiten que varias instancias no se desincronicen. */
+const showLaddersListeners = new Set<() => void>();
+
+function subscribeShowLadders(onChange: () => void) {
+  showLaddersListeners.add(onChange);
+  return () => showLaddersListeners.delete(onChange);
+}
+
+/**
+ * Preferencia "ver progresiones" leída de localStorage sin romper la
+ * hidratación: el servidor no tiene localStorage, así que su snapshot es
+ * SIEMPRE el valor por defecto (encendido) y React reconcilia en el cliente.
+ * `useSyncExternalStore` es el mecanismo previsto para esto — evita el
+ * `setState` dentro de un efecto (que además parpadea en el primer pintado).
+ */
+function useShowLadders(): [boolean, (next: boolean) => void] {
+  const value = React.useSyncExternalStore(
+    subscribeShowLadders,
+    () => window.localStorage.getItem(SHOW_LADDERS_KEY) !== "0",
+    () => true,
+  );
+  const set = React.useCallback((next: boolean) => {
+    window.localStorage.setItem(SHOW_LADDERS_KEY, next ? "1" : "0");
+    for (const listener of showLaddersListeners) listener();
+  }, []);
+  return [value, set];
+}
+
 // Keep SCAFFOLD_LEVELS_DISPLAY for fillDown compatibility (N1..N10 descending used in filter)
 const SCAFFOLD_LEVELS_DISPLAY = [...SCAFFOLD_LEVELS].reverse() as number[];
 
@@ -181,6 +214,8 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     }
     return m;
   }, [rows]);
+
+  const [showLadders, setShowLadders] = useShowLadders();
 
   const filledCount = rows.length;
   // totalCells = 40 filas × 10 niveles = 400
@@ -732,7 +767,19 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     <div className="flex flex-col gap-3 flex-1 min-h-0">
       {/* Coverage summary */}
       <div className="flex items-center gap-2 shrink-0">
-        <span className="ml-auto rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+        {/* Ver la PROGRESIÓN de cada celda sin abrirla: por defecto encendido
+            (petición del coach — "que cuando entren se vean las progresiones").
+            La preferencia se recuerda por disciplina-agnóstica en localStorage. */}
+        <label className="ml-auto flex cursor-pointer select-none items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent">
+          <input
+            type="checkbox"
+            className="size-3 accent-primary"
+            checked={showLadders}
+            onChange={(e) => setShowLadders(e.target.checked)}
+          />
+          Ver progresiones
+        </label>
+        <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums text-muted-foreground">
           <span className="font-bold text-foreground">{filledCount}</span>
           {" / "}
           {totalCells} celdas
@@ -930,6 +977,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                                 isEditing={isEditing}
                                 isActive={isActive}
                                 isSelected={isSelected}
+                                showLadder={showLadders}
                                 bandTint={cn(
                                   ZONE_BAND_TINT[zone],
                                   isN10 && "bg-primary/5",
@@ -1066,6 +1114,8 @@ interface CatalogCellProps {
   isEditing: boolean;
   isActive: boolean;
   isSelected: boolean;
+  /** Pinta la escalera dentro de la celda (toggle "Ver progresiones"). */
+  showLadder: boolean;
   /** Tailwind classes for the zone color band tint of this cell. */
   bandTint: string;
   isZoneEnd: boolean;
@@ -1105,6 +1155,7 @@ function CatalogCell({
   isEditing,
   isActive,
   isSelected,
+  showLadder,
   bandTint,
   isZoneEnd,
   registerRef,
@@ -1117,6 +1168,17 @@ function CatalogCell({
   onRefresh,
 }: CatalogCellProps) {
   const state = cellDerivationState(coord, row);
+
+  // Resumen de la escalera para pintarla EN la celda. Memoizado por celda: la
+  // rejilla tiene cientos y se recalcularía en cada render de scroll.
+  const ladder = React.useMemo(
+    () => (row ? summarizeLadder(row.peldanos) : null),
+    [row],
+  );
+  const ladderTitle = React.useMemo(
+    () => (row ? ladderTooltip(row.peldanos) : ""),
+    [row],
+  );
 
   const tdClass = cn(
     "p-0 border-b align-middle",
@@ -1134,19 +1196,27 @@ function CatalogCell({
       onClick={(e) => onCellClick(e.shiftKey)}
       tabIndex={-1}
       className={cn(
-        "flex h-12 w-full min-w-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 px-1",
+        "flex w-full min-w-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 px-1",
+        showLadder ? "min-h-12 py-1" : "h-12",
         "transition-colors duration-150 hover:bg-accent",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       )}
+      title={showLadder ? ladderTitle : undefined}
       aria-label={`Editar ${coord.zone} ${coord.objCode} N${coord.level} — ${getCellVolume(row)}`}
     >
       <span className="text-sm font-bold tabular-nums leading-none text-foreground">
         {getCellVolume(row) || "·"}
       </span>
+      {/* LA PROGRESIÓN, legible sin abrir la celda (ver LadderPreview). */}
+      {showLadder && ladder && <LadderPreview summary={ladder} />}
       <div className="flex items-center gap-0.5">
         <span className="text-[11px] tabular-nums leading-none text-muted-foreground">
           {row.ladder_count} pelda{row.ladder_count === 1 ? "ño" : "ños"}
         </span>
+        {/* Chivato de escalera falsa: un único peldaño, o N peldaños con el
+            MISMO texto. Es lo que delata el relleno autogenerado sin salir de
+            la rejilla (hoy ~106 bloques del catálogo están así). */}
+        {ladder?.isDegenerate && <NoLadderBadge />}
         {/* F4 derivation badges */}
         {state === "auto" && (
           <span className="rounded bg-muted px-0.5 py-px text-[10px] font-medium leading-none text-muted-foreground">
