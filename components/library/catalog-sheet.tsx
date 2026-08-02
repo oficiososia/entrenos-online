@@ -858,13 +858,25 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
             </div>
           </div>
         )}
-        <table className="table-fixed w-full border-separate border-spacing-0 text-xs">
+        {/* `table-fixed` SOLO sin progresiones: reparte el ancho a partes
+            iguales e IGNORA el min-width de las celdas, así que en los modos
+            compacto/completo el texto de la escalera desbordaba pisando la
+            columna vecina (visto en pantalla con el catálogo real). Con las
+            progresiones visibles, layout automático: cada columna crece con
+            su contenido y la rejilla scrollea en horizontal, que para eso
+            está el contenedor. */}
+        <table
+          className={cn(
+            "w-full border-separate border-spacing-0 text-xs",
+            ladderMode === "off" && "table-fixed",
+          )}
+        >
           <colgroup>
             {/* Columna etiqueta — ancho fijo */}
             <col style={{ width: "160px" }} />
-            {/* 10 columnas de nivel — se reparten el resto */}
+            {/* 10 columnas de nivel — se reparten el resto (solo table-fixed) */}
             {SCAFFOLD_LEVELS_COLS.map((l) => (
-              <col key={l} style={{ width: "9%" }} />
+              <col key={l} style={ladderMode === "off" ? { width: "9%" } : undefined} />
             ))}
           </colgroup>
           <thead>
