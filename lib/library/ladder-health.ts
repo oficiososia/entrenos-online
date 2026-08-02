@@ -71,10 +71,8 @@ export const LADDER_HEALTH_THRESHOLDS: LadderHealthThresholds = {
 /* Veredicto de salud                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** Los cuatro estados del mapa de calor, en orden de mejor a peor. */
-export const LADDER_HEALTH_ORDER = ["sana", "floja", "plana", "vacia"] as const;
-
-export type LadderHealth = (typeof LADDER_HEALTH_ORDER)[number];
+/** Los cuatro estados de salud de una escalera, en orden de mejor a peor. */
+export type LadderHealth = "sana" | "floja" | "plana" | "vacia";
 
 /**
  * Por QUÉ la celda tiene ese estado. Más fino que el color a propósito: una
@@ -201,22 +199,6 @@ export function classifyLadderHealth(
     chip: spanText,
     label: `Progresa — recorrido de dureza ${spanText}`,
   };
-}
-
-/**
- * Conteo por estado, para la leyenda del mapa. Devuelve SIEMPRE las cuatro
- * claves (a 0 si no hay ninguna) para que la leyenda no cambie de tamaño al
- * cambiar de disciplina.
- */
-export function countHealth(
-  verdicts: readonly { health: LadderHealth }[],
-): Record<LadderHealth, number> {
-  const counts = { sana: 0, floja: 0, plana: 0, vacia: 0 } satisfies Record<
-    LadderHealth,
-    number
-  >;
-  for (const v of verdicts) counts[v.health] += 1;
-  return counts;
 }
 
 /* -------------------------------------------------------------------------- */

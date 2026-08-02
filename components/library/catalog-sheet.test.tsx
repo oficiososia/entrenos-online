@@ -1,11 +1,11 @@
 /**
- * Cableado del MODO de la hoja: el conmutador, el cambio a mapa de calor y la
- * vuelta a la rejilla con la celda abierta.
+ * La curva de dureza (y su veredicto de salud) dentro del editor de peldaños
+ * de la hoja del catálogo.
  *
  * Existe porque es justo la parte que NO se puede comprobar en el navegador de
  * este entorno (el documento se sirve con 0×0 y `visibilityState: hidden`, así
  * que ni el clic ni la captura llegan). El resto de la hoja ya tiene sus
- * pruebas; aquí solo se toca lo nuevo.
+ * pruebas; aquí solo se toca esto.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
@@ -94,98 +94,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function modeButton(name: string) {
-  const group = screen.getByRole("group", { name: "Modo de la hoja" });
-  return [...group.querySelectorAll("button")].find((b) =>
-    b.textContent?.includes(name),
-  )!;
-}
-
-describe("CatalogSheet — el conmutador de modo", () => {
-  it("el mapa de salud es UN modo más, en el mismo control", () => {
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    const group = screen.getByRole("group", { name: "Modo de la hoja" });
-    expect([...group.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Sin progresiones",
-      "Progresión compacta",
-      "Progresión completa",
-      "Salud de la escalera",
-    ]);
-  });
-
-  it("al activarlo, la rejilla se DESMONTA y aparece el mapa", () => {
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    expect(screen.getByRole("grid")).toBeDefined();
-    expect(screen.queryByTestId("catalog-heatmap")).toBeNull();
-
-    fireEvent.click(modeButton("Salud"));
-
-    expect(screen.getByTestId("catalog-heatmap")).toBeDefined();
-    expect(screen.queryByRole("grid")).toBeNull();
-    expect(modeButton("Salud").getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("el mapa pinta la celda real con lo medido en BD", () => {
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Salud"));
-    const cell = screen.getByTestId("heat-Z6__mantenimiento__10");
-    expect(cell.getAttribute("data-health")).toBe("sana");
-    expect(cell.textContent).toBe(".42");
-  });
-
-  it("volver del mapa restaura el modo de texto que había, no un defecto", () => {
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Progresión completa"));
-    fireEvent.click(modeButton("Salud"));
-    // Salir por el conmutador.
-    fireEvent.click(modeButton("Progresión completa"));
-    expect(modeButton("Progresión completa").getAttribute("aria-pressed")).toBe("true");
-    expect(modeButton("Salud").getAttribute("aria-pressed")).toBe("false");
-    // El modo de texto sobrevive al paso por el mapa (claves separadas).
-    expect(window.localStorage.getItem("catalog-sheet:show-ladders")).toBe("full");
-    expect(window.localStorage.getItem("catalog-sheet:health-map")).toBe("0");
-  });
-});
-
-describe("CatalogSheet — del mapa a la celda, sin pantalla intermedia", () => {
-  it("un clic en el mapa vuelve a la rejilla con ESA celda en edición", () => {
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Salud"));
-    fireEvent.click(screen.getByTestId("heat-Z6__mantenimiento__10"));
-
-    // Se sale del mapa…
-    expect(screen.queryByTestId("catalog-heatmap")).toBeNull();
-    expect(screen.getByRole("grid")).toBeDefined();
-    // …y se abre el editor de peldaños de esa celda, con su curva.
-    expect(screen.getByRole("heading", { name: "Dureza de los peldaños" })).toBeDefined();
-    expect(screen.getByTestId("ladder-curve")).toBeDefined();
-  });
-
-  it("la celda de una zona PLEGADA también se abre (se despliega su zona)", () => {
-    // Z3 no tiene contenido ⇒ arranca plegada. Antes del clic no hay ni rastro
-    // de sus objetivos en la rejilla.
-    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Salud"));
-    fireEvent.click(screen.getByTestId("heat-Z3__desarrollo_habilidad__4"));
-
-    expect(screen.getByRole("grid")).toBeDefined();
-    // La fila de Z3 · Habilidad está visible (sus otras celdas se pintan)…
-    expect(
-      screen.getByLabelText("Añadir entreno en Z3 desarrollo_habilidad N5"),
-    ).toBeDefined();
-    // …y la N4 ya no es un "+": está en edición, así que la sustituye el
-    // disparador del popover del editor.
-    expect(
-      screen.queryByLabelText("Añadir entreno en Z3 desarrollo_habilidad N4"),
-    ).toBeNull();
-  });
-});
-
 describe("CatalogSheet — la curva dentro del editor de peldaños", () => {
   it("dibuja los 10 peldaños y señala el salto y el que se sale", () => {
     render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Salud"));
-    fireEvent.click(screen.getByTestId("heat-Z6__mantenimiento__10"));
+    fireEvent.click(screen.getByLabelText(/Editar Z6 mantenimiento N10/));
 
     for (let i = 1; i <= 10; i++) {
       expect(screen.getByTestId(`rung-${i}`)).toBeDefined();
@@ -199,10 +111,9 @@ describe("CatalogSheet — la curva dentro del editor de peldaños", () => {
     expect(caption.textContent).toContain("recorrido");
   });
 
-  it("lleva el veredicto de salud al lado, con las mismas palabras que el mapa", () => {
+  it("lleva el veredicto de salud al lado de la curva", () => {
     render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
-    fireEvent.click(modeButton("Salud"));
-    fireEvent.click(screen.getByTestId("heat-Z6__mantenimiento__10"));
+    fireEvent.click(screen.getByLabelText(/Editar Z6 mantenimiento N10/));
     expect(screen.getByTitle(/Progresa — recorrido de dureza/)).toBeDefined();
   });
 });

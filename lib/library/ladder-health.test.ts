@@ -3,7 +3,6 @@ import { describe, it, expect } from "vitest";
 import {
   buildLadderCurve,
   classifyLadderHealth,
-  countHealth,
   densityIsReliable,
   formatSpan,
   LADDER_HEALTH_THRESHOLDS,
@@ -119,21 +118,6 @@ describe("classifyLadderHealth — el veredicto de una celda", () => {
     const v = classifyLadderHealth({ rungs: 4, span: Number.NaN, mechanic: null });
     expect(v.reason).toBe("sin-escalera");
     expect(v.span).toBeNull();
-  });
-});
-
-describe("countHealth — el conteo de la leyenda", () => {
-  it("devuelve SIEMPRE las cuatro claves aunque alguna sea 0", () => {
-    expect(countHealth([])).toEqual({ sana: 0, floja: 0, plana: 0, vacia: 0 });
-  });
-  it("cuenta por estado", () => {
-    const counts = countHealth([
-      { health: "sana" },
-      { health: "sana" },
-      { health: "plana" },
-      { health: "vacia" },
-    ]);
-    expect(counts).toEqual({ sana: 2, floja: 0, plana: 1, vacia: 1 });
   });
 });
 

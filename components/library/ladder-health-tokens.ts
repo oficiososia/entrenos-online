@@ -1,8 +1,9 @@
 /**
- * Tokens visuales de la SALUD de la escalera — el equivalente para el mapa de
- * calor de lo que `components/domain/zone-tokens.ts` es para las zonas: un
- * único sitio donde vive «este estado se pinta así», para que la leyenda y las
- * celdas no puedan divergir.
+ * Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja
+ * de lo que `components/domain/zone-tokens.ts` es para las zonas: un único
+ * sitio donde vive «este estado se pinta así», para que el badge que acompaña
+ * a la curva de la celda (ver la sección "Dureza de los peldaños" en
+ * catalog-sheet.tsx) no pueda divergir de su propia paleta.
  *
  * Reglas que cumplen estas clases:
  *   - Paleta ya establecida en el proyecto: emerald = bien, amber = flojo,
@@ -10,21 +11,20 @@
  *     esta misma hoja el color YA significa zona; reciclarlos crearía dos
  *     lecturas contradictorias del mismo color.
  *   - Pareja clara/oscura explícita en cada entrada. La app se usa en oscuro.
- *   - El color NUNCA es el único canal: cada celda pinta además el recorrido
- *     numérico (`verdict.chip`) y lleva la frase completa en `title`/`aria`.
+ *   - El color NUNCA es el único canal: el badge siempre lleva además la
+ *     frase completa del veredicto en `title`.
  */
 
-import type { LadderHealth, LadderHealthVerdict } from "@/lib/library/ladder-health";
-import { LADDER_HEALTH_ORDER } from "@/lib/library/ladder-health";
+import type { LadderHealth } from "@/lib/library/ladder-health";
 
 export interface LadderHealthToken {
-  /** Nombre del estado tal y como se lee en la leyenda. */
+  /** Nombre del estado tal y como se lee en el badge. */
   label: string;
   /** Qué significa, en una línea. */
   hint: string;
-  /** Clases de la celda del mapa (fondo + texto). */
+  /** Clases del badge (fondo + texto). */
   cell: string;
-  /** Clases del cuadradito de la leyenda. */
+  /** Clases de un cuadradito de este color, si se necesita fuera del badge. */
   swatch: string;
 }
 
@@ -54,21 +54,3 @@ export const LADDER_HEALTH_TOKENS: Record<LadderHealth, LadderHealthToken> = {
     swatch: "bg-muted-foreground/20",
   },
 };
-
-/** Los cuatro estados en orden de leyenda (mejor → peor). */
-export const LADDER_HEALTH_LEGEND = LADDER_HEALTH_ORDER.map((health) => ({
-  health,
-  ...LADDER_HEALTH_TOKENS[health],
-}));
-
-/**
- * Frase completa de una celda para `title` / `aria-label`. Incluye la
- * coordenada porque en un mapa de 400 celdas el lector de pantalla no tiene
- * de dónde sacarla.
- */
-export function ladderHealthCellLabel(
-  verdict: LadderHealthVerdict,
-  coord: { zone: string; objective: string; level: number },
-): string {
-  return `${coord.zone} · ${coord.objective} · N${coord.level} — ${verdict.label}`;
-}
