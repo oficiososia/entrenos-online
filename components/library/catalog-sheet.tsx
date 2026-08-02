@@ -54,7 +54,7 @@ import type { NotationDisciplineCode } from "@/components/library/notation-input
 import { Textarea } from "@/components/ui/textarea";
 import { formatVolume, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { CatalogSheetRow } from "@/lib/library/queries";
+import type { CatalogPeldano, CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
 import {
   LadderPreview,
@@ -62,6 +62,13 @@ import {
   LADDER_VIEW_LABELS,
   type LadderViewMode,
 } from "@/components/library/ladder-preview";
+import { LadderCurve } from "@/components/library/ladder-curve";
+import { CatalogHeatmap } from "@/components/library/catalog-heatmap";
+import {
+  classifyLadderHealth,
+  type LadderHealthVerdict,
+} from "@/lib/library/ladder-health";
+import { LADDER_HEALTH_TOKENS } from "@/components/library/ladder-health-tokens";
 import type { SidebarDisc } from "@/lib/library/types";
 import {
   buildScaffoldColumns,
@@ -175,6 +182,10 @@ interface CatalogSheetProps {
 
 /** Clave de la preferencia "ver progresiones" en la rejilla (localStorage). */
 const SHOW_LADDERS_KEY = "catalog-sheet:show-ladders";
+/** Clave del mapa de salud. Va APARTE del modo de texto a propósito: así al
+ *  salir del mapa se vuelve exactamente al modo que el coach tenía, incluso
+ *  entre recargas. Si compartieran clave, entrar al mapa la pisaría. */
+const HEALTH_MAP_KEY = "catalog-sheet:health-map";
 
 /** Suscriptores del toggle: permiten que varias instancias no se desincronicen. */
 const showLaddersListeners = new Set<() => void>();
@@ -184,8 +195,23 @@ function subscribeShowLadders(onChange: () => void) {
   return () => showLaddersListeners.delete(onChange);
 }
 
-/** Valores válidos del modo, para no fiarse de lo que haya en localStorage. */
+/**
+ * Los modos de la hoja. Los tres primeros son «cuánta escalera se enseña en la
+ * celda» (ver LadderPreview); `salud` cambia la hoja entera por el MAPA DE
+ * CALOR. Van en el mismo conmutador porque son excluyentes entre sí: dos
+ * controles competirían por el mismo hueco y obligarían al coach a razonar qué
+ * combinación es válida.
+ */
+export type SheetViewMode = LadderViewMode | "salud";
+
 const LADDER_MODES: readonly LadderViewMode[] = ["off", "compact", "full"];
+
+const SHEET_MODES: readonly SheetViewMode[] = [...LADDER_MODES, "salud"];
+
+const SHEET_MODE_LABELS: Record<SheetViewMode, string> = {
+  ...LADDER_VIEW_LABELS,
+  salud: "Salud de la escalera",
+};
 
 function readLadderMode(): LadderViewMode {
   const saved = window.localStorage.getItem(SHOW_LADDERS_KEY);
@@ -194,24 +220,48 @@ function readLadderMode(): LadderViewMode {
     : "compact";
 }
 
+function readHealthMap(): boolean {
+  return window.localStorage.getItem(HEALTH_MAP_KEY) === "1";
+}
+
 /**
- * Cuánto se enseña de la escalera en la rejilla, recordado entre visitas y
- * leído sin romper la hidratación: el servidor no tiene localStorage, así que
- * su snapshot es SIEMPRE el valor por defecto y React reconcilia en el
- * cliente. `useSyncExternalStore` es el mecanismo previsto para esto — evita
- * el `setState` dentro de un efecto (que además parpadea al primer pintado).
+ * Modo de la hoja, recordado entre visitas y leído sin romper la hidratación:
+ * el servidor no tiene localStorage, así que su snapshot es SIEMPRE el valor
+ * por defecto y React reconcilia en el cliente. `useSyncExternalStore` es el
+ * mecanismo previsto para esto — evita el `setState` dentro de un efecto (que
+ * además parpadea al primer pintado).
  */
-function useLadderMode(): [LadderViewMode, (next: LadderViewMode) => void] {
-  const value = React.useSyncExternalStore(
+function useSheetView(): {
+  /** Modo efectivo de la hoja (lo que se pinta y lo que va `aria-pressed`). */
+  sheetMode: SheetViewMode;
+  /** Modo de TEXTO vigente — el que se recupera al salir del mapa. */
+  ladderMode: LadderViewMode;
+  setSheetMode: (next: SheetViewMode) => void;
+} {
+  const ladderMode = React.useSyncExternalStore(
     subscribeShowLadders,
     readLadderMode,
     () => "compact" as LadderViewMode,
   );
-  const set = React.useCallback((next: LadderViewMode) => {
-    window.localStorage.setItem(SHOW_LADDERS_KEY, next);
+  const healthMap = React.useSyncExternalStore(
+    subscribeShowLadders,
+    readHealthMap,
+    () => false,
+  );
+  const setSheetMode = React.useCallback((next: SheetViewMode) => {
+    if (next === "salud") {
+      window.localStorage.setItem(HEALTH_MAP_KEY, "1");
+    } else {
+      window.localStorage.setItem(HEALTH_MAP_KEY, "0");
+      window.localStorage.setItem(SHOW_LADDERS_KEY, next);
+    }
     for (const listener of showLaddersListeners) listener();
   }, []);
-  return [value, set];
+  return {
+    sheetMode: healthMap ? "salud" : ladderMode,
+    ladderMode,
+    setSheetMode,
+  };
 }
 
 // Keep SCAFFOLD_LEVELS_DISPLAY for fillDown compatibility (N1..N10 descending used in filter)
@@ -230,7 +280,9 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     return m;
   }, [rows]);
 
-  const [ladderMode, setLadderMode] = useLadderMode();
+  // `ladderMode` es lo que entienden las celdas (off/compact/full); `sheetMode`
+  // añade `salud`, que sustituye a la rejilla entera por el mapa de calor.
+  const { sheetMode, ladderMode, setSheetMode } = useSheetView();
 
   const filledCount = rows.length;
   // totalCells = 40 filas × 10 niveles = 400
@@ -291,6 +343,51 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
   // zoneHeaderRefs ahora almacena HTMLTableRowElement (bandas de zona)
   const zoneHeaderRefs = React.useRef<Record<string, HTMLTableRowElement | null>>({});
   const cellRefs = React.useRef<Record<string, HTMLTableCellElement | null>>({});
+
+  /* ---- Mapa de calor → rejilla ------------------------------------------ */
+
+  /**
+   * Clic en una celda del mapa de salud: vuelve a la rejilla (al modo de texto
+   * que el coach tenía), despliega su zona si hacía falta y abre SU editor.
+   * Es lo que evita que el mapa sea una pantalla aparte: se diagnostica ahí y
+   * se arregla en el mismo sitio de siempre.
+   *
+   * `useCallback` no es adorno: el mapa memoiza sus 400 celdas y esta función
+   * es su única prop cambiante. Sin identidad estable, `React.memo` no evita
+   * ni un repintado.
+   */
+  const openCellFromHeatmap = React.useCallback(
+    (target: { zone: ZoneCode; objCode: string; level: number }) => {
+      const ri = columns.findIndex(
+        (c) => c.zone === target.zone && c.objective.code === target.objCode,
+      );
+      if (ri < 0) return;
+      const ci = SCAFFOLD_LEVELS_COLS.indexOf(
+        target.level as (typeof SCAFFOLD_LEVELS_COLS)[number],
+      );
+      if (ci < 0) return;
+
+      // Asegura la zona DESPLEGADA (la regla de plegado es derivada, así que
+      // "expandir" significa cosas distintas según si la zona tiene contenido).
+      const hasContent = (zoneFilledCount[target.zone] ?? 0) > 0;
+      setToggledZones((prev) => {
+        const next = new Set(prev);
+        if (hasContent) next.delete(target.zone);
+        else next.add(target.zone);
+        return next;
+      });
+
+      // Salir del mapa devuelve EXACTAMENTE el modo de texto que había.
+      setSheetMode(ladderMode);
+      setAnchor(null);
+      // Mover la celda activa basta para que el scroll la traiga a la vista: de
+      // eso ya se encarga el efecto de `[active]` que sigue al cursor con el
+      // teclado. No hace falta un segundo mecanismo de scroll.
+      setActive({ ci, ri });
+      setEditing({ zone: target.zone, objCode: target.objCode, level: target.level });
+    },
+    [columns, zoneFilledCount, ladderMode, setSheetMode],
+  );
 
   /* ---- Coordinate helpers ---------------------------------------------- */
 
@@ -785,21 +882,28 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         {/* Ver la PROGRESIÓN de cada celda sin abrirla: por defecto encendido
             (petición del coach — "que cuando entren se vean las progresiones").
             La preferencia se recuerda por disciplina-agnóstica en localStorage. */}
-        <div className="ml-auto flex items-center gap-1 rounded-md border bg-background p-0.5">
-          {LADDER_MODES.map((m) => (
+        <div
+          role="group"
+          aria-label="Modo de la hoja"
+          className="ml-auto flex flex-wrap items-center gap-1 rounded-md border bg-background p-0.5"
+        >
+          {SHEET_MODES.map((m) => (
             <button
               key={m}
               type="button"
-              onClick={() => setLadderMode(m)}
-              aria-pressed={ladderMode === m}
+              onClick={() => setSheetMode(m)}
+              aria-pressed={sheetMode === m}
               className={cn(
                 "rounded px-2 py-0.5 text-xs font-medium transition-colors",
-                ladderMode === m
+                sheetMode === m
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-accent",
+                // El mapa mira otra cosa (si la escalera progresa, no qué
+                // dice); un separador lo dice sin necesidad de explicarlo.
+                m === "salud" && "ml-1 border-l pl-2.5",
               )}
             >
-              {LADDER_VIEW_LABELS[m]}
+              {SHEET_MODE_LABELS[m]}
             </button>
           ))}
         </div>
@@ -810,259 +914,265 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         </span>
       </div>
 
-      {/* Grid */}
-      <div
-        ref={scrollRef}
-        tabIndex={0}
-        role="grid"
-        aria-label={`Hoja del catálogo — ${DISC_LABELS[activeDisc] ?? activeDisc}`}
-        onKeyDown={handleGridKeyDown}
-        onPaste={handleGridPaste}
-        className={cn(
-          "relative flex-1 overflow-auto rounded-md border min-h-0",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-          (batching || generating) && "opacity-70",
-        )}
-      >
-        {/* Empty-state guiado (P2.3): con la disciplina totalmente vacía, antepone
-            orientación en vez de dejar que el coach adivine por dónde empezar.
-            Las zonas vacías ya se pliegan por defecto (isZoneCollapsed), así que
-            esto NO compite con una rejilla de 400 "+" — solo faltaba el mensaje.
-            No sustituye la rejilla: sigue accesible justo debajo. */}
-        {filledCount === 0 && (
-          <div className="flex justify-center border-b bg-muted/30 px-3 py-3">
-            <div className="flex max-w-md items-start gap-2.5 text-left">
-              <Sparkles
-                className="mt-0.5 size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-foreground">
-                  Empieza por el nivel N10 de una zona
-                </p>
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  Abre una zona (clic en su banda), define el entreno máximo en
-                  la columna N10 —la de la derecha— y deja que la IA genere la
-                  escalera N1–N9.
-                </p>
+      {/* La hoja tiene DOS caras y comparten contenedor: la rejilla
+          editable y el mapa de salud. El mapa no se monta encima de la
+          rejilla escondida — se desmonta: son 400 celdas cada una.  */}
+      {sheetMode === "salud" ? (
+        <CatalogHeatmap rows={rows} onSelectCell={openCellFromHeatmap} />
+      ) : (
+        <div
+          ref={scrollRef}
+          tabIndex={0}
+          role="grid"
+          aria-label={`Hoja del catálogo — ${DISC_LABELS[activeDisc] ?? activeDisc}`}
+          onKeyDown={handleGridKeyDown}
+          onPaste={handleGridPaste}
+          className={cn(
+            "relative flex-1 overflow-auto rounded-md border min-h-0",
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            (batching || generating) && "opacity-70",
+          )}
+        >
+          {/* Empty-state guiado (P2.3): con la disciplina totalmente vacía, antepone
+              orientación en vez de dejar que el coach adivine por dónde empezar.
+              Las zonas vacías ya se pliegan por defecto (isZoneCollapsed), así que
+              esto NO compite con una rejilla de 400 "+" — solo faltaba el mensaje.
+              No sustituye la rejilla: sigue accesible justo debajo. */}
+          {filledCount === 0 && (
+            <div className="flex justify-center border-b bg-muted/30 px-3 py-3">
+              <div className="flex max-w-md items-start gap-2.5 text-left">
+                <Sparkles
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">
+                    Empieza por el nivel N10 de una zona
+                  </p>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    Abre una zona (clic en su banda), define el entreno máximo en
+                    la columna N10 —la de la derecha— y deja que la IA genere la
+                    escalera N1–N9.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-        <table className="table-fixed w-full border-separate border-spacing-0 text-xs">
-          <colgroup>
-            {/* Columna etiqueta — ancho fijo */}
-            <col style={{ width: "160px" }} />
-            {/* 10 columnas de nivel — se reparten el resto */}
-            {SCAFFOLD_LEVELS_COLS.map((l) => (
-              <col key={l} style={{ width: "9%" }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>
-              {/* Esquina superior izquierda */}
-              <th
-                scope="col"
-                className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-[10px] font-medium text-foreground/70"
-              >
-                Zona / Objetivo
-              </th>
-              {SCAFFOLD_LEVELS_COLS.map((level, ci) => (
-                <th
-                  key={level}
-                  scope="col"
-                  className={cn(
-                    "sticky top-0 z-20 border-b border-r px-1 py-1.5 text-center text-[10px] font-semibold",
-                    level === 10
-                      ? "bg-primary/10 text-primary"
-                      : "bg-background text-muted-foreground",
-                  )}
-                  data-ci={ci}
-                >
-                  <LevelBadge n={level} size="sm" />
-                </th>
+          )}
+          <table className="table-fixed w-full border-separate border-spacing-0 text-xs">
+            <colgroup>
+              {/* Columna etiqueta — ancho fijo */}
+              <col style={{ width: "160px" }} />
+              {/* 10 columnas de nivel — se reparten el resto */}
+              {SCAFFOLD_LEVELS_COLS.map((l) => (
+                <col key={l} style={{ width: "9%" }} />
               ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {SCAFFOLD_ZONE_CODES.map((zone) => {
-              const zoneCount = zoneFilledCount[zone] ?? 0;
-              const zoneStartRi = columns.findIndex((c) => c.zone === zone);
-              const zoneColumns = columns.filter((c) => c.zone === zone); // 5 filas para esta zona
-              const isCollapsed = isZoneCollapsed(zone);
-
-              return (
-                <React.Fragment key={zone}>
-                  {/* Banda de zona — colSpan=11 (etiqueta + 10 niveles) */}
-                  <tr
-                    ref={(el) => {
-                      zoneHeaderRefs.current[zone] = el;
-                    }}
-                    className="cursor-pointer select-none"
-                    onClick={() => toggleZone(zone)}
+            </colgroup>
+            <thead>
+              <tr>
+                {/* Esquina superior izquierda */}
+                <th
+                  scope="col"
+                  className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-[10px] font-medium text-foreground/70"
+                >
+                  Zona / Objetivo
+                </th>
+                {SCAFFOLD_LEVELS_COLS.map((level, ci) => (
+                  <th
+                    key={level}
+                    scope="col"
+                    className={cn(
+                      "sticky top-0 z-20 border-b border-r px-1 py-1.5 text-center text-[10px] font-semibold",
+                      level === 10
+                        ? "bg-primary/10 text-primary"
+                        : "bg-background text-muted-foreground",
+                    )}
+                    data-ci={ci}
                   >
-                    <td
-                      colSpan={11}
-                      className={cn(
-                        "border-b px-2 py-1 text-[10px] font-semibold",
-                        "bg-background/95 backdrop-blur-sm transition-colors duration-150 hover:bg-accent",
-                      )}
+                    <LevelBadge n={level} size="sm" />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {SCAFFOLD_ZONE_CODES.map((zone) => {
+                const zoneCount = zoneFilledCount[zone] ?? 0;
+                const zoneStartRi = columns.findIndex((c) => c.zone === zone);
+                const zoneColumns = columns.filter((c) => c.zone === zone); // 5 filas para esta zona
+                const isCollapsed = isZoneCollapsed(zone);
+
+                return (
+                  <React.Fragment key={zone}>
+                    {/* Banda de zona — colSpan=11 (etiqueta + 10 niveles) */}
+                    <tr
+                      ref={(el) => {
+                        zoneHeaderRefs.current[zone] = el;
+                      }}
+                      className="cursor-pointer select-none"
+                      onClick={() => toggleZone(zone)}
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        <ChevronRight
-                          className={cn(
-                            "size-3 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
-                            !isCollapsed && "rotate-90",
-                          )}
-                        />
-                        <ZoneBadge code={zone} size="sm" />
-                        <span
-                          className={cn(
-                            "tabular-nums text-[10px]",
-                            zoneCount > 0
-                              ? "font-semibold text-foreground"
-                              : "text-muted-foreground/25",
-                          )}
-                        >
-                          {zoneCount > 0 ? zoneCount : "·"}
-                        </span>
-                        {zoneCount > 0 && (
-                          <span className="text-muted-foreground/50">
-                            / {cellsPerZone}
-                          </span>
+                      <td
+                        colSpan={11}
+                        className={cn(
+                          "border-b px-2 py-1 text-[10px] font-semibold",
+                          "bg-background/95 backdrop-blur-sm transition-colors duration-150 hover:bg-accent",
                         )}
-                      </span>
-                    </td>
-                  </tr>
-
-                  {/* Filas de objetivo (solo si no plegada) */}
-                  {!isCollapsed &&
-                    zoneColumns.map((col, objIdx) => {
-                      const ri = zoneStartRi + objIdx;
-                      const isLastObj = objIdx === zoneColumns.length - 1;
-
-                      return (
-                        <tr
-                          key={col.key}
-                          className={cn("group/row", ZONE_BAND_TINT[zone])}
-                        >
-                          {/* Etiqueta de objetivo — sticky izquierda. Ancla un ZoneBadge
-                              sólido por fila (P1.2): la banda de zona ya no es la única
-                              señal de color al hacer scroll vertical dentro del grupo. */}
-                          <td
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <ChevronRight
                             className={cn(
-                              "sticky left-0 z-10 border-r px-2 py-0",
-                              isLastObj ? "border-b-2 border-b-border" : "border-b",
-                              "bg-background transition-colors duration-150 group-hover/row:bg-accent/30",
+                              "size-3 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
+                              !isCollapsed && "rotate-90",
+                            )}
+                          />
+                          <ZoneBadge code={zone} size="sm" />
+                          <span
+                            className={cn(
+                              "tabular-nums text-[10px]",
+                              zoneCount > 0
+                                ? "font-semibold text-foreground"
+                                : "text-muted-foreground/25",
                             )}
                           >
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <ZoneBadge code={zone} size="sm" />
-                              <span
-                                className={cn(
-                                  "truncate text-[11px]",
-                                  col.objective.parent === "mantenimiento"
-                                    ? "text-amber-700 dark:text-amber-400"
-                                    : "text-foreground/80",
-                                )}
-                              >
-                                {col.objective.short}
-                              </span>
-                            </div>
-                          </td>
+                            {zoneCount > 0 ? zoneCount : "·"}
+                          </span>
+                          {zoneCount > 0 && (
+                            <span className="text-muted-foreground/50">
+                              / {cellsPerZone}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
 
-                          {/* 10 celdas de nivel */}
-                          {SCAFFOLD_LEVELS_COLS.map((level, ci) => {
-                            const rowData = lookup.get(
-                              cellKey(col.zone, col.objective.code, level),
-                            );
-                            const coord: CellCoord = {
-                              zone: col.zone,
-                              objCode: col.objective.code,
-                              level,
-                            };
-                            const isEditing = sameCoord(editing, coord);
-                            const isActive =
-                              active !== null &&
-                              active.ci === ci &&
-                              active.ri === ri;
-                            const isSelected = selCount > 1 && inSelection(ci, ri);
-                            // isZoneEnd marca N10 (columna canónica) con borde derecho grueso
-                            const isZoneEnd = level === 10;
-                            const isN10 = level === 10;
+                    {/* Filas de objetivo (solo si no plegada) */}
+                    {!isCollapsed &&
+                      zoneColumns.map((col, objIdx) => {
+                        const ri = zoneStartRi + objIdx;
+                        const isLastObj = objIdx === zoneColumns.length - 1;
 
-                            return (
-                              <CatalogCell
-                                key={col.key + "__" + level}
-                                coord={coord}
-                                disc={activeDisc}
-                                row={rowData}
-                                isEditing={isEditing}
-                                isActive={isActive}
-                                isSelected={isSelected}
-                                ladderMode={ladderMode}
-                                bandTint={cn(
-                                  ZONE_BAND_TINT[zone],
-                                  isN10 && "bg-primary/5",
-                                  isLastObj && "border-b-2 border-b-border",
-                                )}
-                                isZoneEnd={isZoneEnd}
-                                registerRef={(el) => {
-                                  cellRefs.current[`${ci}_${ri}`] = el;
-                                }}
-                                onCellClick={(shiftKey) => {
-                                  if (shiftKey && active) {
-                                    if (!anchor) setAnchor(active);
-                                    setActive({ ci, ri });
-                                  } else {
-                                    selectSingle({ ci, ri });
-                                    setEditing(coord);
-                                  }
-                                }}
-                                onClose={() => {
-                                  setEditing(null);
-                                  focusGrid();
-                                }}
-                                onSavedAdvance={() => {
-                                  // Avanza al siguiente objetivo (ri+1), mismo nivel (ci)
-                                  if (ri + 1 < columns.length) {
-                                    selectSingle({ ci, ri: ri + 1 });
-                                    const nextCol = columns[ri + 1];
-                                    setEditing({
-                                      zone: nextCol.zone,
-                                      objCode: nextCol.objective.code,
-                                      level: SCAFFOLD_LEVELS_COLS[ci],
-                                    });
-                                  } else {
+                        return (
+                          <tr
+                            key={col.key}
+                            className={cn("group/row", ZONE_BAND_TINT[zone])}
+                          >
+                            {/* Etiqueta de objetivo — sticky izquierda. Ancla un ZoneBadge
+                                sólido por fila (P1.2): la banda de zona ya no es la única
+                                señal de color al hacer scroll vertical dentro del grupo. */}
+                            <td
+                              className={cn(
+                                "sticky left-0 z-10 border-r px-2 py-0",
+                                isLastObj ? "border-b-2 border-b-border" : "border-b",
+                                "bg-background transition-colors duration-150 group-hover/row:bg-accent/30",
+                              )}
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <ZoneBadge code={zone} size="sm" />
+                                <span
+                                  className={cn(
+                                    "truncate text-[11px]",
+                                    col.objective.parent === "mantenimiento"
+                                      ? "text-amber-700 dark:text-amber-400"
+                                      : "text-foreground/80",
+                                  )}
+                                >
+                                  {col.objective.short}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* 10 celdas de nivel */}
+                            {SCAFFOLD_LEVELS_COLS.map((level, ci) => {
+                              const rowData = lookup.get(
+                                cellKey(col.zone, col.objective.code, level),
+                              );
+                              const coord: CellCoord = {
+                                zone: col.zone,
+                                objCode: col.objective.code,
+                                level,
+                              };
+                              const isEditing = sameCoord(editing, coord);
+                              const isActive =
+                                active !== null &&
+                                active.ci === ci &&
+                                active.ri === ri;
+                              const isSelected = selCount > 1 && inSelection(ci, ri);
+                              // isZoneEnd marca N10 (columna canónica) con borde derecho grueso
+                              const isZoneEnd = level === 10;
+                              const isN10 = level === 10;
+
+                              return (
+                                <CatalogCell
+                                  key={col.key + "__" + level}
+                                  coord={coord}
+                                  disc={activeDisc}
+                                  row={rowData}
+                                  isEditing={isEditing}
+                                  isActive={isActive}
+                                  isSelected={isSelected}
+                                  ladderMode={ladderMode}
+                                  bandTint={cn(
+                                    ZONE_BAND_TINT[zone],
+                                    isN10 && "bg-primary/5",
+                                    isLastObj && "border-b-2 border-b-border",
+                                  )}
+                                  isZoneEnd={isZoneEnd}
+                                  registerRef={(el) => {
+                                    cellRefs.current[`${ci}_${ri}`] = el;
+                                  }}
+                                  onCellClick={(shiftKey) => {
+                                    if (shiftKey && active) {
+                                      if (!anchor) setAnchor(active);
+                                      setActive({ ci, ri });
+                                    } else {
+                                      selectSingle({ ci, ri });
+                                      setEditing(coord);
+                                    }
+                                  }}
+                                  onClose={() => {
                                     setEditing(null);
                                     focusGrid();
+                                  }}
+                                  onSavedAdvance={() => {
+                                    // Avanza al siguiente objetivo (ri+1), mismo nivel (ci)
+                                    if (ri + 1 < columns.length) {
+                                      selectSingle({ ci, ri: ri + 1 });
+                                      const nextCol = columns[ri + 1];
+                                      setEditing({
+                                        zone: nextCol.zone,
+                                        objCode: nextCol.objective.code,
+                                        level: SCAFFOLD_LEVELS_COLS[ci],
+                                      });
+                                    } else {
+                                      setEditing(null);
+                                      focusGrid();
+                                    }
+                                  }}
+                                  onFillDown={(text) => {
+                                    fillDown(coord, text);
+                                    setEditing(null);
+                                    focusGrid();
+                                  }}
+                                  onGenerateColumn={(text) =>
+                                    generateColumn(coord, text)
                                   }
-                                }}
-                                onFillDown={(text) => {
-                                  fillDown(coord, text);
-                                  setEditing(null);
-                                  focusGrid();
-                                }}
-                                onGenerateColumn={(text) =>
-                                  generateColumn(coord, text)
-                                }
-                                onGenerateLadder={(text) =>
-                                  generateLadder(coord, text)
-                                }
-                                onRefresh={() => router.refresh()}
-                              />
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                                  onGenerateLadder={(text) =>
+                                    generateLadder(coord, text)
+                                  }
+                                  onRefresh={() => router.refresh()}
+                                />
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {colFill ? (
         <ColumnFillDialog
@@ -1082,27 +1192,37 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         />
       ) : null}
 
-      {/* Help / shortcut legend */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          Click escribe en notación
-          <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
-            4×400 Z4 r=1&apos;
+      {/* Help / shortcut legend. En el mapa los atajos de la rejilla no
+          aplican (no hay celda activa ni pegado): anunciarlos ahí sería
+          prometer teclas que no hacen nada. */}
+      {sheetMode === "salud" ? (
+        <p className="text-xs text-muted-foreground">
+          Cada celda es una coordenada del catálogo; el número es el recorrido
+          de dureza de su escalera (del peldaño 1 al último). Clic en cualquiera
+          para abrir sus peldaños en la rejilla.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            Click escribe en notación
+            <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+              4×400 Z4 r=1&apos;
+            </span>
           </span>
-        </span>
-        <span aria-hidden="true">·</span>
-        <ShortcutHint k="Enter" label="guarda y baja" icon={<CornerDownLeft className="size-3" />} />
-        <ShortcutHint k="↑↓←→" label="moverse" />
-        <ShortcutHint k="Shift+click/flechas" label="seleccionar rango" />
-        <ShortcutHint k="Ctrl/⌘+D" label="rellenar selección" />
-        <ShortcutHint k="Ctrl/⌘+C·V" label="copiar / pegar" />
-        <ShortcutHint k="Supr" label="vaciar selección" />
-        {selCount > 1 ? (
-          <span className="rounded bg-primary/15 px-1.5 py-0.5 font-medium tabular-nums text-foreground">
-            {selCount} celdas seleccionadas
-          </span>
-        ) : null}
-      </div>
+          <span aria-hidden="true">·</span>
+          <ShortcutHint k="Enter" label="guarda y baja" icon={<CornerDownLeft className="size-3" />} />
+          <ShortcutHint k="↑↓←→" label="moverse" />
+          <ShortcutHint k="Shift+click/flechas" label="seleccionar rango" />
+          <ShortcutHint k="Ctrl/⌘+D" label="rellenar selección" />
+          <ShortcutHint k="Ctrl/⌘+C·V" label="copiar / pegar" />
+          <ShortcutHint k="Supr" label="vaciar selección" />
+          {selCount > 1 ? (
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 font-medium tabular-nums text-foreground">
+              {selCount} celdas seleccionadas
+            </span>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -1209,6 +1329,19 @@ function CatalogCell({
       (row?.peldanos ?? [])
         .map((p) => (p.text ?? "").trim())
         .filter((t) => t.length > 0),
+    [row],
+  );
+  // Salud de la escalera con lo YA medido en BD (no recalcula dureza). Se
+  // memoiza como el resto: son 400 celdas y esto corre en cada render.
+  const ladderHealth = React.useMemo(
+    () =>
+      row
+        ? classifyLadderHealth({
+            rungs: row.peldanos.length,
+            span: row.hardness_span,
+            mechanic: row.progression_mechanic,
+          })
+        : null,
     [row],
   );
 
@@ -1344,6 +1477,7 @@ function CatalogCell({
             initialPeldanos={row?.peldanos ?? []}
             blockId={row?.id ?? null}
             derivationState={state}
+            ladderHealth={ladderHealth}
             onClose={onClose}
             onSavedAdvance={onSavedAdvance}
             onFillDown={onFillDown}
@@ -1377,10 +1511,13 @@ interface CellEditorProps {
   coord: CellCoord;
   disc: SidebarDisc;
   initialText: string;
-  initialPeldanos: Array<{ id: number; idx: number; text: string; peldano_locked: boolean }>;
+  /** Los peldaños guardados, CON sus métricas de dureza — las pinta LadderCurve. */
+  initialPeldanos: CatalogPeldano[];
   blockId: number | null;
   /** F4: derivation state for badge / override UX. */
   derivationState: CellDerivationState;
+  /** Veredicto de salud de la escalera — YA calculado con lo medido en BD. */
+  ladderHealth: LadderHealthVerdict | null;
   onClose: () => void;
   onSavedAdvance: () => void;
   onFillDown: (text: string) => void;
@@ -1714,18 +1851,10 @@ function SingleCellEditor({
 /* Editor de PELDAÑOS (celda con varios) — tabla 4 columnas × N peldaños      */
 /* -------------------------------------------------------------------------- */
 
-/** Las 4 columnas de texto de la tabla — las 3 de semana, más "final" aparte. */
-type WeekColumnField = "week1" | "week2" | "week3" | "final";
-
-/** Metadatos de las 3 columnas de semana (Semana 1-3). La columna FINAL se
- *  pinta aparte, con su propio estilo (texto más grande: es la única con
- *  dato en casi todas las celdas hoy). Centralizado para no repetir el
- *  header y las celdas de semana 3 veces. */
-const WEEK_COLUMNS: ReadonlyArray<{ field: "week1" | "week2" | "week3"; label: string; title: string }> = [
-  { field: "week1", label: "S1", title: "Semana 1" },
-  { field: "week2", label: "S2", title: "Semana 2" },
-  { field: "week3", label: "S3", title: "Semana 3" },
-];
+/* `WeekColumnField` / `WEEK_COLUMNS` vivían aquí para una tabla de 4 columnas
+   (Semana 1-3 + FINAL) que ya no existe: el editor es una lista de peldaños
+   desde que el eje "semana" se retiró del catálogo. Eran código muerto que
+   eslint marcaba en cada pasada. */
 
 function PeldanosEditor({
   coord,
@@ -1733,6 +1862,7 @@ function PeldanosEditor({
   initialPeldanos,
   blockId,
   derivationState,
+  ladderHealth,
   onClose,
   onGenerateLadder,
   onRefresh,
@@ -1877,6 +2007,35 @@ function PeldanosEditor({
         derivationState={derivationState}
         onRefresh={onRefresh}
       />
+
+      {/* LA CURVA. Los textos de abajo dicen qué hay en cada peldaño; esto
+          dice si de verdad suben, dónde está el salto y quién se sale. */}
+      <section
+        aria-label="Curva de dureza de los peldaños"
+        className="rounded-md border bg-muted/20 p-2"
+      >
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <h4 className="text-[11px] font-semibold text-foreground">
+            Dureza de los peldaños
+          </h4>
+          {ladderHealth && (
+            <span
+              className={cn(
+                "rounded px-1 py-px text-[10px] font-medium leading-none",
+                LADDER_HEALTH_TOKENS[ladderHealth.health].cell,
+              )}
+              title={ladderHealth.label}
+            >
+              {LADDER_HEALTH_TOKENS[ladderHealth.health].label}
+            </span>
+          )}
+        </div>
+        <LadderCurve rungs={initialPeldanos} />
+        <p className="mt-1 text-[10px] leading-tight text-muted-foreground">
+          Medida en el último guardado — al editar el texto, la curva se
+          actualiza cuando guardas.
+        </p>
+      </section>
 
       <p className="-mt-1 text-[10px] text-muted-foreground">
         Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que haya.

@@ -5,6 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { createServerClient } from "@supabase/ssr";
 import { cacheTag, cacheLife } from "next/cache";
 
+import {
+  PROGRESSION_MECHANICS,
+  type ProgressionMechanic,
+} from "@/lib/workouts/hardness-metrics";
+
 // Importar los tipos puros (también re-exportados a continuación para no romper
 // imports server existentes). Los componentes "use client" deben importar
 // directamente desde "@/lib/library/types" para evitar arrastrar este módulo
@@ -648,6 +653,28 @@ async function getUserSessionsCached(
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Un peldaño de una celda, con las métricas de dureza YA medidas y
+ * persistidas (migración 20260802130000). Todas nullable: una estructura no
+ * medible deja las columnas en NULL a propósito — información honesta, no un
+ * cero falso. Las consume la curva de la celda (`LadderCurve`), que necesita
+ * `density`/`continuity`/`pieces`/`recovery_amount` para reconstruir si la
+ * densidad entró de verdad en la dureza (ver `densityIsReliable`).
+ */
+export interface CatalogPeldano {
+  /** workouts.id — necesario para `togglePeldanoLock`. */
+  id: number;
+  /** variation_index. */
+  idx: number;
+  text: string;
+  peldano_locked: boolean;
+  hardness: number | null;
+  density: number | null;
+  continuity: number | null;
+  pieces: number | null;
+  recovery_amount: number | null;
+}
+
+/**
  * One row of data per workout_block for the catalog sheet view.
  * Columns of the sheet are pivoted from (zone × parent_code × obj_code).
  */
@@ -667,7 +694,7 @@ export interface CatalogSheetRow {
   /** Todos los peldaños (variaciones) de la celda, ordenados por variation_index.
    *  Each entry carries peldano_locked so the editor can show per-step lock state.
    *  id is the workouts.id — required to call togglePeldanoLock server action. */
-  peldanos: Array<{ id: number; idx: number; text: string; peldano_locked: boolean }>;
+  peldanos: CatalogPeldano[];
   target_volume_meters: number | null;
   target_duration_seconds: number | null;
   /** Canonical zone volume from coach Excel — minutes-in-zone (time disciplines). */
@@ -681,6 +708,25 @@ export interface CatalogSheetRow {
   family_id: string | null;
   /** True when this level was manually overridden and is no longer auto-derived. */
   level_locked: boolean;
+  // ── D4.3: dureza de la escalera, ya medida en BD ─────────────────────────
+  /** Mecánica dominante de la escalera. null con < 2 peldaños medibles. */
+  progression_mechanic: ProgressionMechanic | null;
+  /** Dureza del último peldaño medible − la del primero (con signo).
+   *  null con < 2 peldaños medibles. Es lo que colorea el mapa de calor. */
+  hardness_span: number | null;
+}
+
+/**
+ * `progression_mechanic` llega de PostgREST como `string | null` (la columna
+ * es `text` con un CHECK). Se estrecha contra la lista canónica en vez de
+ * castear a ciegas: si alguien añadiera un valor nuevo en BD sin tocar el
+ * tipo, la vista lo trataría como «sin mecánica» en vez de mentir.
+ */
+function toProgressionMechanic(value: unknown): ProgressionMechanic | null {
+  return typeof value === "string" &&
+    (PROGRESSION_MECHANICS as readonly string[]).includes(value)
+    ? (value as ProgressionMechanic)
+    : null;
 }
 
 async function getCatalogSheetRaw(
@@ -693,7 +739,7 @@ async function getCatalogSheetRaw(
   const { data, error } = await client
     .from("workout_blocks")
     .select(
-      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, peldano_locked)"
+      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, peldano_locked, hardness, density, continuity, pieces, recovery_amount)"
     )
     .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
     .eq("disciplines.code", disc);
@@ -717,14 +763,20 @@ async function getCatalogSheetRaw(
       (a, b) => (a.variation_index ?? 0) - (b.variation_index ?? 0),
     );
     const baseWorkout = sortedWorkouts[0];
-    const peldanos = sortedWorkouts
-      .map((w: { id: number; variation_index: number; description: string | null; peldano_locked: boolean | null }) => ({
+    const peldanos: CatalogPeldano[] = sortedWorkouts
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .map((w: any) => ({
         id: w.id as number,
-        idx: w.variation_index,
-        text: (w.description ?? "").trim(),
-        peldano_locked: w.peldano_locked ?? false,
+        idx: w.variation_index as number,
+        text: ((w.description as string | null) ?? "").trim(),
+        peldano_locked: (w.peldano_locked as boolean | null) ?? false,
+        hardness: (w.hardness as number | null) ?? null,
+        density: (w.density as number | null) ?? null,
+        continuity: (w.continuity as number | null) ?? null,
+        pieces: (w.pieces as number | null) ?? null,
+        recovery_amount: (w.recovery_amount as number | null) ?? null,
       }))
-      .filter((p: { text: string }) => p.text.length > 0);
+      .filter((p: CatalogPeldano) => p.text.length > 0);
 
     return {
       id: row.id as number,
@@ -746,6 +798,12 @@ async function getCatalogSheetRaw(
       // F4: familia / override state
       family_id: (row.family_id as string | null) ?? null,
       level_locked: (row.level_locked as boolean | null) ?? false,
+      // D4.3: dureza de la escalera (columnas derivadas, ya al día en BD).
+      progression_mechanic: toProgressionMechanic(row.progression_mechanic),
+      hardness_span:
+        row.hardness_span === null || row.hardness_span === undefined
+          ? null
+          : Number(row.hardness_span),
     };
   });
 }
