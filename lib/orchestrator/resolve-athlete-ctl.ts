@@ -35,7 +35,16 @@ export async function resolveAthleteCtl(
   cachedCtl: number | null,
 ): Promise<number> {
   // Fast path — already cached in the DB.
-  if (cachedCtl != null && Number.isFinite(cachedCtl)) {
+  //
+  // El `> 0` no es cosmético. Más abajo esta misma función se niega a PERSISTIR
+  // un cero, porque un CTL calculado de 0 es indistinguible de "no hay dato";
+  // por simetría tampoco puede FIARSE de un cero que ya estuviera guardado. Sin
+  // esa simetría, un 0 que entre por otra vía (una semilla, un import, un
+  // formulario) congela el CTL para siempre: el atajo devuelve 0, nunca se
+  // recalcula, y el motor planifica desde cero aunque Strava tenga meses de
+  // historial. Pasó exactamente eso con el atleta de prueba — 2512 puntos de
+  // TSS en la BD y `current_ctl = 0` bloqueando el cálculo.
+  if (cachedCtl != null && Number.isFinite(cachedCtl) && cachedCtl > 0) {
     return cachedCtl;
   }
 

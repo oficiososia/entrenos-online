@@ -103,6 +103,30 @@ describe("resolveAthleteCtl", () => {
     expect(fromSpy).not.toHaveBeenCalled();
   });
 
+  it("no se fía de un 0 guardado: recalcula igual que si fuera null", async () => {
+    // Simetría con la regla de más abajo (no persistir un cero): un 0 en
+    // `athletes.current_ctl` es "no hay dato", no un CTL medido. Si el atajo se
+    // lo creyera, el CTL quedaría congelado en 0 para siempre aunque Strava
+    // tuviera historial — que es justo lo que le pasaba al atleta de prueba.
+    mockComputePMC.mockReturnValue([
+      { date: "2026-06-13", tss: 0, ctl: 41.2, atl: 12.0, tsb: 29.2 },
+    ]);
+
+    const supabase = makeFakeSupabase({
+      activityRows: [{ start_date_local: "2026-06-01T06:00:00Z", tss: 120 }],
+    });
+    const fromSpy = vi.spyOn(supabase, "from");
+
+    const result = await resolveAthleteCtl(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      ATHLETE_ID,
+      0,
+    );
+
+    expect(result).toBe(41);
+    expect(fromSpy).toHaveBeenCalledWith("strava_activities");
+  });
+
   it("computes CTL on-demand when cachedCtl is null and persists result", async () => {
     const activityRows = [
       { start_date_local: "2026-05-01T06:00:00Z", tss: 100 },
