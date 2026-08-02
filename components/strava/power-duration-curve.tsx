@@ -1,5 +1,5 @@
 import type { MmpPoint } from "@/lib/strava/mmp";
-import type { PdcModel } from "@/lib/strava/power-duration";
+import { evalPdc, type PdcModel } from "@/lib/strava/power-duration";
 
 /**
  * Curva Power-Duration con modelo Monod-Scherrer superpuesto — server component.
@@ -65,7 +65,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
   const maxDuration = Math.max(...visible.map((p) => p.duration_s), MODEL_T_MAX);
   const maxWatts = Math.max(
     ...visible.map((p) => p.max_watts),
-    model.evalAt(MODEL_T_MIN),
+    evalPdc(model, MODEL_T_MIN),
   );
 
   const logMin = Math.log10(minDuration);
@@ -90,7 +90,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
     for (let i = 0; i < MODEL_SAMPLES; i++) {
       const lt = lo + ((hi - lo) * i) / (MODEL_SAMPLES - 1);
       const t = Math.pow(10, lt);
-      const w = model.evalAt(t);
+      const w = evalPdc(model, t);
       samples.push(
         `${i === 0 ? "M" : "L"} ${xOf(t).toFixed(1)} ${yOf(w).toFixed(1)}`,
       );
@@ -280,9 +280,13 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
             R² = {model.r2.toFixed(2)}
           </span>
         </div>
+        {/* Todo el texto en una sola expresión: partir el plural en dos líneas
+            de JSX metía un espacio entre medias y en pantalla se leía
+            «8 punto s». */}
         <p className="text-muted-foreground text-[11px]">
-          Calculado sobre {model.pointsUsed} punto
-          {model.pointsUsed === 1 ? "" : "s"} (2–20 min, no degradados).
+          {`Calculado sobre ${model.pointsUsed} ${
+            model.pointsUsed === 1 ? "punto" : "puntos"
+          } (2–20 min, no degradados).`}
         </p>
 
         {showDrift && currentFtp != null && (

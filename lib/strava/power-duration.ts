@@ -38,11 +38,26 @@ export interface PdcModel {
   fitQuality: FitQuality;
   /** Número de puntos usados en el ajuste. */
   pointsUsed: number;
-  /**
-   * Evalúa el modelo en una duración dada (segundos) → watts.
-   * Útil para dibujar la curva del modelo sobre el scatter.
-   */
-  evalAt: (durationS: number) => number;
+}
+
+/**
+ * Evalúa el modelo en una duración dada (segundos) → watts.
+ *
+ * Esto vivía DENTRO de `PdcModel` como un método `evalAt`, y eso rompía la
+ * página: el modelo se ajusta en un Server Component y se le pasa entero al
+ * cliente para dibujar la curva, pero una función no cruza esa frontera. React
+ * tiraba «Functions cannot be passed directly to Client Components» en cada
+ * render de servidor y la página caía a render de cliente — funcionaba de
+ * milagro, sin SSR y con el overlay de error en desarrollo.
+ *
+ * Fuera de la estructura, el modelo es un objeto de datos puro (serializable,
+ * y por tanto también cacheable), y la fórmula sigue viviendo en un solo sitio.
+ */
+export function evalPdc(
+  model: Pick<PdcModel, "cp" | "wPrime">,
+  durationS: number,
+): number {
+  return model.cp + model.wPrime / durationS;
 }
 
 /**
@@ -57,7 +72,8 @@ export interface PdcModel {
  *   //   mFtp = 247 · 0.95 ≈ 235W
  *   //   R² = 1.0 (2 puntos)
  *
- * @returns Modelo con `evalAt`, o `null` si <2 puntos válidos.
+ * @returns Modelo (objeto de datos puro — evalúalo con `evalPdc`), o `null`
+ *          si hay <2 puntos válidos.
  */
 export function fitPowerDurationModel(mmp: MmpPoint[]): PdcModel | null {
   const usable = mmp.filter(
@@ -115,6 +131,5 @@ export function fitPowerDurationModel(mmp: MmpPoint[]): PdcModel | null {
     r2,
     fitQuality,
     pointsUsed: n,
-    evalAt: (t: number) => cp + wPrime / t,
   };
 }

@@ -95,11 +95,13 @@ export function ColumnFillDialog({
         {proposal.rationale ? (
           <p className="rounded-md bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
             {proposal.rationale}
+            {/* El texto va en una sola expresión: partido en dos líneas de
+                JSX, el plural salía separado — «3 columna s de ejemplo». */}
             {proposal.examplesUsed > 0 ? (
               <span className="opacity-70">
-                {" "}
-                · {proposal.examplesUsed} columna
-                {proposal.examplesUsed === 1 ? "" : "s"} de ejemplo
+                {` · ${proposal.examplesUsed} ${
+                  proposal.examplesUsed === 1 ? "columna" : "columnas"
+                } de ejemplo`}
               </span>
             ) : null}
           </p>
