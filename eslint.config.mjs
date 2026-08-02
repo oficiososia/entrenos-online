@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Worktrees de agentes: cada uno es una COPIA COMPLETA del repo, build
+    // incluida. Sin esto `npm run lint` linta el proyecto tres o cuatro veces
+    // y escupe decenas de miles de avisos de código que ya está en main —
+    // un aviso que siempre grita es un aviso que nadie lee, y el gate deja de
+    // servir para nada. Los patrones de arriba son relativos a la raíz, así
+    // que no cubren el `.next` de dentro de cada worktree.
+    ".claude/worktrees/**",
   ]),
 ]);
 
