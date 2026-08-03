@@ -1,0 +1,165 @@
+# Esquema de la BD por dominios
+
+> Para agentes MCP/LLM y devs. Complementa (no duplica) `docs/README-coaching-engine-schema.md`
+> (parámetros de metodologías) y `docs/MINIMAL_PERIODIZATION_SCHEMA.md` (diseño del fingerprint
+> de metodologías). Columnas JSONB opacas → ver [`JSONB_SCHEMAS.md`](JSONB_SCHEMAS.md).
+> Funciones SQL → ver [`RPC_REFERENCE.md`](RPC_REFERENCE.md).
+>
+> Verificado el 2026-08-02 contra: `supabase/migrations/` (101 ficheros), `lib/database.types.ts`,
+> el código de `lib/` y los metadatos del esquema remoto (`information_schema`, sin leer datos).
+
+## 0. Fuentes de verdad y divergencias detectadas (LEER PRIMERO)
+
+1. **La BD remota es la fuente de verdad del estado actual.** Ni las migraciones ni
+   `lib/database.types.ts` bastan por sí solos:
+   - Varias tablas/funciones núcleo (`workouts`, `workout_blocks`, `disciplines`, `zones`,
+     `objectives`, `profiles`, `strava_*`, `athlete_log_assignment`, `auto_tag_all_blocks`…)
+     se crearon **directamente contra la BD remota** (vía MCP/dashboard) y algunas no tienen
+     fichero de migración local (varias migraciones lo reconocen en comentarios y hay ficheros
+     "backfill" que versionan a posteriori, p. ej. `20260606065418_rpc_create_workout_and_assign.sql`).
+   - `lib/database.types.ts` (regenerado 2026-08-02) está **incompleto**: le faltan las tablas
+     `plan_warnings` y `athlete_threshold_proposals` y la columna `mesocycles.coach_block_adjusted`,
+     que SÍ existen en remoto. Regenerar tipos antes de fiarse de él para estas piezas.
+   - Migraciones presentes en el repo pero **NO aplicadas en remoto** (a 2026-08-02):
+     `20260626190000_ai_messages_agent.sql` (`ai_messages.agent_id/agent_name` no existen en remoto)
+     y `20260724120000_workouts_execution_notes.sql` (`workouts.execution_notes` no existe en remoto).
+2. **Columnas fantasma en specs**: `session_segments.drill_config` y `zone_definitions.thresholds`
+   aparecen citadas en `docs/specs/autoria-directa-entrenador/review-3-en-vivo-y-mcp.md` §4.2 pero
+   **no existen** ni en migraciones, ni en tipos, ni en remoto. Los umbrales viven en
+   `athlete_thresholds`/`athlete_physiology`; `zone_definitions` usa `pct_low/pct_high`.
+3. Dos apps comparten esta BD: la del **coach** (este repo) y la del **atleta**
+   (`entrenos-atleta`, repo aparte). Varias RPCs (`athlete_log_assignment`,
+   `athlete_propose_threshold`, `strava_*`) se llaman solo desde la app del atleta.
+
+### Roles de acceso (resumen RLS)
+
+- **coach**: usuario `auth.users` con `profiles.role='coach'`. Dueño de sus atletas
+  (`athletes.coach_id = auth.uid()`); toda la cadena de periodización hereda ese ownership vía
+  JOINs (con helpers `fn_*` SECURITY DEFINER para no explotar el planner — ver §RPC).
+- **atleta**: usuario vinculado por `athletes.user_id = auth.uid()`. Lee su plan; escribe solo
+  por RPCs estrechas (`athlete_log_assignment`, `athlete_propose_threshold`).
+- **service_role**: bypass RLS; lo usan la ingesta de knowledge y jobs server-side.
+- Catálogos (`disciplines`, `zones`, `training_phases`, catálogo de entrenos): lectura para todo
+  `authenticated`; escritura solo coach (`profiles.role='coach'`).
+
+---
+
+## 1. Identidad y catálogos base
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `profiles` | Perfil 1:1 con `auth.users`. | `id` (uuid=auth.users.id), `role` (`'coach'`\|`'athlete'`), `display_name`, `voice_provider` | dueño lee/edita su fila |
+| `disciplines` | Disciplinas deportivas. | `id` (smallint), `code` (`natacion`\|`ciclismo`\|`carrera`), `name`, `order_index` | lectura authenticated; escritura coach |
+| `athlete_levels` | Niveles 1..10 (el "N" del catálogo). | `id`, `n` (1..10) | lectura authenticated |
+| `zones` | Zonas del catálogo POR disciplina (para indexar workout_blocks). | `id`, `discipline_id` FK, `code` (`Z1`..`Z8`), `order_index` | lectura authenticated |
+| `objectives` | Intención de la sesión dentro de la zona. | `id`, `code` (`mantenimiento`, `desarrollo_activar`, `desarrollo_habilidad`, `desarrollo_progresion`, `desarrollo_generico`), `parent_code`, `name` | lectura authenticated |
+| `training_phases` | Catálogo de fases de periodización. | `id` 1..6, `code` (`base`, `especifico`, `pico`, `descarga`, `transicion`, `mantenimiento`), `color_hex`, `order_index` | lectura all |
+| `level_thresholds` | Pace/W·kg de referencia que define Z4 y Z6 por (nivel × disciplina). | `level_id`, `discipline_id`, `z4_pace_seconds`, `z4_cycling_decimal`, `z6_*` | lectura authenticated |
+
+OJO: hay DOS vocabularios de fase conviviendo. `training_phases.code` es el canónico (6 fases);
+las tablas de metodología (`methodology_zone_templates.phase_code`,
+`methodology_phase_guidance.phase_code`) aceptan además el legado `base/build/peak/race`
+(CHECK documentado en `20260620200000_methodology_phase_directives.sql`).
+
+## 2. Atletas y fisiología
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `athletes` | Atletas del coach (raíz del ownership). | `coach_id` FK profiles, `user_id` FK auth (vínculo app atleta, nullable), `first_name/last_name`, `modality` (`triatlon`\|`running_only`), `available_days` int[] (1=lunes..7=domingo ISO), `weekly_hours_target`/`min`/`max`, `current_ctl`, `current_fitness_level`, `includes_gym`, `is_active`, `is_test`, `years_training`, `body_weight_kg`, `gender`, `menstrual_cycle_tracking`, `performance_limiter_swim/bike/run` (`vo2max`\|`economy`\|`strength`\|`none`), `recovery_cycle_weeks`, `photo_path`, `coach_notes`, `constraints_notes` | coach dueño RW; atleta (user_id) lee su fila |
+| `athlete_discipline_levels` | Nivel N actual por disciplina (independientes entre sí). | (`athlete_id`,`discipline_id`) PK, `level_id` | coach RW; atleta lee |
+| `athlete_physiology` | Fisiología editable también por el ATLETA en su app (espejo de umbrales; sincronía coach→atleta vía `lib/athletes/threshold-sync.ts`). | `athlete_id` PK, `ftp_watts`, `threshold_hr`, `max_hr`, `threshold_pace_s_per_km`, `css_swim_s_per_100m`, `updated_by` | tabla creada fuera de este repo (app atleta); policies no versionadas aquí (semántica no confirmada — revisar en remoto/`entrenos-atleta`) |
+| `athlete_thresholds` | Umbral CANÓNICO por (atleta × disciplina) — lo escribe SOLO el coach. Ancla de la traducción Z1–Z8 → ritmo/W·kg. | (`athlete_id`,`discipline_id`) PK, `threshold_pace_seconds` (nat: s/100m; carrera: s/km), `threshold_cycling_decimal` (FTP W/kg). CHECK: al menos uno no nulo | coach RW; el atleta NO la lee (RLS solo coach) |
+| `athlete_threshold_proposals` | Propuesta de umbral del ATLETA → decide el coach (gana el entrenador; nunca pisa `athlete_thresholds`). 1 fila por (atleta, disciplina), upsert. **Falta en database.types.ts** | PK (`athlete_id`,`discipline_id`), `proposed_pace_seconds`, `proposed_cycling_decimal`, `status` (`pending`\|`adopted`\|`discarded`), `source` (`athlete_zones`\|`athlete_modeled_ftp`), `resolved_at/by` | coach lee+resuelve (solo cols status/resolved_*); atleta lee la suya; INSERT solo vía RPC `athlete_propose_threshold` |
+| `zone_definitions` | % estándar de cada zona Z1–Z8 como fracción de la VELOCIDAD umbral (o del FTP). Umbral ≈ frontera Z4 (Z4 cruza el 1.0). | (`discipline_id`,`zone_code`) PK, `pct_low`, `pct_high`, `label`, `order_index` | lectura authenticated |
+| `athlete_zone_overrides` | Override manual por zona concreta (nivel 3 de la cascada: nivel → umbral atleta → override). | (`athlete_id`,`discipline_id`,`zone_code`), `low_value`, `high_value` (nat/carrera en segundos, low=más lento; ciclismo W/kg low<high) | coach RW |
+| `athlete_goal_events` | Eventos objetivo (carreras). | `athlete_id`, `event_date`, `priority` (`A`=taper completo, `B`=taper 2-3 días, `C`=train-through), `distance` (`sprint`\|`olympic`\|`70.3`\|`ironman`\|`half_marathon`\|`marathon`\|`5k`\|`10k`\|`ultra`\|`custom`), `sport`, `target_ctl`, `tsb_target_race_day` (default +20), `periodization_id` FK nullable | coach RW; atleta lee |
+| `athlete_field_history` | Audit trail bidireccional de campos del perfil (quién cambió qué). | `athlete_id`, `field_name`, `old_value`/`new_value` (JSONB, valor del campo), `updated_by`, `updated_by_role` | coach lee; escribe la RPC `upsert_athlete_field_atomic` |
+| `athlete_performance_history` | Snapshot diario PMC (CTL/ATL/TSB) por atleta; 4 filas/día (una por disciplina + global con `discipline_id` NULL). | `athlete_id`, `snapshot_date`, `discipline_id` nullable, `ctl`, `atl`, `tsb`, `daily_tss`, `ramp_rate_7d`, `source` | coach RW; atleta lee |
+| `athlete_family_progress` | Peldaño actual del atleta en cada familia de entrenos (1..10, mismo rango que `workouts.variation_index`). | (`athlete_id`,`family_id`), `current_level`, `inferred` (true=heurística), `last_assigned_at`, `last_microcycle_id` | coach RW (vía RPC `upsert_athlete_family_progress`) |
+
+## 3. Periodización — macro (plan)
+
+Cadena de ownership completa: `periodizations → athletes.coach_id = auth.uid()`;
+cada nivel inferior la hereda vía JOIN (o helper `fn_*`).
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `periodizations` | Plan de un atleta para un periodo. | `athlete_id` FK, `name`, `start_date`, `end_date`, `methodology_id` FK nullable, `periodization_mode` (flag inversa; nullable), `recovery_cycle_weeks_override`, `notes` | coach dueño all; atleta lee |
+| `mesocycles` | Bloque de 3–6 semanas con fase asignada. | `periodization_id` FK, `phase_id` FK training_phases, `start_date/end_date`, `order_index`, `loading_pattern` (`4+1`\|`3+1`\|`2+1`\|`1+1`\|`custom` — patrón de semanas carga+descarga), `weekly_hours_target`, `peak_block_id` FK workout_blocks, `coach_block_mode` (`base`\|`calidad`\|`descarga`\|`afinamiento`), `coach_limiter_discipline` (`natacion`\|`ciclismo`\|`carrera`), `coach_block_objective` (frase ≤500), `coach_block_adjusted` bool (**falta en database.types.ts**) | coach dueño all; atleta lee |
+| `mesocycle_discipline_intent` | Intención del coach POR DISCIPLINA en un bloque; la EXISTENCIA de la fila = "participa". Única capa donde `gimnasio` es disciplina de primera clase. | PK (`mesocycle_id`,`discipline_code` texto: `natacion`\|`ciclismo`\|`carrera`\|`gimnasio`), `intent_text` ≤500, `quality_emphasis` −2..+2, `quality_band` (`mid`\|`high`\|NULL) | coach all; atleta lee |
+| `plan_warnings` | Avisos PERSISTIDOS del motor de periodización (delete+insert idempotente por plan en cada generación de la foto). **Falta en database.types.ts** | `periodization_id` FK, `code` estable (`ventana_insuficiente`, `horas_asumidas`, `nivel_asumido`, `sin_evento`, `calendario_ajustado`…; UNIQUE por plan), `message` | coach dueño all |
+| `coach_dial_overrides` | Diales del coach por plan. | `plan_id` FK periodizations, `dial_name` (`volume_vs_intensity`, `progresion_base_vs_especifico`, `limiter_emphasis`), `value` ∈ [−1,1] | coach dueño |
+| `period_objectives` | Objetivos por periodo (Modo B), texto libre por disciplina + delta propuesto por el modelo. | `plan_id`, `discipline`, `week_from/to`, `free_text`, `zone_weight_delta` (JSONB, ver JSONB_SCHEMAS), `volume_delta_pct`, `status` (aplica solo si `accepted`), `confidence` (`[evidencia]`\|`[heuristica]`) | coach dueño |
+| `periodization_day_preferences` | Día fijo semanal por (plan × disciplina × tipo de sesión); el scheduler lo obedece ANTES de sus heurísticas. | `periodization_id`, `discipline_id`, `slot_kind` (`larga`\|`calidad`), `day_of_week` 1..7 ISO | coach dueño all |
+
+## 4. Periodización — micro (semana y calendario)
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `microcycles` | Semana (`week_start` = lunes). | `mesocycle_id` FK, `week_start` (UNIQUE por meso), `microcycle_type` (`CARGA`\|`IMPACTO`\|`REC` — sin CHECK en BD, contrato del orquestador), `target_tss`, `intensity_target` legado (`baja`\|`media`\|`alta`\|`recup`), `notes` | coach all; atleta lee |
+| `microcycle_plan_volume` | Plan semanal por disciplina ANTES de los entrenos individuales (dimensión HORAS de la "foto"). | (`microcycle_id`,`discipline_id`) UNIQUE, `planned_duration_s`, `planned_sessions_count`, `planned_distance_m`, `is_manual_override`, `notes` | coach all / atleta lee (helpers `fn_microcycle_*`) |
+| `microcycle_zone_targets` | % objetivo por zona de la semana. Sembrado desde `methodology_zone_templates`; el coach puede pisar (`is_manual_override=true` = no re-sembrar). | (`microcycle_id`,`zone_code` `Z1`..`Z8`), `target_pct` | coach all; atleta lee |
+| `microcycle_zone_distribution` | Matriz semanal: nº sesiones por (zona × disciplina) — reproduce las celdas "NN-B-CCC" del Excel. | `microcycle_id`, `discipline_id`, `zone_id` FK zones, `planned_sessions_count` | coach all; atleta lee |
+| `microcycle_tests` | Tests programados de la semana (texto libre estructurable). | `microcycle_id` PK (1:1), `description` | coach all; atleta lee |
+| `workout_assignments` | Sesión planificada en el calendario: un workout del catálogo O una sesión compuesta O descripción libre. | `microcycle_id` FK, `scheduled_date/time`, `workout_id` FK nullable, `session_id` FK workout_sessions nullable, `custom_description` (CHECK: workout_id o custom_description), `status` (`planned`\|`completed`\|`skipped`), `generated_status` (NULL=normal, `pending`\|`accepted`\|`rejected` para generadas por resolveOrGenerate), `planned_tss`, `planned_duration_s`, `actual_tss`, `completed_at`, `athlete_rpe` (0-10), `athlete_feeling`, `athlete_feedback`, `override_warmup_session_id`/`override_cooldown_session_id` | coach all (cadena); atleta lee y actualiza feedback SOLO vía RPC `athlete_log_assignment` |
+
+## 5. Catálogo de entrenos (biblioteca)
+
+Jerarquía: `workout_families` (entreno lógico, ata 10 niveles) → `workout_blocks` (celda del
+Excel: disciplina × zona × objetivo × nivel) → `workouts` (peldaños/variaciones del bloque).
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `workout_families` | Familia = identidad del entreno lógico; ancla canónica el block N10. | `discipline_id`+`zone_id`+`objective_id`+`owner_user_id` (UNIQUE; owner NULL = seed canónico), `canonical_block_id` FK, `name`, `scaling_rule` **JSONB** (regla de escalado canónica; NULL → default del motor) | lectura authenticated; escritura coach |
+| `workout_blocks` | Celda del catálogo con su dosis objetivo. | `discipline_id`, `zone_id`, `objective_id`, `level_id`, `name` (canónico; `notes` legado), `target_duration_seconds` XOR `target_volume_meters` (nat en metros), `zone_volume_seconds/meters`, `estimated_tss`, `structure` **JSONB** (semilla; mismo esquema que workouts.structure), `progression_rules` **JSONB** (legado, fuente canónica ahora en family.scaling_rule), `progression_proposal_source`, `progression_rules_accepted_at`, `family_id` FK, `level_locked`, `derived_from_canonical_at`, `default_warmup/cooldown_session_id`, `owner_user_id`, `progression_mechanic` (`densidad`\|`consolidacion`\|`mixta`\|`plana`, DERIVADA), `hardness_span` (DERIVADA) | lectura authenticated; escritura coach |
+| `workouts` | Peldaño concreto (variación del bloque). ~2.672 filas. | `block_id` FK, `variation_index` (1..10, peldaño), `description` (notación del entrenador; ESCALA por nivel), `structure` **JSONB** + `structure_status` (`parsed`\|`partial`\|`manual`\|`unparsed`), `peldano_locked`, `parent_workout_id` FK self + `source` (`coach`\|`llm_variation`\|`voice`; NULL=catálogo histórico), y las 9 columnas de dureza DERIVADAS de structure (`measure_unit` `'s'`\|`'m'`, `zone_amount`, `recovery_amount`, `longest_bout`, `pieces`, `density`, `continuity`, `hardness` ∈[0,1], `metrics_computed_at`) — NUNCA editarlas a mano (ver migración 20260802130000) | lectura authenticated; escritura coach |
+| `workout_variations` | CACHÉ de variaciones resueltas (nivel × semana) de cada block; la genera `generateAllVariations` (lib/library/variation-cache.ts). | `block_id`, `level_n`, `week_in_meso`, `structure` **JSONB**, `computed_*` | lectura authenticated; escritura coach |
+| `workout_sessions` | Sesión compuesta multi-segmento (p. ej. bricks) o plantilla de calentamiento/vuelta a la calma. | `name`, `discipline_id` (disciplina líder), `level_id`, `kind` (`session`\|`template`), `piece_kind` (creada directo en remoto, sin migración local — distingue tipo de pieza de biblioteca; valores no confirmados en SQL, ver lib), `total_duration_estimate_s`, `owner_user_id` (NULL = seed) | lee: seed o dueño; atleta ve las visibles vía `fn_session_visible_to_athlete`; escribe dueño |
+| `session_segments` | Segmento ordenado de una sesión. | `session_id` FK, `position` (UNIQUE por sesión), `segment_kind` (`warmup`\|`main`\|`cooldown`\|`transition`\|`free`), `workout_id` FK nullable XOR `custom_description`, `duration_seconds`, `volume_meters`, `notes`. **NO existe `drill_config`** | hereda de la sesión |
+| `workout_tags` | Catálogo de tags por dimensión. | `code`, `dimension`, `label` | lectura authenticated |
+| `workout_tag_assignments` | Tags por block. | (`block_id`,`tag_id`), `source` (`manual`\|`ai_suggested`…) | lectura authenticated; escritura coach |
+| `workout_session_tags` | Tags por sesión. | (`session_id`,`tag_id`) | ídem |
+| `workout_block_audit` (VIEW) | Auditoría del catálogo: shape/bucket/placeholder/progresión por block. | `block_id`, `discipline_code`, `zone_code`, `objective_code`, `level_n`, `shape`, `bucket`, `has_placeholder`, `has_progression` | hereda de tablas base |
+| `_migrate_7c_backup` | Backup temporal de una migración de estructuras (histórico). No usar. | `block_id`, `original_structure` | — |
+
+## 6. Metodologías de entrenamiento
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `training_methodologies` | Catálogo de metodologías seleccionables en el plan; la IA lee `ai_system_instructions`. | `code` (`polarized_80_20`, `threshold_sweet_spot`, `pyramidal`, `friel`, `block_issurin`, `linear_matveyev`, `cejuela` — ancla del proyecto), `name`, `description_*`, `when_(not_)to_use`, `coach_tips`, `evidence_summary`, `ai_system_instructions`, `applicable_sports`, `applicable_modalities`, `is_active` | lectura authenticated; escritura coach |
+| `methodology_zone_templates` | % objetivo de tiempo semanal por zona para (metodología × fase × banda de distancia). Suma ≈100 por grupo. | (`methodology_id`,`phase_code`,`zone_code`,`distance_band`), `target_pct`, `distance_band` (`long`\|`short`\|`all`) | lectura authenticated; escritura coach |
+| `methodology_phase_guidance` | Directrices por (metodología × fase): guía para la IA + directivas estructuradas. | `methodology_id`, `phase_code` (acepta legado `base/build/peak/race` y canónico), `ai_guidance`, `weekly_pattern`, `phase_focus`, `warnings[]`, `tss_weekly_min/max`, `quality_sessions_per_week`, `deload_volume_reduction_pct`, `taper_strategy` (`volume_down_intensity_hold`\|`volume_and_intensity_down`\|`intensity_first`), `continuity_target_by_zone` **JSONB** (zona → `fragmentado`\|`mixto`\|`continuo`) | lectura authenticated; escritura coach |
+
+## 7. IA — conversaciones y propuestas
+
+Doctrina "propone-no-pisa": la IA escribe PROPUESTAS (`pending`); solo la aceptación del coach
+materializa (RPCs atómicas).
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `ai_conversations` | Hilo de chat por usuario y superficie. | `user_id`, `surface` (`chat`\|`library`\|`planning`), `title`, `updated_at` | dueño (user_id) all |
+| `ai_messages` | Mensaje del hilo. | `conversation_id` FK, `role` (`user`\|`assistant`\|`tool` — convención OpenAI), `content`, `tool_calls` JSONB, `tool_name`, `citations` **JSONB** (Citation[], ver JSONB_SCHEMAS). Nota: `agent_id/agent_name` existen SOLO en la migración 20260626190000, NO aplicada en remoto | dueño del hilo |
+| `ai_plan_proposals` | Propuesta del ORQUESTADOR (macro/meso/micro). 1 propuesta por generación; el macro guarda aquí la estructura ANTES de materializar. | `athlete_id`, `periodization_id`, `mesocycle_id` nullable, `input_snapshot` **JSONB**, `proposed_assignments` **JSONB** (forma según modo, ver JSONB_SCHEMAS), `quality_score` 0-100, `score_breakdown` **JSONB**, `score_warnings[]`, `coach_decision` (`pending`\|`accepted`\|`accepted_auto`\|`rejected`), `coach_decision_at`, `coach_feedback`, `is_gold_standard` (solo accepted sin edits + score ≥80), `ai_model/ai_cost_usd/ai_duration_ms/ai_rationale` | coach dueño (vía athlete) |
+| `ai_assignment_decisions` | Tracking granular por entreno propuesto dentro de un ai_plan_proposals (accept/swap/move/reject) para mejorar la IA. | `proposal_id` FK, `proposed_block_id/date/discipline_id`, `decision`, `final_block_id/date`, `feedback` | coach dueño |
+| `ai_workout_proposals` | Propuesta de ENTRENO individual del copiloto de chat (para un día concreto). | `user_id`, `microcycle_id` FK, `scheduled_date/time`, `workout_id` nullable (existente) O `session_id` O `proposed_workout_structure` + `proposed_workout_meta` **JSONB** (workout nuevo; ver JSONB_SCHEMAS), `batch_id` (aceptar semana entera), `status` (`pending`\|`accepted`\|`rejected`), `assignment_id` FK (tras aceptar), `decided_at`, `rationale`, `conversation_id` | dueño (user_id=coach) |
+| `ai_usage` | Coste por llamada IA. | `user_id`, `kind` (`chat`\|`voice`\|`variation`\|`modify`\|… abierto), `model`, tokens, `cost_usd`, `cost_sonnet_usd` (coste hipotético comparativo), `metadata` JSONB | dueño |
+| `ai_voice_transcripts` | Log de transcripciones de voz (QA). | `user_id`, `conversation_id`, `text`, `duration_ms` | dueño |
+
+## 8. Knowledge / RAG
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `knowledge_documents` | Documento fuente de doctrina. | `title`, `category`, `description`, `source`, `methodology_code` (NULL=transversal; si no, SOLO se recupera con esa metodología activa), `sport_code` (NULL=transversal; aísla doctrina por deporte) | lectura authenticated; escritura service_role + coach (migración 20260723120000) |
+| `knowledge_chunks` | Chunk embebido (pgvector 1536, índice HNSW coseno). | `document_id` FK, `chunk_index`, `content`, `heading` (ancla del deep-link de citas), `embedding` vector(1536) — modelo `text-embedding-3-small`, `metadata` JSONB (hoy siempre `{}`, reservado) | ídem |
+
+## 9. Strava
+
+Tablas pobladas por la app del ATLETA vía RPCs `strava_*` (SECURITY DEFINER, definidas
+directamente en remoto; ver RPC_REFERENCE). El coach las lee para el emparejado real-vs-plan.
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `strava_connections` | Tokens OAuth por atleta (1:1). SENSIBLE: no exponer a agentes. | `athlete_id` PK, `strava_athlete_id`, `access_token`, `refresh_token`, `expires_at`, `scope` | sin policies de cliente conocidas en este repo; acceso vía RPCs (semántica no confirmada — revisar) |
+| `strava_activities` | Actividad importada (resumen). | `id` (id de Strava), `athlete_id`, `sport_type`, `start_date(_local)`, `distance_m`, `moving_time_s`, `elapsed_time_s`, `average_*`/`max_*` (hr, watts, speed, cadence), `weighted_average_watts`, `kilojoules`, `suffer_score`, `pool_length`, `tss` + `if_factor` (calculados por `lib/strava/metrics-backfill.ts`), `matched_assignment_id` FK + `manual_pair` (emparejado con el plan) | atleta dueño escribe (vía RPC); coach lee |
+| `strava_activity_details` | Detalle 1:1 (JSONB crudos de la API de Strava). | `activity_id` PK, `laps`, `splits_metric`, `streams`, `best_efforts`, `hr_zone_buckets`, `power_zone_buckets` (ver JSONB_SCHEMAS §7) | ídem |
+| `strava_athlete_meta` | Zonas y stats del atleta en Strava (1:1). | `athlete_id` PK, `hr_zones`, `power_zones`, `stats` JSONB | ídem |
