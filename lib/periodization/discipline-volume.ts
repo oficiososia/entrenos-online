@@ -14,6 +14,11 @@
  * macro-accept plan_volume seeder (seed-plan-volume-core.ts).
  */
 
+import {
+  floorCoachSessionMinutes,
+  roundCoachSessionMinutes,
+} from "@/lib/workouts/coach-duration";
+
 export type Modality = "triathlon" | "running" | "cycling" | "swimming" | "duathlon";
 
 /** athlete_goal_events.distance values. */
@@ -782,6 +787,7 @@ export function resolveLongSessionDuration(input: LongSessionInput): number {
   // otras sesiones sin un mínimo — así un IM en pocas horas hace un largo más
   // corto (correcto) en vez de reventar el presupuesto.
   const weeklyH = input.weekly_discipline_hours;
+  let capMin: number | null = null;
   if (weeklyH != null && Number.isFinite(weeklyH) && weeklyH > 0) {
     const weeklyMin = weeklyH * 60;
     const sessions =
@@ -791,10 +797,26 @@ export function resolveLongSessionDuration(input: LongSessionInput): number {
     const reserveOthers = Math.max(0, sessions - 1) * LONG_OTHER_SESSION_MIN;
     const byBudget = weeklyMin - reserveOthers;
     const byShare = weeklyMin * LONG_MAX_WEEKLY_SHARE;
-    const cap = Math.max(0, Math.min(byBudget, byShare));
-    longMin = Math.min(longMin, cap);
+    capMin = Math.max(0, Math.min(byBudget, byShare));
+    longMin = Math.min(longMin, capMin);
   }
 
+  // REDONDEO DE ENTRENADOR (bici/carrera): el largo es un dato de SESIÓN que el
+  // coach lee tal cual, y "pico × fracción de fase" produce minutos crudos que
+  // ningún entrenador prescribe (330' × 0,92 = 303,6' → "304'"). Se redondea al
+  // múltiplo de entrenador más cercano (bandas 5'/10'/15' — política y valores
+  // de doctrina en lib/workouts/coach-duration.ts): 303,6' → 300'. Petición
+  // textual del coach (2026-08-03): "valores más enteros como 150". Natación
+  // conserva el minuto entero de siempre: su redondeo propio es a PISCINA
+  // (metros, en el generador de contenido — commit 022bcad) y no se toca aquí.
+  if (input.discipline === "ciclismo" || input.discipline === "carrera") {
+    let roundedMin = roundCoachSessionMinutes(Math.max(0, longMin));
+    // El redondeo al alza no puede REVENTAR el cap de presupuesto que se acaba
+    // de imponer (la reserva de las demás sesiones es un techo duro): si lo
+    // supera, se cae al múltiplo de entrenador POR DEBAJO del cap.
+    if (capMin != null && roundedMin > capMin) roundedMin = floorCoachSessionMinutes(capMin);
+    return roundedMin * 60;
+  }
   return Math.max(0, Math.round(longMin)) * 60;
 }
 

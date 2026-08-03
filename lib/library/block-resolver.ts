@@ -51,6 +51,10 @@
  */
 
 import type { Json } from "@/lib/database.types"
+import {
+  COACH_ROUNDING_MIN_SESSION_MINUTES,
+  roundCoachSessionSeconds,
+} from "@/lib/workouts/coach-duration"
 import type { WorkoutStructure, Step } from "@/lib/workouts/structure"
 
 /* -------------------------------------------------------------------------- */
@@ -154,7 +158,10 @@ export interface ResolvedBlock {
  *   (estructura nula, sin intervalos, o solo `ramp`) NO se inventa un valor
  *   absoluto: se devuelve la estructura intacta con computed_value = 0.
  * - El valor final se cuantiza a una unidad legible (series enteras, múltiplos
- *   de 25 m, minutos/medios minutos) — ver `quantizeForDimension`.
+ *   de 25 m, minutos/medios minutos) — ver `quantizeForDimension`. Si además es
+ *   la duración de un CONTINUO a escala de sesión (el "N' continuo Zx" de
+ *   bici/carrera), se redondea a VALORES DE ENTRENADOR (151'→150'; bandas en
+ *   lib/workouts/coach-duration.ts) — ver `quantizeSessionAware`.
  */
 export function resolveWithRule(
   structure: Json | null,
@@ -206,7 +213,7 @@ export function resolveWithRule(
     // repartir el objetivo total entre las series antes de cuantizar. Con
     // dimension = "reps" el valor ya ES el nº de series: no se divide.
     const series = dim === "reps" ? 1 : seedSeriesCount(structure)
-    computed = quantizeForDimension(dim, (seed * weekValue) / series)
+    computed = quantizeSessionAware(dim, (seed * weekValue) / series, structure, seed / series)
   } else {
     computed = quantizeForDimension(dim, weekValue)
   }
@@ -434,6 +441,63 @@ function quantizeForDimension(dimension: ScalingDimension, rawValue: number): nu
   if (value >= 180) return Math.max(60, Math.round(value / 60) * 60)
   if (value >= 30) return Math.max(30, Math.round(value / 30) * 30)
   return Math.max(5, Math.round(value / 5) * 5)
+}
+
+/**
+ * ¿La serie principal es UN único `interval` de tiempo ejecutado UNA sola vez?
+ * Es la forma del "N' continuo Zx" de bici/carrera (con o sin el `1x` que
+ * emiten los generadores): el valor cuantizado ES la duración de la sesión
+ * entera, no una pieza. Espeja exactamente el caso "un solo interval → set
+ * directo" de `applyDurationToSteps`: solo cuando esa rama va a escribir el
+ * valor tal cual tiene sentido tratarlo como duración de sesión.
+ */
+function isSingleContinuousInterval(structure: Json | null): boolean {
+  const steps = topLevelSteps(structure)
+  if (!steps) return false
+  const repeatStep = steps.find((s) => s.type === "repeat")
+  if (repeatStep && (repeatStep.reps ?? 1) > 1) return false
+  const targetSteps = repeatStep?.children ?? steps
+  const intervals = targetSteps.filter((s) => s.type === "interval" && s.duration_s !== undefined)
+  return intervals.length === 1
+}
+
+/**
+ * Cuantización con CONSCIENCIA DE SESIÓN (petición del coach, 2026-08-03): si
+ * el valor escalado es la duración de un CONTINUO de bici/carrera (un único
+ * interval de tiempo, una sola vez), se redondea a VALORES DE ENTRENADOR —
+ * bandas ≤60'→5' · 60-120'→10' · >120'→15', ver lib/workouts/coach-duration.ts
+ * — porque ese número se lee tal cual como "la sesión": un 170' continuo Z2
+ * escalado a N8 (×0,89) salía `151' continuo Z2` y debe salir `150'`. En
+ * cualquier otro caso delega en la cuantización fina de `quantizeForDimension`.
+ *
+ * Guardas deliberadas (todas decisiones de doctrina, no optimizaciones):
+ * - SOLO `duration_s`: la natación va en metros y su redondeo propio es la
+ *   piscina (`roundTo25` / commit 022bcad) — no se toca.
+ * - Series fraccionadas NO: un 12' dentro de un 3x12' es un valor de
+ *   entrenador legítimo; el redondeo de sesión lo distorsionaría.
+ * - SOLO a partir de COACH_ROUNDING_MIN_SESSION_MINUTES: un continuo corto de
+ *   calidad (p.ej. 15' Z4) es una pieza, no una sesión — conserva el minuto.
+ * - SOLO si el valor CAMBIA respecto a la semilla: en el nivel ancla (factor
+ *   1,00) y en semanas sin progresión el número es el que escribió el coach, y
+ *   el redondeo de entrenador es para dosis GENERADAS, nunca para reescribir
+ *   la mano del coach ("el coach edita una isla").
+ */
+function quantizeSessionAware(
+  dimension: ScalingDimension,
+  rawValue: number,
+  structure: Json | null,
+  seedPerSeries: number,
+): number {
+  if (
+    dimension === "duration_s" &&
+    Number.isFinite(rawValue) &&
+    rawValue >= COACH_ROUNDING_MIN_SESSION_MINUTES * 60 &&
+    Math.abs(rawValue - seedPerSeries) > 1e-6 &&
+    isSingleContinuousInterval(structure)
+  ) {
+    return roundCoachSessionSeconds(rawValue)
+  }
+  return quantizeForDimension(dimension, rawValue)
 }
 
 /* -------------------------------------------------------------------------- */

@@ -687,7 +687,9 @@ describe("resolveLongSessionDuration — el largo escala con la distancia (it13)
 
   it("sin presupuesto declarado escala solo por distancia × progresión (sin cap)", () => {
     const im = resolveLongSessionDuration(longInput({ distance: "ironman", discipline: "ciclismo", phase: "build" }));
-    expect(im).toBe(Math.round(330 * 0.92) * MIN); // pico 330 min × fracción build 0.92
+    // Pico 330' × fracción build 0.92 = 303,6' → REDONDEO DE ENTRENADOR (banda
+    // >120' → múltiplo de 15', lib/workouts/coach-duration.ts): 300', no "304'".
+    expect(im).toBe(300 * MIN);
   });
 
   it("0 para disciplinas sin largo en el evento (natación en duatlón; bici en carrera pura)", () => {
@@ -710,6 +712,56 @@ describe("resolveLongSessionDuration — el largo escala con la distancia (it13)
     const b = resolveLongSessionDuration(longInput({ distance: "70.3", discipline: "ciclismo", weekly_discipline_hours: 10, weekly_sessions: 4 }));
     expect(a).toBe(b);
     expect(a % 60).toBe(0);
+  });
+
+  // ── REDONDEO DE ENTRENADOR (petición del coach 2026-08-03: "valores más
+  // enteros como 150") — bandas ≤60'→5' · 60-120'→10' · >120'→15' en
+  // lib/workouts/coach-duration.ts. Solo bici/carrera; natación intacta. ──────
+
+  it("REDONDEO DE ENTRENADOR: el rodaje largo de maratón en build sale 150' (165×0.92=151,8'), no 152'", () => {
+    const marathon = resolveLongSessionDuration(
+      longInput({ modality: "running", distance: "marathon", discipline: "carrera", phase: "build" }),
+    );
+    expect(marathon).toBe(150 * MIN);
+  });
+
+  it("bici/carrera caen SIEMPRE en el múltiplo de su banda (5'/10'/15'), en todas las fases", () => {
+    const phases = ["base", "build", "peak", "taper", "maintenance", "transition"] as const;
+    const cases = [
+      { distance: "ironman", discipline: "ciclismo" },
+      { distance: "70.3", discipline: "ciclismo" },
+      { distance: "olympic", discipline: "carrera" },
+      { distance: "sprint", discipline: "carrera" },
+    ] as const;
+    for (const c of cases) {
+      for (const phase of phases) {
+        const s = resolveLongSessionDuration(longInput({ ...c, phase }));
+        if (s === 0) continue;
+        const min = s / 60;
+        const multiple = min <= 60 ? 5 : min <= 120 ? 10 : 15;
+        expect(min % multiple, `${c.discipline} ${c.distance} ${phase} → ${min}'`).toBe(0);
+      }
+    }
+  });
+
+  it("NATACIÓN no se toca: conserva el minuto entero crudo de siempre (su redondeo es a piscina, en metros)", () => {
+    // Nado puro en build: pico 75' × 0.92 = 69' — 69 NO es múltiplo de 5:
+    // prueba de que la política de bici/carrera no se le aplica.
+    const swim = resolveLongSessionDuration(
+      longInput({ modality: "swimming", distance: "custom", discipline: "natacion", phase: "build" }),
+    );
+    expect(swim).toBe(69 * MIN);
+  });
+
+  it("el redondeo al alza NUNCA revienta el cap de presupuesto: cae al múltiplo por debajo del cap", () => {
+    // IM bici build sin cap = 303,6'. Con 6,2 h semanales y 3 sesiones el cap
+    // es byShare = 6,2×60×0,6 = 223,2' (byBudget 292'). El más cercano de
+    // 223,2' sería 225' (> cap): debe caer a 210' (múltiplo de 15' ≤ cap).
+    const s = resolveLongSessionDuration(
+      longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", weekly_discipline_hours: 6.2, weekly_sessions: 3 }),
+    );
+    expect(s).toBe(210 * MIN);
+    expect(s).toBeLessThanOrEqual(6.2 * 3600 * 0.6);
   });
 });
 

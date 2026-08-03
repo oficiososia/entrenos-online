@@ -958,6 +958,86 @@ describe("resolveWithRule — cuantización a unidad legible", () => {
 })
 
 /* -------------------------------------------------------------------------- */
+/* 9-bis. Redondeo de ENTRENADOR en continuos a escala de sesión               */
+/*        (petición del coach 2026-08-03: "151' no; 150', que son 2h30")       */
+/* -------------------------------------------------------------------------- */
+
+describe("resolveWithRule — redondeo de entrenador en continuos de sesión (bici/carrera)", () => {
+  const dur = (s: unknown) => (s as { steps: Array<{ duration_s?: number }> }).steps[0].duration_s
+
+  function continuo(seconds: number, zone: string): Json {
+    return {
+      version: 1,
+      steps: [{ type: "interval", duration_s: seconds, target: { zone } }],
+    } as unknown as Json
+  }
+
+  it("EL CASO DE LA COLA 'POR VALIDAR': 170' continuo Z2 escalado a N8 sale 150' (9000 s), no 151' (9060 s)", () => {
+    const rule = defaultScalingRule("Z2") // aeróbico: factor N8 = 0.89 → 151,3'
+    const res = resolveWithRule(continuo(170 * 60, "Z2"), 8, 1, rule)
+    expect(dur(res.structure)).toBe(9000)
+    expect(res.computed_value).toBe(9000)
+    expect(res.duration_seconds).toBe(9000) // el derivado sale coherente, no se recalcula aparte
+  })
+
+  it("toda la escalera de un 170' continuo cae en múltiplos de entrenador (5'/10'/15' según banda), ≤ semilla y monótona", () => {
+    const rule = defaultScalingRule("Z2")
+    let prev = 0
+    for (let n = 1; n <= 9; n++) {
+      const d = dur(resolveWithRule(continuo(170 * 60, "Z2"), n, 1, rule).structure)!
+      const min = d / 60
+      const multiple = min <= 60 ? 5 : min <= 120 ? 10 : 15
+      expect(min % multiple, `N${n} → ${min}'`).toBe(0)
+      expect(d, `N${n}`).toBeLessThanOrEqual(170 * 60)
+      expect(d, `N${n} monótona`).toBeGreaterThanOrEqual(prev)
+      prev = d
+    }
+  })
+
+  it("el nivel ANCLA conserva el número del coach TAL CUAL, aunque no sea múltiplo de entrenador (170' → 170')", () => {
+    const rule = defaultScalingRule("Z2")
+    const res = resolveWithRule(continuo(170 * 60, "Z2"), 10, 1, rule)
+    expect(dur(res.structure)).toBe(170 * 60) // 170 no es múltiplo de 15: la mano del coach no se reescribe
+  })
+
+  it("un ancla con minuto impar tampoco se toca en semana sin progresión (46' se queda en 46')", () => {
+    const rule = defaultScalingRule("Z2") // aeróbico: increment 0 → semanas 1-3 idénticas
+    for (const w of [1, 2, 3]) {
+      expect(dur(resolveWithRule(continuo(46 * 60, "Z2"), 10, w, rule).structure), `semana ${w}`).toBe(46 * 60)
+    }
+  })
+
+  it("un continuo CORTO (por debajo de la puerta de sesión) conserva la precisión de minuto de siempre", () => {
+    // 15' Z4 a N5 (×0.553) = 8,3' — es una pieza de calidad, no una sesión:
+    // sale 8' (480 s, minuto entero), NO redondeada a 10' de banda.
+    const rule = defaultScalingRule("Z4")
+    expect(dur(resolveWithRule(continuo(15 * 60, "Z4"), 5, 1, rule).structure)).toBe(480)
+  })
+
+  it("las series FRACCIONADAS no cambian: la pieza de un 5x10' Z4 conserva la cuantización fina", () => {
+    const seed = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 5,
+          children: [
+            { type: "interval", duration_s: 600, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 120 },
+          ],
+        },
+      ],
+    } as unknown as Json
+    const rule = defaultScalingRule("Z4")
+    const n5 = resolveWithRule(seed, 5, 1, rule)
+    // Idéntico al contrato previo (test d-bis): Math.round((600 × 0.553) / 60) × 60.
+    const perRep = (n5.structure as { steps: Array<{ children?: Array<{ type: string; duration_s?: number }> }> })
+      .steps[0].children?.find((s) => s.type === "interval")?.duration_s
+    expect(perRep).toBe(Math.round((600 * 0.553) / 60) * 60)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
 /* 10. Progresión de DENSIDAD (Z7/Z8: el descanso se acorta, el trabajo no)    */
 /* -------------------------------------------------------------------------- */
 
