@@ -69,9 +69,9 @@
  *     seed de zonas/objetivos corre solo; DESPUÉS, un UPDATE por
  *     `order_index` aplica los extras (loading_pattern, coach_block_mode,
  *     coach_block_objective, coach_limiter_discipline), que
- *     mesocyclePlanSchema no transporta. OJO: phaseCode de lib/schemas.ts hoy
- *     NO admite `mantenimiento` — si la plantilla lo usa, ve por el camino B
- *     o amplía ese enum primero.
+ *     mesocyclePlanSchema no transporta. Acepta las 6 fases del catálogo,
+ *     `mantenimiento` incluida (el enum `phaseCode` de lib/schemas.ts se
+ *     amplió; ya no hay bloque que obligue al camino B).
  *   · Camino B: INSERT directo de periodizations + mesocycles + microcycles
  *     al estilo clone-periodization-actions.ts (habla phase_id, sin límite de
  *     enum; los microciclos son uno por semana ISO que interseca cada meso,
@@ -106,11 +106,14 @@ import { daysBetween, formatDate, parseDate } from "./utils";
 /**
  * `training_phases.code` completos del catálogo (20260524190000 sembró
  * base/especifico/pico/descarga/transicion; 20260617155322 añadió
- * mantenimiento). Deliberadamente MÁS amplio que el `phaseCode` de
- * lib/schemas.ts (5 códigos, sin mantenimiento): un plan real puede llevar un
- * bloque de mantenimiento (offseason del motor D4.3) y "guardar como
- * plantilla" no debe rechazarlo — la limitación vive en el camino
- * createPeriodization y está avisada en el contrato de arriba.
+ * mantenimiento). Un plan real puede llevar un bloque de mantenimiento
+ * (offseason del motor D4.3) y "guardar como plantilla" no debe rechazarlo.
+ *
+ * MISMO DOMINIO que el `phaseCode` de lib/schemas.ts (los 6 del catálogo): el
+ * enum del alta se amplió con `mantenimiento`, así que plantilla e
+ * instanciación por el camino A hablan ya el mismo idioma. Lo que NO cubre las
+ * 6 es `PHASE_CODES` (lib/periodization/utils.ts, 5): ése es el menú curado
+ * del desplegable de autoría manual, no un contrato.
  */
 export const TEMPLATE_PHASE_CODES = [
   "base",

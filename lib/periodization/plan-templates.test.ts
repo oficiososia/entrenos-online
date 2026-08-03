@@ -264,7 +264,7 @@ describe("planToTemplate", () => {
     expect(missing.ok && missing.template.target_event_type).toBeNull();
   });
 
-  it("acepta la fase 'mantenimiento' (catálogo completo, no el enum de 5 del alta)", () => {
+  it("acepta la fase 'mantenimiento' (catálogo completo de 6)", () => {
     const plan = canonicalPlan();
     plan.mesocycles = [{ ...M_BASE, phase_code: "mantenimiento" }];
     const res = planToTemplate(plan);
@@ -535,7 +535,9 @@ describe("templateToPlanDraft (orden, saneos y errores)", () => {
     expect(res.draft.mesocycles.map((m) => m.phase_code)).toEqual(["base", "descarga"]);
   });
 
-  it("acepta 'mantenimiento' en la capa de plantilla (el aviso del camino A vive en el contrato)", () => {
+  // Ya sin asterisco: el camino A (createPeriodization) admite `mantenimiento`
+  // desde que se amplió el enum `phaseCode` de lib/schemas.ts.
+  it("acepta 'mantenimiento' en la capa de plantilla", () => {
     const res = templateToPlanDraft(
       { name: "Offseason", blocks: [{ phase_code: "mantenimiento", weeks: 4 }] },
       { athleteId: ATHLETE_ID, anchor: { kind: "start", date: "2026-01-05" } },

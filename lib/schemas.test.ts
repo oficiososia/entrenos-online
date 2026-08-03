@@ -247,6 +247,36 @@ describe("periodizationCreateSchema", () => {
     });
     expect(res.success).toBe(false);
   });
+
+  // El enum `phaseCode` es el CONTRATO DE SERVIDOR del alta: debe admitir las 6
+  // fases que existen en `training_phases`, ni una más ni una menos. Admitir de
+  // menos hacía inalcanzable el camino A (createPeriodization) para las
+  // plantillas con bloque de mantenimiento; admitir de más dejaría pasar un
+  // código que el mapeo code→id no sabría resolver a phase_id.
+  it("acepta las 6 fases del catálogo, `mantenimiento` incluida", () => {
+    for (const phase_code of [
+      "base",
+      "especifico",
+      "pico",
+      "descarga",
+      "transicion",
+      "mantenimiento",
+    ]) {
+      const res = periodizationCreateSchema.safeParse({
+        ...valid,
+        mesocycles: [{ ...validMeso, phase_code }],
+      });
+      expect(res.success, `fase ${phase_code}`).toBe(true);
+    }
+  });
+
+  it("rechaza una fase que no está en el catálogo", () => {
+    const res = periodizationCreateSchema.safeParse({
+      ...valid,
+      mesocycles: [{ ...validMeso, phase_code: "afilamiento" }],
+    });
+    expect(res.success).toBe(false);
+  });
 });
 
 describe("assignmentCreateSchema", () => {

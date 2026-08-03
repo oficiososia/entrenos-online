@@ -608,7 +608,12 @@ describe("applyTemplateToAthlete", () => {
     expect(createPeriodizationMock).not.toHaveBeenCalled();
   });
 
-  it("plantilla con bloque de mantenimiento → error honesto ANTES de crear (límite documentado del camino A)", async () => {
+  // REGRESIÓN (limitación levantada): este test ANTES exigía un error honesto
+  // — el `phaseCode` de lib/schemas.ts no admitía `mantenimiento`, así que el
+  // camino A rechazaba la plantilla ANTES de tocar la BD. La fase existía en
+  // BD desde 20260617155322; sólo faltaba en el enum. Ampliado el enum, la
+  // plantilla de offseason se instancia como cualquier otra.
+  it("plantilla con bloque de MANTENIMIENTO: se instancia por el camino A, sin rechazo previo", async () => {
     seedTemplate(fx);
     fx.tables.template_blocks!.push({
       id: "b3",
@@ -625,10 +630,19 @@ describe("applyTemplateToAthlete", () => {
       athleteId: ATHLETE_ID,
       anchor: { kind: "start", date: "2026-09-07" },
     });
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.error).toMatch(/mantenimiento/i);
-    expect(createPeriodizationMock).not.toHaveBeenCalled();
+    expect(res.ok).toBe(true);
+
+    // El bloque de mantenimiento VIAJA hasta createPeriodization con su código
+    // real (no se degrada a "base" ni se descarta por el camino).
+    expect(createPeriodizationMock).toHaveBeenCalledTimes(1);
+    const payload = createPeriodizationMock.mock.calls[0]![0] as {
+      mesocycles: Array<{ phase_code: string }>;
+    };
+    expect(payload.mesocycles.map((m) => m.phase_code)).toEqual([
+      "base",
+      "pico",
+      "mantenimiento",
+    ]);
   });
 
   it("si createPeriodization falla, propaga su error y no sigue (ni extras ni siembras)", async () => {

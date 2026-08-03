@@ -648,12 +648,40 @@ const optionalString = z
     z.string().max(2000).nullable().optional(),
   );
 
+/**
+ * `training_phases.code` COMPLETOS del catálogo — los 6 que existen en BD
+ * (20260524190000 sembró base/especifico/pico/descarga/transicion;
+ * 20260617155322 añadió mantenimiento). Este enum es el CONTRATO DE SERVIDOR
+ * del alta de planes: lo único que debe rechazar es un código que la BD no
+ * sabría resolver a `phase_id`.
+ *
+ * POR QUÉ SE AMPLIÓ A `mantenimiento`: faltaba, y eso hacía inalcanzable el
+ * camino A (createPeriodization) para cualquier plantilla de plan con un
+ * bloque de mantenimiento (offseason del motor D4.3) — la limitación estaba
+ * documentada y con error honesto en template-actions.ts. El mapeo code→id de
+ * createPeriodization se construye leyendo `training_phases`, así que la fase
+ * ya resolvía sola; el enum era el ÚNICO candado.
+ *
+ * OJO — este enum NO es la lista del desplegable de fases. El selector de las
+ * rejillas de creación se alimenta de `PHASE_CODES`
+ * (lib/periodization/utils.ts, 5 códigos, sin mantenimiento) y sigue igual: el
+ * bloque de mantenimiento llega por PLANTILLA, no se elige a mano. Contrato de
+ * servidor (6) ⊇ menú curado de autoría manual (5), a propósito.
+ *
+ * DOCTRINA de %zona: `mantenimiento` NO inventa distribución propia. Comparte
+ * la plantilla de zonas de `base`, exactamente igual que `transicion` — vía
+ * phase-map.ts (mantenimiento→base, transicion→recovery→base) y
+ * toMethodologyPhaseCode. Es el mismo degradado honesto ya vigente y testeado
+ * (lib/methodologies/catalog-phases.test.ts: "transición y mantenimiento
+ * comparten la plantilla de base").
+ */
 const phaseCode = z.enum([
   "base",
   "especifico",
   "pico",
   "descarga",
   "transicion",
+  "mantenimiento",
 ]);
 
 // Tipo de evento de la periodización.

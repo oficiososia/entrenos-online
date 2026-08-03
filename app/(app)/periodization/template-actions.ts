@@ -27,11 +27,14 @@
  * bloque + intents por disciplina, siembra de la semana tipo del coach,
  * siembra de %zona con la banda de distancia del borrador, y sus rollbacks —
  * una única fuente de verdad en vez de duplicar ~150 líneas de inserts+seeds
- * ya testeadas. El precio (documentado en el contrato): el `phaseCode` de
- * lib/schemas.ts no admite `mantenimiento`, así que una plantilla con ese
- * bloque se rechaza aquí con un error honesto ANTES de tocar la BD (ampliar
- * ese enum es de otro cambio; el camino B se reevaluará entonces si hace
- * falta).
+ * ya testeadas.
+ *
+ * SIN LÍMITE DE FASE: el camino A acepta las 6 fases del catálogo. El
+ * `phaseCode` de lib/schemas.ts se amplió con `mantenimiento` (la fase ya
+ * existía en BD desde 20260617155322, sólo faltaba en el enum), así que la
+ * plantilla con bloque de mantenimiento se instancia igual que cualquier otra
+ * — ya no hay rechazo previo. Su %zona no se inventa: comparte la plantilla de
+ * `base`, el mismo degradado honesto que `transicion` (ver phase-map.ts).
  *
  * El patrón semanal se trata SIEMPRE como LISTA de filas (sin asumir un pin
  * por (disciplina, slot)): el delta multi-calidad puede permitir varios pines
@@ -662,17 +665,7 @@ export async function applyTemplateToAthlete(
   if (!draftRes.ok) return { ok: false, error: draftRes.message };
   const draft = draftRes.draft;
 
-  // 5. Límite documentado del camino A: el phaseCode de lib/schemas.ts no
-  // admite `mantenimiento` todavía. Error honesto ANTES de tocar la BD.
-  if (draft.mesocycles.some((m) => m.phase_code === "mantenimiento")) {
-    return {
-      ok: false,
-      error:
-        "Esta plantilla incluye un bloque de mantenimiento, que el alta de planes aún no admite. Ajusta la plantilla o crea ese plan a mano.",
-    };
-  }
-
-  // 6. CAMINO A — createPeriodization: el zod descarta las claves extra de
+  // 5. CAMINO A — createPeriodization: el zod descarta las claves extra de
   // DraftMesocycle; la banda de zonas sale de event_distance (el borrador
   // manda, sin depender de athlete_goal_events del destino).
   const created = await createPeriodization({
@@ -697,7 +690,7 @@ export async function applyTemplateToAthlete(
   // clone-periodization-actions.ts).
   // ------------------------------------------------------------------
 
-  // 7. Extras que mesocyclePlanSchema no transporta, por order_index. Solo los
+  // 6. Extras que mesocyclePlanSchema no transporta, por order_index. Solo los
   // no-null (null de plantilla = "sin declarar" → se conserva la propuesta del
   // copiloto recién sembrada).
   let anyModeApplied = false;
@@ -725,7 +718,7 @@ export async function applyTemplateToAthlete(
     }
   }
 
-  // 8. Si la plantilla impuso modos de bloque, el seed de %zona que corrió
+  // 7. Si la plantilla impuso modos de bloque, el seed de %zona que corrió
   // dentro de createPeriodization usó los modos PROPUESTOS, no estos:
   // re-siembra determinista leyendo los modos ya actualizados. Seguro en un
   // plan recién nacido (aún sin overrides manuales que el reseed no preserva).
@@ -740,7 +733,7 @@ export async function applyTemplateToAthlete(
     }
   }
 
-  // 9. Semana tipo de la plantilla → plan nuevo. Borra-e-inserta la LISTA
+  // 8. Semana tipo de la plantilla → plan nuevo. Borra-e-inserta la LISTA
   // completa: la plantilla manda sobre el default del coach que
   // createPeriodization pudo sembrar, y no se asume un pin por (disciplina,
   // slot). Si la plantilla no declara patrón, se conserva el default sembrado.
@@ -765,7 +758,7 @@ export async function applyTemplateToAthlete(
     }
   }
 
-  // 10. Horas por disciplina para el atleta DESTINO (fill-empty, como el clon).
+  // 9. Horas por disciplina para el atleta DESTINO (fill-empty, como el clon).
   try {
     const seedVolume = await seedPlanVolumeCore(
       supabase,

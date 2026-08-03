@@ -39,12 +39,14 @@ const PERIODIZATION_ID = "33333333-3333-4333-8333-333333333333";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+/** Catálogo REAL de `training_phases`: 20260524190000 sembró las 5 primeras; 20260617155322 añadió mantenimiento. */
 const PHASES = [
   { id: 1, code: "base" },
   { id: 2, code: "especifico" },
   { id: 3, code: "pico" },
   { id: 4, code: "descarga" },
   { id: 5, code: "transicion" },
+  { id: 6, code: "mantenimiento" },
 ];
 
 /**
@@ -421,5 +423,108 @@ describe("createPeriodization — fallback sin borrador (llamantes antiguos, com
     const zones = seededZonesOfMeso(PICO_IDX);
     expect(zones.has("Z5")).toBe(true);
     expect(zones.has("Z6")).toBe(true);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Mapeo code→id de las 6 fases del catálogo                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El mapeo `phase_code → phase_id` de createPeriodization se construye LEYENDO
+ * `training_phases`, así que soporta cualquier fase del catálogo sin tocar
+ * código. El único candado era el enum `phaseCode` de lib/schemas.ts, que
+ * omitía `mantenimiento` (la fase existe en BD desde 20260617155322) y hacía
+ * inalcanzable el camino A para las plantillas de offseason.
+ */
+describe("createPeriodization — mapeo code→id de las 6 fases del catálogo", () => {
+  /** phase_id de los mesociclos insertados, en orden de order_index. */
+  function insertedPhaseIds(): number[] {
+    return insertedRows("mesocycles")
+      .slice()
+      .sort((a, b) => (a.order_index as number) - (b.order_index as number))
+      .map((r) => r.phase_id as number);
+  }
+
+  it("las 5 fases de siempre siguen mapeando a su id", async () => {
+    const res = await createPeriodization(
+      conversationalPayload({ event_sport: "triathlon", event_distance: "ironman" }),
+    );
+    expect(res.ok).toBe(true);
+    // base → 1, especifico → 2, pico → 3, descarga → 4.
+    expect(insertedPhaseIds()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("`mantenimiento` PASA el zod y mapea a su phase_id (6) — el camino A ya no lo rechaza", async () => {
+    const res = await createPeriodization(
+      conversationalPayload({
+        event_sport: "triathlon",
+        event_distance: "ironman",
+        mesocycles: [
+          ...MESOCYCLES,
+          {
+            phase_code: "mantenimiento",
+            start_date: "2026-06-29",
+            end_date: "2026-07-26",
+            notes: null,
+            weekly_hours_target: null,
+          },
+        ],
+        end_date: "2026-07-26",
+      }),
+    );
+    expect(res.ok).toBe(true);
+    expect(insertedPhaseIds()).toEqual([1, 2, 3, 4, 6]);
+  });
+
+  it("`transicion` también mapea (5) — hermano de mantenimiento en el degradado a zonas de base", async () => {
+    const res = await createPeriodization(
+      conversationalPayload({
+        event_sport: "triathlon",
+        event_distance: "ironman",
+        mesocycles: [
+          ...MESOCYCLES,
+          {
+            phase_code: "transicion",
+            start_date: "2026-06-29",
+            end_date: "2026-07-26",
+            notes: null,
+            weekly_hours_target: null,
+          },
+        ],
+        end_date: "2026-07-26",
+      }),
+    );
+    expect(res.ok).toBe(true);
+    expect(insertedPhaseIds()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("DOCTRINA: el bloque de mantenimiento se siembra con las zonas de BASE, sin inventar distribución", async () => {
+    const res = await createPeriodization(
+      conversationalPayload({
+        event_sport: "triathlon",
+        event_distance: "ironman",
+        mesocycles: [
+          ...MESOCYCLES,
+          {
+            phase_code: "mantenimiento",
+            start_date: "2026-06-29",
+            end_date: "2026-07-26",
+            notes: null,
+            weekly_hours_target: null,
+          },
+        ],
+        end_date: "2026-07-26",
+      }),
+    );
+    expect(res.ok).toBe(true);
+
+    // mantenimiento → base (phase-map.ts) → plantilla `base` de la banda long:
+    // MISMO juego de zonas que el bloque 0, que es base de verdad. Nunca sube
+    // a la zona alta del pico.
+    const mantenimiento = seededZonesOfMeso(4);
+    expect(mantenimiento.size).toBeGreaterThan(0);
+    expect(mantenimiento).toEqual(seededZonesOfMeso(0));
+    for (const z of HIGH_ZONES) expect(mantenimiento.has(z)).toBe(false);
   });
 });
