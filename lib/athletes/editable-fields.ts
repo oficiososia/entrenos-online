@@ -21,11 +21,19 @@ export const ATHLETE_EDITABLE_FIELDS = [
 
 export type AthleteEditableField = (typeof ATHLETE_EDITABLE_FIELDS)[number]
 
-/** Campos SOLO editables por coach (no por atleta). */
+/**
+ * Campos SOLO editables por coach (no por atleta).
+ *
+ * `equipment_profile` (material y entorno, JSONB) entra aquí y no en la lista
+ * compartida por la misma razón que las lesiones: son datos que RECORTAN el
+ * plan (los días de piscina deciden dónde cae el nado), así que manda el
+ * entrenador — ver `docs/specs/ficha-deportiva-adaptador/spec.md` §2.3.
+ */
 export const ATHLETE_COACH_ONLY_FIELDS = [
   "coach_notes",
   "constraints_notes",
   "notes",
+  "equipment_profile",
 ] as const
 
 export type AthleteCoachOnlyField = (typeof ATHLETE_COACH_ONLY_FIELDS)[number]

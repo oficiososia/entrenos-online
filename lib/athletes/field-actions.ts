@@ -111,6 +111,18 @@ const FieldValueSchemas = {
   coach_notes: z.string().max(2000).nullable(),
   constraints_notes: z.string().max(2000).nullable(),
   notes: z.string().max(2000).nullable(),
+  /**
+   * Material y entorno (ficha deportiva, spec §2.3). JSONB opaco: aquí solo se
+   * valida que sea un OBJETO plano y acotado; el esquema de claves lo impone
+   * `EquipmentPayload` en la action de la ficha y `parseEquipmentProfile` al
+   * leerlo (lib/athletes/injuries.ts). `null` limpia el campo.
+   */
+  equipment_profile: z
+    .record(z.string().max(40), z.unknown())
+    .refine((o) => Object.keys(o).length <= 30, {
+      message: "demasiadas claves en el perfil de material",
+    })
+    .nullable(),
 } as const
 
 type FieldName = keyof typeof FieldValueSchemas

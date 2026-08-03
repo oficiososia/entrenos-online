@@ -40,6 +40,8 @@ import {
 import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
+import { computeRestrictionWarnings } from "@/lib/athletes/injuries";
+import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -215,6 +217,10 @@ export async function fillFotoGridCore(
   try {
     let weeklyHoursTarget: number | null = null;
     let declaredLevelsCount = 0;
+    // Días entrenables CRUDOS: los necesita el aviso de conflicto de la ficha
+    // (pool_days ∩ available_days = ∅), que no se puede detectar con el mero
+    // recuento de `availableDaysCount`.
+    let availableDays: number[] | null = null;
     // Limitador EFECTIVO de cada bloque + niveles del atleta: son exactamente
     // los dos inputs de computeGapNormalizado, y sirven para avisar cuando el
     // coach prioriza una disciplina que el motor no puede sesgar por falta de
@@ -243,6 +249,7 @@ export async function fillFotoGridCore(
       if (a) currentCtl = a.current_ctl ?? null;
       if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
         availableDaysCount = a.available_days.length;
+        availableDays = a.available_days;
       }
       const { data: lvlRows } = await supabase
         .from("athlete_discipline_levels")
@@ -300,6 +307,34 @@ export async function fillFotoGridCore(
       disciplineLevels,
       currentCtl,
     });
+
+    // FICHA DEPORTIVA (lesiones + material) — F0 de
+    // docs/specs/ficha-deportiva-adaptador/spec.md §3.3 y §5.
+    //
+    // El motor determinista TODAVÍA no impone nada de la ficha (eso es F1:
+    // reparto, scheduler, selector). Por eso se pasa `enforced: false` y el
+    // aviso que sale es `restriccion_solo_aviso`: decirle al coach "este plan
+    // no lleva series de carrera por la rodilla" cuando sí las lleva sería
+    // mentir. Lo que sí se computa igual son los CONFLICTOS
+    // (`restriccion_conflicto`), porque son incoherencias de la propia ficha y
+    // no dependen de que el motor imponga nada.
+    //
+    // Cuando F1 conecte los filtros duros, el único cambio aquí es
+    // `enforced: true` — y los mismos datos pasan a emitir
+    // `restriccion_lesion` / `restriccion_material`.
+    if (athleteId) {
+      const { available, constraints } = await loadEngineConstraints(supabase, athleteId);
+      if (available) {
+        warnings.push(
+          ...computeRestrictionWarnings({
+            constraints,
+            availableDays,
+            enforced: false,
+          }),
+        );
+      }
+    }
+
     const warnErr = await persistPlanWarnings(supabase, periodizationId, warnings);
     if (warnErr) console.error("[fillFotoGridCore] plan_warnings", warnErr);
   } catch (err) {

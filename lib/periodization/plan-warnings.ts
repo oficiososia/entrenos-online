@@ -21,7 +21,12 @@ export interface PlanWarning {
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
-   * brecha_nivel.
+   * brecha_nivel | bloque_sin_escalera.
+   *
+   * Los de la FICHA DEPORTIVA (lesiones y material del atleta) los computa
+   * `computeRestrictionWarnings` en `lib/athletes/injuries.ts` y los inyecta
+   * `fillFotoGridCore` por este mismo canal: restriccion_lesion |
+   * restriccion_material | restriccion_solo_aviso | restriccion_conflicto.
    */
   code: string;
   message: string;

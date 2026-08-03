@@ -45,6 +45,8 @@ import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
+import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
+import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import {
@@ -55,6 +57,7 @@ import {
   fetchLevelThresholds,
 } from "@/lib/athletes/queries";
 import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
+import { fetchAthleteFicha } from "@/lib/athletes/injuries-queries";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
@@ -101,6 +104,7 @@ export default async function AthleteProfilePage({
     goalEvents,
     fieldOriginsResult,
     pendingProposals,
+    ficha,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -132,6 +136,11 @@ export default async function AthleteProfilePage({
     })(),
     fetchAthleteWithFieldOrigins({ athleteId: id }),
     fetchPendingThresholdProposals(id),
+    // Ficha deportiva (lesiones + material + experiencia). Consultas
+    // SEPARADAS y fail-soft a propósito: si su migración todavía no está
+    // aplicada, `available: false` y las cards pintan una pista — la ficha del
+    // atleta nunca se cae por un dato accesorio.
+    fetchAthleteFicha(id),
   ]);
 
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
@@ -197,6 +206,16 @@ export default async function AthleteProfilePage({
     id: d.id,
     code: d.code as DisciplineCode,
     name: d.name,
+  }));
+
+  // Experiencia por disciplina: cuelga de `athlete_discipline_levels`, así que
+  // solo es editable donde el atleta YA tiene nivel declarado (esa es la fila).
+  const experienceDisciplines = knownDisciplines.map((d) => ({
+    disciplineId: d.id,
+    code: d.code,
+    name: d.name,
+    years: ficha.yearsExperienceByDisciplineId.get(d.id) ?? null,
+    hasLevel: athlete.levels[d.code] != null,
   }));
 
   // Propuestas de umbral del atleta (atleta→coach): las contrastamos con el
@@ -393,6 +412,47 @@ export default async function AthleteProfilePage({
                   athleteId={athlete.id}
                   disciplines={disciplines}
                   initialLevels={athlete.levels}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Lesiones y restricciones — la ficha que el motor lee (F0:
+                captura y avisa; el filtro duro llega en F1). */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Lesiones y restricciones</CardTitle>
+                <CardDescription>
+                  Qué le pasa al atleta y qué NO puede hacer. Lo que marques como
+                  restricción llega al plan: hoy como aviso, y como filtro duro cuando
+                  el motor lo imponga. El atleta ve sus lesiones en su app.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteInjuriesCard
+                  athleteId={athlete.id}
+                  injuries={ficha.injuries}
+                  available={ficha.available}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Material, entorno y experiencia por disciplina */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Material, entorno y experiencia</CardTitle>
+                <CardDescription>
+                  Con qué cuenta y dónde entrena. Los días de piscina y su largo son los
+                  dos datos con efecto directo sobre el plan; el resto da contexto a los
+                  copilotos.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AthleteEquipmentCard
+                  athleteId={athlete.id}
+                  profile={ficha.equipment}
+                  equipmentAvailable={ficha.equipmentAvailable}
+                  disciplines={experienceDisciplines}
+                  experienceAvailable={ficha.yearsExperienceAvailable}
                 />
               </CardContent>
             </Card>

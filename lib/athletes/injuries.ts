@@ -1,0 +1,945 @@
+/**
+ * injuries.ts — Ficha deportiva: LESIONES, MATERIAL y su vocabulario de
+ * RESTRICCIONES compilable. Puro y testeado (sin `server-only`: lo importan
+ * tanto las páginas de servidor como las cards de cliente).
+ *
+ * Diseño: `docs/specs/ficha-deportiva-adaptador/spec.md` §2 (modelo de datos),
+ * §2.4 (vocabulario) y §3 (inyección + trazabilidad). La spec llamaba a este
+ * módulo `constraints.ts`; se fusiona aquí con los tipos de lesión porque son
+ * inseparables — una restricción SIN su lesión no se puede explicar, y la
+ * trazabilidad ("sin series de carrera POR: lesión rodilla activa") es la
+ * mitad del valor.
+ *
+ * EL ERROR QUE ESTE MÓDULO EVITA: capturar "no puede correr" como texto libre
+ * y que ningún código lo entienda. Cada restricción es un código de una lista
+ * CERRADA v1, con primitivas parametrizables (separador `:`) y efecto
+ * declarado. El coach nunca ve los códigos: la UI le ofrece ALIAS en su idioma
+ * ("Sin series de carrera") que COMPILAN a primitivas.
+ *
+ * ALCANCE F0. Aquí vive el vocabulario, el compilador y el validador
+ * plan-vs-restricciones. Lo que el motor determinista HACE con esto es F1
+ * (`enforced: true` en `computeRestrictionWarnings`); en F0 el motor no impone
+ * nada y los avisos lo dicen — un motor honesto dice lo que NO hace.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* 1. Vocabulario de disciplinas y zonas                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Disciplinas con restricción posible. Espejo de `disciplines.code`. */
+export const RESTRICTION_DISCIPLINES = [
+  "natacion",
+  "ciclismo",
+  "carrera",
+] as const;
+
+export type RestrictionDiscipline = (typeof RESTRICTION_DISCIPLINES)[number];
+
+/** Etiqueta de coach por disciplina (misma que `INTENT_DISCIPLINE_META`). */
+export const DISCIPLINE_LABEL: Record<RestrictionDiscipline, string> = {
+  natacion: "Natación",
+  ciclismo: "Bici",
+  carrera: "Carrera",
+};
+
+function isRestrictionDiscipline(v: string): v is RestrictionDiscipline {
+  return (RESTRICTION_DISCIPLINES as readonly string[]).includes(v);
+}
+
+/** Zonas válidas para `tope_zona`. El proyecto usa Z1–Z8 (`zone_definitions`). */
+const ZONE_RE = /^Z[1-8]$/;
+
+/* -------------------------------------------------------------------------- */
+/* 2. Ciclo de vida y zonas corporales                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Estados de una lesión (espejo del CHECK de `athlete_injuries.status`):
+ *
+ *  - `activa`        → restricciones EN VIGOR (filtros duros en F1 + avisos).
+ *  - `recuperandose` → restricciones DEGRADADAS a aviso: el coach está
+ *    reintroduciendo carga, así que el motor recuerda pero no prohíbe.
+ *  - `historica`     → sin efecto en el motor; memoria del atleta y contexto
+ *    de prudencia del Adaptador ("gemelo ×2 en dos años").
+ */
+export const INJURY_STATUSES = ["activa", "recuperandose", "historica"] as const;
+export type InjuryStatus = (typeof INJURY_STATUSES)[number];
+
+export const INJURY_STATUS_LABEL: Record<InjuryStatus, string> = {
+  activa: "Activa",
+  recuperandose: "Recuperándose",
+  historica: "Histórica",
+};
+
+/** Zonas corporales, vocabulario cerrado v1 (espejo del CHECK de BD). */
+export const BODY_ZONES = [
+  "rodilla",
+  "tobillo",
+  "pie_fascia",
+  "gemelo_soleo",
+  "isquios",
+  "cuadriceps",
+  "aductor",
+  "cadera",
+  "espalda_lumbar",
+  "cuello",
+  "hombro",
+  "codo",
+  "muneca",
+  "costillas",
+  "otra",
+] as const;
+export type BodyZone = (typeof BODY_ZONES)[number];
+
+export const BODY_ZONE_LABEL: Record<BodyZone, string> = {
+  rodilla: "Rodilla",
+  tobillo: "Tobillo",
+  pie_fascia: "Pie / fascia plantar",
+  gemelo_soleo: "Gemelo / sóleo",
+  isquios: "Isquiotibiales",
+  cuadriceps: "Cuádriceps",
+  aductor: "Aductor",
+  cadera: "Cadera",
+  espalda_lumbar: "Espalda / lumbar",
+  cuello: "Cuello",
+  hombro: "Hombro",
+  codo: "Codo",
+  muneca: "Muñeca",
+  costillas: "Costillas",
+  otra: "Otra",
+};
+
+export const INJURY_SIDES = ["izq", "der", "bilateral"] as const;
+export type InjurySide = (typeof INJURY_SIDES)[number];
+
+export const INJURY_SIDE_LABEL: Record<InjurySide, string> = {
+  izq: "Izquierdo",
+  der: "Derecho",
+  bilateral: "Bilateral",
+};
+
+export const INJURY_SEVERITIES = ["leve", "moderada", "grave"] as const;
+export type InjurySeverity = (typeof INJURY_SEVERITIES)[number];
+
+export const INJURY_SEVERITY_LABEL: Record<InjurySeverity, string> = {
+  leve: "Leve",
+  moderada: "Moderada",
+  grave: "Grave",
+};
+
+/** Fila de `athlete_injuries` tal cual la devuelve PostgREST. */
+export interface AthleteInjuryRow {
+  id: string;
+  athlete_id: string;
+  body_zone: BodyZone;
+  side: InjurySide | null;
+  status: InjuryStatus;
+  severity: InjurySeverity | null;
+  title: string | null;
+  notes: string | null;
+  restrictions: string[];
+  started_on: string | null;
+  resolved_on: string | null;
+  source: "coach" | "athlete";
+  created_at: string;
+  updated_at: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. Material y entorno (`athletes.equipment_profile`)                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Claves v1 de `athletes.equipment_profile` (todas opcionales). Documentado en
+ * `docs/bd/JSONB_SCHEMAS.md`.
+ *
+ * `pool_days` y `pool_length_m` son los dos con efecto MECÁNICO en F1 (el nado
+ * solo cae en días de piscina; el redondeo del generador de nado usa el largo
+ * real). El resto es contexto para el Adaptador y los copilotos.
+ */
+export interface EquipmentProfile {
+  /** Tiene rodillo/turbo (puede hacer bici indoor). */
+  rodillo?: boolean;
+  /** Puede salir a carretera. */
+  bici_exterior?: boolean;
+  potenciometro?: boolean;
+  pulsometro?: boolean;
+  /** Cinta de correr (treadmill). */
+  cinta?: boolean;
+  /** Días ISO (1=lunes…7=domingo) con acceso a piscina. Ausente = todos. */
+  pool_days?: number[];
+  /** Largo de la piscina en metros: 25 | 33 | 50. */
+  pool_length_m?: number;
+  /** `false` = vive en llano, sin cuestas reales disponibles. */
+  entorno_cuestas?: boolean;
+  /** Días ISO de gimnasio (afina `athletes.includes_gym`, que sigue siendo el flag). */
+  gym_dias?: number[];
+}
+
+/** Largos de piscina admitidos (los que sabe redondear el generador de nado). */
+export const POOL_LENGTHS_M = [25, 33, 50] as const;
+
+/** Claves booleanas del perfil de material, con su etiqueta de coach. */
+export const EQUIPMENT_FLAGS: ReadonlyArray<{
+  key: "rodillo" | "bici_exterior" | "potenciometro" | "pulsometro" | "cinta" | "entorno_cuestas";
+  label: string;
+  hint: string;
+}> = [
+  { key: "rodillo", label: "Rodillo", hint: "Puede hacer bici indoor." },
+  { key: "bici_exterior", label: "Bici en carretera", hint: "Puede salir a rodar fuera." },
+  { key: "potenciometro", label: "Potenciómetro", hint: "Mide vatios en bici." },
+  { key: "pulsometro", label: "Pulsómetro", hint: "Mide frecuencia cardiaca." },
+  { key: "cinta", label: "Cinta de correr", hint: "Puede correr bajo techo." },
+  { key: "entorno_cuestas", label: "Cuestas cerca", hint: "Tiene desnivel real disponible." },
+];
+
+/**
+ * Normaliza y valida un `equipment_profile` venido de la BD o de un formulario.
+ * Descarta claves desconocidas y valores fuera de dominio en vez de lanzar: el
+ * JSONB es opaco y una clave basura no debe romper la ficha del atleta.
+ * Devuelve `{}` si no hay nada válido.
+ */
+export function parseEquipmentProfile(raw: unknown): EquipmentProfile {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const src = raw as Record<string, unknown>;
+  const out: EquipmentProfile = {};
+
+  for (const { key } of EQUIPMENT_FLAGS) {
+    if (typeof src[key] === "boolean") out[key] = src[key] as boolean;
+  }
+
+  const days = (value: unknown): number[] | undefined => {
+    if (!Array.isArray(value)) return undefined;
+    const clean = [
+      ...new Set(
+        value
+          .map((d) => (typeof d === "number" ? d : Number(d)))
+          .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7),
+      ),
+    ].sort((a, b) => a - b);
+    return clean.length > 0 ? clean : undefined;
+  };
+
+  const pool = days(src.pool_days);
+  if (pool) out.pool_days = pool;
+  const gym = days(src.gym_dias);
+  if (gym) out.gym_dias = gym;
+
+  const len = typeof src.pool_length_m === "number" ? src.pool_length_m : Number(src.pool_length_m);
+  if ((POOL_LENGTHS_M as readonly number[]).includes(len)) out.pool_length_m = len;
+
+  return out;
+}
+
+/** True si el perfil no declara absolutamente nada (para pintar el estado vacío). */
+export function isEquipmentProfileEmpty(p: EquipmentProfile): boolean {
+  return Object.keys(p).length === 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. Vocabulario de restricciones (§2.4)                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Familias de primitivas. Las DURAS se pueden imponer mecánicamente con las
+ * columnas que YA existen (es lo que hará F1); las SOLO-AVISO no, porque el
+ * catálogo todavía no tiene el dato (terreno/indoor) o porque son texto libre.
+ */
+export type RestrictionKind =
+  | "sin_disciplina"
+  | "tope_zona"
+  | "tope_duracion"
+  | "tope_bloque"
+  | "sin_fuerza"
+  | "sin_cuestas"
+  | "solo_rodillo"
+  | "evitar";
+
+/** Restricción ya parseada desde su código. */
+export type ParsedRestriction =
+  | { kind: "sin_disciplina"; code: string; hard: true; discipline: RestrictionDiscipline }
+  | { kind: "tope_zona"; code: string; hard: true; discipline: RestrictionDiscipline; zone: string }
+  | { kind: "tope_duracion"; code: string; hard: true; discipline: RestrictionDiscipline; minutes: number }
+  | { kind: "tope_bloque"; code: string; hard: true; discipline: RestrictionDiscipline; minutes: number }
+  | { kind: "sin_fuerza"; code: string; hard: true }
+  | { kind: "sin_cuestas"; code: string; hard: false }
+  | { kind: "solo_rodillo"; code: string; hard: false }
+  | { kind: "evitar"; code: string; hard: false; text: string };
+
+/** Tope de caracteres del cajón libre `evitar:<texto>` (espejo del CHECK de BD). */
+export const EVITAR_MAX_LEN = 80;
+
+/**
+ * Parsea UN código del vocabulario. `null` si no pertenece a la lista cerrada
+ * v1 — mismo criterio que `fn_injury_restriction_code_valid` en la BD (si
+ * tocas uno, toca el otro; el test fija los dos).
+ */
+export function parseRestrictionCode(raw: string): ParsedRestriction | null {
+  const code = raw.trim();
+  if (code.length === 0) return null;
+
+  if (code === "sin_fuerza") return { kind: "sin_fuerza", code, hard: true };
+  if (code === "sin_cuestas") return { kind: "sin_cuestas", code, hard: false };
+  if (code === "solo_rodillo") return { kind: "solo_rodillo", code, hard: false };
+
+  const parts = code.split(":");
+
+  if (parts[0] === "sin" && parts.length === 2 && isRestrictionDiscipline(parts[1])) {
+    return { kind: "sin_disciplina", code, hard: true, discipline: parts[1] };
+  }
+
+  if (parts[0] === "tope_zona" && parts.length === 3 && isRestrictionDiscipline(parts[1]) && ZONE_RE.test(parts[2])) {
+    return { kind: "tope_zona", code, hard: true, discipline: parts[1], zone: parts[2] };
+  }
+
+  if (
+    (parts[0] === "tope_duracion" || parts[0] === "tope_bloque") &&
+    parts.length === 3 &&
+    isRestrictionDiscipline(parts[1]) &&
+    /^[1-9][0-9]{0,3}$/.test(parts[2])
+  ) {
+    const minutes = Number(parts[2]);
+    return parts[0] === "tope_duracion"
+      ? { kind: "tope_duracion", code, hard: true, discipline: parts[1], minutes }
+      : { kind: "tope_bloque", code, hard: true, discipline: parts[1], minutes };
+  }
+
+  if (parts[0] === "evitar" && parts.length >= 2) {
+    // El texto puede llevar `:` dentro; se re-junta todo lo que va detrás.
+    const text = parts.slice(1).join(":").trim();
+    if (text.length === 0 || text.length > EVITAR_MAX_LEN) return null;
+    if (/[\r\n]/.test(text)) return null;
+    return { kind: "evitar", code: `evitar:${text}`, hard: false, text };
+  }
+
+  return null;
+}
+
+/** True si el código pertenece al vocabulario cerrado v1. */
+export function isValidRestrictionCode(code: string): boolean {
+  return parseRestrictionCode(code) !== null;
+}
+
+/** Etiqueta humana de una restricción. El coach NUNCA ve el código crudo. */
+export function restrictionLabel(code: string): string {
+  const r = parseRestrictionCode(code);
+  if (!r) return code;
+  switch (r.kind) {
+    case "sin_disciplina":
+      return r.discipline === "carrera"
+        ? "Sin carrera (sin impacto)"
+        : `Sin ${DISCIPLINE_LABEL[r.discipline].toLowerCase()}`;
+    case "tope_zona":
+      return `${DISCIPLINE_LABEL[r.discipline]}: nada por encima de ${r.zone}`;
+    case "tope_duracion":
+      return `${DISCIPLINE_LABEL[r.discipline]}: sesiones de ${r.minutes} min como máximo`;
+    case "tope_bloque":
+      return `${DISCIPLINE_LABEL[r.discipline]}: bloques continuos de ${r.minutes} min como máximo`;
+    case "sin_fuerza":
+      return "Sin gimnasio";
+    case "sin_cuestas":
+      return "Sin cuestas";
+    case "solo_rodillo":
+      return "Solo rodillo (sin salir a carretera)";
+    case "evitar":
+      return `Evitar: ${r.text}`;
+  }
+}
+
+/** True si la restricción es DURA (imponible mecánicamente en F1). */
+export function isHardRestriction(code: string): boolean {
+  return parseRestrictionCode(code)?.hard === true;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. Alias en lenguaje de coach → primitivas                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Minutos de bloque continuo del alias "Sin series largas de carrera".
+ *
+ * Es un PARÁMETRO de doctrina, no una constante del código: el criterio de
+ * fascitis ("correr sí, pero a intervalos") depende del caso. Vive aquí con
+ * nombre para poder cambiarlo en un sitio — y para que el coach pueda escribir
+ * otro tope a mano con el constructor de restricciones de la UI.
+ */
+export const ALIAS_LONG_BOUT_CAP_MIN = 8;
+
+/** Zona a la que topa el alias "Sin series de carrera" (Z2 = aeróbico suave). */
+export const ALIAS_NO_RUN_INTERVALS_ZONE = "Z2";
+
+export interface CoachRestrictionAlias {
+  /** Id estable del alias (NO se persiste: se persisten sus `codes`). */
+  id: string;
+  /** Lo que lee el coach. */
+  label: string;
+  /** Qué implica, en su idioma. */
+  hint: string;
+  /** Primitivas a las que compila. */
+  codes: string[];
+}
+
+/**
+ * Alias que ofrece la UI. Son atajos, no un vocabulario paralelo: se compilan
+ * a primitivas ANTES de guardar, así que en BD solo hay primitivas y el motor
+ * no tiene que conocer los alias.
+ *
+ * "Solo suave esta semana" NO está aquí a propósito (spec §2.4): eso es un
+ * ajuste de PLAN (modo descarga / edición), no una restricción DURABLE de la
+ * ficha, y empujarlo aquí duplicaría caminos.
+ */
+export const COACH_RESTRICTION_ALIASES: readonly CoachRestrictionAlias[] = [
+  {
+    id: "sin_impacto",
+    label: "Sin impacto",
+    hint: "Nada de correr. Puede nadar y pedalear.",
+    codes: ["sin:carrera"],
+  },
+  {
+    id: "sin_series_carrera",
+    label: "Sin series de carrera",
+    hint: `Carrera solo en rodaje suave (hasta ${ALIAS_NO_RUN_INTERVALS_ZONE}).`,
+    codes: [`tope_zona:carrera:${ALIAS_NO_RUN_INTERVALS_ZONE}`],
+  },
+  {
+    id: "sin_series_largas_carrera",
+    label: "Sin series largas de carrera",
+    hint: `Correr sí, pero a intervalos: bloques continuos de ${ALIAS_LONG_BOUT_CAP_MIN} min como máximo.`,
+    codes: [`tope_bloque:carrera:${ALIAS_LONG_BOUT_CAP_MIN}`],
+  },
+  {
+    id: "sin_natacion",
+    label: "Sin natación",
+    hint: "Fuera el agua (hombro, oído, herida…).",
+    codes: ["sin:natacion"],
+  },
+  {
+    id: "sin_bici",
+    label: "Sin bici",
+    hint: "Nada de pedalear.",
+    codes: ["sin:ciclismo"],
+  },
+  {
+    id: "sin_gimnasio",
+    label: "Sin gimnasio",
+    hint: "No se asignan sesiones de fuerza.",
+    codes: ["sin_fuerza"],
+  },
+  {
+    id: "sin_cuestas",
+    label: "Sin cuestas",
+    hint: "Todavía no se puede imponer (el catálogo no etiqueta terreno): se avisa.",
+    codes: ["sin_cuestas"],
+  },
+  {
+    id: "solo_rodillo",
+    label: "Solo rodillo",
+    hint: "Todavía no se puede imponer (el catálogo no distingue indoor/outdoor): se avisa.",
+    codes: ["solo_rodillo"],
+  },
+];
+
+export interface CompileRestrictionsResult {
+  /** Primitivas válidas, deduplicadas y en orden estable. */
+  codes: string[];
+  /** Entradas descartadas, con su motivo (mensaje de coach). */
+  rejected: Array<{ input: string; reason: string }>;
+}
+
+/**
+ * Compila una lista mixta de ALIAS y códigos crudos a primitivas del
+ * vocabulario v1. Es la única puerta de entrada a `athlete_injuries
+ * .restrictions`: la UI y las server actions llaman aquí, así que en BD nunca
+ * baja un alias ni un código inventado.
+ *
+ * Deduplica y ordena de forma estable (por código) para que dos ediciones que
+ * dicen lo mismo produzcan la MISMA fila — si no, el audit y los avisos
+ * cambiarían sin que cambie nada real.
+ */
+export function compileRestrictions(input: readonly string[]): CompileRestrictionsResult {
+  const aliasById = new Map(COACH_RESTRICTION_ALIASES.map((a) => [a.id, a]));
+  const codes = new Set<string>();
+  const rejected: Array<{ input: string; reason: string }> = [];
+
+  for (const raw of input) {
+    const entry = (raw ?? "").trim();
+    if (entry.length === 0) continue;
+
+    const alias = aliasById.get(entry);
+    if (alias) {
+      for (const c of alias.codes) codes.add(c);
+      continue;
+    }
+
+    const parsed = parseRestrictionCode(entry);
+    if (parsed) {
+      // Se guarda el código NORMALIZADO (parseRestrictionCode recorta
+      // espacios en `evitar:`), no el crudo.
+      codes.add(parsed.code);
+      continue;
+    }
+
+    rejected.push({
+      input: entry,
+      reason: `"${entry}" no es una restricción reconocida.`,
+    });
+  }
+
+  return { codes: [...codes].sort(), rejected };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. EngineConstraints — lo que el motor consumirá (F1)                       */
+/* -------------------------------------------------------------------------- */
+
+/** Procedencia de una restricción: de QUÉ lesión salió (trazabilidad §3.3). */
+export interface RestrictionProvenance {
+  injuryId: string;
+  /** Etiqueta de la LESIÓN: "lesión rodilla activa («Tendinopatía rotuliana», desde 12 jul)". */
+  label: string;
+}
+
+/** Una restricción que el motor NO puede imponer todavía (o que está degradada). */
+export interface AdviceOnlyRestriction {
+  code: string;
+  injuryId: string;
+  /** Etiqueta de la RESTRICCIÓN ("Sin cuestas"). */
+  label: string;
+  /** Por qué es solo aviso: el catálogo no tiene el dato, o la lesión se está recuperando. */
+  reason: "sin_dato_en_catalogo" | "lesion_recuperandose" | "motor_no_lo_impone_aun";
+}
+
+/** Lesión que aporta restricciones, con lo justo para redactar el aviso. */
+export interface AppliedInjury {
+  injuryId: string;
+  status: InjuryStatus;
+  /** "lesión rodilla activa («Tendinopatía rotuliana», desde 12 jul)". */
+  label: string;
+  /** Códigos de esa lesión, ya parseados. */
+  restrictions: ParsedRestriction[];
+}
+
+/**
+ * Contrato que el motor recibirá por parámetro (mismo patrón que
+ * `levelByDiscipline` en `AssignCatalogOptions`): estructuras planas y puras,
+ * una sola query por generación en el loader (`injuries-queries.ts`).
+ *
+ * Solo entran aquí las restricciones de lesiones `activa`. Las de
+ * `recuperandose` van a `adviceOnly` (spec §2.2: el motor recuerda, no
+ * prohíbe) y las `historica` no entran en absoluto.
+ */
+export interface EngineConstraints {
+  /** `sin:<disc>` — disciplinas prohibidas. */
+  excludedDisciplines: Set<RestrictionDiscipline>;
+  /** `tope_zona` — el MÁS restrictivo si hay varias lesiones sobre la misma disciplina. */
+  zoneCapByDiscipline: Map<RestrictionDiscipline, string>;
+  /** `tope_duracion` en SEGUNDOS (el motor habla segundos: `target_duration_seconds`). */
+  durationCapS: Map<RestrictionDiscipline, number>;
+  /** `tope_bloque` en SEGUNDOS (`workouts.longest_bout`). */
+  continuousBoutCapS: Map<RestrictionDiscipline, number>;
+  /** `sin_fuerza` — `assign-strength-sessions.ts` no asigna. */
+  noStrength: boolean;
+  /** `equipment_profile.pool_days`. `null` = sin restricción de piscina. */
+  poolDays: number[] | null;
+  /** Largo de piscina declarado (redondeo del generador de nado). */
+  poolLengthM: number | null;
+  /** Lo que el motor NO impone: se avisa y viaja al Adaptador como contexto. */
+  adviceOnly: AdviceOnlyRestriction[];
+  /** Restricción (código) → lesión de la que sale. */
+  provenance: Map<string, RestrictionProvenance>;
+  /** Lesiones que aportaron algo, para redactar los avisos agrupados por lesión. */
+  appliedInjuries: AppliedInjury[];
+}
+
+const MONTHS_SHORT = [
+  "ene", "feb", "mar", "abr", "may", "jun",
+  "jul", "ago", "sep", "oct", "nov", "dic",
+];
+
+/** "2026-07-12" → "12 jul". Devuelve `null` si la fecha no es una ISO válida. */
+function formatShortDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const month = MONTHS_SHORT[Number(m[2]) - 1];
+  if (!month) return null;
+  return `${Number(m[3])} ${month}`;
+}
+
+/**
+ * Etiqueta de una lesión tal y como aparece en los avisos:
+ * `lesión rodilla activa («Tendinopatía rotuliana», desde 12 jul)`.
+ */
+export function injuryLabel(injury: AthleteInjuryRow): string {
+  const zone = (BODY_ZONE_LABEL[injury.body_zone] ?? injury.body_zone).toLowerCase();
+  const side = injury.side ? ` ${INJURY_SIDE_LABEL[injury.side].toLowerCase()}` : "";
+  const estado = injury.status === "recuperandose" ? "en recuperación" : injury.status;
+  const detalle: string[] = [];
+  if (injury.title) detalle.push(`«${injury.title}»`);
+  const desde = formatShortDate(injury.started_on);
+  if (desde) detalle.push(`desde ${desde}`);
+  const suffix = detalle.length > 0 ? ` (${detalle.join(", ")})` : "";
+  return `lesión ${zone}${side} ${estado}${suffix}`;
+}
+
+/**
+ * Compila las lesiones EN VIGOR + el material del atleta en el contrato que
+ * consumirá el motor. Pura y determinista.
+ *
+ * Reglas:
+ *  - `historica` se ignora por completo (no afecta al plan).
+ *  - `activa` → restricciones duras a los mapas; las solo-aviso a `adviceOnly`.
+ *  - `recuperandose` → TODAS sus restricciones a `adviceOnly` (degradadas).
+ *  - Con varias lesiones sobre la misma disciplina gana SIEMPRE la más
+ *    restrictiva (zona más baja, duración/bloque menor): dos lesiones no se
+ *    cancelan entre sí.
+ */
+export function parseRestrictions(
+  injuries: readonly AthleteInjuryRow[],
+  equipment: EquipmentProfile | null | undefined,
+): EngineConstraints {
+  const out: EngineConstraints = {
+    excludedDisciplines: new Set(),
+    zoneCapByDiscipline: new Map(),
+    durationCapS: new Map(),
+    continuousBoutCapS: new Map(),
+    noStrength: false,
+    poolDays: null,
+    poolLengthM: null,
+    adviceOnly: [],
+    provenance: new Map(),
+    appliedInjuries: [],
+  };
+
+  for (const injury of injuries) {
+    if (injury.status === "historica") continue;
+
+    const label = injuryLabel(injury);
+    const parsed: ParsedRestriction[] = [];
+    for (const raw of injury.restrictions ?? []) {
+      const r = parseRestrictionCode(raw);
+      // Un código no reconocido (vocabulario ampliado y BD por delante del
+      // deploy, o fila tocada a mano) se IGNORA en vez de romper la
+      // generación: el aviso de la lesión seguirá saliendo con el resto.
+      if (r) parsed.push(r);
+    }
+    if (parsed.length === 0) continue;
+
+    out.appliedInjuries.push({
+      injuryId: injury.id,
+      status: injury.status,
+      label,
+      restrictions: parsed,
+    });
+
+    for (const r of parsed) {
+      out.provenance.set(r.code, { injuryId: injury.id, label });
+
+      // Recuperándose: TODO degradado a aviso, incluidas las duras.
+      if (injury.status === "recuperandose") {
+        out.adviceOnly.push({
+          code: r.code,
+          injuryId: injury.id,
+          label: restrictionLabel(r.code),
+          reason: "lesion_recuperandose",
+        });
+        continue;
+      }
+
+      if (!r.hard) {
+        out.adviceOnly.push({
+          code: r.code,
+          injuryId: injury.id,
+          label: restrictionLabel(r.code),
+          reason: "sin_dato_en_catalogo",
+        });
+        continue;
+      }
+
+      switch (r.kind) {
+        case "sin_disciplina":
+          out.excludedDisciplines.add(r.discipline);
+          break;
+        case "tope_zona": {
+          const prev = out.zoneCapByDiscipline.get(r.discipline);
+          // Gana la zona MÁS BAJA (más restrictiva).
+          if (!prev || zoneNumber(r.zone) < zoneNumber(prev)) {
+            out.zoneCapByDiscipline.set(r.discipline, r.zone);
+          }
+          break;
+        }
+        case "tope_duracion": {
+          const seconds = r.minutes * 60;
+          const prev = out.durationCapS.get(r.discipline);
+          if (prev == null || seconds < prev) out.durationCapS.set(r.discipline, seconds);
+          break;
+        }
+        case "tope_bloque": {
+          const seconds = r.minutes * 60;
+          const prev = out.continuousBoutCapS.get(r.discipline);
+          if (prev == null || seconds < prev) out.continuousBoutCapS.set(r.discipline, seconds);
+          break;
+        }
+        case "sin_fuerza":
+          out.noStrength = true;
+          break;
+      }
+    }
+  }
+
+  const eq = parseEquipmentProfile(equipment ?? {});
+  if (eq.pool_days && eq.pool_days.length > 0 && eq.pool_days.length < 7) {
+    out.poolDays = eq.pool_days;
+  }
+  if (eq.pool_length_m != null) out.poolLengthM = eq.pool_length_m;
+
+  return out;
+}
+
+/** "Z3" → 3. `Infinity` si no es una zona reconocible (no puede ganar el "más restrictivo"). */
+function zoneNumber(zone: string): number {
+  const n = Number(zone.replace(/\D/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : Number.POSITIVE_INFINITY;
+}
+
+/** True si la ficha no impone NADA (ni lesiones vigentes ni material acotado). */
+export function isEmptyConstraints(c: EngineConstraints): boolean {
+  return (
+    c.excludedDisciplines.size === 0 &&
+    c.zoneCapByDiscipline.size === 0 &&
+    c.durationCapS.size === 0 &&
+    c.continuousBoutCapS.size === 0 &&
+    !c.noStrength &&
+    c.poolDays == null &&
+    c.adviceOnly.length === 0
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. Validador plan-vs-restricciones → avisos (§3.3)                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Aviso del canal `plan_warnings` (misma forma que `PlanWarning` de
+ * `lib/periodization/plan-warnings.ts` — estructural, para no arrastrar el
+ * módulo del motor a los bundles de cliente).
+ *
+ * Códigos nuevos de la ficha:
+ *  - `restriccion_lesion`     — restricciones DURAS aplicadas, con procedencia.
+ *  - `restriccion_material`   — pool_days/entorno aplicados.
+ *  - `restriccion_solo_aviso` — lo que el motor NO puede imponer y lo DICE.
+ *  - `restriccion_conflicto`  — restricción imposible de honrar.
+ */
+export interface RestrictionWarning {
+  code: string;
+  message: string;
+}
+
+export const RESTRICTION_WARNING_CODES = {
+  lesion: "restriccion_lesion",
+  material: "restriccion_material",
+  soloAviso: "restriccion_solo_aviso",
+  conflicto: "restriccion_conflicto",
+} as const;
+
+export interface RestrictionWarningsInput {
+  constraints: EngineConstraints;
+  /** `athletes.available_days` (1=lunes…7=domingo). `null` = todos. */
+  availableDays?: number[] | null;
+  /**
+   * ¿El motor YA impone los filtros duros?
+   *
+   * F0 = `false`: el motor no ha cambiado, así que TODA restricción se reporta
+   * como `restriccion_solo_aviso` — decir "no llevas series por la rodilla"
+   * cuando el plan sí las lleva sería mentir. F1 = `true`: las duras pasan a
+   * `restriccion_lesion` / `restriccion_material` y solo quedan en solo-aviso
+   * las que el catálogo aún no permite imponer.
+   */
+  enforced: boolean;
+}
+
+/**
+ * Computa los avisos de restricciones del plan. Puro y determinista.
+ *
+ * Un aviso que siempre salta no informa (`lib/coaching/principles.ts`): sin
+ * lesiones vigentes ni material acotado devuelve `[]`, y los mensajes se
+ * agregan por CÓDIGO (uno por code — `plan_warnings` tiene UNIQUE
+ * (periodization_id, code)) en vez de uno por lesión.
+ */
+export function computeRestrictionWarnings(
+  input: RestrictionWarningsInput,
+): RestrictionWarning[] {
+  const { constraints: c, enforced } = input;
+  const out: RestrictionWarning[] = [];
+
+  // ---- CONFLICTOS: se calculan igual en F0 y F1, porque no dependen de que
+  // el motor imponga nada — son incoherencias de la propia ficha.
+  const conflicts: string[] = [];
+
+  const availableDays =
+    Array.isArray(input.availableDays) && input.availableDays.length > 0
+      ? input.availableDays
+      : null;
+
+  const swimExcluded = c.excludedDisciplines.has("natacion");
+  if (c.poolDays && availableDays && !swimExcluded) {
+    const cruce = c.poolDays.filter((d) => availableDays.includes(d));
+    if (cruce.length === 0) {
+      conflicts.push(
+        `los días de piscina de la ficha (${formatDays(c.poolDays)}) no coinciden con ningún día entrenable del atleta (${formatDays(availableDays)}): el nado no se puede colocar`,
+      );
+    }
+  }
+
+  if (c.excludedDisciplines.size >= RESTRICTION_DISCIPLINES.length) {
+    conflicts.push(
+      "las tres disciplinas están excluidas por lesión: no queda nada que planificar",
+    );
+  }
+
+  if (conflicts.length > 0) {
+    out.push({
+      code: RESTRICTION_WARNING_CODES.conflicto,
+      message: `Hay restricciones de la ficha del atleta que NO se pueden honrar: ${conflicts.join("; ")}. El motor genera lo que puede y te lo dice en vez de callarlo: ajusta los días disponibles del atleta, su material, o la restricción de la lesión.`,
+    });
+  }
+
+  // ---- RESTRICCIONES DURAS APLICADAS (solo cuando el motor las impone: F1).
+  const hardByInjury = c.appliedInjuries
+    .filter((i) => i.status === "activa")
+    .map((i) => ({ injury: i, hard: i.restrictions.filter((r) => r.hard) }))
+    .filter((x) => x.hard.length > 0);
+
+  if (enforced && hardByInjury.length > 0) {
+    const detalle = hardByInjury
+      .map(
+        ({ injury, hard }) =>
+          `${hard.map((r) => restrictionLabel(r.code)).join(" + ")} por: ${injury.label}`,
+      )
+      .join("; ");
+    out.push({
+      code: RESTRICTION_WARNING_CODES.lesion,
+      message: `Este plan está recortado por la ficha del atleta: ${detalle}. Afecta a todas las semanas generadas desde hoy. Si la lesión ya no manda, cámbiale el estado en la ficha y vuelve a generar.`,
+    });
+  }
+
+  if (enforced && c.poolDays) {
+    out.push({
+      code: RESTRICTION_WARNING_CODES.material,
+      message: `El nado solo se coloca ${formatDays(c.poolDays)} (días de piscina de la ficha del atleta). Si eso ha dejado alguna semana sin el nado que tocaba, amplía sus días de piscina o sus días entrenables.`,
+    });
+  }
+
+  // ---- SOLO AVISO: lo que el motor NO impone. En F0 es TODO; en F1, solo lo
+  // que el catálogo todavía no permite (terreno/indoor) y lo degradado por
+  // recuperación.
+  const soloAviso: string[] = [];
+
+  if (!enforced) {
+    for (const { injury, hard } of hardByInjury) {
+      soloAviso.push(
+        `${hard.map((r) => restrictionLabel(r.code)).join(" + ")} (${injury.label})`,
+      );
+    }
+    if (c.poolDays) {
+      soloAviso.push(`nado solo ${formatDays(c.poolDays)} (días de piscina de la ficha)`);
+    }
+  }
+
+  // Agrupadas por etiqueta para no repetir "Sin cuestas" cinco veces si el
+  // coach la puso en cinco lesiones.
+  const advice = new Map<string, AdviceOnlyRestriction>();
+  for (const a of c.adviceOnly) {
+    if (!advice.has(a.code)) advice.set(a.code, a);
+  }
+  for (const a of advice.values()) {
+    const porque =
+      a.reason === "lesion_recuperandose"
+        ? "la lesión está en recuperación, así que se recuerda pero no se impone"
+        : "el catálogo todavía no etiqueta ese dato (terreno / indoor)";
+    const origen = c.provenance.get(a.code);
+    soloAviso.push(`${a.label}${origen ? ` (${origen.label})` : ""} — ${porque}`);
+  }
+
+  if (soloAviso.length > 0) {
+    const cola = enforced
+      ? "Revisa esas sesiones a mano: el motor no puede garantizarlas todavía."
+      : "El motor TODAVÍA no las impone (la ficha se acaba de estrenar: por ahora captura y avisa), así que revisa a mano las sesiones afectadas.";
+    out.push({
+      code: RESTRICTION_WARNING_CODES.soloAviso,
+      message: `Restricciones de la ficha del atleta que este plan NO garantiza: ${soloAviso.join("; ")}. ${cola}`,
+    });
+  }
+
+  return out;
+}
+
+const DAY_LABELS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+/** [2,4,6] → "martes, jueves y sábado". */
+export function formatDays(days: readonly number[]): string {
+  const names = [...days]
+    .sort((a, b) => a - b)
+    .map((d) => DAY_LABELS[d - 1])
+    .filter((n): n is string => Boolean(n));
+  if (names.length === 0) return "—";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Resumen legible para prompts (copilotos y Adaptador)                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Resumen en lenguaje natural de las lesiones EN VIGOR y el material, para
+ * inyectar en el `profileBlock` del alta conversacional y en el contexto del
+ * agente de planificación (F0 de la spec: "el coach captura y TODO el sistema
+ * ya lo VE"). Cadena vacía si no hay nada que decir — un bloque de prompt
+ * vacío es peor que ninguno.
+ */
+export function describeFichaForPrompt(
+  injuries: readonly AthleteInjuryRow[],
+  equipment: EquipmentProfile | null | undefined,
+): string {
+  const lines: string[] = [];
+
+  const vigentes = injuries.filter((i) => i.status !== "historica");
+  for (const injury of vigentes) {
+    const restrictions = (injury.restrictions ?? [])
+      .map((c) => restrictionLabel(c))
+      .filter(Boolean);
+    const efecto =
+      restrictions.length > 0
+        ? ` → ${restrictions.join("; ")}`
+        : " → sin restricciones declaradas";
+    const nota = injury.notes ? ` Nota: ${injury.notes}` : "";
+    lines.push(`- ${capitalize(injuryLabel(injury))}${efecto}.${nota}`);
+  }
+
+  const historicas = injuries.filter((i) => i.status === "historica");
+  if (historicas.length > 0) {
+    const zonas = [...new Set(historicas.map((i) => BODY_ZONE_LABEL[i.body_zone] ?? i.body_zone))];
+    lines.push(
+      `- Historial de lesiones (ya resueltas, solo para calibrar prudencia): ${zonas.join(", ")}.`,
+    );
+  }
+
+  const eq = parseEquipmentProfile(equipment ?? {});
+  const material: string[] = [];
+  for (const { key, label } of EQUIPMENT_FLAGS) {
+    const v = eq[key];
+    if (typeof v === "boolean") material.push(`${label}: ${v ? "sí" : "no"}`);
+  }
+  if (eq.pool_days) material.push(`Piscina: ${formatDays(eq.pool_days)}`);
+  if (eq.pool_length_m) material.push(`Largo de piscina: ${eq.pool_length_m} m`);
+  if (eq.gym_dias) material.push(`Gimnasio: ${formatDays(eq.gym_dias)}`);
+  if (material.length > 0) lines.push(`- Material y entorno: ${material.join(" · ")}.`);
+
+  if (lines.length === 0) return "";
+  return `Ficha deportiva (lesiones y material):\n${lines.join("\n")}`;
+}
+
+function capitalize(s: string): string {
+  return s.length === 0 ? s : s[0].toUpperCase() + s.slice(1);
+}
