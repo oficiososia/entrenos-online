@@ -55,6 +55,11 @@ import {
   type SwimBlockSaveData,
   type SwimApplyTargetData,
 } from "@/components/chat/swim-session-card";
+import {
+  SwimWarmupsCard,
+  type SwimWarmupsCardData,
+  type SwimWarmupProposalData,
+} from "@/components/chat/swim-warmups-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
@@ -483,6 +488,55 @@ function parseSwimBlockSave(output: Record<string, unknown>): SwimBlockSaveData 
   return { zone_code, objective_code, level_n, description, structure };
 }
 
+/**
+ * Valida el output de `propose_swim_warmups`. Dos formas legítimas:
+ *  · `status:"faltan_metros"` — no hay propuestas, solo la PREGUNTA que el
+ *    agente le hace al coach (los metros no se inventan). La card la pinta.
+ *  · `status:"ok"` — 2-3 propuestas variadas, seleccionables y guardables.
+ * Devuelve null para errores/malformados, que caen al GenericToolPart.
+ */
+function parseSwimWarmups(output: unknown): SwimWarmupsCardData | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  const status = output.status;
+  if (status !== "ok" && status !== "faltan_metros") return null;
+
+  const kind = output.granularity === "cooldown" ? "cooldown" : "warmup";
+  const proposals: SwimWarmupProposalData[] = Array.isArray(output.proposals)
+    ? (output.proposals as unknown[]).filter(isObject).map((p, i) => ({
+        id: typeof p.id === "string" ? p.id : `p${i}`,
+        variantLabel:
+          typeof p.variant_label === "string" ? p.variant_label : "Propuesta",
+        name: typeof p.name === "string" ? p.name : `Calentamiento ${i + 1}`,
+        text: typeof p.text === "string" ? p.text : "",
+        totalVolumeM: typeof p.total_volume_m === "number" ? p.total_volume_m : null,
+        rationale: typeof p.rationale === "string" ? p.rationale : null,
+        warnings: Array.isArray(p.warnings)
+          ? (p.warnings.filter((w) => typeof w === "string") as string[])
+          : [],
+      }))
+    : [];
+
+  if (status === "ok" && proposals.length === 0) return null;
+
+  return {
+    kind,
+    status,
+    question: typeof output.question === "string" ? output.question : null,
+    metersM: typeof output.meters_m === "number" ? output.meters_m : null,
+    mainZone: typeof output.main_zone === "string" ? output.main_zone : null,
+    mainVolumeM: typeof output.main_volume_m === "number" ? output.main_volume_m : null,
+    attachToWorkoutId:
+      typeof output.attach_to_workout_id === "number"
+        ? output.attach_to_workout_id
+        : null,
+    proposals,
+    warnings: Array.isArray(output.warnings)
+      ? (output.warnings.filter((w) => typeof w === "string") as string[])
+      : [],
+  };
+}
+
 function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
   if (!isObject(output)) return null;
   if (typeof output.batch_id !== "string") return null;
@@ -711,7 +765,8 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
     case "generate_swim_session":
     case "vary_swim_session":
     case "generate_swim_block":
-    case "vary_swim_block": {
+    case "vary_swim_block":
+    case "transform_swim_workout": {
       const out = part.output as { error?: string } | undefined;
       if (out && typeof out === "object" && typeof out.error === "string") {
         return (
@@ -720,10 +775,34 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
           </p>
         );
       }
+      // La TRANSFORMACIÓN se pinta como una variación: preserva el objetivo del
+      // entreno de origen y, si el coach lo referenció por id, ofrece las mismas
+      // acciones (guardar como variación / reemplazar) que `vary_swim_session`.
       const isVary =
-        part.toolName === "vary_swim_session" || part.toolName === "vary_swim_block";
+        part.toolName === "vary_swim_session" ||
+        part.toolName === "vary_swim_block" ||
+        part.toolName === "transform_swim_workout";
       const data = parseSwimSession(part.output, isVary ? "vary" : "generate");
       if (data) return <SwimSessionCard data={data} />;
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "propose_swim_warmups": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const data = parseSwimWarmups(part.output);
+      if (data) return <SwimWarmupsCard data={data} />;
       return (
         <GenericToolPart
           toolName={part.toolName}

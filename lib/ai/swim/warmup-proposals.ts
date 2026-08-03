@@ -1,0 +1,495 @@
+/**
+ * PROPUESTA DE CALENTAMIENTOS (y vueltas a la calma) para un entreno dado.
+ *
+ *   "propón calentamientos para estos entrenos y que se guarden asociados;
+ *    variados; si el entrenador dice los metros, con esos metros, y si no
+ *    SE PREGUNTA"
+ *
+ * Tres decisiones de producto, cableadas aquí:
+ *
+ * 1. LOS METROS NO SE INVENTAN. Si la petición no trae metros, esta función NO
+ *    genera nada: devuelve `status:"faltan_metros"` con la pregunta sugerida.
+ *    El agente PREGUNTA al coach y vuelve a llamar con la respuesta. Es la
+ *    mecánica que pidió el coach, y es también la honesta: el metraje de un
+ *    calentamiento depende del atleta, del momento de la temporada y de lo que
+ *    venga después — adivinarlo es fabricar una decisión de entrenador.
+ *
+ * 2. VARIEDAD REAL, NO APARENTE. Dos peticiones seguidas no pueden devolver el
+ *    mismo calentamiento. Se combinan tres palancas (la misma familia que ya
+ *    usa `generate_swim_session`): (a) un BRIEF de forma distinto por propuesta
+ *    —técnica+progresivos, aeróbico+activación, material, estilos…—, (b)
+ *    rotación aleatoria del punto de entrada a la lista de briefs, y (c)
+ *    `avoid_signatures` acumulativo, que arrastra tanto las firmas de esta
+ *    llamada como las que traiga el coach de llamadas anteriores.
+ *
+ * 3. COHERENCIA CON EL ENTRENO PRINCIPAL. Un calentamiento no es un bloque
+ *    suelto: prepara ESE esfuerzo. Si el main es de umbral (Z4+), el
+ *    calentamiento remata con un puente breve hacia esa zona (la regla de
+ *    PRIMING que la doctrina del generador ya tiene para las sesiones
+ *    completas), emitido como segmento `preset`.
+ *
+ * Reutiliza `generateSwimBlock` como motor: así hereda TODAS sus guardas
+ * (parseo duro de notación, una-serie-por-pieza, tope de continuo, cross-check
+ * de material, redondeo a piscina) en vez de reimplementar media generación.
+ * NO persiste nada: devuelve propuestas para la card del copiloto.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+import { stringifyStructure } from "@/lib/workouts/stringify";
+import {
+  generateSwimBlock,
+  blockSignature,
+  isHighIntensityZone,
+  warmupGuidanceForLevel,
+  type SwimBlockParams,
+  type SwimBlockProposal,
+} from "@/lib/ai/swim-generator";
+import type { Citation } from "@/lib/knowledge/citation";
+import type { SwimEquipment, WorkoutStructure } from "@/lib/workouts/structure";
+
+type Db = SupabaseClient<Database>;
+
+/** Pieza que se puede proponer y asociar a un bloque del catálogo. */
+export type WarmupKind = "warmup" | "cooldown";
+
+/* ========================================================================== */
+/* Metros: extracción y pregunta                                               */
+/* ========================================================================== */
+
+/**
+ * Metros declarados en un texto libre del coach ("de 600", "600m", "unos 800
+ * metros", "1.200 m"). Devuelve null si no hay ninguno.
+ *
+ * Deliberadamente ESTRECHA: solo acepta un número seguido de una marca de
+ * metros (o precedido de "de"/"unos"), y en un rango nadable (100-3000). Un
+ * "4x50" del entreno NO cuenta como metros del calentamiento — si esto fuese
+ * laxo, la mecánica de preguntar se rompería en silencio, que es justo lo que
+ * el coach quiere evitar.
+ */
+export function extractMetersFromText(text: string | null | undefined): number | null {
+  const raw = (text ?? "").trim();
+  if (!raw) return null;
+
+  const candidates: number[] = [];
+  // "600 m" / "600m" / "600 metros" / "1.200 metros" / "1200 mts"
+  const withUnit = /(\d{1,2}[.,]?\d{3}|\d{2,4})\s*(?:m\b|mts?\b|metros?\b)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = withUnit.exec(raw)) !== null) {
+    // Un "4x50m" es parte de una serie, no el metraje pedido: si justo antes
+    // hay una "x" de repeticiones, se descarta.
+    const before = raw.slice(Math.max(0, m.index - 3), m.index);
+    if (/[x×]\s*$/i.test(before)) continue;
+    candidates.push(Number(m[1].replace(/[.,]/g, "")));
+  }
+  // "de 600" / "unos 800" / "sobre 700" sin unidad explícita.
+  const withPreposition = /\b(?:de|unos|sobre|con)\s+(\d{3,4})\b(?!\s*[x×])/gi;
+  while ((m = withPreposition.exec(raw)) !== null) {
+    candidates.push(Number(m[1]));
+  }
+
+  const valid = candidates.filter((n) => n >= 100 && n <= 3000);
+  return valid.length > 0 ? valid[0] : null;
+}
+
+/** Pregunta que el agente debe hacerle al coach cuando faltan los metros. */
+export function missingMetersQuestion(kind: WarmupKind, mainVolumeM?: number): string {
+  const pieza = kind === "warmup" ? "el calentamiento" : "la vuelta a la calma";
+  const pista =
+    mainVolumeM && mainVolumeM > 0
+      ? ` (el entreno principal son ${mainVolumeM} m, por si te sirve de referencia)`
+      : "";
+  return `¿De cuántos metros quieres ${pieza}?${pista}`;
+}
+
+/* ========================================================================== */
+/* Variedad: briefs de forma                                                   */
+/* ========================================================================== */
+
+export interface WarmupVariantBrief {
+  id: string;
+  /** Etiqueta corta para la card ("Técnica + progresivos"). */
+  label: string;
+  /** Instrucción de FORMA que se le pasa al generador como nota del coach. */
+  brief: string;
+}
+
+/**
+ * Repertorio de FORMAS de calentamiento. No son "sabores" cosméticos: cada una
+ * cambia de verdad la estructura (qué se hace, con qué material y en qué
+ * orden), que es lo que el coach pidió por "variados". Se recorren rotando el
+ * punto de entrada, así que dos peticiones seguidas arrancan por briefs
+ * distintos aunque pidan lo mismo.
+ */
+export const WARMUP_VARIANT_BRIEFS: readonly WarmupVariantBrief[] = [
+  {
+    id: "tecnica_progresivos",
+    label: "Técnica + progresivos",
+    brief:
+      "Forma: soltar continuo suave → una tanda de TÉCNICA (mode=tecnica, el drill en la nota) → progresivos cortos ascendentes. Sin material de carga.",
+  },
+  {
+    id: "aerobico_activacion",
+    label: "Aeróbico + activación",
+    brief:
+      "Forma: nado aeróbico continuo algo más largo → activación con repeticiones cortas que suben de zona entre sub-series. Poca técnica, más rodaje.",
+  },
+  {
+    id: "material_ligero",
+    label: "Con material ligero",
+    brief:
+      "Forma: usa material LIGERO (snorkel para posición, tabla para patada, pull-buoy o aletas) para orientar la técnica. NUNCA material de carga (palas, paracaídas, banda).",
+  },
+  {
+    id: "estilos_mixto",
+    label: "Estilos mezclados",
+    brief:
+      "Forma: mezcla ESTILOS (crol/espalda/braza) en el soltar y en la técnica, para movilizar hombro y cadera antes del esfuerzo. Alterna el stroke entre segmentos.",
+  },
+  {
+    id: "patada_movilidad",
+    label: "Patada + movilidad",
+    brief:
+      "Forma: incluye una tanda de PATADA (mode=patada, con tabla) para activar el tren inferior, encajada entre el soltar y los progresivos.",
+  },
+  {
+    id: "escalera_ascendente",
+    label: "Escalera ascendente",
+    brief:
+      "Forma: una escalera de distancias ASCENDENTE o descendente en el soltar (p.ej. 100+150+200 o al revés), rematada con repeticiones cortas de activación.",
+  },
+];
+
+const COOLDOWN_VARIANT_BRIEFS: readonly WarmupVariantBrief[] = [
+  {
+    id: "suave_estilos",
+    label: "Suave alternando estilos",
+    brief: "Forma: nado muy suave en Z1 alternando crol y espalda, continuo o en tramos largos.",
+  },
+  {
+    id: "tecnica_baja",
+    label: "Técnica a baja intensidad",
+    brief:
+      "Forma: Z1 con algún tramo de técnica muy suave (mode=tecnica) para soltar el patrón de brazada sin cargar.",
+  },
+  {
+    id: "pull_suave",
+    label: "Brazada suave",
+    brief:
+      "Forma: Z1 con un tramo de brazada suave con pull-buoy (sin palas) para descargar las piernas.",
+  },
+];
+
+/** Repertorio de formas según la pieza pedida. */
+export function variantBriefsFor(kind: WarmupKind): readonly WarmupVariantBrief[] {
+  return kind === "warmup" ? WARMUP_VARIANT_BRIEFS : COOLDOWN_VARIANT_BRIEFS;
+}
+
+/**
+ * Selecciona `count` briefs distintos, rotando el punto de entrada con `rng`.
+ * PURA e inyectable: en tests se pasa un `rng` fijo y la selección es estable.
+ */
+export function pickVariantBriefs(
+  kind: WarmupKind,
+  count: number,
+  rng: () => number = Math.random,
+): WarmupVariantBrief[] {
+  const all = variantBriefsFor(kind);
+  const n = Math.max(1, Math.min(count, all.length));
+  const offset = Math.floor(rng() * all.length) % all.length;
+  return Array.from({ length: n }, (_, i) => all[(offset + i) % all.length]);
+}
+
+/* ========================================================================== */
+/* Coherencia con el entreno principal                                         */
+/* ========================================================================== */
+
+/**
+ * Brief de COHERENCIA: qué tiene que hacer este calentamiento para preparar
+ * ESE entreno. Reutiliza `warmupGuidanceForLevel` (la doctrina de alcance por
+ * nivel que ya usa el generador de sesiones) y añade la regla de PRIMING para
+ * mains de alta intensidad, que en el generador vive en el prompt de SESIÓN y
+ * no en el de bloque suelto — por eso hay que traerla aquí explícitamente.
+ */
+export function warmupCoherenceBrief(
+  mainZone: string | null,
+  levelN: number,
+  mainVolumeM?: number,
+): string {
+  const parts: string[] = [];
+  parts.push(
+    `Este calentamiento prepara un entreno cuya serie principal va en ${
+      mainZone ?? "zona no declarada"
+    }${mainVolumeM ? ` (${mainVolumeM} m de trabajo principal)` : ""}.`,
+  );
+  parts.push(warmupGuidanceForLevel(levelN));
+  if (isHighIntensityZone(mainZone)) {
+    parts.push(
+      `PRIMING OBLIGATORIO: el main es de alta intensidad (${mainZone}), así que el calentamiento REMATA con un puente breve hacia esa zona (p.ej. 4x25 progresivos que lleguen a ${mainZone}, o un 100 build). Emítelo como un SEGUNDO segmento con role="preset". Ese puente es BREVE: como mucho un 15% del metraje del calentamiento; TODO lo demás va en Z1-Z2. No se entra en frío a un esfuerzo de ${mainZone}.`,
+    );
+  } else {
+    parts.push(
+      `El main NO es de alta intensidad: el calentamiento se queda en Z1-Z2 y no necesita puente de activación fuerte.`,
+    );
+  }
+  return parts.join(" ");
+}
+
+/** Brief de coherencia para la vuelta a la calma. */
+export function cooldownCoherenceBrief(mainZone: string | null): string {
+  return isHighIntensityZone(mainZone)
+    ? `Va después de una serie principal de alta intensidad (${mainZone}): TODO en Z1, continuo o en tramos largos, para aclarar lactato. Sin material de carga.`
+    : `Va después de una serie principal de intensidad moderada (${mainZone ?? "?"}): Z1 suave, sin material de carga.`;
+}
+
+/* ========================================================================== */
+/* Propuesta                                                                   */
+/* ========================================================================== */
+
+export interface SwimWarmupProposal {
+  /** Id estable dentro de la respuesta (para que la card sepa cuál acepta). */
+  id: string;
+  /** Brief de forma que la generó (la card lo pinta como etiqueta). */
+  variant: string;
+  variantLabel: string;
+  /** Nombre sugerido para guardarla como plantilla. */
+  name: string;
+  segments: SwimBlockProposal["segments"];
+  structure: WorkoutStructure;
+  /** Notación legible (lo que se guarda como `custom_description`). */
+  text: string;
+  totalVolumeM: number;
+  rationale: string;
+  signature: string;
+  warnings: string[];
+  citations: Citation[];
+}
+
+export type WarmupProposalsStatus = "ok" | "faltan_metros";
+
+export interface SwimWarmupProposalsResult {
+  status: WarmupProposalsStatus;
+  kind: WarmupKind;
+  /** Solo si `status === "faltan_metros"`: lo que el agente debe preguntar. */
+  question?: string;
+  /** Metros usados (los que dio el coach). Null si faltan. */
+  metersM: number | null;
+  poolLengthM: number;
+  mainZone: string | null;
+  mainVolumeM: number;
+  proposals: SwimWarmupProposal[];
+  warnings: string[];
+}
+
+export interface SwimWarmupParams {
+  kind?: WarmupKind;
+  /** Metros pedidos por el coach. Sin esto → `faltan_metros`. */
+  meters_m?: number | null;
+  /** Texto libre del coach donde puede venir el metraje ("de unos 600"). */
+  instruction?: string | null;
+  /** Zona de la serie principal del entreno para el que se calienta. */
+  mainZone: string | null;
+  /** Volumen (m) del entreno principal (solo informativo/pista). */
+  mainVolumeM?: number;
+  level_n?: number;
+  pool_length_m?: number;
+  equipment_available?: SwimEquipment[];
+  methodologyCode?: string;
+  /** Cuántas propuestas variadas (2-3). Default 3. */
+  count?: number;
+  /** Firmas de calentamientos anteriores del coach (anti-repetición). */
+  avoid_signatures?: string[];
+  /** Objetivo del catálogo para el RAG/estilo. Default "mantenimiento". */
+  objective_code?: string;
+}
+
+export interface WarmupProposalDeps {
+  /** Inyectable en tests: por defecto, el generador de bloques real. */
+  generateBlock?: (
+    supabase: Db,
+    params: SwimBlockParams,
+    opts?: { timeoutMs?: number },
+  ) => Promise<SwimBlockProposal>;
+  /** Inyectable en tests: fuente de aleatoriedad de la rotación de briefs. */
+  rng?: () => number;
+}
+
+/**
+ * Timeout por propuesta. Más holgado que el default del generador (90 s):
+ * medido en real, una pieza de calentamiento con gpt-5 tarda 80-120 s y con 90 s
+ * se abortaba una de cada tres. Como las tres van EN PARALELO, el coste de
+ * esperar es el de la más lenta, no la suma.
+ */
+const WARMUP_TIMEOUT_MS = 150_000;
+
+/** Nombre por defecto de la plantilla propuesta. */
+function proposalName(kind: WarmupKind, meters: number, label: string): string {
+  const base = kind === "warmup" ? "Calentamiento" : "Vuelta a la calma";
+  return `${base} natación ${meters} m · ${label}`;
+}
+
+/**
+ * Tolerancia (m) del metraje pedido: el redondeo a piscina puede mover el
+ * total. Mismo criterio que el invariante de volumen de la transformación.
+ */
+export function metersToleranceM(metersM: number, poolLengthM: number): number {
+  const pool = poolLengthM === 50 ? 50 : 25;
+  return Math.max(pool, Math.round(metersM * 0.05));
+}
+
+/**
+ * Propone 2-3 calentamientos (o vueltas a la calma) VARIADOS y coherentes con
+ * el entreno principal. Ver doc del módulo.
+ *
+ * Si no hay metros → `status:"faltan_metros"` + `question`, SIN generar nada.
+ */
+export async function proposeSwimWarmups(
+  supabase: Db,
+  params: SwimWarmupParams,
+  deps: WarmupProposalDeps = {},
+): Promise<SwimWarmupProposalsResult> {
+  const kind: WarmupKind = params.kind ?? "warmup";
+  const poolLengthM = params.pool_length_m ?? 25;
+  const levelN = params.level_n ?? 5;
+  const mainVolumeM = params.mainVolumeM ?? 0;
+
+  // ── Metros: del parámetro explícito o del texto del coach. NUNCA inventados ──
+  const metersM =
+    params.meters_m && params.meters_m > 0
+      ? params.meters_m
+      : extractMetersFromText(params.instruction);
+
+  if (!metersM) {
+    return {
+      status: "faltan_metros",
+      kind,
+      question: missingMetersQuestion(kind, mainVolumeM || undefined),
+      metersM: null,
+      poolLengthM,
+      mainZone: params.mainZone,
+      mainVolumeM,
+      proposals: [],
+      warnings: [],
+    };
+  }
+
+  const count = Math.max(2, Math.min(3, params.count ?? 3));
+  const briefs = pickVariantBriefs(kind, count, deps.rng);
+  const generateBlock = deps.generateBlock ?? generateSwimBlock;
+  const coherence =
+    kind === "warmup"
+      ? warmupCoherenceBrief(params.mainZone, levelN, mainVolumeM || undefined)
+      : cooldownCoherenceBrief(params.mainZone);
+
+  const proposals: SwimWarmupProposal[] = [];
+  const warnings: string[] = [];
+  const tolerance = metersToleranceM(metersM, poolLengthM);
+
+  const notesFor = (brief: WarmupVariantBrief) =>
+    [
+      coherence,
+      brief.brief,
+      `El metraje TOTAL de esta pieza es ${metersM} m: es el que ha pedido el entrenador, respétalo (solo se admite el redondeo a la piscina de ${poolLengthM} m).`,
+      "Tiene que ser DISTINTO de las otras propuestas de esta tanda: otra estructura, otro material, otros estilos.",
+    ].join(" ");
+
+  // EN PARALELO, no en cadena. Medido en real: en secuencia, tres piezas con
+  // gpt-5 tardaban ~250 s (inservible en un chat) y la tercera llegaba a
+  // abortar por timeout. El coste de paralelizar es que el `avoid_signatures`
+  // no puede encadenarse entre las tres (cada una sale sin saber de las otras);
+  // se asume porque la palanca FUERTE de variedad no es esa lista sino el BRIEF
+  // de forma, que sí es distinto por propuesta, y porque las colisiones que
+  // queden se cazan igual con la deduplicación por firma de abajo.
+  const settled = await Promise.allSettled(
+    briefs.map((brief) =>
+      generateBlock(
+        supabase,
+        {
+          role: kind,
+          // Para warmup/cooldown el generador ya fuerza zona suave; se le pasa la
+          // zona del MAIN para que el RAG y los ejemplos vayan a la doctrina de
+          // ESE esfuerzo, no a una genérica.
+          zone_code: params.mainZone ?? "Z2",
+          objective_code: params.objective_code ?? "mantenimiento",
+          level_n: levelN,
+          pool_length_m: poolLengthM === 50 ? 50 : 25,
+          total_volume_m: metersM,
+          equipment_available: params.equipment_available,
+          avoid_signatures: [...(params.avoid_signatures ?? [])],
+          notes: notesFor(brief),
+          methodologyCode: params.methodologyCode,
+        },
+        { timeoutMs: WARMUP_TIMEOUT_MS },
+      ),
+    ),
+  );
+
+  // Firmas ya vistas: las que trae el coach de llamadas anteriores + las de
+  // esta tanda, para no entregar dos piezas iguales.
+  const seen = new Set(params.avoid_signatures ?? []);
+
+  for (let i = 0; i < briefs.length; i++) {
+    const brief = briefs[i];
+    const outcome = settled[i];
+    if (outcome.status === "rejected") {
+      const err = outcome.reason;
+      warnings.push(
+        `No se pudo generar la variante "${brief.label}": ${
+          err instanceof Error ? err.message : "desconocido"
+        }.`,
+      );
+      continue;
+    }
+    const block = outcome.value;
+
+    const signature = block.signature || blockSignature(block.segments);
+    if (seen.has(signature)) {
+      // Variedad REAL: si a pesar del brief sale la misma pieza, se descarta y
+      // se avisa — antes que entregar dos iguales.
+      warnings.push(
+        `Se descartó una propuesta repetida (variante "${brief.label}"): salió idéntica a otra de esta tanda.`,
+      );
+      continue;
+    }
+    seen.add(signature);
+
+    const blockWarnings = [...block.warnings];
+    const off = Math.abs(block.total_volume_m - metersM);
+    if (off > tolerance) {
+      blockWarnings.push(
+        `Metraje ${block.total_volume_m} m frente a los ${metersM} m pedidos (tolerancia ±${tolerance} m): revísalo antes de guardar.`,
+      );
+    }
+
+    proposals.push({
+      id: `${kind}_${brief.id}`,
+      variant: brief.id,
+      variantLabel: brief.label,
+      name: proposalName(kind, block.total_volume_m || metersM, brief.label),
+      segments: block.segments,
+      structure: block.structure,
+      text: stringifyStructure(block.structure, "natacion"),
+      totalVolumeM: block.total_volume_m,
+      rationale: block.rationale,
+      signature,
+      warnings: blockWarnings,
+      citations: block.citations,
+    });
+  }
+
+  if (proposals.length === 0) {
+    warnings.push("No se pudo generar ninguna propuesta; inténtalo de nuevo.");
+  }
+
+  return {
+    status: "ok",
+    kind,
+    metersM,
+    poolLengthM,
+    mainZone: params.mainZone,
+    mainVolumeM,
+    proposals,
+    warnings,
+  };
+}

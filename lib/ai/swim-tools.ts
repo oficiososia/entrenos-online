@@ -18,9 +18,21 @@ import {
   generateSwimBlock,
   generateSwimBlockVariation,
   generateSwimLadder,
+  dominantZone,
   type SwimGenParams,
   type SwimBlockParams,
 } from "@/lib/ai/swim-generator";
+import { modelFor } from "@/lib/ai/model-config";
+import { summarizeWorkload } from "@/lib/workouts/progression";
+import { parsePastedSwimWorkout } from "@/lib/ai/swim/paste-parse";
+import {
+  transformSwimWorkout,
+  transformProposalText,
+} from "@/lib/ai/swim/transform-workout";
+import {
+  proposeSwimWarmups,
+  missingMetersQuestion,
+} from "@/lib/ai/swim/warmup-proposals";
 
 const objectiveEnum = z.enum([
   "mantenimiento",
@@ -645,10 +657,395 @@ export const generateSwimLadderTool = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* Tool: transform_swim_workout                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * TRANSFORMA un entreno que el coach PEGA (o referencia por id) aplicando una
+ * instrucción acotada y PRESERVANDO el contrato del entreno original: volumen
+ * total, zona objetivo y arquitectura de sets. El material se aplica POR
+ * SEGMENTO (`equipment[]`), nunca como nota suelta.
+ *
+ * Los invariantes se verifican EN CÓDIGO tras la respuesta del modelo
+ * (`lib/ai/swim/transform-invariants.ts`); si se rompen, se reintenta con el
+ * error concreto y, si aun así no se logra, la propuesta sale MARCADA como no
+ * conseguida (`achieved:false` + `unmet[]`) — nunca en silencio.
+ *
+ * ENTREGA: la misma card de propuesta que el resto de natación
+ * (`SwimSessionCard`). Si el coach referenció un entreno del catálogo por id,
+ * la card ofrece "Guardar como variación" / "Reemplazar"; si pegó texto suelto,
+ * ofrece guardar la sesión en la biblioteca. No persiste nada por su cuenta.
+ */
+export const transformSwimWorkoutTool = tool({
+  description:
+    "TRANSFORMA un entreno de natación que el coach PEGA en el chat (o referencia por workout_id) aplicando un cambio concreto y MANTENIENDO EL OBJETIVO: mismo volumen total, misma zona objetivo y misma arquitectura de sets; solo cambia lo que pide el coach. Úsala cuando el coach pegue un entreno (suyo, de TrainingPeaks, de MySwimPro, de un club) y pida cambiarlo: 'hazlo con pull y palas manteniendo el objetivo', 'pásalo a sin material', 'los 200 en espalda', 'este mismo pero con snorkel'. El material se aplica POR SEGMENTO en equipment[], no como nota. El sistema VERIFICA los invariantes tras generar y reintenta si se rompen; si no lo consigue, lo dice. NO persiste: es una propuesta.",
+  inputSchema: z.object({
+    instruction: z
+      .string()
+      .min(3)
+      .max(500)
+      .describe(
+        "El cambio que pide el coach, LITERAL ('con pull y palas manteniendo el objetivo', 'sin material', 'pásalo a espalda los 200').",
+      ),
+    workout_text: z
+      .string()
+      .min(5)
+      .max(4000)
+      .optional()
+      .describe(
+        "El entreno PEGADO por el coach, tal cual lo escribió (su notación o la de cualquier app). Alternativa a workout_id.",
+      ),
+    workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "ID de un entreno de natación del catálogo, si el coach lo referenció en vez de pegarlo. Alternativa a workout_text.",
+      ),
+    pool_length_m: z
+      .union([z.literal(25), z.literal(50)])
+      .optional()
+      .describe("Longitud de piscina (25 o 50). Default 25."),
+    level_n: z
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .optional()
+      .describe("Nivel del atleta N1..N10 (solo informa la revisión experta; no reescala el entreno)."),
+    equipment_available: z
+      .array(z.enum(SWIM_EQUIPMENT))
+      .optional()
+      .describe("Material disponible. Si se da, la IA NO usará material fuera de la lista."),
+    methodology_code: z
+      .string()
+      .optional()
+      .describe("Código de la metodología activa del atleta (ancla el RAG). Opcional."),
+  }),
+  execute: async (input) => {
+    const poolLen = input.pool_length_m ?? 25;
+
+    // ── Base: entreno del catálogo (por id) o texto pegado ──────────────────
+    let baseSegments;
+    let baseStructure;
+    let baseMainZone: string | null = null;
+    let targetWorkoutId: number | null = null;
+    let targetStructureStatus: string | null = null;
+    const parseWarnings: string[] = [];
+
+    if (input.workout_id != null) {
+      const loaded = await loadSwimWorkout(input.workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      // El entreno del catálogo ya trae estructura: se re-lee como "pegado"
+      // para obtener los SEGMENTOS con rol (la estructura sola no los tiene).
+      const parsed = await parsePastedSwimWorkout(loaded.description, {
+        poolLengthM: loaded.structure.pool_length_m ?? poolLen,
+        llm: { model: modelFor("workout_parse") },
+      });
+      baseSegments =
+        parsed.segments.length > 0
+          ? parsed.segments
+          : [{ role: "main" as const, text: loaded.description }];
+      baseStructure = parsed.structure ?? loaded.structure;
+      baseMainZone = parsed.mainZone ?? dominantZone(loaded.structure);
+      targetWorkoutId = input.workout_id;
+      targetStructureStatus = loaded.structure_status;
+      parseWarnings.push(...parsed.warnings);
+    } else if (input.workout_text) {
+      const parsed = await parsePastedSwimWorkout(input.workout_text, {
+        poolLengthM: poolLen,
+        // Fallback LLM barato (mismo modelo que el parseo del dictado): el
+        // camino determinista solo se abandona si no reconoce NADA.
+        llm: { model: modelFor("workout_parse") },
+      });
+      if (!parsed.structure || parsed.segments.length === 0) {
+        return {
+          error: `No hemos podido leer el entreno pegado. ${parsed.warnings.join(" ")}`.trim(),
+        };
+      }
+      baseSegments = parsed.segments;
+      baseStructure = parsed.structure;
+      baseMainZone = parsed.mainZone;
+      parseWarnings.push(...parsed.warnings);
+    } else {
+      return {
+        error:
+          "Necesito el entreno: pégalo en el mensaje (workout_text) o dame su id del catálogo (workout_id).",
+      };
+    }
+
+    const supabase = await createClient();
+    let proposal;
+    try {
+      proposal = await transformSwimWorkout(supabase, {
+        baseSegments,
+        baseStructure,
+        baseMainZone,
+        instruction: input.instruction,
+        pool_length_m: poolLen,
+        level_n: input.level_n,
+        equipment_available: input.equipment_available,
+        methodologyCode: input.methodology_code,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido transformar el entreno: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    const proposed_text = transformProposalText(proposal);
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      kind: "transform",
+      // La card lo pinta como "foco" de la propuesta.
+      focus: proposal.instruction,
+      // Entreno REFERENCIADO (solo si vino por id): habilita "Guardar como
+      // variación" / "Reemplazar" en la card, igual que `vary_swim_session`.
+      target_workout_id: targetWorkoutId,
+      target_structure_status: targetStructureStatus,
+      base_workout_id: targetWorkoutId,
+      pool_length_m: proposal.structure.pool_length_m ?? poolLen,
+      proposed_structure: proposal.structure,
+      proposed_text,
+      description: proposed_text,
+      segments: proposal.segments,
+      rationale: proposal.rationale,
+      total_volume_m: proposal.total_volume_m,
+      main_zone_volume_m: proposal.main_zone_volume_m,
+      // "Serie principal preservada" en la card: el objetivo que se mantuvo.
+      preserved_main: proposal.base_main_zone
+        ? { zone: proposal.base_main_zone, volume_m: proposal.main_zone_volume_m }
+        : null,
+      // Contrato verificado: lo que se cumplió y lo que no.
+      achieved: proposal.achieved,
+      unmet: proposal.unmet,
+      invariants: proposal.invariants,
+      attempts: proposal.attempts,
+      base_total_volume_m: proposal.base_total_volume_m,
+      base_main_zone: proposal.base_main_zone,
+      base_architecture: proposal.base_architecture,
+      expert_review: proposal.expert_review
+        ? {
+            verdict: proposal.expert_review.verdict,
+            overall: proposal.expert_review.overall,
+            issues: proposal.expert_review.issues.map((i) => ({
+              severity: i.severity,
+              message: i.message,
+            })),
+            summary: proposal.expert_review.summary,
+          }
+        : null,
+      warnings: [...parseWarnings, ...proposal.warnings],
+      citations: proposal.citations,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: propose_swim_warmups                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Propone 2-3 CALENTAMIENTOS (o vueltas a la calma) VARIADOS y coherentes con
+ * un entreno dado, para GUARDARLOS y ASOCIARLOS al bloque de catálogo.
+ *
+ * REGLA DE LOS METROS (mecánica pedida por el coach): si la petición no trae
+ * metros, esta tool NO inventa ninguno — devuelve `status:"faltan_metros"` con
+ * la pregunta que el agente debe hacer. El agente pregunta y vuelve a llamar
+ * con `meters_m`. Ver también el prompt del agente.
+ */
+export const proposeSwimWarmupsTool = tool({
+  description:
+    "Propone 2-3 CALENTAMIENTOS (o vueltas a la calma) VARIADOS entre sí y coherentes con un entreno de natación concreto, para que el coach los guarde y queden ASOCIADOS a ese bloque del catálogo. Pásale el entreno por workout_id (bloque del catálogo) o pegado en workout_text. REGLA DURA DE LOS METROS: si el coach ha dicho los metros, pásalos en meters_m y se respetan exactos; si NO los ha dicho, llama igualmente y la tool devolverá status='faltan_metros' con la pregunta — PREGÚNTASELA al coach y vuelve a llamar con su respuesta. NUNCA inventes tú los metros. NO persiste: el coach acepta en la card.",
+  inputSchema: z.object({
+    kind: z
+      .enum(["warmup", "cooldown"])
+      .optional()
+      .describe("Pieza a proponer: calentamiento (default) o vuelta a la calma."),
+    workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "ID del entreno/bloque de natación para el que se calienta. Si se da, la propuesta aceptada se puede ASOCIAR a ese bloque como calentamiento por defecto.",
+      ),
+    workout_text: z
+      .string()
+      .min(5)
+      .max(4000)
+      .optional()
+      .describe("El entreno principal PEGADO por el coach (alternativa a workout_id)."),
+    meters_m: z
+      .number()
+      .int()
+      .min(100)
+      .max(3000)
+      .optional()
+      .describe(
+        "METROS que ha dicho el coach. Pásalos SOLO si los ha dicho: si no, omítelo y la tool pedirá que le preguntes. NUNCA los inventes.",
+      ),
+    instruction: z
+      .string()
+      .max(500)
+      .optional()
+      .describe(
+        "Texto libre del coach por si el metraje viene ahí ('de unos 600') o pide algún matiz.",
+      ),
+    count: z
+      .number()
+      .int()
+      .min(2)
+      .max(3)
+      .optional()
+      .describe("Cuántas propuestas variadas (2-3). Default 3."),
+    level_n: z.number().int().min(1).max(10).optional().describe("Nivel del atleta N1..N10."),
+    pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    avoid_signatures: z
+      .array(z.string())
+      .optional()
+      .describe("Firmas de calentamientos ya propuestos antes (variedad entre llamadas)."),
+    methodology_code: z.string().optional(),
+  }),
+  execute: async (input) => {
+    const kind = input.kind ?? "warmup";
+    const poolLen = input.pool_length_m ?? 25;
+
+    // ── Entreno principal: del catálogo o pegado ────────────────────────────
+    let mainZone: string | null = null;
+    let mainVolumeM = 0;
+    // La piscina del entreno de origen manda sobre el default (si la trae).
+    let blockPoolLen: 25 | 50 = poolLen;
+    const baseWarnings: string[] = [];
+
+    if (input.workout_id != null) {
+      const loaded = await loadSwimWorkout(input.workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      mainZone = dominantZone(loaded.structure);
+      mainVolumeM = summarizeWorkload(loaded.structure).total_distance_m;
+      blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
+    } else if (input.workout_text) {
+      const parsed = await parsePastedSwimWorkout(input.workout_text, {
+        poolLengthM: poolLen,
+        llm: { model: modelFor("workout_parse") },
+      });
+      if (!parsed.structure) {
+        return {
+          error: `No hemos podido leer el entreno pegado. ${parsed.warnings.join(" ")}`.trim(),
+        };
+      }
+      mainZone = parsed.mainZone;
+      mainVolumeM = parsed.totalVolumeM;
+      baseWarnings.push(...parsed.warnings);
+    } else {
+      return {
+        error:
+          "Necesito el entreno principal: dame su id del catálogo (workout_id) o pégalo (workout_text).",
+      };
+    }
+
+    // ── Metros: si no los hay, se PREGUNTA (no se genera nada) ──────────────
+    // Se comprueba aquí además de en el motor para no pagar ni una llamada al
+    // modelo cuando la respuesta es una pregunta.
+    const declaredMeters =
+      input.meters_m && input.meters_m > 0 ? input.meters_m : null;
+    if (!declaredMeters && !input.instruction) {
+      return {
+        persisted: false,
+        discipline: "natacion",
+        granularity: kind,
+        status: "faltan_metros",
+        question: missingMetersQuestion(kind, mainVolumeM || undefined),
+        main_zone: mainZone,
+        main_volume_m: mainVolumeM,
+        proposals: [],
+        warnings: baseWarnings,
+      };
+    }
+
+    const supabase = await createClient();
+    let result;
+    try {
+      result = await proposeSwimWarmups(supabase, {
+        kind,
+        meters_m: declaredMeters,
+        instruction: input.instruction ?? null,
+        mainZone,
+        mainVolumeM,
+        level_n: input.level_n,
+        pool_length_m: blockPoolLen === 50 ? 50 : 25,
+        equipment_available: input.equipment_available,
+        methodologyCode: input.methodology_code,
+        count: input.count,
+        avoid_signatures: input.avoid_signatures,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido proponer ${
+          kind === "warmup" ? "los calentamientos" : "las vueltas a la calma"
+        }: ${err instanceof Error ? err.message : "desconocido"}`,
+      };
+    }
+
+    if (result.status === "faltan_metros") {
+      return {
+        persisted: false,
+        discipline: "natacion",
+        granularity: kind,
+        status: "faltan_metros",
+        question: result.question,
+        main_zone: result.mainZone,
+        main_volume_m: result.mainVolumeM,
+        proposals: [],
+        warnings: [...baseWarnings, ...result.warnings],
+      };
+    }
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: kind,
+      status: "ok",
+      // Bloque al que se ASOCIARÁ la propuesta aceptada (si vino por id).
+      attach_to_workout_id: input.workout_id ?? null,
+      meters_m: result.metersM,
+      pool_length_m: result.poolLengthM,
+      main_zone: result.mainZone,
+      main_volume_m: result.mainVolumeM,
+      proposals: result.proposals.map((p) => ({
+        id: p.id,
+        variant: p.variant,
+        variant_label: p.variantLabel,
+        name: p.name,
+        segments: p.segments,
+        structure: p.structure,
+        text: p.text,
+        total_volume_m: p.totalVolumeM,
+        rationale: p.rationale,
+        signature: p.signature,
+        warnings: p.warnings,
+      })),
+      // Firmas para que la siguiente llamada NO repita.
+      signatures: result.proposals.map((p) => p.signature),
+      warnings: [...baseWarnings, ...result.warnings],
+      citations: result.proposals[0]?.citations ?? [],
+    };
+  },
+});
+
 export const swimTools = {
   generate_swim_session: generateSwimSessionTool,
   vary_swim_session: varySwimSessionTool,
   generate_swim_block: generateSwimBlockTool,
   vary_swim_block: varySwimBlockTool,
   generate_swim_ladder: generateSwimLadderTool,
+  transform_swim_workout: transformSwimWorkoutTool,
+  propose_swim_warmups: proposeSwimWarmupsTool,
 } as const;

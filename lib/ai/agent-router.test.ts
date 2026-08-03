@@ -4,6 +4,7 @@ import {
   routeLibraryAgent,
   wantsSwimBlock,
   wantsSeededFromWorkout,
+  looksLikePastedWorkout,
   agentToolNames,
   AGENT_IDS,
   AGENT_META,
@@ -127,6 +128,72 @@ describe("routeLibraryAgent — PARTIR DE un entreno de natación enruta a natac
     expect(
       await routeLibraryAgent({ userText: "basado en este, otra serie de natación en Z5" }),
     ).toBe("natacion")
+  })
+})
+
+/**
+ * ENTRENO PEGADO: el coach copia un entreno de natación en el mensaje. Es una
+ * petición de natación aunque no diga "natación" ni use un verbo de crear
+ * ("me vas a CAMBIAR este entreno para HACERLO con pull y palas" no tiene
+ * ninguno). Antes caía al clasificador LLM, que lo mandaba a biblioteca por no
+ * ser "un entreno nuevo".
+ */
+describe("looksLikePastedWorkout — detectar un entreno pegado", () => {
+  it("reconoce un entreno pegado en varias líneas", () => {
+    expect(
+      looksLikePastedWorkout(`Calentamiento: 400 crol suave
+4x50 técnica r=15"
+8x100 Z4 c/1'40
+200 suave`),
+    ).toBe(true)
+  })
+
+  it("reconoce una sola línea con notación de nado", () => {
+    expect(looksLikePastedWorkout("8x100 Z4 c/1'40")).toBe(true)
+    expect(looksLikePastedWorkout("10x50 r=20\"")).toBe(true)
+  })
+
+  it("no confunde una pregunta con un entreno", () => {
+    expect(looksLikePastedWorkout("¿qué es una escalera de peldaños?")).toBe(false)
+    expect(looksLikePastedWorkout("hazme un calentamiento")).toBe(false)
+    expect(looksLikePastedWorkout("")).toBe(false)
+  })
+})
+
+describe("routeLibraryAgent — pegar/transformar un entreno enruta a natacion", () => {
+  it("pegado + instrucción de cambio → natacion (sin decir 'natación')", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText: `me vas a cambiar este entreno para hacerlo con pull y palas manteniendo el objetivo:
+400 suave
+8x100 Z4 c/1'40
+200 suave`,
+      }),
+    ).toBe("natacion")
+  })
+
+  it("solo el pegado, sin instrucción → natacion (para ofrecer transformarlo)", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText: `400 crol
+8x100 Z4 c/1'40
+200 espalda`,
+      }),
+    ).toBe("natacion")
+  })
+
+  it("transformar un entreno de natación referenciado → natacion", async () => {
+    expect(
+      await routeLibraryAgent({ userText: "cámbiame este entreno de crol para hacerlo con palas" }),
+    ).toBe("natacion")
+  })
+
+  it("un entreno de OTRA disciplina pegado no se enruta a natacion", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText: "cámbiame este entreno de bici: 3x10' Z4 r=5'",
+      }),
+    ).toBe("biblioteca")
   })
 })
 

@@ -155,15 +155,19 @@ describe("buildBrokenSet (roto)", () => {
     expectValidMainPattern(result, "Z4", 25)
 
     const structure = expectCleanParse(result.text)
-    // Estructura esperada: [repeat{children:[interval,rest,interval]}, rest]
+    // Desde c3cfa6f el `R=` tras el grupo entra DENTRO del repeat (el descanso
+    // ocurre ENTRE series, no una única vez al final — antes `10x(A+B)R=3'` se
+    // medía como si las 10 series fuesen seguidas). La forma esperada pasa de
+    // [repeat, rest] a [repeat{…, rest-de-serie}].
     const top = structure.steps[0]
     expect(top.type).toBe("repeat")
     expect(top.reps).toBeGreaterThanOrEqual(2)
     const children = top.children ?? []
     expect(children.filter((c) => c.type === "interval")).toHaveLength(2)
-    expect(children.some((c) => c.type === "rest")).toBe(true)
-    // Recuperación de serie tras el bloque completo.
-    expect(structure.steps[1]?.type).toBe("rest")
+    // Micro-pausa intra Y recuperación de serie: ambas viven en los children.
+    expect(children.filter((c) => c.type === "rest").length).toBeGreaterThanOrEqual(2)
+    expect(children[children.length - 1]?.type).toBe("rest")
+    expect(structure.steps).toHaveLength(1)
   })
 
   it("dentro del volumen objetivo (±35%, granularidad de bloque roto)", () => {
@@ -197,7 +201,10 @@ describe("buildCompoundSet (compuesto)", () => {
     expect(outer.type).toBe("repeat")
     const inner = outer.children?.[0]
     expect(inner?.type).toBe("repeat") // anidamiento real: repeat DENTRO de repeat
-    expect(structure.steps[1]?.type).toBe("rest") // R= tras el bloque
+    // Desde c3cfa6f el `R=` tras el bloque entra DENTRO del repeat exterior
+    // (descanso ENTRE series, ver el test de buildBrokenSet).
+    expect(outer.children?.[outer.children.length - 1]?.type).toBe("rest")
+    expect(structure.steps).toHaveLength(1)
   })
 
   it("respeta outerReps/innerReps/innerDistanceM explícitos", () => {

@@ -82,9 +82,9 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
     id: "natacion",
     name: "Agente Natación",
     description:
-      "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material.",
+      "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material. También TRANSFORMA un entreno que el coach pegue (mismo volumen, misma zona objetivo y misma arquitectura, cambiando solo el material/estilo que pida) y propone CALENTAMIENTOS variados que se guardan asociados al bloque.",
     whenRouted:
-      "Copiloto de Biblioteca. El router lo elige cuando el turno pide CREAR o VARIAR natación: léxico de natación (crol, palas, piscina…), una pieza suelta (calentamiento, técnica, kick, pull…) o disciplina activa natación con intención de crear.",
+      "Copiloto de Biblioteca. El router lo elige cuando el turno pide CREAR o VARIAR natación (léxico de natación, una pieza suelta, o disciplina activa natación con intención de crear), cuando el coach PEGA un entreno de natación en el mensaje, o cuando pide TRANSFORMAR uno referenciado.",
     knowledgeScope: "transversal",
   },
 };
@@ -149,6 +149,57 @@ const SEEDED_FROM_RE =
 const MODIFY_INTENT_RE =
   /(modific|mejora|mejór|var[ií]a|variaci|corrig|corr[ií]ge|ajusta|aj[uú]sta|adapta|ad[aá]pta|cambia|c[aá]mbia|reescrib|retoca|toca\b)/i;
 
+/**
+ * Verbos de TRANSFORMAR un entreno que ya existe (cambiarle un eje: material,
+ * estilo, modo) sin crear uno nuevo. No estaban en `CREATE_INTENT_RE` —"me vas
+ * a CAMBIAR este entreno para HACERLO con pull y palas" no contiene ningún
+ * verbo de crear— y por eso un pegado con instrucción caía al clasificador LLM
+ * en vez de al agente de natación.
+ */
+const TRANSFORM_INTENT_RE =
+  /(c[aá]mbia\w*|c[aá]mbi[aá]r\w*|transf[oó]rma\w*|transformar|convi[eé]rte\w*|convertir|p[aá]sa(?:lo|la|los|las|melo)?\b|h[aá]z(?:lo|la|melo|los)\b|reh[aá]z\w*|p[oó]nle\b|qu[ií]tale\b|a[ñn][aá]dele\b|con\s+pull\b|con\s+palas\b|sin\s+material\b)/i;
+
+/**
+ * Distancia NADABLE suelta: múltiplo de 25 entre 25 y 4000 m. Es la firma que
+ * distingue un entreno de natación pegado de uno de bici o carrera (que van en
+ * minutos/vatios), sin depender de que el coach diga "natación".
+ */
+const SWIMMABLE_DISTANCE_RE = /\b(?:25|50|75|100|125|150|200|250|300|400|500|600|800|1000|1200|1500|2000|3000)\b/;
+
+/** Notación de set: "8x100", "10 x 50", "4x(25+25)". */
+const SET_NOTATION_RE = /\d+\s*[x×]\s*\(?\s*\d{2,4}/;
+
+/** Salida/descanso de natación: "c/1'45", "r=20"", "R=100". */
+const SWIM_REST_RE = /[cC]\s*\/\s*\d|[rR]\s*=\s*\d/;
+
+/**
+ * ¿El mensaje trae un ENTRENO DE NATACIÓN PEGADO? El coach copia un entreno de
+ * donde sea y lo suelta en el chat con (o sin) una instrucción: eso es una
+ * petición de natación aunque no escriba la palabra "natación" ni un verbo de
+ * crear.
+ *
+ * Criterio deliberadamente ESPECÍFICO de nado (no vale "hay números"): al menos
+ * dos señales entre notación de set, distancia nadable y salida/descanso de
+ * piscina, o bien varias líneas con notación de set. Un entreno de bici
+ * ("3x10' Z4 r=5'") no las cumple: sus distancias no son múltiplos de piscina y
+ * sus tiempos van en minutos.
+ */
+export function looksLikePastedWorkout(text: string): boolean {
+  const raw = (text ?? "").trim();
+  if (raw.length < 8) return false;
+
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const setLines = lines.filter((l) => SET_NOTATION_RE.test(l) || SWIM_REST_RE.test(l));
+  if (setLines.length >= 2) return true;
+
+  const signals = [
+    SET_NOTATION_RE.test(raw),
+    SWIMMABLE_DISTANCE_RE.test(raw),
+    SWIM_REST_RE.test(raw),
+  ].filter(Boolean).length;
+  return signals >= 2;
+}
+
 /** Señal explícita de "quiero uno NUEVO/distinto" (gana a modificar). */
 const WANTS_NEW_RE =
   /(uno\s+nuevo|una\s+nueva|otro\s+distinto|otra\s+distinta|nuev[oa]\s+(?:entreno|sesi[oó]n|bloque|serie)|independiente|desde\s+cero|aparte)/i;
@@ -212,6 +263,18 @@ export async function routeLibraryAgent(opts: {
   // Heurísticas de alta confianza → sin llamada al LLM.
   if (mentionsSwim && wantsCreate) return "natacion";
   if (mentionsSwimPiece && wantsCreate) return "natacion";
+  // ENTRENO PEGADO: el coach copia un entreno de natación en el mensaje (con o
+  // sin instrucción de cambio). Es natación aunque no diga la palabra ni use un
+  // verbo de crear — antes esto caía al clasificador LLM, que lo mandaba a
+  // biblioteca por no ser "un entreno nuevo".
+  const pasted = looksLikePastedWorkout(text);
+  const wantsTransform = TRANSFORM_INTENT_RE.test(text);
+  if (pasted && !mentionsOtherSport) return "natacion";
+  // "cámbiame este entreno para hacerlo con palas": transformar un entreno de
+  // natación referenciado, sin pegarlo.
+  if ((mentionsSwim || mentionsSwimPiece) && wantsTransform && !mentionsOtherSport) {
+    return "natacion";
+  }
   if (opts.discipline === "natacion" && wantsCreate && !mentionsOtherSport) {
     return "natacion";
   }
@@ -228,7 +291,7 @@ export async function routeLibraryAgent(opts: {
       model: modelFor("workout_parse"), // gpt-5-nano
       schema: z.object({ agent: z.enum(["natacion", "biblioteca"]) }),
       system:
-        "Eres un router. Decides qué agente responde al entrenador. 'natacion' si quiere CREAR/generar un entreno o serie de NATACIÓN nueva. 'biblioteca' en cualquier otro caso (buscar, editar, dudas, otras disciplinas, contenido reutilizable).",
+        "Eres un router. Decides qué agente responde al entrenador. 'natacion' si quiere CREAR/generar un entreno o serie de NATACIÓN nueva, TRANSFORMAR un entreno de natación que ha pegado o referenciado (cambiarle el material/estilo/modo manteniendo el objetivo), o que le propongan CALENTAMIENTOS/vueltas a la calma para un entreno de natación. 'biblioteca' en cualquier otro caso (buscar, editar, dudas, otras disciplinas, contenido reutilizable).",
       prompt: `Disciplina activa: ${opts.discipline ?? "(desconocida)"}\nMensaje del entrenador: "${text}"\nResponde solo el agente.`,
     });
     return object.agent;

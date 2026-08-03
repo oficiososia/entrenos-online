@@ -43,6 +43,11 @@ export const NATACION_TOOLS = new Set([
   "generate_swim_block",
   "vary_swim_block",
   "generate_swim_ladder",
+  // Transformar un entreno PEGADO por el coach preservando su contrato
+  // (volumen, zona objetivo, arquitectura) y proponer calentamientos variados
+  // que se guardan asociados al bloque.
+  "transform_swim_workout",
+  "propose_swim_warmups",
 ]);
 
 export const MODIFICATION_TOOLS = new Set([
