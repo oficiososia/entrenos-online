@@ -8,13 +8,26 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   ProposalDispatcher,
   type FullProposalCardData,
 } from "@/components/chat/proposal-card";
 import {
   acceptProposalBatch,
+  acceptAllProposalBatches,
   rejectProposal,
+  rejectProposalsBulk,
 } from "@/app/(app)/chat/proposals-actions";
+import { summarizePendingPlanProposals } from "@/lib/periodization/plan-proposals-bulk";
 import type { PeriodizationProposal } from "@/lib/periodization/queries";
 import type {
   ProposedWorkoutStructure,
@@ -223,35 +236,44 @@ interface PeriodizationProposalsPanelProps {
 /**
  * Panel that shows pending AI workout proposals for a periodization.
  * Proposals are grouped by batch_id. Each batch has "Accept all" / "Reject all"
- * bulk actions.
+ * bulk actions, and — when there are 2+ pending batches — the header offers
+ * "Aceptar/Rechazar todo el plan": one confirmation (AlertDialog with the real
+ * counts) that sweeps EVERY pending batch of the plan in a single server
+ * action (sequential accept_batch_atomic per batch, continue-on-error). Gap #6
+ * of docs/specs/autoria-directa-entrenador/diagnostico.md §3.
  *
  * This is a Client Component because ProposalDispatcher and the bulk-action
  * buttons need client-side interactivity.
  *
  * Re-renders are triggered by server action revalidatePath calls in
  * proposals-actions.ts (acceptProposal, acceptNewWorkoutProposal,
- * acceptAsCustom, and rejectProposal all call revalidatePeriodization).
+ * acceptAsCustom, rejectProposal, acceptAllProposalBatches and
+ * rejectProposalsBulk all call revalidatePeriodization).
  */
 export function PeriodizationProposalsPanel({
   proposals,
 }: PeriodizationProposalsPanelProps) {
-  // Track locally which batches have been fully rejected via "Reject all",
-  // so we can hide them immediately without waiting for a full server
-  // re-render (rejectProposal revalidates, but optimistic removal is nicer UX).
-  const [rejectedBatchKeys, setRejectedBatchKeys] = React.useState<
+  // Track locally which batches are fully processed (rejected via "Reject
+  // all", or swept by the plan-level accept/reject), so we can hide them
+  // immediately without waiting for a full server re-render (the actions
+  // revalidate, but optimistic removal is nicer UX).
+  const [processedBatchKeys, setProcessedBatchKeys] = React.useState<
     Set<string>
   >(new Set());
 
+  const markBatchesProcessed = React.useCallback((keys: string[]) => {
+    setProcessedBatchKeys((prev) => {
+      const next = new Set(prev);
+      for (const key of keys) next.add(key);
+      return next;
+    });
+  }, []);
+
   const handleBatchReject = React.useCallback(
     (batchId: string | null, _proposalIds: string[]) => {
-      const key = batchId ?? "__no_batch__";
-      setRejectedBatchKeys((prev) => {
-        const next = new Set(prev);
-        next.add(key);
-        return next;
-      });
+      markBatchesProcessed([batchId ?? "__no_batch__"]);
     },
-    [],
+    [markBatchesProcessed],
   );
 
   // Group proposals by batch_id (null grouped under __no_batch__)
@@ -277,10 +299,89 @@ export function PeriodizationProposalsPanel({
           bArr[0]?.scheduled_date ?? "",
         ),
       )
-      .filter(([key]) => !rejectedBatchKeys.has(key));
-  }, [proposals, rejectedBatchKeys]);
+      .filter(([key]) => !processedBatchKeys.has(key));
+  }, [proposals, processedBatchKeys]);
 
   const visibleCount = grouped.reduce((sum, [, arr]) => sum + arr.length, 0);
+
+  /* ----------------------- Barrido a nivel de PLAN ----------------------- */
+
+  // Resumen de lo VISIBLE (ya sin los grupos procesados localmente): es lo que
+  // el coach ve y lo que la confirmación cuenta.
+  const visibleProposals = React.useMemo(
+    () => grouped.flatMap(([, arr]) => arr),
+    [grouped],
+  );
+  const planSummary = React.useMemo(
+    () => summarizePendingPlanProposals(visibleProposals),
+    [visibleProposals],
+  );
+
+  const [planConfirm, setPlanConfirm] = React.useState<
+    "accept" | "reject" | null
+  >(null);
+  const [planAction, setPlanAction] = React.useState<
+    "idle" | "accepting" | "rejecting"
+  >("idle");
+  const planBusy = planAction !== "idle";
+
+  // Solo con ≥2 lotes pendientes: con un único lote, el "Aceptar todo" del
+  // propio batch ya cubre el caso sin añadir ruido a la cabecera.
+  const showPlanControls = planSummary.batchCount >= 2;
+
+  async function handleAcceptPlan() {
+    if (planSummary.batchIds.length === 0 || planBusy) return;
+    setPlanAction("accepting");
+    const result = await acceptAllProposalBatches(planSummary.batchIds);
+    setPlanAction("idle");
+    setPlanConfirm(null);
+
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+
+    const d = result.data;
+    if (d.processed_batch_ids.length > 0) {
+      markBatchesProcessed(d.processed_batch_ids);
+    }
+    if (d.failed_batches > 0) {
+      toast.error(
+        `Aceptadas ${d.accepted_count} propuestas; ${d.failed_batches} semana${d.failed_batches !== 1 ? "s" : ""} fallaron — reintenta desde su lote.`,
+      );
+    } else if (d.accepted_count === 0) {
+      // Todos los lotes estaban ya decididos (p.ej. en otra pestaña).
+      toast.success("No quedaban propuestas pendientes; vista actualizada.");
+    } else {
+      toast.success(
+        `${d.accepted_count} propuesta${d.accepted_count !== 1 ? "s" : ""} aceptada${d.accepted_count !== 1 ? "s" : ""} en ${d.accepted_batches} semana${d.accepted_batches !== 1 ? "s" : ""}.`,
+      );
+    }
+  }
+
+  async function handleRejectPlan() {
+    const proposalIds = visibleProposals.map((p) => p.id);
+    if (proposalIds.length === 0 || planBusy) return;
+    const visibleKeys = grouped.map(([key]) => key);
+
+    setPlanAction("rejecting");
+    const result = await rejectProposalsBulk(proposalIds);
+    setPlanAction("idle");
+    setPlanConfirm(null);
+
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+
+    // Las no-rechazadas ya estaban decididas en otra pestaña — en cualquier
+    // caso, ninguno de los grupos visibles sigue pendiente.
+    markBatchesProcessed(visibleKeys);
+    const count = result.data.rejected_count;
+    toast.success(
+      `${count} propuesta${count !== 1 ? "s" : ""} descartada${count !== 1 ? "s" : ""}.`,
+    );
+  }
 
   return (
     <section
@@ -288,7 +389,7 @@ export function PeriodizationProposalsPanel({
       className="rounded-md border border-border bg-card p-3"
     >
       {/* Header */}
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <Sparkles
           className="size-4 shrink-0 text-foreground"
           aria-hidden="true"
@@ -307,6 +408,39 @@ export function PeriodizationProposalsPanel({
             {visibleCount}
           </Badge>
         ) : null}
+        {showPlanControls ? (
+          <div className="ml-auto flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={planBusy}
+              onClick={() => setPlanConfirm("reject")}
+              className="h-6 gap-1 px-2 text-[10px] text-muted-foreground"
+              aria-label="Rechazar todas las propuestas pendientes del plan"
+            >
+              {planAction === "rejecting" ? (
+                <Loader2 className="size-3 animate-spin" aria-hidden />
+              ) : (
+                <X className="size-3" aria-hidden />
+              )}
+              Rechazar todo el plan
+            </Button>
+            <Button
+              size="sm"
+              disabled={planBusy}
+              onClick={() => setPlanConfirm("accept")}
+              className="h-6 gap-1 px-2 text-[10px]"
+              aria-label="Aceptar todas las propuestas pendientes del plan"
+            >
+              {planAction === "accepting" ? (
+                <Loader2 className="size-3 animate-spin" aria-hidden />
+              ) : (
+                <Check className="size-3" aria-hidden />
+              )}
+              Aceptar todo el plan
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {/* Empty state */}
@@ -317,7 +451,12 @@ export function PeriodizationProposalsPanel({
           en un microciclo para que la IA proponga entrenos.
         </p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div
+          className={cn(
+            "flex flex-col gap-6",
+            planBusy && "pointer-events-none opacity-60",
+          )}
+        >
           {grouped.map(([batchKey, batchProposals]) => (
             <BatchGroup
               key={batchKey}
@@ -330,6 +469,64 @@ export function PeriodizationProposalsPanel({
           ))}
         </div>
       )}
+
+      {/* Confirmación del barrido de plan — acción masiva, siempre con los
+          conteos reales delante antes de disparar. */}
+      <AlertDialog
+        open={planConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !planBusy) setPlanConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {planConfirm === "reject"
+                ? "¿Rechazar todo el plan?"
+                : "¿Aceptar todo el plan?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {planConfirm === "reject" ? (
+                <>
+                  Se descartarán las {planSummary.totalPending} propuestas
+                  pendientes del plan
+                  {planSummary.unbatchedCount > 0
+                    ? " (incluidas las que no pertenecen a ningún lote)"
+                    : ""}
+                  . No se toca nada ya aceptado o editado.
+                </>
+              ) : (
+                <>
+                  Se aceptarán las {planSummary.proposalCountInBatches}{" "}
+                  propuestas pendientes de {planSummary.batchCount} semanas.
+                  Cada semana se acepta de forma atómica; si una falla, las
+                  demás continúan.
+                  {planSummary.unbatchedCount > 0
+                    ? ` ${planSummary.unbatchedCount} propuesta${planSummary.unbatchedCount !== 1 ? "s" : ""} sin lote no se toca${planSummary.unbatchedCount !== 1 ? "n" : ""} — revísala${planSummary.unbatchedCount !== 1 ? "s" : ""} una a una.`
+                    : ""}
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={planBusy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant={planConfirm === "reject" ? "destructive" : "default"}
+              disabled={planBusy}
+              onClick={
+                planConfirm === "reject" ? handleRejectPlan : handleAcceptPlan
+              }
+            >
+              {planBusy ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : null}
+              {planConfirm === "reject"
+                ? `Rechazar las ${planSummary.totalPending} propuestas`
+                : `Aceptar las ${planSummary.proposalCountInBatches} propuestas de ${planSummary.batchCount} semanas`}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

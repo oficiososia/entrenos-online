@@ -14,5 +14,26 @@ export const batchIdSchema = z.string().uuid("ID de batch no válido");
 export type ProposalId = z.infer<typeof proposalIdSchema>;
 export type BatchId = z.infer<typeof batchIdSchema>;
 
+/* -------------------------------------------------------------------------- */
+/* Barrido a nivel de PLAN ("Aceptar/Rechazar todo el plan")                  */
+/* -------------------------------------------------------------------------- */
+
+/** Tope de lotes por barrido de plan: ~1 lote por semana generada; un plan
+ * anual ronda 52 semanas — 100 deja holgura sin abrir la puerta a abusos. */
+export const MAX_PLAN_BATCH_SWEEP = 100;
+
+/** Tope de propuestas por rechazo masivo (~100 lotes × ~7 propuestas/semana). */
+export const MAX_PLAN_PROPOSAL_SWEEP = 800;
+
+export const batchIdListSchema = z
+  .array(batchIdSchema)
+  .min(1, "Sin lotes que procesar")
+  .max(MAX_PLAN_BATCH_SWEEP, "Demasiados lotes en un solo barrido");
+
+export const proposalIdListSchema = z
+  .array(proposalIdSchema)
+  .min(1, "Sin propuestas que procesar")
+  .max(MAX_PLAN_PROPOSAL_SWEEP, "Demasiadas propuestas en un solo barrido");
+
 /** Ventana de deshacer tras aceptar (en segundos). */
 export const UNDO_WINDOW_SECONDS = 60;

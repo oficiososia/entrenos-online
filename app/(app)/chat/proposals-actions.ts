@@ -6,9 +6,15 @@ import { requireUser } from "@/lib/auth";
 import { logEvent } from "@/lib/logger";
 import {
   batchIdSchema,
+  batchIdListSchema,
   proposalIdSchema,
+  proposalIdListSchema,
   UNDO_WINDOW_SECONDS,
 } from "@/lib/schemas/proposals";
+import {
+  acceptBatchesSequentially,
+  EMPTY_BATCH_ERROR,
+} from "@/lib/periodization/plan-proposals-bulk";
 import { createClient } from "@/lib/supabase/server";
 import {
   structureToCustomDescription,
@@ -77,6 +83,33 @@ async function getPeriodizationIdsForBatch(
       "microcycle_id, microcycles!inner ( mesocycles!inner ( periodization_id ) )",
     )
     .eq("batch_id", batchId);
+
+  if (error || !data) return [];
+
+  const ids = new Set<string>();
+  for (const row of data) {
+    const micro = row.microcycles as unknown as
+      | { mesocycles: { periodization_id: string } | null }
+      | null;
+    const periodizationId = micro?.mesocycles?.periodization_id;
+    if (periodizationId) ids.add(periodizationId);
+  }
+  return Array.from(ids);
+}
+
+/** Como getPeriodizationIdsForBatch pero por lista de proposal_ids (para el
+ * rechazo masivo, que opera por propuesta y no por lote). Una sola query. */
+async function getPeriodizationIdsForProposals(
+  proposalIds: string[],
+): Promise<string[]> {
+  if (proposalIds.length === 0) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("ai_workout_proposals")
+    .select(
+      "microcycle_id, microcycles!inner ( mesocycles!inner ( periodization_id ) )",
+    )
+    .in("id", proposalIds);
 
   if (error || !data) return [];
 
@@ -408,7 +441,9 @@ export async function acceptProposalBatch(
       status: "empty",
       duration_ms: Date.now() - startedAt,
     });
-    return { ok: false, error: "Batch sin propuestas pendientes." };
+    // Literal compartido: acceptAllProposalBatches clasifica este caso como
+    // "lote vacío" (procesado, no fallo) comparando contra la constante.
+    return { ok: false, error: EMPTY_BATCH_ERROR };
   }
 
   for (const id of periodizationIds) {
@@ -455,6 +490,174 @@ export async function acceptProposalBatch(
       periodization_ids: periodizationIds,
     },
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* acceptAllProposalBatches — "Aceptar todo el plan"                           */
+/* -------------------------------------------------------------------------- */
+
+export type AcceptAllBatchesData = {
+  /** Propuestas aceptadas en total. */
+  accepted_count: number;
+  /** Lotes con al menos una propuesta aceptada. */
+  accepted_batches: number;
+  /** Lotes que ya no tenían pendientes (decididos en otra pestaña). */
+  empty_batches: number;
+  /** Lotes que fallaron de verdad — reintentables desde su semana. */
+  failed_batches: number;
+  /** Lotes sin pendientes tras el barrido (aceptados + vacíos) — el panel los
+   * oculta al instante; los fallidos quedan visibles para reintentar. */
+  processed_batch_ids: string[];
+};
+
+/**
+ * Acepta TODAS las propuestas pendientes de un plan, lote a lote (gap #6 de
+ * docs/specs/autoria-directa-entrenador/diagnostico.md §3): bucle SECUENCIAL
+ * server-side sobre la MISMA maquinaria atómica por lote (acceptProposalBatch
+ * → RPC accept_batch_atomic) con CONTINUE-ON-ERROR — un lote que falla no
+ * aborta el resto — y resumen de resultado (mismo patrón que
+ * generateMesoWeeksSequentially en generate-meso-weeks-button.tsx). NO hay
+ * RPC nueva de plan entero: la atomicidad sigue siendo por semana, que es la
+ * unidad que el coach revisa.
+ *
+ * Propone-no-pisa: solo decide propuestas con status='pending' (el filtro
+ * vive dentro de la RPC); jamás genera ni toca asignaciones aceptadas o
+ * editadas.
+ */
+export async function acceptAllProposalBatches(
+  batchIds: string[],
+): Promise<ProposalActionResult<AcceptAllBatchesData>> {
+  const startedAt = Date.now();
+  const user = await requireUser();
+
+  const parsed = batchIdListSchema.safeParse(batchIds);
+  if (!parsed.success) {
+    return { ok: false, error: "Lista de lotes no válida." };
+  }
+  // Dedupe defensivo: aceptar dos veces el mismo lote solo produciría un
+  // segundo resultado "vacío", pero ensucia el resumen.
+  const uniqueIds = [...new Set(parsed.data)];
+
+  // Bucle secuencial continue-on-error. acceptProposalBatch ya hace, POR
+  // LOTE: validación, RPC atómica, revalidate, avance de familia y logEvent.
+  const summary = await acceptBatchesSequentially(uniqueIds, acceptProposalBatch);
+
+  // Si ningún lote aceptó nada (todos vacíos o fallidos), ningún inner call
+  // llegó a revalidar: refresca defensivamente para que la vista no siga
+  // enseñando propuestas que ya no están pending (el patrón de bug conocido
+  // "server action OK pero vista sin refrescar").
+  if (summary.acceptedBatches === 0) {
+    const periodizationIds = await getPeriodizationIdsForBatch(uniqueIds[0]);
+    for (const id of periodizationIds) {
+      revalidatePeriodization(id);
+    }
+    if (periodizationIds.length === 0) {
+      revalidatePath("/periodization", "page");
+    }
+  }
+
+  logEvent({
+    event: "proposal.plan_accept",
+    level: summary.failedBatches > 0 ? "warn" : "info",
+    user_id: user.id,
+    batch_count: uniqueIds.length,
+    accepted_count: summary.acceptedProposals,
+    accepted_batches: summary.acceptedBatches,
+    empty_batches: summary.emptyBatches,
+    failed_batches: summary.failedBatches,
+    status: summary.failedBatches === 0 ? "ok" : "partial",
+    duration_ms: Date.now() - startedAt,
+  });
+
+  return {
+    ok: true,
+    data: {
+      accepted_count: summary.acceptedProposals,
+      accepted_batches: summary.acceptedBatches,
+      empty_batches: summary.emptyBatches,
+      failed_batches: summary.failedBatches,
+      processed_batch_ids: summary.processedBatchIds,
+    },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* rejectProposalsBulk — "Rechazar todo el plan"                               */
+/* -------------------------------------------------------------------------- */
+
+export type RejectProposalsBulkData = {
+  /** Propuestas que de verdad pasaron de pending → rejected. */
+  rejected_count: number;
+};
+
+/**
+ * Rechaza en bloque las propuestas pendientes indicadas — gemelo de
+ * acceptAllProposalBatches para el control de plan. Un solo UPDATE filtrado
+ * por user_id Y status='pending' (las MISMAS guardas que rejectProposal, sin
+ * N round-trips): las propuestas ya decididas en otra pestaña simplemente no
+ * matchean el filtro y no cuentan — no es un error. Rechazar no toca
+ * workout_assignments, así que no necesita RPC atómica.
+ */
+export async function rejectProposalsBulk(
+  proposalIds: string[],
+): Promise<ProposalActionResult<RejectProposalsBulkData>> {
+  const startedAt = Date.now();
+  const user = await requireUser();
+
+  const parsed = proposalIdListSchema.safeParse(proposalIds);
+  if (!parsed.success) {
+    return { ok: false, error: "Lista de propuestas no válida." };
+  }
+  const uniqueIds = [...new Set(parsed.data)];
+
+  // Periodizaciones afectadas ANTES del update (mismo orden que
+  // acceptProposalBatch; tras el update la join seguiría funcionando, pero
+  // así el flujo es idéntico al de los hermanos).
+  const periodizationIds = await getPeriodizationIdsForProposals(uniqueIds);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("ai_workout_proposals")
+    .update({ status: "rejected", decided_at: new Date().toISOString() })
+    .in("id", uniqueIds)
+    .eq("user_id", user.id)
+    .eq("status", "pending")
+    .select("id");
+
+  if (error) {
+    console.error("[rejectProposalsBulk]", error);
+    logEvent({
+      event: "proposal.plan_reject",
+      level: "error",
+      user_id: user.id,
+      proposal_count: uniqueIds.length,
+      status: "error",
+      duration_ms: Date.now() - startedAt,
+      error: error.message,
+    });
+    return { ok: false, error: "No hemos podido rechazar las propuestas." };
+  }
+
+  const rejectedCount = data?.length ?? 0;
+
+  revalidatePath("/chat", "page");
+  for (const id of periodizationIds) {
+    revalidatePeriodization(id);
+  }
+  if (periodizationIds.length === 0) {
+    revalidatePath("/periodization", "page");
+  }
+
+  logEvent({
+    event: "proposal.plan_reject",
+    user_id: user.id,
+    proposal_count: uniqueIds.length,
+    rejected_count: rejectedCount,
+    status: "ok",
+    duration_ms: Date.now() - startedAt,
+  });
+
+  return { ok: true, data: { rejected_count: rejectedCount } };
 }
 
 /* -------------------------------------------------------------------------- */
