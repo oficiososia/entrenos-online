@@ -13,8 +13,8 @@
  * nada de servidor al bundle del cliente.
  */
 
-import { disciplineLabel } from "@/lib/format";
 import { buildZwo, type ZwoResult } from "@/lib/workouts/zwo";
+import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   isValidStructure,
   type Step,
@@ -95,9 +95,14 @@ export function assignmentToZwoInput(
     if (!isDisciplineCode(disc)) return null;
 
     const objName = w.block?.obj_name ?? null;
-    const name = objName
-      ? `${disciplineLabel(disc)} · ${objName}`
-      : `Entrenamiento #${w.id}`;
+    // El título lleva la descripción: sin ella, media biblioteca de TP se
+    // llamaría "Ciclismo · Desarrollo" (ver lib/workouts/workout-title.ts).
+    const name =
+      workoutDisplayTitle({
+        disciplineCode: disc,
+        objectiveName: objName,
+        description: w.description,
+      }) ?? `Entrenamiento #${w.id}`;
 
     const valid = isValidStructure(w.structure);
     const steps = valid ? (w.structure as WorkoutStructure).steps : [];

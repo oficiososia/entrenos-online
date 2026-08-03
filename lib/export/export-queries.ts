@@ -8,7 +8,7 @@ import {
   type SessionSegmentSummary,
   type WorkoutSummary,
 } from "@/lib/periodization/queries";
-import { disciplineLabel } from "@/lib/format";
+import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   rowsToCsv,
   sessionToTPRow,
@@ -102,9 +102,12 @@ function assignmentToExportSession(
     const discCode = w.block?.disc_code ?? "";
     const segment = segmentFromWorkout(w, assignment.custom_description);
     const objName = w.block?.obj_name ?? null;
-    const title = objName
-      ? `${disciplineLabel(discCode)} · ${objName}`
-      : `Entrenamiento #${w.id}`;
+    const title =
+      workoutDisplayTitle({
+        disciplineCode: discCode,
+        objectiveName: objName,
+        description: w.description ?? assignment.custom_description,
+      }) ?? `Entrenamiento #${w.id}`;
     return {
       day: assignment.scheduled_date,
       disciplineCode: discCode,

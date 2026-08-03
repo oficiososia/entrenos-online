@@ -27,6 +27,7 @@ import {
 } from "@/lib/format";
 import { type DisciplineKind } from "@/lib/zones";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 
 /** Definición estándar de una zona como fracción del umbral (igual para todos). */
 export interface ZoneDefinition {
@@ -291,9 +292,12 @@ export function buildExportSessionFromAssignment(
     const block = w.block;
     const discCode = block?.disc_code ?? "";
     const objName = block?.obj_name ?? null;
-    const title = objName
-      ? `${disciplineLabel(discCode)} · ${objName}`
-      : `Entrenamiento #${w.id}`;
+    const title =
+      workoutDisplayTitle({
+        disciplineCode: discCode,
+        objectiveName: objName,
+        description: w.description ?? assignment.custom_description,
+      }) ?? `Entrenamiento #${w.id}`;
     return {
       day: assignment.scheduled_date,
       disciplineCode: discCode,
