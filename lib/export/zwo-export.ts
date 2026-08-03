@@ -36,7 +36,7 @@ import {
   buildReadme,
   dayIndex,
   dayLabel,
-  planEntryName,
+  LIBRARY_DIR,
   uniqueName,
   weekFolderName,
   type PlanIndexRow,
@@ -72,10 +72,14 @@ export interface BatchZwoResult {
 /* -------------------------------------------------------------------------- */
 
 /** Texto pegable de un assignment (fallback cuando no hay `.zwo`). */
-function assignmentToText(assignment: AssignmentRow, phaseName: string | null): string {
+function assignmentToText(
+  assignment: AssignmentRow,
+  phaseName: string | null,
+  mode: "occurrence" | "library" = "occurrence",
+): string {
   const session = buildExportSessionFromAssignment(assignment, phaseName);
   if (!session) return "";
-  return sessionToPlainText({ session });
+  return sessionToPlainText({ session, mode });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -218,19 +222,30 @@ export async function getAssignmentZwo(
 }
 
 /**
- * Empaqueta una lista de assignments en un `.zip` listo para montar un
- * Training Plan en TrainingPeaks: carpeta por semana, ficheros nombrados
- * `S<semana>-D<dia>-<dia>-<sesion>`, más `_INDICE.csv` y `_LEEME.txt`.
+ * Empaqueta una lista de assignments en un `.zip` con la forma que pide
+ * TrainingPeaks: una carpeta `biblioteca/` con cada entreno UNA sola vez, más
+ * `_INDICE.csv` (qué entreno va en qué semana y día) y `_LEEME.txt`.
  *
- * `groupByWeek` va a false en el export de UNA semana: ahí la carpeta no
- * añadiría información (ya lo dice el nombre del zip) y solo mete un clic.
+ * Por qué deduplicado y no un fichero por sesión: TrainingPeaks importa a la
+ * Workout Library **de uno en uno** (verificado en vivo, agosto 2026, contra
+ * lo que sugiere su propia documentación). Un plan de 38 semanas son 368
+ * sesiones pero solo ~60 entrenos distintos — el catálogo se repite semana
+ * tras semana. Un fichero por sesión son 368 importaciones; uno por entreno
+ * son ~60, y la biblioteca queda montada para SIEMPRE (los planes siguientes
+ * reutilizan los mismos entrenos). Es además cómo modela TP el problema:
+ * biblioteca de entrenos + plan que los referencia N veces.
+ *
+ * La deduplicación es por CONTENIDO del fichero, no por id: dos assignments
+ * distintos que generan el mismo `.zwo` son el mismo entreno para TP, venga
+ * de donde venga. Por eso el texto se genera en modo `library` (sin fecha):
+ * con la fecha dentro, cada repetición sería un fichero distinto.
  */
 function buildBatch(
   items: AssignmentWithPhase[],
   zipName: string,
-  options: { groupByWeek: boolean },
 ): BatchZwoResult {
-  const used = new Set<string>();
+  const usedNames = new Set<string>();
+  const pathByContent = new Map<string, string>();
   const entries: ZipEntry[] = [];
   const indexRows: PlanIndexRow[] = [];
   const counts = { zwo: 0, text: 0 };
@@ -253,7 +268,7 @@ function buildBatch(
       data = zwo.xml;
       format = "zwo";
     } else {
-      const text = assignmentToText(assignment, phaseName);
+      const text = assignmentToText(assignment, phaseName, "library");
       // Solo añadimos un .txt si hay algo que escribir.
       if (!text.trim()) continue;
       // `input` es null en los entrenos libres (no tienen disciplina): ahí el
@@ -263,27 +278,25 @@ function buildBatch(
       format = "txt";
     }
 
-    const day = dayIndex(week.weekStart, date);
-    const label = dayLabel(date);
-    const filename = uniqueName(
-      used,
-      planEntryName({ weekNumber: week.number, dayIndex: day, dayLabel: label, base }),
-    );
-    const path = options.groupByWeek
-      ? `${weekFolderName(week.number, week.weekStart)}/${filename}`
-      : filename;
+    // Un entreno = un fichero. Si ya lo hemos escrito, el índice apunta al
+    // mismo sitio y no se añade una copia.
+    const contentKey = `${format}:${data}`;
+    let path = pathByContent.get(contentKey);
+    if (!path) {
+      path = `${LIBRARY_DIR}/${uniqueName(usedNames, base)}`;
+      pathByContent.set(contentKey, path);
+      entries.push({ name: path, data });
+      if (format === "zwo") counts.zwo++;
+      else counts.text++;
+    }
 
-    entries.push({ name: path, data });
     weeks.add(week.number);
-    if (format === "zwo") counts.zwo++;
-    else counts.text++;
-
     indexRows.push({
       weekNumber: week.number,
       weekStart: week.weekStart,
       weekType: week.type,
-      dayIndex: day,
-      dayLabel: label,
+      dayIndex: dayIndex(week.weekStart, date),
+      dayLabel: dayLabel(date),
       date,
       phaseName,
       disciplineName: meta ? disciplineLabel(meta.disciplineCode) : "",
@@ -294,7 +307,14 @@ function buildBatch(
   }
 
   entries.unshift(
-    { name: "_LEEME.txt", data: buildReadme({ counts, weeks: weeks.size }) },
+    {
+      name: "_LEEME.txt",
+      data: buildReadme({
+        counts,
+        weeks: weeks.size,
+        sessions: indexRows.length,
+      }),
+    },
     { name: "_INDICE.csv", data: buildIndexCsv(indexRows) },
   );
   return { zip: createZip(entries), filename: zipName, counts };
@@ -313,7 +333,6 @@ export async function getMicrocycleZwoZip(
   return buildBatch(
     items,
     `entrenos-${weekFolderName(week.number, week.weekStart)}.zip`,
-    { groupByWeek: false },
   );
 }
 
@@ -325,5 +344,5 @@ export async function getPeriodizationZwoZip(
   if (!periodization) return null;
   const items = collectAssignments(periodization);
   const slug = zwoFilename(periodization.name).replace(/\.zwo$/, "");
-  return buildBatch(items, `entrenos-plan-${slug}.zip`, { groupByWeek: true });
+  return buildBatch(items, `entrenos-plan-${slug}.zip`);
 }

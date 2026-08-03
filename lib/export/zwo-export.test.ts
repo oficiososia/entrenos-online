@@ -105,6 +105,13 @@ function makePeriodization(): PeriodizationDetail {
                 name: "Rodaje suave",
                 disciplineCode: "carrera",
               }),
+              makeAssignment({
+                id: "a5",
+                microcycleId: "mc-2",
+                date: "2026-08-18",
+                name: "Repetido en dos semanas",
+                disciplineCode: "carrera",
+              }),
             ],
           },
           {
@@ -129,6 +136,13 @@ function makePeriodization(): PeriodizationDetail {
                 name: "Técnica y palas",
                 disciplineCode: "natacion",
               }),
+              makeAssignment({
+                id: "a4",
+                microcycleId: "mc-1",
+                date: "2026-08-11",
+                name: "Repetido en dos semanas",
+                disciplineCode: "carrera",
+              }),
             ],
           },
         ],
@@ -152,22 +166,39 @@ beforeEach(() => {
 /* -------------------------------------------------------------------------- */
 
 describe("getPeriodizationZwoZip", () => {
-  it("agrupa por semana y nombra los ficheros S<semana>-D<dia>-<dia>", async () => {
+  it("mete cada entreno en biblioteca/, sin semana ni día en el nombre", async () => {
     const result = await getPeriodizationZwoZip("per-1");
     expect(result).not.toBeNull();
     const text = zipText(result!.zip);
 
-    expect(text).toContain("S01-2026-08-10/S01-D1-lun-series-umbral.txt");
-    expect(text).toContain("S01-2026-08-10/S01-D3-mie-tecnica-y-palas.txt");
-    expect(text).toContain("S02-2026-08-17/S02-D3-mie-rodaje-suave.txt");
+    expect(text).toContain("biblioteca/series-umbral.txt");
+    expect(text).toContain("biblioteca/tecnica-y-palas.txt");
+    expect(text).toContain("biblioteca/rodaje-suave.txt");
+    // El día NO va en el nombre: el mismo entreno se usa en varias fechas.
+    expect(text).not.toContain("S01-D1-lun");
+  });
+
+  it("un entreno repetido en dos semanas es UN solo fichero", async () => {
+    // TrainingPeaks importa de uno en uno: lo que cuenta es cuántos ficheros
+    // distintos hay, no cuántas sesiones tiene el plan.
+    const result = await getPeriodizationZwoZip("per-1");
+    const text = zipText(result!.zip);
+    const path = "biblioteca/repetido-en-dos-semanas.txt";
+    const total = text.split(path).length - 1;
+    // El índice lo lista una vez por día (ahí sí queremos las dos).
+    const enIndice = text.split(`,${path},`).length - 1;
+    expect(enIndice).toBe(2);
+    // Y como entrada del zip aparece exactamente una vez: cabecera local +
+    // directorio central = 2 apariciones, no 2 por cada sesión que lo usa.
+    expect(total - enIndice).toBe(2);
   });
 
   it("numera las semanas por week_start, no por el orden de la consulta", async () => {
     const result = await getPeriodizationZwoZip("per-1");
     const text = zipText(result!.zip);
     // mc-2 (17 ago) llega primero de la BD pero es la semana 2.
-    expect(text).not.toContain("S01-2026-08-17");
-    expect(text).toContain("S02-2026-08-17");
+    expect(text).toContain("S02,3,mie,2026-08-19");
+    expect(text).not.toContain("S01,3,mie,2026-08-19");
   });
 
   it("incluye _LEEME.txt y un _INDICE.csv con una fila por sesión", async () => {
@@ -184,14 +215,22 @@ describe("getPeriodizationZwoZip", () => {
     expect(text).toContain("S02,3,mie,2026-08-19,REC,Build,Carrera,Rodaje suave,");
   });
 
+  it("el léeme cuenta sesiones y entrenos distintos por separado", async () => {
+    const result = await getPeriodizationZwoZip("per-1");
+    expect(zipText(result!.zip)).toContain(
+      "5 sesiones en 2 semanas, con 4 entrenos distintos",
+    );
+  });
+
   it("nombra el zip con el plan", async () => {
     const result = await getPeriodizationZwoZip("per-1");
     expect(result!.filename).toBe("entrenos-plan-plan-media-valencia.zip");
   });
 
-  it("cuenta los ficheros por formato", async () => {
+  it("cuenta FICHEROS distintos, no sesiones", async () => {
     const result = await getPeriodizationZwoZip("per-1");
-    expect(result!.counts).toEqual({ zwo: 0, text: 3 });
+    // 5 sesiones, pero una está repetida → 4 ficheros.
+    expect(result!.counts).toEqual({ zwo: 0, text: 4 });
   });
 
   it("devuelve null si la periodización no existe (o RLS la oculta)", async () => {
@@ -205,14 +244,15 @@ describe("getPeriodizationZwoZip", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("getMicrocycleZwoZip", () => {
-  it("no agrupa en carpeta, pero conserva el número de semana del plan", async () => {
+  it("misma disposición que el plan, y el zip lleva la semana del plan", async () => {
     const result = await getMicrocycleZwoZip("per-1", "mc-2");
     const text = zipText(result!.zip);
 
-    expect(text).toContain("S02-D3-mie-rodaje-suave.txt");
-    expect(text).not.toContain("S02-2026-08-17/");
+    expect(text).toContain("biblioteca/rodaje-suave.txt");
     expect(result!.filename).toBe("entrenos-S02-2026-08-17.zip");
-    expect(result!.counts).toEqual({ zwo: 0, text: 1 });
+    expect(result!.counts).toEqual({ zwo: 0, text: 2 });
+    // El índice conserva el número de semana DEL PLAN, no "semana 1".
+    expect(text).toContain("S02,3,mie,2026-08-19");
   });
 
   it("devuelve null si el microciclo no es de esta periodización", async () => {

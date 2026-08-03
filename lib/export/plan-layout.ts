@@ -6,18 +6,20 @@
  * de auto-servicio que coloque un plan entero en el calendario, así que el
  * camino oficial es:
  *
- *   1. Importar los `.zwo` a la Workout Library (varios a la vez).
- *   2. Montar un **Training Plan** en TP colocando cada sesión en su
+ *   1. Importar los `.zwo` a la Workout Library — **de uno en uno**
+ *      (verificado en vivo, agosto 2026: la UI no acepta lotes, pese a lo que
+ *      sugiere la documentación de TrainingPeaks).
+ *   2. Montar un **Training Plan** en TP colocando cada entreno en su
  *      semana/día (semanas numeradas, días genéricos — sin fechas).
  *   3. **Apply Plan** al atleta anclando por fecha de INICIO o de FIN. Anclar
  *      por fin = la fecha de la carrera A, que es justo como construimos
  *      nuestras periodizaciones (hacia atrás desde la competición).
  *
- * De ahí el nombrado: `S03-D2-mar-...` dice "semana 3, día 2 (martes)" sin
- * que el entrenador tenga que traducir fechas a números de semana a mano. La
- * fecha real no se pierde — vive en el nombre de la carpeta de la semana y en
- * `_INDICE.csv`, que es lo que necesita si en vez del Training Plan prefiere
- * arrastrar al calendario en vivo.
+ * Ese "de uno en uno" manda en el diseño: los ficheros van deduplicados en
+ * `biblioteca/` (cada entreno UNA vez, aunque el plan lo repita 20 semanas) y
+ * el mapa semana/día → entreno vive en `_INDICE.csv`. Un plan de 38 semanas
+ * pasa así de 368 importaciones a ~60, y la biblioteca queda montada para los
+ * planes siguientes.
  */
 
 import { toCsv } from "@/lib/export/csv";
@@ -77,23 +79,11 @@ export function weekFolderName(weekNumber: number, weekStart: string | null): st
 }
 
 /**
- * Nombre del fichero dentro del zip: `S03-D2-mar-carrera-series.zwo`.
- * `base` es el nombre ya slugificado por `zwoFilename()` (con su extensión).
+ * Carpeta de los entrenos dentro del zip. Los ficheros NO llevan semana ni día
+ * en el nombre a propósito: cada uno es un entreno que se usa en muchas fechas
+ * (un `S03-D2-` sería mentira en las otras). El día lo dice `_INDICE.csv`.
  */
-export function planEntryName(input: {
-  weekNumber: number;
-  dayIndex: number;
-  dayLabel: string;
-  base: string;
-}): string {
-  const parts = [
-    weekTag(input.weekNumber),
-    `D${input.dayIndex}`,
-    input.dayLabel,
-    input.base,
-  ].filter((p) => p.length > 0);
-  return parts.join("-");
-}
+export const LIBRARY_DIR = "biblioteca";
 
 /**
  * Garantiza un nombre único dentro del zip (dos sesiones el mismo día con el
@@ -197,41 +187,43 @@ export function buildIndexCsv(rows: ReadonlyArray<PlanIndexRow>): string {
 export function buildReadme(input: {
   counts: { zwo: number; text: number };
   weeks: number;
+  sessions: number;
 }): string {
-  const { counts, weeks } = input;
+  const { counts, weeks, sessions } = input;
+  const files = counts.zwo + counts.text;
   return [
     "Export a TrainingPeaks — Entrenos Online",
     "",
-    `Semanas: ${weeks}`,
-    `Ficheros .zwo (estructura): ${counts.zwo}`,
-    `Ficheros .txt (solo texto): ${counts.text}`,
+    `${sessions} sesiones en ${weeks} semanas, con ${files} entrenos distintos:`,
+    `  ${counts.zwo} .zwo (estructura, se importan a TrainingPeaks)`,
+    `  ${counts.text} .txt (solo texto: natación, fuerza y series por distancia)`,
     "",
-    "Los ficheros van en carpetas por semana (S01, S02…) y se llaman",
-    "S<semana>-D<dia>-<dia de la semana>-<sesion>. En _INDICE.csv tienes la",
-    "tabla completa con las fechas reales.",
+    "La carpeta biblioteca/ trae cada entreno UNA vez, aunque el plan lo repita",
+    "muchas semanas. _INDICE.csv dice qué entreno va en qué semana y día.",
     "",
-    "PASO 1 — Importar a la biblioteca",
+    "PASO 1 — Montar la biblioteca (se hace UNA vez)",
     "  Calendar > Workout Library > el icono ⋮ de la carpeta > Import.",
-    "  Acepta varios .zwo a la vez: sube una carpeta de semana de golpe.",
+    "  TrainingPeaks importa de uno en uno, así que son " + counts.zwo + " importaciones",
+    "  para todo el plan. No hay que repetirlo nunca más: los planes siguientes",
+    "  reutilizan estos mismos entrenos.",
     "  OJO: NO es el diálogo de subir actividad (ese es para entrenos ya",
     "  hechos: .fit/.tcx/.pwx) — ese rechaza los .zwo.",
     "",
-    "PASO 2 — Elige cómo llevarlo al calendario",
+    "PASO 2 — Colocar el plan, con _INDICE.csv delante",
     "",
     "  A) Como Training Plan (recomendado si vas a reutilizarlo)",
-    "     Training Plan Library > crear plan > arrastra cada sesión a su",
-    "     semana y día siguiendo el nombre del fichero (S03-D2 = semana 3,",
-    "     día 2). Luego Apply Plan sobre el atleta anclando por fecha de",
-    "     INICIO o de FIN. Anclar por FIN = la fecha de la carrera.",
-    "     Ventaja: se monta una vez y se aplica a cuantos atletas quieras.",
+    "     Training Plan Library > crear plan > arrastra desde la biblioteca a",
+    "     la semana y día que dice el índice. Luego Apply Plan sobre el atleta",
+    "     anclando por fecha de INICIO o de FIN. Anclar por FIN = la fecha de",
+    "     la carrera. Se monta una vez y se aplica a cuantos atletas quieras.",
     "",
     "  B) Directo al calendario del atleta",
-    "     Arrastra cada workout de la biblioteca al día que dice _INDICE.csv.",
+    "     Arrastra cada entreno al día que dice el índice (columna fecha).",
     "     Más rápido para un plan de un solo atleta que no vas a repetir.",
     "",
     "LOS .txt",
-    "  Natación y sesiones sin estructura parseable. TrainingPeaks no sabe",
-    "  representar estilo/material/drills, así que van como texto: pégalos en",
+    "  Natación, fuerza y series de carrera por distancia. TrainingPeaks no",
+    "  sabe representarlas como estructura, así que van como texto: pégalos en",
     "  la descripción del workout, o reconstrúyelos en el Structured Workout",
     "  Builder de TP.",
     "",

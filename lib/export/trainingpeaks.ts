@@ -514,18 +514,33 @@ export function sessionToTPRow(input: {
 export function sessionToPlainText(input: {
   session: ExportSession;
   definitions?: ZoneDefinitionsByDiscipline;
+  /**
+   * `"occurrence"` (por defecto) — el fichero es ESA sesión de ESE día: lleva
+   * fecha y fase. Es lo que el coach copia mirando un día del calendario.
+   *
+   * `"library"` — el fichero es el ENTRENO, sin día: un mismo entreno del
+   * catálogo se repite en muchas fechas del plan y en la biblioteca de
+   * TrainingPeaks vive UNA sola vez. Meterle la fecha lo volvería un fichero
+   * distinto por cada repetición (y una mentira: diría un día concreto de los
+   * muchos en que se usa).
+   */
+  mode?: "occurrence" | "library";
 }): string {
-  const { session, definitions = DEFAULT_ZONE_DEFINITIONS } = input;
+  const { session, definitions = DEFAULT_ZONE_DEFINITIONS, mode = "occurrence" } = input;
   const seconds = totalSeconds(session);
 
   const headerParts: string[] = [buildTitle(session)];
   const durationStr = formatDuration(seconds);
   if (durationStr !== "—") headerParts.push(durationStr);
-  if (session.phaseName?.trim()) headerParts.push(session.phaseName.trim());
 
   const lines: string[] = [];
-  lines.push(headerParts.join(" · "));
-  lines.push(session.day);
+  if (mode === "occurrence") {
+    if (session.phaseName?.trim()) headerParts.push(session.phaseName.trim());
+    lines.push(headerParts.join(" · "));
+    lines.push(session.day);
+  } else {
+    lines.push(headerParts.join(" · "));
+  }
   lines.push("");
   lines.push(buildBody(session, definitions));
 

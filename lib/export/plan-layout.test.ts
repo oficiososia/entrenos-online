@@ -5,7 +5,6 @@ import {
   buildReadme,
   dayIndex,
   dayLabel,
-  planEntryName,
   PLAN_INDEX_HEADER,
   uniqueName,
   weekFolderName,
@@ -79,25 +78,6 @@ describe("weekTag / weekFolderName", () => {
 /* Nombres de fichero                                                         */
 /* -------------------------------------------------------------------------- */
 
-describe("planEntryName", () => {
-  it("compone S<semana>-D<dia>-<dia>-<sesion>", () => {
-    expect(
-      planEntryName({
-        weekNumber: 3,
-        dayIndex: 2,
-        dayLabel: "mar",
-        base: "carrera-series.zwo",
-      }),
-    ).toBe("S03-D2-mar-carrera-series.zwo");
-  });
-
-  it("omite la etiqueta de día si no se pudo calcular", () => {
-    expect(
-      planEntryName({ weekNumber: 1, dayIndex: 1, dayLabel: "", base: "x.txt" }),
-    ).toBe("S01-D1-x.txt");
-  });
-});
-
 describe("uniqueName", () => {
   it("deja pasar el primero y sufija los repetidos antes de la extensión", () => {
     const used = new Set<string>();
@@ -163,19 +143,29 @@ describe("buildIndexCsv", () => {
 });
 
 describe("buildReadme", () => {
-  it("resume el contenido y explica las dos vías de TrainingPeaks", () => {
-    const readme = buildReadme({ counts: { zwo: 12, text: 4 }, weeks: 3 });
-    expect(readme).toContain("Semanas: 3");
-    expect(readme).toContain("Ficheros .zwo (estructura): 12");
-    expect(readme).toContain("Ficheros .txt (solo texto): 4");
-    // Las dos vías: Training Plan reutilizable y calendario en vivo.
+  it("separa sesiones del plan de entrenos distintos a importar", () => {
+    // Lo que importa al entrenador no es cuántas sesiones tiene el plan, sino
+    // cuántas veces va a tener que darle a Import.
+    const readme = buildReadme({
+      counts: { zwo: 12, text: 4 },
+      weeks: 3,
+      sessions: 33,
+    });
+    expect(readme).toContain("33 sesiones en 3 semanas, con 16 entrenos distintos");
+    expect(readme).toContain("12 .zwo");
+    expect(readme).toContain("4 .txt");
+    expect(readme).toContain("12 importaciones");
+  });
+
+  it("explica las dos vías de TrainingPeaks", () => {
+    const readme = buildReadme({ counts: { zwo: 1, text: 0 }, weeks: 1, sessions: 1 });
     expect(readme).toContain("Training Plan");
     expect(readme).toContain("Apply Plan");
     expect(readme).toContain("_INDICE.csv");
   });
 
   it("avisa de la puerta equivocada (subir actividad rechaza los .zwo)", () => {
-    const readme = buildReadme({ counts: { zwo: 1, text: 0 }, weeks: 1 });
+    const readme = buildReadme({ counts: { zwo: 1, text: 0 }, weeks: 1, sessions: 1 });
     expect(readme).toContain("Workout Library");
     expect(readme).toContain("NO es el diálogo de subir actividad");
   });
