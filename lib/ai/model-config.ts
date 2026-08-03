@@ -43,7 +43,9 @@ export type AiTask =
   /** Extraer parche estructurado sobre el borrador de alta conversacional. */
   | "conversational_draft_extraction"
   /** Interpretar el objetivo de periodo en texto libre (set_period_objective, Fase 5) a delta de zona + rationale citado. */
-  | "period_objective_interpretation";
+  | "period_objective_interpretation"
+  /** "Cuéntame la temporada": traducir el relato del coach a una propuesta estructurada sobre los bloques existentes (lib/ai/season-brief.ts). */
+  | "season_brief_interpretation";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -117,6 +119,7 @@ const TASK_MODEL_SPEC = {
   workout_explain: { provider: "openai", modelId: "gpt-5-mini" },
   conversational_draft_extraction: { provider: "openai", modelId: "gpt-5-mini" },
   period_objective_interpretation: { provider: "openai", modelId: "gpt-5-mini" },
+  season_brief_interpretation: { provider: "openai", modelId: "gpt-5-mini" },
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },

@@ -20,10 +20,13 @@ import { PlanningCopilotPanel } from "@/components/periodization/planning-copilo
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
+import { SeasonBriefCard } from "@/components/periodization/season-brief-card";
 import { WeeklyPatternGrid } from "@/components/periodization/weekly-pattern-grid";
+import type { BlockDisciplineIntent } from "@/lib/periodization/discipline-intent";
 import {
   fetchBlockDisciplineIntents,
   fetchMesocyclesForModePicker,
+  type MesocycleModeOption,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { fetchDayPreferences } from "@/app/(app)/periodization/[id]/day-preferences-actions";
@@ -41,6 +44,36 @@ import { fetchDayPreferences } from "@/app/(app)/periodization/[id]/day-preferen
  */
 interface BlockObjectivesPageProps {
   params: Promise<{ id: string }>;
+}
+
+/**
+ * Huella de los datos PERSISTIDOS que siembran el borrador de
+ * <BlockObjectiveEditor> (modo/limitador/frase/disciplinas por bloque). Va en
+ * el `key` del editor: cuando aceptar una propuesta de "Cuéntame la temporada"
+ * (SeasonBriefCard → saveBlockIntents → router.refresh()) trae valores nuevos
+ * de BD, el editor se REMONTA y arranca de lo recién guardado — su estado de
+ * borrador es interno y no se resincroniza con props tras montar (a propósito,
+ * ver block-objective-editor.tsx). Con los mismos datos la huella no cambia y
+ * no se remonta nada (los guardados del propio editor no refrescan la ruta).
+ */
+function blockEditorFingerprint(
+  mesocycles: MesocycleModeOption[],
+  intents: Record<string, BlockDisciplineIntent[]>,
+): string {
+  return JSON.stringify(
+    mesocycles.map((m) => [
+      m.id,
+      m.coach_block_mode,
+      m.coach_limiter_discipline,
+      m.coach_block_objective,
+      (intents[m.id] ?? []).map((d) => [
+        d.disciplineCode,
+        d.qualityEmphasis,
+        d.qualityBand,
+        d.intentText,
+      ]),
+    ]),
+  );
 }
 
 export default async function BlockObjectivesPage({ params }: BlockObjectivesPageProps) {
@@ -139,30 +172,38 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           </Button>
         </div>
 
+        {/* Cabecera COMPACTA (rediseño 2026-08-03, skill ui-ux-pro-max): una
+            línea de qué es el paso; el párrafo largo que explicaba las dos
+            partes de cada tarjeta pasó a ser ayuda plegada opt-in — la
+            explicación no puede ocupar más pantalla que los controles. */}
         <header className="flex flex-col gap-1">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
             Objetivos de los bloques
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Antes de la foto, fija por cada mesociclo su{" "}
-            <strong className="font-medium text-foreground">modo</strong> (base,
-            calidad, descarga o afinamiento), una{" "}
-            <strong className="font-medium text-foreground">frase de objetivo</strong>{" "}
-            y la{" "}
-            <strong className="font-medium text-foreground">
-              intención de cada disciplina
-            </strong>{" "}
-            que trabaja en él —natación, bici, carrera y{" "}
-            <strong className="font-medium text-foreground">fuerza</strong>—. Cada
-            tarjeta va en dos partes: <strong className="font-medium text-foreground">
-              todo el bloque
-            </strong>{" "}
-            (modo, punto débil y frase) y{" "}
-            <strong className="font-medium text-foreground">cada disciplina</strong>{" "}
-            (qué disciplinas trabajan y con qué intención). El modo mueve el
-            reparto de zona de ese bloque; las frases describen la intención. Se
-            aplican todos los bloques juntos.
+            Antes de la foto: fija el <strong className="font-medium text-foreground">patrón
+            semanal</strong> (qué días van la larga y la calidad) y, por cada bloque, su{" "}
+            <strong className="font-medium text-foreground">modo</strong> y la{" "}
+            <strong className="font-medium text-foreground">intención de cada disciplina</strong>.
+            Se aplican todos los bloques juntos.
           </p>
+          <details className="group/pagehelp max-w-2xl">
+            <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+              <span aria-hidden="true" className="mr-1 inline-block transition-transform group-open/pagehelp:rotate-90">
+                ›
+              </span>
+              ¿Cómo funciona este paso?
+            </summary>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Cada bloque va en dos partes:{" "}
+              <strong className="font-medium text-foreground">todo el bloque</strong> (modo
+              —base, calidad, descarga o afinamiento—, punto débil y frase de objetivo) y{" "}
+              <strong className="font-medium text-foreground">cada disciplina</strong> (cuáles
+              trabajan —natación, bici, carrera y fuerza— y con qué énfasis). El modo mueve el
+              reparto de zona de ese bloque; las frases solo describen la intención. Nada se
+              recalcula hasta guardar: la foto se recalcula UNA vez con todos los cambios.
+            </p>
+          </details>
         </header>
 
         {!periodization.methodology_id ? (
@@ -173,6 +214,14 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
             el plan) para que estos objetivos y modos muevan la foto.
           </p>
         ) : null}
+
+        {/* "Cuéntame la temporada" (autoría-directa-entrenador): el coach RELATA
+            la temporada en lenguaje natural (texto o voz) y la IA la traduce a
+            una PROPUESTA sobre los bloques de abajo — diff actual → propuesto,
+            nunca escribe sin aceptar, y al aceptar guarda vía saveBlockIntents
+            (la misma action del editor). Vive ARRIBA del paso porque es el
+            atajo de entrada: contar una vez en vez de rellenar N tarjetas. */}
+        <SeasonBriefCard periodizationId={periodization.id} inverseActive={inverseActive} />
 
         {/* Patrón semanal (F1 autoría-directa-entrenador): declara CUÁNDO
             —qué día— va la larga y la calidad de cada disciplina, antes de
@@ -188,17 +237,22 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
               Patrón semanal
             </h2>
             <p className="text-xs text-muted-foreground">
-              Fija el día de la <strong className="font-medium text-foreground">larga</strong> y de
-              la <strong className="font-medium text-foreground">calidad</strong> de cada disciplina
-              (p.ej. &ldquo;la larga de bici va el domingo, la calidad de carrera el martes&rdquo;). El scheduler
-              reclama ese día antes de repartir por heurística; si no puede honrarlo (día no
-              disponible del atleta, o disputado por otro pin), avisa en vez de fallar en silencio.
+              Fija el día de la <strong className="font-medium text-foreground">larga</strong> y los
+              días —hasta 3— de la{" "}
+              <strong className="font-medium text-foreground">calidad</strong> de cada disciplina
+              (p.ej. &ldquo;la larga de bici el domingo, la calidad de carrera martes y
+              jueves&rdquo;). El scheduler reclama esos días antes de repartir por heurística; si
+              no puede honrar un pin (día no disponible, disputado, o dos calidades demasiado
+              juntas), avisa en vez de fallar en silencio.
             </p>
           </div>
           <WeeklyPatternGrid periodizationId={periodization.id} initialPreferences={dayPreferences} />
         </section>
 
         <BlockObjectiveEditor
+          // Remonta SOLO cuando cambian los datos persistidos que siembran su
+          // borrador (p. ej. al aceptar una propuesta de la caja de arriba).
+          key={blockEditorFingerprint(mesocycles, disciplineIntents)}
           periodizationId={periodization.id}
           mesocycles={mesocycles}
           disciplineIntents={disciplineIntents}
