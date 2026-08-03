@@ -126,6 +126,29 @@ function formatShort(iso: string): string {
 }
 
 /**
+ * Etiqueta humana de un mesociclo del picker (punto de color de la fase +
+ * nombre + rango de fechas + modo declarado si lo hay). Compartida entre cada
+ * <SelectItem> y los children explícitos del <SelectValue> del trigger: sin
+ * children, @base-ui pinta el `value` CRUDO en el estado cerrado — y aquí el
+ * value es el UUID del mesociclo, que llegó a verse tal cual en la UI
+ * (review 3 §2.1). Mismo gotcha ya documentado en NO_LIMITER y en los otros
+ * dos <Select> de este fichero.
+ */
+function mesocycleOptionLabel(m: MesocycleModeOption): React.ReactNode {
+  return (
+    <>
+      <span
+        className="inline-block size-2 shrink-0 rounded-full"
+        style={{ backgroundColor: m.phase_color_hex }}
+        aria-hidden="true"
+      />
+      {m.phase_name} · {formatShort(m.start_date)}–{formatShort(m.end_date)}
+      {m.coach_block_mode ? ` · ${MODE_META[m.coach_block_mode].label}` : ""}
+    </>
+  );
+}
+
+/**
  * true si hay una frase de verdad ("" / solo espacios / null / undefined NO
  * cuentan). La usa el objetivo del bloque para decidir si su disclosure
  * "+ Añadir nota" arranca ABIERTA (ya había algo escrito) o CERRADA (mejora 3
@@ -193,18 +216,21 @@ export function MesocycleModePanel({
 
       <Select value={selectedId} onValueChange={(v) => setSelectedId(v as string)} disabled={inverseActive}>
         <SelectTrigger size="sm" className="w-full">
-          <SelectValue placeholder="Elige un mesociclo" />
+          {/* Children explícitos: sin ellos el trigger cerrado pintaba el
+              value CRUDO — el UUID del mesociclo (review 3 §2.1). El value
+              sigue siendo el id; solo cambia lo que se PINTA. */}
+          <SelectValue placeholder="Elige un mesociclo">
+            {selected ? (
+              mesocycleOptionLabel(selected)
+            ) : (
+              <span className="text-muted-foreground">Elige un mesociclo</span>
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {mesocycles.map((m) => (
             <SelectItem key={m.id} value={m.id}>
-              <span
-                className="inline-block size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: m.phase_color_hex }}
-                aria-hidden="true"
-              />
-              {m.phase_name} · {formatShort(m.start_date)}–{formatShort(m.end_date)}
-              {m.coach_block_mode ? ` · ${MODE_META[m.coach_block_mode].label}` : ""}
+              {mesocycleOptionLabel(m)}
             </SelectItem>
           ))}
         </SelectContent>
