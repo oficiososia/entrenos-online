@@ -209,6 +209,70 @@ describe("measureHardness — lo que NO se puede medir se declara", () => {
   });
 });
 
+describe("measureHardness — la unidad la marca el TRABAJO, no los descansos", () => {
+  // Regresión medida sobre el catálogo: 34 filas de series por DISTANCIA con
+  // recuperación larga en TIEMPO salían `measurable:false` porque los segundos
+  // del descanso superaban en número a los metros del trabajo y arrastraban la
+  // unidad dominante a "s" — con lo que el trabajo, en metros, no sumaba nada.
+  it('3x75 Z7 r=1\'30" (225 m de trabajo contra 270 s de descanso) se mide en METROS', () => {
+    const m = measureHardness({
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 3,
+          children: [
+            { type: "interval", distance_m: 75, target: { zone: "Z7" } },
+            { type: "rest", duration_s: 90 },
+          ],
+        },
+      ],
+    } as WorkoutStructure);
+    expect(m.measurable).toBe(true);
+    expect(m.unit).toBe("m");
+    expect(m.zoneSeconds).toBe(225);
+    expect(m.pieces).toBe(3); // el descanso en la otra unidad SIGUE cortando la racha
+    expect(m.densityReliable).toBe(false); // …y deja la densidad sin fiar
+  });
+
+  it("un descanso de serie largo tampoco decide la unidad: 2x(3x100Z8 r=2')R=5'Z1", () => {
+    const m = measureHardness({
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 2,
+          children: [
+            {
+              type: "repeat",
+              reps: 3,
+              children: [
+                { type: "interval", distance_m: 100, target: { zone: "Z8" } },
+                { type: "rest", duration_s: 120 },
+              ],
+            },
+          ],
+        },
+        { type: "rest", duration_s: 300, target: { zone: "Z1" } },
+      ],
+    } as WorkoutStructure);
+    expect(m.measurable).toBe(true);
+    expect(m.unit).toBe("m"); // 600 m de trabajo contra 1020 s de descanso
+    expect(m.zoneSeconds).toBe(600);
+    expect(m.pieces).toBe(6);
+  });
+
+  it("un entreno que solo tiene descansos sigue cayendo a la unidad de lo que haya", () => {
+    // Sin trabajo cuantificado no hay a quién preguntar: se mira la estructura
+    // entera para no perder el caso degenerado.
+    const m = measureHardness({
+      version: 1,
+      steps: [{ type: "rest", duration_s: 600, target: { zone: "Z1" } }],
+    } as WorkoutStructure);
+    expect(m.measurable).toBe(false); // un `rest` nunca es trabajo → sin dosis en zona
+  });
+});
+
 describe("hardnessToRung", () => {
   it("mapea la dureza al peldaño 1-10 del coach", () => {
     expect(hardnessToRung(0)).toBe(1);

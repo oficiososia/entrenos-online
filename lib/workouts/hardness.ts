@@ -234,26 +234,47 @@ function flatten(
 }
 
 /**
- * ¿En qué unidad está escrito este entreno? La que más dosis acumula. La
- * natación va siempre en metros y la bici siempre en minutos; carrera mezcla
- * según la zona (ver doctrina §2.7), y algún entreno suelto combina ambas.
+ * ¿En qué unidad está escrito este entreno? La del TRABAJO. La natación va
+ * siempre en metros y la bici siempre en minutos; carrera mezcla según la zona
+ * (ver doctrina §2.7), y algún entreno suelto combina ambas.
+ *
+ * Los DESCANSOS no votan, y esa es la corrección importante. Comparar metros
+ * con segundos no significa nada (son escalas distintas), así que un descanso
+ * generoso escrito en tiempo podía "ganar" a un trabajo escrito en metros y
+ * arrastrar todo el entreno a la unidad equivocada: entonces el trabajo cae en
+ * la otra unidad, no suma nada, `zoneSeconds` sale 0 y el entreno se declara NO
+ * MEDIBLE. Medido en el catálogo: 34 filas, todas series por distancia con
+ * recuperación larga en tiempo (`3x75 Z7 r=1'30"` → 225 m de trabajo contra
+ * 270 s de descanso, `2x(3x100Z8 r=2')R=5'Z1` → 600 m contra 1020 s). Con la
+ * unidad tomada del trabajo, la recuperación en la otra unidad sigue tratándose
+ * como siempre (no suma dosis pero CORTA la racha, ver `flatten`).
+ *
+ * Si no hay trabajo cuantificado se mira la estructura entera, para no perder
+ * el caso degenerado de un entreno que solo tiene descansos.
  */
 function dominantUnit(steps: readonly Step[]): "s" | "m" | null {
-  let s = 0;
-  let m = 0;
-  const visit = (list: readonly Step[], mult: number) => {
-    for (const st of list) {
-      const k = st.type === "repeat" ? Math.max(1, st.reps ?? 1) : 1;
-      if (st.children) visit(st.children, mult * k);
-      s += (st.duration_s ?? 0) * mult;
-      m += (st.distance_m ?? 0) * mult;
-    }
+  const tally = (workOnly: boolean) => {
+    let s = 0;
+    let m = 0;
+    const visit = (list: readonly Step[], mult: number) => {
+      for (const st of list) {
+        const k = st.type === "repeat" ? Math.max(1, st.reps ?? 1) : 1;
+        if (st.children) visit(st.children, mult * k);
+        if (workOnly && st.type === "rest") continue;
+        s += (st.duration_s ?? 0) * mult;
+        m += (st.distance_m ?? 0) * mult;
+      }
+    };
+    visit(steps, 1);
+    return { s, m };
   };
-  visit(steps, 1);
+
+  let { s, m } = tally(true);
+  if (s === 0 && m === 0) ({ s, m } = tally(false));
   if (s === 0 && m === 0) return null;
-  // Sin escala común entre unidades: gana la que tenga presencia. Si hay de
-  // las dos, manda la del mayor número de tramos… que en la práctica es la
-  // dominante en dosis dentro de su propia escala.
+  // Sin escala común entre unidades: gana la que tenga presencia. Si el propio
+  // TRABAJO mezcla las dos (raro), el desempate por magnitud sigue siendo
+  // arbitrario — pero ya no puede decidirlo un descanso.
   return m > 0 && s === 0 ? "m" : s > 0 && m === 0 ? "s" : m > s ? "m" : "s";
 }
 

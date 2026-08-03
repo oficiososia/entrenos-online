@@ -54,11 +54,19 @@ export interface ParseResult {
  * Aquí TODAS se colapsan a las rectas (`'` y `"`) para que el resto del parser
  * (que solo conoce las rectas) funcione. También normaliza el separador de reps
  * `×` U+00D7 → `x` y espacios no-rompibles.
+ *
+ * Y una ERRATA DE TECLEO medida en el catálogo: `R';3'` / `r';200Z1`, con punto
+ * y coma donde va el dos puntos (`;` y `:` son teclas contiguas en el teclado
+ * español; 20 filas, TODAS con prima y ninguna sin ella, de ahí que el patrón
+ * exija la prima). Se arregla AQUÍ y no más abajo porque `;` es separador de
+ * sub-series: sin esta normalización el `;` PARTE la sesión en dos y lo que era
+ * recuperación (`200Z1`) pasa a contarse como TRABAJO en Z1.
  */
 export function normalizeNotation(raw: string): string {
   return raw
     .replace(/[’‘′]/g, "'") // ’ ‘ ′ → '
     .replace(/[”“″]/g, '"') // ” “ ″ → "
+    .replace(/([rR]')\s*;/g, "$1:") // R';3' → R':3'  (ver nota de cabecera)
     .replace(/ /g, " ") // NBSP → espacio normal
 }
 
@@ -393,9 +401,16 @@ function extractSendOff(
  *  - con `"` o `'` → tiempo (`30"`, `1'30"`, `2'`).
  *  - número desnudo → metros de recuperación (rest por distancia, p.ej. `/50`).
  *
+ * El esfuerzo de la izquierda no tiene por qué acabar en dígito: en su
+ * histórico real la misma notación se usa con medidas de TIEMPO y con la zona
+ * ya puesta — `5x6'/2' Z2`, `6x2'Z4/2' Z1`, `4x1' Z5 /2'` (78 prescripciones
+ * únicas de 2 años). Por eso la izquierda admite marcador de tiempo y zona,
+ * pegados o separados por espacios.
+ *
  * Devuelve el `rest` resultante (o null) y el fragmento sin la cláusula `/REST`.
  */
-const SLASH_REST_RE = /(\d)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+)/
+const SLASH_REST_RE =
+  /(\d\s*['"]?\s*(?:p?\s*z\s*[1-8])?)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+)(\s+p?\s*z\s*[1-8])?/i
 
 function extractSlashRest(
   fragment: string,
@@ -403,13 +418,17 @@ function extractSlashRest(
 ): { rest: Step | null; remainder: string } {
   const m = fragment.match(SLASH_REST_RE)
   if (!m) return { rest: null, remainder: fragment }
-  const value = m[2]
-  const rest = parseRecoveryValue(value, ctx)
-  // conservamos el dígito previo (m[1]) y eliminamos solo "/VALOR".
+  // Una zona SUELTA detrás del descanso es del DESCANSO solo cuando el esfuerzo
+  // ya lleva la suya (`2'Z4/2' Z1`). Si el esfuerzo no la lleva (`6'/2' Z2`),
+  // esa zona es la DEL ESFUERZO y hay que devolverla al remanente.
+  const effortHasZone = /p?\s*z\s*[1-8]\s*$/i.test(m[1]!)
+  const trailingZone = m[3] ?? ""
+  const zoneBelongsToRest = effortHasZone && trailingZone !== ""
+  const rest = parseRecoveryValue(zoneBelongsToRest ? `${m[2]}${trailingZone}` : m[2]!, ctx)
+  // conservamos el esfuerzo previo (m[1]) y eliminamos solo "/VALOR".
   const cut = m.index! + m[0].indexOf("/")
-  const remainder = (
-    fragment.slice(0, cut) + fragment.slice(m.index! + m[0].length)
-  ).trim()
+  const end = m.index! + m[0].length - (zoneBelongsToRest ? 0 : trailingZone.length)
+  const remainder = (fragment.slice(0, cut) + fragment.slice(end)).trim()
   return { rest, remainder }
 }
 
@@ -488,6 +507,12 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     }
     const inner = text.slice(1, close)
     let tail = text.slice(close + 1).trim() // cola detrás del grupo (R=…, c/…, zona)
+
+    // `4x(3x25/5"Z8)/10'` — recuperación de SERIE escrita con barra pegada al
+    // cierre del grupo en vez de `R=`. Pegada a un `)` la barra no puede ser
+    // otra cosa (el `c/` de salida lleva su `c` delante), así que se quita y la
+    // cola sigue el camino normal de recuperación tras grupo.
+    if (tail.startsWith("/")) tail = tail.slice(1).trim()
 
     const childSteps = parseSequence(inner, ctx)
 
@@ -610,6 +635,110 @@ function findMatchingParen(text: string, open: number): number {
 /* Parseo de una secuencia (separada por + y ;)                               */
 /* -------------------------------------------------------------------------- */
 
+/** Un término que es SOLO un número, sin marcador de unidad ni zona (`10`, `1500`). */
+const BARE_NUMBER_RE = /^\d+(?:\.\d+)?$/
+
+/* -------------------------------------------------------------------------- */
+/* Bloques de sesión pegados solo con espacios (sin `+`)                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un token que solo puede ABRIR un bloque nuevo: una cabecera de repeticiones
+ * (`6x3'`), una medida de tiempo (`10'`, `30"`) o una distancia con zona
+ * pegada (`400Z1`). Un token que empieza por letra (` Z4`, ` r=2'`, ` c/1'30`,
+ * ` cuesta 5-7%`, ` PZ6`) NUNCA abre bloque: es cola del anterior.
+ */
+const BLOCK_START_RE = /^(?:\d+\s*[x×]\s*\d|\d+\s*['"]|\d+\s*p?\s*z\s*[1-8])/i
+
+/**
+ * El texto de la izquierda NO cierra un bloque si termina colgando de un
+ * operador que todavía espera su valor: `3x` (reps con espacio: `3x 10x100`),
+ * `r=`, `c/`, `+`, `-`, `(`… En esos casos el espacio es interno, no frontera.
+ */
+const DANGLING_TAIL_RE = /[x×+\-(=:/;,]\s*$/i
+
+/**
+ * Parte un segmento en los BLOQUES de sesión que el coach pegó solo con
+ * espacios, sin `+`: `15'Z1 6x3' Z4/2' 5'Z1` = calentamiento, serie y vuelta a
+ * la calma. Es el patrón dominante de su histórico real de 2 años (226 de 486
+ * prescripciones únicas, el 53% de las que fallan) y hoy hace que el segmento
+ * entero caiga a `partial` con el texto crudo en `note`.
+ *
+ * La frontera pide DOS condiciones a la vez, para no partir notación legítima
+ * que lleva espacios (`75 Z7`, `10x5'Z4 r=2' Z1`, `8x1' cuesta 5-7% PZ6`,
+ * `3x 10x100` con reps anidadas separadas):
+ *   1. lo que viene detrás del espacio ABRE bloque (`BLOCK_START_RE`), y
+ *   2. lo que queda delante no está colgando de un operador (`DANGLING_TAIL_RE`)
+ *      y ya contiene alguna medida.
+ * Respeta los paréntesis: dentro de un grupo no hay frontera de bloque.
+ */
+function splitSpaceGluedBlocks(segment: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i]!
+    if (ch === "(") depth++
+    else if (ch === ")") depth = Math.max(0, depth - 1)
+    if (depth !== 0 || !/\s/.test(ch)) continue
+
+    let j = i
+    while (j < segment.length && /\s/.test(segment[j]!)) j++
+    if (j >= segment.length) break
+    if (!BLOCK_START_RE.test(segment.slice(j))) continue
+
+    const left = segment.slice(start, i)
+    if (!/\d/.test(left) || DANGLING_TAIL_RE.test(left)) continue
+
+    out.push(left.trim())
+    start = j
+    i = j - 1
+  }
+  const tail = segment.slice(start).trim()
+  if (tail) out.push(tail)
+  return out.length > 0 ? out : [segment]
+}
+
+/**
+ * Lista de recuperaciones repartidas entre esfuerzos: `3'/2'`, `5'/4'/3'`,
+ * `7'/5'/3'Z1` (la zona final, si la hay, vale para toda la lista). Un valor
+ * único (`2'Z1`) es una lista de uno.
+ */
+function parseRecoveryList(recValue: string | null, ctx: Ctx): Step[] {
+  if (!recValue) return []
+  let value = recValue
+  let restZone: string | undefined
+  const rz = value.match(/(z\s*[1-8])\s*$/i)
+  if (rz) {
+    restZone = normalizeZone(rz[1].replace(/\s+/g, ""))
+    value = value.slice(0, rz.index).trim()
+  }
+  const out: Step[] = []
+  for (const part of value.split("/").map((p) => p.trim()).filter(Boolean)) {
+    const r = parseRecoveryValue(part, ctx)
+    if (restZone && !r.target) r.target = { zone: restZone }
+    out.push(r)
+  }
+  return out
+}
+
+/**
+ * Copia de un `rest` reutilizado en varios huecos (nunca compartir la
+ * referencia entre pasos: mutar uno mutaría todos).
+ *
+ * OJO con la clave `target`: NO se crea cuando no hay zona. Un `target:
+ * undefined` explícito desaparece al serializar a JSON pero SÍ existe como
+ * clave del objeto, y eso rompe cualquier comparación estructural contra lo
+ * que vuelve de la base de datos (el aplicador idempotente
+ * scripts/reparse-workout-structures.ts veía cambio en cada pasada).
+ */
+function cloneRest(r: Step): Step {
+  const copy: Step = { ...r }
+  if (r.target) copy.target = { ...r.target }
+  else delete copy.target
+  return copy
+}
+
 /**
  * Detecta y parsea una "pirámide" / secuencia de esfuerzos unidos por `+` donde
  * la ZONA aparece solo en el último término (aplica a todos) y la recuperación
@@ -617,6 +746,19 @@ function findMatchingParen(text: string, open: number): number {
  *
  * Ej: `1'+2'+3'+2'+1'Z5 R=1'/1'30/2'/2'/1'30/1'`, `2000+1500+1000Z4 r=3'/2'`,
  *     `5'+4'+3'Z4 r=2'Z1`, `400+300+200+100 R=7'/5'/3'`.
+ *
+ * UNIDAD COMPARTIDA (`10+8+6+4+2'Z3` = todos MINUTOS): igual que la zona, el
+ * coach escribe el marcador de unidad UNA sola vez, en el último término. Sin
+ * esto los términos desnudos se guardaban como METROS en carrera/natación —
+ * corrupción silenciosa, no un fallo visible: la fila salía `parsed` y
+ * `measureHardness` la medía igual, pero con `10 m` de trabajo en vez de
+ * `10 min`. Medido en producción: los peldaños 5 de los bloques 10 y 20
+ * (carrera/Z3) daban dureza 1,00 — el máximo, empatados con el continuo de
+ * `80'Z3` — y `zone_amount` 120 s en vez de 1800 s.
+ *
+ * La herencia solo se aplica cuando TODOS los términos previos son números
+ * desnudos y el último lleva marcador: así `400+300+200+100 R=7'/5'/3'` (todo
+ * metros, ningún marcador) y `5'+4'+3'Z4` (todos marcados) siguen igual.
  *
  * Devuelve null si no encaja (entonces se usa el camino normal).
  */
@@ -644,35 +786,30 @@ function tryParsePyramid(plusSegs: string[], ctx: Ctx): Step[] | null {
   // Para no secuestrar casos normales: exige zona compartida o recuperación.
   if (!recValue && !sharedZone) return null
 
+  // Unidad compartida del último término (ver la nota de cabecera).
+  const lastMeasure = (zoneM ? lastEffort.slice(0, zoneM.index) : lastEffort).trim()
+  const sharedUnitMark = lastMeasure.includes("'")
+    ? "'"
+    : lastMeasure.includes('"')
+      ? '"'
+      : undefined
+  const priorTermsAreBare = plusSegs
+    .slice(0, -1)
+    .every((s) => BARE_NUMBER_RE.test(s.trim()))
+
   const effortTexts = [...plusSegs.slice(0, -1), lastEffort]
   const efforts: Step[] = []
   for (const et of effortTexts) {
-    const leaf = parseLeaf(et, ctx)
+    // Un término desnudo hereda el marcador del último (`10` → `10'`).
+    const inheritsUnit =
+      sharedUnitMark !== undefined && priorTermsAreBare && BARE_NUMBER_RE.test(et.trim())
+    const leaf = parseLeaf(inheritsUnit ? `${et.trim()}${sharedUnitMark}` : et, ctx)
     if (!leaf) return null // algún término no es un esfuerzo limpio → no es pirámide
     if (!leaf.target && sharedZone) leaf.target = { zone: sharedZone }
     efforts.push(leaf)
   }
 
-  // Recuperación: zona final opcional + lista separada por `/`.
-  const restList: Step[] = []
-  if (recValue) {
-    let restZone: string | undefined
-    const rz = recValue.match(/(z\s*[1-8])\s*$/i)
-    if (rz) {
-      restZone = normalizeZone(rz[1].replace(/\s+/g, ""))
-      recValue = recValue.slice(0, rz.index).trim()
-    }
-    for (const part of recValue.split("/").map((p) => p.trim()).filter(Boolean)) {
-      const r = parseRecoveryValue(part, ctx)
-      if (restZone && !r.target) r.target = { zone: restZone }
-      restList.push(r)
-    }
-  }
-
-  const cloneRest = (r: Step): Step => ({
-    ...r,
-    target: r.target ? { ...r.target } : undefined,
-  })
+  const restList = parseRecoveryList(recValue, ctx)
 
   const out: Step[] = []
   for (let i = 0; i < efforts.length; i++) {
@@ -685,6 +822,73 @@ function tryParsePyramid(plusSegs: string[], ctx: Ctx): Step[] | null {
   return out
 }
 
+/**
+ * Serie de esfuerzos separados por `/` en vez de `+`: `1500/1000/500Z5 r=4'/3'`.
+ * Es la forma en que el coach escribe la serie DESCENDENTE (los 10 peldaños
+ * `variation_index=6` de las escaleras de carrera/Z5 del catálogo). Misma
+ * gramática que la pirámide — zona pegada al último término y compartida,
+ * recuperación en lista — pero con otro separador.
+ *
+ * El `/` está MUY sobrecargado en esta notación (`c/1'30` salida de natación,
+ * `8x50/30"` descanso, `50/1'45`), así que el disparador es deliberadamente
+ * estrecho y ante la mínima duda devuelve null (y manda el camino normal):
+ *
+ *  - nada de `c/`, paréntesis ni sub-series `;`;
+ *  - ZONA obligatoria pegada al último término (`…500Z5`);
+ *  - al menos 3 términos, para no secuestrar el `NxDIST/REST` de natación
+ *    (`8x50/30"`), que siempre tiene 2;
+ *  - cada término, un número desnudo con reps opcionales (`3x1000`). Se tolera
+ *    un término VACÍO: `2500/2000/1500/Z5` está así, literal, en el Excel.
+ *
+ * Un término con reps (`3000/2000/3x1000Z5 r=5'/4'/3'`) se envuelve en su
+ * `repeat` y se queda con la recuperación de su índice como descanso INTRA.
+ */
+function tryParseSlashSeries(text: string, ctx: Ctx): Step[] | null {
+  if (/[cC]\//.test(text) || /[();+]/.test(text)) return null
+
+  // La recuperación va al final y su lista también lleva `/`: se recorta ANTES.
+  const recMatch = text.match(/([rR])['’]?\s*[=:]\s*(.+)$/)
+  const head = (recMatch ? text.slice(0, recMatch.index) : text).trim()
+  const recValue = recMatch ? recMatch[2].trim() : null
+
+  const terms = head.split("/").map((t) => t.trim())
+  if (terms.length < 3) return null
+
+  const { zone: sharedZone, body: lastBody } = parseZoneSuffix(terms[terms.length - 1]!)
+  if (!sharedZone) return null
+  terms[terms.length - 1] = lastBody.trim()
+
+  const efforts: Array<{ reps: number; step: Step }> = []
+  for (const term of terms) {
+    if (!term) continue // término vacío del Excel (`…/1500/Z5`)
+    const m = term.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)$/i)
+    if (!m) return null
+    const leaf = parseLeaf(m[2]!, ctx)
+    if (!leaf) return null
+    leaf.target = { zone: sharedZone }
+    efforts.push({ reps: m[1] ? Number(m[1]) : 1, step: leaf })
+  }
+  if (efforts.length < 2) return null
+
+  const restList = parseRecoveryList(recValue, ctx)
+
+  const out: Step[] = []
+  for (let i = 0; i < efforts.length; i++) {
+    const { reps, step } = efforts[i]!
+    const rest =
+      restList.length > 0 ? restList[Math.min(i, restList.length - 1)]! : undefined
+    if (reps > 1) {
+      const children: Step[] = [step]
+      if (rest) children.push(cloneRest(rest))
+      out.push({ type: "repeat", reps, children })
+    } else {
+      out.push(step)
+    }
+    if (i < efforts.length - 1 && rest) out.push(cloneRest(rest))
+  }
+  return out
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
   // Intento de pirámide/secuencia (esfuerzos unidos por `+` con zona/recup al final).
   const plusSegs = splitTopLevel(text, ["+"])
@@ -693,10 +897,19 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
     if (pyramid) return pyramid
   }
 
+  // Misma secuencia, pero escrita con `/` en vez de `+` (serie descendente).
+  if (plusSegs.length === 1) {
+    const slashSeries = tryParseSlashSeries(text, ctx)
+    if (slashSeries) return slashSeries
+  }
+
   const segments = splitTopLevel(text, ["+", ";"])
   const steps: Step[] = []
   for (const seg of segments) {
-    steps.push(...parseSegment(seg, ctx))
+    // Un segmento puede traer varios bloques pegados solo con espacios.
+    for (const block of splitSpaceGluedBlocks(seg)) {
+      steps.push(...parseSegment(block, ctx))
+    }
   }
   return steps
 }

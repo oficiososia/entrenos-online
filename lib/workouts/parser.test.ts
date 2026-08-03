@@ -462,3 +462,245 @@ describe("pirámides y secuencias (zona compartida + lista de recupero)", () => 
     expect(intervals.every((s) => s.target?.zone === "Z5")).toBe(true)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Unidad COMPARTIDA en pirámide: el marcador va solo en el último término     */
+/* -------------------------------------------------------------------------- */
+
+describe("pirámide con unidad compartida (10+8+6+4+2'Z3)", () => {
+  it("todos los términos son MINUTOS, no metros (peldaño 5 de los bloques 10 y 20)", () => {
+    const r = parseWorkoutDescription("10+8+6+4+2'Z3 r=3'Z1", "carrera")
+    expect(r.status).toBe("parsed")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.duration_s)).toEqual([600, 480, 360, 240, 120])
+    expect(intervals.every((s) => s.distance_m === undefined)).toBe(true)
+    expect(intervals.every((s) => s.target?.zone === "Z3")).toBe(true)
+  })
+
+  it("la herencia también funciona sin zona: 10+9+…+2+1' r=3'Z1", () => {
+    const r = parseWorkoutDescription("10+9+8+7+6+5+4+3+2+1' r=3'Z1", "carrera")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.length).toBe(10)
+    expect(intervals.map((s) => s.duration_s)).toEqual([
+      600, 540, 480, 420, 360, 300, 240, 180, 120, 60,
+    ])
+  })
+
+  it("SIN marcador en el último término no hereda nada: 400+300+200+100 R=7'/5'/3' sigue en METROS", () => {
+    const r = parseWorkoutDescription("400+300+200+100 R=7'/5'/3'", "carrera")
+    expect(r.status).toBe("parsed")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.distance_m)).toEqual([400, 300, 200, 100])
+    expect(intervals.every((s) => s.duration_s === undefined)).toBe(true)
+  })
+
+  it("si TODOS los términos ya llevan marcador, nada cambia: 5'+4'+3'Z4 r=2'Z1", () => {
+    const r = parseWorkoutDescription("5'+4'+3'Z4 r=2'Z1", "carrera")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.duration_s)).toEqual([300, 240, 180])
+  })
+
+  it("marcador de SEGUNDOS en el último término: 30+20+10\"Z6", () => {
+    const r = parseWorkoutDescription('30+20+10"Z6', "carrera")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.duration_s)).toEqual([30, 20, 10])
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Serie separada por `/` (1500/1000/500Z5 r=4'/3')                           */
+/* -------------------------------------------------------------------------- */
+
+describe("serie descendente con `/` en vez de `+`", () => {
+  it("1500/1000/500Z5 r=4'/3' → 3 esfuerzos Z5 con recuperos 4' y 3'", () => {
+    const r = parseWorkoutDescription("1500/1000/500Z5 r=4'/3'", "carrera")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    const intervals = steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.distance_m)).toEqual([1500, 1000, 500])
+    expect(intervals.every((s) => s.target?.zone === "Z5")).toBe(true)
+    expect(steps.filter((s) => s.type === "rest").map((s) => s.duration_s)).toEqual([240, 180])
+  })
+
+  it("término VACÍO del Excel: 2500/2000/1500/Z5 r=5'/4'/3'", () => {
+    const r = parseWorkoutDescription("2500/2000/1500/Z5 r=5'/4'/3'", "carrera")
+    expect(r.status).toBe("parsed")
+    const intervals = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(intervals.map((s) => s.distance_m)).toEqual([2500, 2000, 1500])
+    expect(intervals.every((s) => s.target?.zone === "Z5")).toBe(true)
+  })
+
+  it("término con reps: 3000/2000/3x1000Z5 r=5'/4'/3' → el último es un repeat(3)", () => {
+    const r = parseWorkoutDescription("3000/2000/3x1000Z5 r=5'/4'/3'", "carrera")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    const last = steps[steps.length - 1]
+    expect(last.type).toBe("repeat")
+    expect(last.reps).toBe(3)
+    expect(last.children![0]).toEqual({
+      type: "interval",
+      distance_m: 1000,
+      target: { zone: "Z5" },
+    })
+    expect(last.children![1]).toEqual({ type: "rest", duration_s: 180 })
+  })
+
+  it("NO secuestra el NxDIST/REST de natación (2 términos): 8x50/30\" Z6", () => {
+    const r = parseWorkoutDescription('8x50/30" Z6', "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(8)
+    expect(rep.children![0].distance_m).toBe(50)
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 30 })
+  })
+
+  it("NO se dispara sin zona pegada al último término", () => {
+    // La zona es la señal de que el `/` separa esfuerzos. Sin ella el disparador
+    // no se arriesga y deja que caiga a `partial` (mejor que inventar la serie).
+    const r = parseWorkoutDescription("1500/1000/500 r=4'/3'", "carrera")
+    expect(r.status).toBe("partial")
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Errata `R';3'` (punto y coma por dos puntos)                                */
+/* -------------------------------------------------------------------------- */
+
+describe("errata R';3' → R':3'", () => {
+  it("2x(2x50 c/1'30)r';200Z1 → el 200Z1 es RECUPERACIÓN, no trabajo en Z1", () => {
+    const r = parseWorkoutDescription("2x(2x50 c/1'30)r';200Z1", "natacion")
+    const steps = r.structure!.steps
+    const last = steps[steps.length - 1]
+    expect(last.type).toBe("rest")
+    expect(last.distance_m).toBe(200)
+    expect(last.target?.zone).toBe("Z1")
+    // El `;` ya no parte la sesión: la serie y su recuperación, y nada más.
+    expect(r.status).toBe("parsed")
+    expect(steps.length).toBe(2)
+    expect(steps[0].type).toBe("repeat")
+  })
+
+  it("el `;` que NO va detrás de r/R sigue separando sub-series: 1x100 c/4';1x75 c/2'", () => {
+    const r = parseWorkoutDescription("1x100 c/4';1x75 c/2'", "natacion")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps.length).toBe(2)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Bloques de sesión pegados solo con espacios (sin `+`)                       */
+/* -------------------------------------------------------------------------- */
+
+describe("bloques pegados con espacios", () => {
+  it("15'Z1 6x3' Z4/2' 5'Z1 → calentamiento + serie + vuelta a la calma", () => {
+    const r = parseWorkoutDescription("15'Z1 6x3' Z4/2' 5'Z1", "carrera")
+    const steps = r.structure!.steps
+    expect(steps[0]).toEqual({
+      type: "interval",
+      duration_s: 900,
+      target: { zone: "Z1" },
+    })
+    expect(steps[1].type).toBe("repeat")
+    expect(steps[1].reps).toBe(6)
+    expect(steps[1].children![0]).toEqual({
+      type: "interval",
+      duration_s: 180,
+      target: { zone: "Z4" },
+    })
+    expect(steps[1].children![1]).toEqual({ type: "rest", duration_s: 120 })
+    expect(steps[2]).toEqual({
+      type: "interval",
+      duration_s: 300,
+      target: { zone: "Z1" },
+    })
+  })
+
+  it("NO parte reps anidadas escritas con espacio: 3x 10x100 c/1'25", () => {
+    const r = parseWorkoutDescription("3x 10x100 c/1'25", "natacion")
+    const outer = r.structure!.steps[0]
+    expect(outer.type).toBe("repeat")
+    expect(outer.reps).toBe(3)
+    expect(outer.children![0].type).toBe("repeat")
+    expect(outer.children![0].reps).toBe(10)
+  })
+
+  it("NO parte una zona ni un modificador separados por espacio: 8x1' cuesta 5-7% PZ6 r'=1'15 PZ2", () => {
+    const r = parseWorkoutDescription("8x1' cuesta 5-7% PZ6 r'=1'15 PZ2", "ciclismo")
+    expect(r.ok).toBe(true)
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(8)
+    const interval = rep.children!.find((s) => s.type === "interval")!
+    expect(interval.target?.zone).toBe("Z6")
+    expect(interval.target?.modifier).toMatch(/cuesta/)
+  })
+
+  it("NO parte 3x75 Z7 r':1'30\" (zona separada por espacio)", () => {
+    const r = parseWorkoutDescription(`3x75 Z7 r':1'30"`, "natacion")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(3)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      distance_m: 75,
+      target: { zone: "Z7" },
+    })
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* `/REST` detrás de una medida de TIEMPO y detrás de un grupo                */
+/* -------------------------------------------------------------------------- */
+
+describe("descanso con `/` tras tiempo o tras grupo", () => {
+  it("5x6'/2' Z2 → 6' de trabajo en Z2 con 2' de descanso", () => {
+    const r = parseWorkoutDescription("5x6'/2' Z2", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(5)
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 360,
+      target: { zone: "Z2" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 120 })
+  })
+
+  it("6x2'Z4/2' Z1 → si el esfuerzo YA tiene zona, la zona suelta es del DESCANSO", () => {
+    const r = parseWorkoutDescription("6x2'Z4/2' Z1", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 120,
+      target: { zone: "Z4" },
+    })
+    expect(rep.children![1]).toEqual({
+      type: "rest",
+      duration_s: 120,
+      target: { zone: "Z1" },
+    })
+  })
+
+  it("zona separada por espacio antes de la barra: 4x1' Z5 /2'", () => {
+    const r = parseWorkoutDescription("4x1' Z5 /2'", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.children![0]).toEqual({
+      type: "interval",
+      duration_s: 60,
+      target: { zone: "Z5" },
+    })
+    expect(rep.children![1]).toEqual({ type: "rest", duration_s: 120 })
+  })
+
+  it("4x(3x25/5\"Z8)/10' → la barra tras el grupo es la recuperación de SERIE", () => {
+    const r = parseWorkoutDescription(`4x(3x25/5"Z8)/10'`, "natacion")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    expect(steps[0].type).toBe("repeat")
+    expect(steps[0].reps).toBe(4)
+    const last = steps[steps.length - 1]
+    expect(last.type).toBe("rest")
+    expect(last.duration_s).toBe(600)
+  })
+})
