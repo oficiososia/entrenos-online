@@ -312,3 +312,177 @@ describe("scheduleWeek — patrón semanal del coach (pinnedDays)", () => {
     expect(withEmptyPins).toEqual(withoutKey);
   });
 });
+
+// MULTI-CALIDAD (fix "el UNIQUE impedía dos días de calidad"): una disciplina
+// puede clavar VARIOS pines de calidad ("la calidad de carrera va martes Y
+// jueves") y el scheduler los honra en orden. Bordes cubiertos: exacto
+// (duras == pines), sobran duras (empaqueta alrededor de TODAS las anclas),
+// faltan duras (usa los primeros pines), pines a <48h (se respetan AMBOS pero
+// se avisa — el pin del coach gana a la heurística, nunca en silencio), pin en
+// día no disponible y choque entre pines de distinta disciplina.
+describe("scheduleWeek — multi-calidad (varios pines de calidad por disciplina)", () => {
+  /** Días con dura de la disciplina, ascendente. */
+  function hardDaysOf(days: { day: number; sessions: PrescribedSession[] }[], disc: string): number[] {
+    return days
+      .filter((d) => d.sessions.some((s) => s.discipline === disc && isHardZone(s.zone)))
+      .map((d) => d.day)
+      .sort((a, b) => a - b);
+  }
+
+  it("dos pines (martes+jueves) con dos duras → exactamente esos días, sin avisos", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z5"), sess("carrera", "Z2")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 2 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 4 },
+      ],
+    });
+    expect(hardDaysOf(days, "carrera")).toEqual([2, 4]);
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("tres pines con tres duras → los tres días clavados", () => {
+    const sessions = [sess("ciclismo", "Z4"), sess("ciclismo", "Z5"), sess("ciclismo", "Z4")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 1 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 3 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 5 },
+      ],
+    });
+    expect(hardDaysOf(days, "ciclismo")).toEqual([1, 3, 5]);
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("los pines se honran EN ORDEN: la 1ª dura de la semana cae en el 1er pin del array", () => {
+    const primera = { discipline: "carrera", zone: "Z4", label: "VO2 clave" };
+    const segunda = { discipline: "carrera", zone: "Z5", label: "series cortas" };
+    const { days } = scheduleWeek([primera, segunda], {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 4 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 2 },
+      ],
+    });
+    const day4 = days.find((d) => d.day === 4)!;
+    const day2 = days.find((d) => d.day === 2)!;
+    expect(day4.sessions).toContain(primera);
+    expect(day2.sessions).toContain(segunda);
+  });
+
+  it("SOBRAN duras (3 duras, 2 pines): las clavadas en sus días y la extra ≥minRest de AMBAS anclas", () => {
+    const sessions = [sess("ciclismo", "Z4"), sess("ciclismo", "Z5"), sess("ciclismo", "Z4")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 1 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 3 },
+      ],
+    });
+    const dd = hardDaysOf(days, "ciclismo");
+    expect(dd).toHaveLength(3);
+    expect(dd).toContain(1);
+    expect(dd).toContain(3);
+    for (let i = 1; i < dd.length; i++) {
+      expect(dd[i]! - dd[i - 1]!).toBeGreaterThanOrEqual(2);
+    }
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("FALTAN duras (1 dura, 2 pines): usa el primer pin, el sobrante no hace nada (sin aviso)", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z2")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 2 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 4 },
+      ],
+    });
+    expect(hardDaysOf(days, "carrera")).toEqual([2]);
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("pines a <48h (martes+miércoles): se RESPETAN AMBOS (el pin del coach manda) pero se AVISA", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z5")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 2 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 3 },
+      ],
+    });
+    // Ambos pines colocados: el explícito del coach gana a la heurística…
+    expect(hardDaysOf(days, "carrera")).toEqual([2, 3]);
+    // …pero NUNCA en silencio: un único aviso, del canal de siempre.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/martes y miércoles/);
+    expect(warnings[0]).toMatch(/Se respetan/);
+  });
+
+  it("pines a <48h + una dura extra: el aviso de pines no se duplica con el de empaquetado", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z5"), sess("carrera", "Z4")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 2 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 3 },
+      ],
+    });
+    expect(hardDaysOf(days, "carrera")).toHaveLength(3);
+    // Un solo aviso de proximidad para la disciplina (fase 0b), no dos.
+    expect(warnings.filter((w) => w.includes("carrera"))).toHaveLength(1);
+  });
+
+  it("un pin de calidad en día NO disponible cede a la heurística (esa dura se coloca igual) y avisa; el otro pin se respeta", () => {
+    const sessions = [sess("natacion", "Z4"), sess("natacion", "Z4"), sess("natacion", "Z2")];
+    const avail = [1, 2, 3, 4, 5];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: avail,
+      pinnedDays: [
+        { discipline: "natacion", kind: "hard", dayOfWeek: 2 },
+        { discipline: "natacion", kind: "hard", dayOfWeek: 7 }, // fuera de availableDays
+      ],
+    });
+    const dd = hardDaysOf(days, "natacion");
+    expect(dd).toContain(2); // el pin válido se respeta
+    expect(dd).toHaveLength(2); // la dura del pin caído se coloca igual
+    expect(warnings.some((w) => w.includes("no está entre los disponibles"))).toBe(true);
+  });
+
+  it("choque entre pines de calidad de DISTINTA disciplina al mismo día: gana el primero, el otro cede con aviso", () => {
+    const sessions = [sess("carrera", "Z4"), sess("ciclismo", "Z5")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "carrera", kind: "hard", dayOfWeek: 3 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 3 },
+      ],
+    });
+    expect(hardDaysOf(days, "carrera")).toEqual([3]);
+    const bike = hardDaysOf(days, "ciclismo");
+    expect(bike).toHaveLength(1);
+    expect(bike[0]).not.toBe(3);
+    expect(warnings.some((w) => w.includes("ya está reclamado"))).toBe(true);
+  });
+
+  it("multi-pin de calidad convive con el pin de larga de la misma disciplina", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      sess("ciclismo", "Z4"),
+      sess("ciclismo", "Z5"),
+    ];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 2 },
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 4 },
+      ],
+    });
+    expect(warnings).toHaveLength(0);
+    expect(days.find((d) => d.sessions.some((s) => s.isLong))!.day).toBe(7);
+    expect(hardDaysOf(days, "ciclismo")).toEqual([2, 4]);
+  });
+});

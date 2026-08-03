@@ -45,7 +45,11 @@ export async function fetchDayPreferences(periodizationId: string): Promise<DayP
   return fetchDayPreferencesCore(supabase, periodizationId);
 }
 
-/** Fija (o mueve) el día de la larga o la calidad de una disciplina. */
+/**
+ * Fija un día del patrón: la larga MUEVE su día único; la calidad AÑADE un
+ * día (hasta 3 por disciplina — multi-calidad; con la migración 20260803150000
+ * sin aplicar, el 2º día devuelve un error legible, ver day-preferences.ts).
+ */
 export async function upsertDayPreference(input: {
   periodizationId: string;
   disciplineCode: string;
@@ -80,11 +84,16 @@ export async function upsertDayPreference(input: {
   return { ok: true };
 }
 
-/** Quita el pin de una disciplina+tipo (vuelve a la heurística del scheduler). */
+/**
+ * Quita el pin de una disciplina+tipo (vuelve a la heurística del scheduler).
+ * Con `dayOfWeek` borra SOLO ese día (multi-calidad: quitar el pin del jueves
+ * no toca el del martes); sin él, el par completo.
+ */
 export async function deleteDayPreference(input: {
   periodizationId: string;
   disciplineCode: string;
   slotKind: SlotKind;
+  dayOfWeek?: number;
 }): Promise<DayPreferenceActionResult> {
   await requireUser();
 
@@ -94,12 +103,15 @@ export async function deleteDayPreference(input: {
   if (!discCheck.success) return { ok: false, error: discCheck.error.message };
   const slotCheck = slotKindSchema.safeParse(input.slotKind);
   if (!slotCheck.success) return { ok: false, error: slotCheck.error.message };
+  const dayCheck = dayOfWeekSchema.optional().safeParse(input.dayOfWeek);
+  if (!dayCheck.success) return { ok: false, error: dayCheck.error.message };
 
   const supabase = await createClient();
   const result = await deleteDayPreferenceCore(supabase, {
     periodizationId: idCheck.data,
     disciplineCode: discCheck.data,
     slotKind: slotCheck.data,
+    dayOfWeek: dayCheck.data,
   });
   if (!result.ok) {
     console.error("[deleteDayPreference]", result.error);

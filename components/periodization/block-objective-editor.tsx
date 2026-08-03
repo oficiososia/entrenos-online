@@ -44,14 +44,18 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, NotebookPen } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -595,13 +599,26 @@ interface DisciplineIntentFieldsProps {
 
 /**
  * 4 chips (Natación · Bici · Carrera · Fuerza). Activar uno CREA su fila —
- * "esta disciplina participa en este bloque" (§3.1) — y despliega su frase de
- * intención + su énfasis de calidad. Desactivarlo la BORRA.
+ * "esta disciplina participa en este bloque" (§3.1) —; desactivarlo la BORRA.
  *
- * La fuerza se pinta en la misma fila y con el mismo estilo que las otras tres,
- * a propósito: en la capa de intención es una disciplina más. Lo único que NO
- * tiene es el selector de BANDA de calidad, porque una sesión de fuerza no vive
- * en la rejilla de zonas (su dosis es series x reps x %1RM, §3.3/§4.1).
+ * REDISEÑO (2026-08-03, skill ui-ux-pro-max — estilo data-dense): las filas
+ * activas eran 4 TARJETAS idénticas apiladas (segmented a ancho completo +
+ * select a ancho completo + la misma ayuda larga repetida en cada una) y el
+ * coach no distinguía el bosque. Ahora son una MATRIZ compacta:
+ *
+ *  - una FILA por disciplina: badge · énfasis segmentado pequeño · tipo de
+ *    calidad como select compacto · nota como icono-popover · quitar;
+ *  - las CABECERAS de columna se pintan UNA vez y llevan los tags "mueve la
+ *    foto"/"solo anotación" (la semántica de siempre, sin repetirla por fila);
+ *  - el microcopy largo vive UNA vez en un <details> "¿Qué mueve cada
+ *    control?" bajo la matriz — ayuda opt-in, no prosa obligatoria;
+ *  - la etiqueta legible del énfasis va en title/aria-label de cada escalón
+ *    (accesible sin ocupar una línea por fila).
+ *
+ * La fuerza se pinta en la misma matriz que las otras tres, a propósito: en la
+ * capa de intención es una disciplina más. Lo único que NO tiene es el
+ * selector de BANDA de calidad (celda "—"), porque una sesión de fuerza no
+ * vive en la rejilla de zonas (su dosis es series × reps × %1RM, §3.3/§4.1).
  */
 function DisciplineIntentFields({
   mesocycleId,
@@ -610,24 +627,6 @@ function DisciplineIntentFields({
   onChange,
 }: DisciplineIntentFieldsProps) {
   const byCode = new Map(value.map((r) => [r.disciplineCode, r]));
-
-  /**
-   * Qué notas por disciplina arrancan ABIERTAS: solo las que YA traían una
-   * frase al montar esta tarjeta, para no esconder algo que el coach ya
-   * había escrito ("plegado por defecto", mejora 3, es la regla general, no
-   * un candado). Estado propio en vez de derivarlo de `value` en cada
-   * render: si se derivara del valor VIVO, borrar el texto mientras la nota
-   * está abierta la cerraría de golpe a mitad de edición.
-   */
-  const [notesOpen, setNotesOpen] = React.useState<Partial<Record<IntentDisciplineCode, boolean>>>(
-    () => {
-      const init: Partial<Record<IntentDisciplineCode, boolean>> = {};
-      for (const row of value) {
-        if (hasNoteContent(row.intentText)) init[row.disciplineCode] = true;
-      }
-      return init;
-    },
-  );
 
   const toggle = (code: IntentDisciplineCode) => {
     if (byCode.has(code)) {
@@ -641,13 +640,15 @@ function DisciplineIntentFields({
     onChange(value.map((r) => (r.disciplineCode === code ? { ...r, ...next } : r)));
   };
 
+  const rows = sortDisciplineIntents(value);
+
   return (
     <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
       {/* GRUPO 2 — CADA disciplina. Esta es la ÚNICA fila de la tarjeta donde se
           elige disciplina: el limitador del grupo 1 es un desplegable de
           selección única y responde a otra pregunta (ver la cabecera de
           mesocycle-mode-panel.tsx). */}
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           2 · Cada disciplina
         </span>
@@ -667,7 +668,7 @@ function DisciplineIntentFields({
               onClick={() => toggle(code)}
               aria-pressed={active}
               className={cn(
-                "rounded-full border px-3 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                "cursor-pointer rounded-full border px-3 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                 active
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -679,190 +680,231 @@ function DisciplineIntentFields({
         })}
       </div>
 
-      <span className="text-[10px] leading-snug text-muted-foreground">
-        Elige las que trabajan en este bloque (1, 2, 3 o las 4).{" "}
-        <strong className="font-medium text-foreground">La fuerza es una disciplina más</strong>:
-        se elige igual que las otras tres.
-      </span>
-
-      {sortDisciplineIntents(value).map((row) => {
-        const meta = INTENT_DISCIPLINE_META[row.disciplineCode];
-        const noteOpen = notesOpen[row.disciplineCode] ?? false;
-        return (
+      {rows.length > 0 ? (
+        <div className="overflow-x-auto">
+          {/* Matriz densa: columnas compartidas por cabecera y filas. La rejilla
+              (no 4 tarjetas apiladas) hace comparables los énfasis entre
+              disciplinas de un vistazo. */}
           <div
-            key={row.disciplineCode}
-            className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/30 p-2.5"
+            role="group"
+            aria-label="Intención por disciplina"
+            className="grid min-w-[430px] grid-cols-[minmax(5.5rem,max-content)_max-content_minmax(8.5rem,13rem)_max-content_max-content] items-center gap-x-3 gap-y-1.5"
           >
-            <div className="flex items-center justify-between gap-2">
-              {/* DisciplineBadge cubre natación/ciclismo/carrera (sus tokens
-                  --discipline-*); la fuerza no tiene código de disciplina ahí
-                  (§3.3 discipline-intent.ts, gimnasio no vive en la rejilla de
-                  zonas), así que cae al mismo rótulo de siempre. */}
-              {row.disciplineCode !== "gimnasio" ? (
-                <DisciplineBadge code={row.disciplineCode} size="sm" />
-              ) : (
-                <span className="text-[11px] font-semibold text-foreground">{meta.label}</span>
-              )}
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onChange(value.filter((r) => r.disciplineCode !== row.disciplineCode))}
-                className="rounded-sm text-[10px] text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Quitar
-              </button>
-            </div>
+            {/* Cabeceras de columna — UNA vez, con la semántica de siempre. */}
+            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Disciplina
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Énfasis de calidad
+              <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Tipo de calidad
+              <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Nota
+              <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
+            </span>
+            <span className="sr-only">Quitar disciplina</span>
 
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-foreground">Énfasis de calidad</span>
-                <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
-              </div>
-              <div className="flex gap-1">
-                {EMPHASIS_STEPS.map((step) => (
+            {rows.map((row) => {
+              const meta = INTENT_DISCIPLINE_META[row.disciplineCode];
+              const hasNote = hasNoteContent(row.intentText);
+              return (
+                <React.Fragment key={row.disciplineCode}>
+                  {/* DisciplineBadge cubre natación/ciclismo/carrera (tokens
+                      --discipline-*); la fuerza no tiene código ahí (§3.3:
+                      gimnasio no vive en la rejilla de zonas) y cae al rótulo. */}
+                  <span className="py-0.5">
+                    {row.disciplineCode !== "gimnasio" ? (
+                      <DisciplineBadge code={row.disciplineCode} size="sm" />
+                    ) : (
+                      <span className="text-[11px] font-semibold text-foreground">{meta.label}</span>
+                    )}
+                  </span>
+
+                  {/* Énfasis: segmentado COMPACTO (la etiqueta legible viaja en
+                      title/aria-label de cada escalón, y la ayuda completa vive
+                      una sola vez en el <details> de abajo). */}
+                  <div
+                    role="group"
+                    aria-label={`Énfasis de calidad — ${meta.label}`}
+                    className="inline-flex overflow-hidden rounded-md border border-border/60"
+                  >
+                    {EMPHASIS_STEPS.map((step, i) => (
+                      <button
+                        key={step.value}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => patch(row.disciplineCode, { qualityEmphasis: step.value })}
+                        aria-pressed={row.qualityEmphasis === step.value}
+                        aria-label={`${meta.label}: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
+                        title={QUALITY_EMPHASIS_LABELS[step.value]}
+                        className={cn(
+                          "h-6 w-8 cursor-pointer font-mono text-[11px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                          i > 0 && "border-l border-border/60",
+                          row.qualityEmphasis === step.value
+                            ? "bg-primary/10 font-semibold text-primary"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        {step.symbol}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Tipo de calidad: select compacto (cabecera = rótulo visual;
+                      el nombre accesible va en aria-label). Fuerza: "—". */}
+                  {meta.isEndurance ? (
+                    <Select
+                      // @base-ui NO acepta value="": el estado "sin especificar"
+                      // viaja como la sentinela NO_QUALITY_BAND.
+                      value={row.qualityBand ?? NO_QUALITY_BAND}
+                      onValueChange={(v) =>
+                        patch(row.disciplineCode, {
+                          qualityBand: isQualityBand(v as string) ? (v as QualityBand) : null,
+                        })
+                      }
+                      disabled={disabled}
+                    >
+                      <SelectTrigger
+                        id={`quality-band-${mesocycleId}-${row.disciplineCode}`}
+                        aria-label={`Tipo de calidad (cuando la haya) — ${meta.label}`}
+                        size="sm"
+                        className="w-full min-w-0"
+                      >
+                        {/* Sin children explícitos, <SelectValue> pinta el `value`
+                            CRUDO ("__none__", "mid") en el estado cerrado. Mismo
+                            gotcha que el selector de Modo (commit 095bcf8). */}
+                        <SelectValue placeholder="Sin especificar">
+                          {row.qualityBand ? (
+                            QUALITY_BAND_LABELS[row.qualityBand]
+                          ) : (
+                            <span className="text-muted-foreground">Sin especificar</span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NO_QUALITY_BAND}>Sin especificar</SelectItem>
+                        {QUALITY_BANDS.map((band) => (
+                          <SelectItem key={band} value={band}>
+                            {QUALITY_BAND_LABELS[band]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <span
+                      className="text-center text-xs text-muted-foreground/60"
+                      title="La fuerza no vive en la rejilla de zonas: su dosis son series × reps × %1RM."
+                    >
+                      —
+                      <span className="sr-only">
+                        No aplica: la fuerza no vive en la rejilla de zonas (series × reps × %1RM).
+                      </span>
+                    </span>
+                  )}
+
+                  {/* Nota — INERTE: icono-popover en vez de un bloque por
+                      tarjeta. Con contenido, el icono se tiñe y gana un punto. */}
+                  <Popover>
+                    <PopoverTrigger
+                      aria-label={`Nota de intención — ${meta.label}${hasNote ? " (con contenido)" : ""}`}
+                      title={hasNote ? "Nota escrita (solo anotación)" : "Añadir nota (solo anotación)"}
+                      className={cn(
+                        "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
+                        hasNote
+                          ? "text-primary hover:bg-primary/10"
+                          : "text-muted-foreground/60 hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <NotebookPen className="size-3.5" aria-hidden="true" />
+                      {hasNote ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
+                        />
+                      ) : null}
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-72 p-2.5">
+                      <div className="flex flex-col gap-1.5">
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                          Nota de intención — {meta.label}
+                          <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
+                        </span>
+                        <Textarea
+                          id={`intent-${mesocycleId}-${row.disciplineCode}`}
+                          value={row.intentText ?? ""}
+                          onChange={(e) => patch(row.disciplineCode, { intentText: e.target.value })}
+                          disabled={disabled}
+                          maxLength={INTENT_TEXT_MAX_LENGTH}
+                          rows={3}
+                          placeholder={meta.placeholder}
+                          aria-label={`Nota de intención — ${meta.label}`}
+                          className="min-h-16 text-sm"
+                        />
+                        <span className="text-[10px] leading-snug text-muted-foreground">
+                          No mueve la foto: queda anotada para ti y para el copiloto.
+                        </span>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+
                   <button
-                    key={step.value}
                     type="button"
                     disabled={disabled}
-                    onClick={() => patch(row.disciplineCode, { qualityEmphasis: step.value })}
-                    aria-pressed={row.qualityEmphasis === step.value}
-                    aria-label={`Énfasis: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
-                    title={QUALITY_EMPHASIS_LABELS[step.value]}
-                    className={cn(
-                      "flex-1 rounded-md border px-2 py-1 font-mono text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-                      row.qualityEmphasis === step.value
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border/60 text-muted-foreground hover:bg-muted",
-                    )}
+                    onClick={() =>
+                      onChange(value.filter((r) => r.disciplineCode !== row.disciplineCode))
+                    }
+                    className="cursor-pointer rounded-sm text-[10px] text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {step.symbol}
+                    Quitar
                   </button>
-                ))}
-              </div>
-              {/* Fase 2c: este eje YA mueve el motor (fillFotoGridCore paso 5b →
-                  disciplineQualityFreq). La ayuda dice exactamente eso y ni un
-                  gramo más: mueve CUÁNTAS sesiones de calidad, no el % de tiempo
-                  por zona (eso sigue siendo `coach_block_mode`, grupo 1 — dos
-                  niveles, dos tablas, sin doble conteo), y el −2 NO deja el
-                  bloque sin calidad cuando hay muchas sesiones a la semana
-                  (§2.4). Ver el docblock de QUALITY_EMPHASIS_LABELS en
-                  discipline-intent.ts. */}
-              <span className="text-[10px] leading-snug text-muted-foreground">
-                {QUALITY_EMPHASIS_LABELS[row.qualityEmphasis] ?? "Calidad normal del bloque"}.
-                Mueve <strong className="font-medium text-foreground">cuántas</strong>{" "}
-                sesiones de calidad reparte el motor para esta disciplina en el bloque; el{" "}
-                <strong className="font-medium text-foreground">modo del bloque</strong>{" "}
-                (grupo 1) sigue gobernando el % de tiempo por zona. Con muchas sesiones a
-                la semana, «mucha menos» baja la calidad sin dejarla en cero.
-              </span>
-            </div>
-
-            {meta.isEndurance ? (
-              <div className="flex flex-col gap-1">
-                {/* "(cuando la haya)", no "(opcional)" ni "Énfasis de zona": este
-                    selector responde a "cuando HAYA calidad, ¿de qué tipo?", no a
-                    "cuánta". Llamarlo énfasis de zona prometería un eje de banda
-                    baja (Z1/Z2) que qualityFactorForZone no entrega — su banda
-                    objetivo es SIEMPRE mid o high, nunca low. */}
-                <div className="flex items-center gap-1.5">
-                  {/* <Label htmlFor> + <SelectTrigger id>: el rótulo era un
-                      <span> suelto y el desplegable llegaba SIN nombre
-                      accesible. El id incluye mesociclo + disciplina porque
-                      esta tarjeta se repite por ambas (misma convención que el
-                      Textarea `intent-…` de abajo). */}
-                  <Label
-                    htmlFor={`quality-band-${mesocycleId}-${row.disciplineCode}`}
-                    className="text-[11px] font-semibold text-foreground"
-                  >
-                    Tipo de calidad (cuando la haya)
-                  </Label>
-                  <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
-                </div>
-                <Select
-                  // @base-ui NO acepta value="": el estado "sin especificar"
-                  // viaja como la sentinela NO_QUALITY_BAND.
-                  value={row.qualityBand ?? NO_QUALITY_BAND}
-                  onValueChange={(v) =>
-                    patch(row.disciplineCode, {
-                      qualityBand: isQualityBand(v as string) ? (v as QualityBand) : null,
-                    })
-                  }
-                  disabled={disabled}
-                >
-                  <SelectTrigger
-                    id={`quality-band-${mesocycleId}-${row.disciplineCode}`}
-                    size="sm"
-                    className="w-full"
-                  >
-                    {/* Sin children explícitos, <SelectValue> pinta el `value`
-                        CRUDO ("__none__", "mid") en el estado cerrado. Mismo
-                        gotcha que el selector de Modo (commit 095bcf8). */}
-                    <SelectValue placeholder="Sin especificar">
-                      {row.qualityBand ? (
-                        QUALITY_BAND_LABELS[row.qualityBand]
-                      ) : (
-                        <span className="text-muted-foreground">Sin especificar</span>
-                      )}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_QUALITY_BAND}>Sin especificar</SelectItem>
-                    {QUALITY_BANDS.map((band) => (
-                      <SelectItem key={band} value={band}>
-                        {QUALITY_BAND_LABELS[band]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <span className="text-[10px] leading-snug text-muted-foreground">
-                  Orientativo: con 1-2 sesiones duras por semana el motor apenas
-                  distingue umbral de VO2. Responde a «cuando haya calidad, ¿de qué
-                  tipo?», no a cuánta.
-                </span>
-              </div>
-            ) : (
-              <span className="text-[10px] leading-snug text-muted-foreground">
-                La fuerza no vive en la rejilla de zonas: su dosis son series ×
-                reps × %1RM, no un porcentaje de tiempo por zona.
-              </span>
-            )}
-
-            {/* Frase de intención — INERTE (mejora 3): discipline-intent-bias.ts
-                no sabe de `intentText`, solo de `qualityEmphasis`/`qualityBand`.
-                Plegada por defecto para no competir visualmente con los
-                controles de arriba, que sí mueven la foto. */}
-            <details
-              className="group/note rounded-md border border-border/50 bg-background/60 px-2 py-1.5"
-              open={noteOpen}
-              onToggle={(e) =>
-                setNotesOpen((prev) => ({ ...prev, [row.disciplineCode]: e.currentTarget.open }))
-              }
-            >
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-[10px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-2.5 text-center transition-transform duration-150 group-open/note:rotate-45"
-                >
-                  +
-                </span>
-                Añadir nota
-                <span className={cn(ANNOTATION_TAG_CLASS, "ml-auto")}>solo anotación</span>
-              </summary>
-              <Textarea
-                id={`intent-${mesocycleId}-${row.disciplineCode}`}
-                value={row.intentText ?? ""}
-                onChange={(e) => patch(row.disciplineCode, { intentText: e.target.value })}
-                disabled={disabled}
-                maxLength={INTENT_TEXT_MAX_LENGTH}
-                rows={2}
-                placeholder={meta.placeholder}
-                aria-label={`Nota de intención — ${meta.label}`}
-                className="mt-1.5 min-h-14 text-sm"
-              />
-            </details>
+                </React.Fragment>
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+      ) : null}
+
+      {/* Microcopy consolidado: UNA vez, plegado — antes se repetía entero en
+          cada una de las 4 tarjetas. Aquí vive TODO lo que explicaba cada
+          control (qué mueve el énfasis, qué responde la banda, por qué la
+          fuerza no tiene banda). */}
+      <details className="group/help">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          <ChevronDown
+            className="size-3 transition-transform group-open/help:rotate-180"
+            aria-hidden="true"
+          />
+          ¿Qué mueve cada control?
+        </summary>
+        <div className="mt-1.5 flex flex-col gap-1 rounded-md border border-border/50 bg-muted/30 px-2.5 py-2 text-[10px] leading-snug text-muted-foreground">
+          <span>
+            <strong className="font-medium text-foreground">Disciplinas</strong>: elige las que
+            trabajan en este bloque (1, 2, 3 o las 4). La fuerza es una disciplina más: se
+            elige igual que las otras tres.
+          </span>
+          <span>
+            <strong className="font-medium text-foreground">Énfasis de calidad</strong> (−− a ++):
+            mueve <strong className="font-medium text-foreground">cuántas</strong> sesiones de
+            calidad reparte el motor para esa disciplina; el{" "}
+            <strong className="font-medium text-foreground">modo del bloque</strong> (grupo 1)
+            sigue gobernando el % de tiempo por zona. Con muchas sesiones a la semana,
+            «mucha menos» baja la calidad sin dejarla en cero.
+          </span>
+          <span>
+            <strong className="font-medium text-foreground">Tipo de calidad</strong>: responde a
+            «cuando haya calidad, ¿de qué tipo?» (umbral o VO2), no a cuánta. Orientativo:
+            con 1-2 sesiones duras por semana el motor apenas distingue umbral de VO2.
+          </span>
+          <span>
+            <strong className="font-medium text-foreground">Fuerza sin tipo de calidad</strong>:
+            no vive en la rejilla de zonas — su dosis son series × reps × %1RM.
+          </span>
+        </div>
+      </details>
     </div>
   );
 }

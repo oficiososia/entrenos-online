@@ -1,14 +1,35 @@
 /**
  * day-preferences.ts — Patrón semanal del coach (F1 autoría-directa-entrenador,
  * docs/specs/autoria-directa-entrenador/diseno-plantilla-adaptador.md §L1):
- * "la larga de bici va el domingo, la calidad de carrera el martes". Persistido en
- * `periodization_day_preferences` (migración 20260731120000), un pin por
- * (periodización, disciplina, slot_kind).
+ * "la larga de bici va el domingo, la calidad de carrera martes Y jueves".
+ * Persistido en `periodization_day_preferences` (migración 20260731120000 +
+ * 20260803150000_day_preferences_multi_quality).
+ *
+ * MODELO MULTI-CALIDAD (mismo contrato en las 3 tablas hermanas —
+ * periodization_day_preferences / coach_week_pattern / template_week_pattern):
+ *
+ *  - 'larga'   → sigue siendo ÚNICA por disciplina (índice único parcial sobre
+ *                slot_kind='larga'): fijar otro día MUEVE el pin.
+ *  - 'calidad' → hasta MAX_QUALITY_PINS_PER_DISCIPLINE días por disciplina
+ *                (UNIQUE por …+day_of_week). Fijar otro día AÑADE un pin; el
+ *                tope de 3 lo imponen zod/estas funciones, no SQL (un CHECK
+ *                por-fila no puede contar filas hermanas).
+ *
+ * FAIL-SOFT (la migración 20260803150000 puede NO estar aplicada aún en
+ * producción): con la tabla vieja (UNIQUE de 3 columnas), el 2º pin de calidad
+ * de una disciplina choca con 23505. Ese choque se detecta de forma
+ * DETERMINISTA sin mirar nombres de constraint: con el modelo nuevo un 23505
+ * solo puede venir de repetir el MISMO día (y eso se corta antes, idempotente),
+ * así que "23505 habiendo ya pines de otros días" ⇒ esquema viejo → mensaje
+ * claro pidiendo la migración (la página degrada a 1 pin, nunca rompe).
  *
  * Dos superficies:
  *  - CRUD (fetch/upsert/delete): las usa la server action
  *    (app/(app)/periodization/[id]/day-preferences-actions.ts), que solo
- *    añade auth + validación + revalidate.
+ *    añade auth + validación + revalidate. Los núcleos genéricos
+ *    (`addOrMovePinCore` / `removePinCore`) los comparte la semana tipo del
+ *    coach (lib/periodization/coach-week-pattern.ts) — misma máquina de
+ *    estados de escritura, distinto scope (plan vs usuario).
  *  - `toPinnedDays` (pura, sin DB): traduce las filas crudas (discipline_id
  *    numérico, slot_kind en español) a los `pinnedDays` que entiende el
  *    scheduler puro (`ScheduleConstraints.pinnedDays` en session-scheduler.ts,
@@ -21,6 +42,22 @@
 
 export const SLOT_KINDS = ["larga", "calidad"] as const;
 export type SlotKind = (typeof SLOT_KINDS)[number];
+
+/**
+ * Tope de pines de CALIDAD por (scope, disciplina). El tope duro vive aquí y
+ * en los zod (no en SQL): contar filas hermanas exigiría un trigger, y el
+ * dominio real ("martes y jueves", como mucho tres duras/semana de una misma
+ * disciplina que además el scheduler separa ≥48h) no da para más de 3.
+ */
+export const MAX_QUALITY_PINS_PER_DISCIPLINE = 3;
+
+/**
+ * Mensaje honesto cuando el INSERT del 2º pin de calidad choca con el UNIQUE
+ * VIEJO (tabla del plan sin la migración 20260803150000 aplicada). La página
+ * nunca rompe: el pin nuevo no se guarda, el aviso dice exactamente por qué.
+ */
+export const MULTI_QUALITY_MIGRATION_PENDING_MESSAGE =
+  "Este entorno aún permite un solo día de calidad por disciplina: falta aplicar la migración pendiente (20260803150000_day_preferences_multi_quality). Quita el pin actual para moverlo, o aplica la migración para fijar hasta 3 días.";
 
 /** `slot_kind` (BD, español) → `kind` que entiende `session-scheduler.ts`. */
 export function schedulerKindFromSlotKind(slotKind: string): "long" | "hard" | null {
@@ -49,6 +86,11 @@ export interface PinnedDay {
  * `ZoneCount.discipline` / `LongSessionTarget.discipline` en todo
  * lib/periodization). Pura: el caller resuelve discipline_id → code.
  *
+ * Multi-calidad: una disciplina puede aportar VARIOS pins `kind: "hard"` (uno
+ * por día fijado); el scheduler los coloca en orden — de ahí que el orden de
+ * salida incluya `dayOfWeek` como tercer criterio (el primer pin del array se
+ * queda el empate de día, ver contrato de `scheduleWeek`).
+ *
  * Filas con disciplina desconocida o `slot_kind` inesperado se descartan en
  * silencio (defensivo: un pin huérfano no debe tumbar el reparto de la
  * semana) — no debería ocurrir con el CHECK de la tabla + la FK a
@@ -66,11 +108,16 @@ export function toPinnedDays(
     if (!discipline || !kind) continue;
     out.push({ discipline, kind, dayOfWeek: r.day_of_week });
   }
-  // Orden determinista (disciplina, luego slot_kind): `scheduleWeek` resuelve
-  // un empate de día por orden de array ("primero-en-la-lista gana"), así que
-  // el caller (aquí) es quien debe garantizar que ese orden no dependa del
-  // orden de llegada de PostgREST.
-  out.sort((a, b) => a.discipline.localeCompare(b.discipline) || a.kind.localeCompare(b.kind));
+  // Orden determinista (disciplina, slot, día): `scheduleWeek` resuelve un
+  // empate de día por orden de array ("primero-en-la-lista gana"), así que el
+  // caller (aquí) es quien debe garantizar que ese orden no dependa del orden
+  // de llegada de PostgREST.
+  out.sort(
+    (a, b) =>
+      a.discipline.localeCompare(b.discipline) ||
+      a.kind.localeCompare(b.kind) ||
+      a.dayOfWeek - b.dayOfWeek,
+  );
   return out;
 }
 
@@ -112,10 +159,23 @@ export async function fetchDayPreferences(
     if (!(SLOT_KINDS as readonly string[]).includes(row.slot_kind)) continue;
     out.push({ disciplineCode: disc.code, slotKind: row.slot_kind as SlotKind, dayOfWeek: row.day_of_week });
   }
+  // Mismo orden determinista que toPinnedDays: la rejilla y la siembra no
+  // deben depender del orden de llegada de PostgREST.
+  out.sort(
+    (a, b) =>
+      a.disciplineCode.localeCompare(b.disciplineCode) ||
+      a.slotKind.localeCompare(b.slotKind) ||
+      a.dayOfWeek - b.dayOfWeek,
+  );
   return out;
 }
 
-async function resolveDisciplineId(supabase: SupabaseLike, code: string): Promise<number | null> {
+/**
+ * `disciplines.code` → `disciplines.id`. Exportada para que la semana tipo del
+ * coach (lib/periodization/coach-week-pattern.ts) resuelva la disciplina con la
+ * MISMA consulta que los pines por plan, en vez de duplicarla.
+ */
+export async function resolveDisciplineId(supabase: SupabaseLike, code: string): Promise<number | null> {
   const { data, error } = await supabase.from("disciplines").select("id").eq("code", code).maybeSingle();
   if (error || !data) return null;
   return (data as { id: number }).id;
@@ -124,10 +184,126 @@ async function resolveDisciplineId(supabase: SupabaseLike, code: string): Promis
 export type DayPreferenceWriteResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Fija (o mueve) el pin de `disciplineCode`+`slotKind` al día indicado.
- * Upsert por (periodization_id, discipline_id, slot_kind) — el UNIQUE de la
- * tabla: fijar un día nuevo para el mismo par REEMPLAZA el anterior en vez de
- * duplicar filas.
+ * Resultado de los núcleos genéricos de escritura: como
+ * `DayPreferenceWriteResult` pero conservando el `code` SQLSTATE del error
+ * crudo — la semana tipo del coach lo necesita para distinguir "tabla sin
+ * desplegar" (42P01/PGRST205 → mensaje deploy-gated) sin re-consultar.
+ */
+export type PinWriteOutcome = { ok: true } | { ok: false; error: string; code?: string };
+
+/**
+ * Núcleo genérico "fijar pin" sobre cualquiera de las tablas hermanas de
+ * patrón semanal. `scope` son las columnas de dueño (`{periodization_id}` en
+ * la tabla del plan, `{coach_id}` en la del coach). Semántica por slot:
+ *
+ *  - 'larga' (única por disciplina): UPDATE del día si ya hay fila (un solo
+ *    statement, atómico — sin ventana borrar-e-insertar) e INSERT si no.
+ *  - 'calidad' (hasta MAX_QUALITY_PINS_PER_DISCIPLINE): AÑADE un día.
+ *    · día ya fijado → `{ok: true}` idempotente (la rejilla resuelve el
+ *      toggle-off con `removePinCore`, no aquí);
+ *    · tope alcanzado → error legible sin tocar la BD;
+ *    · 23505 con OTROS días ya fijados → `legacyUniqueMessage` (esquema viejo
+ *      de 3 columnas; ver cabecera del módulo — con el esquema nuevo ese
+ *      23505 es imposible porque el día repetido se corta antes).
+ */
+export async function addOrMovePinCore(
+  supabase: SupabaseLike,
+  args: {
+    table: string;
+    scope: Record<string, string>;
+    disciplineId: number;
+    slotKind: SlotKind;
+    dayOfWeek: number;
+    /** Mensaje para el choque con el UNIQUE viejo (solo alcanzable en la tabla del plan). */
+    legacyUniqueMessage: string;
+  },
+): Promise<PinWriteOutcome> {
+  const baseRow = {
+    ...args.scope,
+    discipline_id: args.disciplineId,
+    slot_kind: args.slotKind,
+  };
+
+  if (args.slotKind === "larga") {
+    // MOVER si existe: un UPDATE es un statement único (sin ventana en la que
+    // el pin "desaparezca" si la 2ª mitad falla, a diferencia de delete+insert)
+    // y funciona idéntico con el esquema viejo y el nuevo. El scope (dueño) se
+    // aplica PRIMERO — mismo orden de filtros que las escrituras previas.
+    let update = supabase.from(args.table).update({ day_of_week: args.dayOfWeek });
+    for (const [col, val] of Object.entries(args.scope)) update = update.eq(col, val);
+    update = update.eq("discipline_id", args.disciplineId).eq("slot_kind", args.slotKind);
+    const { data: moved, error: moveError } = await update.select("id");
+    if (moveError) return { ok: false, error: moveError.message, code: moveError.code };
+    if (((moved ?? []) as unknown[]).length > 0) return { ok: true };
+
+    const { error: insertError } = await supabase
+      .from(args.table)
+      .insert({ ...baseRow, day_of_week: args.dayOfWeek });
+    if (insertError) return { ok: false, error: insertError.message, code: insertError.code };
+    return { ok: true };
+  }
+
+  // 'calidad': leer los días ya fijados — sirve para el toggle idempotente,
+  // para el tope de 3 y para interpretar un 23505 sin mirar constraints.
+  let query = supabase.from(args.table).select("day_of_week");
+  for (const [col, val] of Object.entries(args.scope)) query = query.eq(col, val);
+  query = query.eq("discipline_id", args.disciplineId).eq("slot_kind", args.slotKind);
+  const { data: existing, error: readError } = await query;
+  if (readError) return { ok: false, error: readError.message, code: readError.code };
+
+  const days = ((existing ?? []) as Array<{ day_of_week: number }>).map((r) => r.day_of_week);
+  if (days.includes(args.dayOfWeek)) return { ok: true };
+  if (days.length >= MAX_QUALITY_PINS_PER_DISCIPLINE) {
+    return {
+      ok: false,
+      error: `Máximo ${MAX_QUALITY_PINS_PER_DISCIPLINE} días de calidad por disciplina. Quita uno antes de fijar otro.`,
+    };
+  }
+
+  const { error: insertError } = await supabase
+    .from(args.table)
+    .insert({ ...baseRow, day_of_week: args.dayOfWeek });
+  if (insertError) {
+    if (insertError.code === "23505" && days.length > 0) {
+      // Esquema VIEJO (UNIQUE sin day_of_week): el modelo nuevo no puede
+      // producir este 23505 (día repetido → salida idempotente de arriba).
+      return { ok: false, error: args.legacyUniqueMessage, code: insertError.code };
+    }
+    return { ok: false, error: insertError.message, code: insertError.code };
+  }
+  return { ok: true };
+}
+
+/**
+ * Núcleo genérico "quitar pin". `dayOfWeek` acota el borrado a UN día (el
+ * toggle-off de un pin de calidad concreto); sin él cae el par
+ * (disciplina, slot) completo — el único caso legítimo hoy es la larga (única)
+ * y el botón "limpiar disciplina" si algún día existe.
+ */
+export async function removePinCore(
+  supabase: SupabaseLike,
+  args: {
+    table: string;
+    scope: Record<string, string>;
+    disciplineId: number;
+    slotKind: SlotKind;
+    dayOfWeek?: number;
+  },
+): Promise<PinWriteOutcome> {
+  let query = supabase.from(args.table).delete();
+  for (const [col, val] of Object.entries(args.scope)) query = query.eq(col, val);
+  query = query.eq("discipline_id", args.disciplineId).eq("slot_kind", args.slotKind);
+  if (args.dayOfWeek != null) query = query.eq("day_of_week", args.dayOfWeek);
+  const { error } = await query;
+  if (error) return { ok: false, error: error.message, code: error.code };
+  return { ok: true };
+}
+
+/**
+ * Fija el pin de `disciplineCode`+`slotKind` en el día indicado.
+ * 'larga' MUEVE (única por disciplina); 'calidad' AÑADE (hasta 3 días por
+ * disciplina, ver `addOrMovePinCore` para la semántica completa y el
+ * fail-soft del esquema viejo).
  */
 export async function upsertDayPreference(
   supabase: SupabaseLike,
@@ -137,34 +313,41 @@ export async function upsertDayPreference(
   if (disciplineId === null) {
     return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
   }
-  const { error } = await supabase.from("periodization_day_preferences").upsert(
-    {
-      periodization_id: input.periodizationId,
-      discipline_id: disciplineId,
-      slot_kind: input.slotKind,
-      day_of_week: input.dayOfWeek,
-    },
-    { onConflict: "periodization_id,discipline_id,slot_kind" },
-  );
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  const result = await addOrMovePinCore(supabase, {
+    table: "periodization_day_preferences",
+    scope: { periodization_id: input.periodizationId },
+    disciplineId,
+    slotKind: input.slotKind,
+    dayOfWeek: input.dayOfWeek,
+    legacyUniqueMessage: MULTI_QUALITY_MIGRATION_PENDING_MESSAGE,
+  });
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
-/** Quita el pin de `disciplineCode`+`slotKind` (vuelve a la heurística del scheduler). */
+/**
+ * Quita el pin de `disciplineCode`+`slotKind` (vuelve a la heurística del
+ * scheduler). Con `dayOfWeek` borra SOLO ese día (multi-calidad: quitar el
+ * pin del jueves no toca el del martes); sin él, el par completo.
+ */
 export async function deleteDayPreference(
   supabase: SupabaseLike,
-  input: { periodizationId: string; disciplineCode: string; slotKind: SlotKind },
+  input: {
+    periodizationId: string;
+    disciplineCode: string;
+    slotKind: SlotKind;
+    dayOfWeek?: number;
+  },
 ): Promise<DayPreferenceWriteResult> {
   const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
   if (disciplineId === null) {
     return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
   }
-  const { error } = await supabase
-    .from("periodization_day_preferences")
-    .delete()
-    .eq("periodization_id", input.periodizationId)
-    .eq("discipline_id", disciplineId)
-    .eq("slot_kind", input.slotKind);
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  const result = await removePinCore(supabase, {
+    table: "periodization_day_preferences",
+    scope: { periodization_id: input.periodizationId },
+    disciplineId,
+    slotKind: input.slotKind,
+    dayOfWeek: input.dayOfWeek,
+  });
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
