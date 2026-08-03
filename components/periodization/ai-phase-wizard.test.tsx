@@ -11,6 +11,8 @@
  *  5. Generates micro proposal on button click
  *  6. Review sheet opens on "Revisar propuesta" click
  *  7. Phase lock error (macro_not_accepted) shows correct toast
+ *  8. Con las 3 fases en "Generado" la tarjeta arranca PLEGADA en una línea
+ *     compacta (toggle accesible); en cualquier otro estado no hay plegado
  */
 
 import * as React from "react";
@@ -180,6 +182,16 @@ const MICRO_PROPOSAL_PENDING: AiPlanProposalSummary = {
   input_snapshot: { mode: "micro", microcycle_id: MICRO_ID },
 };
 
+// El caso reportado: plan de 38 semanas creado por el copiloto, con sesiones
+// reales, que se mostraba idéntico a un plan vacío. Con las 3 fases en
+// "Generado", la tarjeta ahora arranca plegada.
+const REAL_PLAN = {
+  proposals: [] as AiPlanProposalSummary[],
+  existingMesocycleCount: 9,
+  existingMicrocycleCount: 38,
+  existingAssignmentCount: 112,
+};
+
 function renderWizard(overrides: Partial<AiPhaseWizardProps> = {}) {
   return render(
     <AiPhaseWizard
@@ -191,6 +203,16 @@ function renderWizard(overrides: Partial<AiPhaseWizardProps> = {}) {
       {...overrides}
     />,
   );
+}
+
+/** El control de plegado solo existe cuando las 3 fases están "Generado". */
+function getToggle() {
+  return screen.getByRole("button", { name: /Plan IA — fases/i });
+}
+
+/** Expande la tarjeta plegada (estado por defecto con todo generado). */
+function expandWizard() {
+  fireEvent.click(getToggle());
 }
 
 // ---------------------------------------------------------------------------
@@ -480,37 +502,36 @@ describe("AiPhaseWizard — plan con estructura real y cero propuestas", () => {
     vi.clearAllMocks();
   });
 
-  // El caso reportado: plan de 38 semanas creado por el copiloto, con sesiones
-  // reales, que se mostraba idéntico a un plan vacío.
-  const REAL_PLAN = {
-    proposals: [] as AiPlanProposalSummary[],
-    existingMesocycleCount: 9,
-    existingMicrocycleCount: 38,
-    existingAssignmentCount: 112,
-  };
+  // Estos tests miran la tarjeta COMPLETA, así que expanden primero (con todo
+  // generado el default es la línea plegada).
 
   it("no muestra 'Disponible' ni 'Bloqueado': los 3 pasos están 'Generado'", () => {
     renderWizard(REAL_PLAN);
-    expect(screen.getAllByText("Generado").length).toBe(3);
+    expandWizard();
+    // 4 = badge de cada paso (3) + badge de la línea de cabecera plegable
+    expect(screen.getAllByText("Generado").length).toBe(4);
     expect(screen.queryAllByText("Disponible").length).toBe(0);
     expect(screen.queryAllByText("Bloqueado").length).toBe(0);
   });
 
   it("la acción del macro es 'Regenerar', nunca 'Generar'", () => {
     renderWizard(REAL_PLAN);
+    expandWizard();
     expect(screen.getByRole("button", { name: "Regenerar" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Generar" })).toBeNull();
   });
 
   it("dice qué hay que perder en cada nivel", () => {
     renderWizard(REAL_PLAN);
-    expect(screen.getByText(/9 mesociclos/)).toBeDefined();
-    expect(screen.getByText(/38 microciclos/)).toBeDefined();
-    expect(screen.getByText(/112 sesiones asignadas/)).toBeDefined();
+    expandWizard();
+    expect(screen.getByText(/Ya hay 9 mesociclos/)).toBeDefined();
+    expect(screen.getByText(/Ya hay 38 microciclos/)).toBeDefined();
+    expect(screen.getByText(/Ya hay 112 sesiones asignadas/)).toBeDefined();
   });
 
   it("los pasos dependientes no ofrecen regenerar: solo hay 1 botón 'Regenerar'", () => {
     renderWizard(REAL_PLAN);
+    expandWizard();
     expect(screen.getAllByRole("button", { name: "Regenerar" }).length).toBe(1);
   });
 
@@ -532,6 +553,101 @@ describe("AiPhaseWizard — plan con estructura real y cero propuestas", () => {
     expect(
       screen.getByRole("button", { name: /Revisar propuesta/i }),
     ).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Plegado por defecto cuando todo está generado (la tarjeta empujaba el
+// calendario fuera de pantalla para ofrecer solo "Regenerar")
+// ---------------------------------------------------------------------------
+
+describe("AiPhaseWizard — plegado cuando las 3 fases están 'Generado'", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("arranca plegado: línea compacta con resumen y SIN pasos en el DOM", () => {
+    renderWizard(REAL_PLAN);
+    const toggle = getToggle();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Conteos resumidos en una sola línea
+    expect(
+      screen.getByText("9 mesociclos · 38 microciclos · 112 sesiones"),
+    ).toBeDefined();
+    // La tarjeta completa no está renderizada
+    expect(screen.queryByText("Macrociclo")).toBeNull();
+    expect(screen.queryByText("Mesociclo")).toBeNull();
+    expect(screen.queryByText("Microciclo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerar" })).toBeNull();
+  });
+
+  it("expandir muestra la tarjeta completa y 'Regenerar' sigue accesible", () => {
+    renderWizard(REAL_PLAN);
+    expandWizard();
+    expect(getToggle().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+    expect(screen.getByText("Mesociclo")).toBeDefined();
+    expect(screen.getByText("Microciclo")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Regenerar" })).toBeDefined();
+    // El aviso de confirmación destructiva sigue intacto
+    expect(screen.getByText(/se pedirá confirmación/)).toBeDefined();
+  });
+
+  it("el mismo control vuelve a plegar", () => {
+    renderWizard(REAL_PLAN);
+    const toggle = getToggle();
+    fireEvent.click(toggle); // expandir
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+    fireEvent.click(toggle); // plegar de nuevo
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Macrociclo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerar" })).toBeNull();
+  });
+
+  it("aria-controls apunta a la región de pasos cuando está expandido", () => {
+    renderWizard(REAL_PLAN);
+    const toggle = getToggle();
+    fireEvent.click(toggle);
+    const regionId = toggle.getAttribute("aria-controls");
+    expect(regionId).toBeTruthy();
+    const region = document.getElementById(regionId!);
+    expect(region).not.toBeNull();
+    expect(region!.textContent).toContain("Macrociclo");
+  });
+
+  it("plan vacío: no hay control de plegado y la guía completa se muestra", () => {
+    renderWizard({
+      proposals: [],
+      existingMesocycleCount: 0,
+      existingMicrocycleCount: 0,
+      existingAssignmentCount: 0,
+    });
+    expect(
+      screen.queryByRole("button", { name: /Plan IA — fases/i }),
+    ).toBeNull();
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Generar" })).toBeDefined();
+  });
+
+  it("plan parcial (solo mesociclos): tampoco se pliega — sigue la guía", () => {
+    renderWizard({
+      proposals: [],
+      existingMesocycleCount: 9,
+      existingMicrocycleCount: 0,
+      existingAssignmentCount: 0,
+    });
+    expect(
+      screen.queryByRole("button", { name: /Plan IA — fases/i }),
+    ).toBeNull();
+    expect(screen.getByText("Macrociclo")).toBeDefined();
+  });
+
+  it("con una propuesta pendiente por medio no se pliega aunque haya estructura", () => {
+    renderWizard({ ...REAL_PLAN, proposals: [MACRO_PROPOSAL_PENDING] });
+    expect(
+      screen.queryByRole("button", { name: /Plan IA — fases/i }),
+    ).toBeNull();
+    expect(screen.getByText("Revisión pendiente")).toBeDefined();
   });
 });
 

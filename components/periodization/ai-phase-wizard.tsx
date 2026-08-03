@@ -922,6 +922,37 @@ export function AiPhaseWizard({
       ? "generating"
       : deriveStepStatus(microProp, !mesoAccepted, microHasStructure);
 
+  // ── Modo compacto cuando ya no hay nada que guiar ──
+  //
+  // La tarjeta nació como guía de cero-a-plan, pero cuando las TRES fases
+  // están en "Generado" (estructura real persistida, sin propuesta viva) lo
+  // único que ofrece es "Regenerar" — y aun así ocupaba toda la cabecera de
+  // la pestaña Calendario, empujando el calendario fuera de pantalla. En ese
+  // caso se pliega por defecto a una línea; expandir recupera la tarjeta
+  // completa (con Regenerar y sus confirmaciones intactas).
+  const allGenerated =
+    macroStatus === "generated" &&
+    mesoStatus === "generated" &&
+    microStatus === "generated";
+
+  // Plegado por defecto SOLO con todo generado; en cualquier otro estado la
+  // tarjeta se comporta exactamente como siempre (sin control de plegado).
+  const [expanded, setExpanded] = React.useState(false);
+  const collapsed = allGenerated && !expanded;
+
+  // Liga el botón de plegado con la región de pasos (aria-controls).
+  const stepsRegionId = React.useId();
+
+  // Resumen de lo que ya existe, para la línea plegada
+  // (ej. "4 mesociclos · 38 microciclos · 214 sesiones").
+  const compactSummary = [
+    `${existingMesocycleCount} mesociclo${existingMesocycleCount !== 1 ? "s" : ""}`,
+    `${existingMicrocycleCount} microciclo${existingMicrocycleCount !== 1 ? "s" : ""}`,
+    existingAssignmentCount === 1
+      ? "1 sesión"
+      : `${existingAssignmentCount} sesiones`,
+  ].join(" · ");
+
   async function generate(mode: "macro" | "meso" | "micro") {
     setGeneratingStep(mode);
     try {
@@ -1028,60 +1059,108 @@ export function AiPhaseWizard({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="size-4 shrink-0 text-foreground" aria-hidden />
-          <h2 className="text-sm font-semibold text-foreground">
-            Plan IA — fases
+        {allGenerated ? (
+          /* Todo generado: la cabecera pasa a ser el control de plegado. La
+             línea plegada resume el plan; el mismo botón vuelve a plegar. */
+          <h2
+            className={cn(
+              "text-sm font-semibold text-foreground",
+              expanded && "mb-3",
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls={expanded ? stepsRegionId : undefined}
+              className="flex w-full items-center gap-2 rounded-md py-1 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Sparkles
+                className="size-4 shrink-0 text-foreground"
+                aria-hidden
+              />
+              <span className="shrink-0">Plan IA — fases</span>
+              <Badge variant="secondary" className="text-[10px]">
+                Generado
+              </Badge>
+              <span className="min-w-0 flex-1 truncate text-left text-xs font-normal text-muted-foreground">
+                {compactSummary}
+              </span>
+              {expanded ? (
+                <ChevronUp
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              ) : (
+                <ChevronDown
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              )}
+            </button>
           </h2>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles className="size-4 shrink-0 text-foreground" aria-hidden />
+            <h2 className="text-sm font-semibold text-foreground">
+              Plan IA — fases
+            </h2>
+          </div>
+        )}
 
-        <StepRow
-          stepNumber={1}
-          label="Macrociclo"
-          description="Estructura general: mesociclos, fases, carga progresiva."
-          status={macroStatus}
-          proposal={macroProp}
-          onGenerate={() => generate("macro")}
-          onReview={() => macroProp && openReview(macroProp)}
-          existingSummary={
-            macroHasStructure
-              ? `${existingMesocycleCount} mesociclo${existingMesocycleCount !== 1 ? "s" : ""}`
-              : undefined
-          }
-        />
-        <StepRow
-          stepNumber={2}
-          label="Mesociclo"
-          description="Microciclos, distribución de carga semanal, patrón de carga."
-          status={mesoStatus}
-          proposal={mesoProp}
-          onGenerate={() => generate("meso")}
-          onReview={() => mesoProp && openReview(mesoProp)}
-          canGenerate={macroAccepted}
-          existingSummary={
-            mesoHasStructure
-              ? `${existingMicrocycleCount} microciclo${existingMicrocycleCount !== 1 ? "s" : ""}`
-              : undefined
-          }
-        />
-        <StepRow
-          stepNumber={3}
-          label="Microciclo"
-          description="Sesiones concretas para la semana actual."
-          status={microStatus}
-          proposal={microProp}
-          onGenerate={() => generate("micro")}
-          onReview={() => microProp && openReview(microProp)}
-          canGenerate={mesoAccepted}
-          existingSummary={
-            microHasStructure
-              ? existingAssignmentCount === 1
-                ? "1 sesión asignada"
-                : `${existingAssignmentCount} sesiones asignadas`
-              : undefined
-          }
-          isLast
-        />
+        {/* Con plan vacío o parcial esta región se pinta siempre: mismo
+            comportamiento de siempre. Solo se retira al plegar. */}
+        {!collapsed && (
+          <div id={stepsRegionId} className="flex flex-col gap-1">
+            <StepRow
+              stepNumber={1}
+              label="Macrociclo"
+              description="Estructura general: mesociclos, fases, carga progresiva."
+              status={macroStatus}
+              proposal={macroProp}
+              onGenerate={() => generate("macro")}
+              onReview={() => macroProp && openReview(macroProp)}
+              existingSummary={
+                macroHasStructure
+                  ? `${existingMesocycleCount} mesociclo${existingMesocycleCount !== 1 ? "s" : ""}`
+                  : undefined
+              }
+            />
+            <StepRow
+              stepNumber={2}
+              label="Mesociclo"
+              description="Microciclos, distribución de carga semanal, patrón de carga."
+              status={mesoStatus}
+              proposal={mesoProp}
+              onGenerate={() => generate("meso")}
+              onReview={() => mesoProp && openReview(mesoProp)}
+              canGenerate={macroAccepted}
+              existingSummary={
+                mesoHasStructure
+                  ? `${existingMicrocycleCount} microciclo${existingMicrocycleCount !== 1 ? "s" : ""}`
+                  : undefined
+              }
+            />
+            <StepRow
+              stepNumber={3}
+              label="Microciclo"
+              description="Sesiones concretas para la semana actual."
+              status={microStatus}
+              proposal={microProp}
+              onGenerate={() => generate("micro")}
+              onReview={() => microProp && openReview(microProp)}
+              canGenerate={mesoAccepted}
+              existingSummary={
+                microHasStructure
+                  ? existingAssignmentCount === 1
+                    ? "1 sesión asignada"
+                    : `${existingAssignmentCount} sesiones asignadas`
+                  : undefined
+              }
+              isLast
+            />
+          </div>
+        )}
       </div>
 
       {reviewSheet.proposal && (
