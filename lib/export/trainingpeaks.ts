@@ -325,7 +325,14 @@ export function buildExportSessionFromAssignment(
     return {
       day: assignment.scheduled_date,
       disciplineCode: "",
-      name: "Entrenamiento libre",
+      // Mismo criterio que el workout de catálogo: el texto ES el nombre. Si no,
+      // los 75 entrenos de fuerza de un plan se llaman todos igual.
+      name:
+        workoutDisplayTitle({
+          disciplineCode: "",
+          objectiveName: null,
+          description: assignment.custom_description,
+        }) ?? "Entrenamiento libre",
       notes: null,
       totalDurationSeconds: null,
       plannedTss: assignment.planned_tss ?? null,

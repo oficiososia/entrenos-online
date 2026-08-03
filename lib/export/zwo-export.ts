@@ -256,7 +256,9 @@ function buildBatch(
       const text = assignmentToText(assignment, phaseName);
       // Solo añadimos un .txt si hay algo que escribir.
       if (!text.trim()) continue;
-      base = textFilename(input?.name ?? "entrenamiento");
+      // `input` es null en los entrenos libres (no tienen disciplina): ahí el
+      // nombre sale de `meta`, que para esos lleva el propio texto del coach.
+      base = textFilename(input?.name ?? meta?.name ?? "entrenamiento");
       data = text;
       format = "txt";
     }

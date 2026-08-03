@@ -351,6 +351,49 @@ function piece(kind: "warmup" | "cooldown", description: string) {
 const countOccurrences = (haystack: string, needle: string) =>
   haystack.split(needle).length - 1;
 
+describe("buildExportSessionFromAssignment — nombre", () => {
+  /** Assignment de workout de catálogo (sin sesión compuesta). */
+  function makeWorkoutAssignment(description: string): AssignmentLike {
+    return {
+      scheduled_date: "2026-09-08",
+      custom_description: null,
+      planned_tss: 47,
+      session: null,
+      workout: {
+        id: 2489,
+        description,
+        block: {
+          target_duration_seconds: 4560,
+          target_volume_meters: null,
+          disc_code: "ciclismo",
+          zone_code: "Z1",
+          obj_name: "Activar y recuperar",
+        },
+      },
+    };
+  }
+
+  it("un workout de catálogo se titula con disciplina, objetivo Y descripción", () => {
+    // Sin la descripción, tres entrenos distintos del mismo bloque llegarían a
+    // la biblioteca de TrainingPeaks llamados "Ciclismo · Activar y recuperar".
+    const a = buildExportSessionFromAssignment(makeWorkoutAssignment("76' continuo Z1"))!;
+    const b = buildExportSessionFromAssignment(makeWorkoutAssignment("53' continuo Z1"))!;
+    expect(a.name).toBe("Ciclismo · Activar y recuperar · 76' continuo Z1");
+    expect(b.name).not.toBe(a.name);
+  });
+
+  it("un entreno libre se titula con su propio texto", () => {
+    const session = buildExportSessionFromAssignment({
+      scheduled_date: "2026-09-08",
+      custom_description: "3 x 8 (20) ~65% 1RM. R:1m30",
+      planned_tss: null,
+      workout: null,
+      session: null,
+    })!;
+    expect(session.name).toBe("3 x 8 (20) ~65% 1RM. R:1m30");
+  });
+});
+
 describe("buildExportSessionFromAssignment — override de calentamiento/vuelta a la calma", () => {
   it("(regresión) sin override exporta los segmentos originales de la sesión", () => {
     const session = buildExportSessionFromAssignment(makeSwimAssignment())!;

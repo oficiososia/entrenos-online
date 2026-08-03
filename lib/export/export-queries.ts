@@ -126,7 +126,13 @@ function assignmentToExportSession(
     return {
       day: assignment.scheduled_date,
       disciplineCode: "",
-      name: "Entrenamiento libre",
+      // El texto ES el nombre (ver lib/workouts/workout-title.ts).
+      name:
+        workoutDisplayTitle({
+          disciplineCode: "",
+          objectiveName: null,
+          description: assignment.custom_description,
+        }) ?? "Entrenamiento libre",
       notes: null,
       totalDurationSeconds: null,
       plannedTss: assignment.planned_tss,
