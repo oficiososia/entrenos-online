@@ -12,6 +12,7 @@ import {
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
   fetchAiPlanProposalsByPeriodization,
+  fetchTrainingPhases,
   fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
@@ -134,6 +135,7 @@ export default async function PeriodizationDetailPage({
     planWarningsRes,
     coachAthletes,
     testAthleteIds,
+    trainingPhases,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -165,6 +167,11 @@ export default async function PeriodizationDetailPage({
     // listado + criterio de ocultación de plantillas que /periodization.
     fetchCoachAthletes(),
     fetchTestAthleteIds(supabase, user.id),
+    // Catálogo de fases para la edición estructural de mesociclos (menú "⋯" +
+    // "Añadir mesociclo" en el timeline). Cacheado con React.cache — la misma
+    // request ya lo resuelve dentro de fetchPeriodizationById, así que no
+    // añade round-trip real.
+    fetchTrainingPhases(),
   ]);
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
@@ -728,6 +735,7 @@ export default async function PeriodizationDetailPage({
                   methodologyId={periodization.methodology_id}
                   warmupOptions={warmupOptions}
                   cooldownOptions={cooldownOptions}
+                  trainingPhases={trainingPhases}
                 />
 
                 {/* Totales del plan */}

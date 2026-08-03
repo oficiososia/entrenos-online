@@ -65,6 +65,15 @@ interface MesocycleBarProps {
    * objetivo, que antes de Obj1 no se mostraba en absoluto).
    */
   mesocycleId?: string;
+  /**
+   * Menú de edición ESTRUCTURAL del bloque (insertar después / subir / bajar /
+   * eliminar — <MesocycleStructureMenu>, hueco #3 de review-3-en-vivo-y-mcp.md
+   * §3). Lo COMPONE el padre (PeriodizationTimeline), que es quien conoce a
+   * los hermanos (primero/último) y el catálogo de fases; esta barra solo lo
+   * coloca en su sitio. Opcional y aditivo: sin él, la barra es idéntica a
+   * antes.
+   */
+  structureMenu?: React.ReactNode;
 }
 
 /** Etiqueta + acento de color por modo, para el badge de esta barra. Copia
@@ -255,6 +264,7 @@ export function MesocycleBar({
   coachBlockMode,
   periodizationId,
   mesocycleId,
+  structureMenu,
 }: MesocycleBarProps) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
@@ -475,6 +485,7 @@ export function MesocycleBar({
       <span className="ml-auto font-mono text-[10px] tabular-nums text-muted-foreground">
         {formatShortDate(start)} — {formatShortDate(end)}
       </span>
+      {structureMenu}
     </div>
   );
 }

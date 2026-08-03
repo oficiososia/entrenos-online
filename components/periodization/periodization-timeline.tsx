@@ -23,6 +23,7 @@ import {
 import type {
   MesocycleRow,
   SuggestedWorkout,
+  TrainingPhaseRow,
   UserSessionSummary,
 } from "@/lib/periodization/queries";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,10 @@ import type { BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import { MesocycleBar } from "./mesocycle-bar";
+import {
+  AddMesocycleButton,
+  MesocycleStructureMenu,
+} from "./mesocycle-structure-menu";
 import { MicrocycleGrid } from "./microcycle-grid";
 import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
@@ -132,6 +137,13 @@ interface PeriodizationTimelineProps {
   methodologyId?: string | null;
   warmupOptions?: WarmupCooldownOption[];
   cooldownOptions?: WarmupCooldownOption[];
+  /**
+   * Catálogo de fases (training_phases) para la edición ESTRUCTURAL de
+   * mesociclos (menú "⋯" por bloque + "Añadir mesociclo" — hueco #3 de
+   * review-3-en-vivo-y-mcp.md §3). Opcional y aditivo: sin él (llamantes
+   * antiguos), esos controles no se montan y la barra queda como antes.
+   */
+  trainingPhases?: TrainingPhaseRow[];
 }
 
 export function PeriodizationTimeline({
@@ -146,6 +158,7 @@ export function PeriodizationTimeline({
   methodologyId,
   warmupOptions = [],
   cooldownOptions = [],
+  trainingPhases = [],
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -324,7 +337,7 @@ export function PeriodizationTimeline({
               Mesociclos
             </p>
             <div className="flex flex-wrap items-stretch gap-1">
-              {mesocycles.map((m) => {
+              {mesocycles.map((m, idx) => {
                 const days = daysBetween(
                   parseDate(m.start_date),
                   parseDate(m.end_date),
@@ -343,9 +356,29 @@ export function PeriodizationTimeline({
                     coachBlockMode={m.coach_block_mode as BlockMode | null}
                     periodizationId={periodizationId}
                     mesocycleId={m.id}
+                    structureMenu={
+                      trainingPhases.length > 0 ? (
+                        <MesocycleStructureMenu
+                          periodizationId={periodizationId}
+                          mesocycleId={m.id}
+                          phaseName={m.phase.name}
+                          // `mesocycles` llega ordenado por start_date
+                          // (queries.ts) — primero/último VISUALES.
+                          isFirst={idx === 0}
+                          isLast={idx === mesocycles.length - 1}
+                          phases={trainingPhases}
+                        />
+                      ) : undefined
+                    }
                   />
                 );
               })}
+              {trainingPhases.length > 0 ? (
+                <AddMesocycleButton
+                  periodizationId={periodizationId}
+                  phases={trainingPhases}
+                />
+              ) : null}
             </div>
           </div>
 
