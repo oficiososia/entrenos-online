@@ -177,6 +177,25 @@ export function PeriodizationTimeline({
     null,
   );
 
+  // La asignación seleccionada RE-RESUELTA contra el árbol fresco en cada
+  // render: `detailTarget` es un snapshot del momento del click y, tras un
+  // `router.refresh()` (completar, saltar, editar estructura…), quedaba stale
+  // — el sheet mostraba el entreno viejo hasta cerrar y reabrir. Con el
+  // re-resolve por id, la edición copy-on-write (edit-assignment-actions.ts)
+  // se ve nada más guardar (nueva estructura + badge "Editada por ti"). Si la
+  // asignación ya no está en el árbol (borrada en otra pestaña), se cae al
+  // snapshot: mismo comportamiento que antes, sin cerrar el sheet de golpe.
+  const detailAssignment = React.useMemo(() => {
+    if (!detailTarget) return null;
+    for (const meso of mesocycles) {
+      for (const micro of meso.microcycles) {
+        const fresh = micro.assignments.find((a) => a.id === detailTarget.id);
+        if (fresh) return fresh;
+      }
+    }
+    return detailTarget;
+  }, [detailTarget, mesocycles]);
+
   // Precompute a map from microcycle_id → week_in_meso (1-indexed within its mesocycle)
   const microcycleWeekMap = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -511,14 +530,16 @@ export function PeriodizationTimeline({
 
       {/* Assignment detail sheet */}
       <AssignmentDetailSheet
-        assignment={detailTarget}
-        open={detailTarget !== null}
+        assignment={detailAssignment}
+        open={detailAssignment !== null}
         onOpenChange={(o) => {
           if (!o) setDetailTarget(null);
         }}
         periodizationId={periodizationId}
         weekInMeso={
-          detailTarget ? (microcycleWeekMap.get(detailTarget.microcycle_id) ?? 1) : 1
+          detailAssignment
+            ? (microcycleWeekMap.get(detailAssignment.microcycle_id) ?? 1)
+            : 1
         }
         athleteLevels={athleteLevels}
         warmupOptions={warmupOptions}

@@ -7,6 +7,7 @@ import {
   CircleSlash,
   Flame,
   Loader2,
+  Pencil,
   Snowflake,
   Target,
   TrendingUp,
@@ -74,6 +75,8 @@ import {
 } from "@/app/(app)/periodization/actions";
 import { AssignmentWarmupCooldownOverride } from "@/components/periodization/assignment-warmup-cooldown-override";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
+import { AssignmentStructureEditor } from "@/components/periodization/assignment-structure-editor";
+import { isCoachEditedCopy } from "@/lib/periodization/assignment-structure-edit";
 
 interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
@@ -129,12 +132,16 @@ export function AssignmentDetailSheet({
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [editOpen, setEditOpen] = React.useState(false);
 
   // Close the confirm dialog when the sheet closes (reset during render).
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setConfirmDelete(false);
+    if (!open) {
+      setConfirmDelete(false);
+      setEditOpen(false);
+    }
   }
 
   async function setStatus(next: AssignmentRow["status"]) {
@@ -177,6 +184,23 @@ export function AssignmentDetailSheet({
     assignment?.workout?.description ?? assignment?.custom_description ?? "—";
   const isCustom = !assignment?.workout && !hasSession;
 
+  // "Editar sesión" (copy-on-write): solo para asignaciones con entreno
+  // DIRECTO del que se pueda resolver la disciplina (el editor y la notación
+  // regenerada la necesitan). Las sesiones compuestas y las libres quedan
+  // fuera de este incremento — la action lo rechaza igual (defensa doble).
+  const editableWorkout =
+    !hasSession && assignment?.workout && isDisciplineCode(block?.disc_code)
+      ? assignment.workout
+      : null;
+  // Señal discreta "Editada por ti": la asignación ya apunta a una copia
+  // propia (linaje source='coach' + parent_workout_id — version-lineage.ts).
+  const editedByCoach =
+    assignment?.workout != null &&
+    isCoachEditedCopy({
+      source: assignment.workout.source ?? null,
+      parent_workout_id: assignment.workout.parent_workout_id ?? null,
+    });
+
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -211,6 +235,20 @@ export function AssignmentDetailSheet({
                         <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                           {block.obj_name}
                         </span>
+                      ) : null}
+                      {editedByCoach ? (
+                        <Badge
+                          variant="secondary"
+                          className="shrink-0"
+                          title={
+                            assignment.workout?.parent_workout_id != null
+                              ? `Tu copia propia — deriva del entreno #${assignment.workout.parent_workout_id}`
+                              : "Tu copia propia"
+                          }
+                        >
+                          <Pencil aria-hidden="true" className="size-3" />
+                          Editada por ti
+                        </Badge>
                       ) : null}
                       {isCustom ? (
                         <Badge variant="secondary" className="shrink-0">
@@ -337,6 +375,17 @@ export function AssignmentDetailSheet({
                       ? "Quitar saltado"
                       : "Saltar"}
                   </Button>
+                  {editableWorkout ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditOpen(true)}
+                      disabled={pending}
+                    >
+                      <Pencil aria-hidden="true" />
+                      Editar sesión
+                    </Button>
+                  ) : null}
                   <Button
                     variant="destructive"
                     size="sm"
@@ -353,6 +402,20 @@ export function AssignmentDetailSheet({
           ) : null}
         </SheetContent>
       </Sheet>
+
+      {/* Editor de estructura (copy-on-write). `key` reinicia el borrador al
+          cambiar de asignación o al re-apuntarse a la copia tras guardar. */}
+      {assignment && editableWorkout ? (
+        <AssignmentStructureEditor
+          key={`${assignment.id}:${editableWorkout.id}`}
+          assignmentId={assignment.id}
+          disciplineCode={block!.disc_code as DisciplineCode}
+          initialStructure={editableWorkout.structure}
+          workoutDescription={editableWorkout.description}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+        />
+      ) : null}
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

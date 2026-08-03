@@ -48,6 +48,19 @@ export interface WorkoutSummary {
   variation_index: number;
   /** Esqueleto de laps (jsonb crudo) para "Copiar para TrainingPeaks". */
   structure: unknown | null;
+  /**
+   * Linaje de la variación (lib/library/version-lineage.ts): `source`
+   * ('coach'|'llm_variation'|'voice'|null) + el workout del que deriva. Con
+   * ellos `isCoachEditedCopy` (lib/periodization/assignment-structure-edit.ts)
+   * distingue la copia PRIVADA que creó "Editar sesión" en el calendario —
+   * la señal "Editada por ti" del assignment-detail-sheet. OPCIONALES a
+   * propósito: solo los rellena la query de workouts asignados (3a); los
+   * workouts embebidos en segmentos de sesión (3b) y las construcciones
+   * parciales de tests no los traen — mismo criterio que `generated_status`
+   * en AssignmentRow.
+   */
+  source?: string | null;
+  parent_workout_id?: number | null;
   block: {
     id: number;
     target_duration_seconds: number | null;
@@ -609,7 +622,7 @@ export async function fetchPeriodizationById(
           .from("workouts")
           .select(
             `
-            id, description, variation_index, structure,
+            id, description, variation_index, structure, source, parent_workout_id,
             workout_blocks (
               id, target_duration_seconds, target_volume_meters, progression_rules,
               default_warmup_session_id, default_cooldown_session_id,
@@ -786,6 +799,9 @@ type RawWorkoutFromJoin = {
   description: string;
   variation_index: number;
   structure?: unknown | null;
+  /** Linaje — solo lo selecciona la query 3a (ver WorkoutSummary.source). */
+  source?: string | null;
+  parent_workout_id?: number | null;
   workout_blocks: {
     id: number;
     target_duration_seconds: number | null;
@@ -808,6 +824,8 @@ function mapWorkoutSummary(w: RawWorkoutFromJoin): WorkoutSummary | null {
     description: w.description,
     variation_index: w.variation_index,
     structure: w.structure ?? null,
+    source: w.source ?? null,
+    parent_workout_id: w.parent_workout_id ?? null,
     block: w.workout_blocks
       ? {
           id: w.workout_blocks.id,
