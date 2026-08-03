@@ -1,745 +1,735 @@
-# Comunicación coach↔atleta — hilo de comentarios por asignación
+# Comunicación bidireccional coach↔atleta — spec v2
 
-> **Fecha:** 2026-07-19. **Estado:** spec v1, lista para cola de implementación.
-> **Alcance:** MVP — hilo de comentarios cronológico por asignación (`workout_assignments`), visible en ambas superficies (sheet del coach, `/perfil` del atleta). **Sin** mensajería libre, sin email/push, sin adjuntos.
-> **Prioridad:** gap **#1** de `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md` (§7.2) y candidato **#5** del TOP 5 de `docs/specs/autoria-directa-entrenador/review-2-backlog.md` (§4) — item 5 del backlog de la Review 2.0.
+> **Fecha:** 2026-08-02. **Estado:** spec v2 de diseño — **sustituye íntegramente a la v1**
+> (2026-07-19). Solo documento: sin código, sin migraciones aplicadas.
+> **Prioridad:** gap **#1** de `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`
+> (§7.2) · candidato **#5** de `review-2-backlog.md` (§2/§4) · **#1 de la cola
+> restante** de `review-3-en-vivo-y-mcp.md` (§3) — el único item del TOP 5 de la
+> Review 2.0 que sigue sin hacer.
+>
+> **Por qué una v2.** La v1 se construyó sobre dos premisas que
+> `docs/specs/app-atleta/mapa-y-divergencias.md` (2026-07-20) demostró falsas:
+> 1. *"`athlete_feedback`/`athlete_rpe` son schema muerto"* — falso: la app
+>    hermana `entrenos-atleta` los escribe desde finales de mayo de 2026 vía la
+>    RPC `athlete_log_assignment`, y el coach ya los pinta hoy
+>    (`AthleteFeedbackSection`, `components/periodization/assignment-detail-sheet.tsx:408-439`).
+> 2. *"`/perfil` es LA superficie del atleta"* — matiz: `/perfil` (este repo) es
+>    UNA superficie real del atleta autenticado, pero su día a día vive en la
+>    app hermana (repo `entrenos-atleta`, **misma BD Supabase**
+>    `nlxoxzvtykvjuzbwkubs`, corre en :3001), que ya tiene agenda, calendario y
+>    tarjeta de asignación rica. La v1 diseñaba todo asumiendo un solo repo.
+>
+> La v2 conserva lo que de la v1 sigue siendo válido (hilo append-only, índice
+> parcial de no-leídos, estrechamiento por GRANT, `role` capturado en la fila) y
+> rediseña el modelo de datos, la RLS y las superficies asumiendo **dos apps,
+> una BD, un contrato**.
 
-## 1. Resumen ejecutivo
+---
 
-Hoy **no existe ningún canal persona-a-persona** entre coach y atleta dentro de la
-app. El único dato parecido — `workout_assignments.athlete_feedback` — es en
-realidad **schema muerto**: existe en BD, se lee en la UI del coach, pero
-**ningún componente lo escribe** (ver §3.2). `coach_notes` es explícitamente
-privado (coach-only, nunca visto por el atleta). `/chat` es coach↔IA, no
-coach↔atleta.
+## 1. Problema y jobs
 
-El riesgo de este proyecto es menor de lo que el mapa de procesos sugiere:
-`/perfil` (`app/(app)/perfil/page.tsx`) **ya existe** como vista autenticada del
-propio atleta dentro de este mismo repo. Esto es *"añadir un hilo"*, no
-*"construir una segunda app"* — pero **sí falta** una pieza no contabilizada en
-el backlog original: `/perfil` hoy **no muestra ninguna asignación/calendario**
-del atleta (solo edita su perfil y ve su PMC), así que la superficie del
-atleta necesita, además del hilo, una vista mínima de sus propias
-asignaciones para anclar los comentarios a algo.
+### 1.1 Qué funciona ya (media conversación)
 
-El diseño propuesto:
-- Tabla nueva `assignment_comments` (1 hilo por `assignment_id`, cronológico,
-  ambos roles escriben).
-- RLS construida **desde el día 1** sobre el patrón SECURITY DEFINER ya
-  validado en este repo (evita repetir el susto de rendimiento 57014 de
-  `20260718120000_perf_indexes_57014.sql` / `20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql`).
-- Badges de no-leído en ambas direcciones, con coste de query acotado
-  reutilizando el patrón de *batch queries* ya probado en
-  `lib/athletes/roster-queries.ts`.
-- 4 fases (F-A a F-D) — la única dependencia dura es F-A (migración) antes de
-  todo lo demás; F-B y F-C se pueden paralelizar.
+La mitad atleta→coach **ya existe y está viva** — no hay que construirla:
 
-## 2. Contexto: por qué esto y por qué ahora
+| Pieza | Dónde | Evidencia |
+|---|---|---|
+| El atleta reporta estado + RPE 0-10 + sensación (5 emojis) + nota libre por sesión | App hermana: formulario en `entrenos-atleta/components/assignment-card.tsx:431-503`, action `saveAssignmentFeedback` → RPC `athlete_log_assignment` | Migraciones (repo atleta) `20260529120000_athlete_self_service.sql` y `20260530193219_athlete_rpe_feeling.sql`: CHECK 0-10, CHECK enum feeling, RPC SECURITY DEFINER con verificación de vínculo |
+| El coach lo ve por sesión | `AthleteFeedbackSection` en `assignment-detail-sheet.tsx:408-439` (RPE + feeling + nota) + `FeedbackDot` en `components/periodization/assignment-card.tsx:355,375-383` | Formateadores `formatAthleteRpe`/`formatAthleteFeeling` en `lib/periodization/utils.ts:160-211` |
 
-`mapa-procesos-entrenador.md` (§1, filas D2/D3/D8) documenta que:
-- **D2** — el coach puede *leer* el feedback del atleta, pero es unidireccional.
-- **D3** — el coach **no puede responder** a una sesión concreta: *"no hay caja
-  de comentario del coach... `coach-notes-card.tsx` es explícitamente
-  privado"*.
-- **D8** — no existe mensajería directa; `/chat` es copiloto, no persona-a-persona.
+### 1.2 Qué NO existe (el gap real)
 
-`review-2-backlog.md` (§2, candidato 5, líneas 303-329) lo rankea con
-**esfuerzo L** pero nota el atajo: *"no hace falta construir una segunda app"*
-porque `/perfil` ya existe. La jornada 2 del guion de review espera
-literalmente *"clics infinito/imposible"* y la jornada 8 espera *"0 caminos
-encontrados"* — este spec cierra ambos.
+El canal es **half-duplex**: el atleta habla, el coach escucha… y no puede
+contestar dentro del producto. Verificado hoy contra `main`:
 
-## 3. Estado actual investigado
+- **D3 (mapa §1):** cero caminos para que el coach responda sobre una sesión.
+  `coach_notes` es explícitamente privado (`athletes.coach_notes`, migración
+  `20260603140000_athlete_coach_notes.sql`: *"Nunca se muestran al atleta"*).
+- **D2:** el feedback es un campo plano por asignación (el atleta EDITA su nota,
+  no conversa; el coach no puede replicar). No hay hilo.
+- **D8:** cero mensajería directa persona-a-persona. `/chat` y `ai_messages`
+  son coach↔IA. Todo lo que en TrainingPeaks es "Notes"/"comment-jump" hoy
+  ocurre por WhatsApp fuera de la app.
+- **Sin estados de lectura:** aunque el feedback llega, nada dice al coach
+  "tienes 3 atletas con feedback nuevo" ni al atleta "tu coach te contestó".
 
-### 3.1 `/perfil` — superficie del atleta hoy
+### 1.3 Jobs que cubre esta spec
 
-`app/(app)/perfil/page.tsx:20-64` — Server Component que:
-1. Resuelve el athlete vía `fetchCurrentAthlete()` (`lib/athletes/current-athlete.ts:17-33`),
-   que hace `select id from athletes where user_id = auth.uid()` (memoizado con
-   `React.cache`). Si no hay vínculo, muestra *"No tienes perfil de atleta
-   asociado a tu cuenta"* (líneas 23-34) y no renderiza nada más.
-2. Si hay vínculo, en paralelo (`Promise.all`, líneas 40-43):
-   - `fetchAthleteWithFieldOrigins({ athleteId })` — datos de perfil editables.
-   - `fetchSelfPmcCurrent(athlete.id, fromDate, toDate)` — PMC de 90 días,
-     query colocada en `app/(app)/perfil/fetch-self-pmc.ts` (mismo patrón de
-     fichero-junto-a-la-ruta que se debe replicar para la lista de
-     asignaciones, ver §4.10).
-3. Renderiza solo dos piezas: `<ProfileForm>` (`components/profile/profile-form.tsx`)
-   y `<ProfilePmcCard>` (`components/profile/profile-pmc-card.tsx`).
+1. **Responder al feedback de una sesión** (D3): el coach lee "me costó
+   muchísimo, RPE 9" y contesta "normal, venías de la tirada larga; mañana
+   suave" — y el atleta lo ve donde reportó.
+2. **Hilo por sesión** (D2→conversación): la asignación tiene una conversación
+   cronológica de ida y vuelta, no un campo editable.
+3. **Mensaje directo suelto** (D8): "esta semana viajo, solo tengo hotel con
+   piscina de 20m" — info no ligada a una sesión concreta (F2).
+4. **Señal, no solo texto** (candidato #6): el sRPE ya capturado se convierte
+   en señal de divergencia subjetivo-vs-objetivo junto al hilo (F1).
 
-**Gotcha importante:** `/perfil` **no tiene ninguna vista de calendario ni de
-asignaciones**. `components/profile/` solo tiene esos dos ficheros (confirmado
-por glob). Esto significa que el hilo de comentarios no puede simplemente
-"añadirse a una vista existente de entrenos" del atleta — esa vista no existe
-y hay que construir una mínima (ver §4.10). El test `app/(app)/perfil/page.test.ts`
-confirma el contrato exacto de orquestación (qué se llama y con qué args)
-que cualquier cambio a `page.tsx` debe seguir respetando.
+### 1.4 Qué NO cubre (fuera de alcance explícito)
 
-Autenticación: `requireUser()` (`lib/auth.ts:58-62`) redirige a `/login` si no
-hay sesión; el vínculo atleta-usuario es `athletes.user_id = auth.uid()`
-(no hay rol explícito por sesión — el rol coach/atleta se **deriva
-relacionalmente**, ver §3.5 y el aviso de diseño en §4.3).
+- **Email/push saliente y recordatorios automáticos** — candidato #13 del
+  backlog; comparte causa raíz (cero infraestructura de salida: `vercel.json`
+  sin `crons`, sin proveedor de email) pero es **spec aparte**. Este diseño
+  deja los datos listos (no-leídos consultables) para que ese futuro canal
+  tenga qué notificar.
+- Edición/borrado de mensajes, adjuntos, hilos anidados, menciones, grupos de
+  atletas, moderación/reporte (canal 1:1 dentro de una relación de coaching ya
+  consentida — misma superficie de abuso que el `athlete_feedback` actual).
+- Digest del copiloto vía tool-calling ("¿quién me ha escrito?") — apuntado
+  como V2 natural una vez exista el MCP de dominio (`review-3` §4.3 F1), no se
+  diseña aquí.
 
-### 3.2 `athlete_feedback` — el dato "fantasma"
+---
 
-`workout_assignments.athlete_feedback` (columna original en
-`supabase/migrations/20260524190000_periodization_schema.sql:65`) es:
-- **Leído** de solo-lectura en `components/periodization/assignment-detail-sheet.tsx:262-274`
-  (bloque "Feedback del atleta", solo se muestra si `assignment.athlete_feedback`
-  es truthy).
-- **Aceptado** como campo opcional en el payload de `updateAssignment`
-  (`app/(app)/periodization/actions.ts:568-589`, validado por
-  `assignmentUpdateSchema` en `lib/schemas.ts:779-785`).
-- Pero **grep dirigido confirma cero llamadas** que construyan ese payload con
-  un valor real: los dos únicos call-sites de `updateAssignment` en
-  componentes (`assignment-warmup-cooldown-override.tsx:66,85` y
-  `assignment-card.tsx:77`) solo tocan `status` o los overrides de
-  warmup/cooldown. **Ninguna UI, ni de coach ni de atleta, escribe este
-  campo hoy.**
+## 2. Modelo de datos
 
-Es exactamente la misma situación que `athlete_rpe`
-(documentada en `review-2-backlog.md` candidato #6, líneas 332-359): columna
-sembrada en BD, cero uso real. La narrativa de "feedback unidireccional
-atleta→coach" del mapa de procesos describe el **contrato de datos**, no un
-flujo que un atleta pueda ejecutar hoy desde la UI — no hay ningún formulario,
-en ninguna superficie, que permita a un atleta escribir en
-`athlete_feedback`. Este spec **no reutiliza esta columna**: la deja intacta
-como legado de solo lectura y construye el hilo nuevo al lado (razón en §4.9).
+### 2.1 Alternativas evaluadas
 
-### 3.3 `coach_notes` — el precedente de "privado" (contraste deliberado)
+**(a) Hilo anclado a la asignación — `assignment_comments`** (el diseño v1):
+tabla hija de `workout_assignments`, `assignment_id NOT NULL`.
 
-`athletes.coach_notes` (`supabase/migrations/20260603140000_athlete_coach_notes.sql`,
-comentario de columna: *"Notas privadas del coach... Nunca se muestran al
-atleta"*). Patrón de implementación de referencia (simple, sin capa `lib/`
-intermedia porque la lógica es trivial):
-- `components/athletes/coach-notes-card.tsx:1-60` — `<Textarea>` + botón
-  guardar, client component con `useFormStatus`.
-- `app/(app)/athletes/[id]/coach-notes-actions.ts:1-27` — action `"use server"`
-  que hace `update athletes set coach_notes = ... where id = X and coach_id =
-  auth.uid()` directo (el `.eq("coach_id", user.id)` hace de guarda además de
-  la RLS).
+- ✅ Integridad por construcción: un comentario no puede existir sin sesión ni
+  apuntar a un atleta distinto del de su asignación.
+- ✅ Modela exactamente D2/D3 (el job nº 1).
+- ❌ **No cubre D8**: el mensaje suelto exigiría una SEGUNDA tabla después, con
+  su propia RLS, badges y superficie — dos pipelines para el mismo concepto.
+- ❌ RLS cara: el vínculo se resuelve por la cadena de 4 saltos
+  `assignment → microcycle → mesocycle → periodization → athlete`, que obliga a
+  crear 2 helpers SECURITY DEFINER nuevos (v1 §4.3).
+- ❌ Agregado de no-leídos del roster caro: mapear `assignment_id → athlete_id`
+  requiere 2-3 queries planas extra (v1 §4.7 lo documentaba como workaround
+  del bug PGRST de rutas anidadas).
 
-El hilo de comentarios es **lo opuesto** de este patrón: mientras `coach_notes`
-es coach-only por diseño, `assignment_comments` debe ser **visible por
-ambas partes** — esto cambia la política RLS de lectura (§4.4) pero puede
-reusar el patrón de acción fina + textarea para la UI de escritura.
+**(b) Hilo genérico coach↔atleta con ancla opcional — `coach_athlete_messages`**:
+tabla keyed por `athlete_id` (el canal), con `assignment_id` NULLABLE (el ancla).
 
-### 3.4 `AssignmentDetailSheet` — superficie del coach
+- ✅ **Un solo modelo para D2/D3/D8**: hilo por sesión = filtro por ancla;
+  mensaje suelto = ancla NULL. F2 es relajar una validación, no otra tabla.
+- ✅ **RLS más simple y más barata**: `athlete_id` en la fila permite reusar
+  los helpers athlete-scoped **que ya existen** —
+  `fn_athlete_managed_by_coach(athlete_id)` / `fn_athlete_is_self(athlete_id)`
+  (migración `20260720120000_athlete_threshold_proposals.sql:52-76`, creados
+  "deliberadamente genéricos… cualquier tabla futura con `athlete_id` puede
+  reusarlos"). **Cero SQL de helpers nuevo.**
+- ✅ Badges baratos: no-leídos por atleta es UN `group by athlete_id` sobre un
+  índice parcial — sin mapeos intermedios.
+- ✅ El canal es 1:1 por construcción (el coach del atleta es
+  `athletes.coach_id`): no hace falta tabla `conversations`.
+- ❌ Par denormalizado `(athlete_id, assignment_id)` puede divergir (mensaje del
+  atleta A anclado a sesión del atleta B). **Mitigación en BD**: trigger de
+  coherencia de ancla (§2.3) + la RPC del atleta revalida — no queda como
+  convención de aplicación.
+- ❌ Riesgo de producto: "todo acaba siendo un chat" y se diluye el job por
+  sesión. **Mitigación**: la UI entra SIEMPRE por la sesión (sheet/tarjeta); el
+  hilo suelto no existe en F0 (la RPC lo rechaza hasta F2).
 
-`components/periodization/assignment-detail-sheet.tsx` (786 líneas). Puntos de
-anclaje relevantes:
-- Línea 71-85: props del componente (`assignment`, `periodizationId`,
-  `athleteZones`, etc.) — el hilo necesitará además el `athleteId`/vínculo de
-  rol si no se puede derivar de `assignment` (hoy `AssignmentRow` no trae
-  `athlete_id` directo, solo `microcycle_id`; ver §3.5, cadena de FKs).
-- Línea 246-297: cuerpo scrolleable del sheet (`overflow-y-auto`), donde ya
-  vive el bloque de feedback de solo lectura (262-274) y la sección de export
-  (292-296, delimitada por `<Separator />`). El hilo nuevo se inserta aquí,
-  como sección propia, **debajo** del feedback legado (no lo sustituye, ver
-  §4.9).
-- Línea 136-150 (`setStatus`) y 152-168 (`handleDelete`) — patrón ya
-  establecido de `pending` state + `toast` + `router.refresh()` a reusar para
-  las acciones de comentar/marcar-leído.
-- Línea 354-378 — `AlertDialog` de confirmación de borrado de la asignación.
-  **Nota de riesgo:** dado que `assignment_comments.assignment_id` tendrá
-  `on delete cascade`, borrar una asignación borra su hilo sin aviso — el
-  texto del diálogo (línea 358-360, *"Esta acción no se puede deshacer"*) ya
-  es genérico, pero conviene mencionar explícitamente "y sus comentarios" si F-B
-  aterriza antes que un coach acumule hilos reales (ver §7.5).
+### 2.2 Recomendación: **(b) `coach_athlete_messages`**
 
-### 3.5 Modelo de datos de asignaciones + cadena de RLS existente
+Los dos contras de (b) tienen mitigación estructural (trigger + fase); los
+contras de (a) son estructurales sin mitigación (segunda tabla futura, helpers
+nuevos, agregación cara). Además (b) alinea con los DOS patrones más recientes
+del repo: helpers athlete-scoped reutilizables y escritura del atleta por RPC
+(ambos de `20260720120000`). El job D8 no es hipotético: está en el gap #1 del
+mapa (§7.2: *"todo lo que en TP es 'Notes'…"* — Notes es precisamente el canal
+no ligado a un entreno).
 
-`supabase/migrations/20260524190000_periodization_schema.sql:56-125`:
-```
-workout_assignments.microcycle_id → microcycles.id
-microcycles.mesocycle_id          → mesocycles.id
-mesocycles.periodization_id       → periodizations.id
-periodizations.athlete_id         → athletes.id
-athletes.coach_id                 → profiles.id   (dueño = coach)
-athletes.user_id                  → auth.users.id (el propio atleta, añadido después)
-```
-No hay atajo directo `workout_assignments.athlete_id` — todo acceso de rol pasa
-por esta cadena de 4 saltos. La policy original `wa_owner` (líneas 110-125)
-**solo** contempla `a.coach_id = auth.uid()` — el atleta no tiene (ni tuvo
-nunca, en esta tabla) una policy de lectura directa sobre
-`workout_assignments`; su acceso de solo-lectura pasa por
-`workout_sessions_athlete_read` (ver `fn_session_visible_to_athlete`, abajo)
-cuando la asignación es una sesión, no por la propia tabla de asignaciones.
-Esto es relevante porque `assignment_comments` sí necesita que el atleta
-**lea y escriba** contra `assignment_id`, así que las funciones helper deben
-resolverlo sin depender de que `workout_assignments` tenga su propia policy
-de atleta (no la tiene, y esta spec no la añade — evita tocar RLS ya
-existente y probada).
-
-`supabase/migrations/20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql:1-19`
-documenta el porqué de las funciones SECURITY DEFINER: policies con `EXISTS`
-anidado contra tablas *también* protegidas por RLS hacen que el planner
-expanda políticas en cascada (162 subplans en el caso documentado) →
-`57014` bajo carga. Ya existen, genéricas sobre `microcycle_id`:
-- `fn_microcycle_owned_by_athlete(p_mc_id)` (líneas 21-31) — `athletes.user_id = (select auth.uid())`.
-- `fn_microcycle_managed_by_coach(p_mc_id)` (líneas 33-43) — `athletes.coach_id = (select auth.uid())`.
-- `fn_session_visible_to_athlete(p_session_id)` (líneas 8-19) — mismo patrón, keyed por `session_id`.
-
-`20260629100000_optimize_rls_auth_uid_initplan.sql` confirma la convención
-vigente: `auth.uid()` **siempre envuelto** en `(select auth.uid())` (initplan,
-no re-evaluado fila a fila) — cualquier policy nueva debe seguir esta forma
-desde el día 1, no como parche posterior.
-
-### 3.6 Precedentes de patrón reutilizables
-
-- **Patrón "hilo cronológico"** — `supabase/migrations/20260525180000_ai_conversations_and_messages.sql:1-43`
-  (`ai_conversations` + `ai_messages`, RLS por `EXISTS` al padre, índice
-  `(conversation_id, created_at)`). `assignment_comments` es estructuralmente
-  el mismo patrón con `workout_assignments` como padre en vez de
-  `ai_conversations`, y sin necesidad de un `role` de sistema/tool (solo
-  `coach`/`athlete`).
-- **Patrón "rol dual explícito en la fila"** — `lib/athletes/field-actions.ts:20`
-  define `export type UpdatedByRole = "coach" | "athlete"`, usado en la tabla
-  de auditoría de qué campo de perfil editó quién
-  (`supabase/migrations/20260701090000_athlete_profile_v2.sql` es el vector
-  de perfil relacionado; la tabla de audit trail de `field_actions.ts` guarda
-  `updated_by_role` en cada fila). **Por qué guardarlo en la fila y no
-  derivarlo de `profiles.role` en el momento de leer:** `profiles.role`
-  (`lib/database.types.ts:1652`) es un flag global de cuenta: nada impide que
-  la misma persona sea coach de unos atletas y (en teoría) atleta vinculado
-  de otro coach. Guardar `role` en el momento de escribir el comentario
-  captura "con qué sombrero escribió esto", no un dato derivable de forma
-  fiable después. `assignment_comments.role` reusa exactamente esta
-  decisión — **no** se deriva de `profiles.role` en ninguna policy ni query.
-
-## 4. Diseño del MVP
-
-### 4.1 Alcance y no-alcance
-
-**Sí (MVP):**
-- Hilo cronológico de texto plano por `assignment_id`, ambos roles escriben.
-- Visible en el sheet del coach y en `/perfil` del atleta.
-- Indicador de no-leído en ambas direcciones.
-- Integración ligera con roster/dashboard y mención de punto de enganche con
-  el copiloto.
-
-**No (V2 explícito, ver §8):** edición/borrado de comentarios, adjuntos,
-menciones, hilos anidados/respuestas a un comentario concreto, notificaciones
-push/email, mensajería libre no atada a una asignación (el "Notes" genérico
-de TrainingPeaks para info no ligada a un entreno), digest en el copiloto vía
-tool-calling real.
-
-### 4.2 Modelo de datos: `assignment_comments`
+### 2.3 Esquema completo
 
 ```sql
-create table public.assignment_comments (
+-- Migración en ESTE repo (entrenos-online). Ver §3.5 sobre gobernanza.
+
+create table public.coach_athlete_messages (
   id             uuid primary key default gen_random_uuid(),
-  assignment_id  uuid not null references public.workout_assignments(id) on delete cascade,
-  author_user_id uuid not null references auth.users(id) on delete cascade,
-  role           text not null check (role in ('coach', 'athlete')),
+  -- El CANAL: la pareja coach↔atleta queda determinada por el atleta
+  -- (athletes.coach_id es el otro extremo). No hace falta tabla de
+  -- conversaciones: la relación es 1:1 por construcción.
+  athlete_id     uuid not null references public.athletes(id) on delete cascade,
+  -- El ANCLA (opcional): NULL = mensaje suelto (F2). ON DELETE SET NULL, no
+  -- CASCADE: borrar una asignación NO debe borrar historia de conversación —
+  -- el mensaje sobrevive como suelto. (Cambio deliberado vs v1, que usaba
+  -- CASCADE y necesitaba avisar en el diálogo de borrado.)
+  assignment_id  uuid references public.workout_assignments(id) on delete set null,
+  -- Traza de quién escribió, NO lógica (mismo criterio que
+  -- athlete_threshold_proposals.source). SET NULL: borrar la cuenta no borra
+  -- la historia del canal.
+  sender_user_id uuid references auth.users(id) on delete set null,
+  -- "Con qué sombrero" se escribió — capturado al escribir, NUNCA derivado de
+  -- profiles.role (flag global de cuenta; una misma persona podría ser coach
+  -- de unos y atleta de otro). Decide qué badge alimenta cada fila.
+  sender_role    text not null check (sender_role in ('coach', 'athlete')),
   body           text not null check (char_length(body) between 1 and 2000),
   created_at     timestamptz not null default now(),
+  -- Estado de lectura: NULL = el DESTINATARIO (la otra parte, nunca el autor)
+  -- aún no lo leyó. Con exactamente 2 partes por canal, una columna basta:
+  --   sender_role='athlete' ∧ read_at NULL → cuenta para el badge del COACH
+  --   sender_role='coach'   ∧ read_at NULL → cuenta para el badge del ATLETA
   read_at        timestamptz
 );
 
-comment on table public.assignment_comments is
-  'Hilo cronologico de comentarios coach<->atleta por asignacion. MVP: sin edicion/borrado, sin adjuntos, sin hilos anidados.';
-comment on column public.assignment_comments.role is
-  'Rol de quien escribio, capturado en el momento de escribir (no derivado de profiles.role, que es un flag global de cuenta). Determina que policy de INSERT aplica.';
-comment on column public.assignment_comments.read_at is
-  'NULL = no leido todavia por el DESTINATARIO (la otra parte, nunca el autor). El coach marca read_at en filas role=athlete; el atleta marca read_at en filas role=coach.';
+comment on table public.coach_athlete_messages is
+  'Canal 1:1 coach<->atleta. assignment_id = ancla opcional (hilo por sesion); NULL = mensaje suelto. Append-only: sin UPDATE de body ni DELETE. El atleta escribe SOLO via RPC athlete_post_message.';
+comment on column public.coach_athlete_messages.read_at is
+  'NULL = no leido por el destinatario. Lo marca la parte contraria al sender_role (coach marca filas athlete y viceversa). Alimenta los badges de ambos lados.';
+comment on column public.coach_athlete_messages.assignment_id is
+  'Ancla al hilo de una sesion. ON DELETE SET NULL: la conversacion sobrevive al borrado de la asignacion como mensajes sueltos.';
+comment on column public.coach_athlete_messages.sender_role is
+  'Rol con el que se escribio, capturado en el momento (no derivado de profiles.role). Determina que policy de INSERT aplica y que badge alimenta.';
 ```
 
-Columnas exactamente las pedidas (`id, assignment_id, author_user_id, role,
-body, created_at, read_at`) — una sola columna `read_at` basta porque el
-hilo es de exactamente 2 partes: el autor obviamente ya "leyó" lo que
-escribió, así que solo hace falta registrar cuándo lo leyó *el otro*.
-
-### 4.3 Funciones SECURITY DEFINER (extienden el patrón ya existente)
-
-En vez de repetir `EXISTS` anidados de 4 saltos dentro de cada policy (la
-causa raíz documentada del 57014, §3.5), se añaden dos funciones que
-**reusan** las ya existentes por `microcycle_id`, con un salto extra a
-`workout_assignments`:
+**Índices desde el día 1** (lección literal de
+`20260718120000_perf_indexes_57014.sql`):
 
 ```sql
-create or replace function public.fn_assignment_owned_by_athlete(p_assignment_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from workout_assignments wa
-    where wa.id = p_assignment_id
-      and public.fn_microcycle_owned_by_athlete(wa.microcycle_id)
-  );
-$$;
+-- Línea de tiempo del canal (historial completo, hilo suelto F2, /perfil).
+create index cam_channel_idx
+  on public.coach_athlete_messages (athlete_id, created_at);
 
-create or replace function public.fn_assignment_managed_by_coach(p_assignment_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from workout_assignments wa
-    where wa.id = p_assignment_id
-      and public.fn_microcycle_managed_by_coach(wa.microcycle_id)
-  );
-$$;
+-- Hilo de una sesión (query más frecuente: abrir el sheet / la tarjeta).
+create index cam_thread_idx
+  on public.coach_athlete_messages (assignment_id, created_at)
+  where assignment_id is not null;
 
-grant execute on function public.fn_assignment_owned_by_athlete(uuid) to authenticated;
-grant execute on function public.fn_assignment_managed_by_coach(uuid) to authenticated;
-```
-
-Estas dos funciones son de propósito general (cualquier tabla futura keyed
-por `assignment_id` las puede reusar — p.ej. si `athlete_rpe` se activa
-algún día, candidato #6 del backlog) y no son específicas de comentarios.
-
-### 4.4 RLS — políticas exactas
-
-```sql
-alter table public.assignment_comments enable row level security;
-
--- LECTURA: a diferencia de coach_notes (coach-only), aquí CUALQUIERA de las
--- dos partes del vinculo ve el hilo completo — es la razón de ser de la
--- feature.
-create policy assignment_comments_read on public.assignment_comments
-  for select
-  using (
-    public.fn_assignment_managed_by_coach(assignment_id)
-    or public.fn_assignment_owned_by_athlete(assignment_id)
-  );
-
--- INSERT: el autor SOLO puede escribir con su rol real — evita que un coach
--- falsee role='athlete' (o viceversa) y contamine el conteo de no-leidos/la
--- UI del otro lado.
-create policy assignment_comments_insert_coach on public.assignment_comments
-  for insert
-  with check (
-    author_user_id = (select auth.uid())
-    and role = 'coach'
-    and public.fn_assignment_managed_by_coach(assignment_id)
-  );
-
-create policy assignment_comments_insert_athlete on public.assignment_comments
-  for insert
-  with check (
-    author_user_id = (select auth.uid())
-    and role = 'athlete'
-    and public.fn_assignment_owned_by_athlete(assignment_id)
-  );
-
--- MARCAR LEIDO: cada parte solo puede tocar read_at de los mensajes DE LA
--- OTRA parte (nunca de los propios) — evita que alguien "confirme lectura"
--- de su propio mensaje o manipule el badge del otro lado.
-create policy assignment_comments_mark_read_by_athlete on public.assignment_comments
-  for update
-  using (role = 'coach' and public.fn_assignment_owned_by_athlete(assignment_id))
-  with check (role = 'coach' and public.fn_assignment_owned_by_athlete(assignment_id));
-
-create policy assignment_comments_mark_read_by_coach on public.assignment_comments
-  for update
-  using (role = 'athlete' and public.fn_assignment_managed_by_coach(assignment_id))
-  with check (role = 'athlete' and public.fn_assignment_managed_by_coach(assignment_id));
-```
-
-**Endurecimiento recomendado (barato, defensa en profundidad):** las policies
-de `UPDATE` de arriba acotan **qué filas**, no **qué columnas** — por sí
-solas no impiden que alguien con acceso de escritura reescriba `body` en vez
-de solo `read_at` si algún día se expone un cliente Supabase directo desde el
-browser para esta tabla. Mientras el único camino de escritura sea la server
-action (§4.8, que solo envía `{ read_at: now() }` en el update), esto no es
-explotable — pero para no depender solo de disciplina de aplicación, añadir:
-```sql
-revoke update on public.assignment_comments from authenticated;
-grant update (read_at) on public.assignment_comments to authenticated;
-```
-Esto hace que la restricción de columna sea un hecho de base de datos, no
-una convención de código.
-
-### 4.5 Índices desde el día 1
-
-Aprendiendo literalmente de `20260718120000_perf_indexes_57014.sql` (cuyo
-propio texto documenta qué se dejó sin indexar y pagó factura después):
-
-```sql
--- Lectura del hilo completo y ordenado por asignacion — la query mas
--- frecuente (se dispara cada vez que se abre el sheet del coach o la fila
--- del atleta en /perfil).
-create index assignment_comments_assignment_created_idx
-  on public.assignment_comments(assignment_id, created_at);
-
--- No-leidos: parcial (mismo idioma que ai_workout_proposals_microcycle_pending_idx
--- en 20260718120000_perf_indexes_57014.sql, linea 74-76) — la tabla de
--- comentarios YA LEIDOS nunca se escanea para calcular ningun badge.
--- (assignment_id, role) cubre AMBAS direcciones con un solo indice:
---   - role='athlete' + read_at is null → badge del coach (roster/sheet)
---   - role='coach'   + read_at is null → badge del atleta (/perfil)
-create index assignment_comments_unread_idx
-  on public.assignment_comments(assignment_id, role)
+-- No-leídos: índice PARCIAL (mismo idioma que
+-- ai_workout_proposals_microcycle_pending_idx). Cubre AMBAS direcciones:
+--   prefijo (athlete_id, sender_role) → badge del roster (coach) y del atleta.
+-- El mapa por-asignación de un plan NO necesita índice propio: se piden las
+-- filas no-leídas del atleta (acotadas por definición, decrecientes) y se
+-- agrupan por assignment_id en memoria.
+create index cam_unread_idx
+  on public.coach_athlete_messages (athlete_id, sender_role)
   where read_at is null;
 ```
 
-Sin este segundo índice, la agregación de no-leídos del roster (§4.11, que
-ya cruza `periodizations → mesocycles → microcycles → workout_assignments`)
-añadiría un `seq scan` de una tabla que solo crece con el tiempo — exactamente
-el patrón de fallo que causó el susto original.
+**Trigger de coherencia de ancla** (cierra el contra #1 de la alternativa (b)
+en la BD, no por convención — protege también el camino del coach):
 
-### 4.6 Zod schema
+```sql
+create or replace function public.fn_cam_check_anchor()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.assignment_id is not null then
+    if not exists (
+      select 1
+      from workout_assignments wa
+        join microcycles mc on mc.id = wa.microcycle_id
+        join mesocycles m on m.id = mc.mesocycle_id
+        join periodizations p on p.id = m.periodization_id
+      where wa.id = new.assignment_id and p.athlete_id = new.athlete_id
+    ) then
+      raise exception 'ancla incoherente: la asignacion no pertenece al atleta del canal';
+    end if;
+  end if;
+  return new;
+end;
+$$;
 
-Añadir a `lib/schemas.ts` (junto a `assignmentUpdateSchema`, línea 779,
-reusando el mismo tope de 2000 caracteres que `optionalString` ya usa en
-`lib/schemas.ts:614-618`, pero **requerido** — no opcional, un comentario
-vacío no tiene sentido):
-
-```ts
-export const assignmentCommentCreateSchema = z.object({
-  assignment_id: z.string().uuid(),
-  body: z
-    .string()
-    .trim()
-    .min(1, "Escribe un comentario")
-    .max(2000, "Máximo 2000 caracteres"),
-});
-
-export type AssignmentCommentCreateInput = z.infer<typeof assignmentCommentCreateSchema>;
+create trigger cam_check_anchor
+  before insert on public.coach_athlete_messages
+  for each row execute function public.fn_cam_check_anchor();
 ```
 
-### 4.7 Capa de datos: `lib/comments/`
+### 2.4 Estados de lectura y contadores para badges
 
-Nuevo dominio (canon `docs/ESTRUCTURA.md`: *"un dominio nuevo = una carpeta
-en `lib/<dominio>` + `components/<dominio>`, espejadas"*) — es transversal a
-`periodization/` y `athletes/`, igual que `lib/ai/` lo es para `copilot/`, así
-que no debe vivir dentro de ninguno de los dos dominios existentes:
+| Consumidor | Pregunta | Query (índice `cam_unread_idx`) |
+|---|---|---|
+| Roster/dashboard del coach | "¿qué atletas me han escrito?" | `select athlete_id, count(*) … where athlete_id in (…) and sender_role='athlete' and read_at is null group by 1` — **una** query batch |
+| Sheet/tarjeta del coach (por plan) | "¿qué asignaciones tienen mensajes nuevos?" | filas no-leídas del atleta del plan (`athlete_id = X and sender_role='athlete' and read_at is null`), agrupadas por `assignment_id` en memoria — acotado por el nº de no-leídos, no por el histórico |
+| App atleta / `/perfil` | "¿me contestó el coach?" | `count(*) … where athlete_id = self and sender_role='coach' and read_at is null` |
 
-```
-lib/comments/
-  types.ts        AssignmentComment (id, assignment_id, author_user_id, role, body, created_at, read_at)
-  queries.ts       server-only, PURO de lectura:
-                     fetchThreadForAssignment(supabase, assignmentId)
-                     fetchUnreadCountForAssignment(supabase, assignmentId, viewerRole)
-                     fetchUnreadCommentsCountByAthlete(supabase, athleteIds)   — batch, para el roster (§4.11)
-                     fetchUnreadCommentsCountForSelf(supabase, athleteId)      — para /perfil (§4.11)
-  queries.test.ts
-  mutations.ts     server-only (import "server-only", SIN "use server" — no es
-                     el limite invocado por el cliente, lo invocan las dos
-                     *-actions.ts de abajo):
-                     insertAssignmentComment(supabase, { assignmentId, authorUserId, role, body })
-                     markThreadRead(supabase, { assignmentId, readerRole })
-  mutations.test.ts
-```
+Marcar leído = `update … set read_at = now()` sobre las filas del hilo cuyo
+`sender_role` es el contrario al lector (políticas §3.2 / RPC §3.3). Sucede al
+**abrir** el hilo (sheet del coach; tarjeta/día de la app atleta), no requiere
+clic explícito.
 
-`fetchUnreadCommentsCountByAthlete` reusa el mismo workaround ya validado en
-`lib/athletes/roster-queries.ts:113-124` (comentario explícito sobre por qué
-`.in()` sobre una ruta anidada de relación genera SQL roto vía PostgREST,
-"column coach_id does not exist"): se resuelve con 2-3 queries planas en vez
-de un solo `.in()` anidado de 5 niveles. Concretamente:
-1. Reusar (o duplicar, si no se quiere acoplar) el mapa `microcycle_id →
-   athlete_id` que `batchCompliance` ya construye en
-   `lib/athletes/roster-queries.ts:134-158` — **nota de eficiencia**: si F-D
-   toca este fichero de todas formas (§5.1), vale la pena refactorizar para
-   construir ese mapa **una sola vez** y pasarlo tanto a `batchCompliance`
-   como a la nueva función, en vez de que cada una repita la misma query de
-   `periodizations → mesocycles → microcycles`.
-2. `workout_assignments` filtrado por `microcycle_id IN (...)`, seleccionando
-   `id, microcycle_id` → mapa `assignment_id → athlete_id`.
-3. `assignment_comments` filtrado por `assignment_id IN (...) AND role =
-   'athlete' AND read_at IS NULL` (usa `assignment_comments_unread_idx`),
-   agrupado por `assignment_id` y reasignado a `athlete_id` vía el mapa del
-   paso 2.
+---
 
-### 4.8 Server actions (dos rutas, un núcleo compartido)
+## 3. RLS exacta
 
-Siguiendo el canon (*"las server actions locales de una ruta viven junto a
-ella pero delegan en `lib/`"*), **dos** ficheros de acciones finas —uno por
-ruta, porque cada uno resuelve el rol de forma distinta— que llaman al mismo
-núcleo de `lib/comments/mutations.ts`:
+### 3.1 Principios heredados (con sus migraciones de origen)
 
-```ts
-// app/(app)/periodization/comments-actions.ts   ("use server")
-export async function postAssignmentCommentAsCoach(assignmentId: string, body: string): Promise<ActionResult>
-export async function markAssignmentThreadReadByCoach(assignmentId: string): Promise<ActionResult>
-```
-```ts
-// app/(app)/perfil/comments-actions.ts   ("use server")
-export async function postAssignmentCommentAsAthlete(assignmentId: string, body: string): Promise<ActionResult>
-export async function markAssignmentThreadReadByAthlete(assignmentId: string): Promise<ActionResult>
-```
+1. **Helpers SECURITY DEFINER, nunca `EXISTS` inline en policies** — un
+   `EXISTS` sobre tablas también protegidas por RLS expande políticas en
+   cascada (162 subplans documentados) → timeouts 57014
+   (`20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql:1-6`).
+   Aquí se **reusan sin crear nada**: `fn_athlete_managed_by_coach` y
+   `fn_athlete_is_self` (`20260720120000_athlete_threshold_proposals.sql:52-76`).
+2. **`(select auth.uid())` siempre** (initplan, no por-fila) —
+   `20260629100000_optimize_rls_auth_uid_initplan.sql`. Los helpers ya lo hacen.
+3. **La escritura del atleta entra por RPC SECURITY DEFINER, no por policy de
+   INSERT** — patrón establecido dos veces: `athlete_log_assignment` (repo
+   atleta, `20260529120000`) y `athlete_propose_threshold`
+   (`20260720120000:20-31`, que lista los 3 motivos: precedente, superficie más
+   estrecha, no alimentar la cascada RLS).
+4. **Estrechamiento por GRANT además de RLS** ("la RLS no sabe de columnas") —
+   `20260720120000:171-178`: `revoke all` + grants mínimos por columna.
+5. **Contraste deliberado con `coach_notes`**: aquello es privado del coach
+   (`20260603140000`); esto es visible por las dos partes del vínculo — es la
+   razón de ser de la feature.
 
-Cada wrapper: `requireUser()` → resuelve `authorUserId` (coach: `user.id`
-directo; atleta: igual `user.id`, el rol lo fija el propio wrapper, no una
-tabla) → valida con `assignmentCommentCreateSchema` → llama a
-`insertAssignmentComment`/`markThreadRead` de `lib/comments/mutations.ts` →
-`revalidatePath`. El patrón de revalidación replica el ya usado en
-`updateAssignment` (`app/(app)/periodization/actions.ts:600-619`): un
-`.select()` anidado para recuperar `periodization_id` vía
-`microcycle_id → mesocycles → periodization_id` y revalidar
-`/periodization/${pid}`; el lado de `/perfil` simplemente revalida
-`/perfil`.
+### 3.2 Políticas (lado coach: policies; lado atleta: solo SELECT)
 
-La RLS (§4.4) es quien realmente impide que `postAssignmentCommentAsCoach`
-se use para colarse como atleta o viceversa — los dos ficheros de acciones
-son una comodidad de UX/organización, no el límite de seguridad.
+```sql
+alter table public.coach_athlete_messages enable row level security;
 
-### 4.9 Superficie del coach: `AssignmentDetailSheet`
+-- LECTURA — ambas partes del vínculo ven el canal completo.
+create policy cam_coach_read on public.coach_athlete_messages
+  for select to authenticated
+  using (public.fn_athlete_managed_by_coach(athlete_id));
 
-Nuevo componente compartido `components/comments/assignment-comments-thread.tsx`
-(dominio nuevo `components/comments/`, espejo de `lib/comments/`, igual que
-`components/copilot/` espeja `lib/ai/`):
+create policy cam_athlete_read on public.coach_athlete_messages
+  for select to authenticated
+  using (public.fn_athlete_is_self(athlete_id));
 
-```ts
-interface AssignmentCommentsThreadProps {
-  assignmentId: string;
-  comments: AssignmentComment[];
-  viewerRole: "coach" | "athlete";
-  onSubmit: (body: string) => Promise<ActionResult>;
-}
-```
+-- INSERT — SOLO el coach por policy (el atleta escribe vía RPC, §3.3).
+-- El sender_role queda fijado al sombrero real: un coach no puede falsear
+-- role='athlete' y contaminar el badge del otro lado.
+create policy cam_coach_insert on public.coach_athlete_messages
+  for insert to authenticated
+  with check (
+    sender_role = 'coach'
+    and sender_user_id = (select auth.uid())
+    and public.fn_athlete_managed_by_coach(athlete_id)
+  );
 
-Reusa el patrón visual ya probado en `coach-notes-card.tsx` (Textarea +
-Button + estado `pending`/`saved`/`error`) para el compositor, y una lista
-cronológica simple (burbuja alineada según `role === viewerRole`, con
-timestamp) para el historial — sin necesidad de una librería nueva de chat.
+-- MARCAR LEÍDO — el coach solo puede tocar filas DEL ATLETA (nunca las suyas:
+-- nadie "confirma lectura" de su propio mensaje ni manipula el badge ajeno).
+create policy cam_coach_mark_read on public.coach_athlete_messages
+  for update to authenticated
+  using (
+    sender_role = 'athlete'
+    and public.fn_athlete_managed_by_coach(athlete_id)
+  )
+  with check (
+    sender_role = 'athlete'
+    and public.fn_athlete_managed_by_coach(athlete_id)
+  );
 
-En `assignment-detail-sheet.tsx`, se inserta **debajo** del bloque de
-feedback legado existente (línea 262-274), no en su lugar: el feedback viejo
-queda como legado de solo lectura (por si algún día tuvo datos reales — no
-verificable desde este spec sin acceso a la BD viva, ver nota en §7.3), y el
-hilo nuevo es la vía activa. Se marca leído (`markAssignmentThreadReadByCoach`)
-cuando la sección se expande/el sheet se abre con comentarios nuevos —
-side-effect en `useEffect` al montar, sin necesidad de un clic explícito
-"marcar leído".
+-- Sin policy de DELETE para nadie: canal append-only.
 
-### 4.10 Superficie del atleta: `/perfil` (el hueco real)
-
-Como se documentó en §3.1, `/perfil` no tiene ninguna vista de asignaciones
-hoy. Piezas nuevas, replicando el patrón exacto ya usado para el PMC propio:
-
-```
-app/(app)/perfil/fetch-self-assignments.ts   (colocado, igual que fetch-self-pmc.ts)
-  fetchSelfAssignmentsWindow(athleteId, { fromDate, toDate })
-    → workout_assignments del propio atleta (via periodizations.athlete_id)
-      en una ventana rodante (propuesta: últimos 7 días + próximos 7 días —
-      suficiente para anclar comentarios sin construir un calendario completo)
+-- Estrechamiento por GRANT (defensa en profundidad; Supabase concede todo
+-- por defecto sobre tablas nuevas de public — revocar explícitamente, mismo
+-- movimiento que 20260720120000:171-178):
+revoke all on public.coach_athlete_messages from anon, authenticated;
+grant select on public.coach_athlete_messages to authenticated;
+grant insert (athlete_id, assignment_id, sender_user_id, sender_role, body)
+  on public.coach_athlete_messages to authenticated;
+-- UPDATE solo de read_at: reescribir body es imposible A NIVEL DE BD aunque
+-- apareciera un cliente browser directo.
+grant update (read_at) on public.coach_athlete_messages to authenticated;
 ```
 
+Nota: `id`, `created_at` y `read_at` quedan fuera del GRANT de INSERT — los
+fija la BD (`default`) o el flujo de lectura, nunca el cliente.
+
+### 3.3 RPCs del atleta (la única superficie de escritura del atleta — y el contrato con la app hermana)
+
+Mismo esqueleto que `athlete_propose_threshold` (`20260720120000:191-277`):
+verificación de identidad con `athletes.user_id = auth.uid()`, validación del
+payload, `revoke … from anon, public` + `grant … to authenticated`.
+
+```sql
+create or replace function public.athlete_post_message(
+  p_athlete_id    uuid,
+  p_body          text,
+  p_assignment_id uuid default null
+) returns uuid
+language plpgsql security definer set search_path = public, pg_catalog as $$
+declare
+  v_id uuid;
+begin
+  -- 1) Identidad: el llamante ES ese atleta.
+  if not exists (
+    select 1 from public.athletes a
+    where a.id = p_athlete_id and a.user_id = auth.uid()
+  ) then
+    raise exception 'atleta no encontrado o sin permiso';
+  end if;
+
+  -- 2) Payload.
+  if p_body is null or char_length(btrim(p_body)) < 1 or char_length(p_body) > 2000 then
+    raise exception 'mensaje vacio o demasiado largo';
+  end if;
+
+  -- 3) F0: el ancla es OBLIGATORIA (el hilo suelto llega en F2 relajando
+  --    exactamente esta línea — la tabla no cambia).
+  if p_assignment_id is null then
+    raise exception 'mensaje sin sesion todavia no soportado';
+  end if;
+
+  -- 4) Insert (el trigger de coherencia de ancla revalida el par).
+  insert into public.coach_athlete_messages
+    (athlete_id, assignment_id, sender_user_id, sender_role, body)
+  values
+    (p_athlete_id, p_assignment_id, auth.uid(), 'athlete', btrim(p_body))
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+-- p_assignment_id NULL = el hilo SUELTO (no "todo el canal": marcar todo leído
+-- de golpe no es ningún job — se lee hilo a hilo).
+create or replace function public.athlete_mark_thread_read(
+  p_athlete_id    uuid,
+  p_assignment_id uuid default null
+) returns int
+language plpgsql security definer set search_path = public, pg_catalog as $$
+declare
+  v_count int;
+begin
+  if not exists (
+    select 1 from public.athletes a
+    where a.id = p_athlete_id and a.user_id = auth.uid()
+  ) then
+    raise exception 'atleta no encontrado o sin permiso';
+  end if;
+
+  update public.coach_athlete_messages
+     set read_at = now()
+   where athlete_id = p_athlete_id
+     and sender_role = 'coach'
+     and read_at is null
+     and assignment_id is not distinct from p_assignment_id;
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+revoke execute on function public.athlete_post_message(uuid, text, uuid) from anon, public;
+grant execute on function public.athlete_post_message(uuid, text, uuid) to authenticated;
+revoke execute on function public.athlete_mark_thread_read(uuid, uuid) from anon, public;
+grant execute on function public.athlete_mark_thread_read(uuid, uuid) to authenticated;
 ```
-components/profile/self-assignments-list.tsx   (nuevo)
-  Lista compacta (fecha vía formatLongDate de lib/periodization/utils, badge
-  de estado, descripción corta) — cada fila expandible en acordeón, mismo
-  patrón ya usado en assignment-detail-sheet.tsx:633-699 (SegmentAccordionItem),
-  que al abrirse renderiza <AssignmentCommentsThread viewerRole="athlete" />.
-```
 
-`page.tsx` gana una tercera pieza en el `Promise.all` (líneas 40-43) y una
-tercera card en el render (línea 55-61), sin tocar el contrato que
-`page.test.ts` ya verifica para las dos piezas existentes (solo se añade,
-no se reemplaza — los tests actuales siguen pasando).
+### 3.4 Matriz de acceso resultante
 
-**Por qué una ventana rodante y no un calendario completo:** el objetivo es
-"anclar el hilo a algo reconocible", no reconstruir `/periodization/[id]`
-del lado atleta — eso sería sobre-alcance para un MVP cuyo problema real es
-la comunicación, no la visualización. Si en el futuro se quiere dar al
-atleta un calendario propio completo, es una iniciativa aparte.
-
-### 4.11 Indicadores de no-leído — ambas direcciones + coste de query
-
-| Dirección | Dónde se ve | Query | Índice usado |
-|---|---|---|---|
-| Atleta → Coach | Badge en `AssignmentDetailSheet` (sección de comentarios) + columna/pill en roster (§5.1) | `fetchUnreadCountForAssignment` (1 asignación) / `fetchUnreadCommentsCountByAthlete` (batch, todo el roster) | `assignment_comments_unread_idx` con `role='athlete'` |
-| Coach → Atleta | Badge por fila en `self-assignments-list.tsx` en `/perfil` | `fetchUnreadCommentsCountForSelf` (1 atleta, sus propias asignaciones) | `assignment_comments_unread_idx` con `role='coach'` |
-
-Ambos caminos son *count* sobre un índice parcial, no un `SELECT *` — coste
-acotado independientemente de cuántos comentarios históricos existan (el
-índice solo indexa filas `read_at IS NULL`, que por definición es un
-subconjunto pequeño y decreciente en el tiempo, no la tabla completa).
-
-## 5. Integración con el día a día
-
-### 5.1 Roster/dashboard — chip para el coach
-
-**Punto de integración explícito con el otro carril:** en paralelo, otro
-carril está añadiendo señales de riesgo reales al roster (candidato **#2**
-de `review-2-backlog.md`, líneas 211-244: ACWR/rampa/TSB agregados a
-`AthleteRosterTable`/`RiskRibbon`) — **este mismo fichero y el mismo query
-central** (`lib/athletes/roster-queries.ts`, función `fetchCoachRoster` en
-líneas 486-553) son el punto de enganche para ambos trabajos. Concretamente:
-
-- `AthleteRosterRow` (`lib/athletes/roster-queries.ts:37-49`) gana un campo
-  `unreadCommentsFromAthlete: number`, poblado por
-  `fetchUnreadCommentsCountByAthlete` (§4.7) añadido al `Promise.all` de
-  `fetchCoachRoster` (líneas 501-507), junto a las otras 4 *batch queries* ya
-  paralelas.
-- `RiskRibbon` (`components/dashboard/risk-ribbon.tsx`) gana un cuarto pill,
-  mismo patrón exacto que los otros tres (botón + icono + contador +
-  `onFilter`, líneas 35-49 como plantilla): *"N atletas con comentarios sin
-  leer"*. Se extiende el union `RiskCondition` (línea 13) con
-  `"unread-comments"`.
-- `AthleteRosterTable` gana una columna/badge equivalente (mismo lugar que
-  las columnas de compliance/TSB ya existentes, líneas 39-42 definen
-  `SortKey` — se añade `unreadCommentsFromAthlete` como sorteable).
-
-**Riesgo de coordinación (no solo técnico):** en el momento de escribir este
-spec hay **al menos 17 worktrees activos** (`.claude/worktrees/agent-*`)
-tocando ficheros de este mismo árbol de `athletes`/`periodization` — quien
-implemente F-D debe verificar en vivo si el candidato #2 ya aterrizó en
-`main` antes de tocar `risk-ribbon.tsx`/`athlete-roster-table.tsx`, para
-evitar un conflicto de merge en el mismo fichero por dos features
-distintas simultáneas (ver §7.4).
-
-**Por qué "no leído" y no literalmente "desde ayer":** el enunciado de la
-tarea sugiere *"N atletas comentaron desde ayer"*. Se propone deliberadamente
-un contador de **no-leídos** (sin ventana de tiempo fija) en vez de un corte
-de 24h: es el mismo lenguaje que ya usan los otros tres pills de
-`RiskRibbon` (fatiga, sin-sync, perdidas — todos son umbrales/backlogs, no
-ventanas de calendario) y es más robusto si el coach no entra a diario — un
-comentario de hace 3 días sin leer sigue siendo más urgente que uno de ayer
-ya leído.
-
-### 5.2 Copiloto — aviso + resumen (MVP ligero, V2 apuntado)
-
-`lib/coaching/principles.ts` (motor de sugerencias de doctrina —
-polarización, sobrecarga, especificidad, descarga) **no es el lugar
-correcto**: es explícitamente sobre principios de entrenamiento por
-periodización, no un feed de actividad de comentarios. El precedente más
-cercano para un aviso agregado a nivel de coach (no por plan) es
-`components/dashboard/onboarding-banner.tsx` (patrón: card condicional en
-`/dashboard`, sin lógica de negocio, solo lee counts ya calculados).
-
-**MVP:** el propio pill de `RiskRibbon` (§5.1) **es** el aviso — no se
-construye un canal separado. El "resumen" mínimo viable es que el pill,
-al clicar, filtre el roster (mismo `onFilter` ya existente) a los atletas con
-comentarios sin leer — el coach ve de un vistazo *quién*, que ya responde a
-"N atletas comentaron" sin construir UI nueva.
-
-**V2 (fuera de esta spec):** conectar el conteo al copiloto de verdad —
-i.e., que el coach pueda preguntarle al chat *"¿quién me ha escrito desde
-ayer?"* y el agente lo resuelva vía un tool nuevo. Esto requeriría registrar
-un tool en la capa de agente (`lib/ai/shared/agent-tools.ts` o equivalente
-del dominio de planificación) — deliberadamente no se diseña aquí porque (a)
-el MVP no lo necesita para cerrar el gap #1, (b) es una superficie de
-"copiloto proactivo" que no tiene precedente en este repo todavía (el
-copiloto hoy siempre responde a un turno del coach, nunca inicia un aviso
-por su cuenta) y merece su propia spec si se prioriza.
-
-## 6. Fases de implementación
-
-| Fase | Qué | Esfuerzo | Depende de | Paraleliza con |
+| Actor | SELECT | INSERT | UPDATE (`read_at`) | DELETE |
 |---|---|---|---|---|
-| **F-A** | Migración: tabla `assignment_comments` + 2 funciones SECURITY DEFINER + 4 policies + 2 índices (§4.2-4.5). Aplicar en Supabase + regenerar `lib/database.types.ts` (mismo recordatorio que `20260701090000_athlete_profile_v2.sql`: *"Regenerar tipos tras aplicar"*). | **S** | Ninguna | — (bloquea todo lo demás) |
-| **F-B** | `lib/comments/` (queries+mutations+tests) + zod schema (§4.6-4.7) + las dos `*-actions.ts` (§4.8) + `components/comments/assignment-comments-thread.tsx` + integración en `AssignmentDetailSheet` (§4.9). | **M** | F-A desplegada | F-C (una vez existe el componente compartido) |
-| **F-C** | `fetch-self-assignments.ts` + `self-assignments-list.tsx` + integración en `/perfil` (§4.10), reusando `AssignmentCommentsThread` de F-B. | **M** | F-A desplegada; el componente compartido de F-B (puede empezar en paralelo si se acuerda la interfaz de `AssignmentCommentsThread` primero) | F-B |
-| **F-D** | Badges de no-leído ambas direcciones (§4.11) + columna/pill en roster (§5.1, coordinar con el otro carril) + digest ligero (§5.2). | **S-M** | F-B y F-C completas | — |
+| Coach dueño (`athletes.coach_id = auth.uid()`) | ✅ policy `cam_coach_read` | ✅ policy `cam_coach_insert` (solo `sender_role='coach'`) | ✅ policy `cam_coach_mark_read` (solo filas `sender_role='athlete'`) | ❌ nadie |
+| Atleta vinculado (`athletes.user_id = auth.uid()`) | ✅ policy `cam_athlete_read` | ✅ **solo** RPC `athlete_post_message` | ✅ **solo** RPC `athlete_mark_thread_read` | ❌ nadie |
+| Otro coach / otro atleta / anon | ❌ (helpers devuelven false; `revoke` a anon) | ❌ | ❌ | ❌ |
 
-**Qué se puede paralelizar de verdad:** F-B (sheet del coach) y F-C (`/perfil`
-del atleta) comparten solo el componente `AssignmentCommentsThread` y el
-núcleo `lib/comments/`. Si dos personas/agentes distintos toman F-B y F-C,
-conviene fijar primero la interfaz de props de
-`AssignmentCommentsThread` (§4.9) como contrato, para que ambos carriles
-avancen sin bloquearse mutuamente esperando al otro.
+Test de seguridad obligatorio en implementación: mismo patrón que
+`lib/athletes/field-actions.security.test.ts` — verificar que un atleta B no
+lee/escribe el canal del atleta A **del mismo coach**, y que un coach no puede
+insertar con `sender_role='athlete'`.
 
-## 7. Riesgos
+### 3.5 Gobernanza de migraciones (lección del hallazgo P1 #4 de `mapa-y-divergencias.md`)
 
-### 7.1 RLS — fuga de datos entre atletas o hacia notas privadas
+Las migraciones del autoservicio del atleta viven hoy SOLO en el repo hermano
+(aplicadas a la misma BD) — un replay de un solo repo produce esquema
+incompleto. **Esta feature no repite eso**: tabla, trigger, policies y las DOS
+RPCs del atleta se versionan **aquí** (entrenos-online), aunque su consumidor
+principal sea la app hermana. El repo atleta solo regenera tipos y llama RPCs
+(§5.4) — cero migraciones nuevas allí.
 
-Mitigado por diseño (§4.3-4.4): las funciones SECURITY DEFINER reusan
-exactamente la cadena `athletes.coach_id`/`athletes.user_id` ya validada en
-producción para `microcycle_plan_volume`/`microcycle_tests`/etc. — no se
-inventa una nueva forma de resolver "¿este usuario tiene acceso a este
-atleta?". El atleta **nunca** puede ver `coach_notes` (tabla distinta, sin
-relación) ni comentarios de otros atletas (la policy de lectura exige que
-`fn_assignment_owned_by_athlete`/`fn_assignment_managed_by_coach` sea true
-para *ese* `assignment_id` concreto, no un acceso genérico "soy atleta de
-este coach"). El riesgo real a vigilar en implementación: verificar con test
-de integración (mismo patrón que
-`lib/athletes/field-actions.security.test.ts`, que ya existe para probar
-exactamente este tipo de fuga en el vector de perfil) que un atleta B no
-puede leer/escribir en asignaciones de un atleta A del mismo coach.
+---
 
-### 7.2 Moderación mínima
+## 4. sRPE de rebote
 
-Es un canal 1:1 dentro de una relación de coaching ya existente y consentida
-(el vínculo `coach_id`/`user_id` ya lo estableció el coach al crear la
-ficha) — la superficie de abuso es la misma que ya existe hoy sin moderación
-alguna en `athlete_feedback`/`coach_notes`. Para el MVP:
-- Tope de 2000 caracteres (§4.6) — evita spam masivo de texto, no contenido.
-- Sin edición ni borrado (§4.1) — un hilo append-only reduce la superficie de
-  "reescribir historia", pero también implica que un mensaje erróneo (typo,
-  arrepentimiento) no se puede corregir. Se acepta como trade-off de MVP,
-  igual que TrainingPeaks/Notes tampoco ofrece edición retroactiva
-  significativa.
-- **No hay mecanismo de reporte/bloqueo.** Si esto se convierte en un
-  problema real (un coach abusivo, o viceversa), es un V2 que probablemente
-  necesita también una vía de reporte al propio operador de la app (fuera
-  del alcance de "comunicación coach-atleta" per se).
+### 4.1 Corrección de premisa (importante para no re-construir lo construido)
 
-### 7.3 Volumen
+El backlog (candidato #6) decía *"columna muerta, cero uso"* y estimaba **M**
+asumiendo diseñar la captura. `mapa-y-divergencias.md` §4.1 lo corrigió: la
+captura **ya está en producción** (formulario 0-10 + 5 sensaciones + nota en
+la app hermana, RPC con validación, CHECKs en BD desde mayo-junio 2026), y el
+coach **ya la pinta** desde julio (`AthleteFeedbackSection`). El punto de
+captura natural que pedía el diseño — *"la misma superficie donde comenta"* —
+**es exactamente donde ya está**: el `<details>` de feedback de
+`entrenos-atleta/components/assignment-card.tsx:431-503`, que en F0 pasa a
+convivir con el hilo (§5.3). No se toca la captura; no se migra nada.
 
-Escala esperada: roster tope ya conocido de 30 atletas activos
-(`ROSTER_CAP` en `lib/athletes/roster-queries.ts:15`), unas pocas decenas de
-asignaciones por atleta por mes, y probablemente 0-5 comentarios por
-asignación. Esto es una tabla pequeña — no hace falta partición ni
-paginación del hilo en sí (un hilo por asignación es, por construcción,
-acotado). Donde sí importa el volumen es la agregación del roster (§4.11),
-ya cubierta por el índice parcial (§4.5). Si en producción se confirma que
-`athlete_feedback` tiene datos históricos reales (no verificable desde este
-spec — requeriría `execute_sql` contra el proyecto Supabase real, fuera del
-alcance doc-only de esta tarea), no hay migración de datos: son columnas
-independientes, el legado queda como legado (§4.9).
+### 4.2 Escala: CR-10 de Foster, anclas documentadas
 
-### 7.4 Coordinación con otros carriles activos
+La escala vigente (select 0-10 entero, CHECK `workout_assignments_rpe_chk`,
+repo atleta `20260530193219:8-11`) **coincide con la CR-10 de session-RPE de
+Foster** (Foster et al. 2001, validez del método; Saw et al. 2016, lo
+subjetivo es MÁS sensible que lo objetivo — ambas ya citadas en
+`review-2-backlog.md` #6). **No se cambia la escala** (invalidaría el
+histórico ya capturado); lo que falta es documentar las anclas para que coach
+y atleta hablen el mismo idioma:
 
-Ya señalado en §5.1: F-D toca ficheros (`athlete-roster-table.tsx`,
-`risk-ribbon.tsx`, `roster-queries.ts`) que otro carril (candidato #2 del
-backlog) probablemente esté tocando en paralelo ahora mismo. Recomendación
-operativa: quien tome F-D debe hacer `git log`/revisar `main` antes de
-empezar para ver si ese candidato ya aterrizó, y diseñar el nuevo pill/columna
-como un **add-on** aditivo (nuevo campo, nuevo pill) en vez de refactorizar
-la función/tipo compartido, para minimizar el área de conflicto de merge.
+| RPE | Ancla (CR-10) |
+|---|---|
+| 0 | Reposo |
+| 1-2 | Muy suave |
+| 3-4 | Suave-moderado |
+| 5-6 | Duro |
+| 7-8 | Muy duro |
+| 9-10 | Máximo / casi máximo |
 
-### 7.5 Cascada de borrado
+Dónde se documenta: tooltip del select en la app hermana + tooltip del badge
+`RPE n/10` del coach (`formatAthleteRpe` ya renderiza `"{n}/10"`). Validación:
+la ya existente (CHECK BD + validación de la RPC + select cerrado en UI) — no
+se añade ninguna.
 
-`assignment_comments.assignment_id` usa `on delete cascade` (consistente con
-el resto del esquema). Efecto secundario: el botón "Eliminar" ya existente
-en `AssignmentDetailSheet` (línea 337-346, confirmado por
-`handleDelete`/`deleteAssignment`) borra silenciosamente el hilo de
-comentarios de esa asignación junto con la asignación. Se recomienda (parte
-de F-B, cambio menor) actualizar el copy del `AlertDialogDescription` en
-línea 358-360 para mencionar explícitamente *"y sus comentarios"* cuando la
-asignación tenga un hilo con mensajes, para no sorprender al coach.
+### 4.3 Carga sesión-RPE y divergencia sRPE-vs-ECO (la señal nueva de F1)
 
-## 8. Fuera de alcance (V2)
+**Definiciones** (funciones puras, testadas, sin BD):
 
-- Edición/borrado de comentarios (requeriría `updated_at`/`deleted_at` y
-  policies adicionales).
-- Adjuntos (fotos de una lesión, capturas de Strava, etc.).
-- Hilos anidados / responder a un comentario concreto (hoy: lista plana
-  cronológica).
-- Mensajería libre no atada a una asignación — el equivalente al "Notes"
-  genérico de TrainingPeaks para info no ligada a un entreno concreto
-  (ej. disponibilidad de la semana que viene). Es un canal *distinto*, con
-  su propio modelo de datos (sin `assignment_id`), fuera de esta spec.
-- Notificaciones push/email — comparte causa raíz con el candidato #13 del
-  backlog (recordatorios automáticos): cero infraestructura de salida hoy
-  (`vercel.json` sin `crons`, sin proveedor de email en `package.json`).
-- Digest real vía copiloto/tool-calling (§5.2) — apuntado como próximo paso
-  natural, no diseñado aquí.
-- Activar `athlete_rpe` (candidato #6 del backlog) — dato relacionado pero
-  independiente; podría eventualmente vivir junto al hilo (un campo
-  estructurado al lado del texto libre) pero es una decisión de una spec
-  propia, no de esta.
+- `srpe_load = athlete_rpe × duración_min` (Foster: carga subjetiva de sesión,
+  en unidades arbitrarias). Duración: real de Strava si hay actividad
+  emparejada (`strava_activities.matched_assignment_id`); si no,
+  `planned_duration_s / 60`.
+- Carga objetiva planificada: **ECO de la sesión** (moneda ancla del motor,
+  memoria `project_cejuela_metodologia_z1`): `ecoLoad` sobre `structure`
+  escalada a `planned_duration_s` — exactamente las primitivas de
+  `lib/planning/eco-load.ts` / `zone-distribution.ts`. Fallback cuando no hay
+  estructura parseable: `planned_tss`.
+- **Calibración por atleta, no ratio universal**: sRPE (AU) y ECO no comparten
+  escala — un cociente crudo no está centrado en 1. Se calcula la mediana
+  móvil del cociente `srpe_load / eco_planeado` de las últimas `N_CAL`
+  sesiones completadas con RPE del propio atleta; la señal compara cada sesión
+  contra SU mediana (mismo criterio que el backlog #2b exige para TSB: rango
+  propio del atleta, no corte universal).
 
-## 9. Referencias
+**Regla de señal (defaults, TODOS configurables — ver nota abajo):**
 
-- `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md` — §1
-  (D2/D3/D8), §7.2 (gap #1), §7.1 jornadas 2 y 8.
-- `docs/specs/autoria-directa-entrenador/review-2-backlog.md` — candidato #5
-  (líneas 303-329), candidato #2 (líneas 211-244, punto de integración
-  roster), candidato #6 (líneas 332-359, precedente de columna muerta).
-- `docs/ESTRUCTURA.md` — convención de dominios `lib/`/`components/`.
-- Ficheros de código citados con número de línea a lo largo de este
-  documento (no repetidos aquí): `app/(app)/perfil/page.tsx`,
-  `app/(app)/perfil/page.test.ts`, `lib/athletes/current-athlete.ts`,
-  `lib/periodization/queries.ts`, `app/(app)/periodization/actions.ts`,
-  `lib/schemas.ts`, `components/periodization/assignment-detail-sheet.tsx`,
-  `components/athletes/coach-notes-card.tsx`,
-  `app/(app)/athletes/[id]/coach-notes-actions.ts`,
-  `lib/athletes/field-actions.ts`, `lib/athletes/roster-queries.ts`,
-  `components/dashboard/{risk-ribbon,athlete-roster-table,onboarding-banner}.tsx`,
-  `lib/coaching/principles.ts`, y las migraciones
-  `20260524190000_periodization_schema.sql`,
-  `20260603140000_athlete_coach_notes.sql`,
-  `20260525180000_ai_conversations_and_messages.sql`,
-  `20260629100000_optimize_rls_auth_uid_initplan.sql`,
-  `20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql`,
-  `20260701090000_athlete_profile_v2.sql`,
-  `20260718120000_perf_indexes_57014.sql`.
+> Divergencia sostenida = en las últimas `VENTANA=14` días, al menos `K=3`
+> sesiones completadas con RPE cuyo cociente calibrado se desvía más de
+> `±DELTA=30%` de la mediana propia. Dirección alta ("le cuesta más de lo que
+> el plan dice") y baja ("le cuesta menos") se reportan por separado.
+> Cold-start: con menos de `N_MIN=5` muestras calibradas, no hay señal.
+
+**Naturaleza: señal, nunca score ni bloqueo** — certeza moderada-alta del
+brief de monitorización (`review-2-backlog.md` #6: *"como señal, no como score
+automático de bloqueo"*). Se implementa como una señal más del motor de
+`lib/coaching/principles.ts` (mismo patrón que `session_spike`, que ya está en
+producción — `review-3` §1).
+
+**Parámetros = valores de doctrina configurables, no constantes** (memoria
+`feedback_parametros_doctrina_configurables`): `VENTANA`, `K`, `DELTA`,
+`N_CAL`, `N_MIN` viven donde el resto de diales del motor, no hardcodeados en
+la función.
+
+**Dónde lo ve el coach:** chip junto al hilo en el sheet (§5.1) — el contexto
+de la conversación es exactamente donde la divergencia se decide ("me dices
+RPE 9 en una sesión Z2 tercera vez esta semana: ¿bajamos?"). Subirla al
+roster/RiskRibbon queda explícitamente para después de validarla con datos
+reales (decisión abierta #3).
+
+---
+
+## 5. Superficies
+
+### 5.1 Lado coach — `AssignmentDetailSheet` (el hogar del hilo)
+
+Sección nueva **debajo** de `AthleteFeedbackSection` (que se conserva tal
+cual: el RPE/sensación/nota estructurados NO se convierten en mensajes — son
+el reporte; el hilo es la conversación sobre el reporte):
+
+```
+┌─ Sheet: Sesión · mar 4 ago ────────────────────────┐
+│ [natación] [Z3] [N5]              [Completado]     │
+│ …descripcion / segmentos…                          │
+│ ── Feedback del atleta ──────────────────────────  │
+│ [RPE 9/10] [😖 Muy mal]                            │
+│ "el 3x800 se me hizo eterno"                       │
+│ [⚠ sRPE muy por encima del plan — 3ª vez en 14d]  │   ← F1
+│ ── Conversación ────────────────────────────────   │
+│    atleta · ayer 19:02                             │
+│    ┌──────────────────────────────────┐            │
+│    │ el 3x800 se me hizo eterno…      │            │
+│    └──────────────────────────────────┘            │
+│                     coach · hoy 08:15              │
+│            ┌──────────────────────────────────┐    │
+│            │ Normal, venías de la tirada      │    │
+│            │ larga. Mañana Z1 corto.          │    │
+│            └──────────────────────────────────┘    │
+│ ┌────────────────────────────────┐ [Enviar]        │
+│ │ Escribe una respuesta…         │                 │
+│ └────────────────────────────────┘                 │
+└────────────────────────────────────────────────────┘
+```
+
+- Componente compartido `components/messages/coach-athlete-thread.tsx`
+  (dominio nuevo `components/messages/` espejo de `lib/messages/`, canon
+  `docs/ESTRUCTURA.md`): props `{ athleteId, assignmentId, messages,
+  viewerRole, onSubmit }`. Compositor = patrón `coach-notes-card.tsx`
+  (Textarea + pending + toast); lista = burbujas alineadas por
+  `sender_role === viewerRole`. Sin librería de chat.
+- Al abrir el sheet con no-leídos → `markThreadReadAsCoach(assignmentId)`
+  (efecto al montar, sin clic).
+- Acciones finas `app/(app)/periodization/messages-actions.ts`
+  (`"use server"`): `postMessageAsCoach`, `markThreadReadAsCoach` — INSERT/
+  UPDATE directos bajo policies (§3.2), delegando en `lib/messages/mutations.ts`;
+  revalidación con el mismo patrón de `updateAssignment` (resolver
+  `periodization_id` y `revalidatePath`).
+
+### 5.2 Lado coach — badge en tarjeta y agregado en roster
+
+- **`AssignmentCard`** (calendario del plan): el hueco del `FeedbackDot`
+  (`assignment-card.tsx:355,375-383`) gana un segundo estado — **mensajes sin
+  leer** pinta ámbar y manda sobre el azul de "hay feedback"; ambos estados van
+  al `aria-label` del card (*"… · 2 mensajes sin leer"*). Datos: el mapa
+  no-leídos-por-asignación de §2.4 (una query por plan, en memoria).
+- **Roster/dashboard** (jornada 1 del guion, "1 vista, sin clics"):
+  - `fetchCoachRoster` (`lib/athletes/roster-queries.ts:711-740`) pasa de 6 a
+    **7 batch queries** en su `Promise.all`: `batchUnreadMessages(supabase,
+    athleteIds)` → `Map<athleteId, count>` (una query, índice `cam_unread_idx`).
+  - `AthleteRosterRow` gana `unreadMessages: number` (sorteable en
+    `AthleteRosterTable`).
+  - `RiskRibbon` (`components/dashboard/risk-ribbon.tsx:13`) extiende
+    `RiskCondition` con `"unread-messages"` y añade el 4º pill, mismo patrón
+    que los otros tres (botón + icono + contador + `onFilter`):
+
+```
+[⚠ 2 atletas con fatiga elevada] [📶 1 sin sync Strava] [💬 3 con mensajes sin leer]
+```
+
+  Se cuenta en **no-leídos** (backlog acumulado), no "desde ayer": mismo
+  lenguaje que los otros pills y robusto si el coach no entra a diario.
+
+### 5.3 Lado atleta — app hermana (`entrenos-atleta`, superficie principal)
+
+El ancla rica ya existe (`mapa-y-divergencias.md` §4.2): la tarjeta de
+asignación con su `<details>` de feedback. El hilo se cuelga **al lado** de
+ese formulario:
+
+```
+┌─ AssignmentCard (app atleta, /calendario/dia/…) ──┐
+│ Natación · 3x800 Z3 · 45min      [Completado ✓]   │
+│ [Marcar hecho] [Saltar]                           │
+│ ▸ Editar feedback        (RPE / feeling / nota)   │
+│ ▾ Conversación con tu entrenador  (1 nueva)       │
+│     tú · ayer 19:02  "el 3x800 se me hizo…"       │
+│     coach · hoy 08:15 "Normal, venías de…"        │
+│   [ Escribe…                        ] [Enviar]    │
+└───────────────────────────────────────────────────┘
+```
+
+- Escribir → `supabase.rpc("athlete_post_message", { p_athlete_id,
+  p_assignment_id, p_body })`. Abrir el desplegable con no-leídos →
+  `athlete_mark_thread_read`.
+- Chip global de no-leídos en la home/agenda: `count` bajo la policy
+  `cam_athlete_read` (§2.4, tercera fila).
+- **Este repo NO implementa esta superficie** — la habilita vía contrato
+  (§5.4). El trabajo en el repo hermano es suyo, con este spec como referencia.
+
+### 5.4 El contrato con la app hermana (SQL-only, cero acoplamiento)
+
+La app atleta consume la feature **sin importar nada de este repo**:
+
+| Pieza del contrato | Qué es | Estabilidad |
+|---|---|---|
+| Policy `cam_athlete_read` | SELECT de sus propias filas (`fn_athlete_is_self`) | Estable desde F0 |
+| RPC `athlete_post_message(p_athlete_id, p_body, p_assignment_id)` → `uuid` | Única escritura de mensajes del atleta | Firma estable; F2 SOLO relaja el rechazo de ancla NULL (aditivo, no breaking) |
+| RPC `athlete_mark_thread_read(p_athlete_id, p_assignment_id)` → `int` | Marca leído un hilo (`NULL` = hilo suelto) | Estable desde F0 |
+| Semántica de badges | `sender_role='coach' ∧ read_at NULL` = "para ti"; el receptor marca, nunca el autor | Estable |
+| Tipos | Regenerar `database.types.ts` del repo atleta tras aplicar la migración — está congelado ~66 migraciones atrás (`docs/specs/app-atleta/f1-contrato/README.md` §5); hasta regenerar, las RPCs se llaman sin tipado | Operativa, una vez |
+
+Es exactamente la relación que ya funciona en `athlete_threshold_proposals`
+(el atleta propone por RPC, el coach resuelve en su app) y en
+`athlete_log_assignment` (a la inversa) — ningún concepto nuevo para el repo
+hermano.
+
+### 5.5 Lado atleta — `/perfil` de ESTE repo (consumidor-testigo del contrato)
+
+`/perfil` (`app/(app)/perfil/page.tsx`) es superficie real del atleta
+autenticado en este repo (form de perfil + PMC), sin vista de asignaciones.
+Gana una card "Mensajes con tu entrenador" que consume **el mismo contrato
+que la app hermana** (SELECT bajo `cam_athlete_read` + las dos RPCs — NO las
+policies/actions del coach):
+
+```
+┌─ /perfil ──────────────────────────────────────────┐
+│ Tu perfil            │  Mensajes con tu entrenador │
+│ [form campos]        │  ── mar 4 ago · Natación ── │
+│                      │  tú: "el 3x800 se me…"      │
+│ Tu PMC (90d)         │  coach: "Normal, venías…"   │
+│ [gráfica]            │  ── (sueltos) ── (F2)       │
+│                      │  [ Escribe… ] [Enviar]      │
+└──────────────────────┴─────────────────────────────┘
+```
+
+- `app/(app)/perfil/fetch-self-messages.ts` (colocado, patrón
+  `fetch-self-pmc.ts`): últimos ~30 días de mensajes del canal agrupados por
+  ancla (con fecha/disciplina de la asignación para el rótulo del grupo).
+- Doble función: (1) honra que `/perfil` ya es superficie del atleta aquí;
+  (2) **prueba viva del contrato** — si `/perfil` funciona solo con
+  SELECT+RPCs, la app hermana también podrá (dogfooding del contrato en el
+  mismo repo donde vive la migración, sin esperar al repo hermano).
+- No se construye calendario en `/perfil` (sobre-alcance descartado ya en v1):
+  la card lista mensajes agrupados, no asignaciones.
+
+### 5.6 Capa de datos común (este repo)
+
+```
+lib/messages/
+  types.ts        CoachAthleteMessage (fila) + UnreadByAthlete + ThreadKey
+  queries.ts      server-only: fetchThread(athleteId, assignmentId|null),
+                  fetchUnreadByAthlete(athleteIds)  ← batch roster,
+                  fetchUnreadMapForPlan(athleteId), fetchChannelWindow(athleteId, days)
+  queries.test.ts
+  mutations.ts    server-only (sin "use server"): insertMessageAsCoach,
+                  markThreadReadAsCoach  — el lado atleta NO pasa por aquí (RPCs)
+  mutations.test.ts
+  rpe-divergence.ts        F1: puras (srpeLoad, calibración, señal) + test
+components/messages/
+  coach-athlete-thread.tsx  compartido coach (sheet) / atleta (/perfil)
+  unread-dot.tsx            estado del FeedbackDot ampliado
+```
+
+Zod en `lib/schemas.ts`: `coachMessageCreateSchema` (`athlete_id` uuid,
+`assignment_id` uuid nullable, `body` trim 1..2000 — mismo tope que el CHECK).
+
+---
+
+## 6. Fases
+
+| Fase | Contenido | Esfuerzo | Depende de |
+|---|---|---|---|
+| **F0 — hilo por asignación + badges** | Migración (§2.3 + §3: tabla, trigger, 3 índices, 4 policies, grants, 2 RPCs) + regenerar tipos AQUÍ · `lib/messages/` + schema + actions coach · hilo en `AssignmentDetailSheet` · dot ámbar en `AssignmentCard` · 7ª batch query + columna roster + 4º pill `RiskRibbon` · card de `/perfil` vía contrato · aviso al repo hermano (regenerar tipos + anclar hilo en su `AssignmentCard`) | **M-L** total: migración **S**, coach UI **M**, `/perfil` **S** (el trabajo del repo hermano no computa aquí) | — |
+| **F1 — sRPE + divergencia como señal** | `rpe-divergence.ts` (puras + tests) · señal en `lib/coaching/principles.ts` (patrón `session_spike`) · chip junto al hilo en el sheet · anclas CR-10 en tooltips (ambos repos) · parámetros como valores configurables | **S-M** (la captura YA existe — la v1/backlog estimaban M asumiendo construirla) | F0 (el chip vive junto al hilo) — la función pura puede empezar antes |
+| **F2 — mensajes sueltos** | Relajar el rechazo de ancla NULL en `athlete_post_message` (una línea + tests) · hilo suelto en sheet del coach (pestaña/sección "General" por atleta, misma `coach-athlete-thread`) · sección "sueltos" en `/perfil` · inbox/chip en app hermana | **M** (la tabla, RLS, índices y badges ya lo soportan desde F0 por diseño) | F0 |
+
+Paralelización: dentro de F0, la migración bloquea todo; coach-UI y
+`/perfil` avanzan en paralelo una vez fijada la interfaz de
+`coach-athlete-thread.tsx`. F1-puras puede solaparse con F0-UI.
+
+Riesgo de coordinación (heredado de v1 §7.4, sigue vigente): F0 toca
+`roster-queries.ts` / `risk-ribbon.tsx` / `athlete-roster-table.tsx`, ficheros
+calientes de otros carriles — diseñar el pill/columna como add-on aditivo y
+verificar `main` antes de tocar.
+
+---
+
+## 7. Decisiones abiertas para el coach (máx. 5)
+
+1. **Borrar una asignación con conversación: ¿conservar o borrar el hilo?**
+   Diseñado: `ON DELETE SET NULL` — los mensajes sobreviven como sueltos
+   (historia de la relación > ciclo de vida del plan). Alternativa: CASCADE
+   (muere con la sesión, como la v1). **Recomiendo SET NULL** ✅.
+2. **¿Mensajes append-only o con edición/borrado propio?** Diseñado:
+   append-only en F0-F2 (sin policies de UPDATE de body ni DELETE; typo → se
+   escribe otro mensaje). **Recomiendo append-only** ✅ — reduce superficie de
+   RLS y de "reescribir historia"; si duele de verdad, V3 con `edited_at`.
+3. **Divergencia sRPE-vs-ECO: ¿solo en el sheet o también al roster?**
+   Diseñado: F1 solo chip en el sheet; defaults `±30% · 3 sesiones · 14d`
+   sobre mediana propia, todo configurable. **Recomiendo validar en sheet con
+   datos reales 2-4 semanas antes de subirla al roster** ✅ — una señal ruidosa
+   en la jornada-1 quema la confianza en todas las demás.
+4. **Marcar-leído del coach: ¿al abrir el sheet o con clic explícito?**
+   Diseñado: automático al abrir el sheet (patrón v1). Matiz: abrir el sheet
+   por otra razón (editar warmup) también marca leído. **Recomiendo
+   automático** ✅ — el coste de un "leído" de más es menor que el de badges
+   que nunca se apagan.
+5. **`/perfil` (este repo): ¿mantener su card de mensajes cuando la app
+   hermana tenga la suya?** **Recomiendo mantenerla** ✅ como
+   consumidor-testigo del contrato (§5.5) mientras sea una card barata;
+   retirarla solo si diverge o confunde. Decisión reversible sin tocar BD.
+
+---
+
+## 8. Referencias
+
+- `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md` — D2/D3/D8 (§1), gap #1 (§7.2), jornadas 2 y 8 (§7.1).
+- `docs/specs/autoria-directa-entrenador/review-2-backlog.md` — candidatos #5 y #6; #2b (rango propio del atleta).
+- `docs/specs/autoria-directa-entrenador/review-3-en-vivo-y-mcp.md` — §3 (#1: *"merece diseño propio — arrancarlo como spec"*), §2.3, §4.3.
+- `docs/specs/app-atleta/mapa-y-divergencias.md` — §3 (quién escribe qué), §4.1-4.3 (correcciones a la v1), §5 (P1 #3 y #4).
+- `docs/specs/app-atleta/f1-contrato/README.md` — patrón contrato-primero con el repo hermano; tipos congelados.
+- Migraciones patrón (este repo): `20260720120000_athlete_threshold_proposals.sql` (helpers athlete-scoped + escritura por RPC + GRANT narrowing), `20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql` (57014), `20260629100000_optimize_rls_auth_uid_initplan.sql` (initplan), `20260718120000_perf_indexes_57014.sql` (índices día 1), `20260603140000_athlete_coach_notes.sql` (contraste privado).
+- Migraciones patrón (repo atleta): `20260529120000_athlete_self_service.sql` (cadena de lectura del atleta + `athlete_log_assignment`), `20260530193219_athlete_rpe_feeling.sql` (CHECKs RPE/feeling + RPC v2).
+- Código citado: `components/periodization/assignment-detail-sheet.tsx`, `components/periodization/assignment-card.tsx`, `entrenos-atleta/components/assignment-card.tsx`, `lib/periodization/utils.ts`, `lib/periodization/queries.ts:107-135`, `lib/athletes/roster-queries.ts`, `components/dashboard/risk-ribbon.tsx`, `lib/planning/eco-load.ts`, `app/(app)/perfil/*`, `lib/athletes/current-athlete.ts`.
+- Evidencia sRPE: Foster et al. 2001 (session-RPE, validez); Saw et al. 2016 (revisión: lo subjetivo más sensible que lo objetivo) — vía `review-2-backlog.md` #6 y `docs/metodologias/monitorizacion-carga-dia-a-dia.md`.
