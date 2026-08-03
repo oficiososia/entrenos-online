@@ -40,6 +40,29 @@ No le pedimos al atleta que cambie de plataforma; al contrario, cada plan que
 generamos es contenido nuevo que entra en su ecosistema y da motivos para
 quedarse. Eso es lo que somos de verdad y es además lo que a ellos les conviene.
 
+## La evidencia que cambia la conversación (hallazgo, ago-2026)
+
+La página oficial de apps compatibles de TrainingPeaks
+([trainingpeaks.com/upload](https://www.trainingpeaks.com/upload/)) tiene una
+**categoría "Coaching"** con: **2PEAK, AI Endurance, ARC by Lumin Sports,
+EnduroCo, Join Sports, MōTTIV, Spoked, TrainerDay y Wild.AI**. Casi todos son
+generadores de planes con IA — es decir, **exactamente nuestra categoría**. Y de
+Join, la propia ficha de TrainingPeaks dice que exporta *"planned and completed
+workouts"*.
+
+Conclusión: TrainingPeaks **ya concede escritura de planificados a generadores
+de planes con IA**, y el §23 no se les está aplicando. No somos un caso raro que
+haya que explicar desde cero; somos un caso que ellos ya tienen catalogado. La
+solicitud deja de ser "a ver si suena la flauta" y pasa a ser "queremos entrar
+donde ya están 2PEAK, MōTTIV y AI Endurance".
+
+**Contraste que conviene tener presente**: TrainerRoad, uno de sus partners más
+grandes, **NO** puede empujar planificados — su propio soporte lo dice sin
+rodeos: *"Unfortunately planned activities cannot be pushed to TrainingPeaks"*,
+solo suben lo completado. Así que el permiso no viene por ser partner: se
+concede por caso de uso. El de coaching lo tiene; el de plataformas de entreno
+indoor, no.
+
 ---
 
 ## Borrador (inglés) — TrainingPeaks
@@ -69,6 +92,16 @@ quedarse. Eso es lo que somos de verdad y es además lo que a ellos les conviene
 > sync their device, and every plan we generate is new content flowing into
 > your platform. If that use case doesn't fit your partner criteria, I'd rather
 > know now than build on the wrong assumption.
+>
+> I see this is a use case you already support: your compatible-apps page lists
+> a Coaching category with 2PEAK, AI Endurance, MōTTIV, Join, Spoked and others
+> — Join's entry mentions exporting planned and completed workouts. We'd like
+> to sit in that same category, with the same scope.
+>
+> One thing that matters to us more than to most: **structured swim workouts**.
+> Our coaches are triathlon coaches and swim is where they spend most of their
+> design time — it's also the part that no self-service route (`.zwo`) can
+> carry today, which is why we're asking rather than working around it.
 >
 > Happy to share the product, a sample of the workout structures we generate,
 > and to run against the sandbox first.
