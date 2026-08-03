@@ -40,6 +40,8 @@ import { PeriodizationTimeline } from "@/components/periodization/periodization-
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
+import { PlanTemplateSaveDialog } from "@/components/periodization/plan-template-save-dialog";
+import { planTemplatesFeatureAvailable } from "@/app/(app)/periodization/template-actions";
 import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
 import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
@@ -136,6 +138,7 @@ export default async function PeriodizationDetailPage({
     coachAthletes,
     testAthleteIds,
     trainingPhases,
+    planTemplatesAvailable,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -172,6 +175,9 @@ export default async function PeriodizationDetailPage({
     // request ya lo resuelve dentro de fetchPeriodizationById, así que no
     // añade round-trip real.
     fetchTrainingPhases(),
+    // L1 plantillas: sonda de despliegue. `false` (42P01, migración sin
+    // aplicar) → el botón "Guardar como plantilla" no se pinta (fail-soft).
+    planTemplatesFeatureAvailable(),
   ]);
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
@@ -537,6 +543,12 @@ export default async function PeriodizationDetailPage({
             periodizationId={periodization.id}
             label="Exportar plan (CSV)"
           />
+          {planTemplatesAvailable ? (
+            <PlanTemplateSaveDialog
+              periodizationId={periodization.id}
+              planName={periodization.name}
+            />
+          ) : null}
           <ClonePeriodizationDialog
             sourcePeriodizationId={periodization.id}
             sourcePeriodizationName={periodization.name}

@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { PeriodizationListTable } from "@/components/periodization/periodization-list-table";
 import { NewPeriodizationLauncher } from "@/components/periodization/new-periodization-launcher";
+import { PlanTemplateSection } from "@/components/periodization/plan-template-section";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizations";
 import {
@@ -21,6 +22,7 @@ import {
   type TestVisibilitySearchParams,
 } from "@/lib/athletes/test-visibility";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
+import { listMyPlanTemplates } from "./template-actions";
 
 interface PeriodizationIndexPageProps {
   searchParams: Promise<TestVisibilitySearchParams>;
@@ -48,6 +50,9 @@ export default async function PeriodizationIndexPage({
     trainingPhases,
     testAthleteIds,
     aEvents,
+    // L1 plantillas: null = tabla sin desplegar (42P01) → la sección y la vía
+    // "Desde plantilla" desaparecen enteras (fail-soft), la página no rompe.
+    planTemplates,
   ] = await Promise.all([
     fetchPeriodizationsByCoach(),
     fetchCoachAthletes(),
@@ -55,6 +60,7 @@ export default async function PeriodizationIndexPage({
     fetchTrainingPhases(),
     fetchTestAthleteIds(supabase, user.id),
     fetchCoachAGoalEvents(supabase),
+    listMyPlanTemplates(),
   ]);
 
   // El filtro se aplica aquí (no en `fetchPeriodizationsByCoach`) porque esa
@@ -91,6 +97,7 @@ export default async function PeriodizationIndexPage({
           testAthleteIds={includeTest ? [] : Array.from(testAthleteIds)}
           methodologies={methodologies}
           trainingPhases={trainingPhases}
+          templatesCount={planTemplates?.length ?? 0}
         />
       </div>
 
@@ -99,6 +106,19 @@ export default async function PeriodizationIndexPage({
       ) : (
         <PeriodizationListTable groups={groups} />
       )}
+
+      {/* Plantillas del coach (L1). Solo si las tablas ya existen — con la
+          migración sin aplicar, `planTemplates` es null y no hay sección. */}
+      {planTemplates !== null ? (
+        <PlanTemplateSection
+          templates={planTemplates}
+          athletes={allAthletes}
+          testAthleteIds={includeTest ? [] : Array.from(testAthleteIds)}
+          aEvents={aEvents}
+          trainingPhases={trainingPhases}
+          methodologies={methodologies}
+        />
+      ) : null}
     </div>
   );
 }

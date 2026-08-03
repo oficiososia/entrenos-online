@@ -10,6 +10,12 @@
  * clásico (NewPeriodizationDialog), que sigue existiendo intacto para los otros
  * puntos de entrada (perfil de atleta, command palette).
  *
+ * TERCERA VÍA (L1 plantillas, diseno-plantilla-adaptador.md): "Desde
+ * plantilla" — un ancla a la sección #plantillas de esta misma página, donde
+ * viven los botones Aplicar. Solo aparece si el coach TIENE plantillas
+ * (`templatesCount > 0`); con la tabla sin desplegar el server pasa 0 y la vía
+ * no existe (fail-soft).
+ *
  * Ver docs/specs/alta-conversacional-periodizacion/spec.md §9 (convivencia, no
  * sustitución).
  */
@@ -17,7 +23,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Plus } from "lucide-react";
+import { LayoutTemplate, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
@@ -47,6 +53,12 @@ interface NewPeriodizationLauncherProps {
   trainingPhases?: TrainingPhaseLite[];
   /** Si viene, el atleta se bloquea a este id en ambas superficies. */
   defaultAthleteId?: string;
+  /**
+   * Nº de plantillas del coach (L1). >0 pinta la vía "Desde plantilla"
+   * (ancla a #plantillas). Los llamantes que no lo pasan (perfil de atleta)
+   * se comportan exactamente como antes.
+   */
+  templatesCount?: number;
 }
 
 export function NewPeriodizationLauncher({
@@ -55,6 +67,7 @@ export function NewPeriodizationLauncher({
   methodologies = [],
   trainingPhases = [],
   defaultAthleteId,
+  templatesCount = 0,
 }: NewPeriodizationLauncherProps) {
   // El botón primario navega a la superficie conversacional a pantalla
   // completa. Si hay atleta preseleccionado, lo pasamos por query param para
@@ -104,25 +117,37 @@ export function NewPeriodizationLauncher({
         Nueva periodización
       </Button>
 
-      {/* Escape hatch discreto hacia el formulario clásico. El diálogo se
-          controla por su propio trigger interno. La `key` cambia en cuanto
-          resolvemos el traspaso (haya borrador o no), forzando el remontaje
-          para que el diálogo lea `autoOpen`/`initialValues` en sus
-          inicializadores de estado. Antes dependía de `value`, así que con
-          `?form=1` pero sin borrador nunca remontaba y no llegaba a abrirse. */}
-      <NewPeriodizationDialog
-        key={handoff.done ? "resolved" : "pending"}
-        athletes={athletes}
-        testAthleteIds={testAthleteIds}
-        methodologies={methodologies}
-        trainingPhases={trainingPhases}
-        defaultAthleteId={defaultAthleteId}
-        triggerLabel="Prefiero el formulario"
-        triggerVariant="outline"
-        triggerSize="sm"
-        autoOpen={autoOpenForm && handoff.done}
-        initialValues={handoff.value}
-      />
+      <div className="flex items-center gap-1">
+        {/* Tercera vía: aplicar una plantilla existente (ancla a la sección
+            #plantillas de esta página). Solo si hay plantillas — con la tabla
+            sin desplegar el server pasa 0 y esto no se pinta. */}
+        {templatesCount > 0 ? (
+          <Button variant="outline" size="sm" render={<Link href="#plantillas" />}>
+            <LayoutTemplate aria-hidden="true" />
+            Desde plantilla
+          </Button>
+        ) : null}
+
+        {/* Escape hatch discreto hacia el formulario clásico. El diálogo se
+            controla por su propio trigger interno. La `key` cambia en cuanto
+            resolvemos el traspaso (haya borrador o no), forzando el remontaje
+            para que el diálogo lea `autoOpen`/`initialValues` en sus
+            inicializadores de estado. Antes dependía de `value`, así que con
+            `?form=1` pero sin borrador nunca remontaba y no llegaba a abrirse. */}
+        <NewPeriodizationDialog
+          key={handoff.done ? "resolved" : "pending"}
+          athletes={athletes}
+          testAthleteIds={testAthleteIds}
+          methodologies={methodologies}
+          trainingPhases={trainingPhases}
+          defaultAthleteId={defaultAthleteId}
+          triggerLabel="Prefiero el formulario"
+          triggerVariant="outline"
+          triggerSize="sm"
+          autoOpen={autoOpenForm && handoff.done}
+          initialValues={handoff.value}
+        />
+      </div>
     </div>
   );
 }
