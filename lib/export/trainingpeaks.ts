@@ -19,6 +19,7 @@
  * por `lib/export/export-queries.ts` (server-only).
  */
 
+import { toCsv } from "@/lib/export/csv";
 import {
   disciplineLabel,
   formatDuration,
@@ -524,18 +525,6 @@ export function sessionToPlainText(input: {
 /* CSV (RFC 4180)                                                             */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Escapa un campo CSV según RFC 4180: si contiene coma, comilla doble, salto
- * de línea o retorno de carro, se envuelve en comillas dobles y las comillas
- * internas se duplican.
- */
-function escapeCsvField(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
 /** Convierte un `TPWorkoutRow` a un array de strings en el orden de la cabecera. */
 function rowToFields(row: TPWorkoutRow): string[] {
   return [
@@ -556,10 +545,5 @@ function rowToFields(row: TPWorkoutRow): string[] {
  * multilínea quedan dentro de un campo entrecomillado.
  */
 export function rowsToCsv(rows: ReadonlyArray<TPWorkoutRow>): string {
-  const lines: string[] = [];
-  lines.push(TP_CSV_HEADER.join(","));
-  for (const row of rows) {
-    lines.push(rowToFields(row).map(escapeCsvField).join(","));
-  }
-  return lines.join("\r\n");
+  return toCsv(TP_CSV_HEADER, rows.map(rowToFields));
 }

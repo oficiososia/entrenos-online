@@ -31,6 +31,17 @@ import {
 } from "@/lib/workouts/zwo";
 import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
 import { createZip, type ZipEntry } from "@/lib/export/zip";
+import {
+  buildIndexCsv,
+  buildReadme,
+  dayIndex,
+  dayLabel,
+  planEntryName,
+  uniqueName,
+  weekFolderName,
+  type PlanIndexRow,
+} from "@/lib/export/plan-layout";
+import { disciplineLabel } from "@/lib/format";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de salida                                                            */
@@ -79,50 +90,67 @@ function textFilename(name: string): string {
   return zwoFilename(name).replace(/\.zwo$/, ".txt");
 }
 
-/** Nombre único dentro de un zip: `YYYY-MM-DD-slug.ext` (evita colisiones). */
-function uniqueEntryName(
-  used: Set<string>,
-  date: string,
-  base: string,
-): string {
-  let candidate = `${date}-${base}`;
-  let i = 2;
-  while (used.has(candidate)) {
-    const dot = base.lastIndexOf(".");
-    const stem = dot >= 0 ? base.slice(0, dot) : base;
-    const ext = dot >= 0 ? base.slice(dot) : "";
-    candidate = `${date}-${stem}-${i}${ext}`;
-    i++;
-  }
-  used.add(candidate);
-  return candidate;
-}
+/* -------------------------------------------------------------------------- */
+/* Recolección de assignments (con su fase y su semana)                       */
+/* -------------------------------------------------------------------------- */
 
-/* -------------------------------------------------------------------------- */
-/* Recolección de assignments (con su fase)                                   */
-/* -------------------------------------------------------------------------- */
+/** Datos de la semana (microciclo) a la que pertenece un assignment. */
+interface WeekInfo {
+  /** Nº de semana DEL PLAN (1..N), no del mesociclo: es lo que ordena el zip. */
+  number: number;
+  weekStart: string | null;
+  type: string | null;
+}
 
 interface AssignmentWithPhase {
   assignment: AssignmentRow;
   phaseName: string | null;
+  week: WeekInfo;
 }
+
+/**
+ * Numera todas las semanas del plan 1..N por `week_start`. El número es global
+ * (del plan) a propósito: el entrenador monta UN Training Plan en TP con sus
+ * semanas numeradas de corrido, no un plan por mesociclo.
+ */
+function buildWeekInfoById(
+  periodization: PeriodizationDetail,
+): Map<string, WeekInfo> {
+  const micros = periodization.mesocycles
+    .flatMap((meso) => meso.microcycles)
+    .slice()
+    .sort((a, b) => a.week_start.localeCompare(b.week_start));
+
+  return new Map(
+    micros.map((mc, i) => [
+      mc.id,
+      { number: i + 1, weekStart: mc.week_start, type: mc.microcycle_type },
+    ]),
+  );
+}
+
+const UNKNOWN_WEEK: WeekInfo = { number: 1, weekStart: null, type: null };
 
 function collectAssignments(
   periodization: PeriodizationDetail,
   predicate?: (microcycleId: string) => boolean,
 ): AssignmentWithPhase[] {
+  const weekById = buildWeekInfoById(periodization);
   const out: AssignmentWithPhase[] = [];
   for (const meso of periodization.mesocycles) {
     const phaseName = meso.phase?.name ?? null;
     for (const mc of meso.microcycles) {
       if (predicate && !predicate(mc.id)) continue;
+      const week = weekById.get(mc.id) ?? UNKNOWN_WEEK;
       for (const a of mc.assignments) {
-        out.push({ assignment: a, phaseName });
+        out.push({ assignment: a, phaseName, week });
       }
     }
   }
-  out.sort((a, b) =>
-    a.assignment.scheduled_date.localeCompare(b.assignment.scheduled_date),
+  out.sort(
+    (a, b) =>
+      a.week.number - b.week.number ||
+      a.assignment.scheduled_date.localeCompare(b.assignment.scheduled_date),
   );
   return out;
 }
@@ -130,7 +158,7 @@ function collectAssignments(
 function findAssignment(
   periodization: PeriodizationDetail,
   assignmentId: string,
-): AssignmentWithPhase | null {
+): { assignment: AssignmentRow; phaseName: string | null } | null {
   for (const meso of periodization.mesocycles) {
     const phaseName = meso.phase?.name ?? null;
     for (const mc of meso.microcycles) {
@@ -139,41 +167,6 @@ function findAssignment(
     }
   }
   return null;
-}
-
-function findMicrocycleExists(
-  periodization: PeriodizationDetail,
-  microcycleId: string,
-): boolean {
-  return periodization.mesocycles.some((m) =>
-    m.microcycles.some((mc) => mc.id === microcycleId),
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Manifiesto del zip                                                         */
-/* -------------------------------------------------------------------------- */
-
-function buildManifest(counts: { zwo: number; text: number }): string {
-  return [
-    "Export a TrainingPeaks — Entrenos Online",
-    "",
-    `Ficheros .zwo (estructura): ${counts.zwo}`,
-    `Ficheros .txt (texto): ${counts.text}`,
-    "",
-    "Cómo importar:",
-    "1. Los .zwo se importan a tu Workout Library de TrainingPeaks",
-    "   (Calendar > Workout Library > Import), varios a la vez.",
-    "2. Arrastra cada workout al día/atleta correspondiente.",
-    "3. Los .txt (natación y sesiones sin estructura) van como texto:",
-    "   pégalos en la descripción del workout, o reconstrúyelos en el",
-    "   Structured Workout Builder de TP.",
-    "",
-    "Nota: el mapeo de <name>/<description> del .zwo a Título/Descripción",
-    "en TrainingPeaks es lo esperado pero no está verificado oficialmente.",
-    "La intensidad va como % del umbral; TrainingPeaks calcula el ritmo/",
-    "potencia concretos desde el umbral del atleta en SU perfil de TP.",
-  ].join("\n");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -224,41 +217,85 @@ export async function getAssignmentZwo(
   };
 }
 
-/** Empaqueta una lista de assignments en un `.zip`. */
+/**
+ * Empaqueta una lista de assignments en un `.zip` listo para montar un
+ * Training Plan en TrainingPeaks: carpeta por semana, ficheros nombrados
+ * `S<semana>-D<dia>-<dia>-<sesion>`, más `_INDICE.csv` y `_LEEME.txt`.
+ *
+ * `groupByWeek` va a false en el export de UNA semana: ahí la carpeta no
+ * añadiría información (ya lo dice el nombre del zip) y solo mete un clic.
+ */
 function buildBatch(
   items: AssignmentWithPhase[],
   zipName: string,
+  options: { groupByWeek: boolean },
 ): BatchZwoResult {
   const used = new Set<string>();
   const entries: ZipEntry[] = [];
+  const indexRows: PlanIndexRow[] = [];
   const counts = { zwo: 0, text: 0 };
+  const weeks = new Set<number>();
 
-  for (const { assignment, phaseName } of items) {
+  for (const { assignment, phaseName, week } of items) {
     const input = assignmentToZwoInput(assignment);
     const zwo = input ? buildZwo(input) : null;
     const date = assignment.scheduled_date;
 
+    // Metadatos legibles (nombre de la sesión, disciplina) para el índice.
+    const meta = buildExportSessionFromAssignment(assignment, phaseName);
+
+    let base: string;
+    let data: string;
+    let format: "zwo" | "txt";
+
     if (zwo && zwo.ok && input) {
-      const name = uniqueEntryName(used, date, zwoFilename(input.name));
-      entries.push({ name, data: zwo.xml });
-      counts.zwo++;
+      base = zwoFilename(input.name);
+      data = zwo.xml;
+      format = "zwo";
     } else {
       const text = assignmentToText(assignment, phaseName);
       // Solo añadimos un .txt si hay algo que escribir.
       if (!text.trim()) continue;
-      const baseName = textFilename(input?.name ?? "entrenamiento");
-      const name = uniqueEntryName(used, date, baseName);
-      entries.push({ name, data: text });
-      counts.text++;
+      base = textFilename(input?.name ?? "entrenamiento");
+      data = text;
+      format = "txt";
     }
+
+    const day = dayIndex(week.weekStart, date);
+    const label = dayLabel(date);
+    const filename = uniqueName(
+      used,
+      planEntryName({ weekNumber: week.number, dayIndex: day, dayLabel: label, base }),
+    );
+    const path = options.groupByWeek
+      ? `${weekFolderName(week.number, week.weekStart)}/${filename}`
+      : filename;
+
+    entries.push({ name: path, data });
+    weeks.add(week.number);
+    if (format === "zwo") counts.zwo++;
+    else counts.text++;
+
+    indexRows.push({
+      weekNumber: week.number,
+      weekStart: week.weekStart,
+      weekType: week.type,
+      dayIndex: day,
+      dayLabel: label,
+      date,
+      phaseName,
+      disciplineName: meta ? disciplineLabel(meta.disciplineCode) : "",
+      sessionName: meta?.name ?? input?.name ?? "",
+      path,
+      format,
+    });
   }
 
-  entries.unshift({ name: "_LEEME.txt", data: buildManifest(counts) });
+  entries.unshift(
+    { name: "_LEEME.txt", data: buildReadme({ counts, weeks: weeks.size }) },
+    { name: "_INDICE.csv", data: buildIndexCsv(indexRows) },
+  );
   return { zip: createZip(entries), filename: zipName, counts };
-}
-
-function isoToday(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /** Export en LOTE de una semana (microciclo) como `.zip`. */
@@ -268,9 +305,14 @@ export async function getMicrocycleZwoZip(
 ): Promise<BatchZwoResult | null> {
   const periodization = await fetchPeriodizationById(periodizationId);
   if (!periodization) return null;
-  if (!findMicrocycleExists(periodization, microcycleId)) return null;
+  const week = buildWeekInfoById(periodization).get(microcycleId);
+  if (!week) return null;
   const items = collectAssignments(periodization, (id) => id === microcycleId);
-  return buildBatch(items, `entrenos-semana-${isoToday()}.zip`);
+  return buildBatch(
+    items,
+    `entrenos-${weekFolderName(week.number, week.weekStart)}.zip`,
+    { groupByWeek: false },
+  );
 }
 
 /** Export en LOTE de toda la periodización como `.zip`. */
@@ -280,5 +322,6 @@ export async function getPeriodizationZwoZip(
   const periodization = await fetchPeriodizationById(periodizationId);
   if (!periodization) return null;
   const items = collectAssignments(periodization);
-  return buildBatch(items, `entrenos-periodizacion-${isoToday()}.zip`);
+  const slug = zwoFilename(periodization.name).replace(/\.zwo$/, "");
+  return buildBatch(items, `entrenos-plan-${slug}.zip`, { groupByWeek: true });
 }
