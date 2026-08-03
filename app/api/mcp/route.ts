@@ -44,9 +44,12 @@ import { MCP_ENV_KEYS, isAuthorized, readMcpConfig } from "@/lib/mcp/config";
 import { buildMcpServer } from "@/lib/mcp/server";
 import { logEvent } from "@/lib/logger";
 
-export const runtime = "nodejs";
-/** Nunca cacheable: lee datos vivos y crea propuestas. */
-export const dynamic = "force-dynamic";
+// Sin `export const runtime`/`dynamic`: con `cacheComponents` (next.config)
+// Next 16 RECHAZA esos segment configs en compilación ("not compatible with
+// nextConfig.cacheComponents"). No hacen falta: los route handlers son
+// dinámicos por defecto salvo que opten a caché con "use cache", y nodejs ya
+// es el runtime por defecto. La intención se conserva: nunca cacheable — lee
+// datos vivos y crea propuestas.
 
 function json(body: unknown, status: number, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(body), {
