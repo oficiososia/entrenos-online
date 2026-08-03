@@ -66,11 +66,12 @@ nuestro es fecha absoluta `YYYY-MM-DD`.
 entrenos-plan-<plan>.zip
 ├── _LEEME.txt                  instrucciones de las dos vías
 ├── _INDICE.csv                 semana · día · fecha · tipo · fase · disciplina · sesión · fichero
-├── S01-2026-08-10/
-│   ├── S01-D1-lun-series-umbral.zwo
-│   └── S01-D3-mie-tecnica-y-palas.txt
-└── S02-2026-08-17/
-    └── S02-D3-mie-rodaje-suave.zwo
+├── S01-2026-09-07/
+│   ├── S01-D2-mar-ciclismo-activar-y-recuperar-76-continuo-z1.zwo
+│   ├── S01-D2-mar-natacion-desarrollo-2x-8x50-c-1-r-3-o-200z1.txt
+│   └── S01-D2-mar-3-x-8-20-65-1rm-r-1m30.txt
+└── S02-2026-09-14/
+    └── S02-D4-jue-ciclismo-desarrollo-8x-60-z6-r-60-z1-40-z7.zwo
 ```
 
 Decisiones y por qué:
@@ -90,6 +91,32 @@ Decisiones y por qué:
   ese lo consumen herramientas, y un BOM les rompe la primera columna.
 - **El export de UNA semana no crea carpeta** (no añadiría información) pero
   conserva su número de semana del plan: `entrenos-S03-2026-08-10.zip`.
+- **El título lleva la descripción** (`lib/workouts/workout-title.ts`). Un
+  workout de catálogo no tiene nombre propio, solo su bloque: titularlo
+  "Ciclismo · Desarrollo" hacía que en dos semanas del plan real salieran tres
+  entrenos con el mismo nombre, y en la Workout Library de TP eso es una lista
+  inservible. Igual con los libres, que salían todos como "Entrenamiento libre"
+  (75 sesiones de fuerza en este plan).
+
+## 2.1 Cuánto cruza realmente (plan Ironman Vitoria 2027, 38 semanas)
+
+Medido sobre las 368 sesiones del plan real, no estimado:
+
+| | Sesiones | % |
+|---|---|---|
+| `.zwo` (estructura importable) | 200 | 54% |
+| `.txt` (solo texto) | 168 | 46% |
+
+Y el desglose de lo que NO cruza: **75 fuerza** (entrenos libres, sin
+disciplina), **74 natación** (TP no representa estilo/material/drills) y **19
+carrera por distancia** (`24x800Z3`, `18x500Z3`: convertirlas exigiría
+inventar una velocidad, el dato absoluto que por doctrina no exportamos).
+
+Las dos primeras estaban asumidas; la tercera es la que duele, porque son
+sesiones de calidad. Si se quisieran recuperar, la vía limpia es el
+`Workout Structure Object` nativo de TP, que sí admite `Length.Unit = "Meter"`
+con `IntensityTarget` en % del umbral — pero eso vive detrás de la Partner API
+(§1), no del `.zwo`.
 
 ---
 
