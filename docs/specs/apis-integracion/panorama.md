@@ -1,5 +1,14 @@
 # Panorama de APIs de integración (investigación 2026-07-20)
 
+> ⚠️ **PARCIALMENTE SUPERADO (agosto 2026).** Varias de sus conclusiones se han
+> verificado y CORREGIDO en [`dispositivos-y-lectura.md`](dispositivos-y-lectura.md),
+> que es el documento a leer primero. En corto: intervals.icu sí es un puente,
+> pero al RELOJ (Garmin, COROS, Wahoo, Suunto, Zwift), no a TrainingPeaks; el
+> programa de desarrolladores de Garmin está **cerrado a altas nuevas desde
+> ~marzo 2026**; Strava ha añadido cláusulas que chocan con un modelo
+> coach-atleta y con el copiloto; y Garmin compró TrainingPeaks el 22-jul-2026.
+> Este documento se conserva por su marco de dos capas, que sigue siendo válido.
+
 > **Naturaleza de este documento.** Es un MAPA para decidir dónde profundizar, no
 > verdad de ingeniería. Sale de cuatro sondas ligeras (modelo Haiku, WebSearch) y
 > cada cifra o afirmación fuerte está marcada como **[confirmar]** donde
