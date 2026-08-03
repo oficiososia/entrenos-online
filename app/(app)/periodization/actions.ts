@@ -38,6 +38,10 @@ import {
 import { proposeBlockObjectives } from "@/lib/periodization/propose-block-objectives";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 import {
+  disciplinesForModality,
+  seedDayPreferencesFromCoachPattern,
+} from "@/lib/periodization/coach-week-pattern";
+import {
   buildDuplicatedAssignmentRows,
   type CopyableAssignmentFields,
   type DuplicatedAssignmentRow,
@@ -368,6 +372,28 @@ export async function createPeriodization(
         console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
       }
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // SEMANA TIPO del coach → patrón de días del plan. Si el coach tiene default
+  // declarado (coach_week_pattern, migración 20260803110000), el plan NACE con
+  // él copiado a periodization_day_preferences — deja de repetirse plan a plan.
+  // Solo las disciplinas que este plan entrena (planModality, resuelta arriba
+  // para la propuesta de objetivos), y SIN pisar preferencias explícitas: la
+  // siembra rellena únicamente pares disciplina×tipo vacíos y escribe con ON
+  // CONFLICT DO NOTHING (si otro flujo del alta fijó un pin, el suyo gana).
+  // Fail-soft integral (el helper nunca lanza): tabla sin desplegar (42P01),
+  // sin patrón, o cualquier fallo → se omite con console.warn como mucho; el
+  // alta del plan JAMÁS se bloquea por esto. try/catch de cinturón por si
+  // acaso, mismo criterio no-fatal que los bloques vecinos.
+  // -------------------------------------------------------------------------
+  try {
+    await seedDayPreferencesFromCoachPattern(supabase, {
+      periodizationId: created.id,
+      planDisciplines: disciplinesForModality(planModality),
+    });
+  } catch (err) {
+    console.warn("[createPeriodization] seed semana tipo del coach (non-fatal)", err);
   }
 
   // -------------------------------------------------------------------------

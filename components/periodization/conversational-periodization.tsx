@@ -19,6 +19,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  CalendarDays,
   Loader2,
   Mic,
   Plus,
@@ -41,6 +42,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { formatDays } from "@/lib/format";
 
@@ -70,6 +78,16 @@ import {
   setAthleteWeeklyHoursTarget,
 } from "@/app/(app)/periodization/conversational-actions";
 import { VoiceInputGuide } from "@/components/periodization/voice-input-guide";
+import {
+  WeeklyPatternGrid,
+  type WeeklyPatternPersist,
+} from "@/components/periodization/weekly-pattern-grid";
+import {
+  deleteMyCoachWeekPatternPin,
+  fetchMyCoachWeekPattern,
+  upsertMyCoachWeekPatternPin,
+} from "@/app/(app)/periodization/coach-week-pattern-actions";
+import type { DayPreferenceItem } from "@/lib/periodization/day-preferences";
 import type { AthleteProfileLite } from "@/lib/periodization/conversational-draft";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
@@ -1239,6 +1257,12 @@ export function ConversationalPeriodizationSurface({
                         : "Se toman del perfil del atleta."}
                     </p>
                   </div>
+
+                  {/* Semana tipo del COACH (default reutilizable): el plan
+                      nacerá con este patrón sembrado en su rejilla de días.
+                      Si la tabla aún no está desplegada, el componente no
+                      renderiza nada (fail-soft 42P01). */}
+                  <CoachWeekPatternLine />
                 </div>
               </div>
 
@@ -1667,6 +1691,107 @@ function ChatBubble({ role, text }: ChatMessage) {
       >
         {text}
       </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Semana tipo del coach                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Chip "Semana tipo" del lienzo: anuncia que el plan nuevo nacerá con el
+ * patrón de días POR DEFECTO del coach (`coach_week_pattern`) y permite
+ * definirlo/editarlo en un dialog reutilizando la MISMA rejilla del plan
+ * (`WeeklyPatternGrid`) contra las actions del coach — no las del plan.
+ *
+ * Estados (según `fetchMyCoachWeekPattern`):
+ *  - `undefined` (cargando) o `null` (tabla sin desplegar — 42P01 — o error):
+ *    NO renderiza nada. La feature solo aparece con estado positivo.
+ *  - `[]`: "Definir mi semana tipo".
+ *  - N pines: "se aplicará tu patrón (N pines) · Editar".
+ *
+ * Editar aquí cambia SOLO el default (los planes ya creados no se tocan); la
+ * siembra real la hace createPeriodization al crear.
+ */
+function CoachWeekPatternLine() {
+  const [pattern, setPattern] = React.useState<DayPreferenceItem[] | null | undefined>(undefined);
+  const [open, setOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchMyCoachWeekPattern()
+      .then((items) => {
+        if (!cancelled) setPattern(items);
+      })
+      .catch((err) => {
+        // Mismo criterio fail-soft que la action: sin estado positivo, no hay chip.
+        console.error("[CoachWeekPatternLine] fetch", err);
+        if (!cancelled) setPattern(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // La rejilla persiste contra el DEFAULT del coach (no contra un plan).
+  const persist = React.useMemo<WeeklyPatternPersist>(
+    () => ({
+      upsert: (item) => upsertMyCoachWeekPatternPin(item),
+      remove: (item) => deleteMyCoachWeekPatternPin(item),
+    }),
+    [],
+  );
+
+  if (pattern == null) return null;
+
+  const editLinkClass =
+    "font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
+
+  return (
+    <div className="sm:col-span-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs">
+      <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="font-medium text-foreground">Semana tipo:</span>
+      {pattern.length > 0 ? (
+        <>
+          <span className="text-muted-foreground">
+            se aplicará tu patrón ({pattern.length} {pattern.length === 1 ? "pin" : "pines"})
+          </span>
+          <span className="text-muted-foreground" aria-hidden="true">
+            ·
+          </span>
+          <button type="button" onClick={() => setOpen(true)} className={editLinkClass}>
+            Editar
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className={editLinkClass}>
+          Definir mi semana tipo
+        </button>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Mi semana tipo</DialogTitle>
+            <DialogDescription>
+              El día por defecto de la larga y de la calidad de cada disciplina. Cada plan
+              nuevo nace con este patrón ya puesto (y lo ajustas plan a plan en Objetivos).
+            </DialogDescription>
+          </DialogHeader>
+          <WeeklyPatternGrid
+            initialPreferences={pattern}
+            persist={persist}
+            onChange={setPattern}
+            footnote={
+              <p className="text-[10px] text-muted-foreground">
+                Esto es tu <span className="font-medium text-foreground">default</span>: se
+                siembra al crear cada plan. Cambiarlo no toca los planes ya creados.
+              </p>
+            }
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
