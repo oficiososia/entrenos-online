@@ -252,6 +252,50 @@ function wrapReps(chain: number[], inner: Step[]): Step[] {
   return steps
 }
 
+/**
+ * EL DESCANSO ENTRE SERIES OCURRE UNA VEZ POR SERIE, NO UNA SOLA VEZ.
+ *
+ * `10x(1'10"Z6 +50"Z7)R'=3'Z1` se parseaba como
+ * `[repeat×10 [Z6,Z7]], [rest 180]`: el `R'` quedaba de HERMANO del repeat y
+ * por tanto se ejecutaba UNA vez, al final de las diez series, en vez de entre
+ * cada una. Medido en el catálogo: 1.040 filas con grupo y 317 sin él.
+ *
+ * Dos efectos, los dos en la dirección de hacer el entreno más duro de lo que
+ * es (`lib/workouts/hardness.ts`):
+ *  1. La recuperación queda infravalorada (10 descansos contados como 1) y la
+ *     DENSIDAD sale inflada.
+ *  2. Si además la unidad repetida no tiene descanso propio, las repeticiones
+ *     quedan PEGADAS y se funden en un solo tramo continuo: `3x40"Z7 R':3'Z1`
+ *     se medía como 120" seguidos a Z7 — CONTINUIDAD 1,00 y, de paso, una
+ *     violación del tope de tramo continuo de la propia doctrina del coach
+ *     (bici Z7 = 50", doctrina-escalera.md §2.1).
+ *
+ * DÓNDE VA EL DESCANSO: dentro del repeat, como último hijo. Es la misma
+ * colocación que ya tenía la recuperación intra (`r=`), así que
+ * `10x(A+B)R'=3'` y `10xA r=3'` — el mismo entreno escrito de dos formas — se
+ * miden igual.
+ *
+ * CUÁNTAS RECUPERACIONES PARA N SERIES: N, no N-1. La última cae después de la
+ * última serie y, en rigor, ya no se hace. Se cuenta igualmente porque el
+ * convenio "N descansos para N repeticiones" YA es el de la recuperación intra
+ * (`8x3'Z4 r=2'` → densidad 0,60 = 1440/(1440+8×120), el número calibrado en
+ * hardness.ts y fijado en sus tests). Contar N-1 aquí y N allí haría que el
+ * mismo entreno midiera distinto según con qué letra lo escribiera el coach.
+ * Pasar TODO a N-1 es una decisión aparte: cambia la densidad de cada fila del
+ * catálogo y obliga a revalidar la calibración 0,3/0,7 — no es parte de
+ * arreglar una aritmética mal hecha.
+ */
+function attachRecoveryInsideRepeat(
+  repsChain: number[],
+  body: Step[],
+  recovery: Step[],
+): Step[] {
+  if (repsChain.length === 0 || recovery.length === 0) {
+    return [...wrapReps(repsChain, body), ...recovery]
+  }
+  return wrapReps(repsChain, [...body, ...recovery])
+}
+
 /* -------------------------------------------------------------------------- */
 /* Tokenizer top-level por `+` y `;` respetando paréntesis                    */
 /* -------------------------------------------------------------------------- */
@@ -552,7 +596,10 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       }
     }
 
-    return [...wrapReps(repsChain, childSteps), ...tailSteps]
+    // El descanso escrito TRAS el grupo va DENTRO del repeat (ver
+    // `attachRecoveryInsideRepeat`): es la recuperación ENTRE series y ocurre
+    // una vez por serie, no una sola vez al final de todas.
+    return attachRecoveryInsideRepeat(repsChain, childSteps, tailSteps)
   }
 
   // leaf (send_off, recuperación intra `r=`, serie `R=`, `/REST` natación,
@@ -614,8 +661,21 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     }
   }
 
+  // Sin grupo, la recuperación de serie (`R=`) se queda FUERA del repeat: la
+  // "serie" es el `Nx…` entero y ese descanso va detrás de ella, una vez
+  // (`3x300Z6 r=1'Z1 R=5'Z1`, o el `R=200Z1` que separa dos series de una
+  // sesión de natación `4x50Z6 C/1' R=200Z1 + 3x100Z6 C/1'50`).
+  //
+  // SALVO que las repeticiones no tengan NINGUNA separación propia — ni `r=`
+  // intra, ni `/REST`, ni salida `c/`. Entonces dejarlo fuera las funde en un
+  // continuo imposible (`3x40"Z7 R':3'Z1` medido como 120" seguidos a Z7) y el
+  // único descanso escrito solo puede ser el que va ENTRE ellas.
+  const repsWouldFuse =
+    repsChain.length > 0 && intraRests.length === 0 && sendOff === undefined
   const body: Step[] = [main, ...intraRests]
-  return [...wrapReps(repsChain, body), ...series]
+  return repsWouldFuse
+    ? attachRecoveryInsideRepeat(repsChain, body, series)
+    : [...wrapReps(repsChain, body), ...series]
 }
 
 /** Índice del `)` que cierra el `(` en `open`. -1 si no hay. */

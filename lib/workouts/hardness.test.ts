@@ -5,6 +5,7 @@ import {
   inferTargetZone,
   hardnessToRung,
 } from "@/lib/workouts/hardness";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 /** `Nx(trabajo en zona + descanso)` — la forma más común del catálogo. */
@@ -283,5 +284,50 @@ describe("hardnessToRung", () => {
   it("aguanta valores fuera de rango sin romperse", () => {
     expect(hardnessToRung(-5)).toBe(1);
     expect(hardnessToRung(99)).toBe(10);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* El descanso entre series, medido de punta a punta (parser → medida)        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El fallo no se veía en el parser sino AQUÍ: con el `R'` colgando de hermano
+ * del repeat, la medida contaba una sola recuperación para N series (densidad
+ * inflada) y, si la serie no traía descanso propio, fundía las repeticiones en
+ * un único tramo continuo (continuidad inflada). Estos casos van desde el TEXTO
+ * para que la cadena entera quede clavada.
+ */
+function measureDesc(desc: string, disc: "natacion" | "ciclismo" | "carrera") {
+  const r = parseWorkoutDescription(desc, disc);
+  expect(r.structure).not.toBeNull();
+  return measureHardness(r.structure);
+}
+
+describe("measureHardness — la recuperación entre series ocurre N veces", () => {
+  it("10x(1'10\"Z6 +50\" Z7)R'=3'Z1 — 10 recuperaciones de 3', no una", () => {
+    const m = measureDesc(`10x(1'10"Z6 +50" Z7)R'=3'Z1`, "ciclismo");
+    expect(m.zoneSeconds).toBe(500); // 10x50" en Z7 (la zona objetivo)
+    // 10x1'10" de Z6 + 10x3' de recuperación (antes: 700 + UN solo 3')
+    expect(m.recoverySeconds).toBe(700 + 10 * 180);
+    expect(m.density).toBeCloseTo(500 / 3000, 6);
+    expect(m.pieces).toBe(10);
+  });
+
+  it("3x40\"Z7 R':3'Z1 — las repeticiones ya no se funden en un continuo", () => {
+    const m = measureDesc(`3x40"Z7 R':3'Z1`, "ciclismo");
+    expect(m.pieces).toBe(3);
+    // 40" es el tramo continuo real; fundidas daban 120" seguidos a Z7, por
+    // encima del tope de 50" de la doctrina (doctrina-escalera.md §2.1).
+    expect(m.longestBoutSeconds).toBe(40);
+    expect(m.continuity).toBeCloseTo(1 / 3, 6);
+    expect(m.recoverySeconds).toBe(3 * 180);
+  });
+
+  it("una serie con descanso propio no cambia: 3x300Z6 r=1'Z1 R=5'Z1", () => {
+    const m = measureDesc("3x300Z6 r=1'Z1 R=5'Z1", "carrera");
+    expect(m.unit).toBe("m");
+    expect(m.zoneSeconds).toBe(900); // 3x300 m
+    expect(m.pieces).toBe(3);
   });
 });

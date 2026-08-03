@@ -117,7 +117,8 @@ describe("anidado + R=", () => {
     )
     expect(r.status).toBe("parsed")
     const steps = r.structure!.steps
-    // [repeat3{ repeat2(100Z6 sendoff105), repeat4(50Z6 sendoff60) }, rest200Z1]
+    // [repeat3{ repeat2(100Z6 sendoff105), repeat4(50Z6 sendoff60), rest200Z1 }]
+    expect(steps).toHaveLength(1)
     expect(steps[0].type).toBe("repeat")
     expect(steps[0].reps).toBe(3)
     const inner = steps[0].children!
@@ -130,7 +131,8 @@ describe("anidado + R=", () => {
     })
     expect(inner[1].reps).toBe(4)
     expect(inner[1].children![0].send_off_s).toBe(60)
-    expect(steps[1]).toEqual({
+    // El R= va DENTRO del repeat: se recupera entre las 3 series, no una vez.
+    expect(inner[inner.length - 1]).toEqual({
       type: "rest",
       distance_m: 200,
       target: { zone: "Z1" },
@@ -146,9 +148,10 @@ describe("anidado + R=", () => {
     const top = r.structure!.steps
     expect(top[0].type).toBe("repeat")
     expect(top[0].reps).toBe(2)
-    // cola "200Z1" pegada tras grupo → rest
-    expect(top[1].type).toBe("rest")
-    expect(top[1].distance_m).toBe(200)
+    // cola "200Z1" pegada tras grupo → rest, dentro del repeat (entre series)
+    const inner = top[0].children!
+    expect(inner[inner.length - 1].type).toBe("rest")
+    expect(inner[inner.length - 1].distance_m).toBe(200)
   })
 })
 
@@ -570,14 +573,16 @@ describe("errata R';3' → R':3'", () => {
   it("2x(2x50 c/1'30)r';200Z1 → el 200Z1 es RECUPERACIÓN, no trabajo en Z1", () => {
     const r = parseWorkoutDescription("2x(2x50 c/1'30)r';200Z1", "natacion")
     const steps = r.structure!.steps
-    const last = steps[steps.length - 1]
+    // El `;` ya no parte la sesión: la serie y su recuperación, y nada más.
+    expect(r.status).toBe("parsed")
+    expect(steps.length).toBe(1)
+    expect(steps[0].type).toBe("repeat")
+    // …y la recuperación vive DENTRO del repeat (una por serie).
+    const inner = steps[0].children!
+    const last = inner[inner.length - 1]
     expect(last.type).toBe("rest")
     expect(last.distance_m).toBe(200)
     expect(last.target?.zone).toBe("Z1")
-    // El `;` ya no parte la sesión: la serie y su recuperación, y nada más.
-    expect(r.status).toBe("parsed")
-    expect(steps.length).toBe(2)
-    expect(steps[0].type).toBe("repeat")
   })
 
   it("el `;` que NO va detrás de r/R sigue separando sub-series: 1x100 c/4';1x75 c/2'", () => {
@@ -699,8 +704,118 @@ describe("descanso con `/` tras tiempo o tras grupo", () => {
     const steps = r.structure!.steps
     expect(steps[0].type).toBe("repeat")
     expect(steps[0].reps).toBe(4)
-    const last = steps[steps.length - 1]
+    // Recuperación de SERIE → dentro del repeat: 10' entre cada una de las 4.
+    const inner = steps[0].children!
+    const last = inner[inner.length - 1]
     expect(last.type).toBe("rest")
     expect(last.duration_s).toBe(600)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* El descanso ENTRE SERIES ocurre una vez POR SERIE (no una sola vez)        */
+/* -------------------------------------------------------------------------- */
+
+/** Último hijo del primer `repeat` de la estructura. */
+function lastChildOfFirstRepeat(desc: string, disc: "natacion" | "ciclismo" | "carrera"): Step {
+  const first = firstStep(desc, disc)
+  expect(first.type).toBe("repeat")
+  const children = first.children!
+  return children[children.length - 1]!
+}
+
+describe("recuperación de serie tras grupo → DENTRO del repeat", () => {
+  it("10x(1'10\"Z6 +50\" Z7)R'=3'Z1 — el R' se recupera entre cada serie", () => {
+    const r = parseWorkoutDescription(`10x(1'10"Z6 +50" Z7)R'=3'Z1`, "ciclismo")
+    expect(r.status).toBe("parsed")
+    // Un solo step de primer nivel: el repeat se lo lleva todo dentro.
+    expect(r.structure!.steps).toHaveLength(1)
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(10)
+    expect(rep.children).toEqual([
+      { type: "interval", duration_s: 70, target: { zone: "Z6" } },
+      { type: "interval", duration_s: 50, target: { zone: "Z7" } },
+      { type: "rest", duration_s: 180, target: { zone: "Z1" } },
+    ])
+  })
+
+  it("4x(60\"Z6 r':60\"Z1 + 40\"Z7) R':3'Z1 — el intra se queda y el de serie entra", () => {
+    const r = parseWorkoutDescription(`4x(60"Z6 r':60"Z1 + 40"Z7) R':3'Z1`, "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps).toHaveLength(1)
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(4)
+    // Z6 · descanso intra 60" · Z7 · descanso de serie 3'
+    expect(rep.children!.map((s) => s.type)).toEqual(["interval", "rest", "interval", "rest"])
+    expect(rep.children![3]).toEqual({ type: "rest", duration_s: 180, target: { zone: "Z1" } })
+  })
+
+  it("la minúscula tras `)` también es de serie: 2x(4x1' PZ6 r'=1' PZ2) r'=10'PZ1", () => {
+    const last = lastChildOfFirstRepeat(`2x(4x1' PZ6 r'=1' PZ2) r'=10'PZ1`, "ciclismo")
+    expect(last).toEqual({ type: "rest", duration_s: 600, target: { zone: "Z1", metric: "power" } })
+  })
+
+  it("cola numérica sin `R=`: 2x(3x200Z6 r=100Z1)200Z1", () => {
+    const last = lastChildOfFirstRepeat("2x(3x200Z6 r=100Z1)200Z1", "natacion")
+    expect(last).toEqual({ type: "rest", distance_m: 200, target: { zone: "Z1" } })
+  })
+
+  it("sin repeticiones no hay nada que repartir: (2'Z5 + 1'Z5) R=3' se queda fuera", () => {
+    const r = parseWorkoutDescription(`(2'Z5 + 1'Z5) R=3'`, "ciclismo")
+    const steps = r.structure!.steps
+    expect(steps[steps.length - 1]).toEqual({ type: "rest", duration_s: 180 })
+  })
+})
+
+describe("recuperación de serie SIN grupo: solo entra si las repes se fundirían", () => {
+  it("3x40\"Z7 R':3'Z1 — sin descanso propio, el R' va entre repeticiones", () => {
+    const r = parseWorkoutDescription(`3x40"Z7 R':3'Z1`, "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps).toHaveLength(1)
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(3)
+    expect(rep.children).toEqual([
+      { type: "interval", duration_s: 40, target: { zone: "Z7" } },
+      { type: "rest", duration_s: 180, target: { zone: "Z1" } },
+    ])
+  })
+
+  it("5x6\" al 100% R'=2' — mismo caso con modificador de ciclismo", () => {
+    const last = lastChildOfFirstRepeat(`5x6" al 100% R'=2'`, "ciclismo")
+    expect(last).toEqual({ type: "rest", duration_s: 120 })
+  })
+
+  it("con intra propio el R= NO se mueve: 3x300Z6 r=1'Z1 R=5'Z1", () => {
+    const r = parseWorkoutDescription("3x300Z6 r=1'Z1 R=5'Z1", "carrera")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    expect(steps[0].type).toBe("repeat")
+    // el de serie sigue de hermano, una sola vez tras las 3 repeticiones
+    expect(steps[steps.length - 1]).toEqual({
+      type: "rest",
+      duration_s: 300,
+      target: { zone: "Z1" },
+    })
+  })
+
+  it("con salida c/ tampoco: 4x50Z6 C/1' R=200Z1 (la salida ya espacia las repes)", () => {
+    const r = parseWorkoutDescription("4x50Z6 C/1' R=200Z1", "natacion")
+    expect(r.status).toBe("parsed")
+    const steps = r.structure!.steps
+    expect(steps[steps.length - 1]).toEqual({
+      type: "rest",
+      distance_m: 200,
+      target: { zone: "Z1" },
+    })
+  })
+
+  it("la sesión de varios bloques conserva el R= entre bloques", () => {
+    // 4x50 · R=200 · 3x100 · R=200 · 4x50 — el R= separa bloques, no repes.
+    const r = parseWorkoutDescription(
+      "4x50Z6 C/1'R=200Z1 + 3x100Z6 C/1'50 R=200Z1 + 4x50Z6 C/1'",
+      "natacion",
+    )
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps.filter((s) => s.type === "rest")).toHaveLength(2)
   })
 })
