@@ -34,6 +34,11 @@ vi.mock("./fetch-self-pmc", () => ({
   fetchSelfPmcCurrent: (...args: unknown[]) => fetchSelfPmcMock(...args),
 }))
 
+const fetchSelfMessagesMock = vi.fn()
+vi.mock("./fetch-self-messages", () => ({
+  fetchSelfMessages: (...args: unknown[]) => fetchSelfMessagesMock(...args),
+}))
+
 // Los componentes React reales arrastran "use client", base-ui, etc. Los
 // mockeamos como stubs server-friendly que devuelven un identificador que
 // podamos buscar en el árbol renderizado.
@@ -49,6 +54,12 @@ vi.mock("@/components/profile/profile-pmc-card", () => ({
     props,
   }),
 }))
+vi.mock("@/components/messages/self-messages-card", () => ({
+  SelfMessagesCard: (props: { threads: unknown; unread: number }) => ({
+    type: "SelfMessagesCard",
+    props,
+  }),
+}))
 
 /* -------------------------------------------------------------------------- */
 /* Imports under test                                                          */
@@ -60,6 +71,14 @@ beforeEach(() => {
   fetchCurrentAthleteMock.mockReset()
   fetchOriginsMock.mockReset()
   fetchSelfPmcMock.mockReset()
+  fetchSelfMessagesMock.mockReset()
+  // Default para los tests que no van de mensajes: feature disponible y canal
+  // vacío (el caso normal antes de que nadie escriba nada).
+  fetchSelfMessagesMock.mockResolvedValue({
+    available: true,
+    threads: [],
+    unread: 0,
+  })
 })
 
 /* -------------------------------------------------------------------------- */
@@ -225,5 +244,71 @@ describe("PerfilPage", () => {
     const form = findByPropKey(rendered, "athleteId")
     expect(form).not.toBeNull()
     expect(form?.props.initial).toBeNull()
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Card de mensajes (F0 comunicación coach<->atleta)                           */
+/* -------------------------------------------------------------------------- */
+
+describe("PerfilPage — card de mensajes con el entrenador", () => {
+  const emptyPmc = {
+    rows: 0,
+    current: {
+      global: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      nat: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      cic: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+      car: { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null },
+    },
+  }
+
+  beforeEach(() => {
+    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-msg" })
+    fetchOriginsMock.mockResolvedValue({ athlete: {}, field_origins: {} })
+    fetchSelfPmcMock.mockResolvedValue(emptyPmc)
+  })
+
+  it("pide el canal del atleta autenticado", async () => {
+    await PerfilPage()
+    expect(fetchSelfMessagesMock).toHaveBeenCalledWith("athlete-msg")
+  })
+
+  it("monta la card con hilos y no-leídos cuando la feature está disponible", async () => {
+    fetchSelfMessagesMock.mockResolvedValue({
+      available: true,
+      threads: [
+        {
+          assignmentId: "asg-1",
+          scheduledDate: "2026-08-04",
+          messages: [],
+          unread: 2,
+        },
+      ],
+      unread: 2,
+    })
+
+    const rendered = await PerfilPage()
+    const card = findByPropKey(rendered, "threads")
+    expect(card).not.toBeNull()
+    expect(card?.props.unread).toBe(2)
+  })
+
+  it("FAIL-SOFT: con la migración sin aplicar (available:false) la card NO se monta y el resto de /perfil sigue vivo", async () => {
+    fetchSelfMessagesMock.mockResolvedValue({
+      available: false,
+      threads: [],
+      unread: 0,
+    })
+
+    const rendered = await PerfilPage()
+    expect(findByPropKey(rendered, "threads")).toBeNull()
+    // El formulario de perfil sigue ahí: la feature ausente no arrastra nada.
+    expect(findByPropKey(rendered, "athleteId")).not.toBeNull()
+  })
+
+  it("no consulta el canal si el user no tiene perfil de atleta", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue(null)
+    await PerfilPage()
+    expect(fetchSelfMessagesMock).not.toHaveBeenCalled()
   })
 })

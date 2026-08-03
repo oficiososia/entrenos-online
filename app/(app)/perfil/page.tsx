@@ -2,8 +2,10 @@ import { fetchCurrentAthlete } from "@/lib/athletes/current-athlete"
 import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions"
 import { ProfileForm } from "@/components/profile/profile-form"
 import { ProfilePmcCard } from "@/components/profile/profile-pmc-card"
+import { SelfMessagesCard } from "@/components/messages/self-messages-card"
 
 import { fetchSelfPmcCurrent } from "./fetch-self-pmc"
+import { fetchSelfMessages } from "./fetch-self-messages"
 
 const PMC_LOOKBACK_DAYS = 90
 
@@ -37,9 +39,13 @@ export default async function PerfilPage() {
   const toDate = today()
   const fromDate = daysAgo(toDate, PMC_LOOKBACK_DAYS)
 
-  const [originsResult, pmc] = await Promise.all([
+  // La card de mensajes va en el MISMO Promise.all: es una lectura más del
+  // atleta, y con la migración sin aplicar devuelve `available:false` sin
+  // romper nada (fail-soft de `fetchChannelWindow`).
+  const [originsResult, pmc, messages] = await Promise.all([
     fetchAthleteWithFieldOrigins({ athleteId: athlete.id }),
     fetchSelfPmcCurrent(athlete.id, fromDate, toDate),
+    fetchSelfMessages(athlete.id),
   ])
 
   return (
@@ -58,6 +64,14 @@ export default async function PerfilPage() {
           initial={originsResult?.athlete ?? null}
         />
         <ProfilePmcCard pmc={pmc} />
+        {/* `available:false` = la feature aún no está desplegada: la card NO se
+            monta (mejor ausente que mintiendo "no tienes mensajes"). */}
+        {messages.available ? (
+          <SelfMessagesCard
+            threads={messages.threads}
+            unread={messages.unread}
+          />
+        ) : null}
       </div>
     </div>
   )

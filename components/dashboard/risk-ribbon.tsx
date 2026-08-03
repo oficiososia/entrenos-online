@@ -1,21 +1,33 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, WifiOff, CalendarX } from "lucide-react";
+import { AlertTriangle, WifiOff, CalendarX, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 
 interface RiskRibbonProps {
   rows: AthleteRosterRow[];
   onFilter?: (condition: RiskCondition) => void;
+  /**
+   * Mensajes sin leer por atleta (F0 de
+   * docs/specs/comunicacion-coach-atleta/spec.md). Vacío = sin migración
+   * aplicada o sin mensajes: el 4º pill simplemente no se pinta.
+   */
+  unreadByAthlete?: Record<string, number>;
 }
 
-export type RiskCondition = "fatigue" | "no-sync" | "missed";
+export type RiskCondition = "fatigue" | "no-sync" | "missed" | "unread-messages";
 
 const FATIGUE_THRESHOLD = -25;
 const NO_SYNC_DAYS = 7;
 
-export function RiskRibbon({ rows, onFilter }: RiskRibbonProps) {
+const EMPTY_UNREAD: Record<string, number> = {};
+
+export function RiskRibbon({
+  rows,
+  onFilter,
+  unreadByAthlete = EMPTY_UNREAD,
+}: RiskRibbonProps) {
   const fatigued = rows.filter(
     (r) => r.tsbNow !== null && r.tsbNow < FATIGUE_THRESHOLD,
   ).length;
@@ -23,8 +35,13 @@ export function RiskRibbon({ rows, onFilter }: RiskRibbonProps) {
     (r) => r.daysSinceSync !== null && r.daysSinceSync > NO_SYNC_DAYS,
   ).length;
   const missed = rows.filter((r) => r.missedThisWeek > 0).length;
+  // Se cuentan ATLETAS con mensajes sin leer (no mensajes): mismo lenguaje que
+  // los otros tres pills. Y en BACKLOG acumulado, no "desde ayer" — así sigue
+  // siendo cierto aunque el coach no entre a diario.
+  const withUnread = rows.filter((r) => (unreadByAthlete[r.id] ?? 0) > 0).length;
 
-  if (fatigued === 0 && noSync === 0 && missed === 0) return null;
+  if (fatigued === 0 && noSync === 0 && missed === 0 && withUnread === 0)
+    return null;
 
   return (
     <div
@@ -70,6 +87,18 @@ export function RiskRibbon({ rows, onFilter }: RiskRibbonProps) {
           {missed === 1
             ? "1 atleta con sesiones perdidas"
             : `${missed} atletas con sesiones perdidas`}
+        </button>
+      )}
+      {withUnread > 0 && (
+        <button
+          type="button"
+          onClick={() => onFilter?.("unread-messages")}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
+        >
+          <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
+          {withUnread === 1
+            ? "1 atleta con mensajes sin leer"
+            : `${withUnread} atletas con mensajes sin leer`}
         </button>
       )}
     </div>

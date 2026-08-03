@@ -25,6 +25,7 @@ import {
   fetchCoachRoster,
 } from "@/lib/athletes/roster-queries";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
+import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 
 /* ----------------------------------------------------------------- helpers */
 
@@ -241,11 +242,24 @@ async function RosterSection({
 
   if (totalAny === 0) return null;
 
+  // Mensajes sin leer por atleta (F0 de
+  // docs/specs/comunicacion-coach-atleta/spec.md): UNA query batch sobre el
+  // índice parcial `cam_unread_idx`, encadenada al roster porque necesita sus
+  // ids. Va como MAPA aparte y no dentro de `AthleteRosterRow` a propósito: es
+  // un añadido puramente aditivo sobre `fetchCoachRoster` (fichero caliente de
+  // otro carril) y, con la migración sin aplicar, devuelve un mapa vacío y el
+  // roster se pinta exactamente igual que antes.
+  const unreadByAthlete = await fetchUnreadByAthlete(
+    supabase,
+    rosterRows.map((r) => r.id),
+  );
+
   return (
     <RosterSectionClient
       rows={rosterRows}
       includeTest={includeTest}
       testAthleteCount={testAthleteCount}
+      unreadByAthlete={Object.fromEntries(unreadByAthlete)}
     />
   );
 }

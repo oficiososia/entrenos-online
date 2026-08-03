@@ -48,7 +48,7 @@ import type { RiskCondition } from "./risk-ribbon";
 
 /* ------------------------------------------------------------------ types */
 
-type SortKey = keyof Pick<
+type RowSortKey = keyof Pick<
   AthleteRosterRow,
   | "name"
   | "riskScore"
@@ -58,6 +58,14 @@ type SortKey = keyof Pick<
   | "daysSinceSync"
   | "missedThisWeek"
 >;
+
+/**
+ * "unreadMessages" NO es un campo de `AthleteRosterRow`: llega como mapa
+ * aparte (`unreadByAthlete`) para que la feature de mensajería sea puramente
+ * aditiva sobre `fetchCoachRoster`. Por eso la clave de orden se amplía aquí
+ * y el valor se resuelve con `sortValue` en vez de indexar la fila a ciegas.
+ */
+type SortKey = RowSortKey | "unreadMessages";
 
 type SortDir = "asc" | "desc";
 
@@ -69,7 +77,13 @@ interface SortState {
 interface AthleteRosterTableProps {
   rows: AthleteRosterRow[];
   filterCondition?: RiskCondition | null;
+  /** Mensajes del atleta sin leer, por id (F0 de
+   *  docs/specs/comunicacion-coach-atleta/spec.md). Vacío = migración sin
+   *  aplicar o sin mensajes: la columna muestra 0 y nada más cambia. */
+  unreadByAthlete?: Record<string, number>;
 }
+
+const EMPTY_UNREAD: Record<string, number> = {};
 
 /* --------------------------------------------------------------- helpers */
 
@@ -277,10 +291,25 @@ function Th({
   );
 }
 
-function sortRows(rows: AthleteRosterRow[], sort: SortState): AthleteRosterRow[] {
+/** Valor por el que se ordena una fila: los campos vienen de la fila; los
+ *  no-leídos, del mapa lateral (ausente = 0, nunca `null`). */
+function sortValue(
+  row: AthleteRosterRow,
+  key: SortKey,
+  unreadByAthlete: Record<string, number>,
+): string | number | null {
+  if (key === "unreadMessages") return unreadByAthlete[row.id] ?? 0;
+  return row[key];
+}
+
+function sortRows(
+  rows: AthleteRosterRow[],
+  sort: SortState,
+  unreadByAthlete: Record<string, number>,
+): AthleteRosterRow[] {
   return [...rows].sort((a, b) => {
-    const av = a[sort.key];
-    const bv = b[sort.key];
+    const av = sortValue(a, sort.key, unreadByAthlete);
+    const bv = sortValue(b, sort.key, unreadByAthlete);
     // nulls last
     if (av === null && bv === null) return 0;
     if (av === null) return 1;
@@ -296,12 +325,27 @@ function sortRows(rows: AthleteRosterRow[], sort: SortState): AthleteRosterRow[]
 function applyFilter(
   rows: AthleteRosterRow[],
   condition: RiskCondition | null | undefined,
+  unreadByAthlete: Record<string, number>,
 ): AthleteRosterRow[] {
   if (!condition) return rows;
   if (condition === "fatigue") return rows.filter((r) => r.tsbNow !== null && r.tsbNow < -25);
   if (condition === "no-sync") return rows.filter((r) => r.daysSinceSync !== null && r.daysSinceSync > 7);
   if (condition === "missed") return rows.filter((r) => r.missedThisWeek > 0);
+  if (condition === "unread-messages")
+    return rows.filter((r) => (unreadByAthlete[r.id] ?? 0) > 0);
   return rows;
+}
+
+/** Badge de "mensajes sin leer" — ámbar, como el punto de la tarjeta del
+ *  calendario y como el pill del ribbon: el mismo estado se dice del mismo
+ *  color en las tres superficies. */
+function unreadBadge(count: number) {
+  if (count <= 0) return <span className="font-mono text-muted-foreground">0</span>;
+  return (
+    <Badge className="bg-amber-500/15 font-mono tabular-nums text-amber-700 dark:text-amber-400">
+      {count}
+    </Badge>
+  );
 }
 
 /* --------------------------------------------------------------- component */
@@ -309,6 +353,7 @@ function applyFilter(
 export function AthleteRosterTable({
   rows,
   filterCondition,
+  unreadByAthlete = EMPTY_UNREAD,
 }: AthleteRosterTableProps) {
   // Orden por defecto: más señales/más graves primero (review-2-backlog.md
   // #2 — "que se vea en 5 segundos quién necesita atención"), no alfabético.
@@ -326,8 +371,8 @@ export function AthleteRosterTable({
     );
   }
 
-  const filtered = applyFilter(rows, filterCondition);
-  const sorted = sortRows(filtered, sort);
+  const filtered = applyFilter(rows, filterCondition, unreadByAthlete);
+  const sorted = sortRows(filtered, sort, unreadByAthlete);
 
   if (sorted.length === 0) {
     return (
@@ -368,6 +413,14 @@ export function AthleteRosterTable({
               <TableHead>Próximo A</TableHead>
               <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
                 Perdidas
+              </Th>
+              <Th
+                col="unreadMessages"
+                sort={sort}
+                onSort={toggleSort}
+                className="text-center"
+              >
+                Sin leer
               </Th>
               <TableHead className="w-10" />
             </TableRow>
@@ -453,6 +506,18 @@ export function AthleteRosterTable({
                   ) : (
                     <span className="font-mono text-muted-foreground">0</span>
                   )}
+                </TableCell>
+
+                {/* Mensajes sin leer */}
+                <TableCell
+                  className="text-center"
+                  aria-label={
+                    (unreadByAthlete[row.id] ?? 0) > 0
+                      ? `${unreadByAthlete[row.id]} mensajes sin leer de ${row.name}`
+                      : undefined
+                  }
+                >
+                  {unreadBadge(unreadByAthlete[row.id] ?? 0)}
                 </TableCell>
 
                 {/* Actions */}
@@ -582,6 +647,16 @@ export function AthleteRosterTable({
                   {row.missedThisWeek} sesión
                   {row.missedThisWeek > 1 ? "es" : ""} perdida
                   {row.missedThisWeek > 1 ? "s" : ""} esta semana
+                </div>
+              )}
+
+              {/* En móvil el estado solo aparece cuando EXISTE (igual que las
+                  perdidas): una fila "0 sin leer" en cada card sería ruido. */}
+              {(unreadByAthlete[row.id] ?? 0) > 0 && (
+                <div className="text-xs text-amber-700 dark:text-amber-400">
+                  {unreadByAthlete[row.id] === 1
+                    ? "1 mensaje sin leer"
+                    : `${unreadByAthlete[row.id]} mensajes sin leer`}
                 </div>
               )}
             </CardContent>

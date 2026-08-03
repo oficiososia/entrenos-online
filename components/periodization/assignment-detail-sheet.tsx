@@ -77,6 +77,13 @@ import { AssignmentWarmupCooldownOverride } from "@/components/periodization/ass
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { AssignmentStructureEditor } from "@/components/periodization/assignment-structure-editor";
 import { isCoachEditedCopy } from "@/lib/periodization/assignment-structure-edit";
+import { CoachAthleteThread } from "@/components/messages/coach-athlete-thread";
+import {
+  fetchThreadForAssignment,
+  markThreadReadAsCoach,
+  postMessageAsCoach,
+} from "@/app/(app)/periodization/messages-actions";
+import type { CoachAthleteMessage } from "@/lib/messages/types";
 
 interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
@@ -308,6 +315,16 @@ export function AssignmentDetailSheet({
                   </>
                 ) : null}
 
+                {/* La CONVERSACIÓN va justo debajo del reporte del atleta y no
+                    lo sustituye: el RPE/sensación/nota estructurados son el
+                    REPORTE; el hilo es la conversación SOBRE ese reporte
+                    (spec §5.1). `key` remonta la sección al cambiar de
+                    asignación para que no arrastre el hilo anterior. */}
+                <ConversationSection
+                  key={assignment.id}
+                  assignmentId={assignment.id}
+                />
+
                 {/* El selector también en las SESIONES: hasta ahora solo salía
                     para entrenos sueltos (`workout.block`), así que en una sesión
                     asignada el coach no podía ni fijar el override. Ahora que el
@@ -498,6 +515,94 @@ function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * "Conversación" — el hilo coach<->atleta anclado a ESTA asignación
+ * (F0 de docs/specs/comunicacion-coach-atleta/spec.md).
+ *
+ * Va DEBAJO de `AthleteFeedbackSection` y no la sustituye: el RPE/sensación/
+ * nota son el REPORTE estructurado del atleta; esto es la conversación sobre
+ * ese reporte. Hasta ahora el canal era half-duplex — el atleta hablaba y el
+ * coach no tenía ningún camino dentro del producto para contestar.
+ *
+ * DEPLOY-GATED: `fetchThreadForAssignment` devuelve `null` cuando la migración
+ * no está aplicada (o la lectura falla) y entonces la sección NO se monta —
+ * mejor ausente que un hilo vacío que se leería como "aquí no habéis hablado".
+ *
+ * MARCAR LEÍDO AUTOMÁTICO al abrir (decisión abierta #4 de la spec): abrir el
+ * sheet por otra razón —editar el calentamiento— también marca leído, y se
+ * asume: el coste de un "leído" de más es menor que el de badges que nunca se
+ * apagan. Corre una sola vez por montaje (`markedRef`), y la sección se
+ * remonta por `key={assignment.id}`.
+ */
+function ConversationSection({ assignmentId }: { assignmentId: string }) {
+  const router = useRouter();
+  const [messages, setMessages] = React.useState<CoachAthleteMessage[] | null>(
+    null,
+  );
+  const [loading, setLoading] = React.useState(true);
+  const markedRef = React.useRef(false);
+
+  // `loading` arranca en true y NO se reinicia aquí: la sección se remonta por
+  // `key={assignment.id}`, así que un `setLoading(true)` dentro del efecto
+  // solo añadiría un render en cascada (regla react-hooks/set-state-in-effect).
+  React.useEffect(() => {
+    let alive = true;
+    void fetchThreadForAssignment(assignmentId).then((thread) => {
+      if (!alive) return;
+      setMessages(thread);
+      setLoading(false);
+      // Solo se marca leído si hay algo del atleta sin leer: así no se
+      // dispara una escritura por cada apertura de sheet.
+      const pendingUnread =
+        thread?.some((m) => m.sender_role === "athlete" && m.read_at === null) ??
+        false;
+      if (pendingUnread && !markedRef.current) {
+        markedRef.current = true;
+        void markThreadReadAsCoach(assignmentId).then(() => {
+          // Repinta el calendario para apagar el punto ámbar de la tarjeta.
+          router.refresh();
+        });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [assignmentId, router]);
+
+  async function handleSubmit(body: string): Promise<string | null> {
+    const res = await postMessageAsCoach({ assignmentId, body });
+    if (!res.ok) return res.error;
+    // Se relee el hilo en vez de insertar la burbuja a mano: la fila real trae
+    // su `created_at` y su `id` de la BD, y así el orden no depende del reloj
+    // del navegador.
+    const fresh = await fetchThreadForAssignment(assignmentId);
+    if (fresh) setMessages(fresh);
+    return null;
+  }
+
+  // Feature no disponible (tabla sin aplicar / lectura fallida): ni separador
+  // ni encabezado — la sección desaparece entera.
+  if (!loading && messages === null) return null;
+
+  return (
+    <>
+      <Separator />
+      <section className="flex flex-col gap-2">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Conversación
+        </h3>
+        <CoachAthleteThread
+          messages={messages ?? []}
+          viewerRole="coach"
+          onSubmit={handleSubmit}
+          loading={loading}
+          emptyLabel="Todavía no habéis hablado sobre esta sesión."
+        />
+      </section>
+    </>
   );
 }
 

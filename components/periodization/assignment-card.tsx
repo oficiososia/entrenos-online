@@ -18,6 +18,7 @@ import {
   type AssignmentDragData,
 } from "@/lib/periodization/drag-drop";
 import { hasAthleteFeedback } from "@/lib/periodization/utils";
+import { UnreadDot, unreadLabel } from "@/components/messages/unread-dot";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
@@ -43,7 +44,9 @@ function isZoneCode(s: string | null | undefined): s is ZoneCode {
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const [pending, setPending] = React.useState(false);
-  const { openDetailSheet, movingAssignmentId } = useTimeline();
+  const { openDetailSheet, movingAssignmentId, unreadByAssignment } =
+    useTimeline();
+  const unread = unreadByAssignment[assignment.id] ?? 0;
 
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
@@ -122,11 +125,14 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   }
 
   const hasFeedback = hasAthleteFeedback(assignment);
+  // Los DOS estados van al aria-label: el punto es visual y `aria-hidden`, así
+  // que sin esto un lector de pantalla no se enteraría de ninguno.
   const ariaLabel =
     (hasSession
       ? `Ver detalle de la sesión: ${assignment.session!.name}`
       : `Ver detalle del entrenamiento: ${desc.slice(0, 80)}`) +
-    (hasFeedback ? " · con feedback del atleta" : "");
+    (hasFeedback ? " · con feedback del atleta" : "") +
+    (unread > 0 ? ` · ${unreadLabel(unread)}` : "");
 
   return (
     <div
@@ -148,7 +154,11 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
       )}
     >
       {hasSession ? (
-        <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
+        <SessionCardBody
+          assignment={assignment}
+          hasFeedback={hasFeedback}
+          unread={unread}
+        />
       ) : (
         <WorkoutCardBody
           discCode={block?.disc_code}
@@ -156,6 +166,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           target={target}
           desc={desc}
           hasFeedback={hasFeedback}
+          unread={unread}
         />
       )}
 
@@ -261,6 +272,8 @@ interface WorkoutCardBodyProps {
   target: string | null;
   desc: string;
   hasFeedback?: boolean;
+  /** Mensajes del atleta sin leer en esta asignación (0 = ninguno). */
+  unread?: number;
 }
 
 function WorkoutCardBody({
@@ -269,6 +282,7 @@ function WorkoutCardBody({
   target,
   desc,
   hasFeedback,
+  unread = 0,
 }: WorkoutCardBodyProps) {
   return (
     <>
@@ -288,14 +302,20 @@ function WorkoutCardBody({
             {zoneCode}
           </span>
         ) : null}
-        {target || hasFeedback ? (
+        {target || hasFeedback || unread > 0 ? (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1">
             {target ? (
               <span className="font-mono tabular-nums text-[10px] text-muted-foreground">
                 {target}
               </span>
             ) : null}
-            {hasFeedback ? <FeedbackDot /> : null}
+            {/* El ámbar MANDA sobre el azul: "hay feedback" es un estado, "hay
+                mensajes sin leer" es una deuda del coach. Nunca los dos. */}
+            {unread > 0 ? (
+              <UnreadDot count={unread} />
+            ) : hasFeedback ? (
+              <FeedbackDot />
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -309,9 +329,12 @@ function WorkoutCardBody({
 function SessionCardBody({
   assignment,
   hasFeedback,
+  unread = 0,
 }: {
   assignment: AssignmentRow;
   hasFeedback?: boolean;
+  /** Mensajes del atleta sin leer en esta asignación (0 = ninguno). */
+  unread?: number;
 }) {
   const session = assignment.session!;
   // Fuente ÚNICA (lib/workouts/assignment-segments.ts): la tarjeta lista los
@@ -345,14 +368,18 @@ function SessionCardBody({
         <span className="truncate text-[11px] font-medium text-foreground">
           {session.name}
         </span>
-        {totalDuration > 0 || hasFeedback ? (
+        {totalDuration > 0 || hasFeedback || unread > 0 ? (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1">
             {totalDuration > 0 ? (
               <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
                 {formatDuration(totalDuration)}
               </span>
             ) : null}
-            {hasFeedback ? <FeedbackDot /> : null}
+            {unread > 0 ? (
+              <UnreadDot count={unread} />
+            ) : hasFeedback ? (
+              <FeedbackDot />
+            ) : null}
           </span>
         ) : null}
       </div>

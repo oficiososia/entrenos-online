@@ -47,6 +47,7 @@ import { PeriodizationVoiceFab } from "@/components/periodization/periodization-
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
+import { fetchUnreadMapForPlan } from "@/lib/messages/queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import {
   assignmentsToComplianceInput,
@@ -139,6 +140,7 @@ export default async function PeriodizationDetailPage({
     testAthleteIds,
     trainingPhases,
     planTemplatesAvailable,
+    unreadByAssignment,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -178,6 +180,11 @@ export default async function PeriodizationDetailPage({
     // L1 plantillas: sonda de despliegue. `false` (42P01, migración sin
     // aplicar) → el botón "Guardar como plantilla" no se pinta (fail-soft).
     planTemplatesFeatureAvailable(),
+    // Mensajes del atleta sin leer, agrupados por asignación: UNA query sobre
+    // el índice parcial `cam_unread_idx` para todo el plan (F0 de
+    // docs/specs/comunicacion-coach-atleta/spec.md). Con la migración sin
+    // aplicar devuelve `{}` y el calendario se pinta igual que siempre.
+    fetchUnreadMapForPlan(supabase, periodization.athlete.id),
   ]);
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
@@ -748,6 +755,7 @@ export default async function PeriodizationDetailPage({
                   warmupOptions={warmupOptions}
                   cooldownOptions={cooldownOptions}
                   trainingPhases={trainingPhases}
+                  unreadByAssignment={unreadByAssignment}
                 />
 
                 {/* Totales del plan */}

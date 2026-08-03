@@ -57,6 +57,13 @@ import {
 const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
 
 /**
+ * Default estable del mapa de no-leídos: un `{}` literal en la firma crearía
+ * una referencia nueva por render y rompería el `useMemo` del contexto (y con
+ * él la memoización de todo el árbol del calendario).
+ */
+const EMPTY_UNREAD: Record<string, number> = {};
+
+/**
  * Increment 2 (modos de bloque): etiquetas cortas SOLO LECTURA para el badge
  * del encabezado de cada mesociclo. La edicion vive en MesocycleModePanel
  * (panel de individualizacion) -- este badge es puramente informativo, para
@@ -144,6 +151,15 @@ interface PeriodizationTimelineProps {
    * antiguos), esos controles no se montan y la barra queda como antes.
    */
   trainingPhases?: TrainingPhaseRow[];
+  /**
+   * Mensajes del atleta SIN LEER por asignación (F0 de
+   * docs/specs/comunicacion-coach-atleta/spec.md). Una sola query batch por
+   * plan en el Server Component; aquí solo se reparte por contexto.
+   *
+   * Opcional y aditivo: sin él (o con la migración sin aplicar) el calendario
+   * se pinta exactamente igual que antes de la feature.
+   */
+  unreadByAssignment?: Record<string, number>;
 }
 
 export function PeriodizationTimeline({
@@ -159,6 +175,7 @@ export function PeriodizationTimeline({
   warmupOptions = [],
   cooldownOptions = [],
   trainingPhases = [],
+  unreadByAssignment = EMPTY_UNREAD,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -253,8 +270,9 @@ export function PeriodizationTimeline({
       openDetailSheet: (assignment: AssignmentRow) =>
         setDetailTarget(assignment),
       movingAssignmentId,
+      unreadByAssignment,
     }),
-    [movingAssignmentId],
+    [movingAssignmentId, unreadByAssignment],
   );
 
   const sensors = useSensors(

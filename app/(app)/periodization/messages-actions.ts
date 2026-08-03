@@ -1,0 +1,127 @@
+"use server";
+
+/**
+ * messages-actions.ts — server actions FINAS del hilo coach<->atleta dentro de
+ * un plan (F0 de docs/specs/comunicacion-coach-atleta/spec.md).
+ *
+ * Mismo reparto que el resto de actions de esta ruta (`actions.ts`,
+ * `coach-week-pattern-actions.ts`): aquí solo auth + zod + revalidación; la
+ * lectura y la escritura reales viven en `lib/messages/` (queries.ts /
+ * mutations.ts). El `athlete_id` no viaja en la firma A PROPÓSITO: se resuelve
+ * en `lib/messages/mutations.ts` desde la asignación, así el canal y el ancla
+ * no pueden divergir por un parámetro mal puesto en el cliente.
+ *
+ * La propiedad la garantizan tres capas encadenadas:
+ *   1. `requireUser()` — hay sesión.
+ *   2. La RLS de `workout_assignments` — la asignación solo se resuelve si el
+ *      plan es del coach autenticado.
+ *   3. Las policies `cam_coach_insert` / `cam_coach_mark_read` — el INSERT
+ *      exige `sender_role='coach' and sender_user_id = auth.uid()`, y el
+ *      UPDATE solo alcanza filas del atleta.
+ *
+ * DEPLOY-GATED: con la migración sin aplicar, `fetchThreadForAssignment`
+ * devuelve `null` y la sección "Conversación" del sheet no se monta.
+ */
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { fetchThread } from "@/lib/messages/queries";
+import {
+  insertMessageAsCoach,
+  markThreadReadAsCoach as markReadCore,
+  resolveAssignmentAnchor,
+} from "@/lib/messages/mutations";
+import { firstMessageIssue, messageBodySchema } from "@/lib/messages/schemas";
+import type { CoachAthleteMessage } from "@/lib/messages/types";
+
+const uuidSchema = z.string().uuid();
+
+export type MessageActionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Hilo de una asignación tal y como lo ve el coach.
+ *
+ * `null` = la feature no está disponible (migración sin aplicar o lectura
+ * fallida) → el sheet oculta la sección entera en vez de pintar un hilo vacío
+ * que se leería como "aquí no habéis hablado".
+ */
+export async function fetchThreadForAssignment(
+  assignmentId: string,
+): Promise<CoachAthleteMessage[] | null> {
+  await requireUser();
+  if (!uuidSchema.safeParse(assignmentId).success) return null;
+
+  const supabase = await createClient();
+  // La RLS de workout_assignments ya acota la asignación al coach dueño: si no
+  // se resuelve, no es suya y no hay hilo que enseñar.
+  const anchor = await resolveAssignmentAnchor(supabase, assignmentId);
+  if (!anchor) return null;
+
+  return fetchThread(supabase, {
+    athleteId: anchor.athleteId,
+    assignmentId,
+  });
+}
+
+/** El COACH responde en el hilo de una sesión. */
+export async function postMessageAsCoach(input: {
+  assignmentId: string;
+  body: string;
+}): Promise<MessageActionResult> {
+  const user = await requireUser();
+
+  const idCheck = uuidSchema.safeParse(input.assignmentId);
+  if (!idCheck.success) return { ok: false, error: "Sesión inválida." };
+  const bodyCheck = messageBodySchema.safeParse(input.body);
+  if (!bodyCheck.success) {
+    return { ok: false, error: firstMessageIssue(bodyCheck.error) };
+  }
+
+  const supabase = await createClient();
+  const result = await insertMessageAsCoach(supabase, {
+    assignmentId: idCheck.data,
+    senderUserId: user.id,
+    body: bodyCheck.data,
+  });
+
+  if (!result.ok) return result;
+
+  // Misma revalidación best-effort que `updateAssignment`: el plan repinta los
+  // puntos de no-leídos sin que el cliente tenga que recargar a mano.
+  if (result.periodizationId) {
+    revalidatePath(`/periodization/${result.periodizationId}`, "page");
+  }
+  return { ok: true };
+}
+
+/**
+ * Marca leído el hilo al ABRIR el sheet (decisión abierta #4 de la spec:
+ * automático, sin clic). El coste de un "leído" de más — abrir el sheet para
+ * editar el calentamiento también marca — es menor que el de badges que nunca
+ * se apagan.
+ *
+ * Idempotente y silenciosa: si no había nada sin leer, no escribe ni revalida.
+ */
+export async function markThreadReadAsCoach(
+  assignmentId: string,
+): Promise<MessageActionResult> {
+  await requireUser();
+
+  const idCheck = uuidSchema.safeParse(assignmentId);
+  if (!idCheck.success) return { ok: false, error: "Sesión inválida." };
+
+  const supabase = await createClient();
+  const result = await markReadCore(supabase, { assignmentId: idCheck.data });
+  if (!result.ok) return result;
+
+  // Solo se revalida si de verdad se apagó algún badge: marcar-leído corre al
+  // abrir CUALQUIER sheet, y revalidar el plan entero en cada apertura sería
+  // caro a cambio de nada.
+  if (result.marked > 0 && result.periodizationId) {
+    revalidatePath(`/periodization/${result.periodizationId}`, "page");
+  }
+  return { ok: true };
+}

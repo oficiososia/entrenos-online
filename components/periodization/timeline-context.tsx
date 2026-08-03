@@ -15,6 +15,17 @@ interface TimelineContextValue {
    * `DayCell` (Fase 0 drag&drop, docs/specs/autoria-directa-entrenador/diagnostico.md § 2C).
    */
   movingAssignmentId: string | null;
+  /**
+   * Mapa `assignment_id -> nº de mensajes del atleta SIN LEER` del plan
+   * (F0 de docs/specs/comunicacion-coach-atleta/spec.md). Viaja por contexto y
+   * no por props para no atravesar `MicrocycleGrid` → `DayCell` →
+   * `AssignmentCard` con un dato que solo consume la hoja — exactamente el
+   * mismo motivo por el que `movingAssignmentId` vive aquí.
+   *
+   * `{}` cuando la migración todavía no está aplicada: la tarjeta se pinta
+   * igual que antes de la feature.
+   */
+  unreadByAssignment: Record<string, number>;
 }
 
 const TimelineContext = React.createContext<TimelineContextValue | null>(null);

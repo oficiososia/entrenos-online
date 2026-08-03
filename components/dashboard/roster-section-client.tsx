@@ -14,7 +14,18 @@ interface RosterSectionClientProps {
   includeTest: boolean;
   /** How many of the coach's athletes are flagged `is_test` — gates whether the toggle renders at all. */
   testAthleteCount: number;
+  /**
+   * Mensajes del atleta SIN LEER, por id de atleta (F0 de
+   * docs/specs/comunicacion-coach-atleta/spec.md). Mapa aparte y no un campo de
+   * `AthleteRosterRow`: es aditivo sobre `fetchCoachRoster` y, con la migración
+   * sin aplicar, llega vacío y todo se pinta como antes.
+   */
+  unreadByAthlete?: Record<string, number>;
 }
+
+/** Default estable: un `{}` literal en la firma cambiaría de referencia en cada
+ *  render y tiraría las memoizaciones de los hijos. */
+const EMPTY_UNREAD: Record<string, number> = {};
 
 /**
  * Client wrapper around RiskRibbon + AthleteRosterTable.
@@ -35,6 +46,7 @@ export function RosterSectionClient({
   rows,
   includeTest,
   testAthleteCount,
+  unreadByAthlete = EMPTY_UNREAD,
 }: RosterSectionClientProps) {
   const [condition, setCondition] = React.useState<RiskCondition | null>(null);
 
@@ -45,7 +57,13 @@ export function RosterSectionClient({
 
   return (
     <>
-      {rows.length > 0 && <RiskRibbon rows={rows} onFilter={handleFilter} />}
+      {rows.length > 0 && (
+        <RiskRibbon
+          rows={rows}
+          onFilter={handleFilter}
+          unreadByAthlete={unreadByAthlete}
+        />
+      )}
       <Card>
         <CardContent className="py-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -58,7 +76,11 @@ export function RosterSectionClient({
               testAthleteCount={testAthleteCount}
             />
           </div>
-          <AthleteRosterTable rows={rows} filterCondition={condition} />
+          <AthleteRosterTable
+            rows={rows}
+            filterCondition={condition}
+            unreadByAthlete={unreadByAthlete}
+          />
         </CardContent>
       </Card>
     </>
