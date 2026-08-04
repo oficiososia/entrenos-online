@@ -1,0 +1,162 @@
+/**
+ * Adaptador intervals.icu — construcción del payload. PURO (sin red, sin BD).
+ *
+ * Qué resuelve: publicar una semana del plan en el calendario de un atleta de
+ * intervals.icu, que a su vez lo empuja a su reloj (Garmin, COROS, Wahoo,
+ * Suunto, Zwift). Es la vía al dispositivo que NO depende de que ningún
+ * fabricante nos apruebe: el programa de desarrolladores de Garmin lleva
+ * cerrado a altas nuevas desde marzo de 2026.
+ *
+ * Contrato (verificado en su documentación y foro, agosto 2026):
+ *   POST /api/v1/athlete/{id}/events/bulk?upsert=true
+ *   Auth básica: usuario `API_KEY`, contraseña = la clave del entrenador.
+ *
+ * Tres decisiones que explican la forma del payload:
+ *
+ *  - **`external_id` estable por assignment**. Con `upsert=true`, republicar la
+ *    misma semana ACTUALIZA en vez de duplicar. Sin esto, cada corrección del
+ *    plan dejaría sesiones fantasma en el calendario del atleta.
+ *  - **El `.zwo` se manda tal cual**. intervals.icu acepta `.zwo` crudo en
+ *    `file_contents`, así que el generador que ya teníamos para TrainingPeaks
+ *    (`lib/workouts/zwo.ts`) es el payload. No hay un segundo formato que
+ *    mantener ni una segunda forma de equivocarse.
+ *  - **La descripción viaja SIEMPRE**, haya `.zwo` o no. El fichero lleva la
+ *    estructura al reloj; el texto lleva la voz del entrenador, que es lo que
+ *    el atleta lee. Son las dos mitades y no se sustituyen.
+ *
+ * Nuestra BD sigue siendo la fuente de verdad: aquí solo se traduce. Si mañana
+ * hay que cambiar de destino, se cambia este fichero y nada más.
+ */
+
+import {
+  buildExportSessionFromAssignment,
+  sessionToPlainText,
+} from "@/lib/export/trainingpeaks";
+import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
+import { buildZwo, zwoFilename } from "@/lib/workouts/zwo";
+import type { AssignmentRow } from "@/lib/periodization/queries";
+
+/** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
+export type IcuActivityType = "Ride" | "Run" | "Swim" | "Other";
+
+/** Un evento del calendario de intervals.icu (categoría WORKOUT). */
+export interface IcuEvent {
+  category: "WORKOUT";
+  /** Idempotencia: con `upsert=true`, republicar actualiza en vez de duplicar. */
+  external_id: string;
+  /** `YYYY-MM-DDT00:00:00` — hora local del atleta, sin zona. */
+  start_date_local: string;
+  type: IcuActivityType;
+  name: string;
+  description?: string;
+  /** Nombre del `.zwo` adjunto (solo cuando hay estructura). */
+  filename?: string;
+  /** XML del `.zwo` en crudo (solo cuando hay estructura). */
+  file_contents?: string;
+  /** Duración estimada en segundos, si la conocemos. */
+  moving_time?: number;
+}
+
+/** Prefijo de nuestros `external_id`, para no chocar con los de otras apps. */
+const EXTERNAL_ID_PREFIX = "eo";
+
+/** Disciplina del dominio → tipo de actividad de intervals.icu. */
+export function toIcuType(disciplineCode: string | null | undefined): IcuActivityType {
+  switch (disciplineCode) {
+    case "natacion":
+      return "Swim";
+    case "ciclismo":
+      return "Ride";
+    case "carrera":
+      return "Run";
+    default:
+      // Fuerza y entrenos libres: no tienen disciplina en nuestro modelo, así
+      // que no podemos afirmar que sean fuerza. "Other" y el texto lo explica.
+      return "Other";
+  }
+}
+
+/** `external_id` estable de un assignment. */
+export function externalIdOf(assignmentId: string): string {
+  return `${EXTERNAL_ID_PREFIX}-${assignmentId}`;
+}
+
+/**
+ * Un assignment → evento de intervals.icu. `null` cuando no hay nada que
+ * publicar (ni estructura, ni texto, ni descripción libre): un hueco del
+ * calendario no debe convertirse en un evento vacío en el reloj del atleta.
+ */
+export function assignmentToIcuEvent(
+  assignment: AssignmentRow,
+  phaseName: string | null = null,
+): IcuEvent | null {
+  const meta = buildExportSessionFromAssignment(assignment, phaseName);
+  if (!meta) return null;
+
+  const input = assignmentToZwoInput(assignment);
+  const zwo = input ? buildZwo(input) : null;
+
+  // El texto va siempre: es lo que lee el atleta. En modo `library` porque la
+  // fecha ya la lleva el propio evento.
+  const description = sessionToPlainText({ session: meta, mode: "library" }).trim();
+
+  const event: IcuEvent = {
+    category: "WORKOUT",
+    external_id: externalIdOf(assignment.id),
+    start_date_local: `${assignment.scheduled_date}T00:00:00`,
+    type: toIcuType(meta.disciplineCode),
+    name: meta.name,
+  };
+
+  if (description) event.description = description;
+
+  if (zwo?.ok && input) {
+    event.filename = zwoFilename(input.name);
+    event.file_contents = zwo.xml;
+  }
+
+  const seconds = meta.totalDurationSeconds;
+  if (seconds && seconds > 0) event.moving_time = seconds;
+
+  return event;
+}
+
+/**
+ * Los assignments de una semana → eventos, ordenados por fecha y listos para
+ * el envío en bloque.
+ *
+ * Publicamos por SEMANAS a propósito, no el plan entero: es lo que el atleta
+ * necesita ver por delante, es como funciona el propio sync de TrainingPeaks a
+ * Garmin (15 días), y evita que un cambio en el plan obligue a reescribir nueve
+ * meses de calendario. También deja el volumen muy por debajo de cualquier
+ * límite de peticiones.
+ */
+export function weekToIcuEvents(
+  assignments: ReadonlyArray<AssignmentRow>,
+  phaseName: string | null = null,
+): IcuEvent[] {
+  return assignments
+    .slice()
+    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
+    .map((a) => assignmentToIcuEvent(a, phaseName))
+    .filter((e): e is IcuEvent => e !== null);
+}
+
+/**
+ * Ruta del envío en bloque. `athleteId` = `0` para el atleta autenticado.
+ *
+ * Los tres parámetros son deliberados y dos de ellos son OBLIGATORIOS en su
+ * API (`upsertOnUid` y `updatePlanApplied`), aunque no los usemos:
+ *  - `upsert=true` — actualiza por `external_id` en vez de duplicar. Es lo que
+ *    hace que republicar una semana corregida no deje sesiones fantasma.
+ *    Ojo: su upsert exige que el evento lo hubiera creado el MISMO cliente
+ *    OAuth, así que un cambio de credencial rompe la idempotencia.
+ *  - `upsertOnUid=false` — no usamos su `uid`, el nuestro es `external_id`.
+ *  - `updatePlanApplied=false` — no estamos aplicando un plan de SU biblioteca.
+ */
+export function bulkEventsPath(athleteId: string | number): string {
+  return `/api/v1/athlete/${athleteId}/events/bulk?upsert=true&upsertOnUid=false&updatePlanApplied=false`;
+}
+
+/** Scope OAuth necesario para escribir en el calendario del atleta. */
+export const ICU_CALENDAR_WRITE_SCOPE = "CALENDAR:WRITE";
