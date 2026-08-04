@@ -639,7 +639,7 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
 
       {/* Foco (solo variación) */}
       {isVary && data.focus ? (
-        <p className="rounded bg-accent/10 px-2 py-1 text-[11px] text-accent">
+        <p className="rounded bg-accent/10 px-2 py-1 text-[11px] text-accent-foreground">
           Foco: <span className="font-medium">{data.focus}</span>
         </p>
       ) : null}

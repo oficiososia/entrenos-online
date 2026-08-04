@@ -423,7 +423,7 @@ export function ProposalCard({
           </span>
         ) : isSession && session ? (
           <span
-            className="ml-auto inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent"
+            className="ml-auto inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent-foreground"
             aria-label={`Sesión completa de ${session.total_duration_minutes} minutos`}
           >
             <Layers aria-hidden className="size-3" />

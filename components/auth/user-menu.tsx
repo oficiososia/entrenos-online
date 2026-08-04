@@ -49,7 +49,7 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
           />
         }
       >
-        <span className="flex size-7 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
+        <span className="flex size-7 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent-foreground">
           {initials}
         </span>
         <span className="hidden text-sm text-foreground sm:inline">

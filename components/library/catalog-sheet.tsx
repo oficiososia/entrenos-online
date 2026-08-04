@@ -1401,7 +1401,14 @@ function CatalogCell({
           // popover más ancho SOLO para ese caso evita imponerle el mismo
           // ensanche a SingleCellEditor (celda vacía / 1 peldaño), que no lo
           // necesita.
-          className={cn("w-96", (row?.peldanos.length ?? 0) >= 2 && "w-[34rem]")}
+          // El editor con escalera + curva supera los 980px de alto: sin tope
+          // propio se sale del viewport por arriba (la curva quedaba cortada o
+          // fuera en monitores de 900px). --available-height la pone el
+          // Positioner de Base UI según el hueco real de colisión.
+          className={cn(
+            "w-96 max-h-[min(85svh,var(--available-height))] overflow-y-auto",
+            (row?.peldanos.length ?? 0) >= 2 && "w-[34rem]",
+          )}
         >
           <CellEditor
             coord={coord}

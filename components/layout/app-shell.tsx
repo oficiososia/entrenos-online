@@ -48,7 +48,12 @@ function AppShellInner({ displayName, email, role, header, children }: AppShellP
       <CollapsibleSidebar displayName={displayName} email={email} role={role} />
       <div
         className={[
-          "flex flex-1 flex-col transition-[padding] duration-300 ease-in-out",
+          // min-w-0: este div es flex item del contenedor raíz en fila
+          // (`flex min-h-svh`); sin él, min-width:auto le impide encoger por
+          // debajo del contenido más ancho (p. ej. la tabla del catálogo,
+          // >4300px) y el html entero se desborda — ningún overflow-auto
+          // interior puede activarse porque nadie encoge.
+          "flex min-w-0 flex-1 flex-col transition-[padding] duration-300 ease-in-out",
           collapsed ? "lg:pl-0" : "lg:pl-[var(--sidebar-width)]",
         ].join(" ")}
       >

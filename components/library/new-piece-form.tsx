@@ -258,7 +258,7 @@ function InferredTagsPreview({ tags }: { tags: string[] }) {
         {tags.map((tag) => (
           <span
             key={tag}
-            className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent"
+            className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-foreground"
           >
             {tag}
           </span>
