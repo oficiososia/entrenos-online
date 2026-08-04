@@ -25,7 +25,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowDownToLine,
@@ -35,6 +35,7 @@ import {
   Layers,
   Lock,
   LockOpen,
+  MessagesSquare,
   Plus,
   Sparkles,
   Trash2,
@@ -225,6 +226,8 @@ const SCAFFOLD_LEVELS_DISPLAY = [...SCAFFOLD_LEVELS].reverse() as number[];
 
 export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   // columns = buildScaffoldColumns() → 40 elementos, ahora son las FILAS
   const columns = React.useMemo(() => buildScaffoldColumns(), []);
 
@@ -417,6 +420,31 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
       });
     },
     [activeDisc, router],
+  );
+
+  /* ---- Hablar de un entreno con el copiloto ----------------------------- */
+
+  /**
+   * Lleva un peldaño concreto (workouts.id) a la conversación del copiloto vía
+   * `?about=<workoutId>`: el panel resuelve en servidor su texto, coordenada y
+   * métricas, los enseña en un chip y se los manda al agente. Así el coach pide
+   * "hazme una variación más suave" sin pegar nada.
+   *
+   * Quita `improve` al hacerlo: son dos intenciones distintas sobre un entreno
+   * (variarlo vs hablar de él) y tenerlas a la vez dejaría el panel con dos
+   * banners y al agente con dos instrucciones. El flujo "Mejorar con IA" sigue
+   * intacto — simplemente no conviven en la misma URL.
+   */
+  const talkAbout = React.useCallback(
+    (workoutId: number) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.set("about", String(workoutId));
+      params.delete("improve");
+      const base = pathname ?? "/library";
+      router.push(`${base}?${params.toString()}`, { scroll: false });
+      setEditing(null);
+    },
+    [router, pathname, searchParams],
   );
 
   /* ---- AI column fill (#5) --------------------------------------------- */
@@ -1071,6 +1099,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                                 onGenerateLadder={(text) =>
                                   generateLadder(coord, text)
                                 }
+                                onTalkAbout={talkAbout}
                                 onRefresh={() => router.refresh()}
                               />
                             );
@@ -1171,6 +1200,8 @@ interface CatalogCellProps {
   onFillDown: (text: string) => void;
   onGenerateColumn: (text: string) => void;
   onGenerateLadder: (text: string) => void;
+  /** Lleva ESE peldaño (workouts.id) a la conversación del copiloto. */
+  onTalkAbout: (workoutId: number) => void;
   /** Called after a lock/unlock toggle to trigger a data refresh. */
   onRefresh: () => void;
 }
@@ -1210,6 +1241,7 @@ function CatalogCell({
   onFillDown,
   onGenerateColumn,
   onGenerateLadder,
+  onTalkAbout,
   onRefresh,
 }: CatalogCellProps) {
   const state = cellDerivationState(coord, row);
@@ -1384,6 +1416,7 @@ function CatalogCell({
             onFillDown={onFillDown}
             onGenerateColumn={onGenerateColumn}
             onGenerateLadder={onGenerateLadder}
+            onTalkAbout={onTalkAbout}
             onRefresh={onRefresh}
           />
         </PopoverContent>
@@ -1424,6 +1457,8 @@ interface CellEditorProps {
   onFillDown: (text: string) => void;
   onGenerateColumn: (text: string) => void;
   onGenerateLadder: (text: string) => void;
+  /** Lleva ESE peldaño (workouts.id) a la conversación del copiloto. */
+  onTalkAbout: (workoutId: number) => void;
   onRefresh: () => void;
 }
 
@@ -1530,6 +1565,7 @@ function SingleCellEditor({
   coord,
   disc,
   initialText,
+  initialPeldanos,
   blockId,
   derivationState,
   onClose,
@@ -1537,10 +1573,13 @@ function SingleCellEditor({
   onFillDown,
   onGenerateColumn,
   onGenerateLadder,
+  onTalkAbout,
   onRefresh,
 }: CellEditorProps) {
   const router = useRouter();
   const [text, setText] = React.useState(initialText);
+  // El peldaño de esta celda (celda de 1) — es lo que se lleva al copiloto.
+  const talkableWorkoutId = initialPeldanos[0]?.id || null;
   const [pending, startTransition] = React.useTransition();
 
   function save(advance: boolean) {
@@ -1696,6 +1735,22 @@ function SingleCellEditor({
         ) : null}
       </div>
 
+      {/* Llevar ESTE entreno al copiloto (no lo toca: abre la conversación con
+          su texto y coordenada delante). Solo con un peldaño ya guardado. */}
+      {talkableWorkoutId != null ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-full"
+          onClick={() => onTalkAbout(talkableWorkoutId)}
+          disabled={pending}
+          title="Abrir el copiloto con este entreno como contexto"
+        >
+          <MessagesSquare className="mr-1 size-4" /> Hablar de este entreno
+        </Button>
+      ) : null}
+
       {/* En N10 (máximo) → generar el resto de la columna con IA. */}
       {coord.level === 10 ? (
         <Button
@@ -1766,6 +1821,7 @@ function PeldanosEditor({
   ladderHealth,
   onClose,
   onGenerateLadder,
+  onTalkAbout,
   onRefresh,
 }: CellEditorProps) {
   const router = useRouter();
@@ -1938,8 +1994,26 @@ function PeldanosEditor({
         </p>
       </section>
 
+      {/* Hablar de la celda con el copiloto. Por defecto lleva el peldaño base
+          (el 1); cada fila tiene además su propio botón para hablar de ESE. */}
+      {rows[0]?.id ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-full"
+          onClick={() => onTalkAbout(rows[0].id)}
+          disabled={pending}
+          title="Abrir el copiloto con el peldaño 1 de esta celda como contexto"
+        >
+          <MessagesSquare className="mr-1 size-4" /> Hablar de este entreno
+        </Button>
+      ) : null}
+
       <p className="-mt-1 text-[10px] text-muted-foreground">
-        Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que haya.
+        Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que
+        haya, o habla de un peldaño concreto con{" "}
+        <MessagesSquare className="inline size-3 align-text-bottom" aria-hidden />.
       </p>
 
       <div className="flex max-h-[48vh] flex-col gap-1.5 overflow-y-auto pr-1">
@@ -1971,6 +2045,19 @@ function PeldanosEditor({
                   )}
                 </button>
               )}
+              {/* Hablar de ESTE peldaño con el copiloto (cada peldaño es un
+                  entreno distinto: su texto y sus métricas son suyos). */}
+              {row.id ? (
+                <button
+                  type="button"
+                  onClick={() => onTalkAbout(row.id)}
+                  className="rounded p-0.5 text-muted-foreground/40 transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  aria-label={`Hablar del peldaño ${row.peldano} con el copiloto`}
+                  title="Hablar de este peldaño con el copiloto"
+                >
+                  <MessagesSquare className="size-2.5" />
+                </button>
+              ) : null}
             </div>
             <Textarea
               value={row.text}

@@ -63,6 +63,16 @@ export function LibraryWorkspace({
   const isDesktop = useIsDesktop();
   const searchParams = useSearchParams();
   const improveParam = searchParams.get("improve");
+  const aboutParam = searchParams.get("about");
+  // Señal de apertura: cualquiera de los dos gestos que traen un entreno al
+  // copiloto ("Mejorar con IA" → ?improve, "Hablar de este entreno" → ?about).
+  // Se prefija con el gesto para que pasar de uno a otro cuente como señal
+  // NUEVA aunque sea el mismo entreno.
+  const openParam = aboutParam
+    ? `about:${aboutParam}`
+    : improveParam
+      ? `improve:${improveParam}`
+      : null;
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   /* ------------------------- Estado de hilos --------------------------- */
@@ -120,15 +130,16 @@ export function LibraryWorkspace({
     });
   }, [switching]);
 
-  // Al abrir el copiloto desde una pieza (?improve=<workoutId>) garantizamos que
-  // sea visible, UNA sola vez por valor de `improve`:
+  // Al abrir el copiloto desde una pieza (?improve=<workoutId>) o al pedir
+  // hablar de un entreno (?about=<workoutId>) garantizamos que sea visible, UNA
+  // sola vez por valor de la señal:
   //  · Móvil: abrimos la hoja deslizante ajustando estado DURANTE el render
   //    (patrón recomendado de React frente a un efecto con setState).
-  //  · Desktop: pasamos `improve` como `openSignal` al popup flotante, que se
+  //  · Desktop: pasamos la señal como `openSignal` al popup flotante, que se
   //    abre (y des-minimiza) una vez por cada valor nuevo.
-  const [seenImprove, setSeenImprove] = React.useState<string | null>(null);
-  if (improveParam && seenImprove !== improveParam) {
-    setSeenImprove(improveParam);
+  const [seenOpenParam, setSeenOpenParam] = React.useState<string | null>(null);
+  if (openParam && seenOpenParam !== openParam) {
+    setSeenOpenParam(openParam);
     if (!isDesktop) setMobileOpen(true);
   }
 
@@ -182,7 +193,7 @@ export function LibraryWorkspace({
         {children}
       </div>
 
-      <FloatingCopilot openSignal={improveParam}>
+      <FloatingCopilot openSignal={openParam}>
         <React.Suspense fallback={<CopilotFallback />}>
           <LibraryCopilotPanel
             conversationId={activeId}

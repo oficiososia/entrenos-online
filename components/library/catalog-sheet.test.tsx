@@ -13,8 +13,15 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { CatalogSheet } from "./catalog-sheet";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 
+const nav = vi.hoisted(() => ({
+  pushSpy: vi.fn(),
+  searchParams: new URLSearchParams("type=block&disc=natacion"),
+}));
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: nav.pushSpy }),
+  usePathname: () => "/library",
+  useSearchParams: () => nav.searchParams,
 }));
 
 vi.mock("sonner", () => ({
@@ -85,7 +92,25 @@ const Z6_N10: CatalogSheetRow = {
   hardness_span: 0.4184782608695652,
 };
 
+/** Una celda de 1 solo peldaño → editor simple (no la tabla de escalera). */
+const Z2_N4: CatalogSheetRow = {
+  ...Z6_N10,
+  id: 200,
+  zone_code: "Z2",
+  obj_code: "desarrollo_generico",
+  obj_name: "Desarrollo",
+  zone_order: 2,
+  obj_order: 4,
+  parent_code: "desarrollo",
+  level_n: 4,
+  description: "3000 continuo Z2",
+  peldanos: [{ ...peldano(1, 0.3), id: 777 }],
+  ladder_count: 1,
+};
+
 beforeEach(() => {
+  nav.pushSpy.mockClear();
+  nav.searchParams = new URLSearchParams("type=block&disc=natacion");
   window.localStorage.clear();
   // jsdom no implementa layout, así que `scrollIntoView` no existe. La hoja lo
   // usa para seguir a la celda activa; se sustituye por un no-op en vez de
@@ -115,5 +140,70 @@ describe("CatalogSheet — la curva dentro del editor de peldaños", () => {
     render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
     fireEvent.click(screen.getByLabelText(/Editar Z6 mantenimiento N10/));
     expect(screen.getByTitle(/Progresa — recorrido de dureza/)).toBeDefined();
+  });
+});
+
+/**
+ * "Hablar de este entreno": el gesto que lleva un peldaño del catálogo a la
+ * conversación del copiloto. Lo único que hace la hoja es escribir
+ * `?about=<workoutId>` en la URL — el panel resuelve el resto en servidor.
+ */
+describe("CatalogSheet — hablar de un entreno con el copiloto", () => {
+  it("desde una celda de un solo peldaño navega con ?about=<workoutId>", () => {
+    render(<CatalogSheet rows={[Z2_N4]} activeDisc="natacion" />);
+    fireEvent.click(screen.getByLabelText(/Editar Z2 desarrollo_generico N4/));
+
+    fireEvent.click(screen.getByRole("button", { name: /Hablar de este entreno/ }));
+
+    expect(nav.pushSpy).toHaveBeenCalledTimes(1);
+    const url = nav.pushSpy.mock.calls[0][0] as string;
+    expect(url).toContain("/library?");
+    expect(url).toContain("about=777");
+    // Conserva la navegación del catálogo (tipo y disciplina).
+    expect(url).toContain("type=block");
+    expect(url).toContain("disc=natacion");
+  });
+
+  it("desde una escalera se puede hablar de UN peldaño concreto", () => {
+    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
+    fireEvent.click(screen.getByLabelText(/Editar Z6 mantenimiento N10/));
+
+    // El peldaño 4 es un entreno distinto del 1: su id es el que debe viajar.
+    fireEvent.click(
+      screen.getByLabelText("Hablar del peldaño 4 con el copiloto"),
+    );
+
+    expect(nav.pushSpy).toHaveBeenCalledTimes(1);
+    expect(nav.pushSpy.mock.calls[0][0]).toContain("about=4");
+  });
+
+  it("el botón grande de una escalera habla del peldaño base", () => {
+    render(<CatalogSheet rows={[Z6_N10]} activeDisc="natacion" />);
+    fireEvent.click(screen.getByLabelText(/Editar Z6 mantenimiento N10/));
+
+    fireEvent.click(screen.getByRole("button", { name: /Hablar de este entreno/ }));
+    expect(nav.pushSpy.mock.calls[0][0]).toContain("about=1");
+  });
+
+  it("suelta `improve` al pasar a hablar: una sola intención por URL", () => {
+    nav.searchParams = new URLSearchParams(
+      "type=block&disc=natacion&improve=555",
+    );
+    render(<CatalogSheet rows={[Z2_N4]} activeDisc="natacion" />);
+    fireEvent.click(screen.getByLabelText(/Editar Z2 desarrollo_generico N4/));
+    fireEvent.click(screen.getByRole("button", { name: /Hablar de este entreno/ }));
+
+    const url = nav.pushSpy.mock.calls[0][0] as string;
+    expect(url).toContain("about=777");
+    expect(url).not.toContain("improve=");
+  });
+
+  it("una celda vacía no ofrece hablar de nada", () => {
+    // Z2 se pinta expandida porque tiene contenido; la celda N5 sigue vacía.
+    render(<CatalogSheet rows={[Z2_N4]} activeDisc="natacion" />);
+    fireEvent.click(
+      screen.getByLabelText(/Añadir entreno en Z2 desarrollo_generico N5/),
+    );
+    expect(screen.queryByRole("button", { name: /Hablar de este entreno/ })).toBeNull();
   });
 });

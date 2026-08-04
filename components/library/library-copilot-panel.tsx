@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   PanelRightClose,
   Plus,
   Sparkles,
+  X,
 } from "lucide-react";
 
 import { ChatThread, type ChatThreadApi } from "@/components/chat/chat-thread";
@@ -27,11 +28,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
-import type { LibraryChatContext } from "@/lib/ai/library-context";
+import type {
+  LibraryAboutWorkout,
+  LibraryChatContext,
+} from "@/lib/ai/library-context";
 import {
   getCatalogSuggestions,
   type CatalogSuggestion,
 } from "@/app/(app)/library/copilot-suggestions-actions";
+import { getWorkoutAbout } from "@/app/(app)/library/copilot-about-actions";
 import { cn } from "@/lib/utils";
 
 interface LibraryCopilotPanelProps {
@@ -87,15 +92,48 @@ function asDiscipline(value: string | null): LibraryChatContext["discipline"] {
 }
 
 /**
- * Parsea el query param `?improve=<workoutId>` (id de entreno a mejorar). Solo
- * acepta enteros positivos; cualquier otra cosa → undefined (defensivo: la
- * entrada viene de la URL).
+ * Parsea un query param que lleva un `workouts.id` (`?improve=` para variar,
+ * `?about=` para hablar del entreno). Solo acepta enteros positivos; cualquier
+ * otra cosa → undefined (defensivo: la entrada viene de la URL).
  */
-function parseImproveId(value: string | null): number | undefined {
+function parseWorkoutIdParam(value: string | null): number | undefined {
   if (!value) return undefined;
   const n = Number.parseInt(value, 10);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
+
+/** "Z4 · Umbral · N8 · peldaño 3/10" con lo que se haya podido resolver. */
+function aboutCoordinate(about: LibraryAboutWorkout): string {
+  const parts: string[] = [];
+  if (about.zone) parts.push(about.zone);
+  if (about.objectiveName) parts.push(about.objectiveName);
+  if (about.level !== undefined) parts.push(`N${about.level}`);
+  if (about.rung !== undefined) {
+    parts.push(
+      about.rungCount !== undefined
+        ? `peldaño ${about.rung}/${about.rungCount}`
+        : `peldaño ${about.rung}`,
+    );
+  }
+  return parts.join(" · ");
+}
+
+/** Atajos que se ofrecen al abrir el copiloto DESDE un entreno del catálogo. */
+const ABOUT_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
+  {
+    label: "Variación más suave",
+    prompt: "Hazme una variación más suave de este entreno.",
+  },
+  {
+    label: "Variación más dura",
+    prompt: "Hazme una variación más dura de este entreno.",
+  },
+  {
+    label: "¿Por qué está así?",
+    prompt:
+      "Explícame este entreno: qué estímulo busca, por qué encaja en esta zona y nivel, y qué le sobra o le falta.",
+  },
+];
 
 /** Atajos de variación que se ofrecen al abrir el copiloto desde una pieza. */
 const IMPROVE_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
@@ -119,11 +157,49 @@ export function LibraryCopilotPanel({
 }: LibraryCopilotPanelProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const router = useRouter();
   const apiRef = React.useRef<ChatThreadApi | null>(null);
   const [suggestions, setSuggestions] = React.useState<CatalogSuggestion[]>([]);
 
   const blockMatch = pathname?.match(/\/library\/blocks\/([^/]+)/);
-  const improveWorkoutId = parseImproveId(searchParams.get("improve"));
+  const improveWorkoutId = parseWorkoutIdParam(searchParams.get("improve"));
+  const aboutWorkoutId = parseWorkoutIdParam(searchParams.get("about"));
+
+  // El entreno del que se habla se resuelve en SERVIDOR a partir del id de la
+  // URL (texto + coordenada + métricas). Así el gesto del catálogo solo tiene
+  // que escribir `?about=<id>` y el chip nunca enseña algo distinto de la BD.
+  //
+  // Se guarda JUNTO al id que lo produjo y se DERIVA el resto: mientras el id
+  // resuelto no sea el de la URL, lo que hay es del entreno anterior y no se
+  // enseña ni se manda al agente. Evita sincronizar estado en un efecto (y que
+  // un turno se vaya con el entreno equivocado si el coach cambia de celda).
+  const [resolvedAbout, setResolvedAbout] = React.useState<{
+    id: number;
+    data: LibraryAboutWorkout | null;
+  } | null>(null);
+
+  const settledAbout =
+    resolvedAbout && resolvedAbout.id === aboutWorkoutId ? resolvedAbout : null;
+  const about = settledAbout?.data ?? null;
+  const aboutLoading = aboutWorkoutId !== undefined && settledAbout === null;
+
+  React.useEffect(() => {
+    if (aboutWorkoutId === undefined) return;
+    let cancelled = false;
+    React.startTransition(() => {
+      getWorkoutAbout(aboutWorkoutId)
+        .then((data) => {
+          if (!cancelled) setResolvedAbout({ id: aboutWorkoutId, data });
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedAbout({ id: aboutWorkoutId, data: null });
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [aboutWorkoutId]);
+
   const context: LibraryChatContext = React.useMemo(
     () => ({
       view: asView(searchParams.get("type")),
@@ -131,9 +207,20 @@ export function LibraryCopilotPanel({
       query: searchParams.get("q")?.trim() || undefined,
       blockDetailId: blockMatch?.[1],
       improveWorkoutId,
+      about: about ?? undefined,
     }),
-    [searchParams, blockMatch, improveWorkoutId],
+    [searchParams, blockMatch, improveWorkoutId, about],
   );
+
+  /** Cierra la conversación sobre este entreno: quita `about` de la URL. */
+  const clearAbout = React.useCallback(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("about");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : (pathname ?? "/library"), {
+      scroll: false,
+    });
+  }, [router, pathname, searchParams]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -271,6 +358,71 @@ export function LibraryCopilotPanel({
           </Button>
         )}
       </div>
+
+      {/* ENTRENO EN CONVERSACIÓN — el coach hizo clic en un peldaño del
+          catálogo. El chip enseña lo MISMO que recibe el agente (coordenada +
+          texto), para que sepa de qué está hablando el copiloto sin adivinar. */}
+      {aboutWorkoutId !== undefined && (about || aboutLoading) && (
+        <div
+          data-testid="about-chip"
+          className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/40 px-3 py-2.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-foreground">
+              <MessagesSquare className="size-3.5 shrink-0" aria-hidden />
+              Hablando de este entreno
+            </p>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-1 -mt-0.5 size-6 shrink-0"
+              onClick={clearAbout}
+              aria-label="Dejar de hablar de este entreno"
+              title="Dejar de hablar de este entreno"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+
+          {about ? (
+            <>
+              <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Badge variant="secondary" className="font-normal">
+                  {aboutCoordinate(about) || `Entreno #${about.workoutId}`}
+                </Badge>
+                {about.hardness != null && (
+                  <span className="tabular-nums">
+                    dureza {about.hardness.toFixed(2)}
+                  </span>
+                )}
+              </p>
+              {/* Recortado a 3 líneas: es una pista de identidad, no el entreno
+                  entero — el agente sí recibe el texto completo. */}
+              <p className="line-clamp-3 whitespace-pre-wrap break-words rounded-md bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-snug text-foreground">
+                {about.text}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {ABOUT_QUICK_PROMPTS.map((p) => (
+                  <Button
+                    key={p.label}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => apiRef.current?.send(p.prompt)}
+                  >
+                    {p.label}
+                  </Button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Cargando el entreno #{aboutWorkoutId}…
+            </p>
+          )}
+        </div>
+      )}
 
       {improving && (
         <div className="flex shrink-0 flex-col gap-1.5 border-b bg-primary/5 px-3 py-2.5">
