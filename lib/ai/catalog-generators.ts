@@ -111,8 +111,13 @@ async function fetchExampleColumns(
     const n = (Array.isArray(r.athlete_levels) ? r.athlete_levels[0] : r.athlete_levels)?.n as number;
     const workouts = (
       Array.isArray(r.workouts) ? r.workouts : []
-    ) as Array<{ variation_index: number; description: string | null }>;
-    const base = [...workouts].sort((a, b) => (a.variation_index ?? 0) - (b.variation_index ?? 0))[0];
+    ) as Array<{ variation_index: number | null; description: string | null }>;
+    // Solo la ESPINA como ejemplo: una alternativa colgada (variation_index
+    // NULL, migración 20260804193000) ordenaría primera con `?? 0` y se
+    // haría pasar por el peldaño base del coach.
+    const base = workouts
+      .filter((w) => w.variation_index != null)
+      .sort((a, b) => a.variation_index! - b.variation_index!)[0];
     const text = base?.description?.trim();
     if (!zone || !obj || !n || !text || text.length < 3) continue;
     if (zone === targetZone && obj === targetObj) continue;
@@ -400,10 +405,12 @@ async function fetchExampleLadders(
     const obj = (Array.isArray(r.objectives) ? r.objectives[0] : r.objectives)?.code as string;
     const workouts = (
       Array.isArray(r.workouts) ? r.workouts : []
-    ) as Array<{ variation_index: number; description: string | null }>;
+    ) as Array<{ variation_index: number | null; description: string | null }>;
+    // Escaleras de ejemplo = la ESPINA (las colgadas no tienen peldaño y
+    // romperían el orden del few-shot con un idx nulo).
     const steps = workouts
       .map((w) => ({ idx: w.variation_index, text: w.description?.trim() }))
-      .filter((s): s is { idx: number; text: string } => !!s.text && s.text.length >= 3)
+      .filter((s): s is { idx: number; text: string } => s.idx != null && !!s.text && s.text.length >= 3)
       .sort((a, b) => a.idx - b.idx);
     if (!obj || steps.length < 6) continue;
     ladders.push({ obj, sameObjective: obj === targetObj, steps });

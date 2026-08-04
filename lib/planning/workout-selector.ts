@@ -539,6 +539,11 @@ async function buildCatalogWithFamilies(supabase: SupabaseClient): Promise<Catal
       )
     `)
     .not("block_id", "is", null)
+    // Solo la ESPINA del catalogo: las alternativas colgadas (variation_index
+    // NULL, migracion 20260804193000) no son candidatas del plan hasta que el
+    // coach las promociona. Sin este filtro una colgada entraria disfrazada
+    // de peldano 1 por el `?? 1` del mapper de peldanoCandidates.
+    .not("variation_index", "is", null)
 
   if (!data) return []
 

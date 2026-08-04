@@ -623,6 +623,11 @@ async function loadCatalogIndex(
       supabase
         .from("workouts")
         .select(sel)
+        // LA ESPINA, nada mas: las alternativas COLGADAS (variation_index
+        // NULL + parent_workout_id, migracion 20260804193000) jamas entran en
+        // la seleccion del plan — ni en la escalera ni en la rotacion — hasta
+        // que el coach las promociona (entonces tienen indice y entran solas).
+        .not("variation_index", "is", null)
         .order("id")
         .range(page * 1000, page * 1000 + 999);
     const first = await query(select);

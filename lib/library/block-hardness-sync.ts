@@ -41,10 +41,15 @@ type Db = SupabaseClient<Database>;
  */
 export async function syncBlockLadderMechanic(supabase: Db, blockId: number): Promise<void> {
   try {
+    // Solo la ESPINA: `progression_mechanic`/`hardness_span` describen la
+    // escalera del coach. Una alternativa colgada (variation_index NULL,
+    // migración 20260804193000) no es un peldaño y no debe teñir ni la
+    // mecánica ni el recorrido que colorea el mapa de calor.
     const { data: peldanos, error } = await supabase
       .from("workouts")
       .select("structure")
       .eq("block_id", blockId)
+      .not("variation_index", "is", null)
       .order("variation_index", { ascending: true });
 
     if (error) {

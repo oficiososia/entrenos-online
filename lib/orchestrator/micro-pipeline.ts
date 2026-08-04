@@ -314,6 +314,10 @@ export async function runMicroPipeline(
       )
     `,
     )
+    // Solo la ESPINA (variation_index 1..10): las alternativas colgadas
+    // (variation_index NULL, migracion 20260804193000) no son candidatas del
+    // plan — ademas romperian el sort por variation_index de selectPeldano.
+    .not("variation_index", "is", null)
     .limit(200)
 
   const { data: workoutData } = await workoutsQuery

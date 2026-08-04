@@ -42,7 +42,12 @@ export interface CatalogSearchParams {
 export interface CatalogItem {
   workout_id: number;
   block_id: number;
-  peldano: number;
+  /**
+   * `variation_index` (1..10) — o NULL si es una alternativa COLGADA
+   * (migración 20260804193000): el copiloto "las encuentra a todas", pero no
+   * tienen peldaño hasta que el coach las promociona.
+   */
+  peldano: number | null;
   descripcion: string;
   coordenada: {
     disciplina: string;

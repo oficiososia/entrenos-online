@@ -9,6 +9,7 @@ import {
   PROGRESSION_MECHANICS,
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
+import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
 
 // Importar los tipos puros (también re-exportados a continuación para no romper
 // imports server existentes). Los componentes "use client" deben importar
@@ -675,6 +676,28 @@ export interface CatalogPeldano {
 }
 
 /**
+ * Alternativa COLGADA de una celda (migración 20260804193000): un workout con
+ * `variation_index NULL` que cuelga de su peldaño semilla
+ * (`parent_workout_id`). No es un peldaño — la espina sigue siendo de 10 — y
+ * por eso NO viaja en `peldanos`: el popover la pinta indentada bajo su
+ * semilla con [Promocionar]/[Descartar].
+ */
+export interface CatalogColgada {
+  /** workouts.id de la colgada. */
+  id: number;
+  /** workouts.id del peldaño semilla del que cuelga. */
+  parent_workout_id: number;
+  text: string;
+  /** Dureza medida y persistida (0–1) — la barrita del popover. */
+  hardness: number | null;
+  /** Volumen en zona medido (columna derivada `zone_amount`), en `measure_unit`. */
+  zone_amount: number | null;
+  measure_unit: "s" | "m" | null;
+  /** `workouts.source` — 'llm_variation' pinta el tag "generada". */
+  source: string | null;
+}
+
+/**
  * One row of data per workout_block for the catalog sheet view.
  * Columns of the sheet are pivoted from (zone × parent_code × obj_code).
  */
@@ -691,10 +714,16 @@ export interface CatalogSheetRow {
   name: string | null;
   /** Base variation (variation_index=1) notation text — for inline editing. */
   description: string | null;
-  /** Todos los peldaños (variaciones) de la celda, ordenados por variation_index.
+  /** La ESPINA de la celda: peldaños con variation_index, ordenados por índice.
    *  Each entry carries peldano_locked so the editor can show per-step lock state.
    *  id is the workouts.id — required to call togglePeldanoLock server action. */
   peldanos: CatalogPeldano[];
+  /**
+   * Alternativas COLGADAS de la celda (variation_index NULL — no son
+   * peldaños ni cuentan en `ladder_count`). Opcional para no romper fixtures
+   * previos al modelo; ausente ≡ vacío.
+   */
+  colgadas?: CatalogColgada[];
   target_volume_meters: number | null;
   target_duration_seconds: number | null;
   /** Canonical zone volume from coach Excel — minutes-in-zone (time disciplines). */
@@ -739,7 +768,7 @@ async function getCatalogSheetRaw(
   const { data, error } = await client
     .from("workout_blocks")
     .select(
-      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, peldano_locked, hardness, density, continuity, pieces, recovery_amount)"
+      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, parent_workout_id, source, zone_amount, measure_unit, peldano_locked, hardness, density, continuity, pieces, recovery_amount)"
     )
     .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
     .eq("disciplines.code", disc);
@@ -757,11 +786,22 @@ async function getCatalogSheetRaw(
     const level = Array.isArray(row.athlete_levels) ? row.athlete_levels[0] : row.athlete_levels;
     const workouts = Array.isArray(row.workouts) ? row.workouts : [];
 
+    // ESPINA vs COLGADAS (migración 20260804193000): la rejilla y la escalera
+    // solo ven la espina; sin este corte una colgada (variation_index NULL)
+    // ordenaría primera con `?? 0` y se colaría como peldaño base de la celda.
+    const { spine, hanging } = splitSpineAndHanging(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      workouts as any as Array<{
+        id: number;
+        variation_index: number | null;
+        parent_workout_id: number | null;
+      }>,
+    );
+
     // Base variation (variation_index=1, else lowest index) holds the notation
     // text the coach typed — used to pre-fill the inline cell editor.
-    const sortedWorkouts = [...workouts].sort(
-      (a, b) => (a.variation_index ?? 0) - (b.variation_index ?? 0),
-    );
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sortedWorkouts = spine as any[];
     const baseWorkout = sortedWorkouts[0];
     const peldanos: CatalogPeldano[] = sortedWorkouts
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -778,6 +818,25 @@ async function getCatalogSheetRaw(
       }))
       .filter((p: CatalogPeldano) => p.text.length > 0);
 
+    const colgadas: CatalogColgada[] = (hanging as any[]) // eslint-disable-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .map((w: any) => ({
+        id: w.id as number,
+        parent_workout_id: w.parent_workout_id as number,
+        text: ((w.description as string | null) ?? "").trim(),
+        hardness: (w.hardness as number | null) ?? null,
+        zone_amount:
+          w.zone_amount === null || w.zone_amount === undefined
+            ? null
+            : Number(w.zone_amount),
+        measure_unit:
+          w.measure_unit === "s" || w.measure_unit === "m"
+            ? (w.measure_unit as "s" | "m")
+            : null,
+        source: (w.source as string | null) ?? null,
+      }))
+      .filter((c: CatalogColgada) => c.text.length > 0);
+
     return {
       id: row.id as number,
       zone_code: (zone?.code as string) ?? "",
@@ -790,11 +849,13 @@ async function getCatalogSheetRaw(
       name: (row.name as string | null) ?? null,
       description: (baseWorkout?.description as string | null) ?? null,
       peldanos,
+      colgadas,
       target_volume_meters: (row.target_volume_meters as number | null) ?? null,
       target_duration_seconds: (row.target_duration_seconds as number | null) ?? null,
       zone_volume_seconds: (row.zone_volume_seconds as number | null) ?? null,
       zone_volume_meters: (row.zone_volume_meters as number | null) ?? null,
-      ladder_count: Array.isArray(workouts) ? workouts.length : 0,
+      // Solo la ESPINA cuenta como escalera — las colgadas no son peldaños.
+      ladder_count: spine.length,
       // F4: familia / override state
       family_id: (row.family_id as string | null) ?? null,
       level_locked: (row.level_locked as boolean | null) ?? false,

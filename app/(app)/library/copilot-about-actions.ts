@@ -96,11 +96,14 @@ export async function getWorkoutAbout(
 
     // Cuántos peldaños tiene la celda — sitúa el que se está mirando dentro de
     // la escalera ("peldaño 3 de 10") sin traerse los textos de los demás.
+    // Solo la ESPINA: las alternativas colgadas (variation_index NULL,
+    // migración 20260804193000) no son peldaños y no deben inflar el "de N".
     let rungCount: number | undefined;
     const { count, error: countError } = await supabase
       .from("workouts")
       .select("id", { count: "exact", head: true })
-      .eq("block_id", row.block_id);
+      .eq("block_id", row.block_id)
+      .not("variation_index", "is", null);
     if (!countError && typeof count === "number" && count > 0) rungCount = count;
 
     const zone = pick(block?.zones);

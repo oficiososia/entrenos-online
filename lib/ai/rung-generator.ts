@@ -47,12 +47,13 @@
  * Si se detectan violaciones sistemáticas en producción, promocionar a
  * validador de código es el siguiente paso natural.
  *
- * ── NO implementado a propósito (fase posterior, spec explícita): sembrar la
- * propuesta en BD. Cuando se siembre, la fila de `workouts` debe llevar
- * `source='llm_variation'`, `parent_workout_id` = el peldaño del coach del
- * que deriva (el hermano más cercano en dureza usado como referencia — ver
- * `references` dentro de `generateRung`) y `variation_index` a partir de 11
- * (los 1-10 son del coach). Este módulo NUNCA escribe en BD.
+ * ── La SIEMBRA en BD no vive aquí: este módulo NUNCA escribe. Quien guarda
+ * una propuesta (lib/ai/alternative-tools.ts) la cuelga con el modelo de la
+ * migración 20260804193000: `variation_index NULL` + `parent_workout_id` =
+ * el peldaño semilla + `source='llm_variation'` — una alternativa COLGADA
+ * que no ocupa índice de la espina (los 1..10 son del coach) hasta que el
+ * coach la promociona. (El plan viejo de "variation_index a partir de 11"
+ * quedó descartado con ese modelo.)
  */
 
 import { generateObject } from "ai";
@@ -121,6 +122,19 @@ export interface FindOrGenerateRungParams extends RungCoordinate {
   tolerancia?: number;
   /** Volumen en zona pedido. Default `{ modo: 'igual' }`. */
   volumen?: RungVolumeRequest;
+  /**
+   * Tolerancia RELATIVA de volumen para buscar y verificar. Default
+   * `DEFAULT_VOLUME_TOLERANCE_RATIO` (5%). `generate_workout_alternative`
+   * pide 3% ("volumen igual ±3%"): más estricto que el default de celda.
+   */
+  volumeToleranceRatio?: number;
+  /**
+   * Workouts que la BÚSQUEDA de reutilización debe ignorar. El caso real:
+   * "hazme una alternativa a ESTE peldaño" — el peldaño semilla cumple su
+   * propia dureza/volumen por definición y sin excluirlo la búsqueda lo
+   * devolvería siempre. Siguen contando para mecánica y referencias de estilo.
+   */
+  excludeWorkoutIds?: readonly number[];
   /** Ancla el estilo/RAG a una metodología activa (coherencia con catalog-generators.ts; hoy sin uso, reservado). */
   methodologyCode?: string;
 }
@@ -405,7 +419,13 @@ async function resolveCoordinateIds(supabase: Db, coord: RungCoordinate): Promis
 
 interface SiblingRow {
   workoutId: number;
-  variationIndex: number;
+  /**
+   * Peldaño de la espina (1..10) o NULL si es una alternativa COLGADA
+   * (migración 20260804193000). Las colgadas SÍ participan en la BÚSQUEDA
+   * (reutilizar antes que regenerar — "el copiloto las encuentra a todas")
+   * pero NO en la mecánica de la celda, que es propiedad de la espina.
+   */
+  variationIndex: number | null;
   description: string;
   structure: WorkoutStructure | null;
   /** true si `workouts.source IS NULL` (autoría del coach). */
@@ -444,14 +464,14 @@ async function fetchCell(supabase: Db, coord: RungCoordinate): Promise<CellRow |
     id: number;
     description: string | null;
     structure: unknown;
-    variation_index: number;
+    variation_index: number | null;
     source: string | null;
   }>;
 
   const siblings: SiblingRow[] = workoutRows
     .map((w) => ({
       workoutId: w.id,
-      variationIndex: w.variation_index,
+      variationIndex: w.variation_index ?? null,
       description: (w.description ?? "").trim(),
       // Cast directo (no isValidStructure): measureHardness ya es defensivo
       // ante forma inesperada (mismo patrón que hardness-validate.ts) y esto
@@ -459,7 +479,11 @@ async function fetchCell(supabase: Db, coord: RungCoordinate): Promise<CellRow |
       structure: (w.structure ?? null) as WorkoutStructure | null,
       isCoach: w.source == null,
     }))
-    .sort((a, b) => a.variationIndex - b.variationIndex);
+    // Espina primero por índice; colgadas (índice NULL) al final, por id.
+    .sort((a, b) =>
+      (a.variationIndex ?? Infinity) - (b.variationIndex ?? Infinity) ||
+      a.workoutId - b.workoutId,
+    );
 
   return {
     zoneVolumeSeconds: (row.zone_volume_seconds ?? null) as number | null,
@@ -559,9 +583,10 @@ function searchCatalog(
   durezaObjetivo: number,
   tolerancia: number,
   targetVolume: VolumeAnchor,
+  volumeToleranceRatio: number = DEFAULT_VOLUME_TOLERANCE_RATIO,
 ): CatalogCandidate | null {
   const candidates = measured
-    .filter((m) => volumeMatches(m.metrics.zoneSeconds, targetVolume.amount))
+    .filter((m) => volumeMatches(m.metrics.zoneSeconds, targetVolume.amount, volumeToleranceRatio))
     .map((sibling) => ({ sibling, desviacion: Math.abs(sibling.metrics.hardness - durezaObjetivo) }))
     .filter((c) => c.desviacion <= tolerancia);
 
@@ -638,7 +663,7 @@ function buildRungPrompt(
       : references
           .map(
             (r) =>
-              `- Peldaño ${r.variationIndex} (${r.isCoach ? "coach" : "generado"}, dureza ${r.metrics.hardness.toFixed(2)}, volumen ${formatAmount(r.metrics.zoneSeconds, r.metrics.unit ?? targetVolume.unit)}): "${r.description}"`,
+              `- ${r.variationIndex != null ? `Peldaño ${r.variationIndex}` : "Alternativa colgada"} (${r.isCoach ? "coach" : "generado"}, dureza ${r.metrics.hardness.toFixed(2)}, volumen ${formatAmount(r.metrics.zoneSeconds, r.metrics.unit ?? targetVolume.unit)}): "${r.description}"`,
           )
           .join("\n");
 
@@ -685,6 +710,7 @@ function verifyAttempt(
   durezaObjetivo: number,
   tolerancia: number,
   targetVolume: VolumeAnchor,
+  volumeToleranceRatio: number = DEFAULT_VOLUME_TOLERANCE_RATIO,
 ): VerifyResult {
   const parsed = parseWorkoutDescription(text, coord.discipline_code);
   if (parsed.status !== "parsed" || !parsed.structure || !isValidStructure(parsed.structure)) {
@@ -700,7 +726,7 @@ function verifyAttempt(
   }
 
   const desviacion = Math.abs(metrics.hardness - durezaObjetivo);
-  const volumeOk = volumeMatches(metrics.zoneSeconds, targetVolume.amount);
+  const volumeOk = volumeMatches(metrics.zoneSeconds, targetVolume.amount, volumeToleranceRatio);
   const law = checkHardLaw(structure, metrics, coord, targetVolume.unit);
   const ok = desviacion <= tolerancia && volumeOk && law.violations.length === 0;
 
@@ -743,9 +769,15 @@ function isBetterAttempt(a: VerifyOutcome, b: VerifyOutcome): boolean {
 export async function findOrGenerateRung(
   supabase: Db,
   params: FindOrGenerateRungParams,
-  opts: { timeoutMs?: number; maxAttempts?: number } = {},
+  opts: {
+    timeoutMs?: number;
+    maxAttempts?: number;
+    /** `ai_usage.tool` con el que imputar cada intento (verbo del copiloto). */
+    usageTool?: string | null;
+  } = {},
 ): Promise<RungProposal> {
   const tolerancia = params.tolerancia ?? DEFAULT_HARDNESS_TOLERANCE;
+  const volumeToleranceRatio = params.volumeToleranceRatio ?? DEFAULT_VOLUME_TOLERANCE_RATIO;
   const maxAttempts = opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 
   const cell = await fetchCell(supabase, params);
@@ -759,8 +791,13 @@ export async function findOrGenerateRung(
   const anchor = deriveAnchorVolume(cell, measured);
   const targetVolume = resolveTargetVolume(params.volumen, anchor);
 
-  // 1. BUSCAR primero — nunca se genera si hay material (coach o ya generado) que sirve.
-  const hit = searchCatalog(measured, params.durezaObjetivo, tolerancia, targetVolume);
+  // 1. BUSCAR primero — nunca se genera si hay material (coach o ya generado,
+  //    incluidas las alternativas COLGADAS de la celda) que sirve. Los ids
+  //    excluidos (p.ej. la semilla de "hazme una alternativa a ESTE") no
+  //    cuentan como material reutilizable.
+  const excluded = new Set(params.excludeWorkoutIds ?? []);
+  const searchable = excluded.size > 0 ? measured.filter((m) => !excluded.has(m.workoutId)) : measured;
+  const hit = searchCatalog(searchable, params.durezaObjetivo, tolerancia, targetVolume, volumeToleranceRatio);
   if (hit) {
     return {
       origen: "catalogo",
@@ -774,7 +811,14 @@ export async function findOrGenerateRung(
   }
 
   // 2. GENERAR — no hay nada dentro de tolerancia/volumen.
-  const mechanic = deriveMechanic(measured);
+  //    La MECÁNICA de la celda se deriva SOLO de la espina (peldaños con
+  //    índice): las colgadas cuelgan de peldaños sueltos y su primer/último
+  //    falsearía la comparación de recorrido (doctrina: la escalera es del
+  //    coach).
+  const spineMeasured = measured.filter(
+    (s): s is SiblingMeasured & { variationIndex: number } => s.variationIndex != null,
+  );
+  const mechanic = deriveMechanic(spineMeasured);
   const avisos: string[] = [];
   if (mechanic === "volumen" && (params.volumen?.modo ?? "igual") === "igual") {
     avisos.push(
@@ -811,13 +855,14 @@ export async function findOrGenerateRung(
       // Un registro POR INTENTO: cada reintento es una llamada real que se paga.
       await recordAiUsage({
         task: "workout_variation",
+        tool: opts.usageTool ?? null,
         usage,
         supabase,
         metadata: { attempt },
       });
 
       const text = object.text.trim();
-      const verified = verifyAttempt(text, params, params.durezaObjetivo, tolerancia, targetVolume);
+      const verified = verifyAttempt(text, params, params.durezaObjetivo, tolerancia, targetVolume, volumeToleranceRatio);
 
       if ("parseError" in verified) {
         attemptAvisos.push(`intento ${attempt}: ${verified.parseError}`);

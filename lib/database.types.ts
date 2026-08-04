@@ -2661,7 +2661,7 @@ export type Database = {
           source: string | null
           structure: Json | null
           structure_status: string
-          variation_index: number
+          variation_index: number | null
           zone_amount: number | null
         }
         Insert: {
@@ -2682,7 +2682,7 @@ export type Database = {
           source?: string | null
           structure?: Json | null
           structure_status?: string
-          variation_index: number
+          variation_index?: number | null
           zone_amount?: number | null
         }
         Update: {
@@ -2703,7 +2703,7 @@ export type Database = {
           source?: string | null
           structure?: Json | null
           structure_status?: string
-          variation_index?: number
+          variation_index?: number | null
           zone_amount?: number | null
         }
         Relationships: [
@@ -2880,7 +2880,7 @@ export type Database = {
           target_duration_seconds: number
           target_volume_meters: number
           total_count: number
-          variation_index: number
+          variation_index: number | null
           zone_code: string
           zone_order: number
         }[]
@@ -2916,7 +2916,7 @@ export type Database = {
           target_duration_seconds: number
           target_volume_meters: number
           total_count: number
-          variation_index: number
+          variation_index: number | null
           zone_code: string
           zone_order: number
         }[]

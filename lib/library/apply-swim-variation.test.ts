@@ -51,6 +51,11 @@ function buildFake(opts: FakeOpts) {
           eq() {
             return chain;
           },
+          // Pass-through: el max variation_index se calcula sobre la ESPINA
+          // (`.not("variation_index","is",null)` — las colgadas no cuentan).
+          not() {
+            return chain;
+          },
           order() {
             return chain;
           },

@@ -163,6 +163,9 @@ function buildSupabaseFake(handler: Handler) {
     const chain = {
       eq(col: string, val: unknown) { ctx[col] = val; return chain },
       lte(_col: string, _val: unknown) { return chain },
+      // Pass-through: propagate-family filtra la espina (variation_index IS
+      // NOT NULL) — las colgadas ni se propagan ni se borran.
+      not(_col: string, _op: string, _val: unknown) { return chain },
       order(_col: string, _opts?: unknown) {
         // order() es terminal — devuelve Promise directamente
         return Promise.resolve(handler(table, "list", { ...ctx }))

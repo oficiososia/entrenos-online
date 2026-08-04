@@ -58,3 +58,15 @@ export const MODIFICATION_TOOLS = new Set([
 ]);
 
 export const SHARED_TOOLS = new Set(["search_workouts", "search_knowledge"]);
+
+/**
+ * Verbos sobre un entreno CONCRETO del catálogo (contexto `?about=`): generan
+ * una alternativa que queda COLGADA de su peldaño (migración 20260804193000)
+ * hasta que el coach la promociona o la descarta. Los llevan tanto el agente
+ * de biblioteca como el de natación: el router puede mandar a cualquiera de
+ * los dos el turno en el que el coach habla de un peldaño clicado.
+ */
+export const ALTERNATIVE_TOOLS = new Set([
+  "generate_workout_alternative",
+  "raise_workout_volume",
+]);

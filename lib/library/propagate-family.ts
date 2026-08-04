@@ -447,10 +447,16 @@ export async function propagateFamily(
     return { ok: false, error: `Block canónico ${family.canonical_block_id} no encontrado.` }
   }
 
+  // Solo la ESPINA del canónico: la propagación replica peldaños indexados.
+  // Las alternativas colgadas (variation_index NULL, migración 20260804193000)
+  // no se propagan — y sin este filtro, además, el paso 5d las tomaría por
+  // "peldaños que ya no existen en la semilla" y las BORRARÍA en los niveles
+  // derivados.
   const { data: canonicalPeldanos, error: peldErr } = await supabase
     .from("workouts")
     .select("id, variation_index, description, structure, structure_status")
     .eq("block_id", canonical.id)
+    .not("variation_index", "is", null)
     .order("variation_index", { ascending: true })
 
   if (peldErr) {
@@ -568,10 +574,13 @@ export async function propagateFamily(
     }
 
     // 5c. Leer peldaños existentes de este nivel derivado (para lock check)
+    // Espejo del filtro de arriba: las colgadas del nivel derivado no son
+    // peldaños — ni se pisan ni se borran por la sincronización de la espina.
     const { data: derivedPeldanos } = await supabase
       .from("workouts")
       .select("id, variation_index, peldano_locked")
       .eq("block_id", blockInfo.block_id)
+      .not("variation_index", "is", null)
 
     const derivedPeldanoMap = new Map(
       (derivedPeldanos ?? []).map((p) => [p.variation_index, p]),

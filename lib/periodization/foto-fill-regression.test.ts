@@ -629,6 +629,9 @@ function makeCalendarFixture(): FakeTables {
   tables.workouts = CORE_DISCIPLINES.filter((d) => d.code !== "gimnasio").flatMap((d) =>
     CORE_ZONES.map((_code, zi) => ({
       id: d.id * 1000 + zi + 1,
+      // La ESPINA del catálogo: el motor filtra variation_index IS NOT NULL
+      // (las alternativas colgadas, índice NULL, no entran en el plan).
+      variation_index: 1,
       workout_blocks: {
         discipline_id: d.id,
         zone_id: d.id * 100 + zi + 1,

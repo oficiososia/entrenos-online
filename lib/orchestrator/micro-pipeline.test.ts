@@ -116,7 +116,9 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
   const makeFluent = (result: unknown) => {
     const fluent: Record<string, unknown> = {}
     const methods = [
-      "select", "eq", "in", "order", "limit", "maybeSingle",
+      // "not": el candidate query filtra la espina (variation_index IS NOT
+      // NULL — las alternativas colgadas no son candidatas). Pass-through.
+      "select", "eq", "in", "not", "order", "limit", "maybeSingle",
     ]
     for (const m of methods) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -224,7 +226,9 @@ function makeFakeSupabase(mcRow: unknown): SupabaseClient {
             error: null,
           }
           const fluentW: Record<string, unknown> = {}
-          const methodsW = ["select", "eq", "in", "order", "limit"]
+          // "not": la query de candidatos filtra la espina (variation_index
+          // IS NOT NULL — las colgadas no son candidatas). Pass-through.
+          const methodsW = ["select", "eq", "in", "not", "order", "limit"]
           for (const m of methodsW) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             fluentW[m] = (..._args: any[]) => {

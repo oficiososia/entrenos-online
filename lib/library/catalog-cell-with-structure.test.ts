@@ -109,6 +109,11 @@ function buildFake(opts: FakeOpts) {
             eq() {
               return chain;
             },
+            // Pass-through: el max variation_index ignora las colgadas
+            // (`.not("variation_index","is",null)`).
+            not() {
+              return chain;
+            },
             order() {
               return chain;
             },

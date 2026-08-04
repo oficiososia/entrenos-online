@@ -224,6 +224,8 @@ export function buildLibraryContextSection(context: unknown): string {
     lines.push(
       `  Cuando diga "esto", "este entreno", "hazme una variación más suave" o similar SIN dar un id, se refiere a ESTE. Ya tienes su texto: no lo busques ni le pidas que lo pegue.`,
       `  Si pide una VARIACIÓN del mismo entreno, pasa workout_id=${about.workoutId} a vary_swim_block (o vary_swim_session si habla de la sesión entera). Si pide uno NUEVO inspirado en este, pasa based_on_workout_id=${about.workoutId} a generate_swim_block / generate_swim_session. Si solo pregunta (por qué está así, qué progresión sigue, si encaja en una zona), RESPONDE sin llamar a ninguna tool.`,
+      `  Otra FORMA del mismo trabajo ("hazme una igual de dura", "otra alternativa", "con piezas de 750") → generate_workout_alternative con workout_id=${about.workoutId}. Queda COLGADA del peldaño, sin índice, hasta que el coach la promocione o descarte en el popover.`,
+      `  CAMBIAR su VOLUMEN ("súbemelo a 24x900", "ponlo en 21.600 m") → raise_workout_volume con workout_id=${about.workoutId} y target_volume en la unidad de la celda (metros o segundos; convierte minutos). Si la tool avisa "esto es Nx", díselo al coach con nivel y bloque destino.`,
     );
   }
 

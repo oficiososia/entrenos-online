@@ -1149,13 +1149,15 @@ async function fetchSwimExamples(
     const zone = (Array.isArray(r.zones) ? r.zones[0] : r.zones)?.code as string;
     const obj = (Array.isArray(r.objectives) ? r.objectives[0] : r.objectives)?.code as string;
     const workouts = (Array.isArray(r.workouts) ? r.workouts : []) as Array<{
-      variation_index: number;
+      variation_index: number | null;
       description: string | null;
     }>;
-    // Variación de nivel medio para el ejemplo (no el extremo).
-    const sorted = [...workouts].sort(
-      (a, b) => (a.variation_index ?? 0) - (b.variation_index ?? 0),
-    );
+    // Variación de nivel medio para el ejemplo (no el extremo). Solo la
+    // ESPINA: una colgada (variation_index NULL, migración 20260804193000)
+    // ordenaría primera con `?? 0` y falsearía el ejemplo.
+    const sorted = workouts
+      .filter((w) => w.variation_index != null)
+      .sort((a, b) => a.variation_index! - b.variation_index!);
     const pick = sorted[Math.floor(sorted.length / 2)] ?? sorted[0];
     const text = pick?.description?.trim();
     if (!zone || !obj || !text || text.length < 3) continue;

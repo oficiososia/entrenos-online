@@ -11,6 +11,7 @@ import {
   NATACION_TOOLS,
   MODIFICATION_TOOLS,
   SHARED_TOOLS,
+  ALTERNATIVE_TOOLS,
 } from "@/lib/ai/agent-tools";
 
 /**
@@ -103,9 +104,9 @@ export const AGENT_IDS = Object.keys(AGENT_META) as AgentId[];
  * reales con esto (`selectTools`) y `/agentes` pinta exactamente lo mismo.
  */
 const AGENT_TOOL_SETS: Record<AgentId, ReadonlyArray<ReadonlySet<string>>> = {
-  biblioteca: [LIBRARY_ONLY_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
+  biblioteca: [LIBRARY_ONLY_TOOLS, MODIFICATION_TOOLS, ALTERNATIVE_TOOLS, SHARED_TOOLS],
   planificacion: [PLANNING_ONLY_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
-  natacion: [NATACION_TOOLS, MODIFICATION_TOOLS, SHARED_TOOLS],
+  natacion: [NATACION_TOOLS, MODIFICATION_TOOLS, ALTERNATIVE_TOOLS, SHARED_TOOLS],
 };
 
 /** Nombres de las tools que este agente puede invocar (sin duplicados). */

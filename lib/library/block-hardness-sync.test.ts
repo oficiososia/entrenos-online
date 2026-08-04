@@ -45,6 +45,11 @@ function buildFake(opts: FakeOpts) {
             eq() {
               return chain;
             },
+            // Pass-through: la mecánica del block se mide sobre la ESPINA
+            // (variation_index IS NOT NULL) — las colgadas no la tiñen.
+            not() {
+              return chain;
+            },
             order() {
               return Promise.resolve({
                 data: opts.selectError ? null : opts.peldanos,

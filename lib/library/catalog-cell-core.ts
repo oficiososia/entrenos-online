@@ -200,10 +200,15 @@ async function insertNextVariation(
   { ok: true; variation_index: number; workout_id: number } | { ok: false; error: string }
 > {
   // Siguiente variation_index libre (max+1; 1 si el block aún no tiene ninguna).
+  // Solo la ESPINA: con alternativas colgadas (variation_index NULL, migración
+  // 20260804193000) en el block, el ORDER BY ... DESC de Postgres pone los
+  // NULL PRIMERO — sin este filtro el "max" saldría NULL → nextIndex=1 →
+  // choque con el UNIQUE(block_id, variation_index).
   const { data: existing, error: maxErr } = await supabase
     .from("workouts")
     .select("variation_index")
     .eq("block_id", blockId)
+    .not("variation_index", "is", null)
     .order("variation_index", { ascending: false })
     .limit(1)
     .maybeSingle();

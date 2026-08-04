@@ -1087,6 +1087,10 @@ export async function fetchSuggestedWorkouts(args: {
       )
     `,
     )
+    // Sugerencias = seleccion automatica: solo la ESPINA del catalogo. Las
+    // alternativas colgadas (variation_index NULL, migracion 20260804193000)
+    // no se sugieren — viven en el popover de su celda hasta promocionarse.
+    .not("variation_index", "is", null)
     .limit(limit);
 
   if (args.disciplineCode) {

@@ -333,6 +333,9 @@ async function fetchCanonicalStructure(
       .from("workouts")
       .select("structure, variation_index")
       .eq("block_id", canonicalBlockId)
+      // La estructura "canónica" sale de la ESPINA — una alternativa colgada
+      // (variation_index NULL, migración 20260804193000) no representa al block.
+      .not("variation_index", "is", null)
       .order("variation_index", { ascending: true })
 
     if (error || !peldanos) return block.structure ?? null

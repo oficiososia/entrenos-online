@@ -55,7 +55,12 @@ import type { NotationDisciplineCode } from "@/components/library/notation-input
 import { Textarea } from "@/components/ui/textarea";
 import { formatVolume, formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { CatalogPeldano, CatalogSheetRow } from "@/lib/library/queries";
+import type { CatalogColgada, CatalogPeldano, CatalogSheetRow } from "@/lib/library/queries";
+import {
+  groupHangingByParent,
+  findSiblingLevelByVolume,
+  type SiblingCellVolume,
+} from "@/lib/library/hanging-alternatives";
 import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
 import {
   LadderPreview,
@@ -91,6 +96,11 @@ import {
   proposeCatalogColumn,
   proposeCatalogLadder,
 } from "@/app/(app)/library/catalog-ai-actions";
+import {
+  promoteAlternative,
+  discardAlternative,
+  moveAlternativeToLevel,
+} from "@/app/(app)/library/alternative-actions";
 import {
   ColumnFillDialog,
   type ColumnFillProposal,
@@ -235,6 +245,25 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     const m = new Map<string, CatalogSheetRow>();
     for (const row of rows) {
       m.set(cellKey(row.zone_code, row.obj_code, row.level_n), row);
+    }
+    return m;
+  }, [rows]);
+
+  // Volúmenes canónicos por familia — lo que permite avisar "esto es Nx"
+  // cuando una alternativa colgada cuadra (±5%) con la celda de otro nivel.
+  // La hoja YA tiene todas las celdas de la disciplina: cero queries extra.
+  const familyVolumeIndex = React.useMemo(() => {
+    const m = new Map<string, SiblingCellVolume[]>();
+    for (const row of rows) {
+      if (!row.family_id) continue;
+      const list = m.get(row.family_id) ?? [];
+      list.push({
+        block_id: row.id,
+        level_n: row.level_n,
+        zone_volume_seconds: row.zone_volume_seconds,
+        zone_volume_meters: row.zone_volume_meters,
+      });
+      m.set(row.family_id, list);
     }
     return m;
   }, [rows]);
@@ -1101,6 +1130,11 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                                 }
                                 onTalkAbout={talkAbout}
                                 onRefresh={() => router.refresh()}
+                                familySiblings={
+                                  rowData?.family_id
+                                    ? familyVolumeIndex.get(rowData.family_id) ?? []
+                                    : []
+                                }
                               />
                             );
                           })}
@@ -1204,6 +1238,12 @@ interface CatalogCellProps {
   onTalkAbout: (workoutId: number) => void;
   /** Called after a lock/unlock toggle to trigger a data refresh. */
   onRefresh: () => void;
+  /**
+   * Volúmenes canónicos de TODAS las celdas de la familia de esta celda
+   * (para el aviso "esto es Nx" de las alternativas colgadas). Vacío si la
+   * celda no tiene familia o no hay colgadas que avisar.
+   */
+  familySiblings: SiblingCellVolume[];
 }
 
 /**
@@ -1243,8 +1283,10 @@ function CatalogCell({
   onGenerateLadder,
   onTalkAbout,
   onRefresh,
+  familySiblings,
 }: CatalogCellProps) {
   const state = cellDerivationState(coord, row);
+  const colgadasCount = row?.colgadas?.length ?? 0;
 
   // Resumen de la escalera para pintarla EN la celda. Memoizado por celda: la
   // rejilla tiene cientos y se recalcularía en cada render de scroll.
@@ -1325,6 +1367,13 @@ function CatalogCell({
             MISMO texto. Es lo que delata el relleno autogenerado sin salir de
             la rejilla (hoy ~106 bloques del catálogo están así). */}
         {ladder?.isDegenerate && <NoLadderBadge />}
+        {/* Alternativas COLGADAS: la celda no cambia, solo avisa (mock
+            aprobado). Cero ruido cuando no hay ninguna. */}
+        {colgadasCount > 0 && (
+          <span className="rounded-full bg-violet-100 px-1.5 py-px text-[10px] font-semibold leading-none text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+            +{colgadasCount} alternativa{colgadasCount === 1 ? "" : "s"}
+          </span>
+        )}
         {/* F4 derivation badges */}
         {state === "auto" && (
           <span className="rounded bg-muted px-0.5 py-px text-[10px] font-medium leading-none text-muted-foreground">
@@ -1415,6 +1464,8 @@ function CatalogCell({
             disc={disc}
             initialText={row?.description ?? ""}
             initialPeldanos={row?.peldanos ?? []}
+            colgadas={row?.colgadas ?? []}
+            familySiblings={familySiblings}
             blockId={row?.id ?? null}
             derivationState={state}
             ladderHealth={ladderHealth}
@@ -1454,6 +1505,10 @@ interface CellEditorProps {
   initialText: string;
   /** Los peldaños guardados, CON sus métricas de dureza — las pinta LadderCurve. */
   initialPeldanos: CatalogPeldano[];
+  /** Alternativas COLGADAS de la celda (variation_index NULL) — no son peldaños. */
+  colgadas: CatalogColgada[];
+  /** Volúmenes de la familia para el aviso "esto es Nx" de cada colgada. */
+  familySiblings: SiblingCellVolume[];
   blockId: number | null;
   /** F4: derivation state for badge / override UX. */
   derivationState: CellDerivationState;
@@ -1471,7 +1526,9 @@ interface CellEditorProps {
 
 function CellEditor(props: CellEditorProps) {
   // Celda con varios peldaños → editor de lista (ver/editar TODO lo que hay).
-  if (props.initialPeldanos.length >= 2) {
+  // También con UNA sola fila si hay colgadas: el editor simple no sabe
+  // pintarlas y quedarían invisibles pese al chip "+N alternativas".
+  if (props.initialPeldanos.length >= 2 || props.colgadas.length > 0) {
     return <PeldanosEditor {...props} />;
   }
   return <SingleCellEditor {...props} />;
@@ -1823,6 +1880,8 @@ function PeldanosEditor({
   coord,
   disc,
   initialPeldanos,
+  colgadas,
+  familySiblings,
   blockId,
   derivationState,
   ladderHealth,
@@ -1837,6 +1896,88 @@ function PeldanosEditor({
   );
   const [pending, startTransition] = React.useTransition();
   const [lockPending, startLockTransition] = React.useTransition();
+  const [altPending, startAltTransition] = React.useTransition();
+
+  // Alternativas COLGADAS agrupadas por su peldaño semilla. Empiezan
+  // expandidas (el coach suele venir del chip "+N alternativas"); el "+N ▾"
+  // de cada peldaño las pliega.
+  const colgadasByParent = React.useMemo(
+    () => groupHangingByParent(colgadas),
+    [colgadas],
+  );
+  const [collapsedParents, setCollapsedParents] = React.useState<Set<number>>(
+    () => new Set<number>(),
+  );
+  function toggleParent(parentId: number) {
+    setCollapsedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(parentId)) next.delete(parentId);
+      else next.add(parentId);
+      return next;
+    });
+  }
+
+  function handlePromote(colgadaId: number) {
+    const raw =
+      typeof window !== "undefined"
+        ? window.prompt("¿A qué peldaño la promociono? (1-10). Si está ocupado, el actual pasa a colgada de la promovida.")
+        : null;
+    if (raw == null) return;
+    const targetIndex = Number.parseInt(raw.trim(), 10);
+    if (!Number.isInteger(targetIndex) || targetIndex < 1 || targetIndex > 10) {
+      toast.error("El peldaño destino debe ser un número entre 1 y 10.");
+      return;
+    }
+    startAltTransition(async () => {
+      const res = await promoteAlternative({ workout_id: colgadaId, target_index: targetIndex });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(
+        res.data?.displaced_workout_id != null
+          ? `Promocionada al peldaño ${targetIndex} · el anterior pasa a colgada de la nueva`
+          : `Promocionada al peldaño ${targetIndex}`,
+      );
+      router.refresh();
+      onClose();
+    });
+  }
+
+  function handleDiscard(colgadaId: number) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("¿Descartar esta alternativa? Se borra (la escalera no se toca).")
+    ) {
+      return;
+    }
+    startAltTransition(async () => {
+      const res = await discardAlternative({ workout_id: colgadaId });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Alternativa descartada");
+      router.refresh();
+      onRefresh();
+    });
+  }
+
+  function handleMove(colgadaId: number, targetBlockId: number, targetLevel: number) {
+    startAltTransition(async () => {
+      const res = await moveAlternativeToLevel({
+        workout_id: colgadaId,
+        target_block_id: targetBlockId,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Llevada a N${targetLevel} · colgada del peldaño más cercano en dureza`);
+      router.refresh();
+      onClose();
+    });
+  }
 
   function updateRow(i: number, text: string) {
     setRows((r) => r.map((row, idx) => (idx === i ? { ...row, text } : row)));
@@ -2024,8 +2165,12 @@ function PeldanosEditor({
       </p>
 
       <div className="flex max-h-[48vh] flex-col gap-1.5 overflow-y-auto pr-1">
-        {rows.map((row, i) => (
-          <div key={i} className="flex items-start gap-1.5">
+        {rows.map((row, i) => {
+          const rowColgadas = colgadasByParent.get(row.id) ?? [];
+          const rowCollapsed = collapsedParents.has(row.id);
+          return (
+          <React.Fragment key={i}>
+          <div className="flex items-start gap-1.5">
             <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5">
               <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
                 {row.peldano}
@@ -2073,8 +2218,37 @@ function PeldanosEditor({
               className="min-h-8 resize-y font-mono text-[12px] leading-snug"
               aria-label={`Peldaño ${row.peldano}`}
             />
+            {/* "+N ▾" — las alternativas COLGADAS de este peldaño (mock). */}
+            {rowColgadas.length > 0 && (
+              <button
+                type="button"
+                data-testid={`colgadas-toggle-${row.id}`}
+                onClick={() => toggleParent(row.id)}
+                className="shrink-0 rounded px-1 pt-1.5 text-[10.5px] font-bold text-violet-600 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-400 dark:hover:bg-violet-950/40"
+                aria-expanded={!rowCollapsed}
+                aria-label={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} del peldaño ${row.peldano}`}
+                title={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} colgada${rowColgadas.length === 1 ? "" : "s"} de este peldaño`}
+              >
+                +{rowColgadas.length} {rowCollapsed ? "▸" : "▾"}
+              </button>
+            )}
           </div>
-        ))}
+          {!rowCollapsed &&
+            rowColgadas.map((c) => (
+              <ColgadaRow
+                key={c.id}
+                colgada={c}
+                currentLevel={coord.level}
+                familySiblings={familySiblings}
+                disabled={altPending || pending}
+                onPromote={() => handlePromote(c.id)}
+                onDiscard={() => handleDiscard(c.id)}
+                onMove={handleMove}
+              />
+            ))}
+          </React.Fragment>
+          );
+        })}
       </div>
 
       <Button
@@ -2120,6 +2294,127 @@ function PeldanosEditor({
         >
           <Trash2 className="size-4" />
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Alternativa colgada — la fila violeta bajo su peldaño semilla               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Una alternativa COLGADA, indentada bajo su peldaño semilla (estilo del mock
+ * aprobado): borde violeta, tag de origen ("generada"), su dureza en la
+ * barrita, y las acciones [Promocionar] / [Descartar]. Si su volumen cuadra
+ * (±5%) con la celda de OTRO nivel de la familia, avisa "esto es Nx" y ofrece
+ * [Llevar a Nx].
+ */
+function ColgadaRow({
+  colgada,
+  currentLevel,
+  familySiblings,
+  disabled,
+  onPromote,
+  onDiscard,
+  onMove,
+}: {
+  colgada: CatalogColgada;
+  currentLevel: number;
+  familySiblings: SiblingCellVolume[];
+  disabled: boolean;
+  onPromote: () => void;
+  onDiscard: () => void;
+  onMove: (colgadaId: number, targetBlockId: number, targetLevel: number) => void;
+}) {
+  // "Esto es Nx": el volumen MEDIDO de la colgada contra los volúmenes
+  // canónicos de la familia (mismo criterio ±5% que raise_workout_volume).
+  const fit = React.useMemo(() => {
+    if (colgada.zone_amount == null || colgada.measure_unit == null) return null;
+    return findSiblingLevelByVolume(
+      { amount: colgada.zone_amount, unit: colgada.measure_unit },
+      familySiblings,
+      currentLevel,
+    );
+  }, [colgada.zone_amount, colgada.measure_unit, familySiblings, currentLevel]);
+
+  const sourceTag =
+    colgada.source === "llm_variation"
+      ? "generada"
+      : colgada.source === "voice"
+        ? "voz"
+        : "del coach";
+
+  const volumeLabel =
+    colgada.zone_amount == null
+      ? null
+      : colgada.measure_unit === "m"
+        ? formatVolume(colgada.zone_amount)
+        : formatDuration(colgada.zone_amount);
+
+  return (
+    <div
+      data-testid={`colgada-row-${colgada.id}`}
+      className="ml-7 flex items-start gap-1.5 border-l-2 border-violet-200 bg-gradient-to-r from-violet-50/60 to-transparent py-1 pl-2.5 dark:border-violet-900 dark:from-violet-950/20"
+    >
+      {/* La barrita: dureza medida (0–1) de la alternativa. */}
+      <div
+        className="mt-2 h-1.5 w-9 shrink-0 overflow-hidden rounded-full bg-muted"
+        title={colgada.hardness != null ? `Dureza ${colgada.hardness.toFixed(2)}` : "Sin dureza medida"}
+      >
+        {colgada.hardness != null && (
+          <div
+            className="h-full rounded-full bg-violet-500/70"
+            style={{ width: `${Math.round(Math.min(1, Math.max(0, colgada.hardness)) * 100)}%` }}
+          />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="break-words font-mono text-[12px] leading-snug">{colgada.text}</p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+          <span className="rounded bg-violet-100 px-1 py-px text-[9px] font-bold leading-none text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+            {sourceTag}
+          </span>
+          {fit && (
+            <span className="rounded bg-amber-100 px-1 py-px text-[9px] font-bold leading-none text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+              {volumeLabel ? `${volumeLabel} → ` : ""}esto es N{fit.level_n}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 pt-0.5">
+        {fit ? (
+          <button
+            type="button"
+            onClick={() => onMove(colgada.id, fit.block_id, fit.level_n)}
+            disabled={disabled}
+            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            title={`Su volumen cuadra con la celda N${fit.level_n} de la familia: llevarla allí`}
+          >
+            Llevar a N{fit.level_n}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onPromote}
+            disabled={disabled}
+            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            title="Meterla en la escalera (pide el peldaño destino; si está ocupado, intercambio)"
+          >
+            ↑ Promocionar
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={disabled}
+          className="rounded-md border px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          title="Borrar esta alternativa (la escalera no se toca)"
+        >
+          Descartar
+        </button>
       </div>
     </div>
   );

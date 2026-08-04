@@ -219,13 +219,17 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .from("workout_variations")
       .select("id", { count: "exact", head: true })
       .eq("block_id", blockId),
-    // Fetch ALL workouts for the block ordered by variation_index — this is the ladder.
+    // La escalera del block = su ESPINA (variation_index 1..10). Las
+    // alternativas colgadas (variation_index NULL, migración 20260804193000)
+    // no son peldaños: viven en el popover de su celda en la hoja del
+    // catálogo, no aquí.
     supabase
       .from("workouts")
       .select(
         "id, variation_index, description, structure, structure_status, parent_workout_id, source",
       )
       .eq("block_id", blockId)
+      .not("variation_index", "is", null)
       .order("variation_index", { ascending: true }),
     supabase
       .from("workout_tag_assignments")

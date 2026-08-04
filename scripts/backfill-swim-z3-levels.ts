@@ -329,6 +329,9 @@ async function main() {
     .from("workouts")
     .select("id, variation_index, description, structure, structure_status")
     .eq("block_id", CANONICAL_BLOCK_ID)
+    // Solo la ESPINA: las alternativas colgadas (variation_index NULL,
+    // migración 20260804193000) no se replican a otros niveles.
+    .not("variation_index", "is", null)
     .order("variation_index", { ascending: true });
   if (peldErr) throw new Error(`No se pudieron leer los peldaños: ${peldErr.message}`);
   const peldanos = canonPeldanos ?? [];
@@ -444,7 +447,9 @@ async function main() {
       const firstSendOff = leafIntervals(structure).find((l) => typeof l.step.send_off_s === "number");
       if (firstSendOff?.step.send_off_s) sendOffS = firstSendOff.step.send_off_s;
       derivedPeldanos.push({
-        variationIndex: cp.variation_index,
+        // No nulo garantizado: la query de peldaños filtra la espina
+        // (`.not("variation_index", "is", null)`).
+        variationIndex: cp.variation_index!,
         structure,
         notation,
         volumeM: summarizeWorkload(structure).total_distance_m,
