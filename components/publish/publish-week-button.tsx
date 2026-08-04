@@ -1,0 +1,64 @@
+"use client";
+
+/**
+ * Botón "Publicar semana en intervals.icu" — la lleva al calendario del atleta
+ * y de ahí a su reloj.
+ *
+ * Es idempotente por diseño (ver `lib/publish/icu-payload.ts`): darle dos veces
+ * actualiza, no duplica. Por eso NO pide confirmación — la acción no es
+ * destructiva y pedirla solo añadiría un clic a algo que el entrenador va a
+ * hacer cada semana.
+ */
+
+import * as React from "react";
+import { Watch } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { publishWeekToIntervalsIcu } from "@/app/(app)/periodization/publish-icu-actions";
+
+interface PublishWeekButtonProps {
+  periodizationId: string;
+  microcycleId: string;
+  label?: string;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  size?: React.ComponentProps<typeof Button>["size"];
+  className?: string;
+}
+
+export function PublishWeekButton({
+  periodizationId,
+  microcycleId,
+  label = "Al reloj",
+  variant = "ghost",
+  size = "sm",
+  className,
+}: PublishWeekButtonProps) {
+  const [pending, startTransition] = React.useTransition();
+
+  function handleClick() {
+    startTransition(async () => {
+      const result = await publishWeekToIntervalsIcu(periodizationId, microcycleId);
+      // El mensaje de error viene ya redactado desde la acción: el 403 de
+      // "el atleta no te ha aceptado como coach" es accionable y el
+      // entrenador tiene que verlo tal cual, no como un "algo ha fallado".
+      if (result.ok) toast.success(result.message);
+      else toast.error(result.message);
+    });
+  }
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      className={className}
+      onClick={handleClick}
+      disabled={pending}
+      title="Publicar esta semana en intervals.icu (y de ahí al reloj del atleta)"
+    >
+      <Watch aria-hidden="true" />
+      {pending ? "Publicando…" : label}
+    </Button>
+  );
+}

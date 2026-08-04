@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
+import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import { GenerateWeekButton, FULL_WEEK_THRESHOLD } from "./generate-week-button";
 import {
   DuplicateWeekDialog,
@@ -125,6 +126,11 @@ export function MicrocycleGrid({
         />
         {microcycle.assignments.length > 0 ? (
           <>
+            <PublishWeekButton
+              periodizationId={periodizationId}
+              microcycleId={microcycle.id}
+              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            />
             <ZwoExportButton
               type="microcycle"
               periodizationId={periodizationId}
