@@ -4,6 +4,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import {
   PLANNING_ONLY_TOOLS,
   LIBRARY_ONLY_TOOLS,
@@ -287,13 +288,14 @@ export async function routeLibraryAgent(opts: {
   // Único caso ambiguo: menciona natación sin verbo claro de crear
   // ("una de natación", "algo de crol"). Clasificación rápida con gpt-5-nano.
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: modelFor("workout_parse"), // gpt-5-nano
       schema: z.object({ agent: z.enum(["natacion", "biblioteca"]) }),
       system:
         "Eres un router. Decides qué agente responde al entrenador. 'natacion' si quiere CREAR/generar un entreno o serie de NATACIÓN nueva, TRANSFORMAR un entreno de natación que ha pegado o referenciado (cambiarle el material/estilo/modo manteniendo el objetivo), o que le propongan CALENTAMIENTOS/vueltas a la calma para un entreno de natación. 'biblioteca' en cualquier otro caso (buscar, editar, dudas, otras disciplinas, contenido reutilizable).",
       prompt: `Disciplina activa: ${opts.discipline ?? "(desconocida)"}\nMensaje del entrenador: "${text}"\nResponde solo el agente.`,
     });
+    await recordAiUsage({ task: "workout_parse", usage });
     return object.agent;
   } catch {
     // Fallback determinista si el LLM falla.

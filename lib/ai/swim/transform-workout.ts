@@ -47,6 +47,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
@@ -374,12 +375,18 @@ export async function transformSwimWorkout(
   const generate: GenerateTransformFn =
     opts.generate ??
     (async ({ system, prompt, abortSignal }) => {
-      const { object } = await generateObject({
+      const { object, usage } = await generateObject({
         model: modelFor("swim_session"),
         schema: TransformOutputSchema,
         system,
         prompt,
         abortSignal,
+      });
+      await recordAiUsage({
+        task: "swim_session",
+        tool: "transform_swim_workout",
+        usage,
+        supabase,
       });
       return object;
     });

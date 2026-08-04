@@ -9,11 +9,7 @@ import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { modelFor } from "@/lib/ai/model-config";
-import {
-  ACTIVE_MODEL,
-  COMPARISON_MODEL,
-  computeCost,
-} from "@/lib/ai/pricing";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
 import {
   fetchMicrocycleZoneTargets,
@@ -2053,45 +2049,18 @@ async function structureFromModel(opts: {
     return { ok: false, error: "No hemos podido generar la estructura con la IA." };
   }
 
-  // Captura de coste (best-effort, no rompe la operación).
-  try {
-    const promptTokens = usage?.inputTokens ?? 0;
-    const completionTokens = usage?.outputTokens ?? 0;
-    const cachedInputTokens =
-      usage?.inputTokenDetails?.cacheReadTokens ??
-      usage?.cachedInputTokens ??
-      0;
-    const cost_usd = computeCost(
-      ACTIVE_MODEL,
-      promptTokens,
-      completionTokens,
-      cachedInputTokens,
-    );
-    const cost_sonnet_usd = computeCost(
-      COMPARISON_MODEL,
-      promptTokens,
-      completionTokens,
-      cachedInputTokens,
-    );
-    const user = await requireUser();
-    await supabase.from("ai_usage").insert({
-      user_id: user.id,
-      conversation_id: opts.conversation_id ?? null,
-      kind: opts.kind === "variation" ? "variation" : "modify",
-      model: ACTIVE_MODEL,
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      cached_input_tokens: cachedInputTokens,
-      cost_usd,
-      cost_sonnet_usd,
-      metadata: { kind: opts.kind, duration_ms: Date.now() - startedAt },
-    });
-  } catch (err) {
-    console.warn(
-      `[${opts.kind}] usage capture error:`,
-      err instanceof Error ? err.message : String(err),
-    );
-  }
+  await recordAiUsage({
+    task: opts.kind === "variation" ? "workout_variation" : "workout_modify",
+    tool: opts.kind === "variation" ? "generate_variation" : "modify_workout",
+    usage,
+    // Esta llamada usa `modelFor("chat")` (gpt-5), NO el modelo de la task
+    // (gpt-5-mini): se fuerza para que el coste registrado sea el REAL.
+    model: "openai/gpt-5",
+    conversationId: opts.conversation_id ?? null,
+    durationMs: Date.now() - startedAt,
+    metadata: { kind: opts.kind },
+    supabase,
+  });
 
   if (!isValidStructure(object)) {
     return {
@@ -3651,6 +3620,13 @@ async function interpretPeriodObjective(opts: {
         2,
       ),
     });
+
+    await recordAiUsage({
+      task: "period_objective_interpretation",
+      tool: "set_period_objective",
+      usage: result.usage,
+    });
+
     return { ok: true, object: result.object };
   } catch (err) {
     console.error("[set_period_objective] generateObject error:", err);

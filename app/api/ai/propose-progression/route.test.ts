@@ -48,7 +48,11 @@ vi.mock("ai", () => ({
 
 // model-config: stub modelFor para evitar inicializar @ai-sdk/openai (que
 // puede requerir env vars como OPENAI_API_KEY a import time).
-vi.mock("@/lib/ai/model-config", () => ({
+// Mock PARCIAL: `modelFor` se stubea, pero el resto del módulo tiene que
+// seguir vivo — `recordAiUsage` → `pricing.ts` deriva `MODEL_KEY_FOR_TASK` de
+// aquí, y un mock total lo dejaba `undefined` al importar la ruta.
+vi.mock("@/lib/ai/model-config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/model-config")>()),
   modelFor: vi.fn(() => ({})),
 }));
 

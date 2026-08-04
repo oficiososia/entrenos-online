@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
 
 // ---------------------------------------------------------------------------
@@ -188,11 +189,20 @@ ${whenNotToUse
 Recomienda la metodología principal + hasta 2 alternativas para este atleta concreto. Sé específico, no genérico.`;
 
   // 6. Generate suggestion
-  const { object } = await generateObject({
+  const { object, usage } = await generateObject({
     model: modelFor("methodology_suggestion"),
     schema: SuggestionSchema,
     system: systemPrompt,
     prompt: userPrompt,
+  });
+
+  await recordAiUsage({
+    task: "methodology_suggestion",
+    usage,
+    metadata: { athlete_id: input.athlete_id },
+    // Cast: la interfaz mínima del helper no admite el cliente tipado.
+    supabase: supabase,
+    userId: user.id,
   });
 
   // Fallback safety: if primary code is somehow invalid, replace it

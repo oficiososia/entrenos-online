@@ -15,6 +15,7 @@ import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { isDeloadWeekType } from "@/lib/periodization/assign-catalog-workouts";
 import { logEvent } from "@/lib/logger";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import {
   planWeekStructure,
@@ -513,6 +514,17 @@ REGLAS CRÍTICAS — NUNCA violar:
 7. Si la zona del slot es Z6/Z7/Z8: calentamiento Z1 con activadores cortos al final (4×20" pickups), bloque principal en la zona pedida, recuperaciones Z1, cooldown Z1.
 8. NUNCA asignes una zona más alta que la zona principal del slot al bloque de trabajo principal.`,
           prompt,
+        });
+
+        // Una fila por llamada REAL al modelo: este generateObject corre una
+        // vez por slot sin match de catálogo.
+        await recordAiUsage({
+          task: "week_generation",
+          usage: result.usage,
+          metadata: { microcycle_id, athlete_id: periodization.athlete_id },
+          // Cast: la interfaz mínima del helper no admite el cliente tipado.
+          supabase: supabase,
+          userId: user.id,
         });
 
         const aiWorkout = result.object;

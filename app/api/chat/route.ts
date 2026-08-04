@@ -23,11 +23,7 @@ import {
 import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
-import {
-  ACTIVE_MODEL,
-  COMPARISON_MODEL,
-  computeCost,
-} from "@/lib/ai/pricing";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import {
   routeLibraryAgent,
   agentToolNames,
@@ -316,51 +312,16 @@ export async function POST(req: Request) {
       },
     },
     onFinish: async ({ totalUsage }) => {
-      try {
-        const promptTokens = totalUsage.inputTokens ?? 0;
-        const completionTokens = totalUsage.outputTokens ?? 0;
-        const cachedInputTokens =
-          totalUsage.inputTokenDetails?.cacheReadTokens ??
-          totalUsage.cachedInputTokens ??
-          0;
-        const cost_usd = computeCost(
-          ACTIVE_MODEL,
-          promptTokens,
-          completionTokens,
-          cachedInputTokens,
-        );
-        const cost_sonnet_usd = computeCost(
-          COMPARISON_MODEL,
-          promptTokens,
-          completionTokens,
-          cachedInputTokens,
-        );
-        const { error: usageErr } = await supabase.from("ai_usage").insert({
-          user_id: user.id,
-          conversation_id: conversationId,
-          kind: "chat",
-          model: ACTIVE_MODEL,
-          prompt_tokens: promptTokens,
-          completion_tokens: completionTokens,
-          cached_input_tokens: cachedInputTokens,
-          cost_usd,
-          cost_sonnet_usd,
-          metadata: {
-            duration_ms: Date.now() - startedAt,
-          },
-        });
-        if (usageErr) {
-          console.warn(
-            "[/api/chat] ai_usage insert error:",
-            usageErr.message,
-          );
-        }
-      } catch (err) {
-        console.warn(
-          "[/api/chat] usage capture error:",
-          err instanceof Error ? err.message : String(err),
-        );
-      }
+      // El modelo y el coste los deriva `recordAiUsage` de la `task`.
+      await recordAiUsage({
+        task: "chat",
+        usage: totalUsage,
+        conversationId,
+        durationMs: Date.now() - startedAt,
+        // Cast: la interfaz mínima del helper no admite el cliente tipado.
+        supabase: supabase,
+        userId: user.id,
+      });
     },
   });
 

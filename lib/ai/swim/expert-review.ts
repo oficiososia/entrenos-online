@@ -31,6 +31,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import type { SwimSessionProposal, SwimSegmentMeta } from "@/lib/ai/swim-generator";
@@ -137,12 +138,15 @@ export interface ExpertReviewDeps {
 }
 
 async function defaultCritique(system: string, prompt: string): Promise<CriticOutput> {
-  const { object } = await generateObject({
+  const { object, usage } = await generateObject({
     model: modelFor("workout_explain"),
     schema: CriticOutputSchema,
     system,
     prompt,
   });
+  // Sin `tool`: el crítico entra tanto desde `transform_swim_workout` como desde
+  // la server action de la biblioteca, y aquí no llega quién lo invocó.
+  await recordAiUsage({ task: "workout_explain", tool: null, usage });
   return object;
 }
 

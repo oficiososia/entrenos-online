@@ -10,9 +10,22 @@ import { MODEL_KEY_FOR_TASK as MODEL_KEY_FOR_TASK_FROM_CONFIG, type AiTask } fro
 export const MODEL_PRICING = {
   "openai/gpt-5": { input_per_m: 1.25, output_per_m: 10.0, cached_input_per_m: 0.125 },
   "openai/gpt-5-mini": { input_per_m: 0.25, output_per_m: 2.0, cached_input_per_m: 0.025 },
+  // gpt-5-nano ($0.05/$0.40 por M, cached = 10% del input). FALTABA en esta
+  // tabla: `workout_parse` (agent-router, dictado, pegado de natación) resuelve
+  // a este modelo y `computeCost` devolvía 0 para todas sus llamadas — coste
+  // invisible, no coste cero.
+  "openai/gpt-5-nano": { input_per_m: 0.05, output_per_m: 0.4, cached_input_per_m: 0.005 },
   // Flagship GPT-5.6 (jul 2026): $5/$30 por M. cached = 10% del input (misma
   // convención que el resto de entradas OpenAI de esta tabla).
   "openai/gpt-5.6-sol": { input_per_m: 5.0, output_per_m: 30.0, cached_input_per_m: 0.5 },
+  // Embeddings del RAG ($0.02 por M de input; no hay tokens de salida ni
+  // descuento de caché). Barato por llamada pero constante: cada búsqueda de
+  // conocimiento y cada ingesta de documento pasa por aquí.
+  "openai/text-embedding-3-small": {
+    input_per_m: 0.02,
+    output_per_m: 0,
+    cached_input_per_m: 0.02,
+  },
   "anthropic/claude-sonnet-4-7": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-sonnet-4-6": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-haiku-4-5": { input_per_m: 1.0, output_per_m: 5.0, cached_input_per_m: 0.10 },
@@ -33,6 +46,16 @@ export const MODEL_KEY_FOR_TASK: Record<AiTask, ModelKey> =
 
 /** Modelo activo en producción (chat + planner). */
 export const ACTIVE_MODEL: ModelKey = MODEL_KEY_FOR_TASK.chat;
+
+/**
+ * Modelo de embeddings del RAG (`lib/knowledge/embedder.ts`). No es una
+ * `AiTask` — no pasa por `modelFor` — pero sí cuesta dinero y por eso vive en
+ * la tabla de precios y se registra en `ai_usage`.
+ */
+export const EMBEDDING_MODEL: ModelKey = "openai/text-embedding-3-small";
+
+/** Modelo de transcripción de voz. Se factura por minuto, no por token. */
+export const WHISPER_MODEL = "whisper-1";
 
 /** Modelo de comparación hipotética para validar el ahorro (refrescado). */
 export const COMPARISON_MODEL: ModelKey = "anthropic/claude-sonnet-4-7";

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { repairMesocycleWeeks, totalWeeksBetween } from "@/lib/ai/refine-mesocycles-utils";
 import { resolveAthleteContext } from "@/lib/orchestrator/resolve-athlete-context";
 import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
@@ -258,7 +259,7 @@ Refina esta propuesta para este atleta concreto. Recuerda: la suma de semanas de
 
   let aiOutput: z.infer<typeof OutputSchema>;
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: modelFor("mesocycle_refinement"),
       schema: OutputSchema,
       system: systemPrompt,
@@ -266,6 +267,14 @@ Refina esta propuesta para este atleta concreto. Recuerda: la suma de semanas de
       abortSignal: controller.signal,
     });
     aiOutput = object;
+    await recordAiUsage({
+      task: "mesocycle_refinement",
+      usage,
+      metadata: { athlete_id: input.athlete_id },
+      // Cast: la interfaz mínima del helper no admite el cliente tipado.
+      supabase: supabase,
+      userId: user.id,
+    });
   } catch (err: unknown) {
     if (
       typeof err === "object" &&

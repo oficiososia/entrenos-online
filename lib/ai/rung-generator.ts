@@ -60,6 +60,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
 import {
   measureHardness,
@@ -799,13 +800,22 @@ export async function findOrGenerateRung(
   try {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const prompt = buildRungPrompt(params, mechanic, targetVolume, references, feedback);
-      const { object } = await generateObject({
+      const { object, usage } = await generateObject({
         model: modelFor("workout_variation"),
         schema: RungOutputSchema,
         system: RUNG_SYSTEM,
         prompt,
         abortSignal: controller.signal,
       });
+
+      // Un registro POR INTENTO: cada reintento es una llamada real que se paga.
+      await recordAiUsage({
+        task: "workout_variation",
+        usage,
+        supabase,
+        metadata: { attempt },
+      });
+
       const text = object.text.trim();
       const verified = verifyAttempt(text, params, params.durezaObjetivo, tolerancia, targetVolume);
 

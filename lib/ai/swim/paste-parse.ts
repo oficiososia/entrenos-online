@@ -419,13 +419,15 @@ export type GeneratePasteFn = (args: {
 
 const defaultGenerate: GeneratePasteFn = async ({ model, system, prompt, abortSignal }) => {
   const { generateObject } = await import("ai");
-  const { object } = await generateObject({
+  const { recordAiUsage } = await import("@/lib/ai/usage-recorder");
+  const { object, usage } = await generateObject({
     model,
     schema: PasteOutputSchema,
     system,
     prompt,
     abortSignal,
   });
+  await recordAiUsage({ task: "workout_parse", usage });
   return object;
 };
 

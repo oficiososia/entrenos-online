@@ -21,6 +21,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { findSimilarBlocks } from "@/lib/library/find-similar-blocks";
 
 // ---------------------------------------------------------------------------
@@ -140,8 +141,8 @@ class GymNotSupportedError extends Error {
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
-  // 1. Auth
-  await requireUser();
+  // 1. Auth (guardamos el usuario para imputarle el gasto de IA)
+  const user = await requireUser();
 
   // 2. Parse + validate body
   let body: unknown;
@@ -272,7 +273,7 @@ export async function POST(req: Request) {
 
   let aiOutput: z.infer<typeof OutputSchema>;
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: modelFor("workout_variation"),
       schema: OutputSchema,
       system: systemPrompt,
@@ -280,6 +281,14 @@ export async function POST(req: Request) {
       abortSignal: controller.signal,
     });
     aiOutput = object;
+    await recordAiUsage({
+      task: "workout_variation",
+      usage,
+      metadata: { block_id },
+      // Cast: la interfaz mínima del helper no admite el cliente tipado.
+      supabase: supabase,
+      userId: user.id,
+    });
   } catch (err: unknown) {
     if (
       typeof err === "object" &&

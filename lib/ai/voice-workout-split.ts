@@ -355,13 +355,15 @@ const defaultGenerate: GenerateSplitFn = async ({
   abortSignal,
 }) => {
   const { generateObject } = await import("ai");
-  const { object } = await generateObject({
+  const { recordAiUsage } = await import("@/lib/ai/usage-recorder");
+  const { object, usage } = await generateObject({
     model,
     schema: SplitOutputSchema,
     system,
     prompt,
     abortSignal,
   });
+  await recordAiUsage({ task: "workout_parse", usage });
   return object;
 };
 

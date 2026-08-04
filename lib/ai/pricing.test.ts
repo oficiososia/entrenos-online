@@ -6,6 +6,7 @@ import {
   WHISPER_PRICE_PER_MINUTE,
   ACTIVE_MODEL,
   COMPARISON_MODEL,
+  MODEL_KEY_FOR_TASK,
 } from "@/lib/ai/pricing";
 
 describe("computeCost", () => {
@@ -80,12 +81,20 @@ describe("computeWhisperCost", () => {
 });
 
 describe("MODEL_PRICING constantes", () => {
-  it("incluye los 5 modelos esperados", () => {
+  it("incluye los modelos esperados", () => {
     expect(MODEL_PRICING).toHaveProperty("openai/gpt-5");
     expect(MODEL_PRICING).toHaveProperty("openai/gpt-5-mini");
+    expect(MODEL_PRICING).toHaveProperty("openai/gpt-5-nano");
+    expect(MODEL_PRICING).toHaveProperty("openai/text-embedding-3-small");
     expect(MODEL_PRICING).toHaveProperty("anthropic/claude-sonnet-4-7");
     expect(MODEL_PRICING).toHaveProperty("anthropic/claude-sonnet-4-6");
     expect(MODEL_PRICING).toHaveProperty("anthropic/claude-haiku-4-5");
+  });
+
+  it("TODA tarea de model-config tiene precio (si no, su coste se registra como 0)", () => {
+    for (const [task, key] of Object.entries(MODEL_KEY_FOR_TASK)) {
+      expect(MODEL_PRICING[key], `sin precio para la tarea ${task}`).toBeDefined();
+    }
   });
 
   it("ACTIVE_MODEL y COMPARISON_MODEL existen en MODEL_PRICING", () => {
@@ -93,10 +102,21 @@ describe("MODEL_PRICING constantes", () => {
     expect(MODEL_PRICING[COMPARISON_MODEL]).toBeDefined();
   });
 
-  it("cached_input_per_m siempre es menor que input_per_m", () => {
+  // Los modelos de embeddings no tienen caché de prompt: su tarifa cacheada es
+  // la misma que la normal. Por eso el invariante es "nunca MÁS cara", no
+  // "siempre más barata".
+  it("cached_input_per_m nunca es mayor que input_per_m", () => {
     for (const key of Object.keys(MODEL_PRICING)) {
       const p = MODEL_PRICING[key as keyof typeof MODEL_PRICING];
-      expect(p.cached_input_per_m).toBeLessThan(p.input_per_m);
+      expect(p.cached_input_per_m).toBeLessThanOrEqual(p.input_per_m);
+    }
+  });
+
+  it("los modelos generativos sí tienen descuento real de caché", () => {
+    for (const key of Object.keys(MODEL_PRICING)) {
+      if (key.includes("embedding")) continue;
+      const p = MODEL_PRICING[key as keyof typeof MODEL_PRICING];
+      expect(p.cached_input_per_m, key).toBeLessThan(p.input_per_m);
     }
   });
 });

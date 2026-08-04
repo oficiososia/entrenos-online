@@ -19,13 +19,18 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ACTIVE_MODEL, COMPARISON_MODEL } from "@/lib/ai/pricing";
+import { modelLabel, taskLabel, toolLabel } from "@/lib/ai/usage-labels";
+import { isMissingColumnError } from "@/lib/ai/usage-recorder";
 
 import { UsageKpiCard } from "@/components/usage/usage-kpi-card";
 import {
   UsageBreakdownTable,
   type UsageBreakdownRow,
-  type UsageKind,
 } from "@/components/usage/usage-breakdown-table";
+import {
+  UsageModelTable,
+  type UsageModelRow,
+} from "@/components/usage/usage-model-table";
 import {
   UsageDailyChart,
   type UsageDailyPoint,
@@ -42,8 +47,11 @@ const RANGE_OPTIONS = [
 ] as const;
 type RangeValue = (typeof RANGE_OPTIONS)[number]["value"];
 
-interface UsageRow {
+interface UsageRowDetail {
+  id: string;
   kind: string;
+  task: string | null;
+  tool: string | null;
   cost_usd: number | null;
   cost_sonnet_usd: number | null;
   prompt_tokens: number | null;
@@ -53,8 +61,22 @@ interface UsageRow {
   audio_duration_ms: number | null;
 }
 
-interface UsageRowDetail extends UsageRow {
-  id: string;
+/**
+ * Columnas que ya existían antes del desglose por tarea. `task` y `tool` las
+ * añade `20260804120000_ai_usage_task_tool.sql`; se piden aparte para poder
+ * degradar si la migración todavía no está aplicada (ver la consulta abajo).
+ */
+const BASE_COLUMNS =
+  "id, kind, cost_usd, cost_sonnet_usd, prompt_tokens, completion_tokens, created_at, model, audio_duration_ms";
+
+/**
+ * Inicio de la ventana temporal. Vive fuera del componente porque
+ * `react-hooks/purity` (React Compiler) marca `Date.now()` llamado durante el
+ * render: aquí es inofensivo — es un Server Component asíncrono que se ejecuta
+ * una vez por request — pero sacarlo deja la regla contenta sin trucos.
+ */
+function rangeStartIso(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
 function formatUsd(value: number): string {
@@ -72,20 +94,6 @@ function formatPct(value: number): string {
   return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
-function modelLabel(key: string): string {
-  if (key === "openai/gpt-5") return "GPT-5";
-  if (key === "openai/gpt-5-mini") return "GPT-5 mini";
-  if (key === "anthropic/claude-sonnet-4-6") return "Claude Sonnet 4.6";
-  if (key === "anthropic/claude-sonnet-4-7") return "Claude Sonnet 4.7";
-  if (key === "anthropic/claude-haiku-4-5") return "Claude Haiku 4.5";
-  if (key === "whisper-1") return "Whisper";
-  return key;
-}
-
-function isKind(value: string): value is UsageKind {
-  return value === "chat" || value === "plan" || value === "voice";
-}
-
 interface PageProps {
   searchParams: Promise<{ range?: string }>;
 }
@@ -101,19 +109,28 @@ export default async function UsagePage({ searchParams }: PageProps) {
       : "30d";
   const rangeDef = RANGE_OPTIONS.find((r) => r.value === range)!;
   const days = rangeDef.days;
-  const fromIso = new Date(
-    Date.now() - days * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const fromIso = rangeStartIso(days);
 
-  const { data, error } = await supabase
-    .from("ai_usage")
-    .select(
-      "id, kind, cost_usd, cost_sonnet_usd, prompt_tokens, completion_tokens, created_at, model, audio_duration_ms",
-    )
-    .eq("user_id", user.id)
-    .gte("created_at", fromIso)
-    .order("created_at", { ascending: false })
-    .limit(2000);
+  const baseQuery = (columns: string) =>
+    supabase
+      .from("ai_usage")
+      .select(columns)
+      .eq("user_id", user.id)
+      .gte("created_at", fromIso)
+      .order("created_at", { ascending: false })
+      .limit(2000);
+
+  /**
+   * DEFENSIVO (patrón 42703 del proyecto): si la migración del desglose aún no
+   * está aplicada, pedir `task`/`tool` devuelve `undefined_column` y la página
+   * entera se caería. En ese caso repetimos la consulta sin ellas: se sigue
+   * viendo el total, el corte por modelo y el diario, y todo el desglose por
+   * tarea cae honestamente en "Sin desglose (histórico)".
+   */
+  let { data, error } = await baseQuery(`${BASE_COLUMNS}, task, tool`);
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await baseQuery(BASE_COLUMNS));
+  }
 
   if (error) {
     return (
@@ -130,7 +147,21 @@ export default async function UsagePage({ searchParams }: PageProps) {
     );
   }
 
-  const rows = (data ?? []) as UsageRowDetail[];
+  const rows = ((data ?? []) as unknown as Partial<UsageRowDetail>[]).map(
+    (r): UsageRowDetail => ({
+      id: String(r.id),
+      kind: r.kind ?? "",
+      task: r.task ?? null,
+      tool: r.tool ?? null,
+      cost_usd: r.cost_usd ?? null,
+      cost_sonnet_usd: r.cost_sonnet_usd ?? null,
+      prompt_tokens: r.prompt_tokens ?? null,
+      completion_tokens: r.completion_tokens ?? null,
+      created_at: r.created_at ?? new Date().toISOString(),
+      model: r.model ?? "",
+      audio_duration_ms: r.audio_duration_ms ?? null,
+    }),
+  );
   const totalCalls = rows.length;
 
   // Empty state ------------------------------------------------------------
@@ -177,14 +208,19 @@ export default async function UsagePage({ searchParams }: PageProps) {
   let totalReal = 0;
   let totalSonnetIncomplete = 0; // suma solo lo que tiene comparable
   let totalSonnetMatchedReal = 0; // coste real correspondiente a filas comparables
-  const breakdownMap = new Map<UsageKind, UsageBreakdownRow>();
+  // Clave `""` = filas sin `task` (históricas). Ojo: la agregación anterior
+  // filtraba por un `kind` de tres valores y DESCARTABA en silencio cualquier
+  // otra fila — parte de por qué la tabla "solo mostraba chat".
+  const taskMap = new Map<string, UsageBreakdownRow>();
+  const modelMap = new Map<string, UsageModelRow>();
   const dailyMap = new Map<string, UsageDailyPoint>();
 
   for (const r of rows) {
-    if (!isKind(r.kind)) continue;
     const realCost = Number(r.cost_usd ?? 0);
     const sonnetCost =
       r.cost_sonnet_usd == null ? null : Number(r.cost_sonnet_usd);
+    const promptTok = r.prompt_tokens ?? 0;
+    const compTok = r.completion_tokens ?? 0;
 
     totalReal += realCost;
     if (sonnetCost != null) {
@@ -192,25 +228,41 @@ export default async function UsagePage({ searchParams }: PageProps) {
       totalSonnetMatchedReal += realCost;
     }
 
-    // breakdown
-    const existing = breakdownMap.get(r.kind) ?? {
-      kind: r.kind,
+    // ── Desglose por TAREA ────────────────────────────────────────────────
+    const taskKey = r.task ?? "";
+    const taskRow = taskMap.get(taskKey) ?? {
+      task: r.task ?? null,
       calls: 0,
       prompt_tokens: 0,
       completion_tokens: 0,
       cost_real: 0,
-      cost_sonnet: r.kind === "voice" ? null : 0,
+      cost_sonnet: null,
     };
-    existing.calls += 1;
-    existing.prompt_tokens += r.prompt_tokens ?? 0;
-    existing.completion_tokens += r.completion_tokens ?? 0;
-    existing.cost_real += realCost;
-    if (r.kind !== "voice" && existing.cost_sonnet != null) {
-      existing.cost_sonnet += sonnetCost ?? 0;
+    taskRow.calls += 1;
+    taskRow.prompt_tokens += promptTok;
+    taskRow.completion_tokens += compTok;
+    taskRow.cost_real += realCost;
+    if (sonnetCost != null) {
+      taskRow.cost_sonnet = (taskRow.cost_sonnet ?? 0) + sonnetCost;
     }
-    breakdownMap.set(r.kind, existing);
+    taskMap.set(taskKey, taskRow);
 
-    // daily
+    // ── Desglose por MODELO ───────────────────────────────────────────────
+    const modelKey = r.model || "desconocido";
+    const modelRow = modelMap.get(modelKey) ?? {
+      model: modelKey,
+      calls: 0,
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      cost_real: 0,
+    };
+    modelRow.calls += 1;
+    modelRow.prompt_tokens += promptTok;
+    modelRow.completion_tokens += compTok;
+    modelRow.cost_real += realCost;
+    modelMap.set(modelKey, modelRow);
+
+    // ── Serie diaria ──────────────────────────────────────────────────────
     const day = r.created_at.slice(0, 10);
     const dayBucket = dailyMap.get(day) ?? {
       day,
@@ -222,7 +274,21 @@ export default async function UsagePage({ searchParams }: PageProps) {
     dailyMap.set(day, dayBucket);
   }
 
-  const breakdown = Array.from(breakdownMap.values());
+  const breakdown = Array.from(taskMap.values());
+  const modelBreakdown = Array.from(modelMap.values());
+
+  // Cuánto del gasto sigue sin clasificar: si es alto, el desglose todavía no
+  // dice mucho y conviene que el coach sepa por qué.
+  const unclassified = taskMap.get("");
+  const unclassifiedShare =
+    unclassified && totalReal > 0
+      ? (unclassified.cost_real / totalReal) * 100
+      : 0;
+
+  // La tarea más cara del periodo — el titular de "¿en qué se me va?".
+  const topTask = [...breakdown]
+    .filter((t) => t.task != null)
+    .sort((a, b) => b.cost_real - a.cost_real)[0];
 
   // Construir array diario completo (rellenando huecos con 0).
   const dailyPoints: UsageDailyPoint[] = [];
@@ -237,8 +303,8 @@ export default async function UsagePage({ searchParams }: PageProps) {
   }
 
   // Ahorro: comparamos el coste real (de las llamadas comparables) frente al
-  // coste hipotético Sonnet (mismas filas). El total real incluye voz, pero
-  // para el ahorro usamos solo lo comparable (chat/plan).
+  // coste hipotético Sonnet (mismas filas). El total real incluye voz y
+  // embeddings, pero para el ahorro usamos solo lo que genera texto.
   const saving = totalSonnetIncomplete - totalSonnetMatchedReal;
   const savingPct =
     totalSonnetIncomplete > 0
@@ -294,16 +360,20 @@ export default async function UsagePage({ searchParams }: PageProps) {
       {/* KPI row */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <UsageKpiCard
-          label={`Real · ${modelLabel(ACTIVE_MODEL)}`}
+          label="Total del periodo"
           value={formatUsd(totalReal)}
           icon={<CircleDollarSign className="size-4 text-muted-foreground" aria-hidden />}
-          hint={`${totalCalls.toLocaleString("es-ES")} llamadas en ${days} días`}
+          hint={
+            topTask
+              ? `${totalCalls.toLocaleString("es-ES")} llamadas · lo más caro: ${taskLabel(topTask.task)}`
+              : `${totalCalls.toLocaleString("es-ES")} llamadas en ${days} días`
+          }
         />
         <UsageKpiCard
           label={`Hipotético · ${modelLabel(COMPARISON_MODEL)}`}
           value={formatUsd(totalSonnetIncomplete)}
           icon={<Sparkles className="size-4 text-muted-foreground" aria-hidden />}
-          hint="Mismo volumen de tokens, otro modelo. Voz no se compara."
+          hint="Mismo volumen de tokens, otro modelo. Voz y embeddings no se comparan."
         />
         <UsageKpiCard
           label={isSaving ? "Ahorro" : "Sobre-coste"}
@@ -323,13 +393,22 @@ export default async function UsagePage({ searchParams }: PageProps) {
         />
       </div>
 
-      {/* Breakdown table */}
+      {/* Desglose por tarea — la pregunta "¿en qué se me va el dinero?" */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Por tipo de uso</CardTitle>
+          <CardTitle className="text-base">En qué se gasta</CardTitle>
           <CardDescription>
-            Voz se factura por minuto de audio (Whisper) y no se compara con
-            Sonnet.
+            Cada línea es una cosa distinta que hace la IA. La voz se factura
+            por minuto de audio (Whisper) y los embeddings por tokens de
+            entrada; ninguno de los dos se compara con Sonnet.
+            {unclassifiedShare > 0 ? (
+              <>
+                {" "}
+                Un {unclassifiedShare.toFixed(0)}% del gasto es anterior al
+                desglose por tarea y aparece como &laquo;Sin desglose
+                (histórico)&raquo;.
+              </>
+            ) : null}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -341,13 +420,31 @@ export default async function UsagePage({ searchParams }: PageProps) {
         </CardContent>
       </Card>
 
+      {/* Desglose por modelo */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Por modelo</CardTitle>
+          <CardDescription>
+            Qué motor ha atendido cada llamada y a qué tarifa. El modelo de cada
+            tarea se decide en <code>lib/ai/model-config.ts</code>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <UsageModelTable
+            rows={modelBreakdown}
+            formatUsd={formatUsd}
+            formatInt={formatInt}
+          />
+        </CardContent>
+      </Card>
+
       {/* Daily chart */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Coste diario</CardTitle>
           <CardDescription>
-            Barra sólida = coste real GPT-5. Línea punteada = coste hipotético
-            Sonnet 4.6.
+            Barra sólida = coste real. Línea punteada = coste hipotético
+            Sonnet.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -369,7 +466,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
                   <th className="px-4 py-2 font-medium">Cuando</th>
-                  <th className="px-4 py-2 font-medium">Tipo</th>
+                  <th className="px-4 py-2 font-medium">Tarea</th>
                   <th className="px-4 py-2 font-medium">Modelo</th>
                   <th className="px-4 py-2 text-right font-medium">
                     Tokens
@@ -388,6 +485,9 @@ export default async function UsagePage({ searchParams }: PageProps) {
                   const promptTok = r.prompt_tokens ?? 0;
                   const compTok = r.completion_tokens ?? 0;
                   const totalTok = promptTok + compTok;
+                  const tool = toolLabel(r.tool);
+                  const isVoice =
+                    r.task === "voice_transcription" || r.kind === "voice";
                   return (
                     <tr
                       key={r.id}
@@ -401,15 +501,22 @@ export default async function UsagePage({ searchParams }: PageProps) {
                         })}
                       </td>
                       <td className="px-4 py-2">
-                        <Badge variant="outline" className="font-normal">
-                          {r.kind}
-                        </Badge>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="outline" className="font-normal">
+                            {taskLabel(r.task)}
+                          </Badge>
+                          {tool ? (
+                            <span className="text-xs text-muted-foreground">
+                              {tool}
+                            </span>
+                          ) : null}
+                        </span>
                       </td>
                       <td className="px-4 py-2 text-foreground">
                         {modelLabel(r.model)}
                       </td>
                       <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
-                        {r.kind === "voice"
+                        {isVoice
                           ? r.audio_duration_ms != null
                             ? `${(r.audio_duration_ms / 1000).toFixed(1)}s`
                             : "—"

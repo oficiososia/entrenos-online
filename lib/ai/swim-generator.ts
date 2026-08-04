@@ -24,6 +24,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
@@ -1412,7 +1413,7 @@ function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?
 export async function generateSwimSession(
   supabase: Db,
   params: SwimGenParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
 ): Promise<SwimSessionProposal> {
   const poolLen = params.pool_length_m ?? 25;
   const volumeTarget = params.total_volume_m ?? defaultVolumeForLevel(params.level_n);
@@ -1429,12 +1430,21 @@ export async function generateSwimSession(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_SYSTEM,
       prompt: buildSwimPrompt(params, volumeTarget, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
+    });
+
+    await recordAiUsage({
+      task: "swim_session",
+      tool: opts.usageTool ?? null,
+      usage,
+      // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
     });
 
     // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
@@ -2085,7 +2095,7 @@ Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos
 export async function generateSwimBlock(
   supabase: Db,
   params: SwimBlockParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
 ): Promise<SwimBlockProposal> {
   const poolLen = params.pool_length_m ?? 25;
   const volumeTarget =
@@ -2105,13 +2115,22 @@ export async function generateSwimBlock(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_SYSTEM,
       prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
+
+    await recordAiUsage({
+      task: "swim_session",
+      tool: opts.usageTool ?? null,
+      usage,
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+    });
+
     object.pool_length_m = poolLen;
 
     // REGLA DURA: una pieza = UNA serie (nunca dos alternativas apiladas). Va
@@ -2264,7 +2283,7 @@ Genera UNA variante del bloque "${p.role}" (${blockRoleLabel(p.role)}) aplicando
 export async function generateSwimBlockVariation(
   supabase: Db,
   params: SwimBlockVariationParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
 ): Promise<SwimBlockVariationProposal> {
   const poolLen = params.pool_length_m ?? params.baseStructure.pool_length_m ?? 25;
   const baseZone = dominantZone(params.baseStructure);
@@ -2288,7 +2307,7 @@ export async function generateSwimBlockVariation(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_VARIATION_SYSTEM,
@@ -2303,6 +2322,15 @@ export async function generateSwimBlockVariation(
       ),
       abortSignal: controller.signal,
     });
+
+    await recordAiUsage({
+      task: "swim_session",
+      tool: opts.usageTool ?? null,
+      usage,
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+    });
+
     object.pool_length_m = poolLen;
 
     const { structure, warnings, accepted } = assembleSwimBlock(object, params.role);
@@ -2488,7 +2516,7 @@ Genera ${count} peldaños (1 = más fraccionado, ${count} = continuo) de la MISM
 export async function generateSwimLadder(
   supabase: Db,
   params: SwimLadderParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
 ): Promise<SwimLadderProposal> {
   const poolLen = params.pool_length_m ?? 25;
   const count = params.count ?? 10;
@@ -2517,12 +2545,20 @@ export async function generateSwimLadder(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimLadderOutputSchema,
       system: SWIM_LADDER_SYSTEM,
       prompt: buildSwimLadderPrompt(params, targetVol, poolLen, count, examples, ragChunks),
       abortSignal: controller.signal,
+    });
+
+    await recordAiUsage({
+      task: "swim_session",
+      tool: opts.usageTool ?? null,
+      usage,
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
     });
 
     const warnings: string[] = [];
@@ -2567,7 +2603,7 @@ export async function generateSwimLadder(
 export async function generateSwimVariation(
   supabase: Db,
   params: SwimVariationParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
 ): Promise<SwimVariationProposal> {
   const poolLen = params.pool_length_m ?? params.baseStructure.pool_length_m ?? 25;
   const baseZone = dominantZone(params.baseStructure);
@@ -2590,13 +2626,22 @@ export async function generateSwimVariation(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_VARIATION_SYSTEM,
       prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, targetTotal, poolLen, examples, ragChunks),
       abortSignal: controller.signal,
     });
+
+    await recordAiUsage({
+      task: "swim_session",
+      tool: opts.usageTool ?? null,
+      usage,
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+    });
+
     object.pool_length_m = poolLen;
 
     const assembled = assembleSwimVariation(object, params.baseStructure);

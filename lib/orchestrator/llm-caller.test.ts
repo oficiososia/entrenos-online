@@ -19,8 +19,10 @@ vi.mock("ai", () => ({
   generateObject: vi.fn(),
 }));
 
-// Mock model-config to return a stable stub
-vi.mock("@/lib/ai/model-config", () => ({
+// Mock model-config to return a stable stub. PARTIAL mock: the rest of the
+// module (MODEL_KEY_FOR_TASK, consumed by the AI usage recorder) must survive.
+vi.mock("@/lib/ai/model-config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/model-config")>()),
   modelFor: vi.fn(() => "stub-model"),
 }));
 

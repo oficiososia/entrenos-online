@@ -309,10 +309,12 @@ export interface WarmupProposalDeps {
   generateBlock?: (
     supabase: Db,
     params: SwimBlockParams,
-    opts?: { timeoutMs?: number },
+    opts?: { timeoutMs?: number; usageTool?: string },
   ) => Promise<SwimBlockProposal>;
   /** Inyectable en tests: fuente de aleatoriedad de la rotación de briefs. */
   rng?: () => number;
+  /** Tool que originó la llamada, para el registro de gasto. */
+  usageTool?: string;
 }
 
 /**
@@ -420,7 +422,10 @@ export async function proposeSwimWarmups(
           notes: notesFor(brief),
           methodologyCode: params.methodologyCode,
         },
-        { timeoutMs: WARMUP_TIMEOUT_MS },
+        {
+          timeoutMs: WARMUP_TIMEOUT_MS,
+          usageTool: deps.usageTool ?? "propose_swim_warmups",
+        },
       ),
     ),
   );

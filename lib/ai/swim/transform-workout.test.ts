@@ -16,7 +16,12 @@ import { describe, it, expect, vi } from "vitest";
 const searchKnowledgeMock = vi.fn(async () => []);
 vi.mock("ai", () => ({ generateObject: vi.fn() }));
 vi.mock("@ai-sdk/openai", () => ({ openai: () => ({}) }));
-vi.mock("@/lib/ai/model-config", () => ({ modelFor: () => ({}) }));
+// Mock PARCIAL: solo `modelFor` se stubea. El resto de exports (p. ej.
+// `MODEL_KEY_FOR_TASK`, que consume el registro de gasto) tiene que seguir vivo.
+vi.mock("@/lib/ai/model-config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/model-config")>()),
+  modelFor: () => ({}),
+}));
 vi.mock("@/lib/knowledge/search", () => ({
   searchKnowledge: (...args: unknown[]) => searchKnowledgeMock(...(args as [])),
 }));

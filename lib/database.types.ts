@@ -281,6 +281,8 @@ export type Database = {
           metadata: Json | null
           model: string
           prompt_tokens: number | null
+          task: string | null
+          tool: string | null
           total_tokens: number | null
           user_id: string
         }
@@ -297,6 +299,8 @@ export type Database = {
           metadata?: Json | null
           model: string
           prompt_tokens?: number | null
+          task?: string | null
+          tool?: string | null
           total_tokens?: number | null
           user_id: string
         }
@@ -313,6 +317,8 @@ export type Database = {
           metadata?: Json | null
           model?: string
           prompt_tokens?: number | null
+          task?: string | null
+          tool?: string | null
           total_tokens?: number | null
           user_id?: string
         }

@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
@@ -251,13 +252,22 @@ export async function generateColumnProposal(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 30_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("workout_variation"),
       schema: ColumnOutputSchema,
       system: COLUMN_SYSTEM,
       prompt: buildColumnPrompt(params, examples, ragResults),
       abortSignal: controller.signal,
     });
+
+    await recordAiUsage({
+      task: "workout_variation",
+      usage,
+      // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+    });
+
     const seen = new Set<number>();
     const levels: Array<{ level_n: number; text: string }> = [];
     for (const l of object.levels) {
@@ -577,13 +587,22 @@ export async function generateLadderProposal(
   // gpt-5 (razonamiento) es lento → timeout amplio por defecto para la escalera.
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("workout_ladder"),
       schema: DynamicLadderOutputSchema,
       system: LADDER_SYSTEM,
       prompt: buildLadderPrompt(params, count, examples, ragResults),
       abortSignal: controller.signal,
     });
+
+    await recordAiUsage({
+      task: "workout_ladder",
+      usage,
+      // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+    });
+
     const seen = new Set<number>();
     const peldanos: Array<{ peldano: number; text: string }> = [];
     for (const p of object.peldanos) {

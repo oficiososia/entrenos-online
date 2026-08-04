@@ -144,7 +144,9 @@ export const generateSwimSessionTool = tool({
 
     let proposal;
     try {
-      proposal = await generateSwimSession(supabase, params);
+      proposal = await generateSwimSession(supabase, params, {
+        usageTool: "generate_swim_session",
+      });
     } catch (err) {
       return {
         error: `No hemos podido generar la sesión de natación: ${
@@ -270,15 +272,19 @@ export const varySwimSessionTool = tool({
     const supabase = await createClient();
     let proposal;
     try {
-      proposal = await generateSwimVariation(supabase, {
-        baseStructure: loaded.structure,
-        baseDescription: loaded.description,
-        focus,
-        level_n,
-        pool_length_m,
-        equipment_available,
-        methodologyCode: methodology_code,
-      });
+      proposal = await generateSwimVariation(
+        supabase,
+        {
+          baseStructure: loaded.structure,
+          baseDescription: loaded.description,
+          focus,
+          level_n,
+          pool_length_m,
+          equipment_available,
+          methodologyCode: methodology_code,
+        },
+        { usageTool: "vary_swim_session" },
+      );
     } catch (err) {
       return {
         error: `No hemos podido generar la variación: ${
@@ -398,7 +404,9 @@ export const generateSwimBlockTool = tool({
 
     let proposal;
     try {
-      proposal = await generateSwimBlock(supabase, params);
+      proposal = await generateSwimBlock(supabase, params, {
+        usageTool: "generate_swim_block",
+      });
     } catch (err) {
       return {
         error: `No hemos podido generar el bloque de natación: ${
@@ -530,16 +538,20 @@ export const varySwimBlockTool = tool({
     const supabase = await createClient();
     let proposal;
     try {
-      proposal = await generateSwimBlockVariation(supabase, {
-        baseStructure,
-        baseDescription,
-        role,
-        focus,
-        level_n,
-        pool_length_m,
-        equipment_available,
-        methodologyCode: methodology_code,
-      });
+      proposal = await generateSwimBlockVariation(
+        supabase,
+        {
+          baseStructure,
+          baseDescription,
+          role,
+          focus,
+          level_n,
+          pool_length_m,
+          equipment_available,
+          methodologyCode: methodology_code,
+        },
+        { usageTool: "vary_swim_block" },
+      );
     } catch (err) {
       return {
         error: `No hemos podido generar la variante del bloque: ${
@@ -621,15 +633,19 @@ export const generateSwimLadderTool = tool({
     const supabase = await createClient();
     let proposal;
     try {
-      proposal = await generateSwimLadder(supabase, {
-        zone_code: input.zone_code,
-        objective_code: input.objective_code,
-        level_n: input.level_n,
-        target_text: input.target_text,
-        count: input.count,
-        pool_length_m: input.pool_length_m,
-        methodologyCode: input.methodology_code,
-      });
+      proposal = await generateSwimLadder(
+        supabase,
+        {
+          zone_code: input.zone_code,
+          objective_code: input.objective_code,
+          level_n: input.level_n,
+          target_text: input.target_text,
+          count: input.count,
+          pool_length_m: input.pool_length_m,
+          methodologyCode: input.methodology_code,
+        },
+        { usageTool: "generate_swim_ladder" },
+      );
     } catch (err) {
       return {
         error: `No hemos podido generar la escalera de natación: ${

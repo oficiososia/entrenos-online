@@ -33,6 +33,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { findSimilarBlocks } from "@/lib/library/find-similar-blocks";
 
 // ---------------------------------------------------------------------------
@@ -205,8 +206,9 @@ function buildOutputSchema(disciplineCode: string) {
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
-  // 1. Auth (workout_blocks son catálogo, sin coach_id; solo requerimos sesión)
-  await requireUser();
+  // 1. Auth (workout_blocks son catálogo, sin coach_id; solo requerimos sesión).
+  //    Guardamos el usuario para imputarle el gasto de IA.
+  const user = await requireUser();
 
   // 2. Parse + validate body
   let body: unknown;
@@ -304,7 +306,7 @@ export async function POST(req: Request) {
 
   let aiOutput: ProposeProgressionOutput;
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       // En natación el schema exige múltiplos de piscina (ver buildOutputSchema).
       schema: buildOutputSchema(disciplineCode),
       model: modelFor("workout_variation"),
@@ -313,6 +315,14 @@ export async function POST(req: Request) {
       abortSignal: controller.signal,
     });
     aiOutput = object;
+    await recordAiUsage({
+      task: "workout_variation",
+      usage,
+      metadata: { block_id },
+      // Cast: la interfaz mínima del helper no admite el cliente tipado.
+      supabase: supabase,
+      userId: user.id,
+    });
   } catch (err: unknown) {
     if (
       typeof err === "object" &&

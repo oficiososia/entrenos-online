@@ -12,7 +12,7 @@ import {
 } from "@/lib/ai/voice.types";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
-import { computeWhisperCost } from "@/lib/ai/pricing";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 
 // 60s debería sobrar para 60s de audio + RTT.
 export const maxDuration = 60;
@@ -227,25 +227,19 @@ export async function POST(
       );
     }
 
-    // Registro de coste Whisper (best-effort).
+    // Registro de coste Whisper (best-effort): el precio por minuto lo aplica
+    // `recordAiUsage` a partir de `audioDurationMs`.
     const durationMs = result.duration_ms ?? 0;
     if (durationMs > 0) {
-      const { error: usageErr } = await supabase.from("ai_usage").insert({
-        user_id: user.id,
-        conversation_id: conversationId,
-        kind: "voice",
-        model: "whisper-1",
-        audio_duration_ms: durationMs,
-        cost_usd: computeWhisperCost(durationMs),
-        cost_sonnet_usd: null,
+      await recordAiUsage({
+        task: "voice_transcription",
+        audioDurationMs: durationMs,
+        conversationId,
         metadata: { bytes: audioField.size },
+        // Cast: la interfaz mínima del helper no admite el cliente tipado.
+        supabase: supabase,
+        userId: user.id,
       });
-      if (usageErr) {
-        console.warn(
-          "[/api/voice/transcribe] ai_usage insert error:",
-          usageErr.message,
-        );
-      }
     }
   } catch (err) {
     console.warn(

@@ -14,6 +14,7 @@ import type { z } from "zod";
 
 import { modelFor, MODEL_FOR_TASK } from "@/lib/ai/model-config";
 import type { AiTask } from "@/lib/ai/model-config";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
 import { estimateCostUsd } from "@/lib/orchestrator/cost";
 
@@ -82,7 +83,7 @@ export async function callOrchestrateLLM<T extends z.ZodTypeAny>(
       : opts.task;
 
   // ── First attempt: use configured model (gpt-5-mini by default) ──────────
-  const firstResult = await _callOnce(opts.schema, opts.systemPrompt, opts.userPrompt, modelInstance, timeoutMs);
+  const firstResult = await _callOnce(opts.schema, opts.systemPrompt, opts.userPrompt, modelInstance, timeoutMs, opts.task);
 
   const firstScore = opts.escalationThreshold != null && opts.scoreResult
     ? opts.scoreResult(firstResult.object)
@@ -105,7 +106,7 @@ export async function callOrchestrateLLM<T extends z.ZodTypeAny>(
 
     let secondResult: Awaited<ReturnType<typeof _callOnce<T>>> | null = null;
     try {
-      secondResult = await _callOnce(opts.schema, opts.systemPrompt, opts.userPrompt, largeModel, timeoutMs * 2);
+      secondResult = await _callOnce(opts.schema, opts.systemPrompt, opts.userPrompt, largeModel, timeoutMs * 2, opts.task);
     } catch {
       // If the large model fails, fall back to the first result
     }
@@ -171,6 +172,7 @@ async function _callOnce<T extends z.ZodTypeAny>(
   userPrompt: string,
   modelInstance: ReturnType<typeof modelFor>,
   timeoutMs: number,
+  task: AiTask,
 ): Promise<{ object: z.infer<T>; meta: LLMCallMeta }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -193,6 +195,16 @@ async function _callOnce<T extends z.ZodTypeAny>(
     const latency_ms = Date.now() - start;
     const tokens_in = usage?.inputTokens ?? 0;
     const tokens_out = usage?.outputTokens ?? 0;
+
+    // El modelo se toma del `modelInstance` REAL, no de la task: en la llamada
+    // escalada es gpt-5 y no el mini de la task. Con escalada salen dos filas
+    // (fueron dos llamadas de verdad).
+    await recordAiUsage({
+      task,
+      usage,
+      model: modelId !== "unknown" ? `openai/${modelId}` : undefined,
+      durationMs: latency_ms,
+    });
 
     console.info(
       "[orchestrate] llm model=%s tokens_in=%d tokens_out=%d latency_ms=%d",
