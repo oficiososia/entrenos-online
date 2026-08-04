@@ -109,7 +109,11 @@ describe("assignmentToIcuEvent", () => {
     expect(event.moving_time).toBe(4560);
     // La estructura, para el reloj.
     expect(event.filename).toMatch(/\.zwo$/);
-    expect(event.file_contents).toContain("<workout_file>");
+    // Va en base64 porque es el campo que su API lee; en claro se traga la
+    // peticion sin error y el entreno aterriza sin estructura.
+    expect(event.file_contents_base64).toBeDefined();
+    const decoded = Buffer.from(event.file_contents_base64!, "base64").toString("utf8");
+    expect(decoded).toContain("<workout_file>");
     // Y el texto, para el atleta. Las dos mitades, no una u otra.
     expect(event.description).toContain("76' continuo Z1");
   });
@@ -124,7 +128,7 @@ describe("assignmentToIcuEvent", () => {
     )!;
 
     expect(event.type).toBe("Other");
-    expect(event.file_contents).toBeUndefined();
+    expect(event.file_contents_base64).toBeUndefined();
     expect(event.filename).toBeUndefined();
     expect(event.description).toContain("1RM");
     expect(event.name).toBe("3 x 8 (20) ~65% 1RM. R:1m30");
@@ -158,7 +162,7 @@ describe("assignmentToIcuEvent", () => {
     )!;
 
     expect(event.type).toBe("Swim");
-    expect(event.file_contents).toBeUndefined(); // no hay .zwo de natación
+    expect(event.file_contents_base64).toBeUndefined(); // no hay .zwo de natación
     expect(event.description).toContain("4x");
     expect(event.description).toContain("- 100 mtr 94-105% Pace");
     expect(event.description).toContain("- 20s");

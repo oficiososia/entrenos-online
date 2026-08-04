@@ -16,10 +16,11 @@
  *  - **`external_id` estable por assignment**. Con `upsert=true`, republicar la
  *    misma semana ACTUALIZA en vez de duplicar. Sin esto, cada corrección del
  *    plan dejaría sesiones fantasma en el calendario del atleta.
- *  - **El `.zwo` se manda tal cual**. intervals.icu acepta `.zwo` crudo en
- *    `file_contents`, así que el generador que ya teníamos para TrainingPeaks
- *    (`lib/workouts/zwo.ts`) es el payload. No hay un segundo formato que
- *    mantener ni una segunda forma de equivocarse.
+ *  - **El `.zwo` viaja en base64**, en `file_contents_base64`. Es el campo que
+ *    documentan y el único que su API lee: mandarlo en claro en `file_contents`
+ *    se traga la petición sin error y el entreno aterriza SIN estructura. El
+ *    contenido sigue siendo el generador que ya teníamos para TrainingPeaks
+ *    (`lib/workouts/zwo.ts`) — un solo formato que mantener.
  *  - **La descripción viaja SIEMPRE**, haya `.zwo` o no. El fichero lleva la
  *    estructura al reloj; el texto lleva la voz del entrenador, que es lo que
  *    el atleta lee. Son las dos mitades y no se sustituyen.
@@ -52,8 +53,8 @@ export interface IcuEvent {
   description?: string;
   /** Nombre del `.zwo` adjunto (solo cuando hay estructura). */
   filename?: string;
-  /** XML del `.zwo` en crudo (solo cuando hay estructura). */
-  file_contents?: string;
+  /** XML del `.zwo` codificado en base64 (el campo que su API lee). */
+  file_contents_base64?: string;
   /** Duración estimada en segundos, si la conocemos. */
   moving_time?: number;
 }
@@ -114,7 +115,7 @@ export function assignmentToIcuEvent(
   if (zwo?.ok && input) {
     // Camino probado para bici y carrera por tiempo: el `.zwo` tal cual.
     event.filename = zwoFilename(input.name);
-    event.file_contents = zwo.xml;
+    event.file_contents_base64 = Buffer.from(zwo.xml, "utf8").toString("base64");
   } else if (input && input.steps.length > 0) {
     // Natación y carrera POR DISTANCIA: el `.zwo` no puede con ellas, pero su
     // mini-lenguaje sí. Es lo único que esta vía hace y TrainingPeaks no.
