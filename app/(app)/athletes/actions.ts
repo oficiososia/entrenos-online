@@ -90,6 +90,7 @@ export async function createAthlete(
     performance_limiter_run: formData.get("performance_limiter_run"),
     gender: formData.get("gender"),
     menstrual_cycle_tracking: formData.get("menstrual_cycle_tracking"),
+    intervals_icu_athlete_id: formData.get("intervals_icu_athlete_id"),
   };
 
   const parsed = athleteCreateSchema.safeParse(raw);
@@ -139,6 +140,7 @@ export async function createAthlete(
     performance_limiter_run: parsed.data.performance_limiter_run ?? null,
     gender: parsed.data.gender ?? null,
     menstrual_cycle_tracking: parsed.data.menstrual_cycle_tracking,
+    intervals_icu_athlete_id: parsed.data.intervals_icu_athlete_id ?? null,
   };
 
   const { data: created, error: insertErr } = await supabase
@@ -241,6 +243,7 @@ export async function updateAthlete(
     performance_limiter_run: formData.get("performance_limiter_run"),
     gender: formData.get("gender"),
     menstrual_cycle_tracking: formData.get("menstrual_cycle_tracking"),
+    intervals_icu_athlete_id: formData.get("intervals_icu_athlete_id"),
   };
 
   const parsed = athleteUpdateSchema.safeParse(raw);
@@ -293,6 +296,7 @@ export async function updateAthlete(
       performance_limiter_run: parsed.data.performance_limiter_run ?? null,
       gender: parsed.data.gender ?? null,
       menstrual_cycle_tracking: parsed.data.menstrual_cycle_tracking,
+      intervals_icu_athlete_id: parsed.data.intervals_icu_athlete_id ?? null,
     })
     .eq("id", athleteId);
 

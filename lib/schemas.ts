@@ -418,6 +418,25 @@ const menstrualCycleTrackingSchema = z.preprocess(
   z.boolean().default(false),
 );
 
+/**
+ * Id del atleta en intervals.icu. Lo copia el entrenador de su perfil, así que
+ * validamos que sea lo que ellos usan —dígitos— para cazar el error típico de
+ * pegar la URL entera o el nombre. Vacío = no publicamos allí.
+ */
+const intervalsIcuAthleteIdSchema = z.preprocess(
+  (v) => {
+    if (typeof v !== "string") return null;
+    const trimmed = v.trim();
+    return trimmed === "" ? null : trimmed;
+  },
+  z
+    .string()
+    .regex(/^\d+$/, "El id de intervals.icu son solo dígitos (lo ves en su perfil)")
+    .max(32)
+    .nullable()
+    .optional(),
+);
+
 export const athleteCreateSchema = z.object({
   first_name: z
     .string()
@@ -456,6 +475,10 @@ export const athleteCreateSchema = z.object({
   performance_limiter_run: performanceLimiterSchema,
   gender: genderSchema,
   menstrual_cycle_tracking: menstrualCycleTrackingSchema,
+  // Id del atleta en intervals.icu — para publicarle la semana en su calendario
+  // y que baje a su reloj. No es un secreto (ver la migración
+  // 20260804170000): la credencial que escribe es la clave del entrenador.
+  intervals_icu_athlete_id: intervalsIcuAthleteIdSchema,
 });
 
 export type AthleteCreateInput = z.infer<typeof athleteCreateSchema>;
@@ -486,6 +509,10 @@ export const athleteUpdateSchema = z.object({
   performance_limiter_run: performanceLimiterSchema,
   gender: genderSchema,
   menstrual_cycle_tracking: menstrualCycleTrackingSchema,
+  // Id del atleta en intervals.icu — para publicarle la semana en su calendario
+  // y que baje a su reloj. No es un secreto (ver la migración
+  // 20260804170000): la credencial que escribe es la clave del entrenador.
+  intervals_icu_athlete_id: intervalsIcuAthleteIdSchema,
 });
 
 export type AthleteUpdateInput = z.infer<typeof athleteUpdateSchema>;

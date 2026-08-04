@@ -71,6 +71,7 @@ interface RawAthleteWithLevels {
   performance_limiter_run: string | null;
   gender: string | null;
   menstrual_cycle_tracking: boolean | null;
+  intervals_icu_athlete_id: string | null;
   athlete_discipline_levels: AthleteRawLevel[] | null;
 }
 
@@ -334,6 +335,8 @@ export interface AthleteDetail {
   performance_limiter_run: string | null;
   gender: string | null;
   menstrual_cycle_tracking: boolean;
+  /** Id en intervals.icu — para publicarle la semana en su reloj. */
+  intervals_icu_athlete_id: string | null;
 }
 
 export async function fetchAthleteById(
@@ -354,6 +357,7 @@ export async function fetchAthleteById(
         years_training, body_weight_kg,
         performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
         gender, menstrual_cycle_tracking,
+        intervals_icu_athlete_id,
         photo_path,
         athlete_discipline_levels (discipline_id, level_id)
       `,
@@ -411,6 +415,7 @@ export async function fetchAthleteById(
     performance_limiter_run: row.performance_limiter_run,
     gender: row.gender,
     menstrual_cycle_tracking: row.menstrual_cycle_tracking ?? false,
+    intervals_icu_athlete_id: row.intervals_icu_athlete_id ?? null,
   };
 }
 

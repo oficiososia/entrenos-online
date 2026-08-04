@@ -342,6 +342,9 @@ export default async function AthleteProfilePage({
             performance_limiter_run: athlete.performance_limiter_run ?? "",
             gender: athlete.gender ?? "",
             menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
+            // Sin esto, editar cualquier otro campo del atleta BORRARÍA su id
+            // de intervals.icu: el input llegaría vacío y se guardaría null.
+            intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
           }}
         />
         </div>
