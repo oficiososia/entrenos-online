@@ -217,6 +217,14 @@ Vocabulario de flags propuesto (cerrado, ampliable por migración de `v`):
    comiendo la recuperación): ¿los llamamos **volumen constante** (el sobre no se mueve)
    o **creciente** (los minutos en zona suben hacia la coordenada)? Decide si el enum
    lleva dos valores o tres (`sobre_fijo`).
+
+   > **Respuesta del coach (2026-08-04)**: esa columna (carrera Z3 · Activar) está
+   > **sin desarrollar** — casi todos los niveles tienen solo la foto final (7000Z3 …
+   > 21000Z3) y "si el nivel diez es así de brusco es porque no están cerrados del
+   > todo". Consecuencia: **no se crea el tercer valor del enum** por material sin
+   > cerrar; los blocks 10 y 20 se etiquetan flag `sin_cerrar` + confianza baja y
+   > quedan fuera de doctrina hasta que el coach cierre la columna. El mecanismo
+   > "la zona se come la recuperación" queda registrado como candidato, no como tipo.
 2. **La deriva dentro de la rotación**: en habilidad Z6 la pieza larga crece 200→300 del
    peldaño 1 al 10; en mantenimiento Z6 los 25s desaparecen y mandan los 100s. ¿Esa
    corriente de fondo es doctrina (el generador debe respetarla al rotar) o accidente
