@@ -34,6 +34,7 @@ import {
 } from "@/lib/export/trainingpeaks";
 import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
 import { buildZwo, zwoFilename } from "@/lib/workouts/zwo";
+import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
@@ -111,8 +112,21 @@ export function assignmentToIcuEvent(
   if (description) event.description = description;
 
   if (zwo?.ok && input) {
+    // Camino probado para bici y carrera por tiempo: el `.zwo` tal cual.
     event.filename = zwoFilename(input.name);
     event.file_contents = zwo.xml;
+  } else if (input && input.steps.length > 0) {
+    // Natación y carrera POR DISTANCIA: el `.zwo` no puede con ellas, pero su
+    // mini-lenguaje sí. Es lo único que esta vía hace y TrainingPeaks no.
+    //
+    // Ojo: su `description` ES el entreno — el parser lee ahí los pasos. Así
+    // que la prosa del entrenador cede el sitio a la estructura, y viaja en el
+    // `name`, que desde el cambio del título ya lleva la serie escrita.
+    const workoutText = stepsToIcuWorkoutText({
+      steps: input.steps,
+      discipline: input.discipline,
+    });
+    if (workoutText) event.description = workoutText;
   }
 
   const seconds = meta.totalDurationSeconds;

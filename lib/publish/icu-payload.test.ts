@@ -130,6 +130,70 @@ describe("assignmentToIcuEvent", () => {
     expect(event.name).toBe("3 x 8 (20) ~65% 1RM. R:1m30");
   });
 
+  it("la natación cruza estructurada en su sintaxis, no como texto muerto", () => {
+    // El .zwo no puede con natación. Su mini-lenguaje sí, y es lo único que
+    // esta vía hace y TrainingPeaks no.
+    const event = assignmentToIcuEvent(
+      makeAssignment({
+        id: "nado",
+        date: "2026-09-08",
+        disc: "natacion",
+        zone: "Z4",
+        obj: "Umbral",
+        description: "4x100 c/1'30\"",
+        structure: {
+          version: 1,
+          steps: [
+            {
+              type: "repeat",
+              reps: 4,
+              children: [
+                { type: "interval", target: { zone: "Z4" }, distance_m: 100 },
+                { type: "rest", duration_s: 20 },
+              ],
+            },
+          ],
+        },
+      }),
+    )!;
+
+    expect(event.type).toBe("Swim");
+    expect(event.file_contents).toBeUndefined(); // no hay .zwo de natación
+    expect(event.description).toContain("4x");
+    expect(event.description).toContain("- 100 mtr 94-105% Pace");
+    expect(event.description).toContain("- 20s");
+  });
+
+  it("la carrera por distancia también cruza (iba como texto en el .zwo)", () => {
+    const event = assignmentToIcuEvent(
+      makeAssignment({
+        id: "series",
+        date: "2026-09-12",
+        disc: "carrera",
+        zone: "Z3",
+        obj: "Activar y recuperar",
+        description: '24x800Z3 r=25"Z1',
+        structure: {
+          version: 1,
+          steps: [
+            {
+              type: "repeat",
+              reps: 24,
+              children: [
+                { type: "interval", target: { zone: "Z3" }, distance_m: 800 },
+                { type: "rest", target: { zone: "Z1" }, duration_s: 25 },
+              ],
+            },
+          ],
+        },
+      }),
+    )!;
+
+    expect(event.type).toBe("Run");
+    expect(event.description).toContain("24x");
+    expect(event.description).toContain("- 800 mtr 85-94% Pace");
+  });
+
   it("el external_id es estable: republicar actualiza, no duplica", () => {
     const a = makeAssignment({ id: "abc-123", date: "2026-09-08", custom: "x" });
     expect(assignmentToIcuEvent(a)!.external_id).toBe("eo-abc-123");
