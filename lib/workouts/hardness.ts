@@ -153,6 +153,57 @@ export const DEFAULT_HARDNESS_WEIGHTS: HardnessWeights = {
 };
 
 /**
+ * EL PASO MUDO GRANDE ES RECUPERACIÓN — refinamiento de la herencia de zona
+ * (2026-08-06, regresión de la decisión del 2026-08-05).
+ *
+ * La herencia de la zona de la celda daba por TRABAJO todo paso mudo de un
+ * entreno unánime. En nado Z8 eso sobre-contaba: `3x(2x50 c/2 Z8 + 400)`
+ * (#233) medía 1.500 m de Z8 y CERO recuperación, cuando el coach quiso decir
+ * 300 m de Z8 (los 6x50) y 1.200 m de nado suave — el `400` es el rodaje entre
+ * series, no una pieza de trabajo de 400 m a Z8 (que sería absurda: a Z8 no se
+ * nadan 400 m seguidos).
+ *
+ * El criterio, en la misma línea conservadora que `canInheritZone`: dentro de
+ * un grupo, un paso mudo cuya ESCALA es mucho mayor que la de las piezas
+ * ETIQUETADAS de ese mismo grupo no es la misma cosa que ellas. En una celda
+ * el trabajo es homogéneo por diseño (lo que progresa es la forma, no el
+ * tamaño de la pieza); un trozo `RATIO` veces más largo que la mayor pieza
+ * etiquetada es de otra naturaleza, y la única otra naturaleza posible en una
+ * serie es la recuperación.
+ *
+ * POR QUÉ LA ESCALA Y NO "EL ÚLTIMO DEL GRUPO SIN SALIDA PROPIA" (la otra
+ * candidata, que también separa #233): la posición se rompe en cuanto el coach
+ * escribe el rodaje delante (`3x(400 + 2x50 c/2 Z8)`) y castigaría un
+ * `4x(50 Z8 c/1' + 50)` mudo del mismo tamaño que su hermano etiquetado, que
+ * NO es recuperación. La escala no depende del orden en que se escribe ni de
+ * si el coach anotó salida, y es la que expresa el argumento real.
+ *
+ * VALOR = 5, elegido CON LOS DATOS, no a ojo (barrido sobre los 3.326 workouts
+ * del catálogo — ver la sección «Refinamiento» de
+ * docs/specs/autoria-directa-entrenador/zona-de-celda-en-la-medida.md). Los
+ * ratios que existen de verdad forman dos familias separadas por un hueco
+ * vacío, y ninguna de las dos es ruido:
+ *
+ *   TRABAJO (no tocar)  1,5 · 2,0 · 2,5 · 3,0   b155-164 v3 de bici Z6
+ *                       (`4x(3'+1' cuesta PZ6)`) y b255-260 v3 de nado Z8
+ *                       (`3x(50 c/45"+25 Z8)`). El paso mudo es la pieza
+ *                       LARGA de un `A+B`: trabajo, y la propia celda lo
+ *                       demuestra (su volumen en zona solo cuadra contándolo).
+ *   ── hueco (3, 8) sin un solo caso ──
+ *   RECUPERACIÓN        8 · 10 · 12 · 16 · 20 · 24   los `400`/`500`/`600`
+ *                       contra `50` de b255-260 v5-v8 (nado Z8).
+ *
+ * 5 es el punto medio GEOMÉTRICO del hueco (√24 ≈ 4,9): queda a 1,67x del
+ * mayor caso legítimo y a 1,6x del menor caso de recuperación — la máxima
+ * distancia posible a ambas familias, que es lo que lo hace robusto ante datos
+ * futuros. Cualquier valor de 4 a 8 da HOY el mismo resultado exacto (24
+ * workouts, 6 blocks); 3 destrozaría los 2 peldaños de bici Z6 que empatan
+ * justo en 3,0. Sube el umbral para heredar más, bájalo para heredar menos;
+ * `Infinity` restaura la herencia sin refinar del 2026-08-05.
+ */
+export const MUTE_RECOVERY_SCALE_RATIO = 5;
+
+/**
  * Zona objetivo de un entreno: la de MAYOR intensidad que aparece. Es la que
  * da nombre a la celda (una sesión "Z4" tiene tramos Z1 de recuperación, pero
  * es una sesión de Z4). Devuelve null si ningún tramo declara zona.
@@ -235,6 +286,77 @@ function canInheritZone(steps: readonly Step[], declaredZone: string | undefined
   return unanimous;
 }
 
+const EMPTY_STEP_SET: ReadonlySet<Step> = new Set<Step>();
+
+/** Dosis de un paso HOJA en la unidad dominante (0 si no la tiene en esa unidad). */
+function leafAmount(s: Step, unit: "s" | "m"): number {
+  return (unit === "s" ? s.duration_s : s.distance_m) ?? 0;
+}
+
+/**
+ * Los pasos MUDOS que, pese a la herencia, NO son trabajo: los que miden
+ * `ratio` veces o más que la mayor pieza ETIQUETADA de su grupo (ver
+ * `MUTE_RECOVERY_SCALE_RATIO`). Devuelve el conjunto de pasos a degradar,
+ * identificados por referencia — los `Step` del árbol son objetos únicos.
+ *
+ * La escala de comparación es LOCAL con caída al ancestro: se usa la mayor
+ * pieza etiquetada del propio grupo (mirando su subárbol entero, porque el
+ * hermano etiquetado suele estar dentro de un `repeat`: en
+ * `3x(2x50 c/2 Z8 + 400)` el `400` es hermano del `2x`, no del `50`), y si el
+ * grupo no tiene ninguna, la del grupo que lo contiene. Local y no global
+ * porque la recuperación se dimensiona contra la serie que recupera: en un
+ * entreno con dos series de escalas distintas, el rodaje de la corta no se
+ * juzga contra las piezas de la larga.
+ *
+ * Sin ninguna pieza etiquetada en todo el árbol (`18x50 c/1'` de nado Z7: todo
+ * mudo) NO hay escala contra la que comparar y no se degrada nada — que es lo
+ * correcto: ahí el texto no da ningún indicio de que unas piezas sean de otra
+ * naturaleza que las demás, y la celda es la única información disponible.
+ */
+function collectMuteRecovery(
+  steps: readonly Step[],
+  unit: "s" | "m",
+  declaredRank: number,
+  ratio: number,
+): ReadonlySet<Step> {
+  const out = new Set<Step>();
+  if (!Number.isFinite(ratio) || ratio <= 0) return out;
+
+  /** Mayor pieza de TRABAJO etiquetada con la zona declarada en este subárbol. */
+  const maxLabeled = (list: readonly Step[]): number => {
+    let max = 0;
+    for (const s of list) {
+      if (s.children && s.children.length > 0) {
+        max = Math.max(max, maxLabeled(s.children));
+        continue;
+      }
+      if (s.type === "rest") continue;
+      const z = s.target?.zone;
+      if (typeof z !== "string" || zoneRank(z) !== declaredRank) continue;
+      max = Math.max(max, leafAmount(s, unit));
+    }
+    return max;
+  };
+
+  const walk = (group: readonly Step[], inheritedScale: number) => {
+    const local = maxLabeled(group);
+    const scale = local > 0 ? local : inheritedScale;
+    for (const s of group) {
+      if (s.children && s.children.length > 0) {
+        walk(s.children, scale);
+        continue;
+      }
+      // Un `rest` ya es recuperación y un paso etiquetado no hereda: ninguno
+      // de los dos es candidato. Solo los mudos de trabajo.
+      if (s.type === "rest" || typeof s.target?.zone === "string") continue;
+      const amount = leafAmount(s, unit);
+      if (scale > 0 && amount >= scale * ratio) out.add(s);
+    }
+  };
+  walk(steps, 0);
+  return out;
+}
+
 /**
  * Aplana la estructura a tramos, aplicando las repeticiones. Cada repetición
  * de un `repeat` se expande de verdad (no se multiplica el total) porque el
@@ -254,15 +376,17 @@ function flatten(
   out: FlatSegment[],
   workTolerance: number,
   inheritZone: boolean,
+  muteRecovery: ReadonlySet<Step>,
 ): void {
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
-      for (let i = 0; i < reps; i++) flatten(s.children, targetZone, unit, out, workTolerance, inheritZone);
+      for (let i = 0; i < reps; i++)
+        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -296,12 +420,17 @@ function flatten(
     // la zona de la celda, P0-5). Antes caía a `inZone=false` y contaba como
     // recuperación EN SILENCIO. Un paso con etiqueta que no parsea ("suave")
     // sigue fuera de zona, como siempre — la herencia es solo para los mudos.
+    //
+    // EXCEPCIÓN a la herencia: un paso mudo desproporcionado frente a las
+    // piezas etiquetadas de su grupo es el rodaje entre series, no trabajo
+    // (`collectMuteRecovery` / `MUTE_RECOVERY_SCALE_RATIO`). Cae a recuperación
+    // como caía antes de la herencia: no suma zona y CORTA la racha.
     const targetRank = zoneRank(targetZone);
     const segRank = typeof zone === "string" ? zoneRank(zone) : null;
     const inZone =
       s.type !== "rest" &&
       (typeof zone !== "string"
-        ? inheritZone
+        ? inheritZone && !muteRecovery.has(s)
         : segRank !== null &&
           targetRank !== null &&
           segRank <= targetRank &&
@@ -391,6 +520,12 @@ export function measureHardness(
     cellZone?: string;
     weights?: HardnessWeights;
     workTolerance?: number;
+    /**
+     * Umbral de escala a partir del cual un paso mudo deja de heredar y cuenta
+     * como recuperación (ver `MUTE_RECOVERY_SCALE_RATIO`). Expuesto para poder
+     * recalibrarlo con datos; `Infinity` desactiva el refinamiento.
+     */
+    muteRecoveryScaleRatio?: number;
   },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
@@ -418,7 +553,24 @@ export function measureHardness(
 
   // La herencia se evalúa contra la zona DECLARADA por el caller (celda u
   // objetivo impuesto), nunca contra la inferida — ver canInheritZone.
-  const inheritZone = canInheritZone(structure.steps, opts?.cellZone ?? opts?.targetZone);
+  const declaredZone = opts?.cellZone ?? opts?.targetZone;
+  const inheritZone = canInheritZone(structure.steps, declaredZone);
+  // Con herencia, `canInheritZone` ya garantizó que la zona declarada parsea.
+  const declaredRank = declaredZone ? zoneRank(declaredZone) : null;
+
+  // Los pasos mudos demasiado grandes para ser trabajo. Solo tiene sentido
+  // buscarlos cuando HAY herencia: sin ella los mudos ya son recuperación, así
+  // que este refinamiento no puede alterar ninguna medida que la decisión de
+  // la zona de la celda no hubiera cambiado antes.
+  const muteRecovery: ReadonlySet<Step> =
+    inheritZone && declaredRank !== null
+      ? collectMuteRecovery(
+          structure.steps,
+          unit,
+          declaredRank,
+          opts?.muteRecoveryScaleRatio ?? MUTE_RECOVERY_SCALE_RATIO,
+        )
+      : EMPTY_STEP_SET;
 
   const flat: FlatSegment[] = [];
   flatten(
@@ -428,6 +580,7 @@ export function measureHardness(
     flat,
     opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE,
     inheritZone,
+    muteRecovery,
   );
   if (flat.length === 0) return empty;
 

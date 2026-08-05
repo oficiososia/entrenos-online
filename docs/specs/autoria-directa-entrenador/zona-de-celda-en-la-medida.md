@@ -1,5 +1,10 @@
 # La zona de la celda alimenta la medida — P0-5 cerrado
 
+> ⚠️ **Este documento tiene dos capas.** La herencia de abajo se refinó al día
+> siguiente: ver [«Refinamiento: el paso mudo grande es
+> recuperación»](#refinamiento-el-paso-mudo-grande-es-recuperación) al final.
+> Las cifras de nado Z8 de esta primera capa quedaron corregidas allí.
+
 > Decisión del coach (2026-08-05, «pregunta uno sí»): **cuando una pieza de
 > TRABAJO no lleva etiqueta de zona en el texto, la zona de la CELDA alimenta
 > la medida**. Hasta hoy ese trabajo contaba como recuperación EN SILENCIO:
@@ -190,6 +195,154 @@ Backups en `~/entrenos-backups/`:
   blocks — rollback = UPDATE de esas columnas + re-backfill).
 - `backfill-zone-volume-meters.2026-08-05T21-47-48-641Z.jsonl` (rollback a
   NULL de los 7 canónicos nuevos).
+
+## Refinamiento: el paso mudo grande es recuperación
+
+> **2026-08-06.** La herencia de arriba SOBRE-CONTABA en nado Z8: daba por
+> trabajo TODO paso mudo de un entreno unánime, incluido el nado de
+> recuperación entre series. `3x(2x50 c/2 Z8 + 400)` (#233) medía **1.500 m de
+> Z8 y CERO recuperación** cuando son 300 m de Z8 (los 6x50) y 1.200 de nado
+> suave. **24 workouts corregidos (b255-260, peldaños v5-v8), 0 colaterales.**
+
+### El criterio
+
+Dentro de un GRUPO, un paso mudo cuya **escala** es mucho mayor que la de las
+piezas ETIQUETADAS de ese mismo grupo no es trabajo: es el rodaje entre series.
+En una celda el trabajo es homogéneo por diseño (lo que progresa es la forma,
+no el tamaño de la pieza), así que un trozo varias veces más largo que la mayor
+pieza etiquetada es de otra naturaleza — y la única otra naturaleza posible
+dentro de una serie es la recuperación.
+
+Vive en `lib/workouts/hardness.ts` (`collectMuteRecovery` +
+`MUTE_RECOVERY_SCALE_RATIO`), como el resto de la decisión de qué es trabajo.
+Conserva intacto todo lo de arriba: el guard de unanimidad, la celda como
+ÚLTIMO recurso (`targetZone ?? inferida ?? celda`), los `rest` que nunca son
+trabajo y el send-off que corta la racha. El paso degradado cae a recuperación
+**como caía antes de la herencia**: no suma zona y CORTA la racha (sin ese
+corte el `400` y el `50` siguiente se fundían — era el origen del
+`longest_bout=450` de #233).
+
+Dos propiedades que lo hacen seguro:
+
+1. **Solo puede tocar lo que la herencia ya cambiaba.** El conjunto se calcula
+   únicamente si `inheritZone` es cierto; sin herencia los mudos ya eran
+   recuperación. Ninguna fila ajena a la decisión del 2026-08-05 puede moverse.
+2. **Sin piezas etiquetadas no hay escala y no se degrada nada.** `18x50 c/1'`
+   (nado Z7, todo mudo) queda intacto por construcción: ahí el texto no da
+   ningún indicio de que unas piezas sean de otra naturaleza que las demás.
+
+La escala se compara **local al grupo, con caída al ancestro** (el hermano
+etiquetado suele estar dentro de un `repeat`: en `3x(2x50 c/2 Z8 + 400)` el
+`400` es hermano del `2x`, no del `50`). Sobre el catálogo de hoy la variante
+local y la global coinciden en los 46 pasos observados; se elige la local
+porque la recuperación se dimensiona contra la serie que recupera.
+
+### Por qué la escala y no «el último del grupo sin salida propia»
+
+La otra candidata (posición final + ausencia de send-off) también separa #233,
+pero es más frágil: se rompe en cuanto el coach escribe el rodaje delante
+(`3x(400 + 2x50 c/2 Z8)`) y castigaría un `4x(50 Z8 c/1' + 50)` mudo del mismo
+tamaño que su hermano, que no es recuperación. La escala no depende del orden
+de escritura ni de si el coach anotó salida, y es la que expresa el argumento
+real.
+
+### El umbral, elegido con los números
+
+Barrido de `muteRecoveryScaleRatio` sobre los 3.326 workouts. Los ratios que
+existen de verdad forman **dos familias separadas por un hueco vacío**, y
+ninguna de las dos es ruido:
+
+| ratio | n | qué es | veredicto |
+|---|---|---|---|
+| 1,5 · 2,0 · 2,5 · 3,0 | 16 | b155-164 v3 de bici Z6 (`4x(3'+1' cuesta PZ6)`) y b255-260 v3 de nado Z8 (`4x(50 c/40"+2x25/5"Z8)`) | **TRABAJO** — el mudo es la pieza larga de un `A+B` |
+| *(3, 8)* | **0** | — | hueco |
+| 8 · 10 · 12 · 16 · 20 · 24 | 24 | los `400`/`500`/`600` contra `50` de b255-260 v5-v8 | **RECUPERACIÓN** |
+
+Quién arbitra: **el volumen en zona constante de la celda**, la regla del propio
+coach. b161 tiene 960 s en sus 10 peldaños, y `4x(3'+1' PZ6)` = 4x(180+60) = 960
+solo cuadra contando el `3'` mudo → es trabajo, y **un umbral de 3 lo
+destrozaría** (lo dejaría en 240). Al revés en b259: los peldaños miden
+400/600/400/600… y los cuatro rotos medían 3000/2400/1800/1800; tras el arreglo
+son **600/600/600/600**, clavados en la familia.
+
+La prueba definitiva la escribió el coach: en **b255 v10** el mismo `400` final
+lleva etiqueta — `2x(2x(75/2' Z8/1')) + 400 remadas/técnica/nado Z1`. Es el
+mismo objeto que en v5-v8 deja mudo. Ya lo llamaba recuperación.
+
+**Umbral = 5**, punto medio *geométrico* del hueco (√24 ≈ 4,9): queda a 1,67x
+del mayor caso legítimo y a 1,6x del menor de recuperación — la máxima
+distancia a ambas familias, que es lo que lo hace robusto ante datos futuros.
+Cualquier valor de 4 a 8 da HOY el mismo resultado exacto (24 workouts, 6
+blocks). Es constante exportada y `opts.muteRecoveryScaleRatio` la pisa;
+`Infinity` restaura la herencia sin refinar.
+
+### Antes / después
+
+Los 24 son b255-260 v5-v8. Muestra (el resto es la misma forma):
+
+| # | texto | za antes → después | rec | h |
+|---|---|---|---|---|
+| #233 | `3x(2x50 c/2 Z8 + 400)` | **1500 → 300** | 0 → 1200 | 0,300 → 0,167 |
+| #239 | `2x(3x50 c/2 Z8 + 400)` | **1100 → 300** | 0 → 800 | 0,409 → 0,167 |
+| #525 | `4x(3x50 c/1:45 Z8 + 600)` | **3000 → 600** | 0 → 2400 | 0,217 → 0,083 |
+| #632 | `2x(6x50 c/1:45 Z8 + 600)` | **1800 → 600** | 0 → 1200 | 0,361 → 0,083 |
+
+Suma de `zone_amount` de b255-260: **53.600 → 23.800 m**. Ni un `longest_bout`
+fabricado: los 450 de #233 pasan a 50.
+
+### Lo que NO se movió (verificado en SQL)
+
+```
+checksum carrera Z3  md5(string_agg(hardness::text, ',' order by id))
+                     sobre block_id 1-9 y 11-19 (180 filas)
+antes:   d0eb4ce7ea7447fb4a73c6e5b40dd033
+después: d0eb4ce7ea7447fb4a73c6e5b40dd033   ← INTACTO
+```
+
+- **#227** `3x(50c/50"+2x25/5")/400Z1` — 300/1200, `pieces` 9, h 0,167: **bit a
+  bit igual**. Su `400` lleva `Z1` y ya era un `rest`; los `rest` no se tocan.
+- **nado Z7 (b195-214)**: 200/200 medidos, sin cambios.
+- **bici Z6 #1071/#1139** (`4x(3'+1' cuesta PZ6)`, ratio 3,0 exacto): za 960
+  intacto — el caso legítimo más cercano al umbral.
+- **Total BD**: 3.316/3.326 medidos, igual que antes. No se pierde ni se gana
+  medida: solo se re-reparte entre zona y recuperación.
+- `progression_mechanic`/`hardness_span`: **0 blocks a actualizar**, y es
+  correcto — `hardness_span` es último menos primer peldaño (b255:
+  0,250−0,083=0,167) y v1/v10 no están entre los 24.
+- **Canónicos de metros**: `zone_volume_meters` sigue NULL en b255-260 y sus
+  peldaños aún tienen 4-5 volúmenes distintos, así que no ganan canónico. No
+  hace falta re-correr `backfill-zone-volume-meters.ts`.
+
+`verify-hardness-metrics`: **3326/3326 workouts y 462/462 blocks en sincro.**
+Suite **5158 tests en 259 ficheros, verde** · `tsc` limpio (los únicos errores
+son de ficheros sin trackear de la sesión concurrente de `lib/periodization`).
+
+Backup previo: `~/entrenos-backups/medida-mudo-grande.2026-08-05T22-21-48-007Z.jsonl`
+(3.788 líneas, mismo formato que el de ayer).
+
+### Drift de linealidad
+
+`jsonb_set` SOLO de `progression_semantics.linealidad`
+(+ `calculada_en: 2026-08-06`) en los 6 blocks tocados, guard
+`origen<>'coach'` (los 6 son `agente`). Perilla/nota/flags/dirección
+verificados intactos. Fórmula (reproduce EXACTO los valores guardados en 11
+blocks no tocados, así que es la misma de ayer):
+`dureza = round(corr(variation_index, hardness),3)`,
+`volumen = round(corr(variation_index, zone_amount),3)` sobre los peldaños con
+`hardness not null`.
+
+| block | ld | lv | Δlv |
+|---|---|---|---|
+| b255 · b256 | 0,563 → 0,362 | **+0,179 → −0,185** | 0,364 |
+| b257 | 0,667 → 0,535 | **+0,086 → −0,510** | 0,596 |
+| b258 | 0,661 → 0,535 | **+0,111 → −0,510** | 0,621 |
+| b259 · b260 | 0,525 → 0,585 | +0,173 → +0,037 | 0,136 |
+
+**4 blocks se mueven >0,3** (b255, b256, b257, b258), todos en `volumen` — y
+con **cambio de signo**: la correlación volumen-peldaño era positiva por el
+volumen inflado de v5-v8 y ahora es plana o negativa. Candidatos a re-lectura
+del semantizador, NO re-leídos aquí. El `flag` de b255-260 que el semantizador
+dejó por esto queda pendiente de retirada por él.
 
 ## Deuda conocida (documentada, no introducida)
 

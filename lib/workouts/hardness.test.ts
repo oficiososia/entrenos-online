@@ -4,6 +4,7 @@ import {
   measureHardness,
   inferTargetZone,
   hardnessToRung,
+  MUTE_RECOVERY_SCALE_RATIO,
 } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
@@ -626,5 +627,125 @@ describe("measureHardness — herencia con etiquetas hermanas (guard de unanimid
       ],
     } as WorkoutStructure;
     expect(measureHardness(s, { cellZone: "Z7" }).measurable).toBe(false);
+  });
+});
+
+/**
+ * REFINAMIENTO (2026-08-06) — el paso mudo GRANDE es recuperación.
+ *
+ * La herencia de la zona de la celda daba por trabajo TODO paso mudo. En nado
+ * Z8 eso sobre-contaba: el `400` de `3x(2x50 c/2 Z8 + 400)` es el rodaje entre
+ * series, no una pieza de 400 m a Z8. El criterio: dentro de un grupo, un paso
+ * mudo que mide `MUTE_RECOVERY_SCALE_RATIO` veces o más que la mayor pieza
+ * ETIQUETADA de su grupo cae a recuperación (ver el porqué del 5 en la
+ * constante). Los textos de aquí son literales de la BD.
+ */
+describe("measureHardness — el paso mudo grande es recuperación (refinamiento P0-5)", () => {
+  it("3x(2x50 c/2 Z8 + 400) (#233, b255 v5): el 400 es rodaje, no 400 m a Z8", () => {
+    const m = measureDescCell("3x(2x50 c/2 Z8 + 400)", "natacion", "Z8");
+    expect(m.measurable).toBe(true);
+    expect(m.unit).toBe("m");
+    // 6x50 de trabajo, 3x400 de nado suave — NO 1500 de Z8.
+    expect(m.zoneSeconds).toBe(300);
+    expect(m.recoverySeconds).toBe(1200);
+    expect(m.pieces).toBe(6);
+    expect(m.longestBoutSeconds).toBe(50);
+    expect(m.densityReliable).toBe(false); // el send-off c/2 sigue cortando
+    expect(m.hardness).toBeCloseTo(1 / 6, 6);
+  });
+
+  it("2x(3x50 c/2 Z8 + 400) (#239, b255 v6): mismo criterio, otra forma", () => {
+    const m = measureDescCell("2x(3x50 c/2 Z8 + 400)", "natacion", "Z8");
+    expect(m.zoneSeconds).toBe(300);
+    expect(m.recoverySeconds).toBe(800);
+    expect(m.pieces).toBe(6);
+    expect(m.hardness).toBeCloseTo(1 / 6, 6);
+  });
+
+  it("4x(3x50 c/1:45 Z8 + 600) (#525, b259 v5): el peldaño que medía 3000 cae a 600", () => {
+    const m = measureDescCell("4x(3x50 c/1:45 Z8 + 600)", "natacion", "Z8");
+    expect(m.zoneSeconds).toBe(600); // == vi2 y vi4 de su MISMA celda
+    expect(m.recoverySeconds).toBe(2400);
+    expect(m.pieces).toBe(12);
+  });
+
+  it("el 400 mudo cuenta como recuperación, no se ignora: CORTA la racha", () => {
+    // Sin el corte, el 400 y el 50 siguiente se fundirían en una sola tirada
+    // (era el bug que daba longest_bout=450 con za=1500).
+    const m = measureDescCell("3x(2x50 c/2 Z8 + 400)", "natacion", "Z8");
+    expect(m.longestBoutSeconds).toBe(50);
+    expect(m.zoneSeconds + m.recoverySeconds).toBe(1500); // el volumen total no se pierde
+  });
+
+  /* ── CONTRA-FIXTURES: lo que NO debe cambiar ─────────────────────────────── */
+
+  it("3x(50c/50\"+2x25/5\")/400Z1 (#227, b255 v4): el 400 con Z1 ya era rest — INTACTO", () => {
+    const m = measureDescCell(`3x(50c/50"+2x25/5")/400Z1`, "natacion", "Z8");
+    expect(m.zoneSeconds).toBe(300);
+    expect(m.recoverySeconds).toBe(1200);
+    expect(m.pieces).toBe(9);
+    expect(m.hardness).toBeCloseTo(1 / 6, 6);
+  });
+
+  it("18x50 c/1' (#498, nado Z7): sin NINGUNA pieza etiquetada no hay escala — INTACTO", () => {
+    const m = measureDescCell("18x50 c/1'", "natacion", "Z7");
+    expect(m.zoneSeconds).toBe(900);
+    expect(m.pieces).toBe(18);
+  });
+
+  it("4x(50 c/40\"+ 2x25/5\"Z8)/10' o 600Z1 (#509, b259 v3): el 50 mudo mide 2x el 25 — es TRABAJO", () => {
+    const m = measureDescCell(`4x(50 c/40"+ 2x25/5"Z8)/10’ o 600Z1`, "natacion", "Z8");
+    expect(m.zoneSeconds).toBe(400); // 4x(50+2x25) — el 50 NO se degrada
+    expect(m.pieces).toBe(12);
+  });
+
+  it("4x(3'+1' cuesta 5-7% PZ6 r'=3'/2')r'=5' PZ1 (#1071, bici Z6): ratio 3,0 EXACTO y es trabajo", () => {
+    // El caso legítimo más cercano al umbral: el `3'` mudo mide 3x el `1'`
+    // etiquetado. Es la pieza larga de un `A+B`, y el volumen constante de su
+    // celda (960 s en los 10 peldaños de b161) solo cuadra contándolo.
+    const m = measureDescCell(
+      "4x(3’+1’ cuesta 5-7% PZ6 r’=3’/2’)r’=5’ PZ1",
+      "ciclismo",
+      "Z6",
+    );
+    expect(m.zoneSeconds).toBe(960); // 4x(180+60)
+  });
+
+  /* ── EL UMBRAL ───────────────────────────────────────────────────────────── */
+
+  it("el umbral es configurable y 5 es el elegido", () => {
+    expect(MUTE_RECOVERY_SCALE_RATIO).toBe(5);
+  });
+
+  it("Infinity restaura la herencia sin refinar del 2026-08-05 (rollback del criterio)", () => {
+    const r = parseWorkoutDescription("3x(2x50 c/2 Z8 + 400)", "natacion");
+    const m = measureHardness(r.structure, {
+      cellZone: "Z8",
+      muteRecoveryScaleRatio: Number.POSITIVE_INFINITY,
+    });
+    expect(m.zoneSeconds).toBe(1500); // el número que la regresión producía
+    expect(m.recoverySeconds).toBe(0);
+  });
+
+  it("un umbral de 3 rompería el peldaño de bici Z6 — por eso NO es 3", () => {
+    const r = parseWorkoutDescription(
+      "4x(3’+1’ cuesta 5-7% PZ6 r’=3’/2’)r’=5’ PZ1",
+      "ciclismo",
+    );
+    const con3 = measureHardness(r.structure, { cellZone: "Z6", muteRecoveryScaleRatio: 3 });
+    expect(con3.zoneSeconds).toBe(240); // 4x60 — pierde los 4x180 de trabajo real
+    const con5 = measureHardness(r.structure, { cellZone: "Z6" });
+    expect(con5.zoneSeconds).toBe(960);
+  });
+
+  it("sin zona de celda no hay herencia y por tanto TAMPOCO degradación", () => {
+    // El refinamiento solo puede tocar filas que la herencia ya cambiaba.
+    const conCelda = measureDescCell("3x(2x50 c/2 Z8 + 400)", "natacion", "Z8");
+    const aSecas = measureDesc("3x(2x50 c/2 Z8 + 400)", "natacion");
+    // A secas la zona se infiere (Z8 está en el texto) pero los mudos no heredan:
+    // el 400 ya era recuperación, así que ambas medidas coinciden.
+    expect(aSecas.zoneSeconds).toBe(300);
+    expect(conCelda.zoneSeconds).toBe(aSecas.zoneSeconds);
+    expect(conCelda.recoverySeconds).toBe(aSecas.recoverySeconds);
   });
 });
