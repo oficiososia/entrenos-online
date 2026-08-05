@@ -420,8 +420,13 @@ const menstrualCycleTrackingSchema = z.preprocess(
 
 /**
  * Id del atleta en intervals.icu. Lo copia el entrenador de su perfil, así que
- * validamos que sea lo que ellos usan —dígitos— para cazar el error típico de
- * pegar la URL entera o el nombre. Vacío = no publicamos allí.
+ * validamos la forma para cazar el error típico de pegar la URL entera o el
+ * nombre. Vacío = no publicamos allí.
+ *
+ * OJO con la forma: su API devuelve el id CON una `i` delante (`i664334`),
+ * aunque los ejemplos de su documentación usan el número pelado. Aceptamos las
+ * dos — exigir solo dígitos rechazaba el id bueno, que es el que el atleta
+ * copia y pega tal cual de su perfil.
  */
 const intervalsIcuAthleteIdSchema = z.preprocess(
   (v) => {
@@ -431,7 +436,10 @@ const intervalsIcuAthleteIdSchema = z.preprocess(
   },
   z
     .string()
-    .regex(/^\d+$/, "El id de intervals.icu son solo dígitos (lo ves en su perfil)")
+    .regex(
+      /^i?\d+$/,
+      "El id de intervals.icu es el número de su perfil, con o sin la «i» (p. ej. i664334)",
+    )
     .max(32)
     .nullable()
     .optional(),

@@ -477,7 +477,7 @@ export function AthleteForm({
               id={`${formId}-intervals_icu_athlete_id`}
               name="intervals_icu_athlete_id"
               inputMode="numeric"
-              placeholder="p.ej. 2049151"
+              placeholder="p.ej. i664334"
               defaultValue={defaultValues?.intervals_icu_athlete_id ?? ""}
               disabled={disabled}
             />
