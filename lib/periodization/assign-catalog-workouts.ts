@@ -119,7 +119,9 @@ import type { ScheduledDay } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
-import { selectRungByHardness, stepLadderByIndex } from "./select-rung-by-hardness";
+import { stepLadderByIndex } from "./select-rung-by-hardness";
+import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
+import { parseProgressionSemantics } from "./progression-semantics";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -289,12 +291,32 @@ export type AssignResult =
        *  · `stalled`     semanas en las que la dureza NO se movió en la
        *                  dirección pedida (no subió en carga / no bajó en
        *                  descarga) aun habiendo dureza medida.
+       *
+       * Y desde que el motor LEE LA SEMÁNTICA del catálogo
+       * (`workout_blocks.progression_semantics`), el desglose por POLÍTICA — sin
+       * él, en los logs no se distingue "el motor rampó una rampa" de "el motor
+       * rampó una rotación", que es exactamente el fallo que la semántica cierra:
+       *
+       *  · `byPolicy.rampa`      celdas `hacia_continuo` + volumen constante:
+       *                          rampa por dureza (el comportamiento de siempre).
+       *  · `byPolicy.rotacion`   celdas `rotacion`: se rotó forma por variedad,
+       *                          sin escalar dureza.
+       *  · `byPolicy.creciente`  celdas `volumen_zona: 'creciente'`: mandó el
+       *                          índice, porque ahí el índice ES el volumen.
+       *  · `byPolicy.fallback`   sin semántica utilizable (ausente, ilegible o
+       *                          confianza baja) → rampa, como antes.
+       *  · `rotationRepeats`     de las de rotación, cuántas tuvieron que repetir
+       *                          una forma aún dentro de la ventana de
+       *                          anti-repetición: la celda no tiene repertorio
+       *                          para un ciclo completo.
        */
       hardnessLadder: {
         byHardness: number;
         byIndex: number;
         offTarget: number;
         stalled: number;
+        byPolicy: Record<RungPolicy, number>;
+        rotationRepeats: number;
       };
     }
   | { ok: false; error: string };
@@ -591,6 +613,29 @@ const CATALOG_SELECT_BASE =
 /** Índice CON dureza: `workouts.hardness` + `workout_blocks.hardness_span` (D4.3). */
 const CATALOG_SELECT_HARDNESS =
   "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id, hardness_span)";
+/**
+ * Índice COMPLETO: lo anterior + `workout_blocks.progression_semantics`, que es
+ * lo que le dice al motor QUÉ ES cada celda (rampa / rotación / creciente) y por
+ * tanto qué política de peldaño aplicarle. Ver `select-rung-by-semantics.ts`.
+ */
+const CATALOG_SELECT_SEMANTICS =
+  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id, hardness_span, progression_semantics)";
+
+/**
+ * La CASCADA defensiva del SELECT del catálogo, de más completa a más pobre.
+ *
+ * Son TRES escalones y no dos a propósito. El 42703 de PostgREST dice "falta una
+ * columna", no CUÁL: si `progression_semantics` fuese solo un campo más pegado
+ * al select de dureza, un despliegue sin esa migración tiraría de golpe TAMBIÉN
+ * `hardness`/`hardness_span` y la escalera caería al paso por índice — una
+ * regresión silenciosa de D4.3 causada por una columna que no tiene nada que ver.
+ * Bajando de uno en uno, cada despliegue se queda exactamente con lo que tiene.
+ */
+const CATALOG_SELECTS = [
+  CATALOG_SELECT_SEMANTICS,
+  CATALOG_SELECT_HARDNESS,
+  CATALOG_SELECT_BASE,
+] as const;
 
 /**
  * Carga el índice del catálogo (workouts × su bloque), paginado (Supabase corta
@@ -617,7 +662,7 @@ async function loadCatalogIndex(
   zoneCodeById: Map<number, string>,
 ): Promise<CatalogBlockRow[]> {
   const index: CatalogBlockRow[] = [];
-  let select = CATALOG_SELECT_HARDNESS;
+  let tier = 0;
   for (let page = 0; page < 20; page++) {
     const query = (sel: string) =>
       supabase
@@ -630,16 +675,18 @@ async function loadCatalogIndex(
         .not("variation_index", "is", null)
         .order("id")
         .range(page * 1000, page * 1000 + 999);
-    const first = await query(select);
-    let data = first.data;
-    if (first.error && select === CATALOG_SELECT_HARDNESS && isMissingColumnError(first.error)) {
+    let res = await query(CATALOG_SELECTS[tier]!);
+    // Baja UN escalón por cada columna que este despliegue no tenga (ver
+    // CATALOG_SELECTS). El tier aprendido se conserva entre páginas: un plan
+    // grande no re-falla 20 veces.
+    while (res.error && tier < CATALOG_SELECTS.length - 1 && isMissingColumnError(res.error)) {
+      tier += 1;
       console.warn(
-        "[assignCatalogWorkouts] columnas de dureza (workouts.hardness / workout_blocks.hardness_span) no desplegadas todavía — la escalera cae al paso por índice",
+        `[assignCatalogWorkouts] columnas del catálogo no desplegadas todavía — reintentando con el select de nivel ${tier} (${tier === 1 ? "sin progression_semantics: la política de peldaño cae a la rampa por dureza" : "sin dureza: la escalera cae al paso por índice"})`,
       );
-      select = CATALOG_SELECT_BASE;
-      data = (await query(select)).data;
+      res = await query(CATALOG_SELECTS[tier]!);
     }
-    const batch = (data ?? []) as Array<{
+    const batch = (res.data ?? []) as Array<{
       id: number;
       variation_index?: number | null;
       hardness?: number | string | null;
@@ -651,6 +698,7 @@ async function loadCatalogIndex(
         estimated_tss: number | null;
         family_id?: string | null;
         hardness_span?: number | string | null;
+        progression_semantics?: unknown;
       } | null;
     }>;
     for (const w of batch) {
@@ -668,6 +716,9 @@ async function loadCatalogIndex(
         familyId: b.family_id ?? null,
         hardness: toFiniteNumber(w.hardness),
         hardnessSpan: toFiniteNumber(b.hardness_span),
+        // Jsonb: llega como `unknown` y se lee con desconfianza (ante la duda,
+        // null → el motor hace lo de siempre). Ver progression-semantics.ts.
+        progressionSemantics: parseProgressionSemantics(b.progression_semantics),
       });
     }
     if (batch.length < 1000) break;
@@ -722,6 +773,22 @@ async function loadPlannedAssignments(
   }
   if (error) return { ok: false, error: error.message };
   return { ok: true, rows: (data ?? []) as ExistingAssignmentRow[] };
+}
+
+/**
+ * Telemetría de la escalera a cero. Fuente ÚNICA: la usan la salida temprana de
+ * alcance vacío y el acumulador del bucle, que TIENEN que tener la misma forma
+ * (hay un test que compara `AssignResult` completo a propósito).
+ */
+function emptyHardnessLadder(): (AssignResult & { ok: true })["hardnessLadder"] {
+  return {
+    byHardness: 0,
+    byIndex: 0,
+    offTarget: 0,
+    stalled: 0,
+    byPolicy: { rampa: 0, rotacion: 0, creciente: 0, fallback: 0 },
+    rotationRepeats: 0,
+  };
 }
 
 /** Opciones de ALCANCE — ver el §P0 de la cabecera del módulo. */
@@ -860,7 +927,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: { byHardness: 0, byIndex: 0, offTarget: 0, stalled: 0 } };
+    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -1028,8 +1095,27 @@ export async function assignCatalogWorkouts(
    * duro de una coordenada sale una mediana de ~2,5 veces al AÑO.
    */
   const topRungUsesByFamily = new Map<string, number>();
-  /** Telemetría de la escalera por dureza (ver AssignResult.hardnessLadder). */
-  const hardnessLadder = { byHardness: 0, byIndex: 0, offTarget: 0, stalled: 0 };
+  /**
+   * EL LEDGER DE LA ROTACIÓN: familia → todos los peldaños que ha entregado en
+   * este plan, en orden cronológico. Es lo que la política de rotación necesita
+   * y el cursor NO puede dar: la pregunta de una rotación no es "¿dónde me
+   * quedé?" (un número) sino "¿qué forma llevo más tiempo sin usar" (la historia
+   * entera).
+   *
+   * Se escribe POR ENTREGA, no por semana — al revés que `ladderCursor`. Es
+   * deliberado: dos sesiones de la misma familia la MISMA semana son dos formas
+   * distintas del repertorio (no dos escalones), así que la segunda tiene que
+   * ver la primera. Es el mismo papel que `usedWorkoutIdsThisWeek` hace dentro
+   * de la semana, extendido a la escala del plan.
+   *
+   * Vive SOLO en esta pasada, igual que el cursor, y se recorre en orden
+   * cronológico incluyendo las semanas FUERA del alcance: regenerar media
+   * periodización tiene que dar exactamente las mismas formas que regenerarla
+   * entera.
+   */
+  const rotationLedgerByFamily = new Map<string, number[]>();
+  /** Telemetría de la escalera y de las políticas (ver AssignResult.hardnessLadder). */
+  const hardnessLadder = emptyHardnessLadder();
 
   // Celdas agrupadas por microciclo: el reparto por días y la ponderación de la
   // carga se hacen POR SEMANA.
@@ -1196,7 +1282,18 @@ export async function assignCatalogWorkouts(
           // que acaba de salir): así la 2ª sesión de la misma familia esta
           // semana calcula la MISMA base y solo se desplaza por `occurrence`.
           // Un peldaño por semana (R1), no uno por sesión.
-          const sel = selectRungByHardness({
+          // …y desde que el catálogo declara QUÉ ES cada celda
+          // (`progression_semantics`), el peldaño no lo elige siempre la rampa:
+          // `selectRungBySemantics` bifurca por dirección y por volumen (rampa /
+          // rotación / creciente), y sin semántica utilizable cae a la rampa de
+          // siempre. La semántica viaja en el bloque que resolvió la coordenada,
+          // que es el de ESTA celda (familia × nivel).
+          let ledger = rotationLedgerByFamily.get(familyId);
+          if (!ledger) {
+            ledger = [];
+            rotationLedgerByFamily.set(familyId, ledger);
+          }
+          const sel = selectRungBySemantics({
             rungs,
             deload: isDeloadWeek,
             phase,
@@ -1207,6 +1304,12 @@ export async function assignCatalogWorkouts(
             topRungUses: topRungUsesByFamily.get(familyId) ?? 0,
             occurrence,
             cellHardnessSpan: block.hardnessSpan ?? null,
+            semantics: block.progressionSemantics ?? null,
+            recentVariationIndexes: ledger,
+            // LA MISMA semilla por ordinal de sesión que ya usa la rotación de
+            // coordenada (`o.seed`): así dos celdas distintas de la misma semana
+            // entran por formas distintas y regenerar el plan da lo mismo.
+            seed: o.seed,
           });
           if (sel) {
             block = sel.rung;
@@ -1216,18 +1319,27 @@ export async function assignCatalogWorkouts(
               targetHardness: sel.weekTargetHardness,
             });
             if (sel.usedTopRung) topRungThisWeek.add(familyId);
+            // El ledger se escribe SIEMPRE (no solo en política rotación): si el
+            // coach re-etiqueta una celda a `rotacion` a mitad de plan, la
+            // historia previa ya está ahí y la rotación arranca sabiendo qué se
+            // usó. Cuesta un push por sesión.
+            ledger.push(sel.rung.variationIndex!);
             // Telemetría honesta SOLO del alcance (recorrer las semanas de fuera
             // es un detalle interno de la escalera, igual que con `generated`).
             if (inScopeWeek) {
+              hardnessLadder.byPolicy[sel.policy] += 1;
+              if (sel.rotationRepeat) hardnessLadder.rotationRepeats += 1;
               if (sel.mode === "hardness") {
                 hardnessLadder.byHardness += 1;
                 if (sel.step != null && sel.deviation != null && Math.abs(sel.deviation) > sel.step) {
                   hardnessLadder.offTarget += 1;
                 }
                 if (sel.advancedHardness === false) hardnessLadder.stalled += 1;
-              } else {
+              } else if (sel.mode === "index") {
                 hardnessLadder.byIndex += 1;
               }
+              // `mode:"rotacion"` no cuenta ni como dureza ni como índice: no es
+              // una escalera. Su cuenta vive en `byPolicy.rotacion`.
             }
           }
         }

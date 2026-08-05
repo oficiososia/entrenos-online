@@ -41,6 +41,7 @@
  */
 
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import type { ProgressionSemantics } from "./progression-semantics";
 
 export interface CatalogBlockRow {
   /** workouts.id (variación concreta, la que se asigna). */
@@ -91,6 +92,19 @@ export interface CatalogBlockRow {
    * cuando la ventana es la celda entera.
    */
   hardnessSpan?: number | null;
+  /**
+   * `workout_blocks.progression_semantics` (jsonb) ya parseada — QUÉ ES esta
+   * celda: una RAMPA hacia el continuo o una ROTACIÓN de formas a volumen fijo,
+   * y si su volumen en zona es constante o creciente. Sembrada el 2026-08-05 en
+   * las 322 celdas con ≥8 peldaños (265 rampas / 57 rotaciones).
+   *
+   * Este módulo no la usa para resolver la coordenada; la consume
+   * `selectRungBySemantics` para elegir la POLÍTICA de peldaño: escalar dureza
+   * en una rampa, rotar variedad en una rotación, seguir el índice donde el eje
+   * real es el volumen. null/ausente = celda sin semántica (140 bloques) ⇒ el
+   * motor hace lo de siempre.
+   */
+  progressionSemantics?: ProgressionSemantics | null;
 }
 
 export interface ResolvedWorkout {
