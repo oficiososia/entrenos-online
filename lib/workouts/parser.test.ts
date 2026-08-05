@@ -819,3 +819,121 @@ describe("recuperación de serie SIN grupo: solo entra si las repes se fundiría
     expect(r.structure!.steps.filter((s) => s.type === "rest")).toHaveLength(2)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* P0-1 (revisión 2026-08-05): textos que caían a partial y soldaban repes     */
+/* -------------------------------------------------------------------------- */
+
+describe("progresión solo-destino `prog a Zx` (carrera Z8, b295-302)", () => {
+  it("2x60\" prog a Z8 R=3' → parsed, zona Z8 en el esfuerzo y R= DENTRO del repeat", () => {
+    // Sin zona de origen no hay rampa medible: el esfuerzo TERMINA en Z8 y el
+    // coach lo cuenta entero en la zona de llegada (la celda vive ahí). El R=
+    // entra al repeat porque las repes no tienen separación propia (mismo
+    // convenio que 3x40"Z7 R':3'Z1). Antes: partial, y la espina vieja de BD
+    // medía 120" seguidos a Z8 (#2791).
+    const r = parseWorkoutDescription(`2x60" prog a Z8 R=3'`, "carrera")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps).toHaveLength(1)
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(2)
+    const [work, rest] = rep.children!
+    expect(work.type).toBe("interval")
+    expect(work.duration_s).toBe(60)
+    expect(work.target?.zone).toBe("Z8")
+    expect(work.target?.modifier).toMatch(/prog a z8/i)
+    expect(rest).toEqual({ type: "rest", duration_s: 180 })
+  })
+
+  it("2x30\" prog a Z8 R=3' (b295-298) — 30\" por pieza", () => {
+    const r = parseWorkoutDescription(`2x30" prog a Z8 R=3'`, "carrera")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.children![0].duration_s).toBe(30)
+    expect(rep.children![0].target?.zone).toBe("Z8")
+  })
+
+  it("con potencia hereda la métrica: 4x30\" prog a PZ6 R=2'", () => {
+    const r = parseWorkoutDescription(`4x30" prog a PZ6 R=2'`, "ciclismo")
+    expect(r.status).toBe("parsed")
+    const work = r.structure!.steps[0].children![0]
+    expect(work.target?.zone).toBe("Z6")
+    expect(work.target?.metric).toBe("power")
+  })
+
+  it("la rampa COMPLETA Zx a Zy no cambia: sigue siendo ramp", () => {
+    const r = parseWorkoutDescription("5x3' progresivo PZ5 a PZ6 cuesta 5-7%", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const ramp = r.structure!.steps[0].children![0]
+    expect(ramp.type).toBe("ramp")
+    expect(ramp.ramp_from?.zone).toBe("Z5")
+    expect(ramp.ramp_to?.zone).toBe("Z6")
+  })
+
+  it("una zona propia del esfuerzo NO se pisa: 2x60\" Z7 prog a Z8 R=3'", () => {
+    const r = parseWorkoutDescription(`2x60" Z7 prog a Z8 R=3'`, "carrera")
+    const work = r.structure!.steps[0].children![0]
+    expect(work.target?.zone).toBe("Z7")
+    expect(work.target?.modifier).toMatch(/prog a z8/i)
+  })
+})
+
+describe("coletilla `activo` del descanso y punto tras el modificador (bici b83)", () => {
+  it("10x2' PZ5 cuesta 5%. R':2' activo (#1291) → parsed con el R' entre repes", () => {
+    const r = parseWorkoutDescription("10x2' PZ5 cuesta 5%. R':2' activo", "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps).toHaveLength(1)
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(10)
+    const interval = rep.children!.find((s) => s.type === "interval")!
+    expect(interval.duration_s).toBe(120)
+    expect(interval.target?.zone).toBe("Z5")
+    expect(interval.target?.metric).toBe("power")
+    expect(interval.target?.modifier).toMatch(/cuesta/)
+    const rest = rep.children!.find((s) => s.type === "rest")!
+    expect(rest.duration_s).toBe(120)
+    expect(rest.note).toBe("activo")
+  })
+
+  it("7x3' PZ5 cuesta 5%. R':3' activo (#1301)", () => {
+    const r = parseWorkoutDescription("7x3' PZ5 cuesta 5%. R':3' activo", "ciclismo")
+    expect(r.status).toBe("parsed")
+    const rep = r.structure!.steps[0]
+    expect(rep.reps).toBe(7)
+    expect(rep.children!.find((s) => s.type === "rest")!.duration_s).toBe(180)
+  })
+
+  it("`activación` u otras palabras que EMPIEZAN por activ no se tragan", () => {
+    // \b tras activ[oa]: solo la coletilla exacta pertenece al descanso.
+    const r = parseWorkoutDescription("4x2' PZ5 R':2' activacion torso", "ciclismo")
+    expect(r.status).toBe("partial") // la prosa sigue siendo prosa
+  })
+})
+
+describe("textos rotos que deben SEGUIR cayendo a partial (no se inventa)", () => {
+  it("6x8' PZ4, subiendo puerto (b21) — sin token de descanso: no hay paso que fabricar", () => {
+    const r = parseWorkoutDescription("6x8' PZ4, subiendo puerto", "ciclismo")
+    expect(r.status).toBe("partial")
+  })
+
+  it("r= bajada (b164) — el token r= SÍ produce paso de descanso, con nota y sin medida", () => {
+    const r = parseWorkoutDescription(
+      "10x2' progresivo PZ5 a PZ6 cuesta 5-7% r= bajada",
+      "ciclismo",
+    )
+    expect(r.status).toBe("partial") // el descanso no es cuantificable → flag honesto
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(10)
+    const rest = rep.children!.find((s) => s.type === "rest")!
+    expect(rest.note).toBe("bajada")
+  })
+
+  it("prosa libre irreducible (b83 vi6/vi7): alcanzando 95%fcmax… → partial", () => {
+    const r = parseWorkoutDescription(
+      "5x4' PZ5 cuesta 5% alcanzando 95%fcmax en el ultimo minuto. R':3' activo",
+      "ciclismo",
+    )
+    expect(r.status).toBe("partial")
+  })
+})

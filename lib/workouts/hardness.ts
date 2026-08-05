@@ -230,6 +230,20 @@ function flatten(
       segRank <= targetRank &&
       targetRank - segRank <= workTolerance;
     out.push({ inZone, amount });
+    // La SALIDA de natación (`c/…` → `send_off_s`) lleva el descanso DENTRO
+    // del ciclo: se nada la pieza y se ESPERA hasta el siguiente arranque. La
+    // convención del repo es que el send-off NO emite paso `rest` (el
+    // publicador ya cuenta la salida; un rest extra doblaría el descanso —
+    // parser.test.ts «c/ (send_off) NO se confunde con /rest»), así que el
+    // corte tiene que ocurrir AQUÍ. Sin él las repeticiones quedaban
+    // adyacentes y se fundían: `9x100 Z7 c/4'` medido como 900 m SEGUIDOS a
+    // Z7, dureza 1,000 — 74 peldaños de nado (P0-1, revisión 2026-08-05).
+    // Ese descanso existe pero NO está cuantificado (depende del ritmo real
+    // del atleta): mismo tratamiento que la dosis en la otra unidad — no
+    // suma, corta la racha y deja la densidad sin fiar.
+    if (typeof s.send_off_s === "number" && s.send_off_s > 0) {
+      out.push({ inZone: false, amount: 0, crossUnit: true });
+    }
   }
 }
 

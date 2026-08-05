@@ -154,6 +154,13 @@ interface Modifiers {
   pctLow?: number
   pctHigh?: number
   ramp?: { fromZone: string; toZone: string; metric?: "power" }
+  /**
+   * Progresión SOLO-DESTINO (`prog a Z8` sin zona de origen): no hay rampa
+   * medible, pero la zona de LLEGADA es la zona del esfuerzo si este no trae
+   * otra. Ver la nota en `extractModifiers`.
+   */
+  toZone?: string
+  toMetric?: "power"
   remainder: string
 }
 
@@ -178,6 +185,24 @@ function extractModifiers(text: string): Modifiers {
     }
     mods.push(rampM[0].trim())
     cut(rampM)
+  }
+
+  // prog/progresivo A una zona SIN zona de origen: `2x60" prog a Z8 R=3'`
+  // (carrera Z8, bloques 295-302). No es una rampa medible — falta el origen —
+  // sino un esfuerzo que TERMINA en la zona de llegada; el coach lo archiva
+  // entero en esa zona (la celda vive ahí). El texto se conserva como
+  // modificador y `parseSegment` aplica la zona al esfuerzo si no traía otra.
+  // Antes esto caía a `partial` y la espina vieja de BD medía las repes
+  // SOLDADAS (P0-1 de la revisión 2026-08-05). Se intenta DESPUÉS de la rampa
+  // completa: si hay `Zx a Zy`, la rampa ya lo consumió.
+  let toZone: string | undefined
+  let toMetric: "power" | undefined
+  const progToM = remainder.match(/prog(?:resiv\w*)?\s*a\s*(p?)\s*z\s*([1-8])/i)
+  if (progToM) {
+    toZone = `Z${progToM[2]}`
+    if (progToM[1]) toMetric = "power"
+    mods.push(progToM[0].replace(/\s+/g, " ").trim())
+    cut(progToM)
   }
 
   // cuesta 5-7% / cuesta 3-4% / cuesta
@@ -215,6 +240,8 @@ function extractModifiers(text: string): Modifiers {
     pctLow,
     pctHigh,
     ramp,
+    toZone,
+    toMetric,
     remainder: remainder.replace(/\s+/g, " ").trim(),
   }
 }
@@ -342,15 +369,23 @@ interface Ctx {
  *
  * Reconoce: `r=2'`, `r=100Z1`, `r=2' Z1` (zona separada por espacio),
  * `R=200Z1`, `R'=3'`, `R':3'`, `r:1'30"`, y `r=` pegado a un dígito (`Z6r=1'`).
+ * La ZONA del descanso es opcional: `R=3'` sin zona es un descanso igual de
+ * válido (corta la racha en la medida aunque no declare dónde se pasa).
  *
  * Distingue por mayúscula/minúscula del marcador (convención de Borja):
  *  - `r=` minúscula → recuperación INTRA (entre repeticiones de una serie).
  *  - `R=` mayúscula → recuperación de SERIE (entre series / tras el grupo).
  *
  * El valor admite una zona pegada (`1'30"Z1`) o separada por espacio (`2' Z1`),
- * pero NO cruza separadores (`+`, `;`) ni paréntesis.
+ * pero NO cruza separadores (`+`, `;`) ni paréntesis. La coletilla `activo` /
+ * `activa` pegada al valor (`R':2' activo`, bloque 83 del catálogo) describe
+ * el CARÁCTER del descanso y se guarda como nota del `rest`; sin capturarla
+ * aquí quedaba colgando del esfuerzo y tumbaba el parseo entero a `partial`
+ * (P0-1 de la revisión 2026-08-05). El `\b` evita tragar `activación` y
+ * compañía: solo la palabra exacta pertenece al descanso.
  */
-const RECOVERY_RE = /([rR])['’]?\s*[=:]\s*([^\s+;()]+(?:\s+p?\s*z\s*[1-8])?)/gi
+const RECOVERY_RE =
+  /([rR])['’]?\s*[=:]\s*([^\s+;()]+(?:\s+p?\s*z\s*[1-8])?)(?:\s+(activ[oa])\b)?/gi
 
 interface RecoverySplit {
   intra: Step[]
@@ -367,6 +402,8 @@ function extractAllRecoveries(fragment: string, ctx: Ctx): RecoverySplit {
   let m: RegExpExecArray | null
   while ((m = RECOVERY_RE.exec(fragment)) !== null) {
     const rest = parseRecoveryValue(m[2], ctx)
+    // Coletilla `activo`/`activa`: carácter del descanso, a la nota del rest.
+    if (m[3]) rest.note = rest.note ? `${rest.note} ${m[3]}` : m[3]
     if (m[1] === "R") series.push(rest)
     else intra.push(rest)
     ranges.push([m.index, m.index + m[0].length])
@@ -485,7 +522,11 @@ function extractSlashRest(
  * Devuelve el `interval` o null si no encaja con la gramática determinista.
  */
 function parseLeaf(fragment: string, ctx: Ctx): Step | null {
-  const text = fragment.trim()
+  // Puntuación COLGANTE al final no es medida: `10x2' PZ5 cuesta 5%. R':2'`
+  // deja `2' PZ5 .` tras extraer recuperación y modificadores, y ese punto
+  // tapaba la zona (el sufijo exige la zona AL FINAL) — el fragmento entero
+  // caía a `partial`. Los decimales no acaban en punto, así que es seguro.
+  const text = fragment.trim().replace(/[.,]+$/, "").trim()
   if (!text) return null
 
   // zona pegada al final (FC `Z4` o potencia `PZ6`)
@@ -657,6 +698,12 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       if (mods.modifier) target.modifier = mods.modifier
       if (mods.pctLow !== undefined) target.pct_low = mods.pctLow
       if (mods.pctHigh !== undefined) target.pct_high = mods.pctHigh
+      // Progresión solo-destino: la zona de llegada es la del esfuerzo, pero
+      // SOLO si el texto no le puso otra (`2x60" Z7 prog a Z8` conserva Z7).
+      if (!target.zone && mods.toZone) {
+        target.zone = mods.toZone
+        if (mods.toMetric) target.metric = mods.toMetric
+      }
       main.target = target
     }
   }
