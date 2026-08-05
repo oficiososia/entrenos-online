@@ -6,10 +6,19 @@
  * navegador de este entorno, y porque lo que importa NO es el pixel sino que lo
  * que enseña el chip sea exactamente lo que viaja en `libraryContext.about`.
  */
+import type * as React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+  act,
+} from "@testing-library/react";
 
 import { LibraryCopilotPanel } from "./library-copilot-panel";
+import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryAboutWorkout } from "@/lib/ai/library-context";
 
 /* -------------------------------- Mocks ---------------------------------- */
@@ -19,6 +28,7 @@ const h = vi.hoisted(() => ({
   replaceSpy: vi.fn(),
   pushSpy: vi.fn(),
   getWorkoutAbout: vi.fn(),
+  getCatalogSuggestions: vi.fn(),
   searchParams: new URLSearchParams(),
   /** Última función `getExtraBody` que el panel pasó al ChatThread. */
   getExtraBody: null as null | (() => Record<string, unknown>),
@@ -35,7 +45,7 @@ vi.mock("@/app/(app)/library/copilot-about-actions", () => ({
 }));
 
 vi.mock("@/app/(app)/library/copilot-suggestions-actions", () => ({
-  getCatalogSuggestions: vi.fn(async () => []),
+  getCatalogSuggestions: h.getCatalogSuggestions,
 }));
 
 vi.mock("@/components/chat/chat-thread", () => ({
@@ -68,7 +78,18 @@ const ABOUT: LibraryAboutWorkout = {
   continuity: 0.71,
 };
 
-function renderPanel() {
+/** Un mensaje persistido cualquiera: convierte el hilo en "con conversación". */
+const STORED_USER_MESSAGE: ChatStoredMessage = {
+  id: "m1",
+  role: "user",
+  content: "Dame un entreno de umbral",
+  tool_calls: null,
+  created_at: "2026-08-05T09:00:00Z",
+};
+
+function renderPanel(
+  overrides: Partial<React.ComponentProps<typeof LibraryCopilotPanel>> = {},
+) {
   return render(
     <LibraryCopilotPanel
       conversationId="conv-1"
@@ -80,13 +101,21 @@ function renderPanel() {
       onNewThread={vi.fn()}
       onThreadsChanged={vi.fn()}
       onCollapse={vi.fn()}
+      {...overrides}
     />,
   );
 }
 
-/** El contexto que el panel enviaría a /api/chat en este instante. */
+/**
+ * El contexto que el panel enviaría a /api/chat en este instante. En `act`:
+ * getExtraBody marca además "este hilo ya tiene conversación" (colapsa chips),
+ * igual que haría un envío real.
+ */
 function currentContext(): Record<string, unknown> {
-  const body = h.getExtraBody?.() ?? {};
+  let body: Record<string, unknown> = {};
+  act(() => {
+    body = h.getExtraBody?.() ?? {};
+  });
   return (body.libraryContext ?? {}) as Record<string, unknown>;
 }
 
@@ -95,6 +124,8 @@ beforeEach(() => {
   h.replaceSpy.mockClear();
   h.getWorkoutAbout.mockReset();
   h.getWorkoutAbout.mockResolvedValue(ABOUT);
+  h.getCatalogSuggestions.mockReset();
+  h.getCatalogSuggestions.mockResolvedValue([]);
   h.searchParams = new URLSearchParams("type=block&disc=natacion");
   h.getExtraBody = null;
 });
@@ -189,5 +220,114 @@ describe("LibraryCopilotPanel — entreno en conversación (?about)", () => {
     expect(screen.getByText("Mejorar esta pieza")).toBeDefined();
     expect(currentContext().improveWorkoutId).toBe(4321);
     expect(screen.queryByTestId("about-chip")).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Colapso de acciones rápidas y sugerencias (auditoría P1-H)                 */
+/* -------------------------------------------------------------------------- */
+
+describe("LibraryCopilotPanel — colapso de sugerencias con conversación", () => {
+  const SUGGESTION = {
+    id: "s1",
+    label: "Cubrir Z4 en natación",
+    prompt: "Cubre el hueco de Z4 en natación.",
+  };
+
+  it("en hilo vacío enseña acciones rápidas y sugerencias enteras, sin toggle", async () => {
+    h.getCatalogSuggestions.mockResolvedValue([SUGGESTION]);
+    renderPanel();
+
+    // Estado-vacío útil: todo desplegado.
+    await screen.findByRole("button", { name: SUGGESTION.label });
+    expect(
+      screen.getByRole("button", { name: "Resumir lo que veo" }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Recomendar workouts" }),
+    ).toBeDefined();
+    expect(screen.queryByTestId("suggestions-toggle")).toBeNull();
+  });
+
+  it("con mensajes persistidos arranca colapsado a una fila y el toggle lo despliega/repliega", async () => {
+    h.getCatalogSuggestions.mockResolvedValue([SUGGESTION]);
+    renderPanel({ initialMessages: [STORED_USER_MESSAGE] });
+    await screen.findByTestId("chat-thread");
+
+    // Colapsado: ni acciones rápidas ni sugerencias, solo la fila del toggle.
+    const toggle = screen.getByTestId("suggestions-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Resumir lo que veo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: SUGGESTION.label })).toBeNull();
+
+    // Desplegar: vuelve a verse todo.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "Resumir lo que veo" }),
+    ).toBeDefined();
+    await screen.findByRole("button", { name: SUGGESTION.label });
+
+    // Replegar.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Resumir lo que veo" })).toBeNull();
+  });
+
+  it("el primer envío del hilo (getExtraBody) colapsa los chips en vivo", async () => {
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+    expect(
+      screen.getByRole("button", { name: "Resumir lo que veo" }),
+    ).toBeDefined();
+
+    // ChatThread evalúa getExtraBody al POSTear el turno: esa es la señal.
+    act(() => {
+      h.getExtraBody?.();
+    });
+
+    expect(screen.queryByRole("button", { name: "Resumir lo que veo" })).toBeNull();
+    expect(
+      screen.getByTestId("suggestions-toggle").getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("con conversación activa el chip ?about sigue visible y con sus atajos (el ancla no se colapsa)", async () => {
+    h.searchParams = new URLSearchParams("type=block&disc=natacion&about=987");
+    renderPanel({ initialMessages: [STORED_USER_MESSAGE] });
+
+    const chip = await screen.findByTestId("about-chip");
+    expect(chip.textContent).toContain("Z4 · Umbral · N8 · peldaño 3/10");
+    expect(chip.textContent).toContain("4x400 Z4 r=1'");
+    expect(
+      screen.getByRole("button", { name: "Variación más suave" }),
+    ).toBeDefined();
+    // Mientras, las acciones genéricas sí están plegadas.
+    expect(screen.queryByRole("button", { name: "Resumir lo que veo" })).toBeNull();
+  });
+
+  it("cambiar de hilo re-evalúa el colapso con los mensajes del hilo nuevo", async () => {
+    const { rerender } = renderPanel({ initialMessages: [STORED_USER_MESSAGE] });
+    await screen.findByTestId("chat-thread");
+    expect(screen.queryByRole("button", { name: "Resumir lo que veo" })).toBeNull();
+
+    // Hilo nuevo vacío → vuelve el estado-vacío desplegado.
+    rerender(
+      <LibraryCopilotPanel
+        conversationId="conv-2"
+        initialMessages={[]}
+        threads={[]}
+        activeId="conv-2"
+        switching={false}
+        onSelectThread={vi.fn()}
+        onNewThread={vi.fn()}
+        onThreadsChanged={vi.fn()}
+        onCollapse={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Resumir lo que veo" }),
+    ).toBeDefined();
+    expect(screen.queryByTestId("suggestions-toggle")).toBeNull();
   });
 });

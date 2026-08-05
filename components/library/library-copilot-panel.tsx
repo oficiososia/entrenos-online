@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
   ChevronDown,
+  ChevronRight,
   Loader2,
   MessagesSquare,
   PanelRightClose,
@@ -48,15 +49,8 @@ interface LibraryCopilotPanelProps {
   onSelectThread: (id: string) => void;
   onNewThread: () => void;
   onThreadsChanged: () => void;
+  /** Oculta el panel (cierra la columna anclada en desktop / la Sheet en móvil). */
   onCollapse: () => void;
-  /**
-   * Presentación del contenedor:
-   *  · "panel" (por defecto): borde izquierdo + botón de ocultar en la cabecera
-   *    (uso histórico en split / Sheet).
-   *  · "popup": sin borde ni botón de ocultar — el contenedor flotante ya aporta
-   *    su propia cabecera arrastrable con cerrar/minimizar.
-   */
-  variant?: "panel" | "popup";
 }
 
 function threadLabel(t: LibraryThreadSummary | undefined): string {
@@ -153,7 +147,6 @@ export function LibraryCopilotPanel({
   onNewThread,
   onThreadsChanged,
   onCollapse,
-  variant = "panel",
 }: LibraryCopilotPanelProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -238,10 +231,41 @@ export function LibraryCopilotPanel({
     };
   }, [context.discipline]);
 
-  const getExtraBody = React.useCallback(
-    () => ({ libraryContext: context }),
-    [context],
-  );
+  /* --------------- Colapso de sugerencias con conversación ---------------- */
+  // Hilo con ≥1 mensaje → las acciones rápidas y sugerencias se pliegan a una
+  // fila para devolverle el alto a la conversación (auditoría P1-H: 145 px
+  // fijos de chips dejaban los mensajes en el 43 % del panel). En hilo vacío
+  // se enseñan enteras: son el estado-vacío útil.
+  //
+  // El "≥1 mensaje" vivo se detecta en getExtraBody: ChatThread lo evalúa al
+  // POSTear CADA turno (tecleado o chip), así que es la señal fiable de "aquí
+  // ya hay conversación" sin ampliar la API del thread. Se guarda el id del
+  // hilo que la produjo: al cambiar de hilo deja de aplicar sola.
+  const [sentInConversation, setSentInConversation] = React.useState<
+    string | null
+  >(null);
+  const [showSuggestions, setShowSuggestions] = React.useState(false);
+
+  // Al cambiar de hilo se recoge el desplegable (ajuste durante render, sin
+  // efecto — mismo patrón que seenOpenParam en library-workspace).
+  const [prevConversationId, setPrevConversationId] =
+    React.useState(conversationId);
+  if (prevConversationId !== conversationId) {
+    setPrevConversationId(conversationId);
+    setShowSuggestions(false);
+  }
+
+  const getExtraBody = React.useCallback(() => {
+    // Cada llamada = un envío real en curso; ver comentario de arriba. De paso
+    // se re-colapsan las sugerencias: el espacio es para la respuesta que viene.
+    setSentInConversation(conversationId);
+    setShowSuggestions(false);
+    return { libraryContext: context };
+  }, [context, conversationId]);
+
+  const hasConversation =
+    initialMessages.length > 0 || sentInConversation === conversationId;
+  const suggestionsExpanded = !hasConversation || showSuggestions;
 
   const handleApiReady = React.useCallback((api: ChatThreadApi) => {
     apiRef.current = api;
@@ -274,15 +298,8 @@ export function LibraryCopilotPanel({
 
   const activeThread = threads.find((t) => t.id === activeId);
 
-  const isPopup = variant === "popup";
-
   return (
-    <div
-      className={cn(
-        "flex h-full flex-col bg-card/30",
-        !isPopup && "border-l",
-      )}
-    >
+    <div className="flex h-full flex-col border-l bg-card/30">
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
           <Sparkles className="size-4 shrink-0 text-primary" />
@@ -345,18 +362,16 @@ export function LibraryCopilotPanel({
             {discLabel} · {viewLabel}
           </Badge>
         </div>
-        {!isPopup && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={onCollapse}
-            aria-label="Ocultar copiloto"
-            title="Ocultar copiloto"
-          >
-            <PanelRightClose className="size-4" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0"
+          onClick={onCollapse}
+          aria-label="Ocultar copiloto"
+          title="Ocultar copiloto"
+        >
+          <PanelRightClose className="size-4" />
+        </Button>
       </div>
 
       {/* ENTRENO EN CONVERSACIÓN — el coach hizo clic en un peldaño del
@@ -386,20 +401,25 @@ export function LibraryCopilotPanel({
 
           {about ? (
             <>
-              <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Badge variant="secondary" className="font-normal">
+              {/* Compacto: UNA línea de coordenada + texto truncado. Es el
+                  ancla de la conversación, no la ficha del entreno — el
+                  detalle completo vive en el popover de la celda (y en el
+                  title); el agente sí recibe el texto entero. */}
+              <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Badge variant="secondary" className="shrink-0 font-normal">
                   {aboutCoordinate(about) || `Entreno #${about.workoutId}`}
                 </Badge>
                 {about.hardness != null && (
-                  <span className="tabular-nums">
+                  <span className="shrink-0 tabular-nums">
                     dureza {about.hardness.toFixed(2)}
                   </span>
                 )}
-              </p>
-              {/* Recortado a 3 líneas: es una pista de identidad, no el entreno
-                  entero — el agente sí recibe el texto completo. */}
-              <p className="line-clamp-3 whitespace-pre-wrap break-words rounded-md bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-snug text-foreground">
-                {about.text}
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-foreground"
+                  title={about.text}
+                >
+                  {about.text}
+                </span>
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {ABOUT_QUICK_PROMPTS.map((p) => (
@@ -426,14 +446,20 @@ export function LibraryCopilotPanel({
 
       {improving && (
         <div className="flex shrink-0 flex-col gap-1.5 border-b bg-primary/5 px-3 py-2.5">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
-            <Sparkles className="size-3.5" aria-hidden />
-            Mejorar esta pieza
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Estás trabajando el entreno #{improveWorkoutId}. Pide una variación y
-            la propondré citada (sin guardarla).
-          </p>
+          {/* Compacto: título + entreno en una línea; la explicación larga
+              queda en el title. Es el ancla del gesto, no su manual. */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <Sparkles className="size-3.5 shrink-0" aria-hidden />
+              Mejorar esta pieza
+            </p>
+            <span
+              className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+              title={`Estás trabajando el entreno #${improveWorkoutId}. Pide una variación y la propondré citada (sin guardarla).`}
+            >
+              entreno #{improveWorkoutId}
+            </span>
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {IMPROVE_QUICK_PROMPTS.map((p) => (
               <Button
@@ -450,40 +476,73 @@ export function LibraryCopilotPanel({
         </div>
       )}
 
+      {/* Acciones rápidas + sugerencias del catálogo. Con conversación activa
+          se pliegan a una fila con toggle; en hilo vacío se ven enteras. */}
       <div className="flex shrink-0 flex-col gap-0 border-b">
-        <div className="flex flex-wrap gap-1.5 px-3 py-2">
-          {quickActions.map((action) => (
-            <Button
-              key={action.label}
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => apiRef.current?.send(action.prompt)}
-            >
-              {action.label}
-            </Button>
-          ))}
-        </div>
+        {hasConversation && (
+          <button
+            type="button"
+            data-testid="suggestions-toggle"
+            onClick={() => setShowSuggestions((v) => !v)}
+            aria-expanded={suggestionsExpanded}
+            className="flex h-8 shrink-0 items-center gap-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronRight
+              className={cn(
+                "size-3.5 shrink-0 transition-transform",
+                suggestionsExpanded && "rotate-90",
+              )}
+              aria-hidden
+            />
+            Sugerencias
+          </button>
+        )}
 
-        {suggestions.length > 0 && (
-          <div className="flex flex-col gap-1 border-t px-3 py-2">
-            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Sugerencias
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestions.map((s) => (
+        {suggestionsExpanded && (
+          <>
+            <div
+              className={cn(
+                "flex flex-wrap gap-1.5 px-3 py-2",
+                hasConversation && "pt-0",
+              )}
+            >
+              {quickActions.map((action) => (
                 <Button
-                  key={s.id}
+                  key={action.label}
                   variant="outline"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => apiRef.current?.send(s.prompt)}
+                  onClick={() => apiRef.current?.send(action.prompt)}
                 >
-                  {s.label}
+                  {action.label}
                 </Button>
               ))}
             </div>
-          </div>
+
+            {suggestions.length > 0 && (
+              <div className="flex flex-col gap-1 border-t px-3 py-2">
+                {/* Con conversación el propio toggle ya titula la sección. */}
+                {!hasConversation && (
+                  <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Sugerencias
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestions.map((s) => (
+                    <Button
+                      key={s.id}
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => apiRef.current?.send(s.prompt)}
+                    >
+                      {s.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 

@@ -6,7 +6,6 @@ import { Loader2, Sparkles } from "lucide-react";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { LibraryCopilotPanel } from "@/components/library/library-copilot-panel";
-import { FloatingCopilot } from "@/components/library/floating-copilot";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
 import {
@@ -15,6 +14,16 @@ import {
   listLibraryThreadsAction,
 } from "@/app/(app)/library/copilot-thread-actions";
 import { toast } from "sonner";
+
+/**
+ * Clave persistida del estado abierto/cerrado del copiloto. Se CONSERVA de la
+ * era popup para no perder la preferencia ya guardada de cada coach.
+ *
+ * La clave hermana "library-copilot-popup-pos-v1" (posición x/y del popup
+ * arrastrable) queda OBSOLETA con el panel anclado: no se lee ni se escribe;
+ * si existe en el navegador simplemente se ignora.
+ */
+const OPEN_STORAGE_KEY = "library-copilot-popup-open-v1";
 
 interface LibraryWorkspaceProps {
   children: React.ReactNode;
@@ -25,15 +34,24 @@ interface LibraryWorkspaceProps {
 
 function useIsDesktop(): boolean {
   // Desktop-first para coincidir con el render del servidor; se corrige al montar.
+  // Corte en lg (1024px): por debajo no hay sitio para rejilla + columna lateral.
   const [isDesktop, setIsDesktop] = React.useState(true);
   React.useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia("(min-width: 1024px)");
     const update = () => setIsDesktop(mq.matches);
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
   return isDesktop;
+}
+
+function readStoredOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
 function CopilotFallback() {
@@ -45,14 +63,17 @@ function CopilotFallback() {
 }
 
 /**
- * Biblioteca: el catálogo (children) ocupa todo el ancho y el copiloto (chat +
- * voz) es un ASISTENTE flotante, no contenido principal. En desktop vive en una
- * ventana flotante arrastrable (estilo widget de ayuda) que se abre desde un FAB
- * y recuerda su posición; en móvil sigue siendo un panel deslizante (Sheet).
+ * Biblioteca: el catálogo (children) es el contenido principal y el copiloto
+ * (chat + voz) es un ASISTENTE. En desktop vive ANCLADO como columna lateral
+ * derecha a alto completo — nunca flota sobre la rejilla, así jamás tapa la
+ * celda de la que se está hablando. Un FAB abajo a la derecha de la rejilla lo
+ * abre/cierra (también Escape y el botón de ocultar del propio panel), y el
+ * estado abierto persiste en localStorage. En móvil sigue siendo un panel
+ * deslizante (Sheet).
  *
  * Este componente sigue siendo el dueño del estado de hilo activo y de los
- * handlers (seleccionar/crear hilo); el contenedor flotante solo cambia la
- * PRESENTACIÓN del panel, no su lógica.
+ * handlers (seleccionar/crear hilo); el contenedor solo cambia la PRESENTACIÓN
+ * del panel, no su lógica.
  */
 export function LibraryWorkspace({
   children,
@@ -74,6 +95,38 @@ export function LibraryWorkspace({
       ? `improve:${improveParam}`
       : null;
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  // SSR y primer render de cliente: cerrado. localStorage se lee al montar.
+  const [desktopOpen, setDesktopOpen] = React.useState(false);
+  const [hydrated, setHydrated] = React.useState(false);
+
+  /* ------------------- Persistencia del abierto/cerrado ------------------- */
+  React.useEffect(() => {
+    // `prev ||`: si una señal de apertura (?about / ?improve) ya abrió el panel
+    // durante el primer render, un "cerrado" guardado no debe pisarla.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hidratación SSR-safe desde localStorage
+    setDesktopOpen((prev) => prev || readStoredOpen());
+    setHydrated(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(OPEN_STORAGE_KEY, String(desktopOpen));
+    } catch {
+      // ignore — localStorage no disponible (modo incógnito, etc.)
+    }
+  }, [desktopOpen, hydrated]);
+
+  /* ---------------------------- Cerrar con Esc ---------------------------- */
+  // Solo el panel anclado de desktop: la Sheet móvil ya cierra con Esc sola.
+  React.useEffect(() => {
+    if (!isDesktop || !desktopOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDesktopOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDesktop, desktopOpen]);
 
   /* ------------------------- Estado de hilos --------------------------- */
   // El hilo activo y sus mensajes viven en cliente: al cambiar de hilo cargamos
@@ -132,16 +185,31 @@ export function LibraryWorkspace({
 
   // Al abrir el copiloto desde una pieza (?improve=<workoutId>) o al pedir
   // hablar de un entreno (?about=<workoutId>) garantizamos que sea visible, UNA
-  // sola vez por valor de la señal:
-  //  · Móvil: abrimos la hoja deslizante ajustando estado DURANTE el render
-  //    (patrón recomendado de React frente a un efecto con setState).
-  //  · Desktop: pasamos la señal como `openSignal` al popup flotante, que se
-  //    abre (y des-minimiza) una vez por cada valor nuevo.
+  // sola vez por valor de la señal, ajustando estado DURANTE el render (patrón
+  // recomendado de React frente a un efecto con setState). Si el coach lo
+  // cierra a mano después, la misma señal no lo vuelve a forzar.
   const [seenOpenParam, setSeenOpenParam] = React.useState<string | null>(null);
   if (openParam && seenOpenParam !== openParam) {
     setSeenOpenParam(openParam);
-    if (!isDesktop) setMobileOpen(true);
+    if (isDesktop) setDesktopOpen(true);
+    else setMobileOpen(true);
   }
+
+  const panel = (
+    <React.Suspense fallback={<CopilotFallback />}>
+      <LibraryCopilotPanel
+        conversationId={activeId}
+        initialMessages={activeMessages}
+        threads={threads}
+        activeId={activeId}
+        switching={switching}
+        onSelectThread={handleSelectThread}
+        onNewThread={handleNewThread}
+        onThreadsChanged={refreshThreads}
+        onCollapse={() => (isDesktop ? setDesktopOpen(false) : setMobileOpen(false))}
+      />
+    </React.Suspense>
+  );
 
   /* ------------------------------- Móvil -------------------------------- */
   if (!isDesktop) {
@@ -166,19 +234,7 @@ export function LibraryWorkspace({
             className="w-full gap-0 p-0 sm:max-w-md"
           >
             <SheetTitle className="sr-only">Copiloto de biblioteca</SheetTitle>
-            <React.Suspense fallback={<CopilotFallback />}>
-              <LibraryCopilotPanel
-                conversationId={activeId}
-                initialMessages={activeMessages}
-                threads={threads}
-                activeId={activeId}
-                switching={switching}
-                onSelectThread={handleSelectThread}
-                onNewThread={handleNewThread}
-                onThreadsChanged={refreshThreads}
-                onCollapse={() => setMobileOpen(false)}
-              />
-            </React.Suspense>
+            {panel}
           </SheetContent>
         </Sheet>
       </>
@@ -186,29 +242,44 @@ export function LibraryWorkspace({
   }
 
   /* ------------------------------ Desktop ------------------------------- */
-  // El catálogo ocupa el ancho completo; el copiloto es un widget flotante.
+  // Rejilla y copiloto conviven en FILA: la rejilla encoge (min-w-0, ver
+  // app-shell.tsx y auditoría P1-A) y su scroll interno + columna sticky
+  // siguen funcionando; el panel es una columna fija a la derecha.
   return (
-    <div className="relative h-full w-full overflow-hidden">
-      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="flex h-full w-full overflow-hidden">
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
+
+        {/* FAB conmutador: vive en la esquina de la REJILLA (no del viewport),
+            así nunca tapa el panel y sigue a mano cuando este está abierto. */}
+        <button
+          type="button"
+          onClick={() => setDesktopOpen((o) => !o)}
+          aria-expanded={desktopOpen}
+          aria-controls="library-copilot-aside"
+          aria-label={
+            desktopOpen
+              ? "Cerrar copiloto de la biblioteca"
+              : "Abrir copiloto de la biblioteca"
+          }
+          className="absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <Sparkles className="size-4" aria-hidden />
+          Copiloto
+        </button>
       </div>
 
-      <FloatingCopilot openSignal={openParam}>
-        <React.Suspense fallback={<CopilotFallback />}>
-          <LibraryCopilotPanel
-            conversationId={activeId}
-            initialMessages={activeMessages}
-            threads={threads}
-            activeId={activeId}
-            switching={switching}
-            onSelectThread={handleSelectThread}
-            onNewThread={handleNewThread}
-            onThreadsChanged={refreshThreads}
-            onCollapse={() => {}}
-            variant="popup"
-          />
-        </React.Suspense>
-      </FloatingCopilot>
+      {/* Columna anclada del copiloto: alto útil completo, ancho acotado.
+          `hidden` (atributo nativo) en vez de desmontar: cerrar y reabrir no
+          pierde la conversación en curso. El borde izquierdo lo pone el panel. */}
+      <aside
+        id="library-copilot-aside"
+        aria-label="Copiloto de la biblioteca"
+        hidden={!desktopOpen}
+        className="h-full w-[clamp(380px,26vw,420px)] shrink-0 overflow-hidden"
+      >
+        {panel}
+      </aside>
     </div>
   );
 }
