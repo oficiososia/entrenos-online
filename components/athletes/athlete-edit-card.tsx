@@ -1,18 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Pencil } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { updateAthlete } from "@/app/(app)/athletes/actions";
 
@@ -22,7 +20,7 @@ import {
   type AthleteFormValues,
 } from "./athlete-form";
 
-interface EditAthleteDialogProps {
+interface AthleteEditCardProps {
   athleteId: string;
   defaultValues: Partial<AthleteFormValues>;
   photoUrl?: string | null;
@@ -30,15 +28,27 @@ interface EditAthleteDialogProps {
   fieldOrigins?: AthleteFieldOrigins;
 }
 
-export function EditAthleteDialog({
+/**
+ * La ficha del atleta, editable en el sitio.
+ *
+ * Sustituye al diálogo modal que había antes, por dos motivos que se notan a
+ * diario: el formulario es LARGO —disponibilidad, banda de volumen, limitadores
+ * por disciplina, ciclo, material— y dentro de una ventana flotante se salía de
+ * la pantalla; y obligaba a mantener los mismos datos DOS veces, en solo lectura
+ * en el resumen y editables en el modal, que es donde se cuelan las
+ * divergencias.
+ *
+ * Aquí se ve y se edita lo mismo, en un solo sitio.
+ */
+export function AthleteEditCard({
   athleteId,
   defaultValues,
   photoUrl,
   fieldOrigins,
-}: EditAthleteDialogProps) {
-  const [open, setOpen] = React.useState(false);
+}: AthleteEditCardProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
+  const [dirty, setDirty] = React.useState(false);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,31 +62,26 @@ export function EditAthleteDialog({
         toast.error(result.error);
         return;
       }
-      toast.success("Atleta actualizado");
-      setOpen(false);
+      toast.success("Ficha guardada");
+      setDirty(false);
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button variant="outline" size="sm">
-            <Pencil aria-hidden="true" />
-            Editar
-          </Button>
-        }
-      />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Editar atleta</DialogTitle>
-          <DialogDescription>
-            Actualiza los datos básicos. Los niveles se gestionan desde el
-            perfil.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} noValidate>
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Ficha del atleta</CardTitle>
+        <CardDescription>
+          Sus datos, su disponibilidad y todo lo que el motor lee para armarle el
+          plan. Los niveles por disciplina se ajustan en la tarjeta de al lado.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={handleSubmit}
+          onChange={() => setDirty(true)}
+          noValidate
+        >
           <AthleteForm
             mode="edit"
             formId="edit-athlete-form"
@@ -96,15 +101,14 @@ export function EditAthleteDialog({
             </p>
           ) : null}
 
-          <DialogFooter className="mt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-              disabled={isPending}
-            >
-              Cancelar
-            </Button>
+          {/* Pegado abajo al hacer scroll: el formulario es largo y el botón
+              tiene que estar a mano sin volver arriba ni bajar del todo. */}
+          <div className="sticky bottom-0 z-10 mt-4 flex items-center justify-end gap-3 border-t bg-card/95 py-3 backdrop-blur">
+            {dirty && !isPending ? (
+              <span className="text-xs text-muted-foreground">
+                Hay cambios sin guardar
+              </span>
+            ) : null}
             <Button type="submit" disabled={isPending}>
               {isPending ? (
                 <>
@@ -115,9 +119,9 @@ export function EditAthleteDialog({
                 "Guardar cambios"
               )}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </CardContent>
+    </Card>
   );
 }

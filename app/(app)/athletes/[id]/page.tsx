@@ -42,7 +42,7 @@ import {
 } from "@/components/athletes/athlete-thresholds-card";
 import { AthleteThresholdProposalsCard } from "@/components/athletes/athlete-threshold-proposals-card";
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
-import { EditAthleteDialog } from "@/components/athletes/edit-athlete-dialog";
+import { AthleteEditCard } from "@/components/athletes/athlete-edit-card";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
@@ -63,13 +63,7 @@ import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-querie
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
-import {
-  formatCyclingPower,
-  formatPace,
-  WEEKDAY_LABELS,
-  WEEKDAYS,
-} from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatCyclingPower, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
 
 interface ProfilePageProps {
@@ -80,12 +74,6 @@ function isDisciplineCode(c: string): c is DisciplineCode {
   return c === "natacion" || c === "ciclismo" || c === "carrera";
 }
 
-function formatBirthdate(value: string | null): string {
-  if (!value) return "—";
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return value;
-  return `${m[3]}/${m[2]}/${m[1]}`;
-}
 
 export default async function AthleteProfilePage({
   params,
@@ -295,58 +283,6 @@ export default async function AthleteProfilePage({
             <LineChart aria-hidden="true" />
             Análisis y carga
           </Button>
-          <EditAthleteDialog
-          athleteId={athlete.id}
-          photoUrl={athlete.photo_url}
-          fieldOrigins={fieldOrigins}
-          defaultValues={{
-            first_name: athlete.first_name,
-            last_name: athlete.last_name,
-            email: athlete.email ?? "",
-            birthdate: athlete.birthdate ?? "",
-            notes: athlete.notes ?? "",
-            available_days:
-              athlete.available_days.length > 0
-                ? athlete.available_days
-                : [1, 2, 3, 4, 5, 6, 7],
-            weekly_hours_target:
-              athlete.weekly_hours_target != null
-                ? String(athlete.weekly_hours_target)
-                : "",
-            constraints_notes: athlete.constraints_notes ?? "",
-            current_fitness_level: athlete.current_fitness_level ?? "",
-            recovery_cycle_weeks:
-              athlete.recovery_cycle_weeks != null
-                ? String(athlete.recovery_cycle_weeks)
-                : "",
-            min_weekly_hours:
-              athlete.min_weekly_hours != null
-                ? String(athlete.min_weekly_hours)
-                : "",
-            max_weekly_hours:
-              athlete.max_weekly_hours != null
-                ? String(athlete.max_weekly_hours)
-                : "",
-            modality: athlete.modality ?? "triathlon",
-            includes_gym: athlete.includes_gym,
-            years_training:
-              athlete.years_training != null
-                ? String(athlete.years_training)
-                : "",
-            body_weight_kg:
-              athlete.body_weight_kg != null
-                ? String(athlete.body_weight_kg)
-                : "",
-            performance_limiter_swim: athlete.performance_limiter_swim ?? "",
-            performance_limiter_bike: athlete.performance_limiter_bike ?? "",
-            performance_limiter_run: athlete.performance_limiter_run ?? "",
-            gender: athlete.gender ?? "",
-            menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
-            // Sin esto, editar cualquier otro campo del atleta BORRARÍA su id
-            // de intervals.icu: el input llegaría vacío y se guardaría null.
-            intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
-          }}
-        />
         </div>
       </div>
 
@@ -360,47 +296,60 @@ export default async function AthleteProfilePage({
 
         <TabsContent value="overview" className="pt-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Información */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Información</CardTitle>
-                <CardDescription>Datos básicos del atleta.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <InfoRow label="Email" value={athlete.email ?? "—"} />
-                  <InfoRow
-                    label="Fecha nac."
-                    value={formatBirthdate(athlete.birthdate)}
-                  />
-                  <InfoRow
-                    label="Edad"
-                    value={age != null ? `${age} años` : "—"}
-                  />
-                  <InfoRow
-                    label="Estado"
-                    value={athlete.is_active ? "Activo" : "Inactivo"}
-                  />
-                </dl>
-                {athlete.notes ? (
-                  <div className="mt-4 flex flex-col gap-1.5">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                      Notas
-                    </span>
-                    <p className="whitespace-pre-wrap text-sm text-foreground">
-                      {athlete.notes}
-                    </p>
-                  </div>
-                ) : null}
-
-                {/* Disponibilidad */}
-                <AvailabilitySection
-                  availableDays={athlete.available_days}
-                  weeklyHoursTarget={athlete.weekly_hours_target}
-                  constraintsNotes={athlete.constraints_notes}
-                />
-              </CardContent>
-            </Card>
+            {/* Ficha editable — sustituye al modal Y al bloque de solo
+                lectura que repetía estos mismos datos. */}
+              <AthleteEditCard
+              athleteId={athlete.id}
+              photoUrl={athlete.photo_url}
+              fieldOrigins={fieldOrigins}
+              defaultValues={{
+                first_name: athlete.first_name,
+                last_name: athlete.last_name,
+                email: athlete.email ?? "",
+                birthdate: athlete.birthdate ?? "",
+                notes: athlete.notes ?? "",
+                available_days:
+                  athlete.available_days.length > 0
+                    ? athlete.available_days
+                    : [1, 2, 3, 4, 5, 6, 7],
+                weekly_hours_target:
+                  athlete.weekly_hours_target != null
+                    ? String(athlete.weekly_hours_target)
+                    : "",
+                constraints_notes: athlete.constraints_notes ?? "",
+                current_fitness_level: athlete.current_fitness_level ?? "",
+                recovery_cycle_weeks:
+                  athlete.recovery_cycle_weeks != null
+                    ? String(athlete.recovery_cycle_weeks)
+                    : "",
+                min_weekly_hours:
+                  athlete.min_weekly_hours != null
+                    ? String(athlete.min_weekly_hours)
+                    : "",
+                max_weekly_hours:
+                  athlete.max_weekly_hours != null
+                    ? String(athlete.max_weekly_hours)
+                    : "",
+                modality: athlete.modality ?? "triathlon",
+                includes_gym: athlete.includes_gym,
+                years_training:
+                  athlete.years_training != null
+                    ? String(athlete.years_training)
+                    : "",
+                body_weight_kg:
+                  athlete.body_weight_kg != null
+                    ? String(athlete.body_weight_kg)
+                    : "",
+                performance_limiter_swim: athlete.performance_limiter_swim ?? "",
+                performance_limiter_bike: athlete.performance_limiter_bike ?? "",
+                performance_limiter_run: athlete.performance_limiter_run ?? "",
+                gender: athlete.gender ?? "",
+                menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
+                // Sin esto, editar cualquier otro campo del atleta BORRARÍA su id
+                // de intervals.icu: el input llegaría vacío y se guardaría null.
+                intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
+              }}
+            />
 
             {/* Niveles por disciplina */}
             <Card>
@@ -678,92 +627,5 @@ export default async function AthleteProfilePage({
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="text-sm text-foreground">{value}</dd>
-    </div>
-  );
-}
 
-interface AvailabilitySectionProps {
-  availableDays: number[];
-  weeklyHoursTarget: number | null;
-  constraintsNotes: string | null;
-}
 
-function AvailabilitySection({
-  availableDays,
-  weeklyHoursTarget,
-  constraintsNotes,
-}: AvailabilitySectionProps) {
-  const allSeven =
-    availableDays.length === 7 &&
-    WEEKDAYS.every((d) => availableDays.includes(d));
-  const isDefault = allSeven && weeklyHoursTarget == null && !constraintsNotes;
-
-  return (
-    <div className="mt-4 flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        Disponibilidad
-      </span>
-      {isDefault ? (
-        <p className="text-sm text-muted-foreground">
-          No configurada. Edita el atleta para definir días y horas objetivo.
-        </p>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <div
-              className="flex items-center gap-1"
-              role="group"
-              aria-label="Días disponibles"
-            >
-              {WEEKDAYS.map((d) => {
-                const active = availableDays.includes(d);
-                return (
-                  <span
-                    key={d}
-                    className={cn(
-                      "inline-flex h-6 w-6 items-center justify-center rounded text-[11px] font-medium",
-                      active
-                        ? "bg-foreground text-background"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {WEEKDAY_LABELS[d - 1]}
-                  </span>
-                );
-              })}
-            </div>
-            {weeklyHoursTarget != null ? (
-              <div className="flex items-baseline gap-1">
-                <span className="font-mono text-lg tabular-nums text-foreground">
-                  {weeklyHoursTarget}
-                </span>
-                <span className="text-xs text-muted-foreground">h/sem</span>
-              </div>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                Horas/semana no definidas
-              </span>
-            )}
-          </div>
-          {constraintsNotes ? (
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Restricciones
-              </span>
-              <p className="whitespace-pre-wrap text-sm text-foreground">
-                {constraintsNotes}
-              </p>
-            </div>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
-}
