@@ -123,15 +123,18 @@ async function main() {
     }
 
     for (const ev of list) {
-      // `workout_doc` es su formato interno: si está, el reloj tiene los pasos.
-      // Si solo hay descripción, el atleta lee el entreno pero no lo ejecuta.
-      const structured = ev.workout_doc ? "con estructura" : "solo texto";
+      // Contamos PASOS, no la presencia de `workout_doc`. Su API crea el doc
+      // igualmente para lo que no sabe parsear (el gimnasio, por ejemplo) y lo
+      // deja con `steps: []` — mirar solo si existe daba un falso positivo y
+      // decía "con estructura" de sesiones que llegaban en blanco.
+      const stepCount = ev.workout_doc?.steps?.length ?? 0;
+      const structured = stepCount > 0 ? `${stepCount} bloque(s)` : "solo texto";
       const mine = ev.external_id?.startsWith("eo-") ? "" : "  ← NO es nuestra";
       console.log(`  ${ev.start_date_local?.slice(0, 10)}  ${ev.type?.padEnd(5) ?? "?"}  ${structured.padEnd(15)}  ${ev.name}${mine}`);
     }
 
-    const structured = list.filter((e) => e.workout_doc).length;
-    console.log(`\n${list.length} sesiones, ${structured} con estructura para el reloj.`);
+    const withSteps = list.filter((e) => (e.workout_doc?.steps?.length ?? 0) > 0).length;
+    console.log(`\n${list.length} sesiones, ${withSteps} ejecutables en el reloj.`);
     return 0;
   }
 
