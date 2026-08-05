@@ -43,6 +43,7 @@ import {
   blockRoleLabel,
   isHighIntensityZone,
   cooldownRequirementForZone,
+  activationForMainZone,
   warmupGuidanceForLevel,
   objectiveMainGuidance,
   correctiveSessionTarget,
@@ -695,6 +696,37 @@ describe("cooldownRequirementForZone", () => {
     expect(cooldownRequirementForZone("Z6")).toMatch(/lactato/i)
     expect(containsCooldownOversell(cooldownRequirementForZone("Z6"))).toBe(false)
     expect(containsCooldownOversell(cooldownRequirementForZone("Z2"))).toBe(false)
+  })
+})
+
+describe("warmupGuidanceForLevel — la zona del main manda sobre la activación", () => {
+  it("mismo atleta, Z2 vs Z4: la guía NO puede ser la misma", () => {
+    // El bug: dependía solo del nivel, así que un Z2 continuo y un 8x200 Z4
+    // recibían la misma entrada palabra por palabra.
+    expect(warmupGuidanceForLevel(5, "Z2")).not.toBe(warmupGuidanceForLevel(5, "Z4"))
+  })
+
+  it("por debajo de VT1 (Z1-Z2) no se añade activación: los primeros largos YA son la rampa", () => {
+    expect(activationForMainZone("Z1")).toBeNull()
+    expect(activationForMainZone("Z2")).toBeNull()
+  })
+
+  it("entre umbrales (Z3-Z4) basta con encontrar el ritmo", () => {
+    expect(activationForMainZone("Z4")).toMatch(/progresivos cortos/i)
+  })
+
+  it("por encima de VT2 (Z5-Z6) hacen falta toques reales o se pierde la primera serie", () => {
+    expect(activationForMainZone("Z6")).toMatch(/cinética del VO2|toques REALES/i)
+  })
+
+  it("en neuromuscular (Z7-Z8) se enciende el sistema nervioso, no se acumula lactato", () => {
+    expect(activationForMainZone("Z8")).toMatch(/recuperación COMPLETA/i)
+    expect(activationForMainZone("Z8")).not.toMatch(/lactato(?!.*sin)/i)
+  })
+
+  it("sin zona declarada no inventa activación", () => {
+    expect(activationForMainZone(null)).toBeNull()
+    expect(activationForMainZone("")).toBeNull()
   })
 })
 

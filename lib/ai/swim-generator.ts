@@ -271,17 +271,48 @@ export function cooldownRequirementForZone(zone: string | null | undefined): str
  * niveles; se lo recuerda al LLM explícitamente en cada banda para que no lo
  * trate como "más seguridad".
  */
-export function warmupGuidanceForLevel(levelN: number): string {
+export function activationForMainZone(zone: string | null | undefined): string | null {
+  const m = zone ? /(\d+)/.exec(zone.trim()) : null;
+  const z = m ? Number(m[1]) : null;
+  if (z == null) return null;
+
+  // Bandas de la doctrina Cejuela ya fijada en `z1-base-clasificacion.md` §3
+  // (VT1 = techo de Z2, VT2 = techo de Z4). No es taxonomía nueva.
+  if (z <= 2) {
+    // Por debajo de VT1 los primeros largos YA son la rampa: añadir activación
+    // aquí es meter carga que nadie pidió.
+    return null;
+  }
+  if (z <= 4) {
+    return "ACTIVACIÓN (entre umbrales): unos progresivos cortos que toquen el ritmo del main. Solo hay que encontrar el ritmo, no potenciar.";
+  }
+  if (z <= 6) {
+    return "ACTIVACIÓN (por encima de VT2): rampa + toques REALES a la intensidad del main (p.ej. 4x50 fuertes con descanso amplio). La cinética del VO2 es lenta: sin esto se pierde la primera repetición entera.";
+  }
+  return "ACTIVACIÓN (neuromuscular): primers a velocidad máxima con recuperación COMPLETA, sin acumular lactato. Aquí no se calienta, se enciende el sistema nervioso — llegar «calentado y cansado» arruina la sesión.";
+}
+
+export function warmupGuidanceForLevel(
+  levelN: number,
+  /**
+   * Zona del bloque PRINCIPAL. Sin ella, esta función daba la misma entrada
+   * para un Z2 continuo que para un 8x200 Z4 del mismo atleta — el nivel
+   * calibra la COMPLEJIDAD, pero quien decide la activación es el main.
+   */
+  mainZone?: string | null,
+): string {
   const n = Math.max(1, Math.min(10, Math.round(levelN)));
   const ceilingPct = Math.round(WARMUP_VOLUME_SHARE_CEILING * 100);
+  const activation = activationForMainZone(mainZone);
+  const activationNote = activation ? ` ${activation}` : "";
   const ceilingNote = `TECHO DURO: nunca superes el ${ceilingPct}% del volumen TOTAL de la sesión — calentar de MÁS también perjudica el rendimiento (Neiva et al. 2015: 1800 m de calentamiento rindió peor que 600-1200 m antes de un 100 libre); no te pases "por seguridad".`;
   if (n <= 3) {
-    return `CORTO y simple (~15% del volumen): soltar fácil Z1-Z2 + un bloque de técnica suave, con una pincelada de activación (p.ej. 4x25 algo más vivos). No lo alargues ni metas material de carga. ${ceilingNote}`;
+    return `CORTO y simple (~15% del volumen): soltar fácil Z1-Z2 + un bloque de técnica suave, con una pincelada de activación (p.ej. 4x25 algo más vivos). No lo alargues ni metas material de carga.${activationNote} ${ceilingNote}`;
   }
   if (n <= 6) {
-    return `COMPLETO (~15-20% del volumen), 3 fases: soltar Z1-Z2 → técnica/drills → activación ASCENDENTE (builds/progresivos por zonas intermedias) que prepare el cuerpo sin fatigarlo. ${ceilingNote}`;
+    return `COMPLETO (~15-20% del volumen), 3 fases: soltar Z1-Z2 → técnica/drills → activación ASCENDENTE (builds/progresivos por zonas intermedias) que prepare el cuerpo sin fatigarlo.${activationNote} ${ceilingNote}`;
   }
-  return `COMPLETO y amplio (~20-25% del volumen), 3 fases: soltar Z1-Z2 (mezcla estilos) → técnica con material ligero → activación ASCENDENTE con varios builds/descendentes hasta Z3 y hacia la zona del main. VARÍA la forma respecto a otras sesiones. ${ceilingNote}`;
+  return `COMPLETO y amplio (~20-25% del volumen), 3 fases: soltar Z1-Z2 (mezcla estilos) → técnica con material ligero → activación ASCENDENTE con varios builds/descendentes hasta Z3 y hacia la zona del main. VARÍA la forma respecto a otras sesiones.${activationNote} ${ceilingNote}`;
 }
 
 /**
@@ -1308,7 +1339,7 @@ export function buildSwimPrompt(
 
   // Calentamiento estructurado y proporcional al nivel (evita el "400Z1" plano).
   if (p.include_warmup !== false) {
-    prompt += `\n\n## Calentamiento (estructúralo, no lo despaches)\n${warmupGuidanceForLevel(p.level_n)}`;
+    prompt += `\n\n## Calentamiento (estructúralo, no lo despaches)\n${warmupGuidanceForLevel(p.level_n, p.zone_code ?? null)}`;
   }
 
   // Entreno semilla/plantilla PRIORITARIO (antes de los ejemplos del catálogo).

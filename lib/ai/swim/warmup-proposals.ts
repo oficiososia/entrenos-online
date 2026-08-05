@@ -223,7 +223,9 @@ export function warmupCoherenceBrief(
       mainZone ?? "zona no declarada"
     }${mainVolumeM ? ` (${mainVolumeM} m de trabajo principal)` : ""}.`,
   );
-  parts.push(warmupGuidanceForLevel(levelN));
+  // La zona del main YA está en esta función: no pasarla era el bug — el
+  // nivel calibra la complejidad, pero quien decide la activación es el main.
+  parts.push(warmupGuidanceForLevel(levelN, mainZone));
   if (isHighIntensityZone(mainZone)) {
     parts.push(
       `PRIMING OBLIGATORIO: el main es de alta intensidad (${mainZone}), así que el calentamiento REMATA con un puente breve hacia esa zona (p.ej. 4x25 progresivos que lleguen a ${mainZone}, o un 100 build). Emítelo como un SEGUNDO segmento con role="preset". Ese puente es BREVE: como mucho un 15% del metraje del calentamiento; TODO lo demás va en Z1-Z2. No se entra en frío a un esfuerzo de ${mainZone}.`,
