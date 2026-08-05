@@ -81,7 +81,11 @@ export function PlanningPageShell({
     <div
       className={
         open
-          ? "grid h-full grid-cols-1 lg:grid-cols-[1fr_340px]"
+          // `2xl` y no `lg`: a 1024-1535px este panel de 340px + el de la
+          // biblioteca (300px) dejaban al calendario 321px de 1280 — 39px por
+          // dia, con el texto de la sesion cortado a la mitad. Por debajo de
+          // 1536 el copiloto se apila DEBAJO y el calendario recupera el ancho.
+          ? "grid h-full grid-cols-1 2xl:grid-cols-[1fr_340px]"
           : "grid h-full grid-cols-1"
       }
     >

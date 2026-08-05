@@ -364,7 +364,9 @@ export function PeriodizationTimeline({
       <div
         className={cn(
           "grid grid-cols-1 gap-4 transition-all duration-200",
-          panelOpen ? "lg:grid-cols-[1fr_300px]" : "lg:grid-cols-[1fr_40px]",
+          // Mismo motivo que el shell: por debajo de 1536px la biblioteca se
+          // apila debajo en vez de robarle 300px a los 7 dias.
+          panelOpen ? "2xl:grid-cols-[1fr_300px]" : "2xl:grid-cols-[1fr_40px]",
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
