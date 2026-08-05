@@ -438,3 +438,193 @@ describe("measureHardness — 2x60\" prog a Z8 R=3' (#2791) mide dos piezas", ()
     expect(m.longestBoutSeconds).toBe(30);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* P0-5 (decisión del coach 2026-08-05): la zona de la CELDA alimenta la medida */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Decisión del coach (2026-08-05): cuando una pieza de TRABAJO no lleva
+ * etiqueta de zona en el texto, la zona de la CELDA alimenta la medida. Hasta
+ * hoy ese trabajo contaba como recuperación EN SILENCIO: nado Z7 estaba ciega
+ * al 80 % (160/200 sin medir) y los `4x25` sin zona del v8 de nado Z6 activar
+ * fabricaban picos falsos (flag `za_falsos_parser`).
+ *
+ * La herencia es de MEDIDA, no de espina: la structure del coach no se toca.
+ * Reglas duras (docs/specs/autoria-directa-entrenador/zona-de-celda-en-la-medida.md):
+ *  (a) solo pasos con forma de trabajo — los `rest` siguen siendo rest;
+ *  (b) pasos con OTRA zona explícita, intocables;
+ *  (c) guard de unanimidad: si CUALQUIER paso no-rest del entreno declara una
+ *      zona distinta de la declarada por el caller, NO se hereda nada;
+ *  (d) sin zona declarada por el caller (cellZone/targetZone) NO hay herencia:
+ *      una llamada a secas mide exactamente igual que antes.
+ */
+function measureDescCell(
+  desc: string,
+  disc: "natacion" | "ciclismo" | "carrera",
+  cellZone: string,
+) {
+  const r = parseWorkoutDescription(desc, disc);
+  expect(r.structure).not.toBeNull();
+  return measureHardness(r.structure, { cellZone });
+}
+
+describe("measureHardness — la zona de la celda mide el trabajo mudo (P0-5)", () => {
+  it("18x50 c/1' (#498, nado Z7): de ciega a 18 piezas de 50", () => {
+    const m = measureDescCell("18x50 c/1'", "natacion", "Z7");
+    expect(m.measurable).toBe(true);
+    expect(m.unit).toBe("m");
+    expect(m.zoneSeconds).toBe(900);
+    expect(m.pieces).toBe(18);
+    expect(m.longestBoutSeconds).toBe(50);
+    expect(m.continuity).toBeCloseTo(1 / 18, 6);
+    // el send-off sigue cortando la racha (el arreglo de AYER no se deshace)
+    expect(m.densityReliable).toBe(false);
+    expect(m.hardness).toBeCloseTo(1 / 18, 6);
+  });
+
+  it("sin zona declarada, el mismo texto sigue sin medirse (regla d)", () => {
+    const m = measureDesc("18x50 c/1'", "natacion");
+    expect(m.measurable).toBe(false);
+  });
+
+  it("6x50 c/2' (b195-214): la pareja del test P0-1 ahora mide con la celda", () => {
+    const m = measureDescCell("6x50 c/2'", "natacion", "Z7");
+    expect(m.zoneSeconds).toBe(300);
+    expect(m.pieces).toBe(6);
+    expect(m.hardness).toBeCloseTo(1 / 6, 6);
+  });
+
+  it("2x(3x50 c/2' ) R';3' o 200Z1 (#5): la alternativa 'o 200Z1' es NOTA, no trabajo", () => {
+    const m = measureDescCell("2x(3x50 c/2’ ) R’;3’ o 200Z1", "natacion", "Z7");
+    expect(m.zoneSeconds).toBe(300); // 6x50 — el 200Z1 de la nota NO suma
+    expect(m.pieces).toBe(6);
+    expect(m.longestBoutSeconds).toBe(50);
+    // el R' de 3' va en segundos dentro de un entreno en metros: corta, no suma
+    expect(m.recoverySeconds).toBe(0);
+    expect(m.densityReliable).toBe(false);
+    expect(m.hardness).toBeCloseTo(1 / 6, 6);
+  });
+
+  it("10+9+8+…+1' r=3'Z1 (#2315, carrera Z3): el rest Z1 sigue siendo rest y la densidad es FIABLE", () => {
+    const m = measureDescCell("10+9+8+7+6+5+4+3+2+1' r=3'Z1", "carrera", "Z3");
+    expect(m.measurable).toBe(true);
+    expect(m.unit).toBe("s");
+    expect(m.zoneSeconds).toBe(3300); // 10'+9'+…+1'
+    expect(m.recoverySeconds).toBe(9 * 180); // regla (a): el rest no se vuelve trabajo
+    expect(m.pieces).toBe(10);
+    expect(m.longestBoutSeconds).toBe(600);
+    expect(m.densityReliable).toBe(true); // todo en segundos: sin crossUnit
+    expect(m.density).toBeCloseTo(3300 / 4920, 6);
+    expect(m.continuity).toBeCloseTo(600 / 3300, 6);
+    expect(m.hardness).toBeCloseTo(0.7 * (600 / 3300) + 0.3 * (3300 / 4920), 6);
+  });
+
+  it("5x6\" al 100% R'=2' (#652, bici Z8): pct/modificador sin zona TAMBIÉN hereda", () => {
+    const m = measureDescCell(`5x6" al 100% R'=2'`, "ciclismo", "Z8");
+    expect(m.measurable).toBe(true);
+    expect(m.zoneSeconds).toBe(30);
+    expect(m.recoverySeconds).toBe(600);
+    expect(m.pieces).toBe(5);
+    expect(m.hardness).toBeCloseTo(0.7 * 0.2 + 0.3 * (30 / 630), 6);
+  });
+
+  it("2x(3'+2'+1' r=1'30) r=3'z1 (#1386, carrera Z4): la pirámide muda mide de libro", () => {
+    const m = measureDescCell("2x(3'+2'+1' r=1'30) r=3'z1", "carrera", "Z4");
+    expect(m.zoneSeconds).toBe(720);
+    expect(m.recoverySeconds).toBe(720);
+    expect(m.pieces).toBe(6);
+    expect(m.longestBoutSeconds).toBe(180);
+    expect(m.densityReliable).toBe(true);
+    expect(m.hardness).toBeCloseTo(0.7 * 0.25 + 0.3 * 0.5, 6);
+  });
+});
+
+describe("measureHardness — herencia con etiquetas hermanas (guard de unanimidad)", () => {
+  it("v8 nado Z6: 3x(100Z6 C/2'15 + 4x25 C/45\") R=200Z1 (#36) — el pico falso se desinfla", () => {
+    const antes = measureDesc(`3x(100Z6 C/2'15 + 4x25 C/45") R=200Z1`, "natacion");
+    // sin celda, los 25s siguen fuera (za_falsos_parser: 300 medidos de 600)
+    expect(antes.zoneSeconds).toBe(300);
+    expect(antes.hardness).toBeCloseTo(1 / 3, 6);
+
+    const m = measureDescCell(`3x(100Z6 C/2'15 + 4x25 C/45") R=200Z1`, "natacion", "Z6");
+    expect(m.zoneSeconds).toBe(600); // 3x(100 + 4x25)
+    expect(m.pieces).toBe(15);
+    expect(m.longestBoutSeconds).toBe(100);
+    expect(m.recoverySeconds).toBe(600); // R=200Z1 en metros sí suma
+    expect(m.hardness).toBeCloseTo(100 / 600, 6); // 0,333 → 0,167
+  });
+
+  it("b124 v4: 2x(3x200Z6 r=100Z1 + 3x100 C/1'45)200Z1 (#596) — el volumen real es 1.800 clavado", () => {
+    const m = measureDescCell("2x(3x200Z6 r=100Z1 + 3x100 C/1’45)200Z1", "natacion", "Z6");
+    expect(m.zoneSeconds).toBe(1800); // za_falsos_parser curado: 1200 → 1800
+    expect(m.pieces).toBe(12);
+    expect(m.longestBoutSeconds).toBe(200);
+    expect(m.hardness).toBeCloseTo(200 / 1800, 6);
+  });
+
+  it("carrera Z4 #1565: 2x(1000Z4 r=2'+3x500 r=1')R=4'Z1 — los 500 dejan de contar como descanso", () => {
+    const antes = measureDesc("2x(1000Z4 r=2'+3x500 r=1')R=4'Z1", "carrera");
+    expect(antes.zoneSeconds).toBe(2000);
+    expect(antes.hardness).toBeCloseTo(0.5, 6); // la mentira: mitad "continua"
+
+    const m = measureDescCell("2x(1000Z4 r=2'+3x500 r=1')R=4'Z1", "carrera", "Z4");
+    expect(m.zoneSeconds).toBe(5000);
+    expect(m.pieces).toBe(8);
+    expect(m.longestBoutSeconds).toBe(1000);
+    expect(m.hardness).toBeCloseTo(0.2, 6);
+  });
+
+  it("b69 #386 (celda Z5, etiquetas Z6): el guard BLOQUEA — mejor sin medir que mal medido", () => {
+    const texto = `8x50/15" + 4x300 /100Z1 + 2x200/100Z1 (95%RZ6)`;
+    const antes = measureDesc(texto, "natacion");
+    const m = measureDescCell(texto, "natacion", "Z5");
+    // idéntico a la llamada a secas: los pasos mudos NO heredan Z5 con hermanos Z6
+    expect(m).toEqual(antes);
+    expect(m.zoneSeconds).toBe(1200); // solo los 4x300 etiquetados Z6 (8x50 y 2x200 van mudos)
+  });
+
+  it("mixta Z6/Z7 sin pasos mudos: idéntica con o sin celda (regla b)", () => {
+    const texto = `4x(60"Z6 r'=60"Z1 + 40"Z7) R'=3'`;
+    expect(measureDescCell(texto, "ciclismo", "Z7")).toEqual(measureDesc(texto, "ciclismo"));
+  });
+
+  it("entreno ya bien medido (23x300Z3 r=25\"Z1, b1 vi1): la celda no cambia NADA", () => {
+    const texto = `23x300Z3 r=25"Z1`;
+    const m = measureDescCell(texto, "carrera", "Z3");
+    expect(m).toEqual(measureDesc(texto, "carrera"));
+    expect(m.zoneSeconds).toBe(6900);
+    expect(m.pieces).toBe(23);
+  });
+
+  it("celda Z7 con etiquetas Z6 y pasos mudos: la celda NO secuestra el ranking ni hereda", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", distance_m: 50, target: { zone: "Z6" }, send_off_s: 120 },
+            { type: "interval", distance_m: 25 },
+          ],
+        },
+      ],
+    } as WorkoutStructure;
+    const m = measureHardness(s, { cellZone: "Z7" });
+    // la inferencia (Z6) sigue mandando el ranking; los 25 mudos NO heredan
+    expect(m.zoneSeconds).toBe(200);
+    expect(m.pieces).toBe(4);
+  });
+
+  it("una zona irreconocible en el trabajo bloquea la herencia (seguridad)", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 50, target: { zone: "suave" } },
+        { type: "interval", distance_m: 25 },
+      ],
+    } as WorkoutStructure;
+    expect(measureHardness(s, { cellZone: "Z7" }).measurable).toBe(false);
+  });
+});

@@ -821,15 +821,24 @@ export async function acceptNewWorkoutProposal(
     (async () => {
       try {
         const supa = await createClient();
+        // El embed workout_blocks→zones trae la zona de la CELDA: la medida
+        // hereda con ella el trabajo sin etiqueta (P0-5, lib/workouts/hardness.ts).
         const { data: wRow } = await supa
           .from("workouts")
-          .select("id, block_id, structure")
+          .select("id, block_id, structure, workout_blocks(zones(code))")
           .eq("id", result.workout_id)
           .maybeSingle();
         if (wRow) {
+          const cellZone =
+            (wRow as { workout_blocks?: { zones?: { code?: string | null } | null } | null })
+              .workout_blocks?.zones?.code ?? undefined;
           const { error: metricsErr } = await supa
             .from("workouts")
-            .update(computeWorkoutHardnessPatch(wRow.structure as WorkoutStructure | null))
+            .update(
+              computeWorkoutHardnessPatch(wRow.structure as WorkoutStructure | null, {
+                cellZone,
+              }),
+            )
             .eq("id", wRow.id);
           if (metricsErr) {
             console.error(

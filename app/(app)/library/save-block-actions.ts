@@ -280,12 +280,22 @@ export async function createBlockFromSegment(
   // recién creado no se quede sin medir. No hay sync de mecánica de escalera
   // aquí: este block nace con un único peldaño (variation_index=1) y
   // computeLadderMechanic exige >=2 medibles — ver block-hardness-sync.ts.
+  //
+  // La zona de la CELDA viaja con la medida (herencia del trabajo mudo,
+  // P0-5 — ver lib/workouts/hardness.ts). Best-effort: si la lectura falla,
+  // se mide sin celda y el backfill/guard lo pondrá al día.
+  const { data: zoneRow } = await supabase
+    .from("zones")
+    .select("code")
+    .eq("id", zone_id)
+    .maybeSingle();
+
   const { error: workoutInsertErr } = await supabase.from("workouts").insert({
     block_id: blockRow.id,
     variation_index: 1,
     description,
     structure_status: structureStatus,
-    ...computeWorkoutHardnessPatch(structure),
+    ...computeWorkoutHardnessPatch(structure, { cellZone: zoneRow?.code ?? undefined }),
   });
 
   if (workoutInsertErr) {

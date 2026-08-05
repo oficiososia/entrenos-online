@@ -52,6 +52,13 @@ export interface WorkoutHardnessPatch {
  * Dado el `structure` de un workout, calcula el patch completo de columnas
  * derivadas para escribir junto al INSERT/UPDATE que toca `structure`.
  *
+ * `opts.cellZone` — la zona de la CELDA (`workout_blocks.zone`). Los caminos
+ * de persistencia del catálogo DEBEN pasarla: sin ella, los pasos de trabajo
+ * sin etiqueta de zona no heredan la zona de la celda (decisión del coach
+ * 2026-08-05, P0-5) y la fila puede quedar sin medir o medida corta — y el
+ * guard de scripts/verify-hardness-metrics.ts (que sí la pasa) la reportará
+ * desincronizada en la siguiente pasada. Ver measureHardness/canInheritZone.
+ *
  * `measurable=false` (estructura vacía, sin zona objetivo, series por
  * distancia sin ritmo del atleta…) se traduce en columnas NULL, pero
  * `metrics_computed_at` se fija de todas formas: distingue "lo intentamos y
@@ -60,7 +67,7 @@ export interface WorkoutHardnessPatch {
  */
 export function computeWorkoutHardnessPatch(
   structure: WorkoutStructure | null | undefined,
-  opts?: { targetZone?: string; weights?: HardnessWeights },
+  opts?: { targetZone?: string; cellZone?: string; weights?: HardnessWeights },
 ): WorkoutHardnessPatch {
   const m = measureHardness(structure, opts);
   const metrics_computed_at = new Date().toISOString();

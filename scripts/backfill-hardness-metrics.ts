@@ -73,12 +73,12 @@ async function mapWithConcurrency<T>(items: T[], limit: number, fn: (item: T) =>
  * no toca lib/workouts/hardness.ts (que no expone un código de motivo). Las
  * tres causas posibles se leen directamente de sus guards de entrada.
  */
-function diagnoseUnmeasurable(structure: WorkoutStructure | null): string {
+function diagnoseUnmeasurable(structure: WorkoutStructure | null, cellZone: string | undefined): string {
   if (!structure || !Array.isArray(structure.steps) || structure.steps.length === 0) {
     return "sin estructura (vacía o nula)";
   }
-  if (!inferTargetZone(structure)) {
-    return "ningún tramo declara zona objetivo";
+  if (!inferTargetZone(structure) && !cellZone) {
+    return "ningún tramo declara zona objetivo (y sin zona de celda)";
   }
   return "sin unidad dominante o sin trabajo cuantificable en la zona objetivo";
 }
@@ -138,6 +138,37 @@ async function fetchBlocksByIds(supabase: Db, ids: number[]): Promise<Map<number
   return map;
 }
 
+/**
+ * block_id → código de zona de la CELDA ("Z7"). La medida lo necesita para la
+ * herencia de zona de los pasos de trabajo mudos (decisión del coach
+ * 2026-08-05, P0-5 — ver lib/workouts/hardness.ts, canInheritZone). Este
+ * script y verify-hardness-metrics.ts DEBEN pasar la misma zona o el guard
+ * reportaría desincronías fantasma.
+ */
+async function fetchBlockCellZones(supabase: Db): Promise<Map<number, string>> {
+  const { data: zoneRows, error: zErr } = await supabase.from("zones").select("id, code");
+  if (zErr) throw new Error(`leyendo zones: ${zErr.message}`);
+  const zoneCode = new Map<number, string>();
+  for (const z of zoneRows ?? []) zoneCode.set(z.id, z.code);
+
+  const map = new Map<number, string>();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("workout_blocks")
+      .select("id, zone_id")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`leyendo workout_blocks (zonas): ${error.message}`);
+    const page = data ?? [];
+    for (const b of page) {
+      const code = b.zone_id != null ? zoneCode.get(b.zone_id) : undefined;
+      if (code) map.set(b.id, code);
+    }
+    if (page.length < PAGE_SIZE) break;
+  }
+  return map;
+}
+
 async function main() {
   const supabase = buildSupabaseClient();
 
@@ -146,7 +177,8 @@ async function main() {
   console.log("═══════════════════════════════════════════════════════════════════════");
 
   const workouts = await fetchAllWorkouts(supabase);
-  console.log(`\nWorkouts leídos: ${workouts.length}`);
+  const cellZones = await fetchBlockCellZones(supabase);
+  console.log(`\nWorkouts leídos: ${workouts.length} · zonas de celda: ${cellZones.size}`);
 
   let measurableCount = 0;
   const unmeasurableReasons = new Map<string, number>();
@@ -159,13 +191,14 @@ async function main() {
 
   for (const row of workouts) {
     const structure = row.structure as WorkoutStructure | null;
-    const metrics = measureHardness(structure);
-    const patch = computeWorkoutHardnessPatch(structure);
+    const cellZone = cellZones.get(row.block_id);
+    const metrics = measureHardness(structure, { cellZone });
+    const patch = computeWorkoutHardnessPatch(structure, { cellZone });
 
     if (metrics.measurable) {
       measurableCount++;
     } else {
-      const reason = diagnoseUnmeasurable(structure);
+      const reason = diagnoseUnmeasurable(structure, cellZone);
       unmeasurableReasons.set(reason, (unmeasurableReasons.get(reason) ?? 0) + 1);
     }
 

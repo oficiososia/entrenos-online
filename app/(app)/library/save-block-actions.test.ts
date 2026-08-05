@@ -168,6 +168,12 @@ function makeSupabase(fx: SupabaseFixture) {
         return { data: rows, error: null };
       }
 
+      // SELECT path — zona de la CELDA para la medida (herencia P0-5): la
+      // action busca zones.code antes de computar el patch de dureza.
+      if (table === "zones") {
+        return { data: [{ code: "Z4" }], error: null };
+      }
+
       void selectCols;
       return { data: [], error: null };
     };
@@ -197,6 +203,13 @@ function makeSupabase(fx: SupabaseFixture) {
             data: row,
             error: row ? null : { message: "no rows" },
           };
+        }
+        return r;
+      },
+      async maybeSingle() {
+        const r = await exec();
+        if (Array.isArray(r.data)) {
+          return { data: r.data[0] ?? null, error: null };
         }
         return r;
       },

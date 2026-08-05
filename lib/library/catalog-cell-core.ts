@@ -136,6 +136,23 @@ export async function resolveCellIds(
   };
 }
 
+/**
+ * Código de zona de la CELDA de un block ya existente ("Z7"). Para los caminos
+ * que solo conocen el workout/block (aplicar variación referenciada) y aun así
+ * deben medir con herencia de zona de celda (P0-5 — ver
+ * lib/workouts/hardness.ts, canInheritZone). Best-effort: si no se puede leer,
+ * se mide sin celda (sin herencia) y el guard/backfill lo pondrá al día.
+ */
+async function fetchCellZoneOfBlock(supabase: Db, blockId: number): Promise<string | null> {
+  const { data } = await supabase
+    .from("workout_blocks")
+    .select("zones(code)")
+    .eq("id", blockId)
+    .maybeSingle();
+  const zones = (data as { zones?: { code?: string | null } | null } | null)?.zones;
+  return zones?.code ?? null;
+}
+
 /** Upsert de la variación base (variation_index=1) por block. */
 async function writeBaseVariation(
   supabase: Db,
@@ -144,6 +161,7 @@ async function writeBaseVariation(
   description: string,
   status: string,
   structure: WorkoutStructure | null,
+  cellZone: string | null,
 ): Promise<string | null> {
   const { data: existing } = await supabase
     .from("workouts")
@@ -158,7 +176,8 @@ async function writeBaseVariation(
     // D4.3: métricas de dureza DERIVADAS de `structure` — se recalculan en
     // cada escritura para que nunca se desincronicen en silencio (ver
     // lib/workouts/hardness-metrics.ts y la migración de estas columnas).
-    ...computeWorkoutHardnessPatch(structure),
+    // La zona de la CELDA viaja con la medida (herencia P0-5).
+    ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
   };
   if (existing) {
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
@@ -195,6 +214,7 @@ async function insertNextVariation(
   description: string,
   status: string,
   structure: WorkoutStructure | null,
+  cellZone: string | null,
   lineage?: VariationLineage,
 ): Promise<
   { ok: true; variation_index: number; workout_id: number } | { ok: false; error: string }
@@ -224,7 +244,7 @@ async function insertNextVariation(
       structure_status: status,
       structure: structure as never,
       // D4.3: métricas de dureza DERIVADAS — ver writeBaseVariation más arriba.
-      ...computeWorkoutHardnessPatch(structure),
+      ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
       // Solo se incluyen si el llamante pasa linaje (REFERENCIA→MODIFICACIÓN).
       ...(lineage?.parent_workout_id != null
         ? { parent_workout_id: lineage.parent_workout_id }
@@ -274,7 +294,7 @@ export async function upsertCellCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
+  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code);
   if (wErr) return { ok: false, error: wErr };
 
   // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
@@ -341,7 +361,7 @@ export async function upsertCellWithStructureCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure);
+  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code);
   if (!inserted.ok) return inserted;
 
   // D4.3: la nueva variación puede alargar (o crear) la escalera del block.
@@ -391,6 +411,9 @@ export async function applySwimVariationCore(
   if (targetErr) return { ok: false, error: readableSupabaseError(targetErr.message) };
   if (!target) return { ok: false, error: "El entreno de origen no existe." };
 
+  // Zona de la CELDA del block de origen — la medida hereda con ella (P0-5).
+  const cellZone = await fetchCellZoneOfBlock(supabase, target.block_id);
+
   if (mode === "replace") {
     const { error } = await supabase
       .from("workouts")
@@ -399,7 +422,7 @@ export async function applySwimVariationCore(
         structure: structure as never,
         structure_status: "manual",
         // D4.3: la estructura cambió → sus métricas de dureza también.
-        ...computeWorkoutHardnessPatch(structure),
+        ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
       })
       .eq("id", target.id);
     if (error) return { ok: false, error: readableSupabaseError(error.message) };
@@ -414,6 +437,7 @@ export async function applySwimVariationCore(
     desc,
     "manual",
     structure,
+    cellZone,
     { parent_workout_id: target.id, source: "llm_variation" },
   );
   if (!inserted.ok) return inserted;
@@ -510,7 +534,7 @@ export async function upsertCellsBatchCore(
       firstError ??= readableSupabaseError(blockErr?.message);
       continue;
     }
-    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure);
+    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code);
     if (wErr) {
       firstError ??= wErr;
       continue;
@@ -683,6 +707,7 @@ export async function setLadderCore(
       p.text.trim(),
       pp.status,
       pp.structure,
+      coord.zone_code,
     );
     if (wErr) firstError ??= wErr;
     else count++;

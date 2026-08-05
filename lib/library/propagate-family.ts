@@ -549,6 +549,17 @@ export async function propagateFamily(
   let canonicalLinked = false
   const now = new Date().toISOString()
 
+  // Zona de la familia (código "Z7"): los peldaños derivados se miden con la
+  // zona de su CELDA para que el trabajo sin etiqueta herede (P0-5 — ver
+  // lib/workouts/hardness.ts, canInheritZone). Una sola lectura para todos
+  // los niveles: la familia comparte zona por definición.
+  const { data: famZoneRow } = await supabase
+    .from("zones")
+    .select("code")
+    .eq("id", family.zone_id)
+    .maybeSingle()
+  const familyZoneCode: string | undefined = famZoneRow?.code ?? undefined
+
   // ── 5. Derivar cada nivel ─────────────────────────────────────────────────
   for (const levelRow of levelsToDerive) {
     // 5a. Upsert / leer el block-nivel derivado
@@ -634,8 +645,10 @@ export async function propagateFamily(
       // D4.3: métricas de dureza DERIVADAS de la estructura ESCALADA de ESTE
       // nivel (no de la semilla): cada nivel tiene su propia dosis, así que
       // recalculamos por peldaño derivado, no copiamos las del canónico.
+      // Con la zona de la celda: el trabajo mudo hereda (P0-5).
       const hardnessPatch = computeWorkoutHardnessPatch(
         peldanoPayload.structure as unknown as WorkoutStructure | null,
+        { cellZone: familyZoneCode },
       )
 
       if (existing) {

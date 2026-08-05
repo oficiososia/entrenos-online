@@ -28,6 +28,19 @@
  *
  * Trabaja sobre `workouts.structure`, no sobre el texto: la estructura ya
  * tiene duraciones, zonas y anidamiento resueltos.
+ *
+ * LA ZONA DE LA CELDA (decisión del coach, 2026-08-05). El coach escribe la
+ * zona UNA vez — en la coordenada de la celda — y muchas veces no la repite
+ * en el texto (`18x50 c/1'` en nado Z7, `2x(3'+2'+1' r=1'30)` en carrera Z4).
+ * Hasta hoy ese trabajo mudo contaba como recuperación EN SILENCIO: nado Z7
+ * estaba ciega al 80 % (P0-5, revision-catalogo-2026-08-05.md). Decisión:
+ * cuando una pieza de TRABAJO no lleva etiqueta de zona, la zona de la CELDA
+ * alimenta la medida (`opts.cellZone`, ver `canInheritZone` para las reglas).
+ * La herencia es de MEDIDA, no de espina: la `structure` del coach no se
+ * reescribe — por eso vive AQUÍ y no en el parser ni en una normalización
+ * previa (que fabricarían etiquetas que el coach nunca escribió), ni en
+ * computeWorkoutHardnessPatch (que es una capa de traducción sin criterio
+ * propio sobre qué es trabajo).
  */
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -169,6 +182,60 @@ function zoneRank(zone: string): number | null {
 }
 
 /**
+ * ¿Pueden los pasos de TRABAJO sin etiqueta de zona heredar la zona declarada
+ * por el caller? (la decisión del coach del 2026-08-05: «la zona de la CELDA
+ * alimenta la medida»).
+ *
+ * El criterio exacto — GUARD DE UNANIMIDAD, conservador a propósito:
+ *
+ *   1. Sin zona declarada (`cellZone`/`targetZone` en opts) NO hay herencia.
+ *      La inferencia sola no basta: heredar la zona "inferida" de un texto
+ *      mudo sería fabricar medida de la nada, y una llamada a secas debe
+ *      medir exactamente igual que siempre.
+ *   2. Se hereda SOLO si TODOS los pasos no-rest del entreno que declaran
+ *      zona declaran EXACTAMENTE la del caller (vacuamente cierto si ninguno
+ *      declara). Un solo paso de trabajo con OTRA zona — `4x300…Z6` en una
+ *      celda Z5 (b69), las rotaciones multi-zona de bici Z6 (b155-164) — y no
+ *      se hereda NADA: ahí el texto demuestra que etiqueta lo que quiere
+ *      etiquetar, y el paso mudo es genuinamente ambiguo (¿técnica? ¿andamio?
+ *      ¿la zona de la celda?). Mejor sin medir que mal medido.
+ *   3. Una zona irreconocible (`"suave"`, texto libre) en un paso de trabajo
+ *      también bloquea: no podemos verificar la unanimidad.
+ *   4. Los `rest` no votan ni heredan (regla dura: un descanso es descanso,
+ *      diga lo que diga su zona — el arreglo del P0-1 de ayer no se toca).
+ *
+ * El guard mira el árbol ENTERO, no solo el grupo de hermanos: un `4x25` mudo
+ * anidado junto a un `100Z6` en celda Z7 es igual de ambiguo esté al lado o
+ * un nivel más arriba, y la regla global es más fácil de razonar y de
+ * auditar en SQL. Verificado contra el catálogo (2026-08-05): bloquea 46
+ * filas ambiguas (b69-72, b155-164, b255-260) y desbloquea 434 mudas
+ * unánimes (nado Z7 entera, bici Z8 entera, `10+9+…+1'` de carrera Z3…).
+ */
+function canInheritZone(steps: readonly Step[], declaredZone: string | undefined): boolean {
+  if (!declaredZone) return false;
+  const declaredRank = zoneRank(declaredZone);
+  if (declaredRank === null) return false;
+  let unanimous = true;
+  const visit = (list: readonly Step[]) => {
+    for (const s of list) {
+      if (!unanimous) return;
+      if (s.type !== "rest") {
+        const z = s.target?.zone;
+        // zoneRank(z) !== declaredRank cubre a la vez "otra zona" y "zona
+        // irreconocible" (null !== número).
+        if (typeof z === "string" && zoneRank(z) !== declaredRank) {
+          unanimous = false;
+          return;
+        }
+      }
+      if (s.children) visit(s.children);
+    }
+  };
+  visit(steps);
+  return unanimous;
+}
+
+/**
  * Aplana la estructura a tramos, aplicando las repeticiones. Cada repetición
  * de un `repeat` se expande de verdad (no se multiplica el total) porque el
  * TROZO MÁS LARGO depende de si los tramos son consecutivos o no.
@@ -186,15 +253,16 @@ function flatten(
   unit: "s" | "m",
   out: FlatSegment[],
   workTolerance: number,
+  inheritZone: boolean,
 ): void {
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
-      for (let i = 0; i < reps; i++) flatten(s.children, targetZone, unit, out, workTolerance);
+      for (let i = 0; i < reps; i++) flatten(s.children, targetZone, unit, out, workTolerance, inheritZone);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -221,14 +289,23 @@ function flatten(
     // Un `rest` explícito NUNCA es trabajo, diga la zona que diga. Para el
     // resto, cuenta como trabajo si su zona está a `workTolerance` escalones o
     // menos por debajo de la objetivo (ver DEFAULT_WORK_TOLERANCE: los mixtos).
+    //
+    // Un paso de trabajo SIN etiqueta de zona (target.zone ausente — puede
+    // llevar pct/modificador, como el `al 100%` de bici Z8) hereda la zona
+    // declarada por el caller si `canInheritZone` dio permiso (la decisión de
+    // la zona de la celda, P0-5). Antes caía a `inZone=false` y contaba como
+    // recuperación EN SILENCIO. Un paso con etiqueta que no parsea ("suave")
+    // sigue fuera de zona, como siempre — la herencia es solo para los mudos.
     const targetRank = zoneRank(targetZone);
     const segRank = typeof zone === "string" ? zoneRank(zone) : null;
     const inZone =
       s.type !== "rest" &&
-      segRank !== null &&
-      targetRank !== null &&
-      segRank <= targetRank &&
-      targetRank - segRank <= workTolerance;
+      (typeof zone !== "string"
+        ? inheritZone
+        : segRank !== null &&
+          targetRank !== null &&
+          segRank <= targetRank &&
+          targetRank - segRank <= workTolerance);
     out.push({ inZone, amount });
     // La SALIDA de natación (`c/…` → `send_off_s`) lleva el descanso DENTRO
     // del ciclo: se nada la pieza y se ESPERA hasta el siguiente arranque. La
@@ -293,12 +370,28 @@ function dominantUnit(steps: readonly Step[]): "s" | "m" | null {
 }
 
 /**
- * Mide la dureza de una estructura. `targetZone` opcional: si no se pasa, se
- * infiere como la zona más alta presente.
+ * Mide la dureza de una estructura.
+ *
+ * - `targetZone` opcional: zona objetivo IMPUESTA por el caller — pisa la
+ *   inferencia (así miden el generador de peldaños y las alternativas, que
+ *   evalúan candidatos CONTRA la zona de su celda).
+ * - `cellZone` opcional: la zona de la CELDA del catálogo
+ *   (`workout_blocks.zone` → la pasan los caminos de PERSISTENCIA). NO pisa
+ *   la inferencia — un entreno mixto se sigue midiendo contra su zona más
+ *   alta, la doctrina de DEFAULT_WORK_TOLERANCE — pero (a) sirve de objetivo
+ *   cuando el texto no declara ninguna zona, y (b) habilita la herencia de
+ *   zona para pasos de trabajo mudos (`canInheritZone`).
+ * - Sin ninguna de las dos, se infiere la zona más alta presente y NO hay
+ *   herencia: una llamada a secas mide exactamente igual que siempre.
  */
 export function measureHardness(
   structure: WorkoutStructure | null | undefined,
-  opts?: { targetZone?: string; weights?: HardnessWeights; workTolerance?: number },
+  opts?: {
+    targetZone?: string;
+    cellZone?: string;
+    weights?: HardnessWeights;
+    workTolerance?: number;
+  },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
     unit: null,
@@ -314,14 +407,28 @@ export function measureHardness(
   };
   if (!structure || !Array.isArray(structure.steps) || structure.steps.length === 0) return empty;
 
-  const targetZone = opts?.targetZone ?? inferTargetZone(structure);
+  // Prioridad del objetivo: la imposición del caller > lo que el texto declara
+  // > la celda como último recurso (un texto totalmente mudo en una celda
+  // conocida — el corazón del P0-5). La celda NUNCA pisa la inferencia.
+  const targetZone = opts?.targetZone ?? inferTargetZone(structure) ?? opts?.cellZone ?? null;
   if (!targetZone) return empty;
 
   const unit = dominantUnit(structure.steps);
   if (!unit) return empty;
 
+  // La herencia se evalúa contra la zona DECLARADA por el caller (celda u
+  // objetivo impuesto), nunca contra la inferida — ver canInheritZone.
+  const inheritZone = canInheritZone(structure.steps, opts?.cellZone ?? opts?.targetZone);
+
   const flat: FlatSegment[] = [];
-  flatten(structure.steps, targetZone, unit, flat, opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE);
+  flatten(
+    structure.steps,
+    targetZone,
+    unit,
+    flat,
+    opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE,
+    inheritZone,
+  );
   if (flat.length === 0) return empty;
 
   let zoneSeconds = 0;

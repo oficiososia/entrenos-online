@@ -162,7 +162,7 @@ export async function editAssignmentStructure(
   const { data: workout, error: workoutErr } = await supabase
     .from("workouts")
     .select(
-      "id, block_id, source, parent_workout_id, description, workout_blocks ( disciplines ( code ) )",
+      "id, block_id, source, parent_workout_id, description, workout_blocks ( disciplines ( code ), zones ( code ) )",
     )
     .eq("id", assignment.workout_id)
     .maybeSingle();
@@ -173,9 +173,14 @@ export async function editAssignmentStructure(
   }
 
   const workoutNested = workout as unknown as {
-    workout_blocks: { disciplines: { code: string } | null } | null;
+    workout_blocks: {
+      disciplines: { code: string } | null;
+      zones: { code: string } | null;
+    } | null;
   };
   const discCode = workoutNested.workout_blocks?.disciplines?.code ?? null;
+  // Zona de la CELDA — la medida de la copia hereda con ella (P0-5).
+  const cellZone = workoutNested.workout_blocks?.zones?.code ?? null;
   if (!DISCIPLINE_CODES.includes(discCode as DisciplineCode)) {
     return {
       ok: false,
@@ -218,6 +223,7 @@ export async function editAssignmentStructure(
           structure,
           disciplineCode,
           fallbackDescription: workout.description ?? "",
+          cellZone,
         }) as never,
       )
       .eq("id", vehicle.workoutId);
@@ -250,6 +256,7 @@ export async function editAssignmentStructure(
       structure,
       disciplineCode,
       fallbackDescription: workout.description ?? "",
+      cellZone,
     });
 
     const { data: inserted, error: insErr } = await supabase

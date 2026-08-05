@@ -178,6 +178,8 @@ export function buildCoachCopyWorkoutInsert(args: {
   structure: WorkoutStructure;
   disciplineCode: DisciplineCode;
   fallbackDescription: string;
+  /** Zona de la CELDA del block ("Z7") — la medida hereda con ella (P0-5). */
+  cellZone?: string | null;
 }): CoachCopyWorkoutInsert {
   return {
     block_id: args.blockId,
@@ -192,7 +194,7 @@ export function buildCoachCopyWorkoutInsert(args: {
     source: COACH_COPY_SOURCE,
     parent_workout_id: args.parentWorkoutId,
     peldano_locked: true,
-    ...computeWorkoutHardnessPatch(args.structure),
+    ...computeWorkoutHardnessPatch(args.structure, { cellZone: args.cellZone ?? undefined }),
   };
 }
 
@@ -211,6 +213,8 @@ export function buildCoachCopyWorkoutUpdate(args: {
   structure: WorkoutStructure;
   disciplineCode: DisciplineCode;
   fallbackDescription: string;
+  /** Zona de la CELDA del block ("Z7") — la medida hereda con ella (P0-5). */
+  cellZone?: string | null;
 }): CoachCopyWorkoutUpdate {
   return {
     description: describeEditedStructure(
@@ -220,7 +224,7 @@ export function buildCoachCopyWorkoutUpdate(args: {
     ),
     structure: args.structure,
     structure_status: "manual",
-    ...computeWorkoutHardnessPatch(args.structure),
+    ...computeWorkoutHardnessPatch(args.structure, { cellZone: args.cellZone ?? undefined }),
   };
 }
 

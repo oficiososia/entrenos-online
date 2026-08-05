@@ -41,6 +41,24 @@ function buildFake(opts: FakeOpts) {
   const updated: Array<{ payload: Record<string, unknown>; id: unknown }> = [];
 
   function from(table: string) {
+    // Zona de la CELDA del block de origen (herencia P0-5, ver
+    // fetchCellZoneOfBlock en catalog-cell-core.ts): la medida se calcula con
+    // ella. Con la estructura ya etiquetada Z3, heredar Z3 no cambia nada.
+    if (table === "workout_blocks") {
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                maybeSingle() {
+                  return Promise.resolve({ data: { zones: { code: "Z3" } }, error: null });
+                },
+              };
+            },
+          };
+        },
+      };
+    }
     if (table !== "workouts") throw new Error(`tabla inesperada: ${table}`);
 
     return {

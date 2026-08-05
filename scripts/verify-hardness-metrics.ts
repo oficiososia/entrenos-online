@@ -112,6 +112,37 @@ async function fetchAllBlocks(supabase: Db): Promise<BlockRow[]> {
   return all;
 }
 
+/**
+ * block_id → código de zona de la CELDA. El recálculo fresco DEBE medir con
+ * la misma zona de celda que los caminos de escritura y el backfill
+ * (herencia de zona de los pasos mudos — decisión del coach 2026-08-05,
+ * P0-5, ver lib/workouts/hardness.ts): si este guard midiera a secas,
+ * reportaría desincronía fantasma en cada fila que heredó zona.
+ */
+async function fetchBlockCellZones(supabase: Db): Promise<Map<number, string>> {
+  const { data: zoneRows, error: zErr } = await supabase.from("zones").select("id, code");
+  if (zErr) throw new Error(`leyendo zones: ${zErr.message}`);
+  const zoneCode = new Map<number, string>();
+  for (const z of zoneRows ?? []) zoneCode.set(z.id, z.code);
+
+  const map = new Map<number, string>();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("workout_blocks")
+      .select("id, zone_id")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`leyendo workout_blocks (zonas): ${error.message}`);
+    const page = data ?? [];
+    for (const b of page) {
+      const code = b.zone_id != null ? zoneCode.get(b.zone_id) : undefined;
+      if (code) map.set(b.id, code);
+    }
+    if (page.length < PAGE_SIZE) break;
+  }
+  return map;
+}
+
 /** Columnas que difieren entre lo persistido y el recálculo fresco (para el informe). */
 function diffFields(
   current: { measure_unit: string | null; zone_amount: number | null; recovery_amount: number | null; longest_bout: number | null; pieces: number | null; density: number | null; continuity: number | null; hardness: number | null },
@@ -140,6 +171,7 @@ async function main() {
 
   const workouts = await fetchAllWorkouts(supabase);
   const blocks = await fetchAllBlocks(supabase);
+  const cellZones = await fetchBlockCellZones(supabase);
   console.log(`\nWorkouts: ${workouts.length} · workout_blocks: ${blocks.length}`);
 
   /* ── 1. Workouts: lo persistido vs. measureHardness(structure) fresco ──── */
@@ -151,8 +183,9 @@ async function main() {
 
   for (const row of workouts) {
     const structure = row.structure as WorkoutStructure | null;
-    const metrics = measureHardness(structure);
-    const fresh = computeWorkoutHardnessPatch(structure);
+    const cellZone = cellZones.get(row.block_id);
+    const metrics = measureHardness(structure, { cellZone });
+    const fresh = computeWorkoutHardnessPatch(structure, { cellZone });
 
     if (row.metrics_computed_at == null) {
       pending++;

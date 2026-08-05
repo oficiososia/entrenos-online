@@ -122,6 +122,29 @@ describe("computeWorkoutHardnessPatch", () => {
     expect(patch.recovery_amount).toBe(800);
     expect(patch.pieces).toBe(8);
   });
+
+  it("cellZone atraviesa hasta la medida: 18x50 c/1' se mide con la celda y no sin ella (P0-5)", () => {
+    const sinZona: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 18,
+          children: [{ type: "interval", distance_m: 50, send_off_s: 60 }],
+        },
+      ],
+    } as WorkoutStructure;
+
+    const aSecas = computeWorkoutHardnessPatch(sinZona);
+    expect(aSecas.hardness).toBeNull(); // sin celda declarada, honesto: no medible
+
+    const conCelda = computeWorkoutHardnessPatch(sinZona, { cellZone: "Z7" });
+    expect(conCelda.measure_unit).toBe("m");
+    expect(conCelda.zone_amount).toBe(900);
+    expect(conCelda.pieces).toBe(18);
+    expect(conCelda.longest_bout).toBe(50);
+    expect(conCelda.hardness).toBeCloseTo(1 / 18, 6);
+  });
 });
 
 describe("classifyProgressionMechanic", () => {
