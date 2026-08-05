@@ -308,6 +308,19 @@ const generateWorkoutAlternative = tool({
         };
       }
 
+      // La ESPINA ENTERA de la celda queda fuera de la reutilización, no solo
+      // la semilla: "dame una alternativa" respondida con el peldaño vecino —
+      // que el coach ya tiene delante en su escalera — no aporta nada (cazado
+      // en probe en vivo 2026-08-05: devolvía el peldaño 2 como "alternativa"
+      // del 1). Las COLGADAS previas sí participan: reutilizar una alternativa
+      // ya generada es respuesta legítima ("ya tienes una igual de dura").
+      const { data: spineRows } = await supabase
+        .from("workouts")
+        .select("id")
+        .eq("block_id", seed.blockId)
+        .not("variation_index", "is", null);
+      const spineIds = (spineRows ?? []).map((r) => (r as { id: number }).id);
+
       const proposal = await findOrGenerateRung(
         supabase,
         {
@@ -317,9 +330,7 @@ const generateWorkoutAlternative = tool({
           volumen: { modo: "igual" },
           // "volumen igual" en este verbo es ±3% — más estricto que el 5% de celda.
           volumeToleranceRatio: 0.03,
-          // La semilla cumple su propia dureza por definición: excluida de la
-          // búsqueda de reutilización (si no, el verbo devolvería siempre el original).
-          excludeWorkoutIds: [seed.id],
+          excludeWorkoutIds: spineIds.length > 0 ? spineIds : [seed.id],
         },
         { usageTool: "generate_workout_alternative" },
       );

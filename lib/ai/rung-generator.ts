@@ -512,25 +512,39 @@ interface VolumeAnchor {
 }
 
 /**
- * Ancla de volumen de la celda: preferentemente `workout_blocks.zone_volume_*`
- * (invariante ya backfileada — migration 20260620160000_zone_volume_backfill.sql
- * — fuente de verdad única para TODA la celda cuando existe); si no está
- * backfileada, la MEDIANA de lo medido en los hermanos (robusta a un hermano
- * suelto mal parseado).
+ * Ancla de volumen de la celda. El canónico `workout_blocks.zone_volume_*`
+ * manda SOLO si está en la MISMA unidad que el contenido real de la celda:
+ * en carrera el Excel canoniza la coordenada en minutos ("36′") pero los
+ * entrenos se escriben en METROS (18x500 → 9000) — anclar a 2160 s ahí hacía
+ * que la búsqueda nunca reutilizara (comparaba 2160 s contra 9000 m), que la
+ * generación escribiera peldaños en minutos para una celda de metros y que la
+ * verificación los diera por buenos (cazado en probe en vivo 2026-08-05,
+ * block 18). Con hermanos medibles, su unidad define la de la celda; el
+ * canónico en esa unidad es fuente de verdad, el canónico en la OTRA unidad
+ * es solo la coordenada del Excel. Sin hermanos medibles, el canónico que
+ * exista; la mediana de los hermanos como último recurso (robusta a un
+ * hermano suelto mal parseado).
  */
 function deriveAnchorVolume(cell: CellRow, measured: SiblingMeasured[]): VolumeAnchor | null {
+  const siblingUnit = measured.length > 0 ? measured[0]!.metrics.unit : null;
+
+  if (siblingUnit === "s" && cell.zoneVolumeSeconds != null && cell.zoneVolumeSeconds > 0) {
+    return { amount: cell.zoneVolumeSeconds, unit: "s" };
+  }
+  if (siblingUnit === "m" && cell.zoneVolumeMeters != null && cell.zoneVolumeMeters > 0) {
+    return { amount: cell.zoneVolumeMeters, unit: "m" };
+  }
+  if (siblingUnit) {
+    const amounts = measured.map((m) => m.metrics.zoneSeconds).sort((a, b) => a - b);
+    return { amount: amounts[Math.floor(amounts.length / 2)]!, unit: siblingUnit };
+  }
   if (cell.zoneVolumeSeconds != null && cell.zoneVolumeSeconds > 0) {
     return { amount: cell.zoneVolumeSeconds, unit: "s" };
   }
   if (cell.zoneVolumeMeters != null && cell.zoneVolumeMeters > 0) {
     return { amount: cell.zoneVolumeMeters, unit: "m" };
   }
-  if (measured.length === 0) return null;
-  const unit = measured[0]!.metrics.unit;
-  if (!unit) return null;
-  const amounts = measured.map((m) => m.metrics.zoneSeconds).sort((a, b) => a - b);
-  const amount = amounts[Math.floor(amounts.length / 2)]!;
-  return { amount, unit };
+  return null;
 }
 
 /**
@@ -608,7 +622,13 @@ function searchCatalog(
 
 const RungOutputSchema = z.object({
   text: z.string().min(1).max(400),
-  rationale: z.string().max(400).optional(),
+  // Requerido, no .optional(): el modo estricto de structured outputs de
+  // OpenAI exige TODAS las propiedades en `required` y rechaza el esquema
+  // entero si falta una — un .optional() aquí rompe la llamada con
+  // "Missing 'rationale'" antes de generar nada (cazado en probe en vivo
+  // 2026-08-05; los tests no lo ven porque mockean el LLM). El prompt ya
+  // pide siempre "un rationale de 1 frase".
+  rationale: z.string().max(400),
 });
 
 function formatAmount(amount: number, unit: Unit): string {

@@ -71,6 +71,8 @@ function makeSupabase(opts: {
   seedRow: Record<string, unknown> | null;
   insertResult?: { data: { id: number } | null; error: { code?: string; message?: string } | null };
   familyBlocks?: Array<Record<string, unknown>>;
+  /** Espina de la celda de la semilla (query awaited sobre workouts). */
+  spineRows?: Array<{ id: number }>;
 }) {
   const inserts: InsertRecord[] = [];
   const supabase = {
@@ -102,7 +104,7 @@ function makeSupabase(opts: {
           Promise.resolve(
             table === "workout_blocks"
               ? { data: opts.familyBlocks ?? [], error: null }
-              : { data: [], error: null },
+              : { data: opts.spineRows ?? [], error: null },
           ).then(onFulfilled, onRejected),
       };
       return builder;
@@ -187,8 +189,15 @@ describe("generate_workout_alternative", () => {
     expect(insert.values).toHaveProperty("hardness");
   });
 
-  it("pide al generador dureza de la semilla ±0,05, volumen igual ±3% y EXCLUYE la semilla de la búsqueda", async () => {
-    state.supabase = makeSupabase({ seedRow: SEED_ROW });
+  it("pide al generador dureza de la semilla ±0,05, volumen igual ±3% y EXCLUYE la espina ENTERA de la búsqueda", async () => {
+    // La celda tiene 3 peldaños: "dame una alternativa" no puede responderse
+    // con el peldaño vecino que el coach ya tiene delante (cazado en probe en
+    // vivo 2026-08-05) — se excluye la espina completa; las colgadas previas
+    // sí participan en la reutilización.
+    state.supabase = makeSupabase({
+      seedRow: SEED_ROW,
+      spineRows: [{ id: 51 }, { id: 52 }, { id: 53 }],
+    });
 
     await alternativeTools.generate_workout_alternative.execute!(
       { workout_id: 51 } as never,
@@ -201,7 +210,7 @@ describe("generate_workout_alternative", () => {
     expect(params.tolerancia).toBe(0.05);
     expect(params.volumen).toEqual({ modo: "igual" });
     expect(params.volumeToleranceRatio).toBe(0.03);
-    expect(params.excludeWorkoutIds).toEqual([51]);
+    expect(params.excludeWorkoutIds).toEqual([51, 52, 53]);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const opts: any = state.generateOpts[0];
     expect(opts.usageTool).toBe("generate_workout_alternative");
