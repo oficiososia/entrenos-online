@@ -1,8 +1,26 @@
 # Swim Pro — autoría de natación POR PARTES
 
-> Estado: **DISEÑO** (2026-08-04). Sin código. Arco padre: `entrenos-complejos` (Eje A),
+> Estado: **F1 CONSTRUIDA** (2026-08-05). Diseño aprobado por el coach el 2026-08-05 con
+> sus **tres decisiones ya cerradas** (ver §7). Arco padre: `entrenos-complejos` (Eje A),
 > `autoria-directa-entrenador`. Referencia de producto: **MySwimPro** (una sesión son
 > secciones —warmup / drill / main / cooldown— y cada una se edita por separado).
+>
+> **Hermano:** [`swim-pro-tecnica.md`](./swim-pro-tecnica.md) — el generador de BLOQUES DE
+> TÉCNICA por carencia (`generate_swim_technique_block`), encargo del coach del mismo día:
+> "que nos ayude a hacer planes de natación de más calidad, con más técnicas y demás".
+>
+> **Qué hay construido y qué no** (2026-08-05):
+>
+> | Pieza | Estado |
+> |---|---|
+> | `edit_swim_part` sobre la propuesta VIVA (F1) | ✅ `lib/ai/swim/edit-part.ts` |
+> | Invariantes I1-I5 verificados en código | ✅ `lib/ai/swim/part-invariants.ts` |
+> | `generate_swim_technique_block` | ✅ `lib/ai/swim/technique-block.ts` |
+> | Migración de rol/reutilizables | ✍️ **escrita, NO aplicada** — `supabase/migrations/20260805210000_swim_role_survives_save.sql` |
+> | `compose_swim_session` | ⏳ **siguiente lote** |
+> | Persistencia de partes + `edit_swim_part` sobre `session_id` guardada | ⏳ **siguiente lote** (necesita la migración aplicada) |
+> | `swap_from_library` | ⏳ siguiente lote |
+> | UI (acciones por segmento, diff, `/sessions/[id]`) | ⏳ siguiente lote |
 
 ## 1. Qué es el Swim Pro
 
@@ -147,15 +165,22 @@ de calentamiento. `propose_swim_warmups` **se queda como está** y pasa a ser el
 
 ## 6. Orden de implementación
 
-### F1 — Editar UNA parte (el hueco, en su versión más pequeña)
+### F1 — Editar UNA parte (el hueco, en su versión más pequeña) — ✅ **HECHA (2026-08-05)**
 Sobre la **propuesta viva de la card** (aún sin tocar persistencia). `edit_swim_part` con
-`regenerate` + `transform`.
-- *Reutiliza:* `generateSwimBlock`, `generateSwimBlockVariation`, `proposeSwimWarmups`,
-  `mainPatternForLevel`, todas las guardas, el splicing verbatim de `assembleSwimVariation`.
-- *Nuevo:* selector de parte, splicer genérico por rol, chequeo I1/I2/I3, `partCoherenceBrief`
-  (generalización de `warmupCoherenceBrief` a los 7 roles), acciones por segmento en la card.
+`regenerate` + `transform` + `remove`.
+- *Reutiliza:* `proposeSwimWarmups` (warmup/cooldown), `mainPatternForLevel` (main,
+  determinista), `generateSwimBlock` (preset/pull/kick), `transformSwimWorkout` con el ámbito
+  reducido a un segmento, y `assembleSwimStructure` **parte a parte** (que es como hereda I5
+  entera sin reimplementar ni una guarda).
+- *Nuevo:* `sliceSegments` (rebanar la sesión en partes con SUS pasos), `selectPart` (que **no**
+  resuelve un rol ambiguo a ciegas: devuelve las candidatas y se pregunta), splicer genérico,
+  y `checkVerbatim`/`checkPartMeters`/`checkSessionVolume`/`detectStaleParts`.
+- *Añadido sobre el diseño:* `drill` → `regenerate` delega en
+  **`generateSwimTechniqueBlock`** ([`swim-pro-tecnica.md`](./swim-pro-tecnica.md)), así que
+  *"regenera la técnica: se le cae el codo"* ya funciona de punta a punta.
+- *Pendiente de F1:* la UI (acciones por segmento y diff). El motor y las tools están.
 
-### F2 — Que sobreviva al guardado
+### F2 — Que sobreviva al guardado — ⏳ **SIGUIENTE LOTE**
 Fidelidad de rol y de estructura (huecos 3 y 4) + `swap_from_library` + `compose_swim_session`.
 - *Reutiliza:* `saveSwimSessionToLibrary`, `saveSwimBlockToCatalog`, `session_segments`,
   `effectiveSegments`.
@@ -169,24 +194,61 @@ no sabe decir "este calentamiento no prepara este main").
 
 ---
 
-## Decisiones abiertas para el coach
+## 7. Decisiones del coach — **CERRADAS (2026-08-05)**
 
-1. **¿Cómo sobrevive el rol de natación al guardado?** Hoy `drill`/`preset`/`kick` se aplanan a
-   `warmup` y `pull` a `main` — y sin rol no hay edición por partes de lo guardado. Opciones:
-   (a) columna nueva `session_segments.swim_role` (limpio, migración); (b) prefijo legible en
-   `notes` (cero migración, frágil); (c) que cada parte sea una fila de `workouts` referenciada
-   por `workout_id`, con el rol viviendo ahí (más escritura, pero **hace la parte reutilizable**
-   y arregla también la estructura perdida). Mi recomendación: **(c) para las partes que el
-   coach marca como reutilizables, (a) para el resto**.
+Las tres estaban abiertas en el diseño. El coach las respondió y están **cableadas en código**,
+cada una con su test.
 
-2. **Al cambiar el main, ¿qué pasa con el calentamiento?** Tres posturas: (a) **avisar** y que
-   el coach decida —respeta I1, pero deja sesiones incoherentes si no mira—; (b) **regenerar en
-   cascada** las partes dependientes —coherente, pero pisa trabajo que el coach había aprobado—;
-   (c) **proponer** la parte afectada al lado, sin aplicarla. El diseño de arriba asume (a)+(c);
-   confírmalo o cámbialo, porque define el carácter del Swim Pro.
+### 7.1 · Cómo sobrevive el rol de natación al guardado → **(c) + (a)**
 
-3. **Si al cambiar una parte la sesión se sale del rango de volumen del nivel, ¿qué manda?**
-   (a) el **volumen** —reescalar otras partes, rompiendo el "deja lo demás"—; (b) el
-   **verbatim** —dejarlo fuera de rango con aviso—. Arriba mando (b) por I1. Es la misma tensión
-   que ya vive entre el piso absoluto de calentamiento y el techo del 25%, y prefiero
-   resolverla explícitamente una vez que arrastrarla.
+> **Las partes marcadas como REUTILIZABLES se guardan como ENTRENOS DE PLENO DERECHO**
+> —buscables y reutilizables en otras sesiones—, **y una columna de rol para el resto.**
+
+Es la mezcla que se recomendaba, confirmada. Se traduce en dos columnas:
+
+| Qué | Dónde | Para qué |
+|---|---|---|
+| `workout_blocks.swim_role` | catálogo | una parte promovida declara QUÉ parte es → se puede buscar "calentamientos de 600 m" y reutilizarla |
+| `session_segments.swim_role` | sesión | el rol fino de las partes de un solo uso, que se quedan inline |
+
+`segment_kind` **no se toca**: sigue siendo la vista genérica que consumen `effectiveSegments` y
+las demás disciplinas. Meterle siete valores habría roto a todo el que hoy hace
+`segment_kind = 'warmup'`.
+
+**Migración escrita y NO aplicada**:
+`supabase/migrations/20260805210000_swim_role_survives_save.sql`. Deliberadamente **sin
+backfill**: un `segment_kind='warmup'` viejo puede ser warmup, drill, preset o kick —el aplanado
+es justo lo que perdió esa información—, así que rellenarlo sería fabricar certeza en 3 de cada
+4 filas. `NULL` significa "no consta", y eso sí es un dato honesto.
+
+### 7.2 · Al cambiar el main, qué pasa con el calentamiento → **(a) + (c): avisar y proponer al lado**
+
+> **AVISAR y proponer el arreglo AL LADO. Nunca cascada: no se pisa trabajo ya aprobado por él.**
+
+`detectStaleParts` (`part-invariants.ts`) devuelve las partes descolgadas con su *reason* y su
+*suggestion*, y `staleWarning` las convierte en un aviso que dice explícitamente **"No la he
+tocado — tu trabajo no se pisa"**. Una parte obsoleta **no** invalida la edición
+(`achieved` sigue siendo `true`): es información, no un fallo.
+
+Hoy dispara con dos reglas: calentamiento sin puente hacia un main que ha pasado a Z4+, y vuelta
+a la calma por debajo del piso que pide la nueva zona pico.
+
+### 7.3 · Volumen fuera del rango del nivel → **(b): manda su palabra**
+
+> **Se hace lo que pide, se AVISA de que se sale del rango del nivel, y no se reescala nada.**
+
+`checkSessionVolume` devuelve `ok: true` **a propósito** —es un aviso, no una violación— más un
+warning que dice en voz alta que no se ha reescalado y por qué: *"tocar otras partes rompería el
+«deja lo demás»"*. La tensión I1-vs-volumen queda resuelta a favor de I1, una vez y explícitamente.
+
+### 7.4 · Lo que la construcción añadió a las tres decisiones
+
+Un cuarto caso que **no** estaba en el diseño y salió en la sonda en vivo: cuando el main lo
+reconstruye el builder DETERMINISTA (`mainPatternForLevel`), sus metros quedan **cuantizados** por
+la forma del patrón (un "roto" de `5x(100+50)` suma 750, no 800). Marcar eso como I2 incumplido
+hacía que *"cámbiame la serie principal"* saliera `achieved:false` **siempre**, y reintentar no
+servía de nada: el builder es determinista y devolvería lo mismo.
+
+Se resuelve con la misma doctrina que las otras tres: **se avisa y decide él**
+(`NewPart.metersAreQuantized` → `AVISO DE METROS`). Un invariante solo debe bloquear si hay a
+quién reintentar.

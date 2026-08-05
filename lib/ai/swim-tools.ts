@@ -33,6 +33,14 @@ import {
   proposeSwimWarmups,
   missingMetersQuestion,
 } from "@/lib/ai/swim/warmup-proposals";
+import { generateSwimTechniqueBlock } from "@/lib/ai/swim/technique-block";
+import {
+  SWIM_CARENCIAS,
+  classifySwimCarencia,
+  knownCarenciasLabel,
+  missingTechniqueMetersQuestion,
+} from "@/lib/ai/swim/technique-drills";
+import { editSwimPart } from "@/lib/ai/swim/edit-part";
 
 const objectiveEnum = z.enum([
   "mantenimiento",
@@ -1056,6 +1064,347 @@ export const proposeSwimWarmupsTool = tool({
   },
 });
 
+/* -------------------------------------------------------------------------- */
+/* Tool: generate_swim_technique_block                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * BLOQUE DE TÉCNICA a partir de una CARENCIA que el entrenador ha visto en el
+ * agua ("se le cae el codo en el agarre", "patada floja", "se le va la cadera").
+ *
+ * Los ejercicios salen de un repertorio CERRADO en código
+ * (`technique-drills.ts`) y se VERIFICA que la salida no nombre ninguno fuera
+ * de él: el coach pidió técnicas de verdad, no "4x50 técnica" ni drills
+ * inventados. La regla de los metros es la misma que en los calentamientos: si
+ * los dice, esos; si no, se PREGUNTA (y se corta antes de llamar al modelo).
+ */
+export const generateSwimTechniqueBlockTool = tool({
+  description:
+    "Crea un BLOQUE DE TÉCNICA de natación para corregir una CARENCIA concreta que el entrenador ha detectado en un atleta ('se le cae el codo en el agarre', 'necesita respiración bilateral', 'patada floja', 'se le va la cadera'). Devuelve ejercicios NOMBRADOS con su foco, sus cues y su material — nunca '4x50 técnica' a secas. Pásale la carencia EN LAS PALABRAS DEL ENTRENADOR, sin reformularla. REGLA DURA DE LOS METROS: si el coach ha dicho los metros pásalos en meters_m; si ha dicho minutos, pásalos en duration_min; si no ha dicho ninguna de las dos cosas, llama igualmente y la tool devolverá status='faltan_metros' con la pregunta — PREGÚNTASELA y vuelve a llamar. NUNCA inventes tú los metros. NO persiste: el coach acepta en la card.",
+  inputSchema: z.object({
+    carencia: z
+      .string()
+      .min(3)
+      .max(500)
+      .describe(
+        "La carencia EN PALABRAS DEL ENTRENADOR, literal ('se le cae el codo en el agarre'). No la reformules ni la traduzcas a jerga.",
+      ),
+    meters_m: z
+      .number()
+      .int()
+      .min(100)
+      .max(3000)
+      .optional()
+      .describe("METROS del bloque, SOLO si el coach los ha dicho. Nunca los inventes."),
+    duration_min: z
+      .number()
+      .int()
+      .min(5)
+      .max(90)
+      .optional()
+      .describe("MINUTOS del bloque, si el coach los dio en tiempo. Se convierten a metros con aviso."),
+    level_n: z.number().int().min(1).max(10).optional().describe("Nivel del atleta N1..N10."),
+    pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    drill_count: z
+      .number()
+      .int()
+      .min(1)
+      .max(5)
+      .optional()
+      .describe("Cuántos ejercicios distintos como mucho. Default 3."),
+    session_workout_id: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("Entreno del catálogo donde va a encajar el bloque, si lo hay: ancla la zona y el volumen."),
+    session_main_zone: z
+      .string()
+      .optional()
+      .describe("Zona de la serie principal de la sesión donde encaja ('Z4'), si se conoce."),
+    methodology_code: z.string().optional(),
+  }),
+  execute: async (input) => {
+    const poolLen = input.pool_length_m ?? 25;
+
+    // Contexto de sesión: si el coach señala un entreno del catálogo, la zona y
+    // el volumen salen de ahí en vez de adivinarse.
+    let sessionMainZone: string | null = input.session_main_zone ?? null;
+    let sessionVolumeM = 0;
+    let blockPoolLen: 25 | 50 = poolLen;
+    const baseWarnings: string[] = [];
+    if (input.session_workout_id != null) {
+      const loaded = await loadSwimWorkout(input.session_workout_id);
+      if (!loaded.ok) return { error: loaded.error };
+      sessionMainZone = sessionMainZone ?? dominantZone(loaded.structure);
+      sessionVolumeM = summarizeWorkload(loaded.structure).total_distance_m;
+      blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
+    }
+
+    // La pregunta se resuelve AQUÍ, sin pagar una llamada al modelo para
+    // devolver una pregunta (mismo criterio que `propose_swim_warmups`).
+    const match = classifySwimCarencia(input.carencia);
+    if (!input.meters_m && !input.duration_min) {
+      return {
+        persisted: false,
+        discipline: "natacion",
+        granularity: "drill",
+        status: "faltan_metros",
+        question: missingTechniqueMetersQuestion(
+          match.code ? SWIM_CARENCIAS[match.code].label : null,
+        ),
+        carencia: input.carencia,
+        carencia_code: match.code,
+        carencia_label: match.code ? SWIM_CARENCIAS[match.code].label : null,
+        carencias_conocidas: knownCarenciasLabel(),
+        drills: [],
+        warnings: baseWarnings,
+      };
+    }
+
+    const supabase = await createClient();
+    let result;
+    try {
+      result = await generateSwimTechniqueBlock(supabase, {
+        carencia_text: input.carencia,
+        meters_m: input.meters_m ?? null,
+        duration_min: input.duration_min ?? null,
+        level_n: input.level_n,
+        pool_length_m: blockPoolLen,
+        equipment_available: input.equipment_available,
+        methodologyCode: input.methodology_code,
+        drill_count: input.drill_count,
+        sessionMainZone,
+        sessionVolumeM,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido montar el bloque de técnica: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    if (result.status === "faltan_metros") {
+      return {
+        persisted: false,
+        discipline: "natacion",
+        granularity: "drill",
+        status: "faltan_metros",
+        question: result.question,
+        carencia: result.carencia_text,
+        carencia_code: result.carencia_code,
+        carencia_label: result.carencia_label,
+        carencias_conocidas: knownCarenciasLabel(),
+        drills: [],
+        warnings: [...baseWarnings, ...result.warnings],
+      };
+    }
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: "drill",
+      status: "ok",
+      carencia: result.carencia_text,
+      carencia_code: result.carencia_code,
+      carencia_label: result.carencia_label,
+      carencias_detectadas: result.carencias_detected,
+      meters_m: result.metersM,
+      pool_length_m: result.poolLengthM,
+      name: `Técnica ${result.carencia_label ?? "general"} · ${result.total_volume_m} m`,
+      // Los ejercicios con su foco y sus cues: es lo que hace que esto valga
+      // más que una notación suelta.
+      drills: result.drills,
+      segments: result.segments,
+      structure: result.structure,
+      text: result.text,
+      total_volume_m: result.total_volume_m,
+      rationale: result.rationale,
+      signature: result.signature,
+      achieved: result.achieved,
+      unmet: result.unmet,
+      invariants: result.invariants,
+      attempts: result.attempts,
+      warnings: [...baseWarnings, ...result.warnings],
+      citations: result.citations,
+    };
+  },
+});
+
+/* -------------------------------------------------------------------------- */
+/* Tool: edit_swim_part                                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Segmento de la propuesta viva, tal y como lo devuelven las cards de natación. */
+const liveSegmentSchema = z.object({
+  role: blockRoleEnum,
+  text: z.string().min(1).max(300),
+  stroke: z.enum(SWIM_STROKES).optional(),
+  mode: z.enum(["nado", "patada", "brazada", "tecnica"]).optional(),
+  equipment: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+  note: z.string().max(220).optional(),
+});
+
+/**
+ * EDITAR UNA PARTE de la sesión dejando el resto INTACTO (verbatim verificado
+ * en código, no prometido por el prompt). Fase 1: sobre la propuesta VIVA de la
+ * card o sobre un entreno pegado — todavía no sobre una sesión guardada.
+ */
+export const editSwimPartTool = tool({
+  description:
+    "Cambia UNA PARTE de una sesión de natación (la serie principal, el calentamiento, la técnica, la vuelta a la calma…) dejando TODO LO DEMÁS EXACTAMENTE IGUAL. Úsala cuando el coach dice 'cámbiame solo el main', 'otro calentamiento para este entreno', 'regenera la técnica pero deja lo demás' o 'quita el bloque de patada'. Pásale la sesión por segments (los segmentos de la card que acabas de proponer) o por session_text (pegada). El 'deja lo demás' se VERIFICA en código: si alguna otra parte cambiase, se avisa. Si el cambio deja alguna parte descolgada (p.ej. subes el main a Z4 y el calentamiento no prepara esa zona) se AVISA y se propone el arreglo al lado — NUNCA se toca por su cuenta. NO persiste: el coach acepta en la card.",
+  inputSchema: z.object({
+    segments: z
+      .array(liveSegmentSchema)
+      .min(1)
+      .max(12)
+      .optional()
+      .describe("Segmentos de la sesión VIVA (los de la card que acabas de proponer)."),
+    session_text: z
+      .string()
+      .min(5)
+      .max(4000)
+      .optional()
+      .describe("La sesión PEGADA por el coach (alternativa a segments)."),
+    part_role: blockRoleEnum
+      .optional()
+      .describe("Qué parte se toca, por rol: main, warmup, drill, cooldown, preset, pull, kick."),
+    part_position: z
+      .number()
+      .int()
+      .min(1)
+      .max(12)
+      .optional()
+      .describe("Qué parte se toca, por posición 1-based. Manda sobre part_role."),
+    action: z
+      .enum(["regenerate", "transform", "remove"])
+      .describe(
+        "regenerate = rehacer esa parte desde cero · transform = aplicarle un cambio concreto conservando su contrato (material, estilo, modo) · remove = quitarla.",
+      ),
+    instruction: z
+      .string()
+      .max(500)
+      .optional()
+      .describe(
+        "Lo que pide el coach para esa parte, literal. Obligatorio con action='transform'.",
+      ),
+    meters_m: z
+      .number()
+      .int()
+      .min(50)
+      .max(4000)
+      .optional()
+      .describe(
+        "Metros de la parte nueva, SOLO si el coach los ha dicho. Si no, se conservan los que ya tenía.",
+      ),
+    level_n: z.number().int().min(1).max(10).optional(),
+    pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    objective_code: objectiveEnum.optional(),
+    methodology_code: z.string().optional(),
+  }),
+  execute: async (input) => {
+    const poolLen = input.pool_length_m ?? 25;
+    const baseWarnings: string[] = [];
+
+    // ── La sesión: estructurada de la card, o pegada ────────────────────────
+    let baseSegments;
+    if (input.segments && input.segments.length > 0) {
+      baseSegments = input.segments.map((s) => ({
+        role: s.role,
+        text: s.text,
+        stroke: s.stroke,
+        mode: s.mode,
+        equipment: s.equipment,
+        note: s.note,
+      }));
+    } else if (input.session_text) {
+      const parsed = await parsePastedSwimWorkout(input.session_text, {
+        poolLengthM: poolLen,
+        llm: { model: modelFor("workout_parse") },
+      });
+      if (!parsed.structure || parsed.segments.length === 0) {
+        return {
+          error: `No hemos podido leer la sesión. ${parsed.warnings.join(" ")}`.trim(),
+        };
+      }
+      baseSegments = parsed.segments;
+      baseWarnings.push(...parsed.warnings);
+    } else {
+      return {
+        error:
+          "Necesito la sesión: pásame sus segmentos (segments) o pégala entera (session_text).",
+      };
+    }
+
+    if (input.part_role == null && input.part_position == null) {
+      return {
+        error:
+          "Necesito saber QUÉ parte cambio: dime el rol (part_role) o la posición (part_position).",
+      };
+    }
+
+    const supabase = await createClient();
+    let result;
+    try {
+      result = await editSwimPart(supabase, {
+        baseSegments,
+        part: {
+          role: input.part_role,
+          // La card habla en 1-based y el motor en 0-based.
+          position: input.part_position != null ? input.part_position - 1 : undefined,
+        },
+        action: input.action,
+        instruction: input.instruction ?? null,
+        meters_m: input.meters_m ?? null,
+        level_n: input.level_n,
+        pool_length_m: poolLen,
+        equipment_available: input.equipment_available,
+        objective_code: input.objective_code,
+        methodologyCode: input.methodology_code,
+      });
+    } catch (err) {
+      return {
+        error: `No hemos podido cambiar esa parte: ${
+          err instanceof Error ? err.message : "desconocido"
+        }`,
+      };
+    }
+
+    return {
+      persisted: false,
+      discipline: "natacion",
+      granularity: "session",
+      status: result.status,
+      question: result.question,
+      // Posiciones en 1-based, como las ve el coach.
+      candidates: result.candidates?.map((p) => p + 1),
+      action: result.action,
+      segments: result.segments,
+      structure: result.structure,
+      text: result.text,
+      total_volume_m: result.total_volume_m,
+      part_before: result.part_before
+        ? { ...result.part_before, position: result.part_before.position + 1 }
+        : null,
+      part_after: result.part_after
+        ? { ...result.part_after, position: result.part_after.position + 1 }
+        : null,
+      untouched: result.untouched.map((p) => ({ ...p, position: p.position + 1 })),
+      invariants: result.invariants,
+      stale_parts: result.stale_parts.map((s) => ({ ...s, position: s.position + 1 })),
+      achieved: result.achieved,
+      unmet: result.unmet,
+      alternatives: result.alternatives,
+      rationale: result.rationale,
+      warnings: [...baseWarnings, ...result.warnings],
+      citations: result.citations,
+    };
+  },
+});
+
 export const swimTools = {
   generate_swim_session: generateSwimSessionTool,
   vary_swim_session: varySwimSessionTool,
@@ -1064,4 +1413,6 @@ export const swimTools = {
   generate_swim_ladder: generateSwimLadderTool,
   transform_swim_workout: transformSwimWorkoutTool,
   propose_swim_warmups: proposeSwimWarmupsTool,
+  generate_swim_technique_block: generateSwimTechniqueBlockTool,
+  edit_swim_part: editSwimPartTool,
 } as const;

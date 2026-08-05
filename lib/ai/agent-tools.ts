@@ -48,6 +48,11 @@ export const NATACION_TOOLS = new Set([
   // que se guardan asociados al bloque.
   "transform_swim_workout",
   "propose_swim_warmups",
+  // Swim Pro POR PARTES: montar un bloque de técnica a partir de una carencia
+  // que el entrenador ha visto, y cambiar UNA parte de la sesión dejando el
+  // resto verbatim.
+  "generate_swim_technique_block",
+  "edit_swim_part",
 ]);
 
 export const MODIFICATION_TOOLS = new Set([
