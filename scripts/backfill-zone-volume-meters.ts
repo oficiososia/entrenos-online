@@ -150,21 +150,38 @@ async function main() {
     );
   }
 
-  // Verificación de referencia contra lo conocido (probe 2026-08-05).
+  // Verificación de referencia contra lo conocido (probe 2026-08-05). En
+  // re-runs las referencias ya rellenadas no son candidatas (la query solo
+  // mira NULLs): se comprueban contra el valor YA escrito en BD — sin esto el
+  // assert era insatisfacible en cualquier pasada posterior a la primera.
   const esperados: Array<[string, string, string, number, number]> = [
     ["carrera", "Z3", "mantenimiento", 8, 9000],
     ["carrera", "Z3", "mantenimiento", 9, 10000],
     ["carrera", "Z3", "desarrollo_activar", 8, 19000],
   ];
+  const { data: yaRellenas } = await db
+    .from("workout_blocks")
+    .select("zone_volume_meters, level_id, disciplines(code), zones(code), objectives(code)")
+    .not("zone_volume_meters", "is", null);
   let refFallos = 0;
   for (const [d, z, o, n, esperado] of esperados) {
     const c = candidatos.find(
       (x) => x.disc === d && x.zona === z && x.objetivo === o && x.nivel === n,
     );
-    const ok = c != null && Math.abs(c.metros - esperado) <= 200;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previa = (yaRellenas as any[] | null)?.find(
+      (r) =>
+        r.disciplines?.code === d &&
+        r.zones?.code === z &&
+        r.objectives?.code === o &&
+        r.level_id === n,
+    );
+    const valor = c?.metros ?? (previa?.zone_volume_meters as number | undefined);
+    const ok = valor != null && Math.abs(valor - esperado) <= 200;
     if (!ok) refFallos++;
     console.log(
-      `  referencia ${d} ${z} ${o} N${n}: esperado ~${esperado}, calculado ${c?.metros ?? "—"} ${ok ? "✓" : "✗"}`,
+      `  referencia ${d} ${z} ${o} N${n}: esperado ~${esperado}, ` +
+        `${c ? `calculado ${c.metros}` : previa ? `ya rellenada con ${previa.zone_volume_meters}` : "—"} ${ok ? "✓" : "✗"}`,
     );
   }
   if (refFallos > 0) {
