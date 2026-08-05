@@ -86,6 +86,7 @@ async function main() {
   const candidatos: Candidato[] = [];
   let sinEspinaMedible = 0;
   let dominanciaInsuficiente = 0;
+  let volumenNoConstante = 0;
 
   for (const b of blocks ?? []) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,7 +104,18 @@ async function main() {
       dominanciaInsuficiente++;
       continue;
     }
-    const med = mediana(enMetros.map((w) => w.zone_amount as number));
+    const cantidades = enMetros.map((w) => w.zone_amount as number);
+    const med = mediana(cantidades);
+    // Guard aprendido de la revisión 2026-08-05 (P0 del juez): en familias de
+    // volumen CRECIENTE (nado Z6 progresión: 600→2000) o con medidas
+    // envenenadas, la mediana NO es un objetivo — deriveAnchorVolume la usaría
+    // como volumen duro y aplanaría la rampa al generar. Si la espina no es
+    // de volumen ~constante, la celda se queda sin canónico de metros.
+    const dispersion = (Math.max(...cantidades) - Math.min(...cantidades)) / med;
+    if (dispersion > 0.10) {
+      volumenNoConstante++;
+      continue;
+    }
     candidatos.push({
       block_id: row.id as number,
       disc: row.disciplines?.code ?? "?",
@@ -127,7 +139,8 @@ async function main() {
 
   console.log(
     `Bloques con meters NULL: ${blocks?.length ?? 0} · candidatos (espina en metros >=${DOMINANCIA_MIN * 100}%): ${candidatos.length}` +
-      ` · sin espina medible: ${sinEspinaMedible} · dominancia insuficiente: ${dominanciaInsuficiente}`,
+      ` · sin espina medible: ${sinEspinaMedible} · dominancia insuficiente: ${dominanciaInsuficiente}` +
+      ` · volumen no constante (sin canónico a propósito): ${volumenNoConstante}`,
   );
   for (const c of candidatos) {
     console.log(
