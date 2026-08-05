@@ -286,7 +286,7 @@ function WorkoutCardBody({
 }: WorkoutCardBodyProps) {
   return (
     <>
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
@@ -319,7 +319,9 @@ function WorkoutCardBody({
           </span>
         ) : null}
       </div>
-      <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
+      {/* Tres líneas: la descripción del entreno suelto es LA información de
+          la tarjeta, y a dos líneas se cortaba a media serie. */}
+      <p className="line-clamp-3 font-mono text-[10px] leading-tight text-foreground">
         {desc}
       </p>
     </>
@@ -353,7 +355,7 @@ function SessionCardBody({
 
   return (
     <>
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
@@ -365,7 +367,11 @@ function SessionCardBody({
         {isZoneCode(mainZone) ? (
           <ZoneBadge code={mainZone} size="sm" className="shrink-0" />
         ) : null}
-        <span className="truncate text-[11px] font-medium text-foreground">
+        {/* `min-w-0 flex-1` NO es cosmético: sin él este flex-item no puede
+            encoger por debajo de su contenido, así que un nombre largo empujaba
+            la duración FUERA de la tarjeta y se leía flotando sobre la columna
+            de al lado. `truncate` por sí solo no lo evita. */}
+        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
           {session.name}
         </span>
         {totalDuration > 0 || hasFeedback || unread > 0 ? (

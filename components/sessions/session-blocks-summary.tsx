@@ -95,7 +95,9 @@ function SegmentSummaryRow({ segment }: { segment: SessionSegmentSummary }) {
   return (
     <li
       className={cn(
-        "flex items-center gap-1 rounded px-1 py-0.5",
+        // `items-start`: con el texto del bloque a dos líneas, centrar dejaba
+        // el icono y la zona flotando a media altura.
+        "flex items-start gap-1 rounded px-1 py-0.5",
         isMain && "bg-muted/60",
       )}
     >
@@ -112,7 +114,10 @@ function SegmentSummaryRow({ segment }: { segment: SessionSegmentSummary }) {
       ) : null}
       <span
         className={cn(
-          "line-clamp-1 min-w-0 flex-1 font-mono leading-tight text-[11px]",
+          // Dos líneas, no una: en una columna de día "3550m continuo Z2" se
+          // cortaba en "3550m contin…", que es justo el dato que el entrenador
+          // necesita leer de un vistazo.
+          "line-clamp-2 min-w-0 flex-1 font-mono leading-tight text-[11px]",
           isMain ? "font-semibold text-foreground" : "text-muted-foreground",
         )}
         title={text}
