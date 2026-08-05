@@ -145,3 +145,30 @@ Comprobaciones adicionales ejecutadas con resultado 0: `v` distinto de 1, celdas
 sin `esqueleto`/`perilla`, `linealidad.calculada_en` distinta de 2026-08-05.
 Spot-check de estructura contra el piloto: block 124 conserva su clasificación
 exacta (rotación · constante, lh −0,324, 10 medidos, 3 flags).
+
+## 7. Re-lectura post-parser (21 celdas, 2026-08-05 tarde)
+
+Tras el arreglo de descansos sin zona
+([`arreglo-descansos-sin-zona.md`](arreglo-descansos-sin-zona.md)), las 21 celdas
+con |Δ lin dureza| > 0,3 — todas de nado Z6 — se re-leyeron con la dureza curada
+**peldaño a peldaño**. Backup previo:
+`C:\Users\migue\entrenos-backups\relectura-nado-z6-2026-08-05.jsonl`.
+**Veredicto: las 21 siguen siendo rotación · constante — 0 cambios de dirección.**
+La corr positiva nueva no es rampa en ninguna: son tres artefactos de forma
+distintos, visibles solo fila a fila.
+
+| Celdas | lh antes → después | Antes (flags/conf) | Después | Por qué NO es rampa |
+|---|---|---|---|---|
+| 105–108 | −0,61 → +0,49 | `h_falsos_parser` · alta | `h_falsos_parser` **retirado**; entra `za_falsos_parser` · alta | v2–v10 es **meseta** de dureza 0,17; la corr la fabrican el v1 blando (bloques de 50s) y el pico del v8 — que es OTRO bug: sus `4×25` van sin zona (P0-5) |
+| 109–114 | −0,25…−0,48 → +0,47…+0,58 | sin flags de parser · alta | entra `za_falsos_parser` (los 25s del v8 sin zona) · alta | misma meseta (0,07–0,11) con arranque blando |
+| 115–118, 121–123 | −0,32…+0,32 → +0,36…+0,74 | sin `deriva` · alta | entra `deriva_pieza_larga`; perilla reescrita ("la dureza ondula **con tendencia al alza**; de fondo la pieza larga crece 100→150→200/250/300") · alta | la dureza sigue ondulando entre vecinos (0,25→0,20→0,26→0,19→0,45→0,33) y el v10 no culmina nada — la señal curada **confirma la deriva de Q2**, no una fusión |
+| 124 | −0,32 → +0,49 | 3 flags · alta | intacta; nota ampliada | ídem: artefacto del arranque blando |
+| **142–144** | **−0,71…−0,82 → +0,67…+0,75** | `senal_contradice_lectura` · **media** | flag **retirado**; perilla reescrita; **confianza alta** | es un **escalón, no una rampa**: v1–v3 blandos (mandan los 25s, h 0,06–0,10), v4–v10 meseta (mandan los 100s, h 0,11–0,17); el v10 mide lo mismo que el v8 — no hay continuo final. La frase sembrada "el final es más amable que el arranque" era herencia de la señal envenenada y se retira: el final es algo más duro, y la transición ocurre pronto (v3→v4) |
+
+Saldo: **7 flags retirados** (4 `h_falsos_parser`, 3 `senal_contradice_lectura`),
+17 añadidos donde la relectura los vio (10 `za_falsos_parser` por los 25s sin zona
+del v8 — P0-5 —, 7 `deriva_pieza_larga`), 3 confianzas suben media→alta (la cola
+de revisión del §3 queda en **59**; 142–144 salen de ella). Las 10 celdas de nado
+Z7 cuya dureza colapsó a null (197–200, 205–210) **no se tocaron**: su
+`sin_medir_parcial` sigue siendo verdad hasta la re-notación del P0-5. Ningún
+`origen='coach'` encontrado (guarda activa en el UPDATE igualmente).
