@@ -15,6 +15,8 @@
  * Uso:
  *   node scripts/verify-intervals-icu.mjs                 # solo tu clave
  *   node scripts/verify-intervals-icu.mjs i664334 i123456 # + esos atletas
+ *   node scripts/verify-intervals-icu.mjs i664334 --semana 2026-09-07
+ *                                                         # qué hay esa semana
  *
  * La clave se lee de INTERVALS_ICU_API_KEY (del entorno o de .env.local).
  * No se imprime nunca.
@@ -88,7 +90,51 @@ async function main() {
   const athlete = me.json?.athlete ?? me.json ?? {};
   console.log(`✓ Clave válida — eres ${athlete.name ?? "(sin nombre)"}, id ${athlete.id ?? "?"}`);
 
-  const athleteIds = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const weekFlag = args.indexOf("--semana");
+  const weekStart = weekFlag >= 0 ? args[weekFlag + 1] : null;
+  const athleteIds = args.filter((a, i) => a !== "--semana" && i !== weekFlag + 1);
+
+  // Modo "qué ha llegado": lee la semana publicada y dice, sesión a sesión, si
+  // lleva estructura o solo texto. Es la prueba de que el plan cruzó de verdad.
+  if (weekStart) {
+    const target = athleteIds[0] ?? "0";
+    const end = new Date(`${weekStart}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 6);
+    const newest = end.toISOString().slice(0, 10);
+
+    console.log(`\nSemana del ${weekStart} al ${newest} en el calendario de ${target}:\n`);
+
+    const events = await get(
+      `/athlete/${target}/events?oldest=${weekStart}&newest=${newest}&category=WORKOUT`,
+      apiKey,
+    );
+
+    if (!events.ok) {
+      console.error(`✗ No he podido leer el calendario (${events.status}).`);
+      console.error(`  ${events.body.slice(0, 200)}`);
+      return 1;
+    }
+
+    const list = Array.isArray(events.json) ? events.json : [];
+    if (list.length === 0) {
+      console.log("  (vacío — ahí no ha llegado nada)");
+      return 1;
+    }
+
+    for (const ev of list) {
+      // `workout_doc` es su formato interno: si está, el reloj tiene los pasos.
+      // Si solo hay descripción, el atleta lee el entreno pero no lo ejecuta.
+      const structured = ev.workout_doc ? "con estructura" : "solo texto";
+      const mine = ev.external_id?.startsWith("eo-") ? "" : "  ← NO es nuestra";
+      console.log(`  ${ev.start_date_local?.slice(0, 10)}  ${ev.type?.padEnd(5) ?? "?"}  ${structured.padEnd(15)}  ${ev.name}${mine}`);
+    }
+
+    const structured = list.filter((e) => e.workout_doc).length;
+    console.log(`\n${list.length} sesiones, ${structured} con estructura para el reloj.`);
+    return 0;
+  }
+
   if (athleteIds.length === 0) {
     console.log("\nPara comprobar un atleta, pásame su id:");
     console.log("  node scripts/verify-intervals-icu.mjs i664334");
