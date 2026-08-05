@@ -165,10 +165,61 @@ distintos, visibles solo fila a fila.
 | 124 | −0,32 → +0,49 | 3 flags · alta | intacta; nota ampliada | ídem: artefacto del arranque blando |
 | **142–144** | **−0,71…−0,82 → +0,67…+0,75** | `senal_contradice_lectura` · **media** | flag **retirado**; perilla reescrita; **confianza alta** | es un **escalón, no una rampa**: v1–v3 blandos (mandan los 25s, h 0,06–0,10), v4–v10 meseta (mandan los 100s, h 0,11–0,17); el v10 mide lo mismo que el v8 — no hay continuo final. La frase sembrada "el final es más amable que el arranque" era herencia de la señal envenenada y se retira: el final es algo más duro, y la transición ocurre pronto (v3→v4) |
 
-Saldo: **7 flags retirados** (4 `h_falsos_parser`, 3 `senal_contradice_lectura`),
+Saldo de esta ronda: **7 flags retirados** (4 `h_falsos_parser`, 3 `senal_contradice_lectura`),
 17 añadidos donde la relectura los vio (10 `za_falsos_parser` por los 25s sin zona
 del v8 — P0-5 —, 7 `deriva_pieza_larga`), 3 confianzas suben media→alta (la cola
 de revisión del §3 queda en **59**; 142–144 salen de ella). Las 10 celdas de nado
 Z7 cuya dureza colapsó a null (197–200, 205–210) **no se tocaron**: su
 `sin_medir_parcial` sigue siendo verdad hasta la re-notación del P0-5. Ningún
 `origen='coach'` encontrado (guarda activa en el UPDATE igualmente).
+
+## 8. Re-lectura post-zona-de-celda (53 celdas, 2026-08-06)
+
+El P0-5 ([`zona-de-celda-en-la-medida.md`](zona-de-celda-en-la-medida.md)) hizo
+que **columnas que se sembraron ciegas tuvieran señal por primera vez**: nado Z7
+pasa de 40/200 a 200/200 medidos y bici Z8 de 0/200 a 200/200. Re-leídas las 53
+celdas con drift >0,3 (menos b546, ver abajo) más 9 de higiene de flags que el
+propio doc del arreglo deja asignadas — **61 celdas tocadas, 0 cambios de
+dirección**. Backup de los campos mutados (confianza/flags/nota; el resto del
+jsonb no se toca en ninguna):
+`C:\Users\migue\entrenos-backups\relectura-zona-de-celda-2026-08-06.jsonl`.
+
+| Familia | Antes | Después | Lectura con la señal real |
+|---|---|---|---|
+| **nado Z7 des. (195–204)** y **mant. (205–214)** — 20 | `sin_medir_parcial` · **media** · 2/10 medidos | flag **retirado** · **alta** · 10/10 | **Confirma lo escrito a ciegas**, sin un matiz que cambiar: la pieza crece 50→75→100 y el v10 es SIEMPRE serie pura de la grande (4×75 … 9×100), con el volumen oscilando sin tendencia. Aviso persistido: la corr de dureza **no es comparable entre niveles** de esta columna (0,08 en N5 … 0,84 en N9) porque continuidad = pieza/volumen y aquí quien se mueve es el volumen — el pico del v4 en mantenimiento (0,43) es el peldaño de MENOS volumen, no el más duro |
+| **bici Z8 desarrollo (267–276)** — 10 | `sin_medir_parcial` · alta · 0/10 | `h_falsos_parser` · alta · 10/10 | Confirmada y ahora **medida**: volumen CLAVADO (120″/180″/240″/300″), piezas de 9 a 4 y el reparto migrando del 10″/20″ al 30″ (v10 = 4–10×30″) — la "arquitectura del descanso" de la doctrina §3, con bl.273/276 respondiendo a su propia cita. Pero v4–v8 miden fundido (la pirámide `30″+20″+10″` no lleva descanso interno y el `R′=3′.` con punto no corta): esos picos 0,33–0,54 son falsos |
+| **bici Z8 mantenimiento (277–286)** — 10 | `sin_medir_parcial` · alta · 0/10 | `dureza_ciega` · alta · 10/10 | **La dureza corre AL REVÉS** — ver abajo |
+| nado Z6 activar (105–114) — 10 | `za_falsos_parser` | **retirado** | el v8 sanó (0,333→0,167 en N1–4) y cae exacto sobre la meseta que la lectura describía: b105 queda v1 0,067 · v2–v10 clavados en 0,167. b114 mide 1.500 m en los diez (lv null) y gana canónico |
+| nado Z6 habilidad (123, 124) — 2 | 124 con `za_falsos_parser` | **retirado** en 124 | b124 mide **1.800 m clavados en los diez**: la afirmación del piloto queda confirmada por la BD y gana canónico. b123: el lv +0,72 es deriva de ±5% (1.650→1.800), no un creciente |
+| bici Z6 habilidad (163, 164) — 2 | `sin_medir_parcial` · media | **+ `h_falsos_parser`** · sigue **media** | gana medida (5-6→9 de 10) y |ld| cae a 0,06–0,13 = firma de rotación; pero quedan filas basura que el guard no cura (el descenso multi-zona mide h=1,000 con za 240 porque solo cuenta el fragmento PZ6) → no sube de media |
+| nado Z8 (255–258) — 4 | `za_falsos_parser` · alta | igual, nota nueva | **regresión localizada**: la herencia SOBRE-cuenta. En `3x(2x50 c/2 Z8 + 400)` el `400` es el nado de recuperación, pero como paso mudo en grupo unánime hereda Z8 → el v5 mide za 1.500 con 300 m de trabajo real |
+| carrera Z3 N10 (10, 20) — 2 | `sin_medir_parcial` · baja | **retirado** · sigue **baja** | el v6 ganó medida: el mecanismo del sobre fijo queda MEDIDO (b10: zona 1.200″→4.800″, del 25% al 100% del sobre de 80′). Sigue baja **por la decisión de doctrina del coach**, no por falta de medida |
+| nado Z5 N9 (71) — 1 | media | igual, nota nueva | **no re-clasificada a propósito**: las 28 filas de b69–72 siguen bloqueadas por el guard de unanimidad; la semántica espera la re-notación del coach |
+| carrera Z5 N3 (546) | — | **NO tocada** | está entre las que el coach acaba de zanjar (nota suya, confianza alta): su `linealidad` ya la recalculó el propio arreglo y aquí no se toca nada más |
+
+**Qué resultó ser bici Z8 mantenimiento** (la pregunta del encargo): ni rotación
+ni rampa invertida — **volumen creciente puro con la métrica corriendo hacia
+atrás**. En b283/b285 la pieza es 10″ en LOS DIEZ peldaños y lo único que se
+mueve son las repeticiones (3→16, 5→18) y el volumen (lv +0,99). Como
+`hardness` = continuidad = pieza / total y la pieza está clavada, **cada
+repetición extra BAJA la dureza** (0,256→0,062, ld −0,95): 16×10″ all-out no es
+más fácil que 3×10″. No es que el peldaño 1 sea más duro que el 10 — es la
+métrica la que va del revés. Se etiqueta `dureza_ciega` en su lectura extrema
+(no es que no vea el creciente: lo mide invertido) y la dirección se mantiene
+`hacia_continuo` como la menos mala de un enum de dos, dejando dicho en la nota
+que aquí **no se funde nada** (igual que en el caso `sobre_fijo`, sin inventar
+un tercer valor que el coach ya descartó en Q1). Implicación para el Boceto B:
+el sparkline de estas diez celdas dibujará la escalera descendiendo, y hay que
+leerlo al revés o invertirlo para columnas de pieza fija.
+
+**Cola de revisión del coach: de 59 a 39** (37 media + 2 baja). Salen las 20 de
+nado Z7 al ganar señal; entran 0. Las 39 que quedan son: b10/b20 (baja, doctrina
+sin cerrar), b21, b69–72, b83, b155–164, b215–224, b225–234 y b245 — es decir,
+lo que sigue sin medida fiable (guard de unanimidad, texto libre de bici) más las
+dos columnas cíclicas de bici Z7.
+
+Verificación tras esta ronda (SQL): 322 con semántica · 0 con `origen<>'agente'`
+· 0 `sin_medir_parcial` en nado Z7, bici Z8 y b10/b20 · 0 `za_falsos_parser` en
+105–114 · 10 `dureza_ciega` en 277–286 · 10 `h_falsos_parser` en 267–276 · 0
+flags fuera del vocabulario cerrado · reparto de dirección intacto (265/57) ·
+nota del coach en b546 intacta · b69–72 sin tocar en confianza.
