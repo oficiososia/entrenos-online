@@ -66,14 +66,49 @@ interface FakeOptions {
   availableDays?: number[] | null;
   /** Asignaciones planificadas que ya existen en BD. */
   existing?: FakeExistingRow[];
+  /** El catálogo de fuerza (v2) todavía no está desplegado en esta BD. */
+  withoutStrengthCatalog?: boolean;
 }
+
+/** Una línea de ejercicio tal y como llega a `strength_session_items`. */
+interface FakeItemRow {
+  assignment_id: string;
+  exercise_id: number;
+  ord: number;
+  sets: number;
+  reps: number | null;
+  duration_s: number | null;
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+}
+
+/**
+ * Catálogo mínimo del fake — un ejercicio por régimen, suficiente para que
+ * `buildStrengthSession` encuentre candidatos y para comprobar la invariante
+ * del %1RM sin depender del seed real de 39 filas.
+ */
+const FAKE_EXERCISES = [
+  { id: 101, code: "sentadilla_trasera" },
+  { id: 102, code: "peso_muerto" },
+  { id: 103, code: "peso_muerto_rumano" },
+  { id: 104, code: "elevacion_talones_pie" },
+  { id: 105, code: "plancha_frontal" },
+  { id: 106, code: "salto_cajon" },
+  { id: 107, code: "cmj" },
+  { id: 108, code: "hip_thrust" },
+  { id: 109, code: "press_banca" },
+  { id: 110, code: "dominada" },
+];
 
 function makeFakeSupabase(opts: FakeOptions = {}): {
   supabase: SupabaseLike;
   inserted: FakeInsertedRow[];
+  items: FakeItemRow[];
   deleteCalls: () => number;
 } {
   const inserted: FakeInsertedRow[] = [];
+  const items: FakeItemRow[] = [];
   let deletes = 0;
   const gym = { [MICRO_1]: 2, [MICRO_2]: 1, ...(opts.gymSessions ?? {}) };
 
@@ -90,7 +125,14 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
             error: null,
           });
         case "mesocycles":
-          return makeChain({ data: [{ id: MESO_ID }], error: null });
+          // `phase_id`/`order_index` alimentan la fase de FUERZA (v2): fase 1 =
+          // `base`, primer mesociclo del plan -> adaptación anatómica.
+          return makeChain({
+            data: [{ id: MESO_ID, phase_id: 1, order_index: 0 }],
+            error: null,
+          });
+        case "training_phases":
+          return makeChain({ data: [{ id: 1, code: "base" }], error: null });
         case "microcycles":
           return makeChain({
             data: [
@@ -121,11 +163,38 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
           const chain = makeChain({ data: opts.existing ?? [], error: null });
           chain.insert = (rows: FakeInsertedRow[]) => {
             inserted.push(...rows);
-            return Promise.resolve({ error: null });
+            // El código pide `.select(...)` tras insertar para recuperar los ids
+            // y colgar los ejercicios. Se devuelve un id derivado de la clave
+            // natural para que el mapeo del test sea comprobable a ojo.
+            const back = rows.map((r) => ({
+              id: `assignment-${r.microcycle_id}-${r.scheduled_date}`,
+              microcycle_id: r.microcycle_id,
+              scheduled_date: r.scheduled_date,
+            }));
+            const insertChain: Record<string, unknown> = {
+              select: () => Promise.resolve({ data: back, error: null }),
+              then: (resolve: (v: unknown) => void) =>
+                Promise.resolve({ data: back, error: null }).then(resolve),
+            };
+            return insertChain;
           };
           chain.delete = () => {
             deletes += 1;
             return makeChain({ error: null });
+          };
+          return chain;
+        }
+        case "strength_exercises":
+          return makeChain(
+            opts.withoutStrengthCatalog
+              ? { data: null, error: { message: 'relation "strength_exercises" does not exist' } }
+              : { data: FAKE_EXERCISES, error: null },
+          );
+        case "strength_session_items": {
+          const chain = makeChain({ data: [], error: null });
+          chain.insert = (rows: FakeItemRow[]) => {
+            items.push(...rows);
+            return Promise.resolve({ error: null });
           };
           return chain;
         }
@@ -134,7 +203,7 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
       }
     },
   };
-  return { supabase, inserted, deleteCalls: () => deletes };
+  return { supabase, inserted, items, deleteCalls: () => deletes };
 }
 
 /** Semana de endurance con las duras en martes (2) y jueves (4). */
@@ -307,14 +376,14 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
   it("atleta sin gimnasio (sin filas de gym sembradas) → no crea nada", async () => {
     const { supabase, inserted } = makeFakeSupabase({ gymSessions: { [MICRO_1]: 0, [MICRO_2]: 0 } });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0 });
+    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
     expect(inserted).toHaveLength(0);
   });
 
   it("despliegue sin la disciplina gimnasio → no crea nada y no falla", async () => {
     const { supabase, inserted } = makeFakeSupabase({ withoutGymDiscipline: true });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0 });
+    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
     expect(inserted).toHaveLength(0);
   });
 
@@ -329,5 +398,126 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
     const { supabase, inserted } = makeFakeSupabase({ availableDays: null });
     await assignStrengthSessions(supabase, PERIO_ID);
     expect(inserted).toHaveLength(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v2 — los EJERCICIOS llegan al calendario, no solo la dosis
+// ---------------------------------------------------------------------------
+
+describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v2)", () => {
+  it("cada asignación creada se lleva sus líneas de ejercicio", async () => {
+    const { supabase, inserted, items } = makeFakeSupabase();
+    const res = await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    expect(res.ok).toBe(true);
+    expect(inserted).toHaveLength(3);
+    expect(items.length).toBeGreaterThan(0);
+    if (res.ok) expect(res.items).toBe(items.length);
+
+    // Toda asignación insertada tiene al menos una línea, y ninguna línea
+    // cuelga de una asignación que no se creó.
+    const assignmentIds = new Set(
+      inserted.map((r) => `assignment-${r.microcycle_id}-${r.scheduled_date}`),
+    );
+    const withItems = new Set(items.map((i) => i.assignment_id));
+    expect(withItems).toEqual(assignmentIds);
+  });
+
+  it("LA INVARIANTE: solo las líneas con carga llevan %1RM; el resto va a null", async () => {
+    const { supabase, items } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    // Una plancha (isométrico) nunca puede llevar %1RM ni repeticiones.
+    const planchas = items.filter((i) => i.exercise_id === 105);
+    expect(planchas.length).toBeGreaterThan(0);
+    for (const p of planchas) {
+      expect(p.pct_1rm).toBeNull();
+      expect(p.reps).toBeNull();
+      expect(p.duration_s).toBeGreaterThan(0);
+    }
+
+    // Y ninguna línea puede tener reps y duración a la vez (el CHECK de la BD
+    // lo rechazaría; aquí se verifica que el motor nunca lo intenta).
+    for (const i of items) {
+      expect(i.reps == null).not.toBe(i.duration_s == null);
+    }
+  });
+
+  it("el orden `ord` es 1..n dentro de cada asignación, sin huecos ni repetidos", async () => {
+    const { supabase, items } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    const byAssignment = new Map<string, number[]>();
+    for (const i of items) {
+      const list = byAssignment.get(i.assignment_id) ?? [];
+      list.push(i.ord);
+      byAssignment.set(i.assignment_id, list);
+    }
+    for (const [assignment, ords] of byAssignment) {
+      const sorted = [...ords].sort((a, b) => a - b);
+      expect(sorted, `orden roto en ${assignment}`).toEqual(
+        sorted.map((_, idx) => idx + 1),
+      );
+    }
+  });
+
+  it("exactamente un principal por sesión — el que toma la escalera medida", async () => {
+    const { supabase, items } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    const byAssignment = new Map<string, number>();
+    for (const i of items.filter((x) => x.principal)) {
+      byAssignment.set(i.assignment_id, (byAssignment.get(i.assignment_id) ?? 0) + 1);
+    }
+    expect(byAssignment.size).toBeGreaterThan(0);
+    for (const [assignment, n] of byAssignment) {
+      expect(n, `${assignment} tiene ${n} principales`).toBe(1);
+    }
+  });
+
+  it("dos sesiones en la misma semana NO repiten el movimiento principal", async () => {
+    // MICRO_1 tiene 2 sesiones de gym: la rotación debe alternar rodilla/cadera.
+    const { supabase, items } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    const week1 = items.filter(
+      (i) => i.principal && i.assignment_id.includes(MICRO_1),
+    );
+    expect(week1).toHaveLength(2);
+    expect(week1[0]!.exercise_id).not.toBe(week1[1]!.exercise_id);
+  });
+
+  it("FAIL-SOFT: sin el catálogo desplegado la fuerza sigue llegando al calendario", async () => {
+    const { supabase, inserted, items } = makeFakeSupabase({ withoutStrengthCatalog: true });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    expect(res.ok).toBe(true);
+    // Las asignaciones se crean igual (comportamiento de v1, intacto)...
+    expect(inserted).toHaveLength(3);
+    for (const r of inserted) expect(r.custom_description).toContain("1RM");
+    // ...solo que sin detalle de ejercicios.
+    expect(items).toHaveLength(0);
+    if (res.ok) expect(res.items).toBe(0);
+  });
+
+  it("las asignaciones que ya existían no reciben líneas duplicadas", async () => {
+    const dose = strengthDoseForStep(0);
+    const { supabase, items } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 1, [MICRO_2]: 0 },
+      existing: [
+        {
+          microcycle_id: MICRO_1,
+          scheduled_date: WEEK_1,
+          workout_id: null,
+          session_id: null,
+          custom_description: dose.title,
+          status: "planned",
+        },
+      ],
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+    // La semana ya estaba cubierta: no se crea asignación, luego no hay líneas.
+    expect(items).toHaveLength(0);
   });
 });

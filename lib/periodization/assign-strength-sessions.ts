@@ -40,6 +40,9 @@ import {
   strengthDoseForStep,
   type StrengthPlacementDay,
 } from "./strength-volume";
+import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
+import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
+import type { StrengthPhase } from "../strength/catalog";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,6 +70,13 @@ export type StrengthAssignResult =
       skipped: number;
       /** Semanas con al menos una sesion de fuerza prevista. */
       weeks: number;
+      /**
+       * Lineas de ejercicio escritas en `strength_session_items` (fase 2 del
+       * catalogo). 0 si la tabla todavia no esta desplegada — la fuerza sigue
+       * llegando al calendario con su `custom_description`, solo que sin
+       * detalle. Ver `insertStrengthItems`.
+       */
+      items: number;
     }
   | { ok: false; error: string };
 
@@ -88,7 +98,7 @@ export async function assignStrengthSessions(
   periodizationId: string,
   weekSchedules?: readonly WeekSchedule[],
 ): Promise<StrengthAssignResult> {
-  const empty = { ok: true as const, created: 0, skipped: 0, weeks: 0 };
+  const empty = { ok: true as const, created: 0, skipped: 0, weeks: 0, items: 0 };
 
   // 1. La disciplina gimnasio. Si el despliegue no la tiene, no hay fuerza que
   //    colocar (no es un error: es un plan sin gimnasio).
@@ -98,13 +108,24 @@ export async function assignStrengthSessions(
   )?.id;
   if (gymId == null) return empty;
 
-  // 2. Estructura del plan.
+  // 2. Estructura del plan. `phase_id` y `order_index` entran aqui para poder
+  //    derivar la FASE DE FUERZA de cada mesociclo (v2 del catalogo): la
+  //    doctrina distingue "base temprana" (adaptacion anatomica) de "base
+  //    tardia" (fuerza maxima), y eso es el indice del mesociclo dentro de su
+  //    fase, no la fase sola.
   const { data: mesoRows } = await supabase
     .from("mesocycles")
-    .select("id")
+    .select("id, phase_id, order_index")
     .eq("periodization_id", periodizationId);
-  const mesoIds = ((mesoRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+  const mesos = (mesoRows ?? []) as Array<{
+    id: string;
+    phase_id: number | null;
+    order_index: number | null;
+  }>;
+  const mesoIds = mesos.map((m) => m.id);
   if (mesoIds.length === 0) return { ok: false, error: "El plan no tiene mesociclos." };
+
+  const strengthPhaseByMeso = await resolveStrengthPhases(supabase, mesos);
 
   const { data: microRows } = await supabase
     .from("microcycles")
@@ -208,6 +229,13 @@ export async function assignStrengthSessions(
     planned_duration_s: null;
     custom_description: string;
   }> = [];
+  /**
+   * Que EJERCICIOS lleva cada fila, indexado por su clave natural
+   * `microcycle_id|scheduled_date`. Va aparte del `insert` porque no son
+   * columnas de `workout_assignments`: se escriben en `strength_session_items`
+   * cuando la insercion devuelve los ids.
+   */
+  const planByKey = new Map<string, { phase: StrengthPhase; step: number; sessionIdx: number }>();
   let skipped = 0;
   let weeks = 0;
 
@@ -223,8 +251,11 @@ export async function assignStrengthSessions(
       continue;
     }
 
-    const dose = strengthDoseForStep(stepByMicro.get(micro.id) ?? 0);
+    const step = stepByMicro.get(micro.id) ?? 0;
+    const dose = strengthDoseForStep(step);
+    const phase = strengthPhaseByMeso.get(micro.mesocycle_id) ?? "aa";
     const days = placeStrengthSessions(schedByMicro.get(micro.id) ?? [], nGym, availableDays);
+    let sessionIdx = 0;
     for (const day of days) {
       const scheduledDate = addDays(micro.week_start, day - 1);
       const key = `${micro.id}|${scheduledDate}`;
@@ -233,6 +264,11 @@ export async function assignStrengthSessions(
         continue;
       }
       alreadyPlaced.add(key);
+      // El indice de sesion DENTRO de la semana rota el movimiento principal
+      // entre rodilla y cadera dominante: el entrenador no hace sentadilla
+      // pesada dos dias seguidos.
+      planByKey.set(key, { phase, step, sessionIdx });
+      sessionIdx += 1;
       rows.push({
         microcycle_id: micro.id,
         workout_id: null,
@@ -249,14 +285,152 @@ export async function assignStrengthSessions(
     }
   }
 
-  if (rows.length === 0) return { ok: true, created: 0, skipped, weeks };
+  if (rows.length === 0) return { ok: true, created: 0, skipped, weeks, items: 0 };
 
   let created = 0;
+  let items = 0;
   for (let i = 0; i < rows.length; i += 500) {
     const batch = rows.slice(i, i + 500);
-    const { error } = await supabase.from("workout_assignments").insert(batch);
+    // `.select()` para recuperar los ids y poder colgar los ejercicios. Se pide
+    // tambien la clave natural (microciclo, fecha) en vez de fiarse del orden
+    // de vuelta de PostgREST, que no esta garantizado.
+    const { data: inserted, error } = await supabase
+      .from("workout_assignments")
+      .insert(batch)
+      .select("id, microcycle_id, scheduled_date");
     if (error) return { ok: false, error: error.message };
     created += batch.length;
+    items += await insertStrengthItems(
+      supabase,
+      (inserted ?? []) as Array<{ id: string; microcycle_id: string; scheduled_date: string }>,
+      planByKey,
+    );
   }
-  return { ok: true, created, skipped, weeks };
+  return { ok: true, created, skipped, weeks, items };
+}
+
+/**
+ * Fase de FUERZA de cada mesociclo.
+ *
+ * Dos saltos: `mesocycles.phase_id` -> `training_phases.code` -> meta-fase del
+ * motor -> fase de fuerza. El segundo salto necesita ademas el INDICE del
+ * mesociclo dentro de su racha de fase, porque la doctrina distingue "base
+ * (inicio)" = adaptacion anatomica de "base tardia" = fuerza maxima, y eso no
+ * es una fase distinta en nuestro modelo (ver `strengthPhaseForMotorPhase`).
+ *
+ * No-fatal: si `training_phases` no responde, todos caen a `aa`, que es la fase
+ * mas conservadora (circuito ligero). Nunca prescribe pesado por error.
+ */
+async function resolveStrengthPhases(
+  supabase: SupabaseLike,
+  mesos: ReadonlyArray<{ id: string; phase_id: number | null; order_index: number | null }>,
+): Promise<Map<string, StrengthPhase>> {
+  const out = new Map<string, StrengthPhase>();
+
+  const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
+  const codeById = new Map(
+    ((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]),
+  );
+
+  // Orden real del plan. `order_index` nulo va al final, estable por id.
+  const ordered = [...mesos].sort((a, b) => {
+    const ai = a.order_index ?? Number.MAX_SAFE_INTEGER;
+    const bi = b.order_index ?? Number.MAX_SAFE_INTEGER;
+    return ai !== bi ? ai - bi : a.id.localeCompare(b.id);
+  });
+
+  // Indice dentro de la RACHA de la misma fase: base, base, especifico, ...
+  // -> 0, 1, 0. Se reinicia al cambiar de fase, no al cambiar de mesociclo.
+  let runPhaseId: number | null | undefined;
+  let runIndex = 0;
+  for (const m of ordered) {
+    if (m.phase_id === runPhaseId) runIndex += 1;
+    else {
+      runPhaseId = m.phase_id;
+      runIndex = 0;
+    }
+    const motor = motorPhaseFromTrainingPhaseCode(
+      m.phase_id != null ? codeById.get(m.phase_id) : null,
+    );
+    out.set(m.id, strengthPhaseForMotorPhase(motor, runIndex));
+  }
+
+  return out;
+}
+
+/**
+ * Escribe los EJERCICIOS de cada asignacion recien creada.
+ *
+ * FAIL-SOFT por diseno: si `strength_exercises` / `strength_session_items` no
+ * estan desplegadas (error 42P01), devuelve 0 y la fuerza sigue llegando al
+ * calendario con su `custom_description` — que es exactamente el comportamiento
+ * de v1. Un catalogo sin desplegar no debe tumbar el rellenado de un plan
+ * entero, igual que el resto de esta cadena es no-fatal por contrato de
+ * `fillFotoGridCore`.
+ */
+async function insertStrengthItems(
+  supabase: SupabaseLike,
+  inserted: ReadonlyArray<{ id: string; microcycle_id: string; scheduled_date: string }>,
+  planByKey: ReadonlyMap<string, { phase: StrengthPhase; step: number; sessionIdx: number }>,
+): Promise<number> {
+  if (inserted.length === 0) return 0;
+
+  const { data: exRows, error: exError } = await supabase
+    .from("strength_exercises")
+    .select("id, code");
+  if (exError || exRows == null) return 0;
+  const idByCode = new Map(
+    (exRows as Array<{ id: number; code: string }>).map((e) => [e.code, e.id]),
+  );
+  if (idByCode.size === 0) return 0;
+
+  const itemRows: Array<{
+    assignment_id: string;
+    exercise_id: number;
+    ord: number;
+    sets: number;
+    reps: number | null;
+    duration_s: number | null;
+    pct_1rm: number | null;
+    rest_s: number;
+    principal: boolean;
+  }> = [];
+
+  for (const row of inserted) {
+    const plan = planByKey.get(`${row.microcycle_id}|${row.scheduled_date}`);
+    if (!plan) continue;
+    const session = buildStrengthSession(plan.phase, {
+      stepIndex: plan.step,
+      sessionIndexInWeek: plan.sessionIdx,
+    });
+    for (const item of session) {
+      const exerciseId = idByCode.get(item.exerciseCode);
+      // Un code del catalogo TS que no esta en BD significa seed desactualizado.
+      // Se salta la linea en vez de romper: mejor una sesion incompleta que un
+      // plan sin fuerza.
+      if (exerciseId == null) continue;
+      itemRows.push({
+        assignment_id: row.id,
+        exercise_id: exerciseId,
+        ord: item.ord,
+        sets: item.sets,
+        reps: item.reps,
+        duration_s: item.durationS,
+        pct_1rm: item.pct1rm,
+        rest_s: item.restS,
+        principal: item.principal,
+      });
+    }
+  }
+
+  if (itemRows.length === 0) return 0;
+
+  let written = 0;
+  for (let i = 0; i < itemRows.length; i += 500) {
+    const batch = itemRows.slice(i, i + 500);
+    const { error } = await supabase.from("strength_session_items").insert(batch);
+    if (error) return written;
+    written += batch.length;
+  }
+  return written;
 }

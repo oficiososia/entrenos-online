@@ -1,0 +1,586 @@
+/**
+ * catalog.ts — El CATALOGO de ejercicios de fuerza para triatlon.
+ *
+ * El hueco que cierra (verificado en BD el 2026-08-07 antes de escribirlo):
+ * `workout_blocks` con `discipline_id = 4` (gimnasio) = 0 filas, `workouts` de
+ * gimnasio = 0 filas, y las 149 asignaciones de fuerza que existen tienen solo
+ * 3 textos distintos — los peldanos de `strengthDoseForStep`. NO habia ni un
+ * nombre de ejercicio en toda la base de datos: el atleta veia una tarjeta
+ * titulada "Entreno" que ponia `4 x 5 (10) ~80% 1RM. R:2m30` y nada mas.
+ *
+ * Este catalogo NO sale de un dataset externo: se deriva de
+ * `docs/metodologias/fuerza-resistencia.md`, que es la doctrina del entrenador
+ * ya ingestada al RAG. Criterio de inclusion (§ "Especificidad por deporte"):
+ *
+ *   1. Tren inferior primero — sirve a bici y carrera, "muy rentable por unidad
+ *      de tiempo" (evidencia moderada y favorable en triatlon).
+ *   2. Pliometria para carrera — el metodo COMBINADO (pesado + pliometria) es el
+ *      mejor para economia (~2-8%).
+ *   3. Core y cadena posterior — transversal, sostiene la posicion en las tres.
+ *   4. Seco de natacion al final — evidencia mas debil en fondo, prioridad menor.
+ *   5. FUERA todo lo de hipertrofia o aislamiento estetico: la metodologia lo
+ *      prohibe explicitamente ("no buscar hipertrofia/fallo muscular
+ *      sistematico").
+ *
+ * Catalogo AMPLIO, prescripcion ESTRECHA (decision del entrenador, 2026-08-07):
+ * tener un P3 aqui no significa prescribirlo. El motor tira de P1 y P2; los P3
+ * quedan disponibles para edicion manual y para atletas con limitaciones.
+ *
+ * Puro (sin BD, sin LLM, determinista) — se siembra en `strength_exercises`
+ * desde aqui, que es la unica fuente de verdad.
+ */
+
+/**
+ * Patron de movimiento. Es el eje por el que se compone una sesion: se elige UN
+ * ejercicio por patron, no varios del mismo (dos sentadillas en la misma sesion
+ * es volumen redundante, no estimulo distinto).
+ */
+export const STRENGTH_PATTERNS = [
+  "rodilla_dominante",
+  "cadera_dominante",
+  "tobillo",
+  "pliometria",
+  "empuje",
+  "traccion",
+  "core",
+  "natacion_seco",
+] as const;
+
+export type StrengthPattern = (typeof STRENGTH_PATTERNS)[number];
+
+/**
+ * Prioridad en el plan de triatlon.
+ *   P1 — nucleo: lo que la doctrina nombra explicitamente.
+ *   P2 — complemento habitual.
+ *   P3 — accesorio/opcional; el motor no lo prescribe solo.
+ */
+export type StrengthPriority = 1 | 2 | 3;
+
+/**
+ * REGIMEN de prescripcion — cuatro, excluyentes. La decision de modelo mas
+ * importante del catalogo: dentro de una sesion la sentadilla va al 85% y la
+ * plancha no va a ningun %. Forzar un %1RM en todo obligaria a mentir en los
+ * accesorios.
+ *
+ *   carga     — series x reps x %1RM x descanso. El unico con `pct_1rm`.
+ *   reps      — series x reps con peso corporal, sin carga externa medible.
+ *   tiempo    — series x segundos (isometricos).
+ *   contactos — pliometria: series x saltos, por altura e intencion, sin %.
+ *
+ * Mismo criterio que `planned_tss: null` en assign-strength-sessions.ts:241-245:
+ * "sin %" y "0%" no son lo mismo para un entrenador.
+ */
+export const STRENGTH_REGIMENS = ["carga", "reps", "tiempo", "contactos"] as const;
+
+export type StrengthRegimen = (typeof STRENGTH_REGIMENS)[number];
+
+/**
+ * Fase de fuerza (`docs/metodologias/fuerza-resistencia.md`, tabla de fases).
+ * Distinta de `MotorPhase`: varias fases del plan mapean a la misma fase de
+ * fuerza. El mapeo vive en `session-plan.ts`.
+ */
+export const STRENGTH_PHASES = ["aa", "mxs", "conversion", "mantenimiento"] as const;
+
+export type StrengthPhase = (typeof STRENGTH_PHASES)[number];
+
+/**
+ * Material necesario. Vocabulario controlado y deliberadamente GRUESO: es el
+ * que habra que espejar en la ficha del atleta, donde hoy `EQUIPMENT_FLAGS`
+ * (lib/athletes/injuries.ts:183-194) no tiene NINGUN material de gimnasio.
+ * Sin saber si el atleta tiene barra o solo mancuernas, el motor no puede
+ * elegir entre sentadilla trasera y goblet.
+ */
+export const STRENGTH_EQUIPMENT = [
+  "ninguno",
+  "barra",
+  "mancuernas",
+  "maquina",
+  "polea",
+  "gomas",
+  "cajon",
+  "comba",
+  "barra_fija",
+  "rueda",
+] as const;
+
+export type StrengthEquipment = (typeof STRENGTH_EQUIPMENT)[number];
+
+export interface StrengthExercise {
+  /** Identificador estable. Es la clave del seed: NO renombrar. */
+  code: string;
+  /** Nombre en el idioma del entrenador. */
+  name: string;
+  pattern: StrengthPattern;
+  priority: StrengthPriority;
+  equipment: StrengthEquipment;
+  regimen: StrengthRegimen;
+  /**
+   * Fases en las que este ejercicio tiene sentido. Un ejercicio ausente de una
+   * fase NO se prescribe en ella — p.ej. el peso muerto no entra en conversion
+   * (no se convierte a potencia un movimiento con esa carga excentrica).
+   */
+  phases: readonly StrengthPhase[];
+  /** Aviso de ejecucion del entrenador. Solo cuando aporta algo. */
+  note?: string;
+}
+
+/**
+ * El catalogo: 39 ejercicios (9 P1, 15 P2, 15 P3).
+ *
+ * Aviso de granularidad: las FASES de cada ejercicio son interpretacion de la
+ * doctrina, no medicion — el historico del entrenador no registra que ejercicio
+ * hizo en cada fase (solo la dosis: `4 x 5 (10) ~80% 1RM`). Es lo que el
+ * entrenador revisa.
+ */
+export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
+  // -------------------------------------------------------------------------
+  // RODILLA DOMINANTE — el motor de bici y carrera (P1 por doctrina:
+  // "prioriza fuerza maxima de tren inferior (sentadilla/prensa)").
+  // -------------------------------------------------------------------------
+  {
+    code: "sentadilla_trasera",
+    name: "Sentadilla trasera",
+    pattern: "rodilla_dominante",
+    priority: 1,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "El movimiento principal del plan. Profundidad hasta paralelo o algo mas, sin perder la curva lumbar.",
+  },
+  {
+    code: "prensa_piernas",
+    name: "Prensa de piernas",
+    pattern: "rodilla_dominante",
+    priority: 1,
+    equipment: "maquina",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Alternativa a la sentadilla cuando no hay barra o hay historial lumbar.",
+  },
+  {
+    code: "sentadilla_goblet",
+    name: "Sentadilla goblet",
+    pattern: "rodilla_dominante",
+    priority: 2,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa"],
+    note: "Ensena el patron antes de cargarlo. Solo adaptacion anatomica.",
+  },
+  {
+    code: "sentadilla_frontal",
+    name: "Sentadilla frontal",
+    pattern: "rodilla_dominante",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+  },
+  {
+    code: "sentadilla_bulgara",
+    name: "Sentadilla bulgara",
+    pattern: "rodilla_dominante",
+    priority: 2,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Unilateral: corrige asimetrias que la sentadilla bilateral esconde.",
+  },
+  {
+    code: "zancada_caminando",
+    name: "Zancada caminando",
+    pattern: "rodilla_dominante",
+    priority: 2,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "conversion"],
+  },
+  {
+    code: "step_up_cajon",
+    name: "Step-up al cajon",
+    pattern: "rodilla_dominante",
+    priority: 3,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "conversion"],
+  },
+
+  // -------------------------------------------------------------------------
+  // CADERA DOMINANTE — cadena posterior. Protege isquios y lumbar, que es donde
+  // se lesiona el corredor de fondo.
+  // -------------------------------------------------------------------------
+  {
+    code: "peso_muerto",
+    name: "Peso muerto",
+    pattern: "cadera_dominante",
+    priority: 1,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Fuera de conversion: la carga excentrica no se convierte a potencia sin coste de fatiga.",
+  },
+  {
+    code: "peso_muerto_rumano",
+    name: "Peso muerto rumano",
+    pattern: "cadera_dominante",
+    priority: 1,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Recorrido corto, tension en isquios. El mas rentable de la cadena posterior para el corredor.",
+  },
+  {
+    code: "hip_thrust",
+    name: "Hip thrust",
+    pattern: "cadera_dominante",
+    priority: 1,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Extension de cadera con poca carga lumbar: entra bien en semanas de mucho volumen aerobico.",
+  },
+  {
+    code: "peso_muerto_una_pierna",
+    name: "Peso muerto a una pierna",
+    pattern: "cadera_dominante",
+    priority: 2,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "mxs", "mantenimiento"],
+  },
+  {
+    code: "puente_gluteo",
+    name: "Puente de gluteo",
+    pattern: "cadera_dominante",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa"],
+  },
+  {
+    code: "curl_femoral_nordico",
+    name: "Curl femoral nordico",
+    pattern: "cadera_dominante",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Excentrico puro de isquios. Muy exigente: empezar con recorrido asistido.",
+  },
+
+  // -------------------------------------------------------------------------
+  // TOBILLO Y PIE — rigidez musculo-tendinosa, que es la VIA por la que la
+  // fuerza mejora la economia ("adaptaciones neuromusculares y de rigidez
+  // musculo-tendinosa, no metabolicas").
+  // -------------------------------------------------------------------------
+  {
+    code: "elevacion_talones_pie",
+    name: "Elevacion de talones de pie",
+    pattern: "tobillo",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Gemelo con rodilla extendida. Recorrido completo, pausa abajo.",
+  },
+  {
+    code: "elevacion_talones_sentado",
+    name: "Elevacion de talones sentado",
+    pattern: "tobillo",
+    priority: 3,
+    equipment: "maquina",
+    regimen: "carga",
+    phases: ["aa", "mxs"],
+    note: "Con rodilla flexionada entra el soleo, que es el que sostiene la zancada de fondo.",
+  },
+  {
+    code: "elevacion_talones_una_pierna",
+    name: "Elevacion de talones a una pierna",
+    pattern: "tobillo",
+    priority: 3,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa"],
+  },
+
+  // -------------------------------------------------------------------------
+  // PLIOMETRIA — regimen `contactos`, sin %1RM. P1 en carrera: el metodo
+  // combinado (pesado + pliometria) es el mejor para economia.
+  //
+  // AVISO DE DOCTRINA: drop jumps y multisaltos son la mayor carga excentrica
+  // del catalogo. No deberian caer pegados a un largo de carrera duro — lo
+  // aplica la regla de interferencia que ya tiene `placeStrengthSessions`.
+  // -------------------------------------------------------------------------
+  {
+    code: "salto_cajon",
+    name: "Salto al cajon",
+    pattern: "pliometria",
+    priority: 1,
+    equipment: "cajon",
+    regimen: "contactos",
+    phases: ["aa", "conversion", "mantenimiento"],
+    note: "Subir saltando y BAJAR andando: la caida es la que acumula dano excentrico.",
+  },
+  {
+    code: "cmj",
+    name: "Salto con contramovimiento (CMJ)",
+    pattern: "pliometria",
+    priority: 1,
+    equipment: "ninguno",
+    regimen: "contactos",
+    phases: ["aa", "conversion", "mantenimiento"],
+    note: "Sin material. Maxima intencion en cada salto; si baja la altura, se corta la serie.",
+  },
+  {
+    code: "multisaltos_horizontales",
+    name: "Multisaltos horizontales",
+    pattern: "pliometria",
+    priority: 2,
+    equipment: "ninguno",
+    regimen: "contactos",
+    phases: ["conversion"],
+  },
+  {
+    code: "drop_jump",
+    name: "Drop jump",
+    pattern: "pliometria",
+    priority: 2,
+    equipment: "cajon",
+    regimen: "contactos",
+    phases: ["conversion"],
+    note: "Solo con base pliometrica previa. Contacto con el suelo lo mas corto posible.",
+  },
+  {
+    code: "salto_comba",
+    name: "Salto a la comba",
+    pattern: "pliometria",
+    priority: 2,
+    equipment: "comba",
+    regimen: "contactos",
+    phases: ["aa", "conversion"],
+    note: "La entrada mas barata a la pliometria: rigidez de tobillo con carga baja.",
+  },
+  {
+    code: "skipping_alto",
+    name: "Skipping alto",
+    pattern: "pliometria",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "contactos",
+    phases: ["aa", "conversion"],
+  },
+
+  // -------------------------------------------------------------------------
+  // EMPUJE — postura en bici y traccion de nado. P2: util, pero nunca antes que
+  // el tren inferior si hay que recortar.
+  // -------------------------------------------------------------------------
+  {
+    code: "press_banca",
+    name: "Press banca",
+    pattern: "empuje",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+  },
+  {
+    code: "press_militar",
+    name: "Press militar",
+    pattern: "empuje",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "mantenimiento"],
+  },
+  {
+    code: "flexiones",
+    name: "Flexiones",
+    pattern: "empuje",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa"],
+  },
+  {
+    code: "press_mancuernas",
+    name: "Press con mancuernas",
+    pattern: "empuje",
+    priority: 3,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "mxs"],
+  },
+
+  // -------------------------------------------------------------------------
+  // TRACCION — equilibra el empuje y es la base del nado.
+  // -------------------------------------------------------------------------
+  {
+    code: "dominada",
+    name: "Dominada",
+    pattern: "traccion",
+    priority: 2,
+    equipment: "barra_fija",
+    regimen: "reps",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "En fuerza maxima y mantenimiento se LASTRA; ahi el %1RM se calcula sobre peso corporal + lastre.",
+  },
+  {
+    code: "remo_barra",
+    name: "Remo con barra",
+    pattern: "traccion",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "mantenimiento"],
+  },
+  {
+    code: "remo_mancuerna",
+    name: "Remo con mancuerna",
+    pattern: "traccion",
+    priority: 3,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa", "mxs"],
+  },
+  {
+    code: "jalon_pecho",
+    name: "Jalon al pecho",
+    pattern: "traccion",
+    priority: 3,
+    equipment: "polea",
+    regimen: "carga",
+    phases: ["aa", "mxs"],
+  },
+
+  // -------------------------------------------------------------------------
+  // CORE — regimen `tiempo` o `reps`, nunca %1RM. Transversal a las tres
+  // disciplinas: sostiene la posicion aero en bici y la pelvis en carrera.
+  // -------------------------------------------------------------------------
+  {
+    code: "plancha_frontal",
+    name: "Plancha frontal",
+    pattern: "core",
+    priority: 1,
+    equipment: "ninguno",
+    regimen: "tiempo",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Antiextension. Gluteo apretado; si la lumbar cede, se corta la serie.",
+  },
+  {
+    code: "plancha_lateral",
+    name: "Plancha lateral",
+    pattern: "core",
+    priority: 1,
+    equipment: "ninguno",
+    regimen: "tiempo",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Antiflexion lateral. La que sostiene la pelvis en la zancada.",
+  },
+  {
+    code: "pallof_press",
+    name: "Pallof press",
+    pattern: "core",
+    priority: 2,
+    equipment: "polea",
+    regimen: "tiempo",
+    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Antirrotacion. Con goma si no hay polea.",
+  },
+  {
+    code: "dead_bug",
+    name: "Dead bug",
+    pattern: "core",
+    priority: 2,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa"],
+  },
+  {
+    code: "rueda_abdominal",
+    name: "Rueda abdominal",
+    pattern: "core",
+    priority: 3,
+    equipment: "rueda",
+    regimen: "reps",
+    phases: ["aa", "mxs"],
+  },
+  {
+    code: "bird_dog",
+    name: "Bird dog",
+    pattern: "core",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa"],
+  },
+
+  // -------------------------------------------------------------------------
+  // SECO DE NATACION — P3 POR DOCTRINA, no por descuido: "en fondo la fuerza en
+  // seco aislada tiene evidencia mas debil. Para el triatleta-nadador, el seco
+  // es de MENOR prioridad que bici/carrera."
+  // -------------------------------------------------------------------------
+  {
+    code: "tiron_gomas_nado",
+    name: "Tiron con gomas (nado)",
+    pattern: "natacion_seco",
+    priority: 3,
+    equipment: "gomas",
+    regimen: "reps",
+    phases: ["aa", "conversion"],
+    note: "Imita la fase propulsiva. Codo alto, sin dejar caer el hombro.",
+  },
+  {
+    code: "pull_over_mancuerna",
+    name: "Pull-over con mancuerna",
+    pattern: "natacion_seco",
+    priority: 3,
+    equipment: "mancuernas",
+    regimen: "carga",
+    phases: ["aa"],
+  },
+  {
+    code: "rotacion_externa_hombro",
+    name: "Rotacion externa de hombro",
+    pattern: "natacion_seco",
+    priority: 3,
+    equipment: "gomas",
+    regimen: "reps",
+    phases: ["aa"],
+    note: "Preventivo de manguito rotador. Carga minima, control maximo.",
+  },
+] as const;
+
+/** Indice por code. El catalogo es pequeno y estable: se construye una vez. */
+const BY_CODE = new Map(STRENGTH_CATALOG.map((e) => [e.code, e]));
+
+/** Ejercicio por `code`, o `undefined` si no existe. */
+export function strengthExerciseByCode(code: string): StrengthExercise | undefined {
+  return BY_CODE.get(code);
+}
+
+/**
+ * Ejercicios que sirven a una fase, opcionalmente filtrados por material
+ * disponible y prioridad maxima.
+ *
+ * `availableEquipment` ausente = sin restriccion de material (el motor no sabe
+ * que tiene el atleta; hoy es SIEMPRE el caso porque `EQUIPMENT_FLAGS` no tiene
+ * material de gimnasio). `ninguno` siempre esta disponible.
+ */
+export function strengthExercisesForPhase(
+  phase: StrengthPhase,
+  opts?: {
+    availableEquipment?: readonly StrengthEquipment[];
+    maxPriority?: StrengthPriority;
+    pattern?: StrengthPattern;
+  },
+): StrengthExercise[] {
+  const equip = opts?.availableEquipment;
+  const maxPriority = opts?.maxPriority ?? 3;
+  return STRENGTH_CATALOG.filter((e) => {
+    if (!e.phases.includes(phase)) return false;
+    if (e.priority > maxPriority) return false;
+    if (opts?.pattern != null && e.pattern !== opts.pattern) return false;
+    if (equip != null && e.equipment !== "ninguno" && !equip.includes(e.equipment)) return false;
+    return true;
+  });
+}
