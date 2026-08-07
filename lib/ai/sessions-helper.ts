@@ -95,42 +95,83 @@ interface TemplatePick {
   };
 }
 
+/** Banda de tamaño que le toca a la PREPARACIÓN de una sesión de N segundos. */
+function sizeBandForSession(targetSeconds: number): "corto" | "medio" | "largo" {
+  if (targetSeconds <= 45 * 60) return "corto";
+  if (targetSeconds <= 75 * 60) return "medio";
+  return "largo";
+}
+
 /**
- * Busca la plantilla del sistema más cercana al `targetSeconds` para una
- * disciplina y tipo de segmento. Devuelve `null` si no hay plantillas.
+ * Elige una pieza del catálogo del entrenador para un rol concreto.
+ *
+ * Se selecciona por `piece_kind`, NO por `segment_kind`: preparación y
+ * activación comparten segmento `warmup` (es el único valor que admite el
+ * check), así que filtrar por ahí las mezclaba y devolvía una activación donde
+ * tocaba una preparación.
+ *
+ * Cada rol tiene su criterio, y son distintos porque los datos lo son
+ * (167 pares zona↔calentamiento del histórico, `historico-tpnalisis-zona-
+ * calentamiento\`):
+ *
+ *  - `preparation` — por BANDA DE TAMAÑO. Es el único eje que los datos
+ *    sostienen: escala con la duración de la sesión, no con la zona ni con el
+ *    nivel (escalar por nivel además del tamaño es contar dos veces la misma
+ *    variable, y produce al principiante con más calentamiento que serie).
+ *  - `activation` — por FRECUENCIA HISTÓRICA. No tiene eje: la misma
+ *    activación precede a Z5 y a Z8 sin variar. Lo que la cambia es la
+ *    plantilla vigente 3-4 semanas, que todavía no modelamos; mientras tanto,
+ *    la que más escribe es el default honesto.
+ *  - `cooldown` — por duración, y a igualdad, por frecuencia.
+ *
+ * Devuelve `null` si no hay ninguna pieza de ese rol para esa disciplina.
  */
 async function pickTemplateForSegment(
   disciplineId: number,
-  kind: "warmup" | "cooldown",
+  pieceKind: "preparation" | "activation" | "cooldown",
   targetSeconds: number,
 ): Promise<TemplatePick | null> {
   const supabase = await createClient();
 
-  // 1) Sesiones plantilla (owner null) de esa disciplina.
+  // 1) Piezas del catálogo (owner null) de esa disciplina y ese rol.
   const { data: tplSessions } = await supabase
     .from("workout_sessions")
-    .select("id, total_duration_estimate_s")
+    .select("id, total_duration_estimate_s, size_band, historical_uses")
     .eq("kind", "template")
     .is("owner_user_id", null)
-    .eq("discipline_id", disciplineId);
+    .eq("discipline_id", disciplineId)
+    .eq("piece_kind", pieceKind);
 
   const sessions = tplSessions ?? [];
   if (sessions.length === 0) return null;
 
-  // 2) Segmentos de esas sesiones, del kind solicitado.
-  const sessionIds = sessions.map((s) => s.id);
+  // La preparación se filtra por banda; si esa banda está vacía, no se
+  // descarta todo — se cae al resto y decide la duración.
+  const banda = sizeBandForSession(targetSeconds);
+  const candidatas =
+    pieceKind === "preparation"
+      ? (sessions.filter((s) => s.size_band === banda).length > 0
+          ? sessions.filter((s) => s.size_band === banda)
+          : sessions)
+      : sessions;
+
+  // 2) Segmentos de esas piezas.
+  const sessionIds = candidatas.map((s) => s.id);
   const { data: segs } = await supabase
     .from("session_segments")
     .select("session_id, segment_kind, custom_description, duration_seconds, volume_meters")
-    .in("session_id", sessionIds)
-    .eq("segment_kind", kind);
+    .in("session_id", sessionIds);
 
   const segments = segs ?? [];
   if (segments.length === 0) return null;
 
   // Join: map session_id -> total estimate
   const totalById = new Map<string, number | null>();
-  for (const s of sessions) totalById.set(s.id, s.total_duration_estimate_s);
+  const usosById = new Map<string, number>();
+  for (const s of candidatas) {
+    totalById.set(s.id, s.total_duration_estimate_s);
+    usosById.set(s.id, s.historical_uses ?? 0);
+  }
 
   // Ordenar por |total - target|, fallback a duration_seconds del segmento.
   type Scored = {
@@ -140,7 +181,13 @@ async function pickTemplateForSegment(
   const scored: Scored[] = segments.map((seg) => {
     const total = totalById.get(seg.session_id);
     const reference = total ?? seg.duration_seconds ?? 0;
-    const score = Math.abs(reference - targetSeconds);
+    // En la activación la duración no discrimina (la mayoría no la tiene
+    // escrita: el entrenador no prescribe el descanso entre progresivos), así
+    // que manda la frecuencia — negada para que ordene igual, de menor a mayor.
+    const score =
+      pieceKind === "activation"
+        ? -(usosById.get(seg.session_id) ?? 0)
+        : Math.abs(reference - targetSeconds);
     return {
       pick: {
         session_id: seg.session_id,
@@ -233,8 +280,13 @@ export async function createSessionFromMain(
   const targetSecondsForTemplate = bucketCenterSeconds(bucket);
 
   // Selección de plantillas warmup + cooldown en paralelo.
-  const [warmupPick, cooldownPick] = await Promise.all([
-    pickTemplateForSegment(disciplineId, "warmup", targetSecondsForTemplate),
+  // Tres piezas, no dos: el calentamiento del entrenador son DOS actos con
+  // criterios distintos — preparación (soltar, escala con el tamaño) y
+  // activación (los toques que preparan el trabajo). Su histórico las escribe
+  // separadas y por eso el catálogo las guarda separadas.
+  const [preparationPick, activationPick, cooldownPick] = await Promise.all([
+    pickTemplateForSegment(disciplineId, "preparation", targetSecondsForTemplate),
+    pickTemplateForSegment(disciplineId, "activation", targetSecondsForTemplate),
     pickTemplateForSegment(disciplineId, "cooldown", targetSecondsForTemplate),
   ]);
 
@@ -244,7 +296,8 @@ export async function createSessionFromMain(
     `Sesión ${disciplineCode} · ${new Date().toISOString().slice(0, 10)}`;
 
   const totalEstimate =
-    (warmupPick?.segment.duration_seconds ?? 0) +
+    (preparationPick?.segment.duration_seconds ?? 0) +
+    (activationPick?.segment.duration_seconds ?? 0) +
     (main.duration_seconds ?? 0) +
     (cooldownPick?.segment.duration_seconds ?? 0);
 
@@ -278,16 +331,17 @@ export async function createSessionFromMain(
     volume_meters: number | null;
   }> = [];
 
-  // Warmup
-  if (warmupPick) {
+  // Preparación — soltar. `segment_kind` va como "warmup" porque es el único
+  // valor que admite el check; el rol fino vive en la pieza (`piece_kind`).
+  if (preparationPick) {
     segmentsToInsert.push({
       session_id: sessionId,
       position: 1,
       segment_kind: "warmup",
       workout_id: null,
-      custom_description: warmupPick.segment.custom_description,
-      duration_seconds: warmupPick.segment.duration_seconds,
-      volume_meters: warmupPick.segment.volume_meters,
+      custom_description: preparationPick.segment.custom_description,
+      duration_seconds: preparationPick.segment.duration_seconds,
+      volume_meters: preparationPick.segment.volume_meters,
     });
   } else {
     segmentsToInsert.push({
@@ -301,10 +355,24 @@ export async function createSessionFromMain(
     });
   }
 
+  // Activación — los toques que preparan el trabajo. Puede no existir: en
+  // Z1-Z2 no se pone, y en bici el 73% de sus sesiones no la lleva escrita.
+  if (activationPick) {
+    segmentsToInsert.push({
+      session_id: sessionId,
+      position: 2,
+      segment_kind: "warmup",
+      workout_id: null,
+      custom_description: activationPick.segment.custom_description,
+      duration_seconds: activationPick.segment.duration_seconds,
+      volume_meters: activationPick.segment.volume_meters,
+    });
+  }
+
   // Main
   segmentsToInsert.push({
     session_id: sessionId,
-    position: 2,
+    position: activationPick ? 3 : 2,
     segment_kind: "main",
     workout_id: main.workout_id,
     custom_description: null,
@@ -316,7 +384,7 @@ export async function createSessionFromMain(
   if (cooldownPick) {
     segmentsToInsert.push({
       session_id: sessionId,
-      position: 3,
+      position: activationPick ? 4 : 3,
       segment_kind: "cooldown",
       workout_id: null,
       custom_description: cooldownPick.segment.custom_description,
@@ -326,7 +394,7 @@ export async function createSessionFromMain(
   } else {
     segmentsToInsert.push({
       session_id: sessionId,
-      position: 3,
+      position: activationPick ? 4 : 3,
       segment_kind: "free",
       workout_id: null,
       custom_description: FALLBACK_COOLDOWN[disciplineCode],
