@@ -62,6 +62,9 @@ import {
   type SiblingCellVolume,
 } from "@/lib/library/hanging-alternatives";
 import { summarizeLadder, ladderTooltip } from "@/lib/library/ladder-summary";
+import { buildLadderBars } from "@/lib/library/ladder-bars";
+import type { ProgressionSemantics } from "@/lib/periodization/progression-semantics";
+import { ProgressionHeader } from "@/components/library/progression-semantics-view";
 import {
   LadderPreview,
   NoLadderBadge,
@@ -1298,13 +1301,38 @@ function CatalogCell({
     () => (row ? ladderTooltip(row.peldanos) : ""),
     [row],
   );
-  /** Textos en orden — solo los consume el modo `full` de LadderPreview. */
+  /** Textos en orden — el respaldo del modo `full` cuando no hay barras. */
   const ladderStepTexts = React.useMemo(
     () =>
       (row?.peldanos ?? [])
         .map((p) => (p.text ?? "").trim())
         .filter((t) => t.length > 0),
     [row],
+  );
+  /**
+   * QUÉ ES esta progresión (esqueleto + perilla + flags de honestidad). Llega
+   * ya parseada de la query; `null` en las 140 celdas sin semántica, y ahí no
+   * se pinta nada extra.
+   */
+  const semantics: ProgressionSemantics | null = row?.progression_semantics ?? null;
+  /**
+   * Las filas del Boceto B. Memoizado como el resto: son 400 celdas y esto
+   * trocea 10 textos por celda en cada render de la rejilla.
+   */
+  const ladderBars = React.useMemo(
+    () =>
+      row && row.peldanos.length > 0
+        ? buildLadderBars(
+            row.peldanos.map((p) => ({
+              idx: p.idx,
+              text: p.text,
+              hardness: p.hardness,
+              zoneAmount: p.zone_amount ?? null,
+            })),
+            semantics,
+          )
+        : null,
+    [row, semantics],
   );
   // Salud de la escalera con lo YA medido en BD (no recalcula dureza). Se
   // memoiza como el resto: son 400 celdas y esto corre en cada render.
@@ -1355,6 +1383,8 @@ function CatalogCell({
           summary={ladder}
           mode={ladderMode}
           steps={ladderStepTexts}
+          bars={ladderBars}
+          semantics={semantics}
         />
       )}
       {/* `flex-wrap`: con la progresión visible caben conteo + 2 badges y sin
@@ -1469,6 +1499,7 @@ function CatalogCell({
             blockId={row?.id ?? null}
             derivationState={state}
             ladderHealth={ladderHealth}
+            semantics={semantics}
             onClose={onClose}
             onSavedAdvance={onSavedAdvance}
             onFillDown={onFillDown}
@@ -1514,6 +1545,8 @@ interface CellEditorProps {
   derivationState: CellDerivationState;
   /** Veredicto de salud de la escalera — YA calculado con lo medido en BD. */
   ladderHealth: LadderHealthVerdict | null;
+  /** Esqueleto + perilla de la celda (jsonb ya parseado). null = sin semántica. */
+  semantics: ProgressionSemantics | null;
   onClose: () => void;
   onSavedAdvance: () => void;
   onFillDown: (text: string) => void;
@@ -1885,6 +1918,7 @@ function PeldanosEditor({
   blockId,
   derivationState,
   ladderHealth,
+  semantics,
   onClose,
   onGenerateLadder,
   onTalkAbout,
@@ -2112,6 +2146,12 @@ function PeldanosEditor({
         derivationState={derivationState}
         onRefresh={onRefresh}
       />
+
+      {/* QUÉ ES esta progresión, antes que CÓMO de dura es. El esqueleto y la
+          perilla son la frase con la que el coach piensa la celda; la curva de
+          abajo es la comprobación. Puestos al revés, se lee un gráfico sin
+          saber qué se está mirando. */}
+      {semantics && <ProgressionHeader semantics={semantics} variant="popover" />}
 
       {/* LA CURVA. Los textos de abajo dicen qué hay en cada peldaño; esto
           dice si de verdad suben, dónde está el salto y quién se sale. */}

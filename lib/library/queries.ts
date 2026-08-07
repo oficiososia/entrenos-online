@@ -10,6 +10,13 @@ import {
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
 import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
+// Mismo helper que usan `lib/athletes/queries.ts` y `roster-queries.ts` para el
+// fallback 42703: es el precedente de los módulos de query.
+import { isMissingColumnError } from "@/lib/athletes/test-visibility";
+import {
+  parseProgressionSemantics,
+  type ProgressionSemantics,
+} from "@/lib/periodization/progression-semantics";
 
 // Importar los tipos puros (también re-exportados a continuación para no romper
 // imports server existentes). Los componentes "use client" deben importar
@@ -673,6 +680,15 @@ export interface CatalogPeldano {
   continuity: number | null;
   pieces: number | null;
   recovery_amount: number | null;
+  /**
+   * Volumen EN ZONA medido de ESTE peldaño (columna derivada `zone_amount`), en
+   * `measure_unit`. Lo consume la barrita del Boceto B cuando la celda es
+   * `dureza_ciega`/`creciente` y la dureza no representa el esfuerzo: entonces
+   * la barra mide volumen en vez de dureza (ver `lib/library/ladder-bars.ts`).
+   * Opcionales para no romper fixtures previos a esta lectura.
+   */
+  zone_amount?: number | null;
+  measure_unit?: "s" | "m" | null;
 }
 
 /**
@@ -743,6 +759,19 @@ export interface CatalogSheetRow {
   /** Dureza del último peldaño medible − la del primero (con signo).
    *  null con < 2 peldaños medibles. Es lo que colorea el mapa de calor. */
   hardness_span: number | null;
+  /**
+   * QUÉ ES esta progresión, según la semántica sembrada en el jsonb
+   * `workout_blocks.progression_semantics` (322 de 462 celdas): esqueleto (lo
+   * que NO cambia), perilla (lo que sí), dirección, y los flags de honestidad
+   * que dicen cuándo la dureza medida miente.
+   *
+   * Ya PARSEADA con `parseProgressionSemantics` ("ante la duda, null"): el
+   * cliente nunca ve el jsonb crudo. `null` en las 140 celdas sin semántica —
+   * y ahí la rejilla no pinta ningún aviso: cero ruido.
+   *
+   * Opcional para no romper fixtures previos al campo; ausente ≡ null.
+   */
+  progression_semantics?: ProgressionSemantics | null;
 }
 
 /**
@@ -758,6 +787,27 @@ function toProgressionMechanic(value: unknown): ProgressionMechanic | null {
     : null;
 }
 
+/** Columnas de la hoja SIN la semántica (fallback si la migración no está). */
+const SHEET_SELECT_BASE =
+  "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, parent_workout_id, source, zone_amount, measure_unit, peldano_locked, hardness, density, continuity, pieces, recovery_amount)";
+
+/**
+ * Lo mismo + `progression_semantics`, que es lo que el Boceto B necesita para
+ * enseñar la progresión como el coach la piensa (esqueleto + perilla) y para
+ * saber cuándo la barrita de dureza NO puede pintarse como si midiera esfuerzo.
+ *
+ * DEFENSIVO, mismo patrón que `loadCatalogIndex`: un despliegue sin esa columna
+ * responde 42703, y sin este fallback la hoja ENTERA del catálogo se serviría
+ * vacía por una columna que solo alimenta una decoración honesta. Se reintenta
+ * sin ella y la rejilla cae al comportamiento de siempre.
+ */
+const SHEET_SELECT_SEMANTICS = SHEET_SELECT_BASE.replace(
+  "hardness_span,",
+  "hardness_span, progression_semantics,",
+);
+
+const SHEET_SELECTS = [SHEET_SELECT_SEMANTICS, SHEET_SELECT_BASE] as const;
+
 async function getCatalogSheetRaw(
   userId: string,
   disc: SidebarDisc,
@@ -765,13 +815,21 @@ async function getCatalogSheetRaw(
 ): Promise<CatalogSheetRow[]> {
   const client = createStaticClient(cookieList);
 
-  const { data, error } = await client
-    .from("workout_blocks")
-    .select(
-      "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, parent_workout_id, source, zone_amount, measure_unit, peldano_locked, hardness, density, continuity, pieces, recovery_amount)"
-    )
-    .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
-    .eq("disciplines.code", disc);
+  const run = (sel: string) =>
+    client
+      .from("workout_blocks")
+      .select(sel)
+      .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
+      .eq("disciplines.code", disc);
+
+  let res = await run(SHEET_SELECTS[0]);
+  if (res.error && isMissingColumnError(res.error)) {
+    console.warn(
+      "[getCatalogSheet] progression_semantics no desplegada todavía — la hoja se sirve sin esqueleto/perilla",
+    );
+    res = await run(SHEET_SELECTS[1]);
+  }
+  const { data, error } = res;
 
   if (error) {
     console.error("[getCatalogSheet] error:", error);
@@ -815,6 +873,14 @@ async function getCatalogSheetRaw(
         continuity: (w.continuity as number | null) ?? null,
         pieces: (w.pieces as number | null) ?? null,
         recovery_amount: (w.recovery_amount as number | null) ?? null,
+        zone_amount:
+          w.zone_amount === null || w.zone_amount === undefined
+            ? null
+            : Number(w.zone_amount),
+        measure_unit:
+          w.measure_unit === "s" || w.measure_unit === "m"
+            ? (w.measure_unit as "s" | "m")
+            : null,
       }))
       .filter((p: CatalogPeldano) => p.text.length > 0);
 
@@ -865,6 +931,10 @@ async function getCatalogSheetRaw(
         row.hardness_span === null || row.hardness_span === undefined
           ? null
           : Number(row.hardness_span),
+      // Jsonb: llega como `unknown`. Se lee con el MISMO parser que usa el motor
+      // (`ante la duda, null`) para que la rejilla y el generador no puedan
+      // discrepar sobre qué es una celda. Ver progression-semantics.ts.
+      progression_semantics: parseProgressionSemantics(row.progression_semantics),
     };
   });
 }

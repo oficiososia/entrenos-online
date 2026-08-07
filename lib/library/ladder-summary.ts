@@ -108,6 +108,106 @@ export function ladderArcLine(summary: LadderSummary): string {
   return `${first} → ${last}`;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Reparto negrita / gris de un peldaño (Boceto B)                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un peldaño repartido en tres trozos para pintarlo como el coach lo lee:
+ * **negrita lo que cambia, gris lo que no**.
+ *
+ * El corte NO es semántico ni sale de la IA: es el prefijo y el sufijo que este
+ * peldaño COMPARTE con su vecino en la escalera. Por eso es honesto — si dos
+ * peldaños consecutivos no comparten nada, no hay nada que atenuar y se dice.
+ */
+export interface LadderRungSplit {
+  /** Prefijo común con el vecino — se pinta gris. */
+  prefix: string;
+  /** Lo que cambia respecto al vecino — se pinta en negrita. */
+  changed: string;
+  /** Sufijo común con el vecino — se pinta gris. */
+  suffix: string;
+  /** El texto es IDÉNTICO al del vecino → chip "= repite" y todo en gris. */
+  repeats: boolean;
+  /**
+   * No hay nada común con el vecino (todo el texto es `changed`). La celda
+   * cambia de arquitectura entre peldaños; se pinta en peso normal, porque una
+   * línea entera en negrita no destaca nada — solo grita.
+   */
+  wholeLine: boolean;
+}
+
+/**
+ * Trocea en unidades que NO se pueden partir por la mitad. El separador se
+ * conserva como token propio (grupo de captura en el `split`), así que
+ * reensamblar es un `join("")` exacto.
+ *
+ * Deliberadamente distinto de `TOKEN_BOUNDARY`: aquel recorta un prefijo
+ * carácter a carácter y necesita una lista corta; aquí el diff se hace TOKEN a
+ * token, así que puede ser más generoso (`;` `,` `)` separan de verdad en la
+ * notación del coach) sin riesgo de cortar dentro de `18x500Z3` ni de `1'50"`.
+ */
+const RUNG_TOKENS = /(\s+|[;,()+·:/=])/;
+
+function tokenize(text: string): string[] {
+  return text.split(RUNG_TOKENS).filter((t) => t.length > 0);
+}
+
+/** Cuántos tokens iniciales comparten dos listas. */
+function commonHead(a: readonly string[], b: readonly string[]): number {
+  const max = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < max && a[i] === b[i]) i++;
+  return i;
+}
+
+/** Cuántos tokens finales comparten dos listas, sin invadir `skip` iniciales. */
+function commonTail(a: readonly string[], b: readonly string[], skip: number): number {
+  const max = Math.min(a.length, b.length) - skip;
+  let i = 0;
+  while (i < max && a[a.length - 1 - i] === b[b.length - 1 - i]) i++;
+  return i;
+}
+
+function splitAgainst(text: string, ref: string): LadderRungSplit {
+  if (text === ref) {
+    return { prefix: text, changed: "", suffix: "", repeats: true, wholeLine: false };
+  }
+  const a = tokenize(text);
+  const b = tokenize(ref);
+  const head = commonHead(a, b);
+  const tail = commonTail(a, b, head);
+  const prefix = a.slice(0, head).join("");
+  const suffix = tail > 0 ? a.slice(a.length - tail).join("") : "";
+  const changed = a.slice(head, a.length - tail).join("");
+  return {
+    prefix,
+    changed,
+    suffix,
+    repeats: false,
+    wholeLine: prefix === "" && suffix === "",
+  };
+}
+
+/**
+ * Reparte cada peldaño contra su VECINO en la escalera: el anterior, o el
+ * siguiente cuando es el primero (el peldaño 1 también tiene algo que enseñar).
+ *
+ * Con un solo peldaño no hay contra qué comparar: todo es `changed` y
+ * `wholeLine`, que la UI pinta en peso normal. Los textos vacíos se conservan
+ * en su posición (el llamante ya decide si los filtra) para que el índice de
+ * cada split siga cuadrando con el del peldaño.
+ */
+export function splitLadderRungs(texts: readonly string[]): LadderRungSplit[] {
+  return texts.map((text, i) => {
+    const ref = i > 0 ? texts[i - 1] : texts[1];
+    if (ref == null) {
+      return { prefix: "", changed: text, suffix: "", repeats: false, wholeLine: true };
+    }
+    return splitAgainst(text, ref);
+  });
+}
+
 /** Texto completo para el `title` del hover: un peldaño por línea. */
 export function ladderTooltip(steps: readonly LadderStepText[]): string {
   return steps
