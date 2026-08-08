@@ -202,6 +202,76 @@ export function pickVariantBriefs(
 }
 
 /* ========================================================================== */
+/* ========================================================================== */
+/* El catálogo del entrenador como referencia de estilo                       */
+/* ========================================================================== */
+
+/**
+ * Trae las piezas que el PROPIO entrenador escribió, del rol y grupo de nivel
+ * que toquen, para que el copiloto proponga en su idioma en vez de inventarse
+ * uno.
+ *
+ * Por qué importa: antes de esto convivían tres fuentes de calentamiento sin
+ * árbitro — el catálogo, lo que el generador embebía en la estructura, y los
+ * textos de respaldo. Las tres hablaban distinto: el catálogo viejo contaba
+ * los progresivos en METROS (`4x80m`) y él los cuenta en segundos. Un copiloto
+ * que propone en otra notación obliga a reescribir cada propuesta.
+ *
+ * El nivel solo filtra en NATACIÓN, que es donde el calentamiento tiene
+ * contenido técnico de carga (grupos N1-3 / N4-6 / N7-10).
+ */
+export async function coachPiecesStyleBrief(
+  supabase: Db,
+  kind: WarmupKind,
+  levelN: number,
+): Promise<string | null> {
+  const pieceKinds = kind === "warmup" ? ["preparation", "activation"] : ["cooldown"];
+
+  // Esto es una MEJORA del prompt, no un requisito: si el catálogo no se puede
+  // leer, el copiloto sigue proponiendo con la doctrina genérica. Fallar aquí
+  // y tumbar la generación entera sería un pésimo negocio.
+  if (typeof (supabase as { from?: unknown })?.from !== "function") return null;
+
+  const { data } = await supabase
+    .from("workout_sessions")
+    .select("piece_kind, level_min, level_max, historical_uses, session_segments(custom_description)")
+    .eq("kind", "template")
+    .is("owner_user_id", null)
+    .in("piece_kind", pieceKinds)
+    .eq("discipline_id", 1); // natación
+
+  const filas = (data ?? []) as unknown as Array<{
+    piece_kind: string;
+    level_min: number | null;
+    level_max: number | null;
+    historical_uses: number | null;
+    session_segments: Array<{ custom_description: string | null }>;
+  }>;
+
+  const enNivel = filas.filter(
+    (f) =>
+      f.level_min == null ||
+      f.level_max == null ||
+      (levelN >= f.level_min && levelN <= f.level_max),
+  );
+  if (enNivel.length === 0) return null;
+
+  const literales = enNivel
+    .sort((a, b) => (b.historical_uses ?? 0) - (a.historical_uses ?? 0))
+    .map((f) => f.session_segments?.[0]?.custom_description?.trim())
+    .filter((t): t is string => !!t)
+    .slice(0, 8);
+
+  if (literales.length === 0) return null;
+
+  return [
+    "ASÍ ESCRIBE EL ENTRENADOR estas piezas (extraído de su histórico real, ordenado por cuánto las repite):",
+    literales.map((t) => `  · ${t}`).join("\n"),
+    "Respeta SU notación, SU material y SU vocabulario. No introduzcas una forma de escribir distinta ni midas en unidades que él no usa.",
+  ].join("\n");
+}
+
+/* ========================================================================== */
 /* Coherencia con el entreno principal                                         */
 /* ========================================================================== */
 
@@ -386,6 +456,10 @@ export async function proposeSwimWarmups(
       ? warmupCoherenceBrief(params.mainZone, levelN, mainVolumeM || undefined)
       : cooldownCoherenceBrief(params.mainZone);
 
+  // El catálogo del entrenador manda sobre cualquier doctrina genérica: si
+  // tiene piezas suyas para este rol y nivel, el copiloto propone en su idioma.
+  const estiloCoach = await coachPiecesStyleBrief(supabase, kind, levelN).catch(() => null);
+
   const proposals: SwimWarmupProposal[] = [];
   const warnings: string[] = [];
   const tolerance = metersToleranceM(metersM, poolLengthM);
@@ -393,6 +467,7 @@ export async function proposeSwimWarmups(
   const notesFor = (brief: WarmupVariantBrief) =>
     [
       coherence,
+      ...(estiloCoach ? [estiloCoach] : []),
       brief.brief,
       `El metraje TOTAL de esta pieza es ${metersM} m: es el que ha pedido el entrenador, respétalo (solo se admite el redondeo a la piscina de ${poolLengthM} m).`,
       "Tiene que ser DISTINTO de las otras propuestas de esta tanda: otra estructura, otro material, otros estilos.",

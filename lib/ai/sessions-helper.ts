@@ -27,6 +27,13 @@ export interface CreateSessionInput {
   disciplineCode: "natacion" | "ciclismo" | "carrera";
   mainWorkoutId: number;
   durationTargetMinutes?: number | null;
+  /**
+   * Nivel del atleta (1-10). Solo filtra las preparaciones de NATACIÓN, que es
+   * donde el calentamiento tiene contenido técnico de carga y un N2 no puede
+   * ejecutar con sentido lo que un N8 necesita. En bici y carrera se ignora a
+   * propósito: su preparación es un ritual invariante.
+   */
+  levelN?: number | null;
   /** Nombre opcional para la sesión. Si no llega, se autogenera. */
   sessionName?: string | null;
 }
@@ -35,16 +42,24 @@ export interface CreateSessionInput {
 /* Fallback texts (kind='free') por disciplina                                 */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Respaldos para cuando el catálogo no tiene ninguna pieza de ese rol.
+ *
+ * Son los literales DOMINANTES del entrenador en 2025-26, no textos
+ * inventados: los de antes contaban los progresivos en metros (`4×80m`) y él
+ * los cuenta en segundos. Un respaldo que habla otro idioma es peor que no
+ * tenerlo, porque nadie lo revisa.
+ */
 const FALLBACK_WARMUP: Record<CreateSessionInput["disciplineCode"], string> = {
-  natacion: "200m suave + 4×50m progresivos",
-  ciclismo: "10' Z1 progresivo",
-  carrera: "8' Z1 + movilidad + 4×80m progresivos",
+  natacion: '4x100/15" Z1',
+  ciclismo: "20' Z1",
+  carrera: "20'Z1",
 };
 
 const FALLBACK_COOLDOWN: Record<CreateSessionInput["disciplineCode"], string> = {
-  natacion: "200m suave (50 espalda / 50 crol alternos)",
-  ciclismo: "5-8' Z1 espinning suave",
-  carrera: "5' caminar + movilidad articular",
+  natacion: "200Z1",
+  ciclismo: "5' Z1",
+  carrera: "5' suaves",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -130,13 +145,14 @@ async function pickTemplateForSegment(
   disciplineId: number,
   pieceKind: "preparation" | "activation" | "cooldown",
   targetSeconds: number,
+  levelN?: number | null,
 ): Promise<TemplatePick | null> {
   const supabase = await createClient();
 
   // 1) Piezas del catálogo (owner null) de esa disciplina y ese rol.
   const { data: tplSessions } = await supabase
     .from("workout_sessions")
-    .select("id, total_duration_estimate_s, size_band, historical_uses")
+    .select("id, total_duration_estimate_s, size_band, historical_uses, level_min, level_max")
     .eq("kind", "template")
     .is("owner_user_id", null)
     .eq("discipline_id", disciplineId)
@@ -145,15 +161,29 @@ async function pickTemplateForSegment(
   const sessions = tplSessions ?? [];
   if (sessions.length === 0) return null;
 
-  // La preparación se filtra por banda; si esa banda está vacía, no se
-  // descarta todo — se cae al resto y decide la duración.
+  // Nivel: una pieza sin rango sirve a cualquiera (bici, carrera y todas las
+  // activaciones). Si el filtro deja el conjunto vacío no se descarta todo —
+  // mejor una pieza suya de otro grupo que un respaldo genérico.
+  const porNivel =
+    levelN == null
+      ? sessions
+      : sessions.filter(
+          (s) =>
+            s.level_min == null ||
+            s.level_max == null ||
+            (levelN >= s.level_min && levelN <= s.level_max),
+        );
+  const base = porNivel.length > 0 ? porNivel : sessions;
+
+  // La preparación se filtra además por banda de tamaño; misma regla de no
+  // vaciar el conjunto.
   const banda = sizeBandForSession(targetSeconds);
   const candidatas =
     pieceKind === "preparation"
-      ? (sessions.filter((s) => s.size_band === banda).length > 0
-          ? sessions.filter((s) => s.size_band === banda)
-          : sessions)
-      : sessions;
+      ? (base.filter((s) => s.size_band === banda).length > 0
+          ? base.filter((s) => s.size_band === banda)
+          : base)
+      : base;
 
   // 2) Segmentos de esas piezas.
   const sessionIds = candidatas.map((s) => s.id);
@@ -258,7 +288,7 @@ async function fetchMainWorkoutCtx(workoutId: number): Promise<MainWorkoutCtx | 
 export async function createSessionFromMain(
   input: CreateSessionInput,
 ): Promise<CreateSessionResult> {
-  const { userId, disciplineCode, mainWorkoutId, durationTargetMinutes, sessionName } =
+  const { userId, disciplineCode, mainWorkoutId, durationTargetMinutes, levelN, sessionName } =
     input;
 
   const supabase = await createClient();
@@ -285,9 +315,9 @@ export async function createSessionFromMain(
   // activación (los toques que preparan el trabajo). Su histórico las escribe
   // separadas y por eso el catálogo las guarda separadas.
   const [preparationPick, activationPick, cooldownPick] = await Promise.all([
-    pickTemplateForSegment(disciplineId, "preparation", targetSecondsForTemplate),
-    pickTemplateForSegment(disciplineId, "activation", targetSecondsForTemplate),
-    pickTemplateForSegment(disciplineId, "cooldown", targetSecondsForTemplate),
+    pickTemplateForSegment(disciplineId, "preparation", targetSecondsForTemplate, levelN),
+    pickTemplateForSegment(disciplineId, "activation", targetSecondsForTemplate, levelN),
+    pickTemplateForSegment(disciplineId, "cooldown", targetSecondsForTemplate, levelN),
   ]);
 
   // 1) Insertar la sesión
