@@ -222,6 +222,29 @@ interface TemplateQueryArgs {
  *
  * Ambas se incluyen en la misma lista. `source` permite distinguir en la UI.
  */
+/**
+ * Disciplinas que COMPARTEN las piezas multidisciplina (discipline_id IS NULL).
+ * Decisión (docs/specs/entrenos-complejos/arco-calentamientos.md): el nado
+ * (`natacion`) NO comparte — su calentamiento es propio y varía por IA. Bici
+ * (`ciclismo`) y carrera SÍ reciben las piezas sin disciplina.
+ */
+export const SHARED_MULTIDISC_CODES: ReadonlySet<string> = new Set([
+  "ciclismo",
+  "carrera",
+]);
+
+/**
+ * ¿Deben incluirse las piezas MULTIDISCIPLINA (discipline_id IS NULL) para este
+ * filtro de disciplinas? Sin filtro (biblioteca completa) → sí, para que sean
+ * visibles. Con filtro → solo si alguna de las pedidas comparte (bici/carrera).
+ */
+export function shouldIncludeMultidisciplinePieces(
+  disciplineCodes: readonly string[],
+): boolean {
+  if (disciplineCodes.length === 0) return true;
+  return disciplineCodes.some((c) => SHARED_MULTIDISC_CODES.has(c));
+}
+
 export async function getWarmupOrCooldownTemplatesRaw(
   args: TemplateQueryArgs,
   cookieList?: Array<{ name: string; value: string }>
@@ -230,6 +253,12 @@ export async function getWarmupOrCooldownTemplatesRaw(
 
   // Filtro disciplina (códigos → ids).
   let disciplineIdsFilter: number[] | null = null;
+  // Cuando se pide bici/carrera, además de sus piezas propias hay que incluir las
+  // piezas MULTIDISCIPLINA (discipline_id IS NULL). Sin filtro de disciplina
+  // (biblioteca completa) también se incluyen para que sean visibles.
+  const includeNullDiscipline = shouldIncludeMultidisciplinePieces(
+    args.disciplines,
+  );
   if (args.disciplines.length > 0) {
     const { data: discRows } = await supabase
       .from("disciplines")
@@ -276,7 +305,16 @@ export async function getWarmupOrCooldownTemplatesRaw(
     )
     .in("id", sessionIds);
   if (disciplineIdsFilter !== null) {
-    sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
+    // El `.in()` clásico EXCLUYE null. Para incluir las piezas multidisciplina
+    // (discipline_id IS NULL) además de las de la disciplina pedida, usamos un
+    // `.or()` PostgREST. Si esta disciplina no comparte (nado), filtro estricto.
+    if (includeNullDiscipline) {
+      sessQuery = sessQuery.or(
+        `discipline_id.is.null,discipline_id.in.(${disciplineIdsFilter.join(",")})`,
+      );
+    } else {
+      sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
+    }
   }
 
   const { data: sessions, error: sessErr } = await sessQuery;
@@ -310,12 +348,23 @@ export async function getWarmupOrCooldownTemplatesRaw(
     segBySession.set(s.session_id, s);
   }
 
+  // Bucket sintético para las piezas MULTIDISCIPLINA (discipline_id IS NULL).
+  // No es una fila de `disciplines`; se ordena al final (order muy alto).
+  const MULTIDISC = {
+    code: "multidisciplina",
+    name: "Multidisciplina",
+    order: Number.MAX_SAFE_INTEGER,
+  };
+
   const byDiscMap = new Map<string, TemplatesByDiscipline>();
   let total = 0;
   for (const s of sessionRows) {
     const seg = segBySession.get(s.id);
     if (!seg) continue;
-    const disc = discById.get(s.discipline_id);
+    // discipline_id null (pieza multidisciplina) → bucket sintético; si trae
+    // disciplina, se resuelve contra el catálogo. Un id desconocido sí se salta.
+    const disc =
+      s.discipline_id === null ? MULTIDISC : discById.get(s.discipline_id);
     if (!disc) continue;
     const card: TemplateCardData = {
       session_id: s.id,
