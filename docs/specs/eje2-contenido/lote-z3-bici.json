@@ -1,0 +1,227 @@
+{
+  "generated_at": "2026-08-08T00:00:00.000Z",
+  "purpose": "Lote SEMBRABLE de la columna de ciclismo Z3 (tempo / sweet-spot sostenido), que hoy vale 0 en el catalogo. Escalera de NIVELES N1-N10 anclada en el historico REAL del entrenador y extrapolada en los extremos con la misma mecanica de escalado por TIEMPO. NADA sembrado en BD: este fichero es la propuesta para (a) juzgar por el entrenador-juez y (b) sembrar despues. Decisiones del coach ya tomadas: nado Z3 aparcado (no se trabaja); solo bici.",
+  "provenance": {
+    "mined_from": "docs/specs/eje2-contenido/lote-z3-bici-nado.json (bloque bike, 15 muestras reales verbatim, trazables a fila del CSV)",
+    "source_files": [
+      "historico-tp/y2425/workouts.csv",
+      "historico-tp/y2526/workouts.csv"
+    ],
+    "doctrine_refs": [
+      "scripts/seed-columna-z3-activar.ts (formato del lote y ley dura: parseo limpio, volumen +-3%, <30 repeticiones, dureza monotona)",
+      "scripts/seed-columna-z3-mantenimiento.ts (descansos crecientes con la pieza)",
+      "docs/specs/autoria-directa-entrenador/lote-piloto-carrera-z3.md (escalera Z3 por TIEMPO en minutos, mecanica reps/duracion, marca real vs generado)",
+      "lib/ai/rung-generator.ts (guardarrail de mecanica y ley dura: MAX_REPS=30, sin tope de tramo continuo para ciclismo/Z3, eje en segundos)"
+    ]
+  },
+  "notation": {
+    "convention": "Notacion abreviada del coach. ' = minutos, \" = segundos. 'Nx M' Z3' = N repeticiones de M minutos en Z3. r= recupero intra-serie (aqui Z1 suave). El peldano es ZONA-RELATIVO: nunca lleva un ritmo/potencia concreto, solo la zona.",
+    "axis": "El eje de la columna Z3 de bici es el TIEMPO en Z3 (segundos), no metros. Bici es disciplina de tiempo (coincide con CONTINUOUS_CAP.ciclismo del rung-generator, que mide bici en 's').",
+    "hard_law": "Ley dura verificable (doctrina §2 / rung-generator): <30 repeticiones SIEMPRE; dimension = segundos (tiempo); ciclismo/Z3 NO tiene tope de tramo continuo (no esta en CONTINUOUS_CAP: 'muestra corta / sin escalera de catalogo', doctrina §2.1), asi que el continuo N10 (p.ej. 50' Z3) es legal. Descanso acoplado creciente con la pieza (restriccion de forma, no de codigo)."
+  },
+  "family_decisions": {
+    "tempo_z3_sostenido": {
+      "verdict": "OBJETIVO de la columna. La veta buena y limpia del historico (mar-may 2026, la fase donde el coach prescribio Z3 sostenido puro): 5 sesiones, 18'-36' de Z3, volumen creciente, siempre 'Nx M' Z3' sin ritmo embebido. Es Z3 como estimulo principal de la sesion (tempo / umbral-bajo / sweet-spot). ESTA es la familia que se siembra abajo.",
+      "real_anchors_min": [18, 24, 28, 30, 36],
+      "objective_code_sugerido": "desarrollo_progresion",
+      "note_objective": "El objetivo/columna exacto (desarrollo_progresion vs mantenimiento vs uno nuevo 'tempo') lo fija el coach al mapear la coordenada; la escalera de volumenes y formas es independiente de esa etiqueta."
+    },
+    "rampa_z3_z5": {
+      "verdict": "EXCLUIDA del objetivo tempo. Recomendacion firme: el Z3 de la rampa 'PROG Z3-Z5' (rows 336/347/356/366) es el PISO de una rampa progresiva tras activacion Z7 (Z4/Z7 en el titulo), NO Z3 sostenido. El estimulo real es Z4-Z5 con arranque en Z3; su main no acumula tiempo aerobico en Z3. Meterla en la columna de tempo contaminaria la escalera (mediria dureza de rampa, no de sostenido).",
+      "recomendacion": "Si el coach quiere catalogarla, va como familia APARTE ('activar / rampa' o dentro de la columna Z5 como pre-serie), no aqui. En este lote NO se incluye.",
+      "rows_afectadas": [336, 347, 356, 366]
+    },
+    "endurance_con_bloque_z3": {
+      "verdict": "FUERA de la columna Z3 (recomendado). El '2x15' en sensacion de Z3' (rows 199/211/219) y el '4' Z3 controlado' / '3x4' Z3 controlado' (rows 589/16) viven DENTRO de un rodaje largo de 2h-2h30. El objetivo de la SESION es endurance (Z2 largo); el Z3 es un bloque de calidad embebido, no el estimulo principal. Su casa natural es la columna de rodaje/endurance con bloque de calidad, no la columna Z3.",
+      "recomendacion": "No se siembra como Z3 puro. Los volumenes que aporta (20', 30', 4', 12') coinciden con la escalera tempo y sirven como VALIDACION cruzada de que los targets elegidos son reales, pero la FORMA (bloque dentro de rodaje) es de otra columna.",
+      "rows_afectadas": [589, 16, 199, 211, 219]
+    },
+    "progresivos_mas_z3_controlado": {
+      "verdict": "FUERA (incidental). Los '3x4' Z3 controlado' tras progresivos (rows 589/16) son un bloque corto de control tras trabajo de progresivos; mismo caso que endurance: Z3 no es el estimulo principal. No se siembra como columna Z3."
+    }
+  },
+  "family": {
+    "code": "tempo_z3_sostenido",
+    "discipline": "ciclismo",
+    "zone_code": "Z3",
+    "axis": "tiempo_en_z3_segundos",
+    "scaling_mechanic": "Escalado por TIEMPO en Z3: se sube el numero de repeticiones y/o la duracion de la repe manteniendo la FORMA del coach (piezas de 5'-15' partidas con recupero Z1 creciente con la pieza). Monotono en volumen Z3 de N1 a N10. Reps siempre <30 (aqui max 6). AJUSTE DEL JUEZ (2026-08-08): la escalera se mantiene FRACCIONADA hasta el techo — N9=3x14' y N10=2x25' (antes 2x21' y 1x50' continuo), porque el continuo largo no tiene precedente y contradice la forma partida del coach. Bici Z3 no tiene tope de tramo continuo (seria legal), pero la forma fiel al coach es Nx pieza + recupero.",
+    "ladder": [
+      {
+        "level_n": 1,
+        "z3_min": 10,
+        "z3_seconds": 600,
+        "notation": "2x5' Z3 r=3'Z1",
+        "origen": "extrapolado",
+        "csv_row": null,
+        "rationale": "Extremo inferior corto (<15'). Extrapolado hacia abajo desde el ancla real de 18' (N3): mismo patron '2x pieza + recupero Z1', pieza minima de 5', el peldano mas suave y fragmentado de la escalera. 2 reps.",
+        "scrutiny": "EXTRAPOLADO — el juez debe validar que 2x5' es un arranque razonable de la escalera (pieza no demasiado corta para tempo bici)."
+      },
+      {
+        "level_n": 2,
+        "z3_min": 14,
+        "z3_seconds": 840,
+        "notation": "2x7' Z3 r=3'Z1",
+        "origen": "extrapolado",
+        "csv_row": null,
+        "rationale": "Extremo inferior corto (<15'). Extrapolado: +2' de pieza sobre N1 (5'->7'), mismo 2x, mismo recupero. Puente monotono hacia el primer ancla real (18').",
+        "scrutiny": "EXTRAPOLADO — valida el salto 10'->14' y que 2x7' encaja con la mecanica del coach."
+      },
+      {
+        "level_n": 3,
+        "z3_min": 18,
+        "z3_seconds": 1080,
+        "notation": "6x3' Z3 r=3'Z1",
+        "origen": "real",
+        "csv_row": 453,
+        "fecha": "2026-05-12",
+        "literal_csv": "6x3'Z3/3' suaves",
+        "rationale": "ANCLA REAL. Primer volumen real de la veta (18' de Z3). Verbatim del coach: 6x3' Z3 con 3' suaves (Z1) entre reps, la forma mas fraccionada del historico (taper). 6 reps (<30, OK).",
+        "scrutiny": "REAL — verbatim, no escrutar la forma; solo su encaje como N3."
+      },
+      {
+        "level_n": 4,
+        "z3_min": 21,
+        "z3_seconds": 1260,
+        "notation": "3x7' Z3 r=3'Z1",
+        "origen": "extrapolado",
+        "csv_row": null,
+        "rationale": "Puente entre anclas reales (18' N3 y 24' N5). Extrapolado con la mecanica real de consolidacion: piezas de 7' (como N2) pero 3 reps -> 21'. Monotono entre 18' y 24'.",
+        "scrutiny": "EXTRAPOLADO — valida el volumen intermedio 21' y que 3x7' es coherente con las formas reales vecinas."
+      },
+      {
+        "level_n": 5,
+        "z3_min": 24,
+        "z3_seconds": 1440,
+        "notation": "2x12' Z3 r=4'Z1",
+        "origen": "real",
+        "csv_row": 421,
+        "fecha": "2026-04-24",
+        "literal_csv": "2x12'Z3",
+        "rationale": "ANCLA REAL (24' de Z3). Verbatim: 2x12' Z3. Recupero r=4'Z1 explicitado (el coach lo dejaba implicito 'suaves'; se fija 4' coherente con la pieza de 12', mayor que el r=3' de piezas mas cortas). Nota: el historico tiene OTRA forma real del mismo volumen (row 445, '3x8'Z3', 24') — candidata a alternativa colgada de este peldano.",
+        "scrutiny": "REAL (pieza verbatim) — el unico anadido es el valor del recupero (4'); el juez puede ajustarlo.",
+        "alt_real_mismo_volumen": {
+          "notation": "3x8' Z3 r=3'Z1",
+          "csv_row": 445,
+          "fecha": "2026-05-08",
+          "literal_csv": "3x8'Z3",
+          "z3_min": 24
+        }
+      },
+      {
+        "level_n": 6,
+        "z3_min": 28,
+        "z3_seconds": 1680,
+        "notation": "2x14' Z3 r=4'Z1",
+        "origen": "real",
+        "csv_row": 434,
+        "fecha": "2026-05-01",
+        "literal_csv": "2x14'Z3",
+        "rationale": "ANCLA REAL (28' de Z3). Verbatim: 2x14' Z3. Recupero r=4'Z1 fijado (implicito en el original). Monotono sobre N5 (24').",
+        "scrutiny": "REAL (pieza verbatim) — solo se anadio el recupero explicito."
+      },
+      {
+        "level_n": 7,
+        "z3_min": 30,
+        "z3_seconds": 1800,
+        "notation": "2x15' Z3 r=5'Z1",
+        "origen": "real",
+        "csv_row": 380,
+        "fecha": "2026-03-28",
+        "literal_csv": "2x15'Z3",
+        "rationale": "ANCLA REAL (30' de Z3). Verbatim: 2x15' Z3, la forma canonica de tempo del coach. Recupero r=5'Z1 fijado. Coincide con el '2x15' en sensacion de Z3' que ademas metia dentro de rodajes de 2h30 (rows 211/219): confirma que 2x15' es SU pieza de Z3 por excelencia.",
+        "scrutiny": "REAL (pieza verbatim) — solo se anadio el recupero explicito; validado por partida doble (sesion Z3 pura + bloque en endurance)."
+      },
+      {
+        "level_n": 8,
+        "z3_min": 36,
+        "z3_seconds": 2160,
+        "notation": "2x9' Z3 r=3'Z1 + 3x6' Z3 r=3'Z1",
+        "origen": "real",
+        "csv_row": 371,
+        "fecha": "2026-03-21",
+        "literal_csv": "2x9' Z3 3x6' Z3",
+        "rationale": "ANCLA REAL y la sesion Z3 mas alta del historico (36' de Z3). Verbatim: 2x9' + 3x6' = 36'. Recuperos r=3'Z1 fijados (coherentes con la forma fraccionada). 5 reps totales (<30, OK).",
+        "scrutiny": "REAL (composicion verbatim) — solo se anadieron los recuperos explicitos."
+      },
+      {
+        "level_n": 9,
+        "z3_min": 42,
+        "z3_seconds": 2520,
+        "notation": "3x14' Z3 r=4'Z1",
+        "origen": "extrapolado",
+        "csv_row": null,
+        "rationale": "Extremo superior grande (>40'). AJUSTE DEL JUEZ (2026-08-08): de '2x21' Z3 r=5'Z1' a '3x14' Z3 r=4'Z1' (mismo volumen, 42'). Motivo: 21' de pieza no tiene precedente en el historico (la pieza real mas grande del coach es 15', N7); 14' respeta el tamano de pieza REAL del coach (2x14' es el ancla N6) y suaviza la transicion a N10 (2x25'). 3 piezas de 14' -> 42', recupero r=4'Z1 coherente con la pieza de 14' (el mismo r que el N6). Monotono sobre N8.",
+        "scrutiny": "EXTRAPOLADO — valida el salto 36'->42' y que 3x14' (piezas de tamano real del coach) es la consolidacion correcta antes del N10."
+      },
+      {
+        "level_n": 10,
+        "z3_min": 50,
+        "z3_seconds": 3000,
+        "notation": "2x25' Z3 r=6'Z1",
+        "origen": "extrapolado",
+        "csv_row": null,
+        "rationale": "Extremo superior grande (>40'). AJUSTE OBLIGATORIO DEL JUEZ (2026-08-08): de '1x50' Z3' continuo a '2x25' Z3 r=6'Z1' (mismo volumen, 50' en Z3, FRACCIONADO). Motivo: el continuo de 50' no tiene precedente en el historico del coach y CONTRADICE su forma partida (el coach nunca prescribio un continuo Z3 tan largo; su forma canonica es Nx pieza + recupero Z1). 2 piezas de 25' con r=6'Z1 (recupero creciente con la pieza, la mayor de la escalera). Es la 'foto' del nivel maximo: sweet-spot sostenido largo pero en la forma 2x del coach. Bici Z3 sin tope de tramo continuo (rung-generator) -> ambas formas serian legales, pero la partida es la fiel al coach.",
+        "scrutiny": "EXTRAPOLADO — valida que 2x25' (50' en Z3, partido) es un techo N10 razonable para tempo bici; piezas de 25' por encima del mayor precedente real (15') pero en la forma correcta."
+      }
+    ]
+  },
+  "ladder_summary_table": [
+    { "N": 1,  "z3_min": 10, "notation": "2x5' Z3 r=3'Z1",                    "origen": "extrapolado", "csv_row": null },
+    { "N": 2,  "z3_min": 14, "notation": "2x7' Z3 r=3'Z1",                    "origen": "extrapolado", "csv_row": null },
+    { "N": 3,  "z3_min": 18, "notation": "6x3' Z3 r=3'Z1",                    "origen": "real",        "csv_row": 453 },
+    { "N": 4,  "z3_min": 21, "notation": "3x7' Z3 r=3'Z1",                    "origen": "extrapolado", "csv_row": null },
+    { "N": 5,  "z3_min": 24, "notation": "2x12' Z3 r=4'Z1",                   "origen": "real",        "csv_row": 421 },
+    { "N": 6,  "z3_min": 28, "notation": "2x14' Z3 r=4'Z1",                   "origen": "real",        "csv_row": 434 },
+    { "N": 7,  "z3_min": 30, "notation": "2x15' Z3 r=5'Z1",                   "origen": "real",        "csv_row": 380 },
+    { "N": 8,  "z3_min": 36, "notation": "2x9' Z3 r=3'Z1 + 3x6' Z3 r=3'Z1",  "origen": "real",        "csv_row": 371 },
+    { "N": 9,  "z3_min": 42, "notation": "3x14' Z3 r=4'Z1",                   "origen": "extrapolado", "csv_row": null },
+    { "N": 10, "z3_min": 50, "notation": "2x25' Z3 r=6'Z1",                   "origen": "extrapolado", "csv_row": null }
+  ],
+  "monotonic_check": {
+    "z3_min_by_level": [10, 14, 18, 21, 24, 28, 30, 36, 42, 50],
+    "strictly_increasing": true,
+    "max_reps_used": 6,
+    "max_reps_law": 30,
+    "reps_ok": true,
+    "unit": "segundos (tiempo en Z3)",
+    "continuous_cap_bike_z3": "ninguno (no esta en CONTINUOUS_CAP.ciclismo) -> N10 continuo legal"
+  },
+  "real_vs_extrapolated": {
+    "real_levels": [3, 5, 6, 7, 8],
+    "real_note": "5 de 10 peldanos anclados en volumen y forma REAL verbatim del coach (solo se explicito el valor del recupero Z1, que el original dejaba como 'suaves'). El juez NO necesita escrutar su forma, solo su encaje de nivel.",
+    "extrapolated_levels": [1, 2, 4, 9, 10],
+    "extrapolated_note": "5 peldanos extrapolados: N1-N2-N4 en la banda media-baja (bajo riesgo, mecanica de consolidacion identica a los vecinos reales); N9-N10 en el extremo alto (mayor riesgo). AJUSTE DEL JUEZ (2026-08-08): N9 y N10 se re-escriben FRACCIONADOS (N9=3x14', N10=2x25') tras el veredicto — la forma partida es la fiel al coach; ya no hay continuo largo sin precedente."
+  },
+  "judge_adjustments": {
+    "date": "2026-08-08",
+    "by": "entrenador-juez",
+    "changes": [
+      {
+        "level_n": 10,
+        "severity": "OBLIGATORIO",
+        "from": "1x50' Z3",
+        "to": "2x25' Z3 r=6'Z1",
+        "z3_min_preserved": 50,
+        "reason": "El continuo de 50' no tiene precedente en el historico y contradice la forma partida del coach. Fraccionar a 2 piezas de 25' mantiene 50' en Z3 y respeta la forma Nx pieza + recupero Z1."
+      },
+      {
+        "level_n": 9,
+        "severity": "recomendado",
+        "from": "2x21' Z3 r=5'Z1",
+        "to": "3x14' Z3 r=4'Z1",
+        "z3_min_preserved": 42,
+        "reason": "21' de pieza excede el mayor precedente real del coach (15', N7). 14' respeta el tamano de pieza REAL (ancla N6 = 2x14') y suaviza la transicion a N10."
+      }
+    ],
+    "origen_unchanged": "Ambos peldanos ya eran 'extrapolado'; el resto de la escalera (N1-N8) no se toca.",
+    "n8_hand_build": "Ademas, N8 (2x9' + 3x6') se marca para construir a mano al sembrar (bug de unidad compartida del parser con '+'); ver seeding_notes.n8_construir_a_mano."
+  },
+  "seeding_notes": {
+    "no_db_writes": "Cero INSERT/UPDATE. Este fichero es el lote para revision + siembra posterior.",
+    "level_ladder_vs_rung_ladder": "Esta es la escalera de NIVELES (N1-N10): la 'foto' representativa de cada nivel de la columna Z3-tempo de bici (el vi10 de cada bloque, en el lenguaje de los seed-columna-*). El SEGUNDO paso (fuera de alcance de este lote) es rellenar los 10 peldanos internos (variation_index 1..9 fraccionado->continuo) de cada nivel con la misma receta de scripts/seed-columna-z3-*.ts: mismo volumen Z3 +-3% en las 10 variaciones, dureza monotona, foto del coach en el indice 10.",
+    "structure_jsonb": "Al sembrar, construir el structure a mano (o con parser verificado) — NO pasar el texto por el parser actual sin verificar (bug conocido de unidad compartida en notacion tipo '2x9' 3x6''; ver lote-piloto-carrera-z3.md duda 1). Ejemplo N7 (2x15' Z3 r=5'Z1): { \"version\":1, \"steps\":[{ \"type\":\"repeat\",\"reps\":2,\"children\":[{ \"type\":\"interval\",\"target\":{\"zone\":\"Z3\"},\"duration_s\":900 },{ \"type\":\"rest\",\"target\":{\"zone\":\"Z1\"},\"duration_s\":300 }]}]}.",
+    "n8_construir_a_mano": "N8 (2x9' Z3 r=3'Z1 + 3x6' Z3 r=3'Z1) DEBE construirse a mano al sembrar. El parser tiene un bug de unidad compartida con '+' (dos piezas Nx con distinto conteo de repes unidas por '+' pueden compartir/heredar la unidad de la primera). Estructura correcta a mano: dos `repeat` de primer nivel concatenados — { \"version\":1, \"steps\":[ { \"type\":\"repeat\",\"reps\":2,\"children\":[{ \"type\":\"interval\",\"target\":{\"zone\":\"Z3\"},\"duration_s\":540 },{ \"type\":\"rest\",\"target\":{\"zone\":\"Z1\"},\"duration_s\":180 }] }, { \"type\":\"repeat\",\"reps\":3,\"children\":[{ \"type\":\"interval\",\"target\":{\"zone\":\"Z3\"},\"duration_s\":360 },{ \"type\":\"rest\",\"target\":{\"zone\":\"Z1\"},\"duration_s\":180 }] } ] } — 2x9' (1080s) + 3x6' (1080s) = 2160s = 36' en Z3.",
+    "source_field": "Al sembrar, las fotos reales del coach van con source NULL (autoria del coach); los peldanos extrapolados con un source no-nulo (p.ej. 'llm_variation' o un marcador 'extrapolado_z3_bici') para poder auditarlos/filtrarlos."
+  }
+}

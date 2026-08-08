@@ -1,0 +1,548 @@
+{
+  "generated_at": "2026-08-08T15:40:22.213Z",
+  "purpose": "Candidatos Z3 REALES minados del historico del entrenador (bici y nado) para sembrar la columna Z3 que hoy vale 0 en catalogo. NO es contenido generado por LLM: cada muestra es verbatim y trazable a su fila del CSV. Paso 1 (mineria); el encaje N1-N10 y la siembra los decide el coach.",
+  "notation_finding": "El entrenador marca intensidad SOLO con Z1-Z8. No usa 'tempo', 'sweet spot', 'SS' ni (salvo 4 casos en carrera) 'umbral'. Z3 ES su tempo/umbral-bajo. Contadores de token Z3: bici 15 filas, nado 46 filas (de las 46, solo 11 con Z3 como set real; 5 de esas son GRUPO de club).",
+  "source_files": [
+    "historico-tp/y2425/workouts.csv",
+    "historico-tp/y2526/workouts.csv"
+  ],
+  "columns_used": [
+    "Title",
+    "WorkoutType",
+    "WorkoutDescription",
+    "PlannedDuration",
+    "PlannedDistanceInMeters",
+    "WorkoutDay"
+  ],
+  "bike": {
+    "count": 15,
+    "families": {
+      "Z3 sostenido puro (NxM' Z3)": "la veta buena — mar-may 2026, 5 sesiones, 18'-36' de Z3, volumen creciente",
+      "endurance con bloque Z3": "20'-30' de Z3 dentro de rodaje largo 2h30, nov-dic 2025",
+      "rampa Z3-Z5": "Z3 como piso de una rampa PROG, no sostenido puro",
+      "progresivos + Z3 controlado": "1 bloque corto Z3 tras progresivos"
+    },
+    "volume_range_min": "4' (1 bloque) → 36' (2x9'+3x6') de Z3 real",
+    "samples": [
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 84,
+          "family": "progresivos + Z3 controlado"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 589,
+          "fecha": "2025-06-28",
+          "title_tp": null
+        },
+        "literal": "4 progresiones de 20\" 4' Z3 controlado",
+        "main_z3_estimate_min": 4,
+        "note": "1 bloque de 4' Z3 tras 4 progresivos, dentro de rodaje ~1h20"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 126,
+          "family": "progresivos + Z3 controlado"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 16,
+          "fecha": "2025-07-08",
+          "title_tp": null
+        },
+        "literal": "4 progresiones de 20\" 3x4' Z3 controlado",
+        "main_z3_estimate_min": 12,
+        "note": "3x4' Z3 controlado tras progresivos, rodaje 2h"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 150,
+          "family": "endurance con bloque Z3"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 199,
+          "fecha": "2025-11-22",
+          "title_tp": null
+        },
+        "literal": "2h30' metiendo 20' en sensacion de Z3",
+        "main_z3_estimate_min": 20,
+        "note": "20' en sensacion de Z3 dentro de 2h30 de rodaje"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 150,
+          "family": "endurance con bloque Z3"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 211,
+          "fecha": "2025-11-29",
+          "title_tp": null
+        },
+        "literal": "metiendo 2x15' en sensacion de Z3",
+        "main_z3_estimate_min": 30,
+        "note": "2x15' en sensacion de Z3 dentro de 2h30"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 150,
+          "family": "endurance con bloque Z3"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 219,
+          "fecha": "2025-12-04",
+          "title_tp": "Indoor Cycling"
+        },
+        "literal": "metiendo 2x15' en sensacion de Z3",
+        "main_z3_estimate_min": 30,
+        "note": "2x15' en sensacion de Z3, indoor, 2h30 (repite 211)"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 69,
+          "family": "rampa Z3-Z5"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 336,
+          "fecha": "2026-02-24",
+          "title_tp": "Z4/Z7"
+        },
+        "literal": "20' Z1 3x 4x20\"Z7/1'40suave\" 3'PROG Z3-Z5/2'Z1",
+        "main_z3_estimate_min": null,
+        "note": "3'PROG Z3-Z5 tras activacion Z7; Z3 es piso de rampa, no sostenido puro"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 68,
+          "family": "rampa Z3-Z5"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 347,
+          "fecha": "2026-03-03",
+          "title_tp": "Z4/Z7"
+        },
+        "literal": "20' Z1 2x 6x20\"Z7/1'40suave\" 5'PROG Z3-Z5/2'Z1",
+        "main_z3_estimate_min": null,
+        "note": "5'PROG Z3-Z5"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 66,
+          "family": "rampa Z3-Z5"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 356,
+          "fecha": "2026-03-10",
+          "title_tp": null
+        },
+        "literal": "20' Z1 2x 6x20\"Z7/1'40suave\" 6'PROG Z3-Z5/5'Z1",
+        "main_z3_estimate_min": null,
+        "note": "6'PROG Z3-Z5"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 66,
+          "family": "rampa Z3-Z5"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 366,
+          "fecha": "2026-03-17",
+          "title_tp": "Road Cycling"
+        },
+        "literal": "20' Z1 2x 6x20\"Z7/1'40suave\" 6'PROG Z3-Z5/5'Z1",
+        "main_z3_estimate_min": null,
+        "note": "6'PROG Z3-Z5 (repite 356)"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 104,
+          "family": "Z3 sostenido puro"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 371,
+          "fecha": "2026-03-21",
+          "title_tp": null
+        },
+        "literal": "2x9' Z3 3x6' Z3",
+        "main_z3_estimate_min": 36,
+        "note": "2x9' Z3 + 3x6' Z3 = 36' de Z3, la sesion Z3 mas alta"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 106,
+          "family": "Z3 sostenido puro"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 380,
+          "fecha": "2026-03-28",
+          "title_tp": null
+        },
+        "literal": "2x15' Z3",
+        "main_z3_estimate_min": 30,
+        "note": "2x15' Z3"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 80,
+          "family": "Z3 sostenido puro"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 421,
+          "fecha": "2026-04-24",
+          "title_tp": "Road Cycling"
+        },
+        "literal": "2x12'Z3",
+        "main_z3_estimate_min": 24,
+        "note": "2x12' Z3"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 124,
+          "family": "Z3 sostenido puro"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 434,
+          "fecha": "2026-05-01",
+          "title_tp": "Road Cycling"
+        },
+        "literal": "2x14'Z3",
+        "main_z3_estimate_min": 28,
+        "note": "2x14' Z3"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 103,
+          "family": "Z3 sostenido puro"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 445,
+          "fecha": "2026-05-08",
+          "title_tp": "Road Cycling"
+        },
+        "literal": "3x8'Z3",
+        "main_z3_estimate_min": 24,
+        "note": "3x8' Z3"
+      },
+      {
+        "coord": {
+          "discipline": "ciclismo",
+          "zone_code": "Z3",
+          "objective_code": null,
+          "level_n": null,
+          "pool_length_m": null,
+          "planned_duration_min": 86,
+          "family": "Z3 sostenido puro (fraccionado)"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 453,
+          "fecha": "2026-05-12",
+          "title_tp": "Road Cycling"
+        },
+        "literal": "6x3'Z3/3' suaves",
+        "main_z3_estimate_min": 18,
+        "note": "6x3' Z3 / 3' suaves — mas fraccionado, taper"
+      }
+    ]
+  },
+  "swim": {
+    "count": 11,
+    "verdict": "Nado Z3 puro NO es doctrina del coach. En 2 temporadas no hay una sola serie aerobica Z3 sostenida prescrita por el. Los Z3 de nado son: (a) tokens de transicion dentro de rampas/tecnica ('100 prog Z3', '50z3-50z5'), (b) un tail de soltar (900 Z3), (c) sets mixtos Z3-Z4, o (d) sesiones GRUPO de club que el no disena. Recomendacion: NO inventar una escalera Z3 de nado; o marcar que nado Z3 no es doctrina, o derivarla del Z4 de nado ya sembrado bajando el ritmo/alargando descanso — decision del coach.",
+    "samples": [
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 4100,
+          "title_tp": "Z4"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 170,
+          "fecha": "2024-10-10"
+        },
+        "provenance": "coach",
+        "z3_role": "cooldown/tail",
+        "literal": "4x200/10\" AL tubo 8x100/15\" 1-resp C3-C5 1- 5 CL PROG -5 CL Z1 1- PROG Z3 1- M-ESP-BZ-CR 2x 4x50/15\" Z6 900 Z3 100Z1",
+        "note": "900 Z3 al final de sesion Z4/Z6 — es soltar largo, no serie Z3"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 3100,
+          "title_tp": null
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 188,
+          "fecha": "2024-10-25"
+        },
+        "provenance": "coach",
+        "z3_role": "set tecnico/pull",
+        "literal": "600 calentamiento 3x 200 z3 /20\" 2x30 tope /30\" 100 z3 /20\" 25 tope 100sv 300 z1 8x50 z3 Pull palas /10\" 300 z1 50 tope 100 sv",
+        "note": "8x50 z3 pull palas + 3x200 z3 + 100 z3 — set Z3 con material, dentro de sesion mixta de velocidad"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": null
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 536,
+          "fecha": "2025-05-24"
+        },
+        "provenance": "coach",
+        "z3_role": "pull/fuerza",
+        "literal": "3x pull palas 150 z3 - 50 z5 4x 15flexiones 25tope con salida 25suave 15saltos 25tope con empuje 4x 100 /1' 75 /45\" 50 /30\" 25 /2'",
+        "note": "3x pull palas 150 z3-50 z5 — Z3 como base de un contraste, no serie aerobica pura"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": null,
+          "title_tp": null
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 299,
+          "fecha": "2026-01-27"
+        },
+        "provenance": "coach",
+        "z3_role": "mixto Z3-Z4",
+        "literal": "30x50 z3-4 c/45-50",
+        "note": "30x50 z3-4 c/45-50 — la unica serie larga tipo umbral bajo, pero mezcla Z3/Z4"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": null,
+          "title_tp": null
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 337,
+          "fecha": "2026-02-24"
+        },
+        "provenance": "coach",
+        "z3_role": "mixto Z3+Z4",
+        "literal": "5x 200 z3 100z4 50 rt200",
+        "note": "5x200 z3 100z4 — Z3 alterna con Z4"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": null,
+          "title_tp": null
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2025-26",
+          "csv_row": 338,
+          "fecha": "2026-02-26"
+        },
+        "provenance": "coach",
+        "z3_role": "incidental",
+        "literal": "2x 8x100 z4 6x50 z4 3x200PS(150tope-50sv) 200 z3 4x100 z4",
+        "note": "200 z3 dentro de sesion Z4"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": "GRUPO"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 250,
+          "fecha": "2024-11-23"
+        },
+        "provenance": "grupo_club",
+        "z3_role": "masters",
+        "literal": "1000 vr 3x400 z3-4 /30\" 5'20-5'15-5'10 6x200 z3-4 /15\" 2'34-2'36",
+        "note": "entreno de club (GRUPO) — NO prescrito por el coach; solo referencia"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": "GRUPO"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 367,
+          "fecha": "2025-02-05"
+        },
+        "provenance": "grupo_club",
+        "z3_role": "masters",
+        "literal": "pim pam pum 3x 50 20 salida tope 50 25 tope 3x50 c/1' rt200 32\" 100 rt 200 49\" 100 z3 min brazadas 50 rt400 34\" 100 rt400 1'08 100 aer3 1'10 100 suave 200ps (25tope-25sv 50tope-50sv 25tope-25sc)",
+        "note": "entreno de club (GRUPO) — NO prescrito por el coach; solo referencia"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": "GRUPO"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 445,
+          "fecha": "2025-03-27"
+        },
+        "provenance": "grupo_club",
+        "z3_role": "masters",
+        "literal": "2x 3x100 z5 c/1'35 4x50 RT200 c/1' 4x25 TOPE c/40\" 100sv 500 z3 pull palas",
+        "note": "entreno de club (GRUPO) — NO prescrito por el coach; solo referencia"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": "GRUPO"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 455,
+          "fecha": "2025-04-01"
+        },
+        "provenance": "grupo_club",
+        "z3_role": "masters",
+        "literal": "28x25 tope Salida /10\" Arrancada /25\" Suave/25\" Llegada/25\" 10x100 z3-z2 /10\" 4 palas 1 pies 2x400 z3-z2 /20\" 4x volteo +30 a tope 3x200 estilos pull palas",
+        "note": "entreno de club (GRUPO) — NO prescrito por el coach; solo referencia"
+      },
+      {
+        "coord": {
+          "discipline": "natacion",
+          "zone_code": "Z3",
+          "planned_distance_m": 5000,
+          "title_tp": "GRUPO"
+        },
+        "source": {
+          "dataset": "historico-tp",
+          "temporada": "2024-25",
+          "csv_row": 467,
+          "fecha": "2025-04-07"
+        },
+        "provenance": "grupo_club",
+        "z3_role": "masters",
+        "literal": "10x50 z3 /15\" pull-palas 2x400 z3 /25\" 5'05 10 x 100 camiseta (50z2-50z5) /25\" 10 x 50 2(25tope 25s) 2(25salida 25s) 2(25 pies tope) 3 rt200 1 tope",
+        "note": "entreno de club (GRUPO) — NO prescrito por el coach; solo referencia"
+      }
+    ]
+  }
+}
