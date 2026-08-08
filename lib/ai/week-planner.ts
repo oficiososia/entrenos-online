@@ -691,7 +691,11 @@ function assignDisciplines(
   // Triathlon: distribute disciplines
   // Rules:
   // - long on sat (6) → ciclismo
-  // - brick → always ciclismo+carrera (mark as ciclismo)
+  // - brick → ciclismo+carrera; el slot lleva la disciplina LÍDER (arranque =
+  //   ciclismo), que NO es un aplanamiento: es solo el icono/etiqueta del día.
+  //   La sesión brick REAL se construye aparte con dos mains de disciplinas
+  //   distintas + transición en `createBrickSessionFromMains`
+  //   (lib/ai/sessions-helper.ts); la carga de la carrera ya NO es invisible.
   // - natacion appears ~2x/week preferring mon/wed
   // - threshold/vo2max → carrera or ciclismo alternating
   // - recovery/endurance → fill remaining
@@ -713,6 +717,9 @@ function assignDisciplines(
     }
 
     if (s.session_type === "brick") {
+      // Disciplina LÍDER del brick (arranque = ciclismo por defecto). Es la
+      // etiqueta del día, no la única disciplina: el brick encadena ciclismo y
+      // carrera y ambas cargas se contabilizan por segmento en el constructor.
       result.set(s.day_of_week, hasCiclismo ? "ciclismo" : disciplines[0]);
       continue;
     }

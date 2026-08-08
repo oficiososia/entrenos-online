@@ -2,6 +2,13 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import type { SegmentKind } from "@/lib/sessions/types";
+import {
+  aggregateBrickHardness,
+  leadDisciplineOf,
+  sessionDisciplineSplit,
+  isBrickSession,
+  type BrickSegmentInput,
+} from "@/lib/workouts/brick-split";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -243,6 +250,8 @@ interface MainWorkoutCtx {
   description: string;
   duration_seconds: number | null;
   volume_meters: number | null;
+  /** Dureza medida del workout (0-10). `null` si no se ha computado. */
+  hardness: number | null;
 }
 
 async function fetchMainWorkoutCtx(workoutId: number): Promise<MainWorkoutCtx | null> {
@@ -250,7 +259,7 @@ async function fetchMainWorkoutCtx(workoutId: number): Promise<MainWorkoutCtx | 
   const { data } = await supabase
     .from("workouts")
     .select(
-      `id, description,
+      `id, description, hardness,
        workout_blocks (
          target_duration_seconds, target_volume_meters
        )`,
@@ -267,6 +276,7 @@ async function fetchMainWorkoutCtx(workoutId: number): Promise<MainWorkoutCtx | 
     description: data.description,
     duration_seconds: block?.target_duration_seconds ?? null,
     volume_meters: block?.target_volume_meters ?? null,
+    hardness: data.hardness ?? null,
   };
 }
 
@@ -463,5 +473,257 @@ export async function createSessionFromMain(
     session_id: sessionId,
     total_duration_seconds: totalSeconds,
     segments: segmentsSummary,
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* CONSTRUCTOR DE BRICK — dos mains de disciplinas distintas + transición       */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Un tramo `main` de un brick: la disciplina del tramo + el workout que lo
+ * define. El orden en el array es el orden de ejecución (bici→carrera por
+ * defecto, pero soporta cualquier par: nado→bici, nado→carrera…).
+ */
+export interface BrickLeg {
+  disciplineCode: CreateSessionInput["disciplineCode"];
+  mainWorkoutId: number;
+}
+
+export interface CreateBrickSessionInput {
+  userId: string;
+  /**
+   * Las patas del brick EN ORDEN de ejecución. Normalmente 2 (bici→carrera),
+   * pero el modelo admite N (bricks con varios cambios del histórico del coach).
+   */
+  legs: BrickLeg[];
+  /** Nombre opcional. Si no llega, se autogenera ("Brick bici→carrera"). */
+  sessionName?: string | null;
+  /**
+   * Coste de la transición T1/T2 en segundos. Decisión del coach (2026-08-08):
+   * SUMA SIMPLE — la transición no recarga por sí sola (default 0, alineado con
+   * `TRANSITION_COST` de brick-split). Se deja parametrizable por si el coach le
+   * da coste en el futuro sin tocar el constructor.
+   */
+  transitionSeconds?: number | null;
+}
+
+export interface CreateBrickSessionResult extends CreateSessionResult {
+  /** Disciplina LÍDER (para icono/listado del día) = `leadDisciplineOf`. */
+  lead_discipline: string;
+  /** `true` si la sesión resultó realmente un brick (≥2 disciplinas). */
+  is_brick: boolean;
+  /**
+   * Dureza AGREGADA del brick vía `aggregateBrickHardness` (max de las mitades
+   * +10%, decisión del coach). `null` si ningún main tenía dureza computada.
+   */
+  brick_hardness: number | null;
+}
+
+/** Etiqueta legible de un brick a partir de sus patas: "Brick bici→carrera". */
+function brickLabel(legs: BrickLeg[]): string {
+  const nombre: Record<CreateSessionInput["disciplineCode"], string> = {
+    natacion: "nado",
+    ciclismo: "bici",
+    carrera: "carrera",
+  };
+  return `Brick ${legs.map((l) => nombre[l.disciplineCode]).join("→")}`;
+}
+
+/**
+ * Construye la sesión BRICK REAL: una `workout_sessions` cuyos `session_segments`
+ * son, en orden: main de la 1ª disciplina (con SU `discipline_id`) → un segmento
+ * `segment_kind='transition'` (el T1/T2, distinto de la FASE `transicion` de
+ * Friel) → main de la 2ª disciplina (con SU `discipline_id`). Para N patas se
+ * intercala una transición entre cada par consecutivo.
+ *
+ * DECISIONES DEL COACH aplicadas (2026-08-08) vía los hooks de `brick-split`:
+ *  - Cabecera `workout_sessions.discipline_id` = `leadDisciplineOf(split)` — solo
+ *    para icono/etiqueta del día; los segmentos llevan su disciplina REAL, y la
+ *    carga/horas se reparten por segmento en el plumbing (analysis-queries,
+ *    fetch-foto-core) — este constructor NO duplica esa lógica.
+ *  - Transición: `duration_seconds = transitionSeconds` (default 0 = suma simple).
+ *  - Dureza agregada = `aggregateBrickHardness` (max de las mitades +10%),
+ *    devuelta en el resultado (no hay columna de dureza en `workout_sessions`;
+ *    el plumbing la recalcula por segmento cuando la necesita).
+ *
+ * A diferencia de `createSessionFromMain`, un brick NO envuelve en preparación /
+ * activación / vuelta a la calma: cada main ya trae su propia estructura, y el
+ * valor del brick es el ENCADENADO limpio de las dos disciplinas con la
+ * transición entre medias.
+ */
+export async function createBrickSessionFromMains(
+  input: CreateBrickSessionInput,
+): Promise<CreateBrickSessionResult> {
+  const { userId, legs, sessionName } = input;
+  const transitionSeconds = input.transitionSeconds ?? 0;
+
+  if (legs.length < 2) {
+    throw new Error(
+      `Un brick necesita al menos 2 patas de disciplinas distintas; recibí ${legs.length}.`,
+    );
+  }
+
+  const supabase = await createClient();
+
+  // 1) Resolver disciplina→id y contexto de cada main, en paralelo.
+  const disciplineIds = await Promise.all(
+    legs.map((l) => disciplineIdFromCode(l.disciplineCode)),
+  );
+  legs.forEach((l, i) => {
+    if (!disciplineIds[i]) {
+      throw new Error(`Disciplina desconocida en la pata ${i + 1}: ${l.disciplineCode}`);
+    }
+  });
+
+  const mains = await Promise.all(legs.map((l) => fetchMainWorkoutCtx(l.mainWorkoutId)));
+  mains.forEach((m, i) => {
+    if (!m) {
+      throw new Error(`Workout main no encontrado en la pata ${i + 1}: id=${legs[i].mainWorkoutId}`);
+    }
+  });
+
+  // 2) Reparto por disciplina (para líder) usando la primitiva pura. La
+  //    transición hereda la disciplina de la sesión (discipline_id null); su
+  //    coste, si lo hay, NO se atribuye a ninguna disciplina en el split.
+  const splitInput: BrickSegmentInput[] = mains.map((m, i) => ({
+    disciplineCode: legs[i].disciplineCode,
+    durationSeconds: m!.duration_seconds,
+    volumeMeters: m!.volume_meters,
+  }));
+  // La disciplina de la SESIÓN (fallback de herencia) es la de arranque: la 1ª
+  // pata. El split la usa solo para segmentos sin disciplina (aquí ninguno de
+  // los mains la omite; la transición sí heredará esta).
+  const startCode = legs[0].disciplineCode;
+  const split = sessionDisciplineSplit(splitInput, startCode);
+  const leadCode = leadDisciplineOf(split) ?? startCode;
+  const leadDisciplineId =
+    disciplineIds[legs.findIndex((l) => l.disciplineCode === leadCode)] ??
+    disciplineIds[0]!;
+
+  // Dureza agregada del brick (max de las mitades +10%). Solo con las mitades
+  // que tienen dureza computada; null si ninguna la tiene.
+  const halves = mains
+    .map((m) => m!.hardness)
+    .filter((h): h is number => h != null);
+  const brickHardness = halves.length > 0 ? aggregateBrickHardness(halves) : null;
+
+  // 3) Insertar la sesión (cabecera con la disciplina LÍDER).
+  const name = sessionName ?? brickLabel(legs);
+  const mainsSeconds = mains.reduce((acc, m) => acc + (m!.duration_seconds ?? 0), 0);
+  const transitionsTotal = transitionSeconds * (legs.length - 1);
+  const totalEstimate = mainsSeconds + transitionsTotal;
+
+  const { data: inserted, error: insertSessErr } = await supabase
+    .from("workout_sessions")
+    .insert({
+      name,
+      discipline_id: leadDisciplineId,
+      owner_user_id: userId,
+      kind: "session",
+      total_duration_estimate_s: totalEstimate > 0 ? totalEstimate : null,
+    })
+    .select("id")
+    .single();
+
+  if (insertSessErr || !inserted) {
+    throw new Error(
+      `No se pudo crear la sesión brick: ${insertSessErr?.message ?? "desconocido"}`,
+    );
+  }
+  const sessionId = inserted.id;
+
+  // 4) Segmentos: main(disc1) → transition → main(disc2) → … Cada main lleva su
+  //    discipline_id REAL; la transición lo deja null (hereda la líder).
+  const segmentsToInsert: Array<{
+    session_id: string;
+    position: number;
+    segment_kind: SegmentKind;
+    workout_id: number | null;
+    discipline_id: number | null;
+    custom_description: string | null;
+    duration_seconds: number | null;
+    volume_meters: number | null;
+  }> = [];
+
+  const nombreDisc: Record<CreateSessionInput["disciplineCode"], string> = {
+    natacion: "nado",
+    ciclismo: "bici",
+    carrera: "carrera",
+  };
+
+  let position = 1;
+  for (let i = 0; i < legs.length; i++) {
+    const m = mains[i]!;
+    // Main de esta pata, con SU disciplina.
+    segmentsToInsert.push({
+      session_id: sessionId,
+      position: position++,
+      segment_kind: "main",
+      workout_id: m.workout_id,
+      discipline_id: disciplineIds[i]!,
+      custom_description: null,
+      duration_seconds: m.duration_seconds,
+      volume_meters: m.volume_meters,
+    });
+
+    // Transición ENTRE patas (no tras la última). `segment_kind='transition'` es
+    // el T1/T2 intra-brick (kind de la tabla), distinto de la FASE 'transicion'.
+    // Hereda la disciplina de la sesión (discipline_id = null).
+    if (i < legs.length - 1) {
+      const from = nombreDisc[legs[i].disciplineCode];
+      const to = nombreDisc[legs[i + 1].disciplineCode];
+      segmentsToInsert.push({
+        session_id: sessionId,
+        position: position++,
+        segment_kind: "transition",
+        workout_id: null,
+        discipline_id: null,
+        custom_description: `Transición ${from}→${to}`,
+        duration_seconds: transitionSeconds > 0 ? transitionSeconds : null,
+        volume_meters: null,
+      });
+    }
+  }
+
+  const { error: segErr } = await supabase
+    .from("session_segments")
+    .insert(segmentsToInsert);
+
+  if (segErr) {
+    throw new Error(`No se pudieron crear los segmentos del brick: ${segErr.message}`);
+  }
+
+  // 5) Resumen. `isBrickSession` sobre el reparto efectivo confirma que salió un
+  //    brick real (≥2 disciplinas distintas entre los segmentos).
+  const totalSeconds = segmentsToInsert.reduce(
+    (acc, s) => acc + (s.duration_seconds ?? 0),
+    0,
+  );
+
+  const segmentsSummary: SegmentSummary[] = segmentsToInsert.map((s) => {
+    // Para la descripción de un `main` recuperamos su contexto por workout_id.
+    const mainCtx =
+      s.segment_kind === "main"
+        ? mains.find((m) => m!.workout_id === s.workout_id) ?? null
+        : null;
+    return {
+      position: s.position,
+      kind: s.segment_kind,
+      description: s.custom_description ?? mainCtx?.description ?? "",
+      duration_seconds: s.duration_seconds,
+      duration_minutes:
+        s.duration_seconds != null ? Math.round(s.duration_seconds / 60) : null,
+      workout_id: s.workout_id,
+    };
+  });
+
+  return {
+    session_id: sessionId,
+    total_duration_seconds: totalSeconds,
+    segments: segmentsSummary,
+    lead_discipline: leadCode,
+    is_brick: isBrickSession(splitInput, startCode),
+    brick_hardness: brickHardness,
   };
 }
