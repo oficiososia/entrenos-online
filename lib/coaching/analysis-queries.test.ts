@@ -7,6 +7,7 @@ import type {
   SessionSummary,
   WorkoutSummary,
 } from "@/lib/periodization/queries";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 /**
  * Regresión: el panel de avisos del coach (`getMicrocycleSuggestions`, visible
@@ -33,11 +34,13 @@ function workout(opts: {
   zoneCode: string | null;
   durationSeconds?: number | null;
   volumeMeters?: number | null;
+  structure?: WorkoutStructure | null;
 }): WorkoutSummary {
   const id = nextBlockId++;
   return {
     id,
     description: `bloque ${id}`,
+    structure: opts.structure ?? null,
     block: {
       id,
       zone_code: opts.zoneCode,
@@ -243,5 +246,141 @@ describe("loadOf — override de calentamiento / vuelta a la calma", () => {
       volume_m: 400 + 1500 + 400,
       duration_s: (10 + 30 + 10) * 60,
     });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* zoneDurationsOf — reparto por STRUCTURE multi-zona                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El TID por zona ya no aplana a `block.zone_code`: cuando el workout de un
+ * segmento trae una `structure` multi-zona (un main `Z3-Z5`, una rampa
+ * `Z2-Z4`), la duración real del bloque se reparte por zona según la structure.
+ * Un workout mono-zona (o sin structure) da idéntico que antes (no regresión).
+ */
+describe("zoneDurationsOf — reparto por structure multi-zona", () => {
+  /** Sesión de un solo segmento main con la structure y duración dadas. */
+  function mainSession(opts: {
+    zoneCode: string | null;
+    durationSeconds: number;
+    structure?: WorkoutStructure | null;
+  }): SessionSummary {
+    return {
+      id: "sess-main",
+      name: "Sesión",
+      notes: null,
+      total_duration_estimate_s: null,
+      discipline: { id: 1, code: "natacion", name: "Natación" },
+      segments: [
+        {
+          id: "main",
+          position: 0,
+          segment_kind: "main",
+          workout: workout({
+            zoneCode: opts.zoneCode,
+            durationSeconds: opts.durationSeconds,
+            structure: opts.structure ?? null,
+          }),
+          custom_description: null,
+          duration_seconds: opts.durationSeconds,
+          volume_meters: null,
+          notes: null,
+        },
+      ],
+    };
+  }
+
+  it("main roto Z3-Z5 (600s Z3 + 400s Z5): reparte la duración del bloque", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", duration_s: 600, target: { zone: "Z3" } },
+        { type: "interval", duration_s: 400, target: { zone: "Z5" } },
+      ],
+    };
+    // El bloque dice 20' (1200s) en su zona titular Z5 — el escalar mentía.
+    const a = assignment({
+      session: mainSession({
+        zoneCode: "Z5",
+        durationSeconds: 1200,
+        structure,
+      }),
+    });
+
+    // 1200s repartidos 60/40 según la structure (600:400).
+    expect(secondsInZone(a, "Z3")).toBe(720); // 1200 * 600/1000
+    expect(secondsInZone(a, "Z5")).toBe(480); // 1200 * 400/1000
+    // Suma conservada: nada se pierde ni se inventa.
+    const total = zoneDurationsOf(a).reduce(
+      (acc, z) => acc + z.durationSeconds,
+      0,
+    );
+    expect(total).toBe(1200);
+  });
+
+  it("rampa Z2-Z4 (antes 0): aporta dosis a las dos bandas", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "ramp",
+          duration_s: 600,
+          ramp_from: { zone: "Z2" },
+          ramp_to: { zone: "Z4" },
+        },
+      ],
+    };
+    const a = assignment({
+      session: mainSession({
+        zoneCode: "Z4",
+        durationSeconds: 600,
+        structure,
+      }),
+    });
+
+    // Mitad a Z2, mitad a Z4 — el escalar habría puesto los 600 en Z4.
+    expect(secondsInZone(a, "Z2")).toBe(300);
+    expect(secondsInZone(a, "Z4")).toBe(300);
+  });
+
+  it("main mono-zona: idéntico que antes (no regresión, un único par)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", distance_m: 1000, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 60 },
+          ],
+        },
+      ],
+    };
+    const a = assignment({
+      session: mainSession({
+        zoneCode: "Z4",
+        durationSeconds: 1800,
+        structure,
+      }),
+    });
+
+    const zones = zoneDurationsOf(a);
+    expect(zones).toHaveLength(1);
+    expect(zones[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
+  });
+
+  it("sin structure: comportamiento escalar previo (no regresión)", () => {
+    const a = assignment({
+      session: mainSession({
+        zoneCode: "Z4",
+        durationSeconds: 1800,
+        structure: null,
+      }),
+    });
+    const zones = zoneDurationsOf(a);
+    expect(zones).toHaveLength(1);
+    expect(zones[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
   });
 });

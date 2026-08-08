@@ -5,6 +5,7 @@ import {
   type AssignmentRow,
   type MicrocycleRow,
   type PeriodizationDetail,
+  type WorkoutSummary,
 } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
@@ -12,6 +13,8 @@ import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-prog
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { isValidStructure } from "@/lib/workouts/structure";
+import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
 import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
@@ -83,36 +86,104 @@ interface ZoneDuration {
  * `override_cooldown_session` con sus `session_segments`.
  *
  * Extrae los pares (zona, duración) de UNA asignación. Para un workout simple
- * es un único par; para una sesión compuesta, uno por segmento efectivo con
- * workout. La duración prioriza la del bloque/segmento; si no hay, devuelve 0
- * (no se puede atribuir tiempo a una banda y se contará como "unknown" si
- * tampoco hay volumen).
+ * mono-zona es un único par; para una sesión compuesta, uno por segmento
+ * efectivo con workout. Cuando el workout trae una `structure` MULTI-ZONA (un
+ * main `Z3-Z5`, un `30x50 Z3-Z4`, o una RAMPA `Z2-Z4`), el par se ABRE en uno
+ * por zona: la duración real del bloque se reparte en proporción al split de la
+ * structure (`zoneDurationsForWorkout` → `sessionZoneSplit`), en vez de
+ * atribuirse toda a la zona titular `block.zone_code`. Un workout mono-zona (o
+ * sin structure) da EXACTAMENTE lo mismo que antes (no regresión). La duración
+ * prioriza la del bloque/segmento; si no hay, devuelve 0 (no se puede atribuir
+ * tiempo a una banda y se contará como "unknown" si tampoco hay volumen).
  *
  * Exportada solo para el test colocado (`analysis-queries.test.ts`): la API
  * pública de este módulo es `getMicrocycleSuggestions`.
  */
 export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
-  // Sesión compuesta → un par por segmento.
+  // Sesión compuesta → uno o VARIOS pares por segmento (varios si su workout
+  // trae una structure multi-zona; ver `zoneDurationsForWorkout`).
   if (a.session) {
-    return assignmentEffectiveSegments(a).map((seg) => {
+    return assignmentEffectiveSegments(a).flatMap((seg) => {
       const block = seg.workout?.block ?? null;
       const duration =
         seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
-      return {
-        zoneCode: block?.zone_code ?? null,
-        durationSeconds: duration ?? 0,
-      };
+      return zoneDurationsForWorkout(
+        seg.workout ?? null,
+        duration ?? 0,
+        block?.zone_code ?? null,
+      );
     });
   }
 
   // Workout simple.
   const block = a.workout?.block ?? null;
-  return [
-    {
-      zoneCode: block?.zone_code ?? null,
-      durationSeconds: block?.target_duration_seconds ?? 0,
-    },
-  ];
+  return zoneDurationsForWorkout(
+    a.workout ?? null,
+    block?.target_duration_seconds ?? 0,
+    block?.zone_code ?? null,
+  );
+}
+
+/**
+ * Pares (zona, duración) de UN workout, mirando su `structure` para el reparto
+ * multi-zona:
+ *
+ * - Si el workout NO tiene structure válida, o su reparto por zona es mono-zona
+ *   (una sola zona con dosis), devuelve UN par con la zona titular del bloque y
+ *   la duración total — IDÉNTICO a como se contaba antes (no regresión).
+ * - Si la structure es multi-zona (un main `Z3-Z5`, un `30x50 Z3-Z4`, o una
+ *   RAMPA `Z2-Z4`), reparte la `durationSeconds` REAL del segmento/bloque en
+ *   PROPORCIÓN al split de la structure (`sessionZoneSplit`). Así el número
+ *   absoluto sigue viniendo del plan (duración del bloque), pero el % por zona
+ *   viene de la verdad paso-a-paso, no del escalar `block.zone_code`.
+ *
+ * La dosis SIN zona declarable de la structure (`split.unknown`) se atribuye a
+ * la zona titular del bloque si la hay (los pasos mudos de una celda "Z4"
+ * heredan su zona, coherente con `inferTargetZone`/`hardness`), y solo cae a
+ * `null` (banda "unknown" del TID) si el bloque tampoco tiene zona.
+ */
+function zoneDurationsForWorkout(
+  workout: WorkoutSummary | null,
+  durationSeconds: number,
+  blockZoneCode: string | null,
+): ZoneDuration[] {
+  const structure = workout?.structure ?? null;
+
+  // Sin structure o sin duración que repartir → comportamiento escalar previo.
+  if (durationSeconds <= 0 || !isValidStructure(structure)) {
+    return [{ zoneCode: blockZoneCode, durationSeconds }];
+  }
+
+  const split = sessionZoneSplit(structure);
+
+  // Structure sin dosis alguna (p. ej. solo pasos sin magnitud) → escalar.
+  if (split.total <= 0) {
+    return [{ zoneCode: blockZoneCode, durationSeconds }];
+  }
+
+  // Mono-zona (una sola zona con dosis y cero `unknown`) → escalar, para que un
+  // main mono-zona dé EXACTAMENTE lo mismo que antes (misma zona, misma
+  // duración total, un único par). Evita ruido de redondeo.
+  if (split.byZone.size <= 1 && split.unknown === 0) {
+    return [{ zoneCode: blockZoneCode, durationSeconds }];
+  }
+
+  // Multi-zona: reparte la duración real en proporción al split.
+  const out: ZoneDuration[] = [];
+  for (const [zoneCode, dose] of split.byZone) {
+    out.push({
+      zoneCode,
+      durationSeconds: (durationSeconds * dose) / split.total,
+    });
+  }
+  // La dosis sin zona hereda la zona titular del bloque (o cae a null).
+  if (split.unknown > 0) {
+    out.push({
+      zoneCode: blockZoneCode,
+      durationSeconds: (durationSeconds * split.unknown) / split.total,
+    });
+  }
+  return out;
 }
 
 /**

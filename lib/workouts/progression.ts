@@ -284,7 +284,21 @@ export function summarizeWorkload(s: WorkoutStructure): WorkloadSummary {
           break
         }
         case "ramp": {
-          // Las rampas no aportan distancia/duración propias en este modelo.
+          // CONVENCIÓN DE DOSIS DE RAMPA (ver `RAMP_SPLIT_FRACTION` /
+          // `sessionZoneSplit` en `lib/workouts/session-zone-split.ts`): una
+          // rampa `ramp_from → ramp_to` SÍ es tiempo/distancia que el atleta
+          // hace, así que su magnitud (`duration_s`/`distance_m`, que el parser
+          // rellena) cuenta hacia el volumen total del entreno — antes valía 0
+          // y la rampa desaparecía de la carga. El REPARTO de esa dosis entre
+          // las dos zonas de la rampa (mitad a cada extremo) lo hace
+          // `sessionZoneSplit`; aquí solo suma el volumen agregado. No cuenta
+          // como "rep" de trabajo (`total_reps`), igual que un `rest`.
+          if (step.distance_m !== undefined) {
+            acc.total_distance_m += step.distance_m * multiplier
+          }
+          if (step.duration_s !== undefined) {
+            acc.total_duration_s += step.duration_s * multiplier
+          }
           break
         }
       }

@@ -282,6 +282,49 @@ describe("summarizeWorkload", () => {
     expect(sum.total_duration_s).toBe(240) // 4 * 60 rest
     expect(sum.total_reps).toBe(4)
   })
+
+  it("una RAMPA aporta su dosis al volumen (antes valía 0)", () => {
+    // "10' rampa Z2→Z4" — una rampa por duración con su magnitud propia.
+    const rampByTime: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "ramp",
+          duration_s: 600,
+          ramp_from: { zone: "Z2" },
+          ramp_to: { zone: "Z4" },
+        },
+      ],
+    }
+    const sum = summarizeWorkload(rampByTime)
+    expect(sum.total_duration_s).toBe(600) // antes: 0
+    expect(sum.total_distance_m).toBe(0)
+    expect(sum.total_reps).toBe(0) // la rampa no es una "rep" de trabajo
+  })
+
+  it("una RAMPA por distancia dentro de un repeat expande por reps", () => {
+    // "4x(50m rampa Z3→Z7)" — la pirámide clásica del coach.
+    const rampByDist: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            {
+              type: "ramp",
+              distance_m: 50,
+              ramp_from: { zone: "Z3" },
+              ramp_to: { zone: "Z7" },
+            },
+          ],
+        },
+      ],
+    }
+    const sum = summarizeWorkload(rampByDist)
+    expect(sum.total_distance_m).toBe(200) // 4 * 50 — antes: 0
+    expect(sum.total_reps).toBe(0)
+  })
 })
 
 /* -------------------------------------------------------------------------- */
