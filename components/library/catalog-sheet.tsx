@@ -1952,6 +1952,9 @@ function PeldanosEditor({
   }
 
   function handlePromote(colgadaId: number) {
+    // TODO(ui): sustituir este `window.prompt` nativo por un diálogo in-app con
+    // un input numérico (rompe el estilo y no es accesible). Requiere un modal
+    // con estado propio; se deja anotado a propósito por alcance (QA opcional).
     const raw =
       typeof window !== "undefined"
         ? window.prompt("¿A qué peldaño la promociono? (1-10). Si está ocupado, el actual pasa a colgada de la promovida.")

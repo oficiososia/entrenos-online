@@ -57,7 +57,7 @@ export interface NewPieceCatalog {
   disciplines: Array<{ id: number; code: string; name: string }>;
 }
 
-type PieceTab = "warmup" | "main_block" | "cooldown";
+export type PieceTab = "warmup" | "main_block" | "cooldown";
 
 const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
   "natacion",
@@ -272,9 +272,17 @@ function InferredTagsPreview({ tags }: { tags: string[] }) {
 /* NewPieceForm                                                                */
 /* -------------------------------------------------------------------------- */
 
-export function NewPieceForm({ catalog }: { catalog: NewPieceCatalog }) {
+export function NewPieceForm({
+  catalog,
+  initialTab,
+}: {
+  catalog: NewPieceCatalog;
+  initialTab?: PieceTab;
+}) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = React.useState<PieceTab>("warmup");
+  const [activeTab, setActiveTab] = React.useState<PieceTab>(
+    initialTab ?? "warmup",
+  );
   const [disciplineCode, setDisciplineCode] = React.useState<string>("");
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");

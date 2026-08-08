@@ -98,7 +98,7 @@ export function UsageDailyChart({ points, formatUsd }: UsageDailyChartProps) {
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground/60" />
-          Hipotético Sonnet 4.6
+          Hipotético Sonnet 4.7
         </span>
       </div>
     </div>

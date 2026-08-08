@@ -142,10 +142,33 @@ export function PlanningCopilotPanel({
   const spaceHeldRef = React.useRef(false);
 
   React.useEffect(() => {
-    function isTypingTarget(el: EventTarget | null): boolean {
+    // Cualquier control interactivo donde Espacio tiene su propia semántica
+    // nativa: escribir (input/textarea/contentEditable) o activar (button, y
+    // los roles ARIA que se comportan como botón). Sobre estos, el push-to-talk
+    // NO debe dispararse — si no, pulsar Espacio en un botón grababa voz además
+    // de activar el botón.
+    function isInteractiveTarget(el: EventTarget | null): boolean {
       if (!(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
       const tag = el.tagName;
-      return tag === "TEXTAREA" || tag === "INPUT" || el.isContentEditable;
+      if (
+        tag === "TEXTAREA" ||
+        tag === "INPUT" ||
+        tag === "BUTTON" ||
+        tag === "SELECT" ||
+        tag === "A"
+      ) {
+        return true;
+      }
+      const role = el.getAttribute("role");
+      return (
+        role === "button" ||
+        role === "tab" ||
+        role === "menuitem" ||
+        role === "switch" ||
+        role === "checkbox" ||
+        role === "radio"
+      );
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -154,9 +177,10 @@ export function PlanningCopilotPanel({
       if (!root) return;
       const active = document.activeElement;
       // Solo activa el atajo si el foco está dentro del panel Y no es un
-      // campo de texto (donde Espacio debe escribir un espacio normal).
+      // control interactivo (donde Espacio tiene su propia semántica: escribir
+      // o activar).
       if (!active || !root.contains(active)) return;
-      if (isTypingTarget(active)) return;
+      if (isInteractiveTarget(active)) return;
       e.preventDefault();
       spaceHeldRef.current = true;
       setVoiceStartSignal((n) => n + 1);

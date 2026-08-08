@@ -89,8 +89,14 @@ function formatInt(value: number): string {
   return Math.round(value).toLocaleString("es-ES");
 }
 
+/**
+ * Formatea un porcentaje CON signo convencional: un valor positivo se muestra
+ * con "+" y uno negativo con "−". Se usa en la tarjeta de "Ahorro / Sobre-coste"
+ * con `savingPct`, donde positivo = ahorro real (coherente con la etiqueta verde
+ * y el icono TrendingDown) y negativo = sobre-coste.
+ */
 function formatPct(value: number): string {
-  const sign = value > 0 ? "−" : value < 0 ? "+" : "";
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
   return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
@@ -174,7 +180,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
           </h1>
           <p className="text-sm text-muted-foreground">
             Compara lo que estás gastando con GPT-5 frente a lo que costaría
-            con Sonnet 4.6.
+            con {modelLabel(COMPARISON_MODEL)}.
           </p>
         </div>
         <Card>

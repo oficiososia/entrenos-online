@@ -40,7 +40,7 @@ export function LibraryNewCta() {
           <Snowflake className="h-4 w-4" aria-hidden="true" />
           Cooldown
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/library/new?kind=full_session" />}>
+        <DropdownMenuItem render={<Link href="/sessions/new" />}>
           <Dumbbell className="h-4 w-4" aria-hidden="true" />
           Sesión
         </DropdownMenuItem>

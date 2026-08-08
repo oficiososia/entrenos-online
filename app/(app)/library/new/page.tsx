@@ -5,14 +5,39 @@ import { ChevronLeft } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { fetchLibraryCatalog } from "@/lib/library/queries";
 import { Button } from "@/components/ui/button";
-import { NewPieceForm } from "@/components/library/new-piece-form";
+import {
+  NewPieceForm,
+  type PieceTab,
+} from "@/components/library/new-piece-form";
 
 export const metadata = {
   title: "Nuevo entrenamiento — Biblioteca",
 };
 
-export default async function NewPiecePage() {
+/**
+ * El desplegable "+Nuevo" pasa `?kind=` para abrir directamente la pestaña
+ * correcta (Bloque / Calentamiento / Cooldown). "Sesión completa" NO llega aquí:
+ * va a `/sessions/new`. Cualquier valor desconocido cae en la pestaña por
+ * defecto del formulario.
+ */
+function tabFromKind(kind: string | undefined): PieceTab | undefined {
+  if (kind === "warmup" || kind === "main_block" || kind === "cooldown") {
+    return kind;
+  }
+  return undefined;
+}
+
+interface NewPiecePageProps {
+  searchParams: Promise<{ kind?: string }>;
+}
+
+export default async function NewPiecePage({
+  searchParams,
+}: NewPiecePageProps) {
   await requireUser();
+
+  const { kind } = await searchParams;
+  const initialTab = tabFromKind(kind);
 
   const catalog = await fetchLibraryCatalog();
 
@@ -35,6 +60,7 @@ export default async function NewPiecePage() {
       </p>
 
       <NewPieceForm
+        initialTab={initialTab}
         catalog={{
           disciplines: catalog.disciplines.map((d) => ({
             id: d.id,

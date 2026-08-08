@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Send, Square } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -95,7 +96,16 @@ export function ChatComposer({
 
   const submit = React.useCallback(() => {
     const text = value.trim();
-    if (text.length === 0 || disabled) return;
+    if (text.length === 0) return;
+    // El copiloto todavía está respondiendo: no encolamos un segundo turno,
+    // pero el texto NO se pierde (se queda en el textarea) y avisamos al coach
+    // de por qué su Enter no ha enviado. Antes, este caso era un `return` mudo:
+    // parecía que el mensaje se había ido cuando en realidad se ignoró.
+    if (streaming) {
+      toast.info("Espera a que termine la respuesta o pulsa «Detener».");
+      return;
+    }
+    if (disabled) return;
     onSubmit(text);
     setValue("");
     // Permite repetir el mismo prefill después de enviar.
@@ -105,7 +115,7 @@ export function ChatComposer({
       el.style.height = "auto";
       el.focus();
     }
-  }, [value, disabled, onSubmit]);
+  }, [value, disabled, streaming, onSubmit]);
 
   const handleVoiceTranscript = React.useCallback((text: string) => {
     setValue((prev) => {
