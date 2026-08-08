@@ -21,9 +21,10 @@
  *   - workout_blocks: 10 niveles N1..N10, structure = la FOTO de cada peldano
  *     del lote (construida a mano desde la notacion; N10 canonico).
  *   - workouts: 1 variacion por bloque (variation_index=1) = la misma foto del
- *     peldano. Las fotos reales del coach (N3,5,6,7,8) van con source NULL
- *     (autoria del coach); las extrapoladas (N1,2,4,9,10) con source
- *     'extrapolado_z3_bici' para poder auditarlas/filtrarlas.
+ *     peldano. Regla de origen del coach: las fotos reales del histórico/Excel
+ *     (N3,5,6,7,8) van con source 'coach' (entrenador); las extrapoladas las
+ *     calcula la IA (N1,2,4,9,10) → source 'llm_variation'. El CHECK
+ *     workouts_source_check solo admite NULL|coach|llm_variation|voice.
  *
  * El SEGUNDO paso (fuera de alcance) es rellenar los 10 peldanos internos
  * (variation_index 1..9 fraccionado->continuo) de cada nivel con la receta de
@@ -261,7 +262,7 @@ async function main() {
   console.log(`  · 10 workout_blocks N1..N10 (structure = foto del nivel; zone_volume_seconds/target_duration_seconds = seg Z3)`);
   console.log(`  · canonical_block_id de la familia = bloque N10`);
   const nReal = rungs.filter((r) => r.origen === "real").length;
-  console.log(`  · 10 workouts (1 variacion/bloque = la foto): ${nReal} reales (source NULL) + ${10 - nReal} extrapoladas (source NULL, marcadas en descripción)`);
+  console.log(`  · 10 workouts (1 variacion/bloque = la foto): ${nReal} reales (source 'coach') + ${10 - nReal} extrapoladas (source 'llm_variation', IA)`);
   console.log("");
 
   // Objeciones de coordenada.
@@ -428,20 +429,25 @@ async function main() {
       .eq("variation_index", 1)
       .maybeSingle();
     if (varSelErr) throw new Error(`SELECT workout N${r.level_n}: ${varSelErr.message}`);
+    // Origen (regla del coach): entrenos del histórico (Excel) = 'coach';
+    // los peldaños extrapolados los calcula la IA = 'llm_variation'.
+    const wantSource = r.origen === "real" ? "coach" : "llm_variation";
     if (existingVar?.id) {
+      // Auto-sanador: corrige source/descripción de filas ya sembradas.
+      await supa
+        .from("workouts")
+        .update({ source: wantSource, description: r.notation })
+        .eq("id", existingVar.id);
       stats.variationsReused += 1;
       continue;
     }
     const { error: varInsErr } = await supa.from("workouts").insert({
       block_id: blockId,
       variation_index: 1,
-      // El CHECK workouts_source_check solo admite NULL|coach|llm_variation|voice.
-      // Todas las fotos son catálogo (source NULL); la procedencia extrapolada se
-      // audita en la descripción (no hay valor de source legal para "extrapolado").
-      description: r.origen === "real" ? r.notation : `${r.notation} · extrapolado`,
+      description: r.notation,
       structure: r.structure as unknown as Json,
       structure_status: "parsed",
-      source: null,
+      source: wantSource,
       peldano_locked: false,
     });
     if (varInsErr) throw new Error(`INSERT workout N${r.level_n}: ${varInsErr.message}`);
