@@ -349,7 +349,7 @@ export function PlanningCopilotPanel({
           )}
         />
       </div>
-      <p className="shrink-0 border-t px-3 py-1 text-center text-[10px] text-muted-foreground">
+      <p className="shrink-0 border-t px-3 py-1 text-center text-xs text-muted-foreground">
         Mantén <kbd className="rounded border px-1 font-mono">Espacio</kbd>{" "}
         para dictar (con el panel enfocado) · Cmd/Ctrl+K para comandos
       </p>

@@ -233,7 +233,7 @@ export function FloatingCopilot({ children, openSignal }: FloatingCopilotProps) 
             setOpen(true);
             setMinimized(false);
           }}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-shadow hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label="Abrir copiloto de la biblioteca"
         >
           <Sparkles className="size-4" aria-hidden />

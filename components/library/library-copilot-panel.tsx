@@ -383,7 +383,7 @@ export function LibraryCopilotPanel({
           className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/40 px-3 py-2.5"
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-foreground">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
               <MessagesSquare className="size-3.5 shrink-0" aria-hidden />
               Hablando de este entreno
             </p>
@@ -405,7 +405,7 @@ export function LibraryCopilotPanel({
                   ancla de la conversación, no la ficha del entreno — el
                   detalle completo vive en el popover de la celda (y en el
                   title); el agente sí recibe el texto entero. */}
-              <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+              <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge variant="secondary" className="shrink-0 font-normal">
                   {aboutCoordinate(about) || `Entreno #${about.workoutId}`}
                 </Badge>
@@ -449,12 +449,12 @@ export function LibraryCopilotPanel({
           {/* Compacto: título + entreno en una línea; la explicación larga
               queda en el title. Es el ancla del gesto, no su manual. */}
           <div className="flex items-center justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
               <Sparkles className="size-3.5 shrink-0" aria-hidden />
               Mejorar esta pieza
             </p>
             <span
-              className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+              className="shrink-0 text-xs tabular-nums text-muted-foreground"
               title={`Estás trabajando el entreno #${improveWorkoutId}. Pide una variación y la propondré citada (sin guardarla).`}
             >
               entreno #{improveWorkoutId}
@@ -485,7 +485,7 @@ export function LibraryCopilotPanel({
             data-testid="suggestions-toggle"
             onClick={() => setShowSuggestions((v) => !v)}
             aria-expanded={suggestionsExpanded}
-            className="flex h-8 shrink-0 items-center gap-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronRight
               className={cn(
@@ -523,7 +523,7 @@ export function LibraryCopilotPanel({
               <div className="flex flex-col gap-1 border-t px-3 py-2">
                 {/* Con conversación el propio toggle ya titula la sección. */}
                 {!hasConversation && (
-                  <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mb-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Sugerencias
                   </p>
                 )}

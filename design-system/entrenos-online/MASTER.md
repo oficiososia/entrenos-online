@@ -39,18 +39,23 @@ Reglas:
 
 ## 3. Paleta
 
-Sobre los CSS vars de shadcn (preset Nova ya generado), añadimos **colores de dominio**:
+Sobre los CSS vars de shadcn, añadimos **colores de dominio**. Los valores REALES
+están en `app/globals.css` en `oklch()`; abajo se listan tal cual (con su
+equivalente aproximado). **La marca es violeta-índigo (hue 286), no azul/slate.**
 
 | Token | Light | Dark | Uso |
 |---|---|---|---|
-| `--background` | `#FFFFFF` | `#0A0A0A` | Fondo general |
-| `--foreground` | `#0A0A0A` | `#FAFAFA` | Texto principal |
-| `--muted-foreground` | `#475569` (slate-600) | `#A1A1AA` (zinc-400) | Texto secundario |
-| `--border` | `#E5E7EB` (gray-200) | `#27272A` (zinc-800) | Bordes |
-| `--card` | `#FFFFFF` | `#111111` | Cards y paneles |
-| `--primary` | `#0F172A` (slate-900) | `#FAFAFA` | Botones primarios |
-| `--accent` | `#2563EB` (blue-600) | `#3B82F6` (blue-500) | Links, foco, énfasis secundario |
-| `--destructive` | `#DC2626` | `#EF4444` | Eliminar / errores |
+| `--background` | `oklch(1 0 0)` · `#FFFFFF` | `oklch(0.145 0 0)` · `#0A0A0A` | Fondo general |
+| `--foreground` | `oklch(0.145 0 0)` · `#0A0A0A` | `oklch(0.985 0 0)` · `#FAFAFA` | Texto principal |
+| `--muted-foreground` | `oklch(0.556 0 0)` (gris) | `oklch(0.708 0 0)` (gris) | Texto secundario |
+| `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 18%)` | Separadores |
+| `--card` | `oklch(1 0 0)` · `#FFFFFF` | `oklch(0.25 0 0)` · `#222222` | Cards y paneles |
+| `--primary` / `--brand` | `oklch(0.53 0.15 286)` · violeta-índigo | `oklch(0.66 0.16 286)` · violeta-índigo | Botones primarios, acento de marca/IA |
+| `--accent` | `oklch(0.945 0.014 286)` (levante de fondo, hue de marca, chroma mínima) | `oklch(0.32 0.035 286)` (superficie de hover/activo) | **Superficie** de hover/activo — NO es tinta de primer plano. Para tinta de marca usa `--primary` / `text-primary` |
+| `--ring` | `oklch(0.53 0.15 286)` (= primary) | `oklch(0.66 0.16 286)` (= primary) | Foco |
+| `--destructive` | `oklch(0.577 0.245 27.325)` · `#DC2626` | `oklch(0.704 0.191 22.216)` · `#EF4444` | Eliminar / errores |
+
+> **`--brand` = alias de `--primary`.** Las utilidades `bg-brand` / `text-brand` / `border-brand` / `ring-brand` (tarjetas del copiloto, sugerencia de metodología) rinden el violeta-índigo de marca. Darle un hue propio sería una decisión de diseño pendiente.
 
 **Colores de disciplina** (consistentes en chips, badges, charts, calendarios):
 
@@ -159,7 +164,7 @@ Custom (a construir en `components/domain/`):
 - ❌ Modal anidado dentro de modal
 - ❌ Centrado `max-w-3xl` — esta app es ancha
 - ❌ `placeholder` como sustituto de label
-- ❌ Saltarse las CSS vars (no `text-blue-500`, sí `text-accent`)
+- ❌ Saltarse las CSS vars (no `text-blue-500`; para tinta de marca `text-primary`, para superficie de hover `bg-accent`)
 
 ## 11. Pre-delivery checklist (por pantalla)
 
