@@ -554,43 +554,52 @@ async function evaluateC2(
   const avgDev =
     deviations.length > 0 ? deviations.reduce((s, x) => s + x, 0) / deviations.length : 0;
 
-  // BUG 2 fix: la MEDIA por zona diluye un fallo grande en UNA sola zona (p.ej.
-  // Z1 target=20% real=0% → Δ20pp) entre las demás zonas y sacaba 100/100.
-  // Ahora se mira también la desviación MÁXIMA por zona como GATE: una zona muy
-  // desviada no puede puntuar alto aunque el promedio parezca bueno.
-  //   - Gate FAIL: alguna zona con Δ > 25pp (una zona objetivo casi ausente/inflada).
-  //   - Gate WARN: alguna zona con Δ > 15pp (desvío notable en una zona).
-  // El resultado final es el PEOR entre el veredicto por promedio y el del gate.
+  // El GATE compara por BANDAS fisiológicas (LIT/MIT/HIT), que es la unidad en la
+  // que la doctrina define polarizado/piramidal/umbral (Seiler/Cejuela hablan de
+  // fácil/media/alta, no de Z1 vs Z2). El eje Z1-vs-Z2 NO es discriminante: los
+  // calentamientos, enfriamientos y descansos entre intervalos miden como Z1, así
+  // que un "80% fácil" real sale Z1-dominante aunque el template lo idealice en Z2.
+  // Comparar zona-a-zona daba FALSOS FAIL en planes correctos (polarizado/piramidal).
+  const BANDS: Array<[string, string[]]> = [
+    ["fácil (Z1-Z2)", ["Z1", "Z2"]],
+    ["media (Z3-Z5)", ["Z3", "Z4", "Z5"]],
+    ["alta (Z6-Z8)", ["Z6", "Z7", "Z8"]],
+  ];
+  const bandDetails: string[] = [];
+  let bandMaxDev = 0;
+  for (const [label, zones] of BANDS) {
+    const realBand = zones.reduce((s, z) => s + (realPercents[z] ?? 0), 0);
+    const targetBand = zones.reduce((s, z) => s + (targetByZone[z] ?? 0), 0);
+    if (targetBand < 1 && realBand < 1) continue;
+    const dev = Math.abs(realBand - targetBand);
+    bandMaxDev = Math.max(bandMaxDev, dev);
+    if (dev > 8) {
+      bandDetails.push(
+        `${label}: real=${realBand.toFixed(0)}% vs target=${targetBand.toFixed(0)}% (Δ${dev.toFixed(0)}pp)`,
+      );
+    }
+  }
+  // Gate de doctrina POR BANDA: FAIL si una banda se desvía >20pp; WARN >12pp.
+  // Un reparto Z1/Z2 distinto dentro de "fácil" ya no penaliza; sí penaliza que
+  // falte intensidad (media/alta a 0) o que sobre HIT.
+  const status: CriterionStatus = bandMaxDev > 20 ? "FAIL" : bandMaxDev > 12 ? "WARN" : "PASS";
   const maxDev = deviations.length > 0 ? Math.max(...deviations) : 0;
 
-  const avgStatus: CriterionStatus = avgDev <= 15 ? "PASS" : avgDev <= 30 ? "WARN" : "FAIL";
-  const gateStatus: CriterionStatus = maxDev > 25 ? "FAIL" : maxDev > 15 ? "WARN" : "PASS";
-
-  // Peor de los dos (FAIL > WARN > PASS).
-  const severity: Record<CriterionStatus, number> = { PASS: 0, WARN: 1, FAIL: 2 };
-  const status: CriterionStatus =
-    severity[gateStatus] >= severity[avgStatus] ? gateStatus : avgStatus;
-
-  // Resumen de distribución real
+  // Resumen de distribución real por zona (informativo)
   const realSummary = Object.entries(realPercents)
     .filter(([, v]) => v >= 1)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([z, v]) => `${z}=${v.toFixed(0)}%`)
     .join(" ");
 
-  const gateNote =
-    status !== avgStatus
-      ? ` [gate por zona: Δmáx=${maxDev.toFixed(0)}pp domina sobre el promedio]`
-      : ` (Δmáx por zona=${maxDev.toFixed(0)}pp)`;
-
   const detail =
-    `TID tiempo real: ${realSummary || "sin datos"}. Desviación promedio: ${avgDev.toFixed(1)}pp` +
-    gateNote +
+    `TID tiempo real: ${realSummary || "sin datos"}. Gate por banda LIT/MIT/HIT: Δmáx=${bandMaxDev.toFixed(0)}pp` +
+    (bandDetails.length > 0 ? ` (${bandDetails.join(", ")})` : "") +
+    ` · desvío medio por zona=${avgDev.toFixed(1)}pp (Δmáx zona=${maxDev.toFixed(0)}pp)` +
     (deviationDetails.length > 0 ? `. Zonas con mayor desvío: ${deviationDetails.join(", ")}` : "");
 
-  // value = la peor desviación (max), para que el gate sea visible en el JSON y
-  // en los conteos sistémicos; el promedio queda reflejado en el detail.
-  return { id: "C2", name: "Distribución de zonas (tiempo)", status, detail, value: maxDev };
+  // value = desviación de BANDA máxima (lo que decide el gate).
+  return { id: "C2", name: "Distribución de zonas (tiempo)", status, detail, value: bandMaxDev };
 }
 
 // ─── CRITERIO C3 — Horas totales ─────────────────────────────────────────────
