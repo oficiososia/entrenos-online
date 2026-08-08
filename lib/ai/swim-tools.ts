@@ -1299,6 +1299,19 @@ export const editSwimPartTool = tool({
       .describe(
         "Metros de la parte nueva, SOLO si el coach los ha dicho. Si no, se conservan los que ya tenía.",
       ),
+    keep_zone: z
+      .boolean()
+      .optional()
+      .describe(
+        "Solo al REGENERAR el main. `false` = el coach quiere cambiar la zona del main (pásala en new_zone). Omítelo o `true` para conservar la zona que tenía. Cambiar la zona del main es lo que hace que se avise de las partes que se quedan descolgadas.",
+      ),
+    new_zone: z
+      .string()
+      .regex(/^Z[1-8]$/)
+      .optional()
+      .describe(
+        "La zona NUEVA del main ('Z4'), cuando keep_zone=false. Sin ella, keep_zone=false conserva la zona vieja y avisa. Formato Z1..Z8.",
+      ),
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
@@ -1359,6 +1372,8 @@ export const editSwimPartTool = tool({
         action: input.action,
         instruction: input.instruction ?? null,
         meters_m: input.meters_m ?? null,
+        keep_zone: input.keep_zone,
+        new_zone: input.new_zone ?? null,
         level_n: input.level_n,
         pool_length_m: poolLen,
         equipment_available: input.equipment_available,

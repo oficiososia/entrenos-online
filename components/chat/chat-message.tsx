@@ -60,6 +60,18 @@ import {
   type SwimWarmupsCardData,
   type SwimWarmupProposalData,
 } from "@/components/chat/swim-warmups-card";
+import {
+  SwimTechniqueCard,
+  type SwimTechniqueCardData,
+  type SwimDrillData,
+} from "@/components/chat/swim-technique-card";
+import {
+  SwimEditPartCard,
+  type SwimEditPartCardData,
+  type EditPartView,
+  type EditPartInvariant,
+  type EditPartStale,
+} from "@/components/chat/swim-edit-part-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
@@ -537,6 +549,149 @@ function parseSwimWarmups(output: unknown): SwimWarmupsCardData | null {
   };
 }
 
+/**
+ * Valida el output de `generate_swim_technique_block`. Dos formas legítimas:
+ *  · `status:"faltan_metros"` — solo la pregunta (los metros no se inventan).
+ *  · `status:"ok"` — el bloque con sus drills nombrados, foco, cues y el estado
+ *    achieved/unmet (que se pinta HONESTO). Devuelve null para errores.
+ */
+function parseSwimTechnique(output: unknown): SwimTechniqueCardData | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  const status = output.status;
+  if (status !== "ok" && status !== "faltan_metros") return null;
+
+  const drills: SwimDrillData[] = Array.isArray(output.drills)
+    ? (output.drills as unknown[]).filter(isObject).map((d, i) => ({
+        id: typeof d.id === "string" ? d.id : `drill-${i}`,
+        name: typeof d.name === "string" ? d.name : "Ejercicio",
+        focus: typeof d.focus === "string" ? d.focus : "",
+        cues: Array.isArray(d.cues)
+          ? (d.cues.filter((c) => typeof c === "string") as string[])
+          : [],
+        equipment: Array.isArray(d.equipment)
+          ? (d.equipment.filter((e) => typeof e === "string") as string[])
+          : [],
+        why: typeof d.why === "string" ? d.why : "",
+      }))
+    : [];
+
+  return {
+    status,
+    question: typeof output.question === "string" ? output.question : null,
+    carencia: typeof output.carencia === "string" ? output.carencia : null,
+    carenciaLabel:
+      typeof output.carencia_label === "string" ? output.carencia_label : null,
+    carenciasConocidas:
+      typeof output.carencias_conocidas === "string"
+        ? output.carencias_conocidas
+        : null,
+    metersM: typeof output.meters_m === "number" ? output.meters_m : null,
+    poolLengthM:
+      typeof output.pool_length_m === "number" ? output.pool_length_m : null,
+    name: typeof output.name === "string" ? output.name : null,
+    drills,
+    text: typeof output.text === "string" ? output.text : null,
+    totalVolumeM:
+      typeof output.total_volume_m === "number" ? output.total_volume_m : null,
+    rationale: typeof output.rationale === "string" ? output.rationale : null,
+    // achieved sólo aplica al bloque generado; en "faltan_metros" no hay bloque.
+    achieved: output.achieved !== false,
+    unmet: Array.isArray(output.unmet)
+      ? (output.unmet.filter((u) => typeof u === "string") as string[])
+      : [],
+    warnings: Array.isArray(output.warnings)
+      ? (output.warnings.filter((w) => typeof w === "string") as string[])
+      : [],
+  };
+}
+
+/** Normaliza una PartView del output de `edit_swim_part` (posiciones 1-based). */
+function parseEditPartView(value: unknown): EditPartView | null {
+  if (!isObject(value)) return null;
+  return {
+    position: typeof value.position === "number" ? value.position : 0,
+    role: typeof value.role === "string" ? value.role : "main",
+    text: typeof value.text === "string" ? value.text : "",
+    note: typeof value.note === "string" ? value.note : null,
+    volumeM: typeof value.volumeM === "number" ? value.volumeM : 0,
+    zone: typeof value.zone === "string" ? value.zone : null,
+    equipment: Array.isArray(value.equipment)
+      ? (value.equipment.filter((e) => typeof e === "string") as string[])
+      : [],
+  };
+}
+
+/**
+ * Valida el output de `edit_swim_part`. Cubre las tres salidas: el cambio
+ * aplicado (`ok`), la pregunta con la sesión intacta (`faltan_metros` /
+ * `parte_no_encontrada`). Devuelve null para errores/malformados.
+ */
+function parseSwimEditPart(output: unknown): SwimEditPartCardData | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  const status = output.status;
+  if (
+    status !== "ok" &&
+    status !== "faltan_metros" &&
+    status !== "parte_no_encontrada"
+  ) {
+    return null;
+  }
+  const action =
+    output.action === "transform" || output.action === "remove"
+      ? output.action
+      : "regenerate";
+
+  const untouched: EditPartView[] = Array.isArray(output.untouched)
+    ? (output.untouched
+        .map(parseEditPartView)
+        .filter(Boolean) as EditPartView[])
+    : [];
+
+  const invariants: EditPartInvariant[] = Array.isArray(output.invariants)
+    ? (output.invariants as unknown[]).filter(isObject).map((inv) => ({
+        id: typeof inv.id === "string" ? inv.id : "?",
+        ok: inv.ok !== false,
+        relaxed: inv.relaxed === true,
+        detail: typeof inv.detail === "string" ? inv.detail : "",
+      }))
+    : [];
+
+  const staleParts: EditPartStale[] = Array.isArray(output.stale_parts)
+    ? (output.stale_parts as unknown[]).filter(isObject).map((s) => ({
+        position: typeof s.position === "number" ? s.position : 0,
+        role: typeof s.role === "string" ? s.role : "main",
+        reason: typeof s.reason === "string" ? s.reason : "",
+        suggestion: typeof s.suggestion === "string" ? s.suggestion : "",
+      }))
+    : [];
+
+  return {
+    status,
+    action,
+    question: typeof output.question === "string" ? output.question : null,
+    candidates: Array.isArray(output.candidates)
+      ? (output.candidates.filter((c) => typeof c === "number") as number[])
+      : null,
+    totalVolumeM:
+      typeof output.total_volume_m === "number" ? output.total_volume_m : null,
+    partBefore: parseEditPartView(output.part_before),
+    partAfter: parseEditPartView(output.part_after),
+    untouched,
+    invariants,
+    staleParts,
+    achieved: output.achieved !== false,
+    unmet: Array.isArray(output.unmet)
+      ? (output.unmet.filter((u) => typeof u === "string") as string[])
+      : [],
+    rationale: typeof output.rationale === "string" ? output.rationale : null,
+    warnings: Array.isArray(output.warnings)
+      ? (output.warnings.filter((w) => typeof w === "string") as string[])
+      : [],
+  };
+}
+
 function parseProposeBatch(output: unknown): ProposeBatchOutput | null {
   if (!isObject(output)) return null;
   if (typeof output.batch_id !== "string") return null;
@@ -803,6 +958,44 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       }
       const data = parseSwimWarmups(part.output);
       if (data) return <SwimWarmupsCard data={data} />;
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "generate_swim_technique_block": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const data = parseSwimTechnique(part.output);
+      if (data) return <SwimTechniqueCard data={data} />;
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "edit_swim_part": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const data = parseSwimEditPart(part.output);
+      if (data) return <SwimEditPartCard data={data} />;
       return (
         <GenericToolPart
           toolName={part.toolName}

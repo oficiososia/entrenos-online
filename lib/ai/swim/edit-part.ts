@@ -82,8 +82,20 @@ export interface EditSwimPartParams {
   instruction?: string | null;
   /** Metros pedidos para la parte nueva. Sin esto se usan los de la vieja. */
   meters_m?: number | null;
-  /** `true` = la parte nueva mantiene la zona de la vieja (default en el main). */
+  /**
+   * `false` = el coach quiere CAMBIAR la zona del main al regenerarlo (a
+   * `new_zone`). Cuando se omite o es `true`, la parte nueva conserva la zona de
+   * la vieja. Solo tiene efecto en el `main` (las demás partes ya heredan su
+   * zona). Cambiar la zona del main es lo que dispara `detectStaleParts`: un
+   * calentamiento plano deja de preparar un main que ahora es Z4.
+   */
   keep_zone?: boolean;
+  /**
+   * La zona nueva del main pedida por el coach ("Z4"), cuando `keep_zone` es
+   * `false`. Sin esto, `keep_zone:false` no tiene a dónde ir y se conserva la
+   * vieja (con aviso). Formato "Z1".."Z8".
+   */
+  new_zone?: string | null;
   level_n?: number;
   pool_length_m?: number;
   equipment_available?: SwimEquipment[];
@@ -355,7 +367,27 @@ async function regeneratePart(
 
   /* ── Main → determinista. Un main se CONSTRUYE, no se improvisa. ───────── */
   if (role === "main") {
-    const zone = params.keep_zone === false ? (target.zone ?? "Z3") : (target.zone ?? "Z3");
+    // `keep_zone:false` = el coach pide CAMBIAR la zona del main. La zona nueva
+    // llega en `new_zone` (la intención de zona la trae el agente en la
+    // tool-call, no la deducimos de la instrucción libre aquí). Si `keep_zone`
+    // es false pero `new_zone` no viene o no es una zona válida, no hay a dónde
+    // ir: se conserva la vieja y se avisa — nunca se inventa una zona. En el
+    // caso normal (keep_zone true u omitido) se mantiene la zona de la parte.
+    const oldZone = target.zone ?? "Z3";
+    const requestedZone =
+      params.new_zone && /^Z[1-8]$/.test(params.new_zone) ? params.new_zone : null;
+    const wantsZoneChange = params.keep_zone === false;
+    const zoneChangeWarnings: string[] = [];
+    let zone = oldZone;
+    if (wantsZoneChange) {
+      if (requestedZone) {
+        zone = requestedZone;
+      } else {
+        zoneChangeWarnings.push(
+          `Pediste cambiar la zona del main pero no me has dicho a cuál (o no es una zona válida). Conservo ${oldZone}: dime la zona nueva (Z1..Z8) y lo rehago.`,
+        );
+      }
+    }
     const pattern = mainPatternForLevel({
       levelN,
       objective: params.objective_code ?? "mantenimiento",
@@ -372,10 +404,15 @@ async function regeneratePart(
         equipment: target.segment.equipment,
         note: pattern.note ?? target.segment.note,
       },
-      rationale: `Serie principal reconstruida como patrón "${pattern.pattern}" en ${pattern.zone}, ${pattern.totalVolumeM} m (misma zona que la que había${
-        pattern.totalVolumeM === metersM ? " y los mismos metros" : ""
-      }).`,
-      warnings: pattern.guardWarnings,
+      rationale:
+        wantsZoneChange && requestedZone
+          ? `Serie principal reconstruida como patrón "${pattern.pattern}" en ${pattern.zone}, ${pattern.totalVolumeM} m (zona cambiada de ${oldZone} a ${pattern.zone}${
+              pattern.totalVolumeM === metersM ? " y los mismos metros" : ""
+            }).`
+          : `Serie principal reconstruida como patrón "${pattern.pattern}" en ${pattern.zone}, ${pattern.totalVolumeM} m (misma zona que la que había${
+              pattern.totalVolumeM === metersM ? " y los mismos metros" : ""
+            }).`,
+      warnings: [...zoneChangeWarnings, ...pattern.guardWarnings],
       citations: [],
       alternatives: [],
       metersAreQuantized: true,

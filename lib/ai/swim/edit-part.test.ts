@@ -218,6 +218,60 @@ describe("cada rol va a su especialista", () => {
     expect(res.part_after!.zone).toBe("Z3"); // conserva la zona que había
   });
 
+  it("keep_zone=false + new_zone CAMBIA la zona del main (y dispara stale parts)", async () => {
+    // El main iba en Z3. keep_zone=false + new_zone=Z4 lo reconstruye en Z4:
+    // ahora el calentamiento plano y el cooldown de 200 m quedan descolgados.
+    const res = await editSwimPart(
+      fakeSupabase,
+      {
+        baseSegments: SESSION,
+        part: { role: "main" },
+        action: "regenerate",
+        keep_zone: false,
+        new_zone: "Z4",
+        level_n: 6,
+      },
+      { proposeWarmups: fakeWarmups() },
+    );
+    expect(res.status).toBe("ok");
+    expect(res.part_before!.zone).toBe("Z3");
+    expect(res.part_after!.zone).toBe("Z4");
+    // El cambio de zona del main arrastra: se AVISA de las partes descolgadas,
+    // pero NO se tocan (misma decisión del coach que en la transformación).
+    expect(res.stale_parts.length).toBeGreaterThan(0);
+    expect(res.warnings.join(" ")).toMatch(/PARTE AFECTADA/);
+    expect(res.segments[0].text).toBe("400Z1");
+    expect(res.segments[3].text).toBe("200Z1");
+    expect(res.rationale).toMatch(/Z3 a Z4/);
+  });
+
+  it("keep_zone=true (default) conserva la zona del main y NO arrastra a nadie", async () => {
+    const res = await editSwimPart(
+      fakeSupabase,
+      { baseSegments: SESSION, part: { role: "main" }, action: "regenerate", level_n: 6 },
+      { proposeWarmups: fakeWarmups() },
+    );
+    expect(res.part_after!.zone).toBe("Z3"); // misma que la que había
+    expect(res.stale_parts.length).toBe(0);
+  });
+
+  it("keep_zone=false SIN new_zone conserva la vieja y AVISA (no inventa zona)", async () => {
+    const res = await editSwimPart(
+      fakeSupabase,
+      {
+        baseSegments: SESSION,
+        part: { role: "main" },
+        action: "regenerate",
+        keep_zone: false,
+        level_n: 6,
+      },
+      { proposeWarmups: fakeWarmups() },
+    );
+    expect(res.part_after!.zone).toBe("Z3"); // se conserva, no se inventa
+    expect(res.warnings.join(" ")).toMatch(/no me has dicho a cuál/);
+    expect(res.stale_parts.length).toBe(0);
+  });
+
   it("la TÉCNICA va al generador por carencia, con las palabras del coach", async () => {
     const seen: string[] = [];
     const res = await editSwimPart(
