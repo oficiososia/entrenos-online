@@ -17,7 +17,10 @@ import {
 } from "@/lib/methodologies/queries";
 import {
   createSessionFromMain,
+  createBrickSessionFromMains,
   type CreateSessionResult,
+  type CreateBrickSessionResult,
+  type BrickLeg,
   type SegmentSummary,
 } from "@/lib/ai/sessions-helper";
 import {
@@ -1556,16 +1559,38 @@ const proposeMicrocyclePlan = tool({
           continue;
         }
 
-        let sessionResult: CreateSessionResult;
+        // BRICK: si el motor resolvió DOS patas (bici + carrera), la sesión se
+        // construye con el constructor de brick (main disc1 → transición →
+        // main disc2, cada segmento con su discipline_id). Si no hay dos patas
+        // válidas, cae al camino mono-disciplina normal de abajo.
+        const brickLegs =
+          slot.brickLegs && slot.brickLegs.length >= 2 ? slot.brickLegs : null;
+
+        let sessionResult: CreateSessionResult | CreateBrickSessionResult;
+        let summaryDiscipline: string = disc;
         try {
-          sessionResult = await createSessionFromMain({
-            userId: user.id,
-            disciplineCode: disc,
-            mainWorkoutId: workoutId,
-            durationTargetMinutes: slot.plannedDurationSeconds > 0
-              ? Math.round(slot.plannedDurationSeconds / 60)
-              : null,
-          });
+          if (brickLegs) {
+            const legs: BrickLeg[] = brickLegs.map((l) => ({
+              disciplineCode: l.disciplineCode as BrickLeg["disciplineCode"],
+              mainWorkoutId: l.workoutId,
+            }));
+            const brickResult = await createBrickSessionFromMains({
+              userId: user.id,
+              legs,
+            });
+            sessionResult = brickResult;
+            // La cabecera/resumen del día usa la disciplina LÍDER del brick.
+            summaryDiscipline = brickResult.lead_discipline;
+          } else {
+            sessionResult = await createSessionFromMain({
+              userId: user.id,
+              disciplineCode: disc,
+              mainWorkoutId: workoutId,
+              durationTargetMinutes: slot.plannedDurationSeconds > 0
+                ? Math.round(slot.plannedDurationSeconds / 60)
+                : null,
+            });
+          }
         } catch (err) {
           return {
             error: `No hemos podido crear una sesión del plan: ${err instanceof Error ? err.message : "desconocido"}`,
@@ -1599,7 +1624,7 @@ const proposeMicrocyclePlan = tool({
           workout_id: workoutId,
           session_id: sessionResult.session_id,
           rationale,
-          session_summary: buildSessionSummary(sessionResult, disc),
+          session_summary: buildSessionSummary(sessionResult, summaryDiscipline),
           workout_summary: null,
         });
       }

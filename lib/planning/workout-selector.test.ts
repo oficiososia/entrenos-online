@@ -751,3 +751,100 @@ describe("(f) BUG 1 — factor de disciplina del ECO: natación ×0.75, ciclismo
     expect(nullDiscEco.totalEco).toBe(carreraEco.totalEco)
   })
 })
+
+// ---------------------------------------------------------------------------
+// (g) BRICK — el slot 'brick' resuelve DOS patas (bici + carrera)
+//
+// La ÚLTIMA MILLA del brick: cuando el slot es 'brick', el selector no elige un
+// único main mono-disciplina — resuelve DOS (bici líder + carrera) con la misma
+// zona del slot, y los expone en SelectedSlot.brickLegs para que el loop de
+// tools.ts construya la sesión brick real vía createBrickSessionFromMains.
+//
+// Degradación con gracia: si falta catálogo para UNA de las dos patas, brickLegs
+// queda undefined (el slot se trata como mono-disciplina normal vía workoutId)
+// y se emite un warning; nunca crashea.
+// ---------------------------------------------------------------------------
+
+describe("(g) BRICK — el slot 'brick' resuelve dos patas (bici + carrera)", () => {
+  function makeBrickCatalog(): CatalogWorkout[] {
+    return [
+      makeWorkout({ id: 501, block_id: 501, discipline_code: "ciclismo", zone_code: "Z2", level_n: 3 }),
+      makeWorkout({ id: 502, block_id: 502, discipline_code: "carrera", zone_code: "Z2", level_n: 3 }),
+    ]
+  }
+
+  it("un slot brick devuelve brickLegs con bici (líder) + carrera, en ese orden", async () => {
+    const slot = makeSlot({ session_type: "brick", discipline: "ciclismo", primary_zone: "Z2" })
+    const warnings: string[] = []
+
+    const result = await selectSlot(
+      slot,
+      makeBrickCatalog(),
+      new Set(),
+      5,
+      new Map(),
+      new Set(),
+      { progressByFamily: new Map() },
+      false,
+      warnings,
+    )
+
+    expect(result.brickLegs).toBeDefined()
+    expect(result.brickLegs).toHaveLength(2)
+    expect(result.brickLegs![0].disciplineCode).toBe("ciclismo")
+    expect(result.brickLegs![0].workoutId).toBe(501)
+    expect(result.brickLegs![1].disciplineCode).toBe("carrera")
+    expect(result.brickLegs![1].workoutId).toBe(502)
+    // La cabecera del slot sigue siendo la del líder (bici) para icono/listado.
+    expect(result.disciplineCode).toBe("ciclismo")
+    // El workoutId líder también se puebla (compat con el resto del pipeline).
+    expect(result.workoutId).toBe(501)
+  })
+
+  it("degrada a mono-disciplina si falta catálogo de carrera (solo el líder, con warning)", async () => {
+    // Catálogo SIN carrera: la 2ª pata no resuelve.
+    const catalogSinCarrera: CatalogWorkout[] = [
+      makeWorkout({ id: 501, block_id: 501, discipline_code: "ciclismo", zone_code: "Z2", level_n: 3 }),
+    ]
+    const slot = makeSlot({ session_type: "brick", discipline: "ciclismo", primary_zone: "Z2" })
+    const warnings: string[] = []
+
+    const result = await selectSlot(
+      slot,
+      catalogSinCarrera,
+      new Set(),
+      5,
+      new Map(),
+      new Set(),
+      { progressByFamily: new Map() },
+      false,
+      warnings,
+    )
+
+    // Sin 2ª pata → no hay brickLegs; el slot es un mono-disciplina normal.
+    expect(result.brickLegs).toBeUndefined()
+    expect(result.workoutId).toBe(501)
+    expect(warnings.some((w) => w.startsWith("brick_degraded_mono:missing_second_leg"))).toBe(true)
+  })
+
+  it("un slot NORMAL (no brick) nunca puebla brickLegs (sin regresión)", async () => {
+    const slot = makeSlot({ session_type: "endurance", discipline: "ciclismo", primary_zone: "Z2" })
+    const warnings: string[] = []
+
+    const result = await selectSlot(
+      slot,
+      makeBrickCatalog(),
+      new Set(),
+      5,
+      new Map(),
+      new Set(),
+      { progressByFamily: new Map() },
+      false,
+      warnings,
+    )
+
+    expect(result.brickLegs).toBeUndefined()
+    expect(result.workoutId).toBe(501)
+    expect(result.disciplineCode).toBe("ciclismo")
+  })
+})

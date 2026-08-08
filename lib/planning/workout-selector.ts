@@ -82,6 +82,18 @@ export interface WorkoutSelectorInput {
   includesGym?: boolean | null
 }
 
+/**
+ * Una pata resuelta de un brick: la disciplina del tramo + el workout elegido
+ * del catálogo para ella (con su zona/duración). El orden en `SelectedSlot.
+ * brickLegs` es el orden de ejecución (bici→carrera por defecto).
+ */
+export interface BrickLegSelection {
+  disciplineCode: string
+  workoutId: number
+  zoneCode: string
+  plannedDurationSeconds: number
+}
+
 export interface SelectedSlot {
   scheduledDate: string         // YYYY-MM-DD (derivado del day_of_week + week_start)
   dayOfWeek: number             // 1..7
@@ -92,6 +104,15 @@ export interface SelectedSlot {
   disciplineCode: string | null
   plannedDurationSeconds: number
   selectionReason: "exact_match" | "peldano_advance" | "zone_fallback" | "no_family" | "no_match"
+  /**
+   * Slot 'brick': las DOS (o más) patas resueltas — bici + carrera, cada una
+   * con su workout del catálogo. Presente SOLO cuando el slot es brick y se
+   * resolvieron ≥2 patas; el caller (tools.ts) las pasa a
+   * `createBrickSessionFromMains`. Si el brick degrada a una sola disciplina
+   * (falta catálogo para una pata), `brickLegs` queda undefined y el slot se
+   * trata como mono-disciplina normal vía `workoutId`.
+   */
+  brickLegs?: BrickLegSelection[]
 }
 
 export interface WorkoutSelectorOutput {
@@ -439,7 +460,9 @@ export async function selectSlot(
     (slot.discipline && disciplineLevels.get(slot.discipline)) ??
     athleteLevelNFallback
 
-  // Base del slot
+  // Base del slot: para un brick, la disciplina/zona de la CABECERA es la de la
+  // pata LÍDER (la del slot, bici por defecto). Las dos patas reales viven en
+  // `brickLegs` (se resuelven abajo).
   const base: Omit<SelectedSlot, "workoutId" | "familyId" | "peldanoLevel" | "selectionReason"> = {
     scheduledDate: "",        // el caller asigna fechas reales
     dayOfWeek: slot.day_of_week,
@@ -448,18 +471,126 @@ export async function selectSlot(
     plannedDurationSeconds,
   }
 
+  // Resolver el workout de la pata LÍDER (la disciplina del propio slot).
+  const lead = resolveWorkoutForSlot(
+    slot,
+    catalog,
+    recentIds,
+    athleteLevelN,
+    allowedZones,
+    familyContext,
+    isDeload,
+    warnings,
+  )
+
+  const leadSlot: SelectedSlot = {
+    ...base,
+    workoutId: lead.workoutId,
+    familyId: lead.familyId,
+    peldanoLevel: lead.peldanoLevel,
+    selectionReason: lead.selectionReason,
+  }
+
+  // ── Último tramo del brick: resolver la SEGUNDA pata (carrera por defecto) ─
+  // Un slot 'brick' es bici→carrera: además del líder (bici) hay que elegir un
+  // main de carrera con la misma zona. Si ambas patas resuelven, poblamos
+  // `brickLegs` para que el caller construya la sesión brick real. Si falta
+  // catálogo para cualquiera de las dos, degradamos con gracia a mono-disciplina
+  // (el slot queda como un slot normal vía `workoutId`), con un warning claro.
+  if (slot.session_type === "brick") {
+    const secondCode = brickSecondDiscipline(slot.discipline)
+    // El líder debe haber resuelto Y la segunda disciplina debe ser distinta.
+    if (lead.workoutId != null && secondCode && secondCode !== slot.discipline) {
+      const secondLevelN = disciplineLevels.get(secondCode) ?? athleteLevelNFallback
+      const secondSlot: SlotProposal = { ...slot, discipline: secondCode }
+      const second = resolveWorkoutForSlot(
+        secondSlot,
+        catalog,
+        recentIds,
+        secondLevelN,
+        allowedZones,
+        familyContext,
+        isDeload,
+        warnings,
+      )
+
+      if (second.workoutId != null) {
+        leadSlot.brickLegs = [
+          {
+            disciplineCode: slot.discipline!,
+            workoutId: lead.workoutId,
+            zoneCode: base.zoneCode,
+            plannedDurationSeconds,
+          },
+          {
+            disciplineCode: secondCode,
+            workoutId: second.workoutId,
+            zoneCode: base.zoneCode,
+            plannedDurationSeconds,
+          },
+        ]
+      } else {
+        // Falta catálogo para la 2ª pata: el brick degrada a mono-disciplina
+        // (solo el líder). No es un fallo — es un aviso.
+        warnings.push(
+          `brick_degraded_mono:missing_second_leg:${secondCode}:${slot.primary_zone}`,
+        )
+      }
+    } else if (lead.workoutId == null) {
+      // El líder tampoco resolvió: ya hay un warning de catalog_miss; el brick
+      // simplemente no sale.
+      warnings.push(`brick_degraded_mono:missing_lead:${slot.discipline}:${slot.primary_zone}`)
+    }
+  }
+
+  return leadSlot
+}
+
+/**
+ * Segunda disciplina de un brick a partir de la líder. Por doctrina del coach,
+ * el brick por defecto es bici→carrera; si el líder ya es carrera (config
+ * atípica) el segundo es bici. Para cualquier otro líder (p.ej. natación) no
+ * hay 2ª pata canónica → null (el brick degrada a mono-disciplina).
+ */
+function brickSecondDiscipline(lead: DisciplineCode | null): DisciplineCode | null {
+  if (lead === "ciclismo") return "carrera"
+  if (lead === "carrera") return "ciclismo"
+  return null
+}
+
+/**
+ * Núcleo de selección de UN workout para un slot de UNA disciplina: filtra el
+ * catálogo, escala peldaño dentro de la mejor familia (o cae al mejor candidato
+ * sin familia). Es la lógica que antes vivía inline en `selectSlot`; extraída
+ * para poder resolver las DOS patas de un brick con el mismo criterio.
+ *
+ * `athleteLevelN` ya viene resuelto por el caller (nivel de la disciplina del
+ * slot, con fallback al global).
+ */
+function resolveWorkoutForSlot(
+  slot: SlotProposal,
+  catalog: CatalogWorkout[],
+  recentIds: Set<number>,
+  athleteLevelN: number,
+  allowedZones: Set<string>,
+  familyContext: FamilyContext,
+  isDeload: boolean,
+  warnings: string[],
+): {
+  workoutId: number | null
+  familyId: string | null
+  peldanoLevel: number | null
+  selectionReason: SelectedSlot["selectionReason"]
+} {
+  const plannedDurationSeconds =
+    ((slot.duration_min.min + slot.duration_min.max) / 2) * 60
+
   // Filtrar candidatos por zona/disciplina/duración/nivel
   const matches = findCatalogMatches(slot, catalog, recentIds, athleteLevelN, allowedZones)
 
   if (matches.length === 0) {
     warnings.push(`catalog_miss_for_slot:${slot.primary_zone}:${slot.discipline}`)
-    return {
-      ...base,
-      workoutId: null,
-      familyId: null,
-      peldanoLevel: null,
-      selectionReason: "no_match",
-    }
+    return { workoutId: null, familyId: null, peldanoLevel: null, selectionReason: "no_match" }
   }
 
   // Detectar si se usó fallback de zona
@@ -522,7 +653,6 @@ export async function selectSlot(
           usedZoneFallback,
         )
         return {
-          ...base,
           workoutId: chosen.workout_id,
           familyId: bestFamilyId,
           peldanoLevel: chosen.variation_index,
@@ -535,17 +665,10 @@ export async function selectSlot(
   // Sin familia o selectPeldano no eligió → usar el mejor candidato sin familia
   const best = withFamily[0] ?? withoutFamily[0]
   if (!best) {
-    return {
-      ...base,
-      workoutId: null,
-      familyId: null,
-      peldanoLevel: null,
-      selectionReason: "no_match",
-    }
+    return { workoutId: null, familyId: null, peldanoLevel: null, selectionReason: "no_match" }
   }
 
   return {
-    ...base,
     workoutId: best.workout.id,
     familyId: best.workout.family_id,
     peldanoLevel: best.workout.variation_index,
