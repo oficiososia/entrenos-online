@@ -64,6 +64,8 @@ interface FakeOptions {
   withoutGymDiscipline?: boolean;
   /** Días entrenables del atleta. */
   availableDays?: number[] | null;
+  /** `athletes.equipment_profile` (JSONB) — material del atleta (v3). */
+  equipmentProfile?: Record<string, unknown> | null;
   /** Asignaciones planificadas que ya existen en BD. */
   existing?: FakeExistingRow[];
   /** El catálogo de fuerza (v2) todavía no está desplegado en esta BD. */
@@ -156,7 +158,10 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
         case "athletes":
           return makeChain({
-            data: { available_days: opts.availableDays === undefined ? [1, 2, 3, 4, 5, 6, 7] : opts.availableDays },
+            data: {
+              available_days: opts.availableDays === undefined ? [1, 2, 3, 4, 5, 6, 7] : opts.availableDays,
+              equipment_profile: opts.equipmentProfile ?? null,
+            },
             error: null,
           });
         case "workout_assignments": {
@@ -499,6 +504,30 @@ describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v
     // ...solo que sin detalle de ejercicios.
     expect(items).toHaveLength(0);
     if (res.ok) expect(res.items).toBe(0);
+  });
+
+  it("MATERIAL (v3): un atleta sin barra no recibe ejercicios de barra", async () => {
+    // Solo mancuernas declaradas → `availableGymEquipment` = ["ninguno","mancuernas"].
+    // sentadilla_trasera (101), peso_muerto (102), peso_muerto_rumano (103) y
+    // elevacion_talones_pie (104) son de BARRA: el motor no debe elegirlos.
+    const { supabase, items } = makeFakeSupabase({
+      equipmentProfile: { mancuernas: true },
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    expect(res.ok).toBe(true);
+    const barraIds = new Set([101, 102, 103, 104, 109, 110]); // barra / barra_fija
+    for (const i of items) {
+      expect(barraIds.has(i.exercise_id), `exercise_id ${i.exercise_id} usa barra`).toBe(false);
+    }
+  });
+
+  it("MATERIAL (v3): perfil vacío = gimnasio completo (sale la sentadilla de barra)", async () => {
+    // Sin equipment_profile, el comportamiento es el de siempre: barra disponible.
+    const { supabase, items } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+    // El principal de AA con material completo es la sentadilla trasera (101).
+    expect(items.some((i) => i.exercise_id === 101)).toBe(true);
   });
 
   it("las asignaciones que ya existían no reciben líneas duplicadas", async () => {

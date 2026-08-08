@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   CircleSlash,
+  Dumbbell,
   Flame,
   Loader2,
   Pencil,
@@ -67,8 +68,13 @@ import {
 import type {
   AssignmentRow,
   SessionSegmentSummary,
+  StrengthAssignmentItem,
   WorkoutSummary,
 } from "@/lib/periodization/queries";
+import {
+  formatStrengthRest,
+  isStrengthDoseTitle,
+} from "@/lib/periodization/strength-volume";
 import {
   deleteAssignment,
   updateAssignment,
@@ -189,7 +195,17 @@ export function AssignmentDetailSheet({
   const block = assignment?.workout?.block ?? null;
   const desc =
     assignment?.workout?.description ?? assignment?.custom_description ?? "—";
-  const isCustom = !assignment?.workout && !hasSession;
+  // FUERZA (spec-v3 §2.1): una asignación sin workout ni sesión cuyo título es
+  // una dosis de fuerza (`4 x 5 (10) ~80% 1RM`) O que trae `strength_items`. Va
+  // ANTES de `isCustom`: antes de v3 caía en la rama «Libre» y se pintaba como
+  // «Entrenamiento libre», con los ejercicios de la BD invisibles.
+  const isStrength =
+    !!assignment &&
+    !assignment.workout &&
+    !hasSession &&
+    (isStrengthDoseTitle(assignment.custom_description) ||
+      (assignment.strength_items?.length ?? 0) > 0);
+  const isCustom = !assignment?.workout && !hasSession && !isStrength;
 
   // "Editar sesión" (copy-on-write): solo para asignaciones con entreno
   // DIRECTO del que se pueda resolver la disciplina (el editor y la notación
@@ -257,6 +273,12 @@ export function AssignmentDetailSheet({
                           Editada por ti
                         </Badge>
                       ) : null}
+                      {isStrength ? (
+                        <Badge variant="secondary" className="shrink-0">
+                          <Dumbbell aria-hidden="true" className="size-3" />
+                          Fuerza
+                        </Badge>
+                      ) : null}
                       {isCustom ? (
                         <Badge variant="secondary" className="shrink-0">
                           Libre
@@ -282,7 +304,9 @@ export function AssignmentDetailSheet({
                     ? assignment.session!.name
                     : assignment.workout
                       ? `Entrenamiento #${assignment.workout.id} · variación ${assignment.workout.variation_index}`
-                      : "Entrenamiento libre"}
+                      : isStrength
+                        ? "Fuerza"
+                        : "Entrenamiento libre"}
                 </SheetTitle>
                 <SheetDescription>
                   {formatLongDate(assignment.scheduled_date)}
@@ -295,6 +319,11 @@ export function AssignmentDetailSheet({
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                 {hasSession ? (
                   <SessionBody assignment={assignment} />
+                ) : isStrength ? (
+                  <StrengthBody
+                    items={assignment.strength_items ?? []}
+                    doseTitle={assignment.custom_description}
+                  />
                 ) : (
                   <WorkoutBody
                     desc={desc}
@@ -823,6 +852,96 @@ function WorkoutBody({
         </>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Cuerpo de una sesión de FUERZA (spec-v3 §2.4). Lista ordenada por `ord`, cada
+ * línea con el formato de su RÉGIMEN. El resumen del entrenador
+ * (`custom_description`, la dosis del principal) queda de subtítulo para no
+ * perder la información que ya se veía. Estado vacío cuando no hay ítems
+ * detallados (backfill pendiente, decisión D).
+ */
+function StrengthBody({
+  items,
+  doseTitle,
+}: {
+  items: StrengthAssignmentItem[];
+  doseTitle: string | null;
+}) {
+  const ordered = React.useMemo(
+    () => [...items].sort((a, b) => a.ord - b.ord),
+    [items],
+  );
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Sesión de fuerza
+        </h3>
+        {doseTitle ? (
+          <p className="font-mono text-[12px] text-muted-foreground">{doseTitle}</p>
+        ) : null}
+      </div>
+
+      {ordered.length === 0 ? (
+        <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
+          <Dumbbell className="size-5 text-muted-foreground" aria-hidden="true" />
+          <p className="text-xs text-muted-foreground">
+            Sesión de fuerza sin ejercicios detallados. Se rellenará al regenerar el
+            plan.
+          </p>
+        </div>
+      ) : (
+        <ol className="flex flex-col gap-2">
+          {ordered.map((item) => (
+            <StrengthItemLine key={item.id} item={item} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Formatea la dosis de una línea según su régimen (spec-v3 §2.4). */
+function formatStrengthDose(item: StrengthAssignmentItem): string {
+  const rest = `R ${formatStrengthRest(item.rest_s)}`;
+  switch (item.regimen) {
+    case "carga": {
+      const pct = item.pct_1rm != null ? ` · ~${item.pct_1rm}% 1RM` : "";
+      return `${item.sets} × ${item.reps ?? "—"}${pct} · ${rest}`;
+    }
+    case "tiempo":
+      return `${item.sets} × ${item.duration_s ?? "—"}s · ${rest}`;
+    case "contactos":
+      return `${item.sets} × ${item.reps ?? "—"} saltos · ${rest}`;
+    case "reps":
+    default:
+      return `${item.sets} × ${item.reps ?? "—"} · ${rest}`;
+  }
+}
+
+function StrengthItemLine({ item }: { item: StrengthAssignmentItem }) {
+  return (
+    <li className="flex flex-col gap-0.5 rounded-md border border-border bg-card px-3 py-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-sm font-medium text-foreground">{item.name}</span>
+        {item.principal ? (
+          <Badge variant="outline" className="shrink-0 text-[10px]">
+            Principal
+          </Badge>
+        ) : null}
+        <span className="ml-auto font-mono text-[12px] tabular-nums text-muted-foreground">
+          {formatStrengthDose(item)}
+        </span>
+      </div>
+      {item.note ? (
+        <p className="text-[11px] text-muted-foreground">{item.note}</p>
+      ) : item.catalog_note ? (
+        <p className="text-[11px] text-muted-foreground">{item.catalog_note}</p>
+      ) : null}
+    </li>
   );
 }
 

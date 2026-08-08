@@ -16,6 +16,7 @@ import { describe, it, expect } from "vitest";
 
 import {
   ALIAS_LONG_BOUT_CAP_MIN,
+  availableGymEquipment,
   BODY_ZONES,
   COACH_RESTRICTION_ALIASES,
   RESTRICTION_WARNING_CODES,
@@ -223,6 +224,53 @@ describe("parseEquipmentProfile", () => {
     expect(parseEquipmentProfile(null)).toEqual({});
     expect(parseEquipmentProfile([1, 2])).toEqual({});
     expect(parseEquipmentProfile("rodillo")).toEqual({});
+  });
+
+  it("acepta los 9 flags de material de gimnasio (v3) y descarta tipos malos", () => {
+    expect(
+      parseEquipmentProfile({
+        barra: true,
+        mancuernas: false,
+        maquina: "sí", // tipo inválido → fuera
+        polea: true,
+        gomas: true,
+        cajon: true,
+        comba: true,
+        barra_fija: true,
+        rueda: true,
+      }),
+    ).toEqual({
+      barra: true,
+      mancuernas: false,
+      polea: true,
+      gomas: true,
+      cajon: true,
+      comba: true,
+      barra_fija: true,
+      rueda: true,
+    });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 3b. availableGymEquipment (material → StrengthEquipment del motor)           */
+/* -------------------------------------------------------------------------- */
+
+describe("availableGymEquipment", () => {
+  it("perfil vacío = undefined (sin restricción: gimnasio completo, decisión C)", () => {
+    expect(availableGymEquipment({})).toBeUndefined();
+    // Un perfil con SOLO material de resistencia tampoco declara gym.
+    expect(availableGymEquipment({ rodillo: true, pool_days: [1, 3] })).toBeUndefined();
+  });
+
+  it("un flag marcado añade `ninguno` (peso corporal siempre disponible)", () => {
+    expect(availableGymEquipment({ barra: true })).toEqual(["ninguno", "barra"]);
+  });
+
+  it("varios flags conservan el orden de GYM_EQUIPMENT_FLAGS y solo los `true`", () => {
+    expect(
+      availableGymEquipment({ mancuernas: true, barra: false, cajon: true }),
+    ).toEqual(["ninguno", "mancuernas", "cajon"]);
   });
 });
 
@@ -520,5 +568,18 @@ describe("describeFichaForPrompt", () => {
 
   it("una lesión sin restricciones lo dice en vez de callarlo", () => {
     expect(describeFichaForPrompt([injury()], null)).toContain("sin restricciones declaradas");
+  });
+
+  it("lista SOLO el material de gimnasio declarado como presente", () => {
+    const text = describeFichaForPrompt([], {
+      barra: true,
+      mancuernas: false,
+      cajon: true,
+    });
+    expect(text).toContain("Gimnasio (material)");
+    expect(text).toContain("Barra + discos");
+    expect(text).toContain("Cajón");
+    // Lo NO marcado no infla el prompt.
+    expect(text).not.toContain("Mancuernas");
   });
 });

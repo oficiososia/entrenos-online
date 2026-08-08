@@ -290,6 +290,17 @@ const EquipmentPayload = z
     pool_days: DayList,
     gym_dias: DayList,
     pool_length_m: z.union([z.literal(25), z.literal(33), z.literal(50)]),
+    // Material de gimnasio (v3): 9 flags 1:1 con StrengthEquipment (todos
+    // menos `ninguno`). El motor de fuerza los lee para filtrar el catálogo.
+    barra: z.boolean(),
+    mancuernas: z.boolean(),
+    maquina: z.boolean(),
+    polea: z.boolean(),
+    gomas: z.boolean(),
+    cajon: z.boolean(),
+    comba: z.boolean(),
+    barra_fija: z.boolean(),
+    rueda: z.boolean(),
   })
   .partial();
 

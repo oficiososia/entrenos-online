@@ -19,6 +19,7 @@ import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   EQUIPMENT_FLAGS,
+  GYM_EQUIPMENT_FLAGS,
   POOL_LENGTHS_M,
   type EquipmentProfile,
 } from "@/lib/athletes/injuries";
@@ -129,7 +130,7 @@ function EquipmentEditor({
 }) {
   const [flags, setFlags] = React.useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
-    for (const { key } of EQUIPMENT_FLAGS) {
+    for (const { key } of [...EQUIPMENT_FLAGS, ...GYM_EQUIPMENT_FLAGS]) {
       if (typeof profile[key] === "boolean") initial[key] = profile[key] as boolean;
     }
     return initial;
@@ -179,6 +180,35 @@ function EquipmentEditor({
         </span>
         <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
           {EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
+              title={hint}
+            >
+              <input
+                type="checkbox"
+                checked={flags[key] ?? false}
+                onChange={() => toggleFlag(key)}
+                disabled={isPending}
+                className="h-4 w-4 rounded border-border accent-foreground"
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Material de gimnasio
+        </span>
+        <p className="text-[11px] text-muted-foreground">
+          Lo que el atleta tiene para la fuerza. Sin nada marcado, el motor asume
+          gimnasio completo. Márcalo y el motor solo prescribe lo que puede hacer
+          (sin barra no sale sentadilla trasera; con mancuernas, goblet).
+        </p>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+          {GYM_EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
             <label
               key={key}
               className="flex cursor-pointer items-center gap-2 text-sm text-foreground"

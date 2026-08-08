@@ -22,6 +22,8 @@
  * nada y los avisos lo dicen — un motor honesto dice lo que NO hace.
  */
 
+import type { StrengthEquipment } from "@/lib/strength/catalog";
+
 /* -------------------------------------------------------------------------- */
 /* 1. Vocabulario de disciplinas y zonas                                      */
 /* -------------------------------------------------------------------------- */
@@ -174,6 +176,28 @@ export interface EquipmentProfile {
   entorno_cuestas?: boolean;
   /** Días ISO de gimnasio (afina `athletes.includes_gym`, que sigue siendo el flag). */
   gym_dias?: number[];
+
+  /* ---- Material de gimnasio (v3, GYM_EQUIPMENT_FLAGS) --------------------- *
+   * Cada clave 1:1 con un valor de `StrengthEquipment` (todos menos `ninguno`,
+   * peso corporal, que SIEMPRE está disponible y por eso no es flag). El motor
+   * de fuerza filtra el catálogo con ellos: sin barra no prescribe sentadilla
+   * trasera, con solo mancuernas prescribe goblet. Perfil sin NINGÚN material
+   * de gym declarado = sin restricción (gimnasio completo, no romper las 149
+   * asignaciones existentes — ver `availableGymEquipment`). */
+  barra?: boolean;
+  mancuernas?: boolean;
+  /** Máquinas guiadas (prensa de piernas, gemelo sentado). */
+  maquina?: boolean;
+  polea?: boolean;
+  /** Bandas elásticas. */
+  gomas?: boolean;
+  /** Cajón pliométrico. */
+  cajon?: boolean;
+  comba?: boolean;
+  /** Barra de dominadas. */
+  barra_fija?: boolean;
+  /** Rueda abdominal. */
+  rueda?: boolean;
 }
 
 /** Largos de piscina admitidos (los que sabe redondear el generador de nado). */
@@ -194,6 +218,55 @@ export const EQUIPMENT_FLAGS: ReadonlyArray<{
 ];
 
 /**
+ * Material de GIMNASIO — 9 flags 1:1 con `StrengthEquipment` (decisión E de
+ * spec-v3, «9 flags directos»). SEPARADO de `EQUIPMENT_FLAGS` (material de
+ * resistencia, semántica distinta): el motor de fuerza filtra el catálogo con
+ * estos, la resistencia no los mira. `ninguno` (peso corporal) NO es flag —
+ * siempre está disponible.
+ *
+ * `key` es del tipo `StrengthEquipment` para que `availableGymEquipment` pueda
+ * mapear la clave marcada directamente al vocabulario del catálogo sin tabla
+ * intermedia.
+ */
+export const GYM_EQUIPMENT_FLAGS: ReadonlyArray<{
+  key: Exclude<StrengthEquipment, "ninguno">;
+  label: string;
+  hint: string;
+}> = [
+  { key: "barra", label: "Barra + discos", hint: "Sentadilla, peso muerto, press con barra." },
+  { key: "mancuernas", label: "Mancuernas", hint: "Goblet, búlgara, remo, press con mancuernas." },
+  { key: "maquina", label: "Máquinas", hint: "Prensa de piernas, gemelo sentado." },
+  { key: "polea", label: "Poleas", hint: "Jalón al pecho, pallof." },
+  { key: "gomas", label: "Gomas / bandas", hint: "Trabajo de nado en seco, prevención de hombro." },
+  { key: "cajon", label: "Cajón", hint: "Pliometría: salto al cajón, drop jump." },
+  { key: "comba", label: "Comba", hint: "Pliometría de tobillo, carga baja." },
+  { key: "barra_fija", label: "Barra de dominadas", hint: "Dominadas (lastrables)." },
+  { key: "rueda", label: "Rueda abdominal", hint: "Core en régimen de reps." },
+];
+
+/**
+ * Deriva la lista de material de gym disponible a partir del perfil, en el
+ * vocabulario de `StrengthEquipment` que consume `buildStrengthSession`.
+ *
+ * DECISIÓN C (spec-v3 §6, recomendada): perfil sin NINGÚN material de gym
+ * declarado devuelve `undefined` = SIN restricción (el motor asume gimnasio
+ * completo, comportamiento actual). Así no se vacían de golpe las 149
+ * asignaciones existentes al regenerar: un atleta sin material declarado se
+ * comporta hoy exactamente como si tuviera todo.
+ *
+ * Cuando hay al menos un flag marcado, `ninguno` (peso corporal) SIEMPRE entra:
+ * los ejercicios de peso corporal no dependen de material y no deben caerse por
+ * declarar el resto.
+ */
+export function availableGymEquipment(
+  profile: EquipmentProfile,
+): StrengthEquipment[] | undefined {
+  const flags = GYM_EQUIPMENT_FLAGS.filter(({ key }) => profile[key] === true).map((f) => f.key);
+  if (flags.length === 0) return undefined;
+  return ["ninguno", ...flags];
+}
+
+/**
  * Normaliza y valida un `equipment_profile` venido de la BD o de un formulario.
  * Descarta claves desconocidas y valores fuera de dominio en vez de lanzar: el
  * JSONB es opaco y una clave basura no debe romper la ficha del atleta.
@@ -205,6 +278,10 @@ export function parseEquipmentProfile(raw: unknown): EquipmentProfile {
   const out: EquipmentProfile = {};
 
   for (const { key } of EQUIPMENT_FLAGS) {
+    if (typeof src[key] === "boolean") out[key] = src[key] as boolean;
+  }
+
+  for (const { key } of GYM_EQUIPMENT_FLAGS) {
     if (typeof src[key] === "boolean") out[key] = src[key] as boolean;
   }
 
@@ -931,6 +1008,11 @@ export function describeFichaForPrompt(
     const v = eq[key];
     if (typeof v === "boolean") material.push(`${label}: ${v ? "sí" : "no"}`);
   }
+  // Solo el material de gym DECLARADO como presente viaja al prompt: listar los
+  // 9 con "no" en cada atleta inflaría el bloque sin aportar (a diferencia del
+  // material de resistencia, donde "no rodillo" sí condiciona el plan de bici).
+  const gym = GYM_EQUIPMENT_FLAGS.filter(({ key }) => eq[key] === true).map((f) => f.label);
+  if (gym.length > 0) material.push(`Gimnasio (material): ${gym.join(", ")}`);
   if (eq.pool_days) material.push(`Piscina: ${formatDays(eq.pool_days)}`);
   if (eq.pool_length_m) material.push(`Largo de piscina: ${eq.pool_length_m} m`);
   if (eq.gym_dias) material.push(`Gimnasio: ${formatDays(eq.gym_dias)}`);

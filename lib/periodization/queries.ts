@@ -5,7 +5,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
-import { isMissingColumnError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 
 export interface TrainingPhaseRow {
@@ -111,6 +111,42 @@ export interface SessionSummary {
 /** Obj6 completo — estado de validación de una asignación GENERADA. Ver lib/periodization/validation-queue.ts. */
 export type GeneratedStatus = "pending" | "accepted" | "rejected";
 
+/**
+ * Una línea de una sesión de FUERZA (`strength_session_items`), lista para
+ * pintar en el sheet del coach (spec-v3 §2.2). ESPEJO de `StrengthSessionItem`
+ * (lib/strength/session-plan.ts) más el `id` de BD (clave para editar/borrar) y
+ * el `catalog_note` (aviso genérico del ejercicio). No introduce régimen ni
+ * columna nueva: reutiliza el vocabulario del catálogo.
+ */
+export interface StrengthAssignmentItem {
+  /** `strength_session_items.id` — clave para editar/borrar. */
+  id: number;
+  /** Orden dentro de la sesión, 1-based. */
+  ord: number;
+  /** `strength_exercises.id`. */
+  exercise_id: number;
+  /** `strength_exercises.code` — join al catálogo, para linaje/depuración. */
+  exercise_code: string;
+  /** `strength_exercises.name` — listo para pintar. */
+  name: string;
+  /** `strength_exercises.pattern` — badge de patrón (opcional en la UI). */
+  pattern: string;
+  regimen: "carga" | "reps" | "tiempo" | "contactos";
+  sets: number;
+  /** `null` en régimen `tiempo`. */
+  reps: number | null;
+  /** Solo `tiempo`. */
+  duration_s: number | null;
+  /** Solo `carga`. */
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+  /** Nota específica del coach para esta prescripción. */
+  note: string | null;
+  /** `strength_exercises.note` — aviso genérico de ejecución. */
+  catalog_note: string | null;
+}
+
 export interface AssignmentRow {
   id: string;
   microcycle_id: string;
@@ -178,6 +214,18 @@ export interface AssignmentRow {
    *    cae al marcador de texto en `custom_description`.
    */
   generated_status?: GeneratedStatus | null;
+  /**
+   * Ítems de una sesión de fuerza (`strength_session_items`), ordenados por
+   * `ord`. OPCIONAL a propósito (mismo criterio que `override_warmup_session?` y
+   * `generated_status?`): solo lo rellena `fetchPeriodizationById`.
+   *  - `undefined` — la consulta no los pidió (pre-deploy 42P01, o fila
+   *    no-fuerza sin ítems): el sheet cae a la rama de texto (`custom_description`).
+   *  - `[]` — fuerza sin ítems detallados (backfill pendiente, decisión D):
+   *    el sheet pinta el estado vacío de `StrengthBody`.
+   *  - `[...]` — la sesión de fuerza con sus líneas.
+   * Ver spec-v3 §2.2.
+   */
+  strength_items?: StrengthAssignmentItem[];
   workout: WorkoutSummary | null;
   session: SessionSummary | null;
 }
@@ -234,6 +282,46 @@ export interface PeriodizationDetail {
   };
   mesocycles: MesocycleRow[];
 }
+
+/**
+ * Un ejercicio del catálogo (`strength_exercises`), para el SELECTOR de ejercicio
+ * del sheet de fuerza (spec-v3 §2.5). Lectura libre (RLS
+ * `strength_exercises_read_authenticated`). El `regimen` derive qué campos de
+ * dosis pedir (%1RM solo en `carga`); `pattern` permite filtrar.
+ */
+export interface StrengthExerciseOption {
+  id: number;
+  code: string;
+  name: string;
+  pattern: string;
+  priority: number;
+  equipment: string;
+  regimen: "carga" | "reps" | "tiempo" | "contactos";
+  note: string | null;
+}
+
+/**
+ * Catálogo de fuerza para el selector. Fail-soft: `[]` si la tabla no está
+ * desplegada (42P01) — el selector queda vacío y el coach no puede añadir, pero
+ * el resto del sheet sigue.
+ */
+export const fetchStrengthExercises = cache(
+  async function fetchStrengthExercises(): Promise<StrengthExerciseOption[]> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("strength_exercises")
+      .select("id, code, name, pattern, priority, equipment, regimen, note")
+      .order("pattern", { ascending: true })
+      .order("priority", { ascending: true });
+    if (error || !data) {
+      if (error && !isMissingRelationError(error)) {
+        console.error("[fetchStrengthExercises]", error);
+      }
+      return [];
+    }
+    return data as unknown as StrengthExerciseOption[];
+  },
+);
 
 export const fetchTrainingPhases = cache(
   async function fetchTrainingPhases(): Promise<TrainingPhaseRow[]> {
@@ -357,6 +445,33 @@ interface RawAssignment {
   /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
    * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
   generated_status?: GeneratedStatus | null;
+}
+
+/**
+ * Fila cruda de `strength_session_items` con su ejercicio del catálogo embebido
+ * (relación to-one `exercise_id → strength_exercises`). El embed es seguro: es
+ * una FK simple, no una relación de muchos, así que no dispara los problemas de
+ * tipado que motivan la query aparte en el resto del fichero.
+ */
+interface RawStrengthItem {
+  id: number;
+  assignment_id: string;
+  ord: number;
+  exercise_id: number;
+  sets: number;
+  reps: number | null;
+  duration_s: number | null;
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+  note: string | null;
+  strength_exercises: {
+    code: string;
+    name: string;
+    pattern: string;
+    regimen: string;
+    note: string | null;
+  } | null;
 }
 
 interface RawMicro {
@@ -578,6 +693,74 @@ export async function fetchPeriodizationById(
     arr.push(a);
   }
 
+  // -----------------------------------------------------------------------
+  // Q2b — ítems de FUERZA (strength_session_items) por LOTE de assignment_id.
+  //
+  // Query APARTE (no embed en ASSIGNMENTS_SELECT_BASE): AssignmentRow es un tipo
+  // mapeado con select literal, y meter el embed ahí obligaría a duplicar la
+  // rama de fallback `generated_status`. Aquí es una tabla propia con FK simple
+  // al catálogo, así que el embed to-one es seguro.
+  //
+  // FAIL-SOFT (spec-v3 §2.3): si `strength_session_items` no está desplegada
+  // (42P01 / PGRST205), degrada a `strengthItemsByAssignment` VACÍO → cada fila
+  // queda con `strength_items: undefined` y el sheet cae a la rama de texto. Un
+  // catálogo sin desplegar nunca tumba la carga del plan.
+  // -----------------------------------------------------------------------
+  const strengthItemsByAssignment = new Map<string, StrengthAssignmentItem[]>();
+  const allAssignmentIds = allAssignments.map((a) => a.id);
+  if (allAssignmentIds.length > 0) {
+    const { data: siData, error: siError } = await supabase
+      .from("strength_session_items")
+      .select(
+        `
+        id, assignment_id, ord, exercise_id, sets, reps, duration_s, pct_1rm, rest_s, principal, note,
+        strength_exercises ( code, name, pattern, regimen, note )
+      `,
+      )
+      .in("assignment_id", allAssignmentIds)
+      .order("ord", { ascending: true });
+
+    if (siError) {
+      if (isMissingRelationError(siError)) {
+        console.warn(
+          "[fetchPeriodizationById] tabla strength_session_items no desplegada todavía — sirviendo asignaciones de fuerza sin detalle (texto libre)",
+        );
+      } else {
+        // Otro error (timeout, etc.): degrada igual, no tira el plan a 404.
+        console.error("[fetchPeriodizationById] query2b (strength_items)", siError);
+      }
+    } else {
+      for (const raw of (siData ?? []) as unknown as RawStrengthItem[]) {
+        const ex = raw.strength_exercises;
+        const item: StrengthAssignmentItem = {
+          id: raw.id,
+          ord: raw.ord,
+          exercise_id: raw.exercise_id,
+          exercise_code: ex?.code ?? "",
+          name: ex?.name ?? "",
+          pattern: ex?.pattern ?? "",
+          regimen: (ex?.regimen as StrengthAssignmentItem["regimen"]) ?? "reps",
+          sets: raw.sets,
+          reps: raw.reps,
+          duration_s: raw.duration_s,
+          pct_1rm: raw.pct_1rm,
+          rest_s: raw.rest_s,
+          principal: raw.principal,
+          note: raw.note,
+          catalog_note: ex?.note ?? null,
+        };
+        const arr = strengthItemsByAssignment.get(raw.assignment_id);
+        if (arr) arr.push(item);
+        else strengthItemsByAssignment.set(raw.assignment_id, [item]);
+      }
+      // La query ya ordena por `ord`, pero el agrupado por assignment no lo
+      // garantiza fila a fila: se reordena en memoria por seguridad.
+      for (const arr of strengthItemsByAssignment.values()) {
+        arr.sort((a, b) => a.ord - b.ord);
+      }
+    }
+  }
+
   // Reconstruct RawPeriodMeta shape for the rest of the function.
   // We already returned null above if rawMeta.athletes is null, so assert non-null here.
   const raw: RawPeriodMeta = {
@@ -737,6 +920,11 @@ export async function fetchPeriodizationById(
               generated_status: hasGeneratedStatusColumn
                 ? (a.generated_status ?? null)
                 : undefined,
+              // Ítems de fuerza: `undefined` si la fila no tiene ninguno (no es
+              // fuerza, o la tabla no está desplegada — ver el contrato en
+              // AssignmentRow.strength_items). El StrengthBody del sheet usa esa
+              // ausencia para caer a texto, y `[]` para el estado vacío.
+              strength_items: strengthItemsByAssignment.get(a.id),
               workout: mapWorkoutSummary(rawWorkout),
               session: mapSessionSummary(rawSession),
               // Piezas de override YA resueltas (con sus segmentos): sin esto el

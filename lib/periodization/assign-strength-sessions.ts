@@ -42,7 +42,8 @@ import {
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
-import type { StrengthPhase } from "../strength/catalog";
+import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
+import { availableGymEquipment, parseEquipmentProfile } from "../athletes/injuries";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,8 +154,13 @@ export async function assignStrengthSessions(
   }
   if (gymSessionsByMicro.size === 0) return empty;
 
-  // 4. Dias entrenables del atleta (mismo criterio que assignCatalogWorkouts).
+  // 4. Dias entrenables del atleta (mismo criterio que assignCatalogWorkouts) y
+  //    MATERIAL de gimnasio (v3): con el mismo round-trip que ya se hace por
+  //    `available_days` se lee `equipment_profile` y se deriva la lista de
+  //    `StrengthEquipment` disponible. `undefined` = sin material declarado =
+  //    gimnasio completo (decision C, no romper las 149 existentes).
   let availableDays: number[] = [1, 2, 3, 4, 5, 6, 7];
+  let availableEquipment: StrengthEquipment[] | undefined;
   {
     const { data: perRow } = await supabase
       .from("periodizations")
@@ -165,14 +171,23 @@ export async function assignStrengthSessions(
     if (athleteId) {
       const { data: ath } = await supabase
         .from("athletes")
-        .select("available_days")
+        .select("available_days, equipment_profile")
         .eq("id", athleteId)
         .single();
-      const ad = (ath as { available_days: number[] | null } | null)?.available_days;
+      const row = ath as
+        | { available_days: number[] | null; equipment_profile: unknown }
+        | null;
+      const ad = row?.available_days;
       if (Array.isArray(ad) && ad.length > 0) {
         const filtered = ad.filter((d) => d >= 1 && d <= 7);
         if (filtered.length > 0) availableDays = filtered;
       }
+      // `equipment_profile` es JSONB opaco; parseEquipmentProfile normaliza y
+      // descarta basura. Si la columna no existe todavia (pre-deploy), `row`
+      // no la trae y `availableGymEquipment({})` devuelve undefined — igual que
+      // «sin material declarado». No hay try/catch: un fallo de select cae por
+      // el `data: null` habitual, no revienta.
+      availableEquipment = availableGymEquipment(parseEquipmentProfile(row?.equipment_profile));
     }
   }
 
@@ -235,7 +250,15 @@ export async function assignStrengthSessions(
    * columnas de `workout_assignments`: se escriben en `strength_session_items`
    * cuando la insercion devuelve los ids.
    */
-  const planByKey = new Map<string, { phase: StrengthPhase; step: number; sessionIdx: number }>();
+  const planByKey = new Map<
+    string,
+    {
+      phase: StrengthPhase;
+      step: number;
+      sessionIdx: number;
+      availableEquipment: StrengthEquipment[] | undefined;
+    }
+  >();
   let skipped = 0;
   let weeks = 0;
 
@@ -267,7 +290,7 @@ export async function assignStrengthSessions(
       // El indice de sesion DENTRO de la semana rota el movimiento principal
       // entre rodilla y cadera dominante: el entrenador no hace sentadilla
       // pesada dos dias seguidos.
-      planByKey.set(key, { phase, step, sessionIdx });
+      planByKey.set(key, { phase, step, sessionIdx, availableEquipment });
       sessionIdx += 1;
       rows.push({
         microcycle_id: micro.id,
@@ -371,7 +394,15 @@ async function resolveStrengthPhases(
 async function insertStrengthItems(
   supabase: SupabaseLike,
   inserted: ReadonlyArray<{ id: string; microcycle_id: string; scheduled_date: string }>,
-  planByKey: ReadonlyMap<string, { phase: StrengthPhase; step: number; sessionIdx: number }>,
+  planByKey: ReadonlyMap<
+    string,
+    {
+      phase: StrengthPhase;
+      step: number;
+      sessionIdx: number;
+      availableEquipment: StrengthEquipment[] | undefined;
+    }
+  >,
 ): Promise<number> {
   if (inserted.length === 0) return 0;
 
@@ -402,6 +433,7 @@ async function insertStrengthItems(
     const session = buildStrengthSession(plan.phase, {
       stepIndex: plan.step,
       sessionIndexInWeek: plan.sessionIdx,
+      availableEquipment: plan.availableEquipment,
     });
     for (const item of session) {
       const exerciseId = idByCode.get(item.exerciseCode);
