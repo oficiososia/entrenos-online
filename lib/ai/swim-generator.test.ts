@@ -23,6 +23,9 @@ vi.mock("@/lib/knowledge/search", () => ({
 import {
   generateSwimSession,
   generateSwimBlock,
+  SWIM_MODEL_MAX_RETRIES,
+  SWIM_REASONING_EFFORT,
+  SWIM_GEN_MAX_ATTEMPTS,
   type SwimGenParams,
 } from "@/lib/ai/swim-generator"
 import type { KnowledgeChunk } from "@/lib/knowledge/search"
@@ -1431,6 +1434,103 @@ describe("generateSwimSession — filtro de deporte + citas", () => {
     // "lesiones"/"agujetas" solo para PROHIBIRLO — containsCooldownOversell
     // haría falso positivo aquí a propósito (matching de subcadena, no
     // negación), así que no se usa ese helper sobre el system prompt entero.
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Anti-cuelgue: cota de tiempo, tope de reintentos y auto-reparación acotada    */
+/* -------------------------------------------------------------------------- */
+
+describe("generateSwimSession — anti-cuelgue (timeout / reintentos / degradación)", () => {
+  const validMainObject = {
+    pool_length_m: 25,
+    rationale: "sesión válida",
+    segments: [
+      { role: "main", text: '8x100Z4 r=15"', stroke: "crol", mode: "nado", equipment: null, note: null },
+    ],
+  }
+  // Salida SIN serie principal (ningún segmento role "main") → 0 m en la zona
+  // principal (applyMainPattern solo construye el main si el LLM emitió uno) →
+  // el generador la rechaza y (con cota) reintenta o degrada. Es el caso
+  // BLOQUEANTE real: "el main no parseó/derivó".
+  const invalidMainObject = {
+    pool_length_m: 25,
+    rationale: "sin serie principal",
+    segments: [
+      { role: "warmup", text: "400Z1", stroke: "crol", mode: "nado", equipment: null, note: null },
+    ],
+  }
+
+  const params: SwimGenParams = {
+    objective_code: "desarrollo_generico",
+    zone_code: "Z4",
+    level_n: 5,
+  }
+
+  beforeEach(() => {
+    generateObjectMock.mockReset()
+    searchKnowledgeMock.mockReset()
+    searchKnowledgeMock.mockResolvedValue([])
+  })
+
+  it("aplica el tope de reintentos del SDK y el esfuerzo de razonamiento (anti-latencia)", async () => {
+    generateObjectMock.mockResolvedValue({ object: validMainObject })
+    await generateSwimSession(fakeSupabase(), params)
+    const [callArgs] = generateObjectMock.mock.calls
+    const arg = callArgs[0] as {
+      maxRetries?: number
+      providerOptions?: { openai?: { reasoningEffort?: string } }
+      abortSignal?: AbortSignal
+    }
+    // Cota dura de reintentos del SDK (evita apilar backoff de retry-after).
+    expect(arg.maxRetries).toBe(SWIM_MODEL_MAX_RETRIES)
+    // Esfuerzo de razonamiento bajo (la causa raíz de la latencia de gpt-5).
+    expect(arg.providerOptions?.openai?.reasoningEffort).toBe(SWIM_REASONING_EFFORT)
+    // Y siempre lleva señal de aborto (la que dispara la cota de tiempo).
+    expect(arg.abortSignal).toBeInstanceOf(AbortSignal)
+  })
+
+  it("en TIMEOUT aborta y degrada con un error CLARO (no se cuelga indefinidamente)", async () => {
+    // El modelo nunca responde; solo se resuelve cuando el AbortController
+    // dispara. Simula gpt-5 'pensando' más allá del presupuesto de tiempo.
+    generateObjectMock.mockImplementation(
+      (args: { abortSignal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          const signal = args.abortSignal
+          if (!signal) return
+          if (signal.aborted) return reject(new DOMException("Aborted", "AbortError"))
+          signal.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          )
+        }),
+    )
+
+    // Presupuesto minúsculo (1 ms) para no esperar 75 s reales en el test.
+    await expect(
+      generateSwimSession(fakeSupabase(), params, { timeoutMs: 1 }),
+    ).rejects.toThrow(/presupuesto de .* s y se abortó/i)
+  })
+
+  it("AUTO-REPARA: si el primer intento sale inválido, reintenta y entrega el válido", async () => {
+    generateObjectMock
+      .mockResolvedValueOnce({ object: invalidMainObject })
+      .mockResolvedValueOnce({ object: validMainObject })
+
+    const proposal = await generateSwimSession(fakeSupabase(), params)
+    // Un reintento interno (2 llamadas), NO delegado al agente.
+    expect(generateObjectMock).toHaveBeenCalledTimes(2)
+    expect(proposal.main_zone_volume_m).toBeGreaterThan(0)
+    expect(proposal.segments.some((s) => s.role === "main")).toBe(true)
+  })
+
+  it("COTA DURA: si SIEMPRE sale inválido, degrada con error claro tras N intentos (nunca bucle sin fin)", async () => {
+    generateObjectMock.mockResolvedValue({ object: invalidMainObject })
+
+    await expect(generateSwimSession(fakeSupabase(), params)).rejects.toThrow(
+      /0 m en la zona principal.*intentos/i,
+    )
+    // Exactamente la cota, ni una llamada más: no hay bucle infinito.
+    expect(generateObjectMock).toHaveBeenCalledTimes(SWIM_GEN_MAX_ATTEMPTS)
   })
 })
 

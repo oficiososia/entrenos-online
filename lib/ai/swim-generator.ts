@@ -57,6 +57,11 @@ import {
 
 type Db = SupabaseClient<Database>;
 
+/** Tipo del argumento `model` de `generateObject` (LanguageModel del SDK). */
+type LanguageModelArg = Parameters<typeof generateObject>[0]["model"];
+/** Tipo de `usage` que devuelve `generateObject` (para pasarlo a recordAiUsage). */
+type GenerateObjectUsage = Awaited<ReturnType<typeof generateObject>>["usage"];
+
 /**
  * Código de deporte de la base de conocimiento para NATACIÓN. El RAG indexa la
  * doctrina por deporte en inglés (running|cycling|swimming|triathlon|duathlon,
@@ -66,6 +71,96 @@ type Db = SupabaseClient<Database>;
  * doctrina de otro deporte (contaminación doctrinal).
  */
 const SWIM_SPORT_CODE = "swimming";
+
+/* ========================================================================== */
+/* Cota dura de latencia del generador (anti-cuelgue)                          */
+/* ========================================================================== */
+
+/**
+ * Presupuesto de tiempo (ms) por defecto para UNA llamada al modelo. QA en vivo
+ * vio `generate_swim_session` ">7 min pensando" sin renderizar la card: gpt-5
+ * con razonamiento por defecto (medium) sobre un schema grande de structured
+ * output es el motor de esa latencia, y el agente reintentaba la tool en bucle.
+ * Esta cota + `SWIM_MODEL_MAX_RETRIES` + `SWIM_REASONING_EFFORT` garantizan que
+ * una sola invocación NUNCA se quede colgada indefinidamente: aborta a los 75 s
+ * y degrada con un error claro (que el llamador puede mostrar, no reintentar a
+ * ciegas). Configurable: si el coach recalibra, cámbialo aquí, no en cada call.
+ */
+export const SWIM_MODEL_TIMEOUT_MS = 75_000;
+
+/**
+ * Reintentos internos del AI SDK (`generateObject`). El default del SDK es 2
+ * (⇒ 3 intentos) CON backoff que respeta `retry-after` de OpenAI hasta 60 s por
+ * reintento: en un 429 de gpt-5 eso apila hasta ~2 min de espera muerta bajo el
+ * mismo AbortController. Lo bajamos a 1 (⇒ 2 intentos): tolera un fallo
+ * transitorio sin dejar que el backoff devore el presupuesto de tiempo.
+ */
+export const SWIM_MODEL_MAX_RETRIES = 1;
+
+/**
+ * Esfuerzo de razonamiento de gpt-5 para el structured output de natación.
+ * `low` recorta drásticamente el tiempo de "thinking" (la causa raíz de la
+ * latencia) manteniendo el modelo gpt-5 (que el A/B eligió sobre mini por
+ * fiabilidad). NO tocamos el modelo por defecto; solo su esfuerzo. Si el coach
+ * observa pérdida de calidad, subir a `medium` aquí es el dial.
+ */
+export const SWIM_REASONING_EFFORT = "low" as const;
+
+/**
+ * Cota dura de intentos de generación del PROPIO generador (auto-reparación).
+ * Cuando el ensamblado sale inválido (0 m en la zona principal: el main no
+ * parseó), en vez de lanzar y confiar en que el AGENTE reintente la tool (bucle
+ * que QA vio como ">7 min"), el generador reintenta él mismo hasta esta cota y,
+ * si no converge, devuelve un error claro. Una sola invocación de tool = como
+ * máximo `SWIM_GEN_MAX_ATTEMPTS` llamadas al modelo, nunca un bucle sin fin.
+ */
+export const SWIM_GEN_MAX_ATTEMPTS = 2;
+
+/**
+ * Envoltorio ÚNICO de `generateObject` para los generadores de natación: aplica
+ * la cota de tiempo (AbortController), el tope de reintentos del SDK y el
+ * esfuerzo de razonamiento de gpt-5. Centraliza el anti-cuelgue: ningún call
+ * site debe volver a cablear su propio timeout a mano (evita divergencias como
+ * el 90 s/120 s que había suelto). En timeout, lanza un error CLARO y rápido.
+ */
+async function generateSwimObject<S extends z.ZodType>(args: {
+  model: LanguageModelArg;
+  schema: S;
+  system: string;
+  prompt: string;
+  timeoutMs?: number;
+}): Promise<{ object: z.infer<S>; usage: GenerateObjectUsage }> {
+  const controller = new AbortController();
+  const timeoutMs = args.timeoutMs ?? SWIM_MODEL_TIMEOUT_MS;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    const { object, usage } = await generateObject({
+      model: args.model,
+      schema: args.schema,
+      system: args.system,
+      prompt: args.prompt,
+      abortSignal: controller.signal,
+      maxRetries: SWIM_MODEL_MAX_RETRIES,
+      providerOptions: { openai: { reasoningEffort: SWIM_REASONING_EFFORT } },
+    });
+    return { object: object as z.infer<S>, usage };
+  } catch (err) {
+    if (timedOut || controller.signal.aborted) {
+      throw new Error(
+        `El generador de natación superó el presupuesto de ${Math.round(
+          timeoutMs / 1000,
+        )} s y se abortó (evita colgar el flujo). Reintenta o baja el volumen/complejidad.`,
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const objectiveName = (code: string) =>
   SCAFFOLD_OBJECTIVES.find((o) => o.code === code)?.name ?? code;
@@ -1460,15 +1555,20 @@ export async function generateSwimSession(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
-  try {
-    const { object, usage } = await generateObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+  const model = opts.modelId ? openai(opts.modelId) : modelFor("swim_session");
+  const prompt = buildSwimPrompt(params, volumeTarget, poolLen, examples, ragChunks);
+
+  // UN intento = una llamada al modelo + ensamblado determinista. Devuelve la
+  // propuesta si el main parseó (mainZone>0), o `null` si salió inválida (para
+  // que el bucle acotado de abajo reintente). Cada llamada lleva su propia cota
+  // de tiempo (SWIM_MODEL_TIMEOUT_MS) vía `generateSwimObject`.
+  const attemptOnce = async (): Promise<SwimSessionProposal | null> => {
+    const { object, usage } = await generateSwimObject({
+      model,
       schema: SwimSessionOutputSchema,
       system: SWIM_SYSTEM,
-      prompt: buildSwimPrompt(params, volumeTarget, poolLen, examples, ragChunks),
-      abortSignal: controller.signal,
+      prompt,
+      timeoutMs: opts.timeoutMs,
     });
 
     await recordAiUsage({
@@ -1523,19 +1623,19 @@ export async function generateSwimSession(
     const total = summary.total_distance_m;
     const mainZone = zoneVolume(structure, params.zone_code);
 
+    if (mainZone === 0) {
+      // Sin volumen en la zona pedida NO hay serie principal (el main no parseó
+      // o derivó). No la volcamos: devolvemos null para que el bucle acotado
+      // reintente. Antes se lanzaba y el AGENTE reintentaba la tool a ciegas
+      // (bucle que QA vio como ">7 min pensando"); ahora la reparación es
+      // INTERNA y con cota dura (SWIM_GEN_MAX_ATTEMPTS).
+      return null;
+    }
+
     // Avisos no bloqueantes de calidad.
     if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.2) {
       warnings.push(
         `Volumen total ${total} m se aleja >20% del objetivo (${volumeTarget} m).`,
-      );
-    }
-    if (mainZone === 0) {
-      // BLOQUEANTE: sin volumen en la zona pedida NO hay serie principal (el main
-      // no parseó o derivó). Nunca la volcamos — lanzamos para que el llamador
-      // reintente/regenere (en el batch, generateWithRetries la caza).
-      throw new Error(
-        `Sesión inválida: 0 m en la zona principal ${params.zone_code} (el main no parseó).` +
-          (warnings.length ? ` Avisos: ${warnings.join(" | ")}` : ""),
       );
     }
     // Cross-check de material: la estructura ensamblada no debe usar equipo
@@ -1559,9 +1659,20 @@ export async function generateSwimSession(
       examples_used: examples.length,
       citations,
     };
-  } finally {
-    clearTimeout(timer);
+  };
+
+  // Bucle de auto-reparación con COTA DURA: como máximo SWIM_GEN_MAX_ATTEMPTS
+  // llamadas al modelo por invocación de tool. Nunca un bucle sin fin, nunca
+  // delegar el reintento al agente. Si ninguna converge, error CLARO (el
+  // llamador lo muestra, no lo reintenta a ciegas).
+  for (let attempt = 1; attempt <= SWIM_GEN_MAX_ATTEMPTS; attempt++) {
+    const proposal = await attemptOnce();
+    if (proposal) return proposal;
   }
+  throw new Error(
+    `Sesión inválida: 0 m en la zona principal ${params.zone_code} (el main no parseó) ` +
+      `tras ${SWIM_GEN_MAX_ATTEMPTS} intentos. Ajusta zona/objetivo/nivel o reintenta.`,
+  );
 }
 
 /* ========================================================================== */
@@ -2145,15 +2256,13 @@ export async function generateSwimBlock(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
-  try {
-    const { object, usage } = await generateObject({
+  {
+    const { object, usage } = await generateSwimObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_SYSTEM,
       prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragChunks),
-      abortSignal: controller.signal,
+      timeoutMs: opts.timeoutMs,
     });
 
     await recordAiUsage({
@@ -2223,8 +2332,6 @@ export async function generateSwimBlock(
       examples_used: examples.length,
       citations,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -2337,10 +2444,8 @@ export async function generateSwimBlockVariation(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
-  try {
-    const { object, usage } = await generateObject({
+  {
+    const { object, usage } = await generateSwimObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_VARIATION_SYSTEM,
@@ -2353,7 +2458,7 @@ export async function generateSwimBlockVariation(
         examples,
         ragChunks,
       ),
-      abortSignal: controller.signal,
+      timeoutMs: opts.timeoutMs,
     });
 
     await recordAiUsage({
@@ -2390,8 +2495,6 @@ export async function generateSwimBlockVariation(
       examples_used: examples.length,
       citations,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -2575,15 +2678,15 @@ export async function generateSwimLadder(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000);
-  try {
-    const { object, usage } = await generateObject({
+  {
+    // La escalera genera `count` peldaños de una vez: presupuesto de tiempo algo
+    // mayor (120 s) que el resto, pero igual de acotado por el wrapper.
+    const { object, usage } = await generateSwimObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimLadderOutputSchema,
       system: SWIM_LADDER_SYSTEM,
       prompt: buildSwimLadderPrompt(params, targetVol, poolLen, count, examples, ragChunks),
-      abortSignal: controller.signal,
+      timeoutMs: opts.timeoutMs ?? 120_000,
     });
 
     await recordAiUsage({
@@ -2628,8 +2731,6 @@ export async function generateSwimLadder(
       citations,
       warnings,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -2656,15 +2757,13 @@ export async function generateSwimVariation(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
-  try {
-    const { object, usage } = await generateObject({
+  {
+    const { object, usage } = await generateSwimObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_VARIATION_SYSTEM,
       prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, targetTotal, poolLen, examples, ragChunks),
-      abortSignal: controller.signal,
+      timeoutMs: opts.timeoutMs,
     });
 
     await recordAiUsage({
@@ -2707,7 +2806,5 @@ export async function generateSwimVariation(
       examples_used: examples.length,
       citations,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
