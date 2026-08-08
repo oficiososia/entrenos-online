@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Library,
   LineChart,
+  MessageCircle,
   MessagesSquare,
   Settings,
   Users,
@@ -22,6 +23,10 @@ export interface NavItem {
 export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
   { href: "/athletes", label: "Atletas", icon: Users },
+  // Junto a Atletas y no al final: la bandeja es trabajo del día a día con las
+  // MISMAS personas, no una herramienta suelta. Va antes que Biblioteca porque
+  // responder a alguien es más urgente que diseñar un entreno.
+  { href: "/mensajes", label: "Mensajes", icon: MessageCircle },
   { href: "/library", label: "Biblioteca", icon: Library },
   { href: "/periodization", label: "Periodización", icon: CalendarRange },
   { href: "/knowledge", label: "Base de Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
@@ -38,6 +43,7 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [
 export const ROUTE_LABELS: Record<string, string> = {
   dashboard: "Inicio",
   athletes: "Atletas",
+  mensajes: "Mensajes",
   library: "Biblioteca",
   periodization: "Periodización",
   chat: "Chat IA",

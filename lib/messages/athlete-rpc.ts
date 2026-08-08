@@ -103,3 +103,28 @@ export async function athleteMarkThreadRead(
   }
   return { ok: true, marked: Number(data ?? 0) };
 }
+
+/**
+ * El ATLETA marca leído TODO su canal de una vez (`athlete_mark_channel_read`,
+ * migración 20260808120000).
+ *
+ * Complementa —no sustituye— a `athleteMarkThreadRead`: aquella se lee hilo a
+ * hilo y es contrato vivo con `entrenos-atleta`. Esta es para la vista
+ * UNIFICADA, donde el atleta ve anclados y sueltos juntos y dejar el badge
+ * encendido tras leerlo todo sería mentir.
+ */
+export async function athleteMarkChannelRead(
+  supabase: RpcSupabaseLike,
+  input: { athleteId: string },
+): Promise<AthleteMarkReadResult> {
+  const { data, error } = await supabase.rpc("athlete_mark_channel_read", {
+    p_athlete_id: input.athleteId,
+  });
+
+  if (error) {
+    if (unavailable(error)) return { ok: false, error: ATHLETE_MESSAGES_UNAVAILABLE };
+    console.error("[athleteMarkChannelRead]", error);
+    return { ok: false, error: "No hemos podido marcar la conversación como leída." };
+  }
+  return { ok: true, marked: Number(data ?? 0) };
+}

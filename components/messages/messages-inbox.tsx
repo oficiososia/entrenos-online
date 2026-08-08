@@ -1,0 +1,323 @@
+"use client";
+
+/**
+ * messages-inbox.tsx — la bandeja completa: lista + conversación + tiempo real.
+ *
+ * Es el único componente con ESTADO de esta pantalla; la lista, el hilo y el
+ * compositor son presentacionales. Aquí viven las cuatro decisiones que hacen
+ * que se comporte como un buzón:
+ *
+ *  1. Al ABRIR una conversación se marca leída (misma decisión que el sheet del
+ *     plan: automático, sin clic). Aquí es más defendible todavía — en la
+ *     bandeja se abre algo para leerlo.
+ *  2. El tiempo real actualiza LOS DOS sitios: el hilo abierto y los contadores
+ *     de la lista. Un mensaje que entra en otra conversación tiene que encender
+ *     su badge sin robarle el foco al coach.
+ *  3. Enviar refresca desde el servidor en vez de pintar optimista. El canal es
+ *     append-only y el `id` lo pone la BD: inventar una burbuja local obligaría
+ *     a reconciliarla después con la que llega por realtime.
+ *  4. Si la feature no está disponible (tabla sin aplicar), se dice — no se
+ *     pinta un hilo vacío que se leería como "no os habéis hablado nunca".
+ */
+
+import * as React from "react";
+import { ArrowLeft, Megaphone, Radio, RefreshCw } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  totalInboxUnread,
+  upsertMessage,
+  type CoachAthleteMessage,
+  type InboxEntry,
+} from "@/lib/messages/types";
+import {
+  draftReply,
+  fetchChannel,
+  markChannelRead,
+  postToChannel,
+  refreshInbox,
+  type ChannelPayload,
+} from "@/app/(app)/mensajes/actions";
+
+import { BroadcastDialog } from "./broadcast-dialog";
+import { ChannelComposer } from "./channel-composer";
+import { ChannelThread } from "./channel-thread";
+import { InboxList } from "./inbox-list";
+import { useMessagesRealtime } from "./use-messages-realtime";
+
+interface MessagesInboxProps {
+  initialEntries: InboxEntry[];
+}
+
+export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
+  const [entries, setEntries] = React.useState<InboxEntry[]>(initialEntries);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [channel, setChannel] = React.useState<ChannelPayload | null>(null);
+  const [loadingChannel, setLoadingChannel] = React.useState(false);
+  const [unavailable, setUnavailable] = React.useState(false);
+  const [broadcastOpen, setBroadcastOpen] = React.useState(false);
+
+  const selected = entries.find((e) => e.athleteId === selectedId) ?? null;
+  const unreadTotal = totalInboxUnread(entries);
+
+  // La selección viva en una ref: el handler de realtime se registra una vez y
+  // no debe capturar un `selectedId` viejo.
+  const selectedRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
+
+  const reloadInbox = React.useCallback(async () => {
+    try {
+      setEntries(await refreshInbox());
+    } catch (error) {
+      // Un refresco fallido no debe vaciar la bandeja que el coach ya ve.
+      console.error("[MessagesInbox] refreshInbox", error);
+    }
+  }, []);
+
+  /** Abre una conversación: carga el canal y lo marca leído. */
+  const openChannel = React.useCallback(
+    async (athleteId: string) => {
+      setSelectedId(athleteId);
+      setLoadingChannel(true);
+      setChannel(null);
+      try {
+        const payload = await fetchChannel(athleteId);
+        if (payload === null) {
+          setUnavailable(true);
+          return;
+        }
+        setUnavailable(false);
+        setChannel(payload);
+
+        // Marcar leído solo si había algo que apagar: evita un UPDATE por cada
+        // clic en la lista.
+        const entry = entries.find((e) => e.athleteId === athleteId);
+        if (entry && entry.unreadCount > 0) {
+          await markChannelRead(athleteId);
+          await reloadInbox();
+        }
+      } finally {
+        setLoadingChannel(false);
+      }
+    },
+    [entries, reloadInbox],
+  );
+
+  /* ---------------------------------------------------------------------- */
+  /* Tiempo real                                                             */
+  /* ---------------------------------------------------------------------- */
+
+  const handleRealtime = React.useCallback(
+    (message: CoachAthleteMessage) => {
+      // ¿Es de la conversación abierta? Entra en el hilo sin recargar.
+      if (message.athlete_id === selectedRef.current) {
+        setChannel((prev) =>
+          prev
+            ? { ...prev, messages: upsertMessage(prev.messages, message) }
+            : prev,
+        );
+        // Lo que llega mientras el coach mira la conversación se da por leído:
+        // si no, el badge se encendería justo delante de sus ojos.
+        if (message.sender_role === "athlete") {
+          void markChannelRead(message.athlete_id).then(reloadInbox);
+          return;
+        }
+      }
+      // Cualquier otro caso solo mueve contadores: los recalcula el servidor,
+      // que es quien sabe de no-leídos (aquí no llega el estado de lectura de
+      // los mensajes viejos).
+      void reloadInbox();
+    },
+    [reloadInbox],
+  );
+
+  const realtimeStatus = useMessagesRealtime({
+    onMessage: handleRealtime,
+    enabled: !unavailable,
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Escritura                                                               */
+  /* ---------------------------------------------------------------------- */
+
+  async function handleSend(
+    body: string,
+    assignmentId: string | null,
+  ): Promise<string | null> {
+    if (!selectedId) return "Elige una conversación.";
+
+    const result = await postToChannel({ athleteId: selectedId, assignmentId, body });
+    if (!result.ok) return result.error;
+
+    // Relectura desde el servidor: el `id` y el `created_at` los pone la BD.
+    const fresh = await fetchChannel(selectedId);
+    if (fresh) setChannel(fresh);
+    void reloadInbox();
+    return null;
+  }
+
+  async function handleDraft(assignmentId: string | null): Promise<string | null> {
+    if (!selectedId) return null;
+    return draftReply({ athleteId: selectedId, assignmentId });
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Render                                                                  */
+  /* ---------------------------------------------------------------------- */
+
+  if (unavailable) {
+    return (
+      <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-8">
+        <p className="max-w-sm text-center text-sm text-muted-foreground">
+          La mensajería estará disponible tras la próxima actualización.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 gap-4">
+        {/* Lista. En móvil desaparece cuando hay conversación abierta: a 390px
+            no caben las dos columnas, y partir la pantalla deja ambas inservibles. */}
+        <aside
+          className={cn(
+            "flex min-h-0 w-full flex-col gap-2 sm:w-72 sm:shrink-0",
+            selectedId ? "hidden sm:flex" : "flex",
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            {/* Los tres estados se distinguen: "conectando" y "caído" no son lo
+                mismo, y colapsarlos hace imposible saber si hay que recargar. */}
+            <span
+              className={cn(
+                "flex items-center gap-1 text-[10px] uppercase tracking-wider",
+                realtimeStatus === "live"
+                  ? "text-emerald-600 dark:text-emerald-500"
+                  : "text-muted-foreground",
+              )}
+              title={
+                realtimeStatus === "live"
+                  ? "Los mensajes nuevos entran solos"
+                  : realtimeStatus === "connecting"
+                    ? "Conectando con el servidor de mensajes…"
+                    : "Sin conexión en vivo: recarga para ver mensajes nuevos"
+              }
+            >
+              <Radio aria-hidden="true" className="size-3" />
+              {realtimeStatus === "live"
+                ? "En vivo"
+                : realtimeStatus === "connecting"
+                  ? "Conectando…"
+                  : "Sin conexión en vivo"}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void reloadInbox()}
+                title="Recargar la bandeja"
+                aria-label="Recargar la bandeja"
+              >
+                <RefreshCw aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setBroadcastOpen(true)}
+              >
+                <Megaphone aria-hidden="true" />
+                Aviso
+              </Button>
+            </div>
+          </div>
+
+          <InboxList
+            entries={entries}
+            selectedAthleteId={selectedId}
+            onSelect={(id) => void openChannel(id)}
+            className="min-h-0 flex-1 overflow-y-auto pr-1"
+          />
+        </aside>
+
+        {/* Conversación */}
+        <section
+          className={cn(
+            "min-h-0 min-w-0 flex-1 flex-col rounded-lg border",
+            selectedId ? "flex" : "hidden sm:flex",
+          )}
+        >
+          {!selected ? (
+            <div className="flex flex-1 items-center justify-center p-8">
+              <p className="max-w-xs text-center text-sm text-muted-foreground">
+                Elige un atleta para ver vuestra conversación.
+              </p>
+            </div>
+          ) : (
+            <>
+              <header className="flex items-center gap-2 border-b px-3 py-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="sm:hidden"
+                  onClick={() => setSelectedId(null)}
+                  aria-label="Volver a la lista"
+                >
+                  <ArrowLeft aria-hidden="true" />
+                </Button>
+                <div className="flex min-w-0 flex-col">
+                  <h2 className="truncate text-sm font-semibold">
+                    {selected.athleteName}
+                  </h2>
+                  {!selected.hasAccount ? (
+                    <span className="text-[10px] text-amber-600 dark:text-amber-500">
+                      Sin cuenta vinculada — leerá los mensajes cuando la tenga
+                    </span>
+                  ) : null}
+                </div>
+              </header>
+
+              {loadingChannel ? (
+                <p className="flex-1 p-4 text-[11px] italic text-muted-foreground">
+                  Cargando conversación…
+                </p>
+              ) : (
+                <ChannelThread
+                  messages={channel?.messages ?? []}
+                  cited={channel?.cited ?? {}}
+                  viewerRole="coach"
+                  className="min-h-0 flex-1"
+                />
+              )}
+
+              <ChannelComposer
+                onSubmit={handleSend}
+                citable={channel?.citable ?? []}
+                onDraft={handleDraft}
+                canBeRead={selected.hasAccount}
+                disabled={loadingChannel}
+              />
+            </>
+          )}
+        </section>
+      </div>
+
+      <BroadcastDialog
+        open={broadcastOpen}
+        onOpenChange={setBroadcastOpen}
+        entries={entries}
+        onSent={() => void reloadInbox()}
+      />
+
+      <span className="sr-only" aria-live="polite">
+        {unreadTotal > 0 ? `${unreadTotal} mensajes sin leer` : "Sin mensajes nuevos"}
+      </span>
+    </>
+  );
+}

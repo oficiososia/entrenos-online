@@ -35,6 +35,62 @@ export interface CoachAthleteMessage {
   created_at: string;
   /** NULL = el DESTINATARIO (la otra parte, nunca el autor) aún no lo leyó. */
   read_at: string | null;
+  /**
+   * Identificador de LOTE de difusión: mismo valor en las N filas de un aviso
+   * enviado a varios atletas a la vez. NULL = mensaje individual.
+   *
+   * Existe para que la UI no MIENTA: sin él, ocho envíos idénticos se leen como
+   * ocho mensajes escritos a mano. Es un agrupador de presentación, nunca un
+   * criterio de permiso — cada fila sigue perteneciendo a UN canal y se rige
+   * por la misma RLS que cualquier otra.
+   */
+  broadcast_id: string | null;
+}
+
+/**
+ * Una conversación en la BANDEJA del coach: el atleta + el estado del canal.
+ *
+ * Es la unión de dos fuentes — el resumen de `coach_inbox_summary()` (quién ha
+ * hablado y cuándo) y el ROSTER (quién existe) — porque la bandeja tiene que
+ * listar también a los atletas con los que aún no se ha hablado: si solo
+ * mostrara conversaciones existentes no habría forma de empezar una.
+ */
+export interface InboxEntry {
+  athleteId: string;
+  athleteName: string;
+  /** `null` cuando el canal está vacío (atleta del roster que aún no ha hablado). */
+  lastBody: string | null;
+  lastAt: string | null;
+  lastSenderRole: MessageSenderRole | null;
+  /** Mensajes DEL ATLETA sin leer: lo que enciende el badge del coach. */
+  unreadCount: number;
+  totalCount: number;
+  /**
+   * El atleta NO tiene cuenta vinculada (`athletes.user_id IS NULL`): el coach
+   * puede escribirle —las policies dependen de `coach_id`, no de que exista
+   * cuenta— pero el mensaje ESPERA sin poder ser leído. La bandeja lo dice en
+   * vez de fingir que se entregó.
+   */
+  hasAccount: boolean;
+}
+
+/** Fila cruda de `coach_inbox_summary()`, antes de cruzarla con el roster. */
+export interface InboxSummaryRow {
+  athlete_id: string;
+  last_body: string;
+  last_at: string;
+  last_sender_role: MessageSenderRole;
+  last_assignment_id: string | null;
+  last_broadcast_id: string | null;
+  unread_count: number;
+  total_count: number;
+}
+
+/** Lo mínimo que la bandeja necesita del roster para componer las entradas. */
+export interface InboxRosterAthlete {
+  id: string;
+  name: string;
+  hasAccount: boolean;
 }
 
 /**
@@ -84,6 +140,41 @@ export function isSendableBody(raw: string): boolean {
 /** Guard de `sender_role` para filas que llegan como `string` desde PostgREST. */
 export function isSenderRole(value: unknown): value is MessageSenderRole {
   return value === "coach" || value === "athlete";
+}
+
+/**
+ * Normaliza UNA fila cruda a `CoachAthleteMessage`, o `null` si no cumple el
+ * contrato mínimo (id, body y un `sender_role` conocido).
+ *
+ * Vive aquí, en lo PURO, porque tiene dos consumidores con runtimes distintos:
+ * las queries de servidor (PostgREST) y la suscripción de realtime en el
+ * navegador (payload de Postgres). Duplicar la normalización garantizaría que
+ * un día divergen y que el mensaje que llega en vivo se pinta distinto del
+ * mismo mensaje tras recargar.
+ *
+ * Un `sender_role` desconocido significa esquema por delante del código: se
+ * descarta la fila en vez de romper el hilo entero.
+ */
+export function parseMessageRow(raw: unknown): CoachAthleteMessage | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (!isSenderRole(r.sender_role)) return null;
+  if (typeof r.id !== "string" || typeof r.body !== "string") return null;
+
+  return {
+    id: r.id,
+    athlete_id: String(r.athlete_id ?? ""),
+    assignment_id: (r.assignment_id as string | null) ?? null,
+    sender_user_id: (r.sender_user_id as string | null) ?? null,
+    sender_role: r.sender_role,
+    body: r.body,
+    created_at: String(r.created_at ?? ""),
+    read_at: (r.read_at as string | null) ?? null,
+    // `?? null` y no `as string`: las filas escritas antes de la migración
+    // 20260808120000 no traen la columna, y una difusión ausente es null, no
+    // `undefined` — el tipo del modelo no admite `undefined`.
+    broadcast_id: (r.broadcast_id as string | null) ?? null,
+  };
 }
 
 /**
@@ -151,4 +242,92 @@ export function sortThread(
   messages: readonly CoachAthleteMessage[],
 ): CoachAthleteMessage[] {
   return [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+/**
+ * Inserta un mensaje en un hilo SIN duplicarlo.
+ *
+ * Existe por el realtime: la misma fila puede llegar dos veces —una por el
+ * refresco optimista tras enviar y otra por el evento de Postgres— y también
+ * puede llegar fuera de orden. Deduplicar por `id` (la PK, que fija la BD)
+ * es lo único fiable: dos mensajes con el mismo texto y el mismo segundo son
+ * legítimamente distintos, pero nunca comparten `id`.
+ */
+export function upsertMessage(
+  messages: readonly CoachAthleteMessage[],
+  incoming: CoachAthleteMessage,
+): CoachAthleteMessage[] {
+  const idx = messages.findIndex((m) => m.id === incoming.id);
+  if (idx === -1) return sortThread([...messages, incoming]);
+  // Ya está: se REEMPLAZA en vez de ignorarse, porque un UPDATE de `read_at`
+  // llega por el mismo canal que el INSERT y debe pisar la versión vieja.
+  const next = [...messages];
+  next[idx] = incoming;
+  return sortThread(next);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bandeja                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Cruza el resumen del canal con el roster para producir la lista de la
+ * bandeja: TODAS las conversaciones posibles, no solo las empezadas.
+ *
+ * Orden: primero las que tienen mensajes sin leer (más primero), después por
+ * recencia, y al final los atletas con los que nunca se ha hablado, por nombre.
+ * Es el orden de un buzón, no el del roster: lo que reclama respuesta sube.
+ *
+ * El roster manda sobre quién aparece — un resumen de un atleta que ya no está
+ * en el roster (archivado, reasignado) se descarta en vez de pintar una fila
+ * huérfana sin nombre.
+ */
+export function buildInbox(
+  summary: readonly InboxSummaryRow[],
+  roster: readonly InboxRosterAthlete[],
+): InboxEntry[] {
+  const byAthlete = new Map<string, InboxSummaryRow>();
+  for (const row of summary) byAthlete.set(row.athlete_id, row);
+
+  const entries = roster.map<InboxEntry>((athlete) => {
+    const row = byAthlete.get(athlete.id);
+    return {
+      athleteId: athlete.id,
+      athleteName: athlete.name,
+      lastBody: row?.last_body ?? null,
+      lastAt: row?.last_at ?? null,
+      lastSenderRole: row?.last_sender_role ?? null,
+      unreadCount: row?.unread_count ?? 0,
+      totalCount: row?.total_count ?? 0,
+      hasAccount: athlete.hasAccount,
+    };
+  });
+
+  return entries.sort((a, b) => {
+    if (a.unreadCount !== b.unreadCount) return b.unreadCount - a.unreadCount;
+    if (a.lastAt && b.lastAt) return b.lastAt.localeCompare(a.lastAt);
+    if (a.lastAt) return -1;
+    if (b.lastAt) return 1;
+    return a.athleteName.localeCompare(b.athleteName, "es");
+  });
+}
+
+/** Total de mensajes sin leer de toda la bandeja — alimenta el badge del menú. */
+export function totalInboxUnread(entries: readonly InboxEntry[]): number {
+  let n = 0;
+  for (const e of entries) n += e.unreadCount;
+  return n;
+}
+
+/**
+ * Recorta el último mensaje para la lista de conversaciones. Corta por palabra
+ * y colapsa los saltos de línea: un mensaje de tres párrafos no debe romper la
+ * altura de su fila.
+ */
+export function previewBody(body: string, max = 90): string {
+  const flat = body.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }

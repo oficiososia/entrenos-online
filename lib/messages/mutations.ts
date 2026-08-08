@@ -186,3 +186,160 @@ export async function markThreadReadAsCoach(
     periodizationId: anchor.periodizationId,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Canal completo (bandeja) — ancla OPCIONAL                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El COACH escribe en el canal de un atleta, con o sin sesión citada.
+ *
+ * SEGURIDAD — por qué aquí el `athlete_id` SÍ viene del cliente, al contrario
+ * que en `insertMessageAsCoach`: en la bandeja no hay asignación de la que
+ * deducirlo, el coach elige con quién habla. La garantía la da la policy
+ * `cam_coach_insert`, cuyo `with check` exige
+ * `fn_athlete_managed_by_coach(athlete_id)` — un id de otro coach es rechazado
+ * por la BD, no por confianza en el cliente. Y si además viene ancla, el
+ * trigger `cam_check_anchor` verifica que esa sesión sea de ESE atleta, así que
+ * tampoco se puede citar la sesión de un tercero.
+ */
+export async function insertMessageToChannel(
+  supabase: MutationsSupabaseLike,
+  input: {
+    athleteId: string;
+    assignmentId: string | null;
+    senderUserId: string;
+    body: string;
+    /** Solo lo rellena la difusión; un mensaje individual va sin lote. */
+    broadcastId?: string | null;
+  },
+): Promise<MessageWriteResult> {
+  const body = normalizeMessageBody(input.body);
+  const senderRole: MessageSenderRole = "coach";
+
+  const { data, error } = await supabase
+    .from(TABLE)
+    .insert({
+      athlete_id: input.athleteId,
+      assignment_id: input.assignmentId,
+      sender_user_id: input.senderUserId,
+      sender_role: senderRole,
+      body,
+      broadcast_id: input.broadcastId ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    if (isMissingRelationError(error)) {
+      return { ok: false, error: MESSAGES_UNAVAILABLE_MESSAGE };
+    }
+    console.error("[insertMessageToChannel]", error);
+    return { ok: false, error: "No hemos podido enviar el mensaje." };
+  }
+
+  return {
+    ok: true,
+    messageId: String((data as { id: string }).id),
+    // La bandeja no vive dentro de un plan: no hay ruta de periodización que
+    // revalidar. `null` es la respuesta honesta, no un hueco.
+    periodizationId: null,
+  };
+}
+
+/**
+ * El COACH marca leído el canal ENTERO de un atleta (anclados y sueltos).
+ *
+ * Es lo que corresponde a la bandeja: allí se lee la conversación completa de
+ * una persona, no una sesión. El equivalente por sesión (`markThreadReadAsCoach`)
+ * sigue existiendo para el sheet del plan, donde solo se ve ese hilo — marcar
+ * todo el canal por abrir una sesión apagaría badges que el coach no ha visto.
+ *
+ * La policy `cam_coach_mark_read` solo alcanza filas `sender_role='athlete'`; el
+ * filtro explícito lo repite para no escribir de más (idempotente) y para que la
+ * intención se lea en el código y no solo en el SQL.
+ */
+export async function markChannelReadAsCoach(
+  supabase: MutationsSupabaseLike,
+  input: { athleteId: string },
+): Promise<MarkReadResult> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .update({ read_at: new Date().toISOString() })
+    .eq("athlete_id", input.athleteId)
+    .eq("sender_role", "athlete")
+    .is("read_at", null)
+    .select("id");
+
+  if (error) {
+    if (isMissingRelationError(error)) {
+      return { ok: false, error: MESSAGES_UNAVAILABLE_MESSAGE };
+    }
+    console.error("[markChannelReadAsCoach]", error);
+    return {
+      ok: false,
+      error: "No hemos podido marcar la conversación como leída.",
+    };
+  }
+
+  return {
+    ok: true,
+    marked: ((data ?? []) as unknown[]).length,
+    periodizationId: null,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Difusión                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface BroadcastResult {
+  /** A cuántos canales llegó de verdad. */
+  sent: number;
+  /** Atletas cuyo INSERT falló, por id — se informan, no se ocultan. */
+  failed: string[];
+  /** El lote, para que la UI pueda agrupar el envío recién hecho. */
+  broadcastId: string;
+}
+
+/**
+ * Un aviso a VARIOS atletas: N filas, una por canal, todas con el mismo
+ * `broadcast_id`.
+ *
+ * No hay canal colectivo ni tabla de grupos — el modelo 1:1 se mantiene, y por
+ * eso cada atleta puede contestar en privado a un aviso general (que es lo que
+ * de verdad pasa: "¿yo también hago el cambio si el martes compito?").
+ *
+ * PARCIALIDAD EXPLÍCITA: los envíos son independientes y se informa de cuáles
+ * fallaron. Un fallo en el atleta 7 no debe deshacer los 6 anteriores —
+ * ya están entregados y "deshacerlos" significaría borrar mensajes que el
+ * atleta pudo haber leído, en un canal que es append-only a propósito.
+ */
+export async function broadcastToAthletes(
+  supabase: MutationsSupabaseLike,
+  input: {
+    athleteIds: readonly string[];
+    senderUserId: string;
+    body: string;
+  },
+): Promise<BroadcastResult> {
+  const broadcastId = crypto.randomUUID();
+  const failed: string[] = [];
+  let sent = 0;
+
+  // Secuencial y no en paralelo: son pocos atletas (decenas como mucho) y así
+  // no se abren N conexiones simultáneas contra PostgREST por un aviso.
+  for (const athleteId of input.athleteIds) {
+    const res = await insertMessageToChannel(supabase, {
+      athleteId,
+      assignmentId: null,
+      senderUserId: input.senderUserId,
+      body: input.body,
+      broadcastId,
+    });
+    if (res.ok) sent += 1;
+    else failed.push(athleteId);
+  }
+
+  return { sent, failed, broadcastId };
+}

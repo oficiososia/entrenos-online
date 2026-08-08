@@ -30,7 +30,9 @@ import { isMissingRelationError } from "@/lib/periodization/validation-queue";
 import {
   groupUnreadByAssignment,
   isSenderRole,
+  parseMessageRow,
   type CoachAthleteMessage,
+  type InboxSummaryRow,
   type ThreadKey,
   type UnreadByAssignment,
   type UnreadByAthlete,
@@ -43,9 +45,19 @@ export interface MessagesSupabaseLike {
   from: (table: string) => any;
 }
 
+/** Cliente que además sabe llamar RPCs (`coach_inbox_summary`). Separado de
+ *  `MessagesSupabaseLike` para que las funciones que solo hacen SELECT sigan
+ *  aceptando el stub mínimo de sus tests. */
+export interface MessagesRpcSupabaseLike {
+  // `PromiseLike`, no `Promise`: el builder de postgrest-js es thenable pero no
+  // una Promise completa (mismo motivo documentado en `athlete-rpc.ts`).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<any>;
+}
+
 const TABLE = "coach_athlete_messages";
 const ROW_COLUMNS =
-  "id, athlete_id, assignment_id, sender_user_id, sender_role, body, created_at, read_at";
+  "id, athlete_id, assignment_id, sender_user_id, sender_role, body, created_at, read_at, broadcast_id";
 
 /** Tope defensivo de filas por hilo: una conversación 1:1 sobre UNA sesión no
  *  llega ni de lejos, y evita que un canal patológico tire la petición. */
@@ -64,19 +76,10 @@ const CHANNEL_WINDOW_LIMIT = 300;
 function toMessages(rows: unknown[]): CoachAthleteMessage[] {
   const out: CoachAthleteMessage[] = [];
   for (const raw of rows) {
-    const r = raw as Record<string, unknown>;
-    if (!isSenderRole(r.sender_role)) continue;
-    if (typeof r.id !== "string" || typeof r.body !== "string") continue;
-    out.push({
-      id: r.id,
-      athlete_id: String(r.athlete_id ?? ""),
-      assignment_id: (r.assignment_id as string | null) ?? null,
-      sender_user_id: (r.sender_user_id as string | null) ?? null,
-      sender_role: r.sender_role,
-      body: r.body,
-      created_at: String(r.created_at ?? ""),
-      read_at: (r.read_at as string | null) ?? null,
-    });
+    // `parseMessageRow` es PURO y compartido con la suscripción de realtime del
+    // navegador: la misma fila se normaliza igual llegue por donde llegue.
+    const message = parseMessageRow(raw);
+    if (message) out.push(message);
   }
   return out;
 }
@@ -158,6 +161,129 @@ export async function fetchChannelWindow(
   }
   if (!data) return null;
   return toMessages(data as unknown[]);
+}
+
+/**
+ * El canal COMPLETO de un atleta: anclados y sueltos, en una sola línea de
+ * tiempo. Es lo que pinta la bandeja.
+ *
+ * A diferencia de `fetchChannelWindow` no recorta por días — una conversación
+ * de coaching se lee entera, y cortarla por fecha esconde justo el contexto
+ * ("lo hablamos en junio") que hace útil el hilo. El tope sigue siendo por
+ * filas, que es lo que protege la petición.
+ *
+ * Mismo contrato de fallo: `null` = ocultar la conversación, nunca pintarla
+ * vacía como si no se hubieran hablado nunca.
+ */
+export async function fetchFullChannel(
+  supabase: MessagesSupabaseLike,
+  athleteId: string,
+): Promise<CoachAthleteMessage[] | null> {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select(ROW_COLUMNS)
+    .eq("athlete_id", athleteId)
+    .order("created_at", { ascending: true })
+    .limit(CHANNEL_WINDOW_LIMIT);
+
+  if (error) {
+    logUnexpected("[fetchFullChannel]", error);
+    return null;
+  }
+  if (!data) return null;
+  return toMessages(data as unknown[]);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bandeja                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** Guard de una fila de `coach_inbox_summary()`: PostgREST devuelve `unknown`. */
+function toSummaryRow(raw: unknown): InboxSummaryRow | null {
+  const r = raw as Record<string, unknown>;
+  if (typeof r.athlete_id !== "string") return null;
+  if (!isSenderRole(r.last_sender_role)) return null;
+  return {
+    athlete_id: r.athlete_id,
+    last_body: String(r.last_body ?? ""),
+    last_at: String(r.last_at ?? ""),
+    last_sender_role: r.last_sender_role,
+    last_assignment_id: (r.last_assignment_id as string | null) ?? null,
+    last_broadcast_id: (r.last_broadcast_id as string | null) ?? null,
+    unread_count: Number(r.unread_count ?? 0),
+    total_count: Number(r.total_count ?? 0),
+  };
+}
+
+/**
+ * Resumen de la bandeja del coach: por atleta CON conversación, el último
+ * mensaje y cuántos quedan sin leer.
+ *
+ * Vía RPC (`coach_inbox_summary`, migración 20260808120000) porque "el último
+ * mensaje por atleta" es un `distinct on` que PostgREST no sabe expresar: la
+ * alternativa era traerse el histórico entero y agrupar en memoria.
+ *
+ * Fail-soft con lista VACÍA (no `null`): una bandeja sin resumen sigue siendo
+ * una bandeja usable — se pinta el roster y se puede iniciar conversación. Es
+ * la misma lógica que los badges, no la de los hilos.
+ */
+export async function fetchInboxSummary(
+  supabase: MessagesRpcSupabaseLike,
+): Promise<InboxSummaryRow[]> {
+  const { data, error } = await supabase.rpc("coach_inbox_summary");
+
+  if (error) {
+    logUnexpected("[fetchInboxSummary]", error);
+    return [];
+  }
+
+  const out: InboxSummaryRow[] = [];
+  for (const raw of (data ?? []) as unknown[]) {
+    const row = toSummaryRow(raw);
+    if (row) out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Cuáles de estos atletas tienen CUENTA vinculada (`athletes.user_id`).
+ *
+ * La bandeja lo necesita para no mentir: el coach puede escribir a cualquier
+ * atleta suyo —las policies dependen de `coach_id`— pero sin cuenta el mensaje
+ * espera sin poder ser leído, y eso hay que decirlo en la fila.
+ *
+ * Query APARTE en vez de ampliar `fetchAthletesRaw` (lib/athletes/roster-queries.ts)
+ * a propósito: ese fichero es carril caliente de otras features y su select lo
+ * comparten el dashboard, los contadores y la tabla del roster. Añadir aquí una
+ * consulta de una columna cuesta menos que coordinar un cambio allí.
+ *
+ * Fail-soft optimista: ante error se asume que TODOS tienen cuenta. Un aviso de
+ * "no tiene cuenta" que aparece por un fallo de red sería peor que no avisar —
+ * empujaría al coach a buscar por WhatsApp a alguien que sí puede leerle.
+ */
+export async function fetchAthletesWithAccount(
+  supabase: MessagesSupabaseLike,
+  athleteIds: readonly string[],
+): Promise<Set<string>> {
+  if (athleteIds.length === 0) return new Set();
+
+  const { data, error } = await supabase
+    .from("athletes")
+    .select("id, user_id")
+    .in("id", athleteIds as string[]);
+
+  if (error) {
+    logUnexpected("[fetchAthletesWithAccount]", error);
+    return new Set(athleteIds);
+  }
+
+  const out = new Set<string>();
+  for (const raw of (data ?? []) as Array<{ id?: unknown; user_id?: unknown }>) {
+    if (typeof raw.id === "string" && typeof raw.user_id === "string") {
+      out.add(raw.id);
+    }
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */

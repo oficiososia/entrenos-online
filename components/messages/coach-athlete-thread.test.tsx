@@ -31,6 +31,7 @@ function msg(over: Partial<CoachAthleteMessage> = {}): CoachAthleteMessage {
     body: "el 3x800 se me hizo eterno",
     created_at: "2026-08-01T19:02:00.000Z",
     read_at: null,
+    broadcast_id: null,
     ...over,
   };
 }

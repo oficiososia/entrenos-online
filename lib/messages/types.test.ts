@@ -13,15 +13,20 @@ import { describe, it, expect } from "vitest";
 import {
   MESSAGE_BODY_MAX,
   authorLabel,
+  buildInbox,
   countUnreadFor,
   groupUnreadByAssignment,
   isSendableBody,
   isSenderRole,
   normalizeMessageBody,
   oppositeRole,
+  previewBody,
   sortThread,
+  totalInboxUnread,
   totalUnread,
+  upsertMessage,
   type CoachAthleteMessage,
+  type InboxSummaryRow,
 } from "./types";
 import { coachMessageCreateSchema, messageBodySchema } from "./schemas";
 
@@ -38,6 +43,7 @@ function msg(over: Partial<CoachAthleteMessage> = {}): CoachAthleteMessage {
     body: "hola",
     created_at: "2026-08-01T10:00:00.000Z",
     read_at: null,
+    broadcast_id: null,
     ...over,
   };
 }
@@ -194,5 +200,132 @@ describe("schemas", () => {
         body: "hola",
       }).success,
     ).toBe(false);
+  });
+});
+
+/* ========================================================================== */
+/* Bandeja y realtime                                                          */
+/* ========================================================================== */
+
+describe("upsertMessage", () => {
+  it("añade un mensaje nuevo en su sitio cronológico", () => {
+    const a = msg({ id: "a", created_at: "2026-08-01T10:00:00.000Z" });
+    const c = msg({ id: "c", created_at: "2026-08-01T12:00:00.000Z" });
+    const b = msg({ id: "b", created_at: "2026-08-01T11:00:00.000Z" });
+
+    expect(upsertMessage([a, c], b).map((m) => m.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("NO duplica cuando la misma fila llega dos veces", () => {
+    // El caso real: el refresco optimista tras enviar y el evento de realtime
+    // traen la misma fila. Sin dedupe por id, el coach ve su mensaje dos veces.
+    const a = msg({ id: "a" });
+    expect(upsertMessage([a], { ...a }).length).toBe(1);
+  });
+
+  it("la versión que llega PISA a la vieja (un UPDATE de read_at no se ignora)", () => {
+    const sinLeer = msg({ id: "a", read_at: null });
+    const leido = msg({ id: "a", read_at: "2026-08-02T09:00:00.000Z" });
+    expect(upsertMessage([sinLeer], leido)[0].read_at).toBe("2026-08-02T09:00:00.000Z");
+  });
+
+  it("no muta el array de entrada", () => {
+    const original = [msg({ id: "a" })];
+    upsertMessage(original, msg({ id: "b" }));
+    expect(original).toHaveLength(1);
+  });
+});
+
+describe("buildInbox", () => {
+  const roster = [
+    { id: "at-1", name: "Ana", hasAccount: true },
+    { id: "at-2", name: "Bruno", hasAccount: false },
+    { id: "at-3", name: "Carla", hasAccount: true },
+  ];
+
+  function row(over: Partial<InboxSummaryRow> & { athlete_id: string }): InboxSummaryRow {
+    return {
+      last_body: "hola",
+      last_at: "2026-08-01T10:00:00.000Z",
+      last_sender_role: "athlete",
+      last_assignment_id: null,
+      last_broadcast_id: null,
+      unread_count: 0,
+      total_count: 1,
+      ...over,
+    };
+  }
+
+  it("incluye a los atletas SIN conversación — si no, no habría cómo empezarla", () => {
+    const inbox = buildInbox([], roster);
+    expect(inbox).toHaveLength(3);
+    expect(inbox.every((e) => e.totalCount === 0)).toBe(true);
+  });
+
+  it("los no-leídos suben a lo más alto, por encima de la recencia", () => {
+    const inbox = buildInbox(
+      [
+        row({ athlete_id: "at-3", last_at: "2026-08-05T10:00:00.000Z" }),
+        row({ athlete_id: "at-1", last_at: "2026-08-02T10:00:00.000Z", unread_count: 2 }),
+      ],
+      roster,
+    );
+    expect(inbox[0].athleteId).toBe("at-1");
+  });
+
+  it("a igualdad de no-leídos ordena por recencia", () => {
+    const inbox = buildInbox(
+      [
+        row({ athlete_id: "at-1", last_at: "2026-08-02T10:00:00.000Z" }),
+        row({ athlete_id: "at-3", last_at: "2026-08-05T10:00:00.000Z" }),
+      ],
+      roster,
+    );
+    expect(inbox.map((e) => e.athleteId)).toEqual(["at-3", "at-1", "at-2"]);
+  });
+
+  it("los que nunca han hablado van al final, por nombre", () => {
+    const inbox = buildInbox([row({ athlete_id: "at-3" })], roster);
+    expect(inbox.map((e) => e.athleteName)).toEqual(["Carla", "Ana", "Bruno"]);
+  });
+
+  it("descarta resúmenes de atletas que ya no están en el roster", () => {
+    // Atleta archivado o reasignado: pintar su fila daría una conversación
+    // sin nombre y un clic a ninguna parte.
+    const inbox = buildInbox([row({ athlete_id: "fantasma", unread_count: 9 })], roster);
+    expect(inbox.some((e) => e.athleteId === "fantasma")).toBe(false);
+  });
+
+  it("marca a quien no tiene cuenta — el mensaje se escribe pero nadie lo lee", () => {
+    const inbox = buildInbox([], roster);
+    expect(inbox.find((e) => e.athleteId === "at-2")?.hasAccount).toBe(false);
+  });
+
+  it("totalInboxUnread suma toda la bandeja", () => {
+    const inbox = buildInbox(
+      [
+        row({ athlete_id: "at-1", unread_count: 2 }),
+        row({ athlete_id: "at-3", unread_count: 3 }),
+      ],
+      roster,
+    );
+    expect(totalInboxUnread(inbox)).toBe(5);
+  });
+});
+
+describe("previewBody", () => {
+  it("deja intacto lo que cabe", () => {
+    expect(previewBody("corto")).toBe("corto");
+  });
+
+  it("colapsa saltos de línea para no romper la altura de la fila", () => {
+    expect(previewBody("dos\n\nlineas")).toBe("dos lineas");
+  });
+
+  it("recorta por palabra y marca el corte", () => {
+    const out = previewBody("palabra ".repeat(40), 20);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(21);
+    expect(out).not.toContain("palab…");
   });
 });

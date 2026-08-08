@@ -50,6 +50,11 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
     hint: "Convertir texto libre o dictado del coach en estructura de entreno.",
     group: "copiloto",
   },
+  message_draft: {
+    label: "Borrador de mensaje",
+    hint: "Redactar una respuesta al atleta desde su hilo, su sesión y su carga.",
+    group: "copiloto",
+  },
 
   // ── Natación ────────────────────────────────────────────────────────────
   swim_session: {

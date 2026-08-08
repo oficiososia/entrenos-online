@@ -45,7 +45,9 @@ export type AiTask =
   /** Interpretar el objetivo de periodo en texto libre (set_period_objective, Fase 5) a delta de zona + rationale citado. */
   | "period_objective_interpretation"
   /** "Cuéntame la temporada": traducir el relato del coach a una propuesta estructurada sobre los bloques existentes (lib/ai/season-brief.ts). */
-  | "season_brief_interpretation";
+  | "season_brief_interpretation"
+  /** Redactar un BORRADOR de respuesta al atleta desde su contexto (lib/ai/messages/draft.ts). */
+  | "message_draft";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -120,6 +122,11 @@ const TASK_MODEL_SPEC = {
   conversational_draft_extraction: { provider: "openai", modelId: "gpt-5-mini" },
   period_objective_interpretation: { provider: "openai", modelId: "gpt-5-mini" },
   season_brief_interpretation: { provider: "openai", modelId: "gpt-5-mini" },
+  // Borrador de mensaje: salida CORTA (3-4 frases) con contexto acotado, y el
+  // coach la edita antes de enviar — el listón es "punto de partida útil", no
+  // "texto final". `gpt-5` sería pagar precio de razonamiento profundo por un
+  // párrafo. Si los borradores salen sosos, esto es lo que hay que subir.
+  message_draft: { provider: "openai", modelId: "gpt-5-mini" },
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },

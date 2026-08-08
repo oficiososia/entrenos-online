@@ -35,6 +35,25 @@ export const coachMessageCreateSchema = z.object({
 
 export type CoachMessageCreateInput = z.infer<typeof coachMessageCreateSchema>;
 
+/**
+ * Difusión: un aviso a VARIOS atletas.
+ *
+ * `min(1)` porque un aviso sin destinatarios no es un caso vacío legítimo sino
+ * un error de la UI (el botón debería estar deshabilitado). El tope de 200 es
+ * un cinturón contra el envío accidental a toda la base: el roster real son
+ * decenas, así que nunca se roza en uso normal, pero acota el peor caso de un
+ * bucle de N inserts.
+ */
+export const broadcastCreateSchema = z.object({
+  athlete_ids: z
+    .array(z.string().uuid())
+    .min(1, "Elige al menos un atleta.")
+    .max(200, "Demasiados destinatarios para un solo aviso."),
+  body: messageBodySchema,
+});
+
+export type BroadcastCreateInput = z.infer<typeof broadcastCreateSchema>;
+
 /** Marcar leído un hilo. Misma coordenada que `ThreadKey`. */
 export const markThreadReadSchema = z.object({
   athlete_id: z.string().uuid(),
