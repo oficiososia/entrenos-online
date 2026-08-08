@@ -5,7 +5,15 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { repairMesocycleWeeks, totalWeeksBetween } from "@/lib/ai/refine-mesocycles-utils";
+
+// Rate-limit por usuario+ruta. Ruta de IA cara (LLM); tope 10/min.
+// NOTA: `lib/rate-limit.ts` es SOLO-MEMORIA (per-instance) — no sirve en
+// multi-instancia; para v1 (un entrenador) basta. Migrar a Vercel KV / Upstash
+// si se llega a multiusuario: el hook queda listo (cambiar checkRateLimit).
+const AI_RATE_MAX = 10;
+const AI_RATE_WINDOW_MS = 60_000;
 import { resolveAthleteContext } from "@/lib/orchestrator/resolve-athlete-context";
 import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
 
@@ -81,6 +89,20 @@ export type RefineMesocyclesOutput = z.infer<typeof OutputSchema>;
 export async function POST(req: Request) {
   // 1. Auth
   const user = await requireUser();
+
+  // 1b. Rate-limit por usuario+ruta (ver nota sobre solo-memoria arriba).
+  const rl = checkRateLimit(
+    `${user.id}:refine-mesocycles`,
+    AI_RATE_MAX,
+    AI_RATE_WINDOW_MS,
+  );
+  if (!rl.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 1000) / 1000));
+    return new Response("Demasiados refinamientos seguidos. Prueba en un momento.", {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSec) },
+    });
+  }
 
   // 2. Parse + validate input
   let body: unknown;

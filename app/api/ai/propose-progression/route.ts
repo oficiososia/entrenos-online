@@ -34,7 +34,15 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { findSimilarBlocks } from "@/lib/library/find-similar-blocks";
+
+// Rate-limit por usuario+ruta. Ruta de IA cara (LLM); tope 10/min.
+// NOTA: `lib/rate-limit.ts` es SOLO-MEMORIA (per-instance) — no sirve en
+// multi-instancia; para v1 (un entrenador) basta. Migrar a Vercel KV / Upstash
+// si se llega a multiusuario: el hook queda listo (cambiar checkRateLimit).
+const AI_RATE_MAX = 10;
+const AI_RATE_WINDOW_MS = 60_000;
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -209,6 +217,20 @@ export async function POST(req: Request) {
   // 1. Auth (workout_blocks son catálogo, sin coach_id; solo requerimos sesión).
   //    Guardamos el usuario para imputarle el gasto de IA.
   const user = await requireUser();
+
+  // 1b. Rate-limit por usuario+ruta (ver nota sobre solo-memoria arriba).
+  const rl = checkRateLimit(
+    `${user.id}:propose-progression`,
+    AI_RATE_MAX,
+    AI_RATE_WINDOW_MS,
+  );
+  if (!rl.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 1000) / 1000));
+    return new Response("Demasiadas propuestas seguidas. Prueba en un momento.", {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSec) },
+    });
+  }
 
   // 2. Parse + validate body
   let body: unknown;

@@ -16,6 +16,7 @@ import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { isDeloadWeekType } from "@/lib/periodization/assign-catalog-workouts";
 import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import {
   planWeekStructure,
@@ -126,9 +127,33 @@ function sportCodeForCatalogDiscipline(
 /* POST /api/ai/generate-week-v2                                               */
 /* -------------------------------------------------------------------------- */
 
+// Rate-limit por usuario+ruta. Estas rutas de IA son CARAS (LLM por slot); un
+// tope más bajo que el chat (10/min vs 20/min) frena bucles/abusos accidentales.
+// NOTA: `lib/rate-limit.ts` es SOLO-MEMORIA del proceso — en multi-instancia
+// (Fluid Compute con varios warm starts) cada instancia tiene su propia
+// ventana, así que el tope efectivo se multiplica por el nº de instancias. Para
+// v1 (un entrenador, volumen bajo) es suficiente; migrar a un store compartido
+// (Vercel KV / Upstash) si se llega a multiusuario real — el hook queda aquí
+// listo: basta cambiar la implementación de checkRateLimit.
+const AI_RATE_MAX = 10;
+const AI_RATE_WINDOW_MS = 60_000;
+
 export async function POST(req: Request) {
   const startedAt = Date.now();
   const user = await requireUser();
+
+  const rl = checkRateLimit(
+    `${user.id}:generate-week-v2`,
+    AI_RATE_MAX,
+    AI_RATE_WINDOW_MS,
+  );
+  if (!rl.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 1000) / 1000));
+    return Response.json(
+      { error: "rate_limited", message: "Demasiadas generaciones seguidas. Prueba en un momento." },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+    );
+  }
 
   let body: unknown;
   try {

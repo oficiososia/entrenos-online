@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth";
 import {
   assignSessionSchema,
   assignmentCreateSchema,
@@ -48,7 +49,19 @@ import {
 } from "@/lib/periodization/duplicate-week";
 
 export type ActionResult<T = void> =
-  | { ok: true; data?: T }
+  | {
+      ok: true;
+      data?: T;
+      /**
+       * Aviso NO-fatal: la operación principal SÍ salió bien, pero un paso
+       * secundario/best-effort falló y el coach debería saberlo (en vez de creer
+       * que todo quedó perfecto). Ej.: createPeriodization crea el plan pero no
+       * pudo sembrar la propuesta de objetivos de bloque. Aditivo y opcional —
+       * ninguna action existente lo fija ni lo lee, así que no cambia el
+       * comportamiento de quien no lo consulte.
+       */
+      warning?: string;
+    }
   | {
       ok: false;
       error: string;
@@ -349,6 +362,14 @@ export async function createPeriodization(
   // tabla mesocycle_discipline_intent aún no existe (42P01), se omite la
   // propuesta por disciplina sin romper la creación del plan.
   // -------------------------------------------------------------------------
+  // Aviso que se DEVUELVE al coach si la propuesta de objetivos no pudo
+  // sembrarse. DECISIÓN (F5): warning, NO rollback. El plan (periodización +
+  // mesos + microciclos) ya está creado y es plenamente usable; revertirlo por
+  // un paso best-effort dejaría al coach sin plan por un fallo secundario. Pero
+  // hasta ahora el fallo se TRAGABA en silencio (solo console.error) → el coach
+  // veía objetivos vacíos creyendo que fue bien. Ahora se le reporta para que
+  // sepa que debe fijar la intención a mano.
+  let intentWarning: string | undefined;
   if (insertedMesos.length > 0) {
     const now = new Date().toISOString();
     const intentRows = insertedMesos.flatMap((m) => {
@@ -368,8 +389,13 @@ export async function createPeriodization(
         .insert(intentRows);
       if (intentErr && !isMissingRelationError(intentErr)) {
         // No-fatal: el plan ya está creado y es usable; el coach puede fijar la
-        // intención a mano. Solo se registra (no se revierte la creación).
+        // intención a mano. Se registra Y se reporta al coach (warning en el
+        // resultado) en vez de tragarse el fallo. Tabla sin desplegar todavía
+        // (42P01, isMissingRelationError) NO es un aviso: es el fallback
+        // defensivo pre-deploy, esperado y silencioso.
         console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
+        intentWarning =
+          "El plan se creó, pero no pudimos proponer los objetivos por bloque. Revísalos y complétalos a mano.";
       }
     }
   }
@@ -441,7 +467,7 @@ export async function createPeriodization(
 
   revalidatePath("/periodization", "page");
   revalidatePath(`/athletes/${data.athlete_id}`, "page");
-  return { ok: true, data: { id: created.id } };
+  return { ok: true, data: { id: created.id }, ...(intentWarning ? { warning: intentWarning } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -464,8 +490,18 @@ export async function updatePeriodization(
     return { ok: false, error: firstZodMessage(parsed.error) };
   }
 
+  // Defensa en profundidad: sesión explícita en la capa app (la RLS ya restringe
+  // por periodizations→athletes.coach_id, esto es el cinturón).
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase
+  // `.select("id")`: filas realmente actualizadas. Vacío = id inexistente/ajeno
+  // (RLS lo oculta) → error claro en vez de un `{ok:true}` que hace que la UI se
+  // comporte como si hubiera guardado.
+  const { data, error } = await supabase
     .from("periodizations")
     .update({
       name: parsed.data.name,
@@ -474,11 +510,19 @@ export async function updatePeriodization(
       notes: parsed.data.notes ?? null,
       methodology_id: parsed.data.methodology_id ?? null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) {
     console.error("[updatePeriodization]", error);
     return { ok: false, error: "No hemos podido actualizar la periodización." };
+  }
+
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error: "No hemos encontrado esa periodización (o no es tuya).",
+    };
   }
 
   revalidatePath(`/periodization/${id}`, "page");
@@ -493,11 +537,29 @@ export async function updatePeriodization(
 export async function deletePeriodization(
   id: string,
 ): Promise<ActionResult> {
+  // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership).
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase.from("periodizations").delete().eq("id", id);
+  // `.select("id")`: filas realmente borradas. Vacío = id inexistente/ajeno →
+  // NO redirigimos con un falso positivo; devolvemos un error claro.
+  const { data, error } = await supabase
+    .from("periodizations")
+    .delete()
+    .eq("id", id)
+    .select("id");
   if (error) {
     console.error("[deletePeriodization]", error);
     return { ok: false, error: "No hemos podido eliminar la periodización." };
+  }
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error: "No hemos encontrado esa periodización (o no es tuya).",
+    };
   }
   revalidatePath("/periodization", "page");
   redirect("/periodization");
@@ -522,8 +584,19 @@ export async function updateMesocycle(
     return { ok: false, error: firstZodMessage(parsed.error) };
   }
 
+  // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership vía
+  // mesocycles→periodizations→athletes.coach_id).
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
   const supabase = await createClient();
-  const { data: meso, error: fetchErr } = await supabase
+  // `.select(...)` SIN `.single()`: si el id no existe o es ajeno (RLS lo
+  // oculta) el UPDATE no toca ninguna fila. Con `.single()` eso llegaba como un
+  // error genérico de PostgREST (PGRST116) confundible con un fallo real de BD;
+  // comprobar `data.length` distingue "no encontrado" de "error de BD".
+  const { data, error: fetchErr } = await supabase
     .from("mesocycles")
     .update({
       phase_id: parsed.data.phase_id,
@@ -533,12 +606,19 @@ export async function updateMesocycle(
       weekly_hours_target: parsed.data.weekly_hours_target ?? null,
     })
     .eq("id", id)
-    .select("periodization_id")
-    .single();
+    .select("periodization_id");
 
-  if (fetchErr || !meso) {
+  if (fetchErr) {
     console.error("[updateMesocycle]", fetchErr);
     return { ok: false, error: "No hemos podido actualizar el mesociclo." };
+  }
+
+  const meso = data?.[0];
+  if (!meso) {
+    return {
+      ok: false,
+      error: "No hemos encontrado ese mesociclo (o no es tuyo).",
+    };
   }
 
   revalidatePath(`/periodization/${meso.periodization_id}`, "page");

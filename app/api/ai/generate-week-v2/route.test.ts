@@ -18,6 +18,8 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { __resetRateLimitForTests } from "@/lib/rate-limit";
+
 // ---------------------------------------------------------------------------
 // Mocks — declarados ANTES de importar el módulo bajo test
 // ---------------------------------------------------------------------------
@@ -209,6 +211,9 @@ beforeEach(() => {
   selectWorkoutsForMicrocycleMock.mockClear();
   trainingPhaseCode = "base";
   microcycleType = "CARGA";
+  // El rate-limit es un Map a nivel de módulo: resetear entre casos evita que
+  // las llamadas repetidas del mismo user choquen con la ventana de 10/min.
+  __resetRateLimitForTests();
 });
 
 describe("generate-week-v2 — la fase del mesociclo llega traducida al motor", () => {

@@ -70,16 +70,32 @@ export async function publishWeekToIcu(input: {
     };
   }
 
-  const response = await fetchImpl(`${ICU_BASE_URL}${bulkEventsPath(athleteId)}`, {
-    method: "POST",
-    headers: {
-      Authorization: basicAuthHeader(apiKey),
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(events),
-    cache: "no-store",
-  });
+  // La llamada de RED va DENTRO del try/catch: un timeout, un DNS caído o una
+  // conexión rechazada hacen que `fetch` LANCE (no devuelve un response de
+  // error). Sin este envoltorio, ese throw se propagaba como un error genérico
+  // de Server Action y tumbaba la pantalla del plan — justo lo que el docstring
+  // ("no lanza") promete evitar. Lo mapeamos al MISMO tipo de resultado de error
+  // que el resto de la función.
+  let response: Response;
+  try {
+    response = await fetchImpl(`${ICU_BASE_URL}${bulkEventsPath(athleteId)}`, {
+      method: "POST",
+      headers: {
+        Authorization: basicAuthHeader(apiKey),
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(events),
+      cache: "no-store",
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      reason: "http-error",
+      message: `No se pudo contactar con intervals.icu (red). ${detail}`.trim(),
+    };
+  }
 
   if (response.status === 429) {
     // Su API manda `Retry-After` en segundos. Lo devolvemos para que la UI

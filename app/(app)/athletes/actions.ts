@@ -931,15 +931,34 @@ export async function removeAthletePhoto(
 export async function deleteAthlete(
   athleteId: string,
 ): Promise<ActionResult> {
+  // Defensa en profundidad: además de la RLS (athletes.coach_id ↔ sesión),
+  // exigimos sesión explícita en la capa app. Sin esto, una llamada sin sesión
+  // cae en el no-op de RLS y la UI redirige "como si hubiera funcionado".
+  const user = await getCurrentUser();
+  if (!user) {
+    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase
+  // `.select("id")` devuelve las filas realmente borradas: si el id no existe o
+  // es de otro coach (RLS lo oculta), `data` viene vacío y NO redirigimos con un
+  // falso positivo — devolvemos un error claro.
+  const { data, error } = await supabase
     .from("athletes")
     .delete()
-    .eq("id", athleteId);
+    .eq("id", athleteId)
+    .select("id");
 
   if (error) {
     console.error("[deleteAthlete]", error);
     return { ok: false, error: "No hemos podido eliminar el atleta." };
+  }
+
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error: "No hemos encontrado ese atleta (o no es tuyo).",
+    };
   }
 
   revalidatePath("/athletes", "page");

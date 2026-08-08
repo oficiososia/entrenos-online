@@ -74,3 +74,13 @@ export function checkRateLimit(
   buckets.set(key, bucket);
   return { ok: true, remaining: max - bucket.hits.length };
 }
+
+/**
+ * SOLO PARA TESTS: vacía el estado del rate-limit entre casos. El `buckets` es
+ * un Map a nivel de módulo (compartido en el proceso), así que sin resetear, N
+ * llamadas seguidas al mismo `key` en un mismo fichero de test acaban chocando
+ * con la ventana. No usar en producción.
+ */
+export function __resetRateLimitForTests(): void {
+  buckets.clear();
+}

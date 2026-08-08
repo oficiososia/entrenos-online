@@ -22,6 +22,8 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { __resetRateLimitForTests } from "@/lib/rate-limit";
+
 // ---------------------------------------------------------------------------
 // Mocks — declarados ANTES de importar el módulo bajo test
 // ---------------------------------------------------------------------------
@@ -236,6 +238,9 @@ beforeEach(() => {
   supabaseFixture = emptyFixture();
   findSimilarBlocksMock.mockReset();
   generateObjectMock.mockReset();
+  // El rate-limit es un Map a nivel de módulo: sin resetear, las >10 llamadas
+  // de este fichero (mismo user) chocarían con la ventana de 10/min.
+  __resetRateLimitForTests();
 });
 
 // ---------------------------------------------------------------------------

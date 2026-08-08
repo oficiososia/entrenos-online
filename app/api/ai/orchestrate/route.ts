@@ -4,7 +4,10 @@
  * Unified orchestration endpoint for macro / meso / micro planning pipelines.
  *
  * Auth: requireUser() — active session mandatory.
- * Rate-limiting deferred to Vercel Edge middleware (see deploy config).
+ * Rate-limiting: por usuario+ruta en el handler (checkRateLimit, 10/min).
+ *   NOTA: lib/rate-limit.ts es solo-memoria (per-instance) — no sirve en
+ *   multi-instancia; para v1 (un entrenador) basta. Migrar a un store
+ *   compartido (Vercel KV / Upstash) si se llega a multiusuario.
  * Idempotency: Idempotency-Key header + in-process Map, TTL 5 min.
  *
  * Phase-by-phase generation (Sprint 2): cascade removed. Each mode (macro/meso/micro)
@@ -16,6 +19,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { OrchestrateInputSchema, MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "@/lib/orchestrator/db-helpers";
 import { runMacroPipeline, resolveMacroInputFromDb } from "@/lib/orchestrator/macro-pipeline";
@@ -23,6 +27,15 @@ import { runMesoPipeline } from "@/lib/orchestrator/meso-pipeline";
 import { runMicroPipeline } from "@/lib/orchestrator/micro-pipeline";
 
 export const maxDuration = 60; // single-phase generation
+
+// Rate-limit por usuario+ruta. Ruta de IA cara (pipelines macro/meso/micro con
+// LLM); tope 10/min. Deja de estar "diferido a Edge middleware" (ver docstring
+// original) — se aplica aquí, en el handler, con la misma infra que el chat.
+// NOTA: `lib/rate-limit.ts` es SOLO-MEMORIA (per-instance) — no sirve en
+// multi-instancia; para v1 (un entrenador) basta. Migrar a Vercel KV / Upstash
+// si se llega a multiusuario: el hook queda listo (cambiar checkRateLimit).
+const AI_RATE_MAX = 10;
+const AI_RATE_WINDOW_MS = 60_000;
 
 // ---------------------------------------------------------------------------
 // Idempotency cache — in-process Map, TTL 5 min.
@@ -100,6 +113,20 @@ export async function POST(req: Request) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // 3b. Rate-limit por usuario+ruta (ver nota sobre solo-memoria arriba).
+  const rl = checkRateLimit(
+    `${user.id}:orchestrate`,
+    AI_RATE_MAX,
+    AI_RATE_WINDOW_MS,
+  );
+  if (!rl.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 1000) / 1000));
+    return NextResponse.json(
+      { error: "RateLimited", detail: "Demasiadas peticiones seguidas. Prueba en un momento." },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+    );
   }
 
   // 4. Idempotency-Key check
