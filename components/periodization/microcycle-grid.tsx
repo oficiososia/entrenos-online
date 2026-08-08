@@ -88,7 +88,7 @@ export function MicrocycleGrid({
 
   return (
     <div className="group flex flex-col gap-1">
-      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">
           Sem {formatShortDate(microcycle.week_start)}
         </span>
@@ -154,18 +154,24 @@ export function MicrocycleGrid({
           </>
         ) : null}
       </div>
-      <div className="grid grid-cols-7 gap-1">
-        {days.map((day) => (
-          <DayCell
-            key={day.iso}
-            microcycleId={microcycle.id}
-            date={day.iso}
-            assignments={day.assignments}
-            withinPeriodization={day.within}
-            periodizationId={periodizationId}
-            athleteLevels={athleteLevels}
-          />
-        ))}
+      {/* En móvil no caben 7 columnas legibles: scroll horizontal manteniendo
+          la semana intacta (lun→dom). `min-w-[560px]` da a cada día ~80px, y a
+          partir de `sm` la rejilla vuelve a repartirse a lo ancho sin scroll.
+          El `-mx`/`px` sangra el scroll hasta el borde para que no se corte. */}
+      <div className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:overflow-x-visible sm:px-0">
+        <div className="grid min-w-[560px] grid-cols-7 gap-1 sm:min-w-0">
+          {days.map((day) => (
+            <DayCell
+              key={day.iso}
+              microcycleId={microcycle.id}
+              date={day.iso}
+              assignments={day.assignments}
+              withinPeriodization={day.within}
+              periodizationId={periodizationId}
+              athleteLevels={athleteLevels}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

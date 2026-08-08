@@ -212,7 +212,7 @@ function MesoInlineField({
         disabled={pending}
         title={title}
         className={cn(
-          "hidden shrink-0 rounded px-1 py-0.5 text-left text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 sm:inline-block",
+          "inline-block shrink-0 rounded px-1 py-0.5 text-left text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
           triggerClassName,
         )}
       >
@@ -401,7 +401,14 @@ export function MesocycleBar({
 
   return (
     <div
-      className="relative flex items-center gap-2 rounded-md border px-2 py-1 text-xs"
+      className={cn(
+        // En móvil los editores inline (horas/objetivo) ya no se ocultan, así
+        // que la barra puede necesitar más ancho del que da la fila del gantt:
+        // `flex-wrap` deja que esos controles caigan a una segunda línea DENTRO
+        // de la barra en vez de desbordar fuera de pantalla. A partir de `sm`
+        // vuelve a ser una sola fila (`flex-nowrap`) como el gantt de desktop.
+        "relative flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs sm:flex-nowrap",
+      )}
       style={{
         // `color-mix` en vez de concatenar alpha al hex (`${hex}1a`): aquello
         // solo funcionaba si BD devolvía exactamente `#rrggbb` y se rompía en
@@ -410,6 +417,7 @@ export function MesocycleBar({
         borderColor: phaseBorderFromHex(phase.color_hex),
         width: `${Math.max(8, widthPct)}%`,
         minWidth: "fit-content",
+        maxWidth: "100%",
       }}
     >
       <span
@@ -446,7 +454,7 @@ export function MesocycleBar({
               onClick={() => persist({ hours: null })}
               disabled={pending}
               title="Quitar el override de horas — volver a heredar del atleta"
-              className="hidden shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 sm:inline-flex"
+              className="inline-flex shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="size-2.5" aria-hidden="true" />
             </button>
@@ -467,12 +475,12 @@ export function MesocycleBar({
             inputClassName="w-32"
           />
           {pending ? (
-            <Loader2 className="hidden size-3 shrink-0 animate-spin text-muted-foreground sm:inline-block" aria-hidden="true" />
+            <Loader2 className="inline-block size-3 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
           ) : null}
         </>
       ) : effectiveHours != null ? (
         <span
-          className="hidden font-mono text-[10px] tabular-nums text-muted-foreground sm:inline"
+          className="font-mono text-[10px] tabular-nums text-muted-foreground"
           title={
             isInherited
               ? "Heredado del atleta"

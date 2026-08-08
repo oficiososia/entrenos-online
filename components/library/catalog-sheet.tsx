@@ -925,15 +925,24 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
             progresiones visibles, layout automático: cada columna crece con
             su contenido y la rejilla scrollea en horizontal, que para eso
             está el contenedor. */}
+        {/* `min-w-[720px]` es la clave del arreglo móvil: con `table-fixed
+            w-full` (modo "off") y sin mínimo, el navegador metía las 10
+            columnas de nivel + la etiqueta dentro de los ~390px del móvil,
+            colapsando cada celda a ~20px y RECORTANDO su contenido (volumen +
+            badges quedaban invisibles). El mínimo obliga a la tabla a ser más
+            ancha que el viewport y deja que el contenedor haga scroll
+            horizontal (ya tiene `overflow-auto`). En desktop `w-full` manda
+            porque supera de sobra el mínimo, así que nada cambia. */}
         <table
           className={cn(
-            "w-full border-separate border-spacing-0 text-xs",
+            "w-full min-w-[720px] border-separate border-spacing-0 text-xs",
             ladderMode === "off" && "table-fixed",
           )}
         >
           <colgroup>
-            {/* Columna etiqueta — ancho fijo */}
-            <col style={{ width: "160px" }} />
+            {/* Columna etiqueta — ancho fijo (más estrecha en móvil para dejar
+                sitio a las celdas de nivel). */}
+            <col className="w-[120px] sm:w-40" />
             {/* 10 columnas de nivel — se reparten el resto (solo table-fixed) */}
             {SCAFFOLD_LEVELS_COLS.map((l) => (
               <col key={l} style={ladderMode === "off" ? { width: "9%" } : undefined} />

@@ -70,10 +70,6 @@ interface AthletesTableProps {
 
 const DISCIPLINE_ORDER: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
 
-function isDisciplineCode(c: string): c is DisciplineCode {
-  return c === "natacion" || c === "ciclismo" || c === "carrera";
-}
-
 export function AthletesTable({
   rows,
   hasActiveFilters = false,
@@ -136,9 +132,158 @@ export function AthletesTable({
     );
   }
 
+  function renderRowActions(row: AthleteRowVM, triggerLabel: string) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={triggerLabel}
+            />
+          }
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => navigateTo(row.id)}>
+            <Eye aria-hidden="true" />
+            Ver detalle
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => handleToggleActive(row)}>
+            {row.is_active ? (
+              <>
+                <UserMinus aria-hidden="true" />
+                Marcar inactivo
+              </>
+            ) : (
+              <>
+                <UserCheck aria-hidden="true" />
+                Marcar activo
+              </>
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setConfirmDelete(row)}
+          >
+            <Trash2 aria-hidden="true" />
+            Eliminar
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  function renderLevels(row: AthleteRowVM) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {DISCIPLINE_ORDER.map((code) => {
+          const n = row.levels[code];
+          return (
+            <div
+              key={code}
+              className="flex items-center gap-1"
+              aria-label={`${code} nivel ${n ?? "sin definir"}`}
+            >
+              <DisciplineBadge code={code} size="sm" showLabel={false} />
+              {n != null ? (
+                <LevelBadge n={n} size="sm" />
+              ) : (
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  —
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {/* Móvil (<md): tarjetas apiladas — la tabla se cortaría a 390px dejando
+          Edad/Niveles/Estado fuera de pantalla y el email truncado. Cada
+          tarjeta lleva TODAS las columnas de la tabla, sin perder ninguna. */}
+      <ul className="flex flex-col gap-2 md:hidden">
+        {rows.map((row) => {
+          const fullName = `${row.first_name} ${row.last_name}`.trim();
+          return (
+            <li key={row.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label={`Abrir perfil de ${fullName}`}
+                onClick={() => navigateTo(row.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigateTo(row.id);
+                  }
+                }}
+                className="flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 outline-none transition-colors focus-visible:bg-muted/60"
+              >
+                <div className="flex items-start gap-2">
+                  <AthleteAvatar
+                    firstName={row.first_name}
+                    lastName={row.last_name}
+                    size="sm"
+                    photoUrl={row.photo_url}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {fullName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {row.email ?? "—"}
+                    </p>
+                  </div>
+                  <div
+                    className="-mr-1 -mt-1 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    {renderRowActions(row, `Acciones para ${fullName}`)}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  {renderLevels(row)}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-muted-foreground/70">Edad</span>
+                    <span className="font-mono tabular-nums text-foreground">
+                      {row.age != null ? row.age : "—"}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-muted-foreground/70">Disp.</span>
+                    <span className="font-mono tabular-nums">
+                      {row.available_days.length}d
+                      {row.weekly_hours_target != null
+                        ? ` · ${row.weekly_hours_target}h`
+                        : ""}
+                    </span>
+                  </span>
+                  <span className="ml-auto">
+                    {row.is_active ? (
+                      <Badge variant="secondary">Activo</Badge>
+                    ) : (
+                      <Badge variant="outline">Inactivo</Badge>
+                    )}
+                  </span>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Desktop (md+): tabla completa. */}
+      <div className="hidden overflow-hidden rounded-lg border border-border bg-card md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -190,33 +335,7 @@ export function AthletesTable({
                   <TableCell className="text-right font-mono text-sm tabular-nums text-foreground">
                     {row.age != null ? row.age : "—"}
                   </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {DISCIPLINE_ORDER.map((code) => {
-                        const n = row.levels[code];
-                        return (
-                          <div
-                            key={code}
-                            className="flex items-center gap-1"
-                            aria-label={`${code} nivel ${n ?? "sin definir"}`}
-                          >
-                            <DisciplineBadge
-                              code={code}
-                              size="sm"
-                              showLabel={false}
-                            />
-                            {n != null ? (
-                              <LevelBadge n={n} size="sm" />
-                            ) : (
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                —
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </TableCell>
+                  <TableCell>{renderLevels(row)}</TableCell>
                   <TableCell>
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       {row.available_days.length}d
@@ -236,48 +355,7 @@ export function AthletesTable({
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
                   >
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Acciones para ${fullName}`}
-                          />
-                        }
-                      >
-                        <MoreHorizontal aria-hidden="true" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => navigateTo(row.id)}>
-                          <Eye aria-hidden="true" />
-                          Ver detalle
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => handleToggleActive(row)}
-                        >
-                          {row.is_active ? (
-                            <>
-                              <UserMinus aria-hidden="true" />
-                              Marcar inactivo
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck aria-hidden="true" />
-                              Marcar activo
-                            </>
-                          )}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => setConfirmDelete(row)}
-                        >
-                          <Trash2 aria-hidden="true" />
-                          Eliminar
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {renderRowActions(row, `Acciones para ${fullName}`)}
                   </TableCell>
                 </TableRow>
               );
