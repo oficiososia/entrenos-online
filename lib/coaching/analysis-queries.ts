@@ -15,6 +15,10 @@ import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments"
 import { isValidStructure } from "@/lib/workouts/structure";
 import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
 import {
+  sessionDisciplineSplit,
+  type BrickSegmentInput,
+} from "@/lib/workouts/brick-split";
+import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
   sortSuggestionsBySeverity,
@@ -230,6 +234,51 @@ function disciplineOf(a: AssignmentRow): string | null {
   return block?.disc_code || null;
 }
 
+/**
+ * Carga POR DISCIPLINA de una asignación — reparte un BRICK entre las
+ * disciplinas de sus segmentos (docs/specs/entrenos-complejos/transiciones-bricks.md
+ * §3.2). Hasta ahora un brick (bici→carrera) contaba ENTERO como la disciplina
+ * de la sesión (ciclismo) y la carga de la carrera era invisible; aquí cada
+ * segmento aporta su dosis a `coalesce(segment.discipline_code,
+ * session.discipline.code)` (regla de la columna `discipline_id` nullable).
+ *
+ * - Sesión MONO-disciplina (o brick con un solo segmento con disciplina): una
+ *   sola entrada con la disciplina de la sesión y la carga total — IDÉNTICO a
+ *   `disciplineOf` + `loadOf` de antes (sin regresión).
+ * - Workout simple: una entrada con la disciplina del bloque.
+ * - Sin disciplina resoluble: `[]` (el llamante lo excluye).
+ *
+ * La carga usa la MISMA noción que `loadOf` (segmentos EFECTIVOS: duración y
+ * volumen del segmento, con fallback al bloque de su workout).
+ */
+export function disciplineLoadsOf(
+  a: AssignmentRow,
+): Array<{ disciplineCode: string; volume_m: number; duration_s: number }> {
+  if (a.session) {
+    const brickSegments: BrickSegmentInput[] = assignmentEffectiveSegments(a).map(
+      (seg) => {
+        const block = seg.workout?.block ?? null;
+        return {
+          disciplineCode: seg.discipline_code ?? null,
+          durationSeconds:
+            seg.duration_seconds ?? block?.target_duration_seconds ?? 0,
+          volumeMeters: seg.volume_meters ?? block?.target_volume_meters ?? 0,
+        };
+      },
+    );
+    const split = sessionDisciplineSplit(brickSegments, a.session.discipline.code || null);
+    return split.map((d) => ({
+      disciplineCode: d.disciplineCode,
+      volume_m: d.volumeMeters,
+      duration_s: d.durationSeconds,
+    }));
+  }
+  const code = disciplineOf(a);
+  if (!code) return [];
+  const l = loadOf(a);
+  return [{ disciplineCode: code, volume_m: l.volume_m, duration_s: l.duration_s }];
+}
+
 /* -------------------------------------------------------------------------- */
 /* Construcción de la entrada de análisis por microciclo                      */
 /* -------------------------------------------------------------------------- */
@@ -417,26 +466,45 @@ function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
   for (const meso of p.mesocycles) {
     for (const mc of meso.microcycles as MicrocycleRow[]) {
       for (const a of mc.assignments) {
-        const disciplineCode = disciplineOf(a);
-        if (!disciplineCode) continue;
+        // Un BRICK reparte su carga entre las disciplinas de sus segmentos
+        // (bici→carrera → una entrada de bici y una de carrera), así el pico de
+        // sesión se compara contra el histórico de la disciplina CORRECTA, no
+        // todo contra ciclismo. Una sesión mono-disciplina da una sola entrada,
+        // idéntica a antes (misma disciplina, misma carga, mismo id).
+        const disciplineLoads = disciplineLoadsOf(a);
+        if (disciplineLoads.length === 0) continue;
+        const isBrick = disciplineLoads.length > 1;
 
-        const l = loadOf(a);
-        // La carga es duración si la hay y volumen si no — dos ESCALAS
-        // distintas. Se etiqueta la unidad para que `analyzeSessionSpikes` no
-        // compare segundos con metros (un "+215%" sin significado).
-        const load =
-          l.duration_s > 0 ? l.duration_s : l.volume_m > 0 ? l.volume_m : null;
-        const loadUnit: "duration_s" | "volume_m" | undefined =
-          l.duration_s > 0 ? "duration_s" : l.volume_m > 0 ? "volume_m" : undefined;
+        for (const dl of disciplineLoads) {
+          // La carga es duración si la hay y volumen si no — dos ESCALAS
+          // distintas. Se etiqueta la unidad para que `analyzeSessionSpikes` no
+          // compare segundos con metros (un "+215%" sin significado).
+          const load =
+            dl.duration_s > 0
+              ? dl.duration_s
+              : dl.volume_m > 0
+                ? dl.volume_m
+                : null;
+          const loadUnit: "duration_s" | "volume_m" | undefined =
+            dl.duration_s > 0
+              ? "duration_s"
+              : dl.volume_m > 0
+                ? "volume_m"
+                : undefined;
 
-        out.push({
-          assignmentId: a.id,
-          microcycleId: mc.id,
-          date: a.scheduled_date,
-          disciplineCode,
-          load,
-          loadUnit,
-        });
+          out.push({
+            // Id estable y ÚNICO: un brick emite dos entradas con el mismo
+            // assignment, así que la disciplina lo desambigua (evita colisión
+            // del id de la sugerencia `…:session_spike:<assignmentId>`). Una
+            // sesión mono-disciplina conserva `a.id` a secas (sin regresión).
+            assignmentId: isBrick ? `${a.id}:${dl.disciplineCode}` : a.id,
+            microcycleId: mc.id,
+            date: a.scheduled_date,
+            disciplineCode: dl.disciplineCode,
+            load,
+            loadUnit,
+          });
+        }
       }
     }
   }

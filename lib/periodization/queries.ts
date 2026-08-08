@@ -95,6 +95,16 @@ export interface SessionSegmentSummary {
   volume_meters: number | null;
   notes: string | null;
   /**
+   * Código de disciplina PROPIA del segmento (`session_segments.discipline_id`).
+   * `null` ⇒ el segmento HEREDA la disciplina de la sesión (regla de la columna
+   * nullable): un brick tiene segmentos con este campo distinto de la líder
+   * (p. ej. un tramo `carrera` en una sesión `ciclismo`). El reparto de carga /
+   * horas por disciplina usa `coalesce(discipline_code, session.discipline.code)`
+   * (ver lib/workouts/brick-split.ts). Sesiones mono-disciplina lo dejan `null`
+   * y se comportan igual que antes.
+   */
+  discipline_code?: string | null;
+  /**
    * Estructura parseada del segmento (árbol de pasos con zonas). Casi siempre
    * `undefined`: los segmentos de catálogo llevan su estructura EN
    * `workout.structure` (jsonb crudo). Este campo lo rellena la RAMPA
@@ -568,6 +578,7 @@ interface RawSessionFull {
     duration_seconds: number | null;
     volume_meters: number | null;
     notes: string | null;
+    disciplines: { code: string } | null;
     workouts: RawWorkoutFull | null;
   }>;
 }
@@ -845,6 +856,7 @@ export async function fetchPeriodizationById(
             session_segments (
               id, position, segment_kind, custom_description,
               duration_seconds, volume_meters, notes,
+              disciplines!session_segments_discipline_id_fkey ( code ),
               workouts (
                 id, description, variation_index, structure,
                 workout_blocks (
@@ -1079,6 +1091,9 @@ function mapSessionSummary(s: RawSessionFull | null): SessionSummary | null {
         duration_seconds: seg.duration_seconds,
         volume_meters: seg.volume_meters,
         notes: seg.notes,
+        // Disciplina PROPIA del segmento (null ⇒ hereda la de la sesión). La
+        // aprovecha el reparto por disciplina de un brick (brick-split.ts).
+        discipline_code: seg.disciplines?.code ?? null,
       }))
       .sort((s1, s2) => s1.position - s2.position),
   };

@@ -445,3 +445,51 @@ describe("plannedEcoFromZonePct", () => {
     expect(r.byDiscipline.ciclismo).toBe(60)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* BRICK: reparto de ECO por SEGMENTO (transiciones-bricks.md §3.2)            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un brick (bici→carrera) se alimenta a `weeklyEcoLoad` como UNA `EcoSession`
+ * POR SEGMENTO, cada una con su disciplina EFECTIVA — exactamente lo que hace
+ * `fetch-foto-core.ts` para el `eco_real`. Así la carrera cuenta con su factor
+ * (1.0), no con el de ciclismo (0.5): "cero cambios en la fórmula ECO, sólo en
+ * cómo se ALIMENTA".
+ */
+describe("brick: ECO repartido por segmento (no todo como la disciplina líder)", () => {
+  const bikeMain: WorkoutStructure = {
+    version: 1,
+    steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 3600 }],
+  }
+  const runMain: WorkoutStructure = {
+    version: 1,
+    steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 900 }],
+  }
+
+  it("bici 60' Z2 + carrera 15' Z2: cada tramo con SU factor de disciplina", () => {
+    // Alimentado por segmento (lo que hace el foto para un brick).
+    const bySegment = weeklyEcoLoad([
+      { structure: bikeMain, disciplineCode: "ciclismo" },
+      { structure: runMain, disciplineCode: "carrera" },
+    ])
+    // Ciclismo: 60 min × 2 (Z2) × 0.5 = 60.
+    expect(bySegment.byDiscipline["ciclismo"]).toBe(60)
+    // Carrera: 15 min × 2 (Z2) × 1.0 = 30 — VISIBLE y con su propio factor.
+    expect(bySegment.byDiscipline["carrera"]).toBe(30)
+    expect(bySegment.totalEco).toBe(90)
+  })
+
+  it("aplanar el brick a ciclismo (el bug) INFRA-estima la carrera", () => {
+    // Cómo se contaba antes: todo el brick como ciclismo (factor 0.5).
+    const flattened = weeklyEcoLoad([
+      { structure: bikeMain, disciplineCode: "ciclismo" },
+      { structure: runMain, disciplineCode: "ciclismo" }, // ← la carrera, mal
+    ])
+    // La carrera aplanada aporta 15 (× 0.5) en vez de 30 (× 1.0): la mitad.
+    expect(flattened.byDiscipline["ciclismo"]).toBe(75)
+    expect(flattened.byDiscipline["carrera"]).toBeUndefined()
+    // El reparto correcto por segmento pesa MÁS (la carrera vale el doble).
+    expect(flattened.totalEco).toBeLessThan(90)
+  })
+})

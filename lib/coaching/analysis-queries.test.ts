@@ -406,3 +406,168 @@ describe("zoneDurationsOf — reparto por structure multi-zona", () => {
     expect(withTime[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* disciplineLoadsOf — reparto de carga por disciplina en un BRICK             */
+/* -------------------------------------------------------------------------- */
+
+import { disciplineLoadsOf } from "./analysis-queries";
+
+/**
+ * Un brick (bici→carrera) reparte su carga y sus horas ENTRE las dos
+ * disciplinas de sus segmentos (docs/specs/entrenos-complejos/transiciones-bricks.md
+ * §3.2). Antes contaba entero como la disciplina de la sesión (ciclismo) y la
+ * carrera era invisible. Una sesión mono-disciplina sigue dando UNA entrada
+ * idéntica a antes (sin regresión).
+ */
+describe("disciplineLoadsOf — brick reparte carga/horas por disciplina", () => {
+  /** Segmento main duración-based con disciplina propia (Z2 → sin ramp sintética). */
+  function mainSeg(opts: {
+    id: string;
+    position: number;
+    disciplineCode: string | null;
+    durationSeconds: number;
+  }): SessionSegmentSummary {
+    return {
+      id: opts.id,
+      position: opts.position,
+      segment_kind: "main",
+      // Workout Z2 con structure mono-zona duración-based: la rampa no añade
+      // tramos (main Z2), y el bloque aporta duración de fallback.
+      workout: {
+        id: nextBlockIdFor(opts.id),
+        description: `main ${opts.id}`,
+        structure: {
+          version: 1,
+          steps: [
+            { type: "interval", duration_s: opts.durationSeconds, target: { zone: "Z2" } },
+          ],
+        },
+        block: {
+          id: nextBlockIdFor(opts.id),
+          zone_code: "Z2",
+          disc_code: opts.disciplineCode ?? "ciclismo",
+          obj_name: null,
+          target_duration_seconds: opts.durationSeconds,
+          target_volume_meters: null,
+        },
+      } as unknown as WorkoutSummary,
+      custom_description: null,
+      duration_seconds: opts.durationSeconds,
+      volume_meters: null,
+      notes: null,
+      discipline_code: opts.disciplineCode,
+    };
+  }
+
+  // Ids de bloque estables por segmento (no importan al reparto por disciplina).
+  let blockCounter = 1000;
+  function nextBlockIdFor(_id: string): number {
+    return blockCounter++;
+  }
+
+  /** Sesión brick bici→carrera: main bici 60' + transición (hereda) + main carrera 15'. */
+  function brickSession(): SessionSummary {
+    return {
+      id: "sess-brick",
+      name: "Brick bici→carrera",
+      notes: null,
+      total_duration_estimate_s: null,
+      discipline: { id: 3, code: "ciclismo", name: "Ciclismo" },
+      segments: [
+        // Calentamiento Z1 suave: suprime el piso auto-ramp (deja el reparto
+        // limpio y determinista). Hereda ciclismo (no declara disciplina).
+        {
+          id: "wu",
+          position: 0,
+          segment_kind: "warmup",
+          workout: {
+            id: nextBlockIdFor("wu"),
+            description: "calentamiento",
+            structure: {
+              version: 1,
+              steps: [{ type: "interval", duration_s: 600, target: { zone: "Z1" } }],
+            },
+            block: {
+              id: nextBlockIdFor("wu"),
+              zone_code: "Z1",
+              disc_code: "ciclismo",
+              obj_name: null,
+              target_duration_seconds: 600,
+              target_volume_meters: null,
+            },
+          } as unknown as WorkoutSummary,
+          custom_description: null,
+          duration_seconds: 600,
+          volume_meters: null,
+          notes: null,
+          discipline_code: null,
+        },
+        mainSeg({ id: "bike", position: 1, disciplineCode: "ciclismo", durationSeconds: 3600 }),
+        // Transición: no declara disciplina → hereda ciclismo (la líder).
+        {
+          id: "t2",
+          position: 2,
+          segment_kind: "transition",
+          workout: null,
+          custom_description: "Transición bici→carrera",
+          duration_seconds: 120,
+          volume_meters: null,
+          notes: null,
+          discipline_code: null,
+        },
+        mainSeg({ id: "run", position: 3, disciplineCode: "carrera", durationSeconds: 900 }),
+      ],
+    };
+  }
+
+  it("bici→carrera: la carga cae en AMBAS disciplinas (no todo a bici)", () => {
+    const a = assignment({ session: brickSession() });
+    const loads = disciplineLoadsOf(a);
+    const byCode = Object.fromEntries(loads.map((d) => [d.disciplineCode, d]));
+
+    expect(Object.keys(byCode).sort()).toEqual(["carrera", "ciclismo"]);
+    // Ciclismo = warmup heredado (600) + main bici (3600) + transición
+    // heredada (120) = 4320 s.
+    expect(byCode["ciclismo"].duration_s).toBe(4320);
+    // Carrera VISIBLE = 900 s (antes TODO se contaba como ciclismo).
+    expect(byCode["carrera"].duration_s).toBe(900);
+  });
+
+  it("mono-disciplina: UNA entrada con la disciplina de la sesión (no regresión)", () => {
+    // baseSession() es natación pura (todos los segmentos heredan natacion).
+    const a = assignment();
+    const loads = disciplineLoadsOf(a);
+    expect(loads).toHaveLength(1);
+    expect(loads[0].disciplineCode).toBe("natacion");
+    // Misma carga que loadOf (segmentos efectivos), aquí atribuida a natación.
+    const l = loadOf(a);
+    expect(loads[0].volume_m).toBe(l.volume_m);
+    expect(loads[0].duration_s).toBe(l.duration_s);
+  });
+
+  it("workout simple (sin sesión): la disciplina del bloque, una entrada", () => {
+    const a = assignment({
+      session: null,
+      session_id: null,
+      workout_id: 1,
+      workout: {
+        id: 1,
+        description: "rodaje",
+        structure: null,
+        block: {
+          id: 1,
+          zone_code: "Z2",
+          disc_code: "ciclismo",
+          obj_name: null,
+          target_duration_seconds: 5400,
+          target_volume_meters: null,
+        },
+      } as unknown as WorkoutSummary,
+    });
+    const loads = disciplineLoadsOf(a);
+    expect(loads).toHaveLength(1);
+    expect(loads[0].disciplineCode).toBe("ciclismo");
+    expect(loads[0].duration_s).toBe(5400);
+  });
+});

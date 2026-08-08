@@ -13,6 +13,11 @@ import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
+  isBrickSession,
+  effectiveSegmentDiscipline,
+  type BrickSegmentInput,
+} from "@/lib/workouts/brick-split";
+import {
   projectWeeklyPmc,
   classifyTsb,
   computeRampSeries,
@@ -353,9 +358,19 @@ export async function fetchPeriodizationFotoWithClient(
             // FK explícita: workout_assignments tiene 3 FKs a workout_sessions
             // (session_id + override warmup/cooldown); sin desambiguar, PostgREST
             // aborta el embed y el TSS/ECO REAL de la foto salía vacío.
+            //
+            // BRICK (docs/specs/entrenos-complejos/transiciones-bricks.md §3.2):
+            // se traen los `session_segments` con su disciplina propia y su
+            // estructura para poder repartir el ECO real por segmento a su
+            // disciplina (bici→carrera cuenta la carrera como carrera, no como
+            // ciclismo). Una sesión mono-disciplina da lo mismo que antes.
             `microcycle_id, actual_tss,
              workout_sessions!workout_assignments_session_id_fkey ( discipline_id, total_duration_estimate_s,
-               disciplines ( code ) ),
+               disciplines ( code ),
+               session_segments ( duration_seconds, volume_meters,
+                 disciplines!session_segments_discipline_id_fkey ( code ),
+                 workouts ( structure,
+                   workout_blocks ( structure ) ) ) ),
              workouts ( structure,
                workout_blocks ( structure, discipline_id,
                  disciplines ( code ) ) )`,
@@ -437,6 +452,15 @@ export async function fetchPeriodizationFotoWithClient(
       discipline_id: number;
       total_duration_estimate_s: number | null;
       disciplines: { code: string } | null;
+      session_segments: Array<{
+        duration_seconds: number | null;
+        volume_meters: number | null;
+        disciplines: { code: string } | null;
+        workouts: {
+          structure: unknown | null;
+          workout_blocks: { structure: unknown | null } | null;
+        } | null;
+      }> | null;
     } | null;
     workouts: {
       structure: unknown | null;
@@ -738,9 +762,50 @@ export async function fetchPeriodizationFotoWithClient(
         // ECO real: desde estructuras de entreno.
         const ecoSessions: EcoSession[] = [];
         for (const a of assignments) {
+          const session = a.workout_sessions ?? null;
+          const sessionDiscipline = session?.disciplines?.code ?? null;
+          const segments = session?.session_segments ?? null;
+
+          // BRICK: una sesión con ≥2 disciplinas EFECTIVAS entre sus segmentos
+          // reparte su ECO POR SEGMENTO, cada uno con su disciplina propia
+          // (coalesce(segment, sesión) — regla de la columna nullable). Así la
+          // carrera de un bici→carrera cuenta como carrera (factor 1.0), no como
+          // ciclismo (factor 0.5). Ver transiciones-bricks.md §3.2: "cero cambios
+          // en la fórmula ECO, sólo en cómo se ALIMENTA".
+          const brickSegments: BrickSegmentInput[] = (segments ?? []).map((seg) => ({
+            disciplineCode: seg.disciplines?.code ?? null,
+            durationSeconds: seg.duration_seconds ?? null,
+            volumeMeters: seg.volume_meters ?? null,
+          }));
+
+          if (segments && isBrickSession(brickSegments, sessionDiscipline)) {
+            for (const seg of segments) {
+              const segDiscipline = effectiveSegmentDiscipline(
+                seg.disciplines?.code ?? null,
+                sessionDiscipline,
+              );
+              const segStructure = (seg.workouts?.structure ??
+                seg.workouts?.workout_blocks?.structure) as
+                | WorkoutStructure
+                | null
+                | undefined;
+              // Duración real del segmento (natación sin duration_s en structure
+              // usa sus metros, que la propia structure ya lleva; el segmento de
+              // bici/carrera aporta sus segundos).
+              const segDuration = seg.duration_seconds ?? null;
+              ecoSessions.push({
+                structure: segStructure,
+                disciplineCode: segDiscipline,
+                plannedDurationSeconds: segDuration,
+              });
+            }
+            continue;
+          }
+
+          // Mono-disciplina o workout simple: comportamiento previo, intacto.
           // Determinar disciplina: sesion (session_id) o bloque individual (workout_id).
           const discCode =
-            a.workout_sessions?.disciplines?.code ??
+            sessionDiscipline ??
             a.workouts?.workout_blocks?.disciplines?.code ??
             null;
           // Estructura: preferir workouts.structure (variacion); fallback workout_blocks.structure.
