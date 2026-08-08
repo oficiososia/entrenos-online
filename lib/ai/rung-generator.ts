@@ -794,6 +794,13 @@ export async function findOrGenerateRung(
     maxAttempts?: number;
     /** `ai_usage.tool` con el que imputar cada intento (verbo del copiloto). */
     usageTool?: string | null;
+    /**
+     * Metadatos de imputación que se mezclan en `ai_usage.metadata` de CADA
+     * intento. Sirven para poder PREGUNTARLE a la BD cuánto costó un trabajo
+     * concreto (p.ej. `{ seed_run_id }` para el testigo de una columna) en vez
+     * de estimarlo. `attempt` se escribe siempre al final y no es pisable.
+     */
+    usageMetadata?: Record<string, unknown> | null;
   } = {},
 ): Promise<RungProposal> {
   const tolerancia = params.tolerancia ?? DEFAULT_HARDNESS_TOLERANCE;
@@ -864,6 +871,7 @@ export async function findOrGenerateRung(
   try {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const prompt = buildRungPrompt(params, mechanic, targetVolume, references, feedback);
+      const attemptStartedAt = Date.now();
       const { object, usage } = await generateObject({
         model: modelFor("workout_variation"),
         schema: RungOutputSchema,
@@ -873,12 +881,16 @@ export async function findOrGenerateRung(
       });
 
       // Un registro POR INTENTO: cada reintento es una llamada real que se paga.
+      // `usageMetadata` lleva la imputación del trabajo que lo pidió (p.ej. el
+      // `seed_run_id` del testigo de una columna) para que el coste se pueda
+      // LEER de `ai_usage` en vez de estimarse.
       await recordAiUsage({
         task: "workout_variation",
         tool: opts.usageTool ?? null,
         usage,
         supabase,
-        metadata: { attempt },
+        durationMs: Date.now() - attemptStartedAt,
+        metadata: { ...(opts.usageMetadata ?? {}), attempt },
       });
 
       const text = object.text.trim();
