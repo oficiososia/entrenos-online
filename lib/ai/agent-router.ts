@@ -244,6 +244,74 @@ export function wantsSwimBlock(userText: string): boolean {
 }
 
 /**
+ * Señales de que el turno pide una PIEZA/edición de Swim Pro que SOLO tiene el
+ * agente natación: un bloque de técnica por una carencia vista en el agua, o
+ * cambiar UNA parte de una sesión dejando el resto. Deliberadamente léxicas y
+ * deterministas (sin LLM): son las intenciones que en `/chat` caían al agente
+ * de planificación (que no tiene `generate_swim_technique_block` ni
+ * `edit_swim_part`) y devolvían prosa o "sin resultados".
+ */
+const SWIM_TECHNIQUE_RE =
+  /\b(t[eé]cnica|drill|ejercicios?\s+de\s+t[eé]cnica)\b/i;
+const EDIT_PART_RE =
+  /\b(?:solo|s[oó]lo)\s+(?:el|la|los|las)\s+(?:main|calentamiento|t[eé]cnica|serie|vuelta a la calma|enfriamiento|cooldown|pull|kick|patada)\b|\b(?:cambia|c[aá]mbia|regenera|regen[eé]ra|reh[aá]z|quita|qu[ií]ta|otro|otra)\b[^\n]{0,40}\b(?:dejando|manteniendo|conservando|el resto|lo dem[aá]s|verbatim|igual)\b|\b(?:main|calentamiento|serie principal)\b[^\n]{0,30}\b(?:dejando|manteniendo|el resto|lo dem[aá]s)\b/i;
+
+/**
+ * ¿Este turno de `/chat` debe atenderlo el AGENTE NATACIÓN (que tiene las tools
+ * de Swim Pro: generate_swim_technique_block, edit_swim_part, transform, etc.)?
+ *
+ * `/chat` no trae contexto de biblioteca, así que no pasa por `routeLibraryAgent`
+ * y por defecto todo cae al agente de planificación. Pero una petición de
+ * NATACIÓN (crear/variar una serie, un bloque de técnica por una carencia,
+ * editar una parte, pegar/transformar un entreno) necesita el agente natación:
+ * el de planificación selecciona del catálogo, no genera técnica ni edita partes.
+ *
+ * Reglas (todas deterministas, sin LLM — es un filtro barato ANTES de la rama
+ * de planificación):
+ * - Bloque de TÉCNICA de natación (léxico de técnica + señal de natación/pieza
+ *   o carencia descrita): sí.
+ * - "cámbiame solo el main / la técnica dejando el resto" → edición de parte: sí.
+ * - Crear/variar/pegar natación: reutiliza las mismas señales que el router de
+ *   biblioteca (natación + intención, pieza de natación + intención, o pegado).
+ *
+ * NO se dispara para otras disciplinas (bici/carrera) ni para intenciones de
+ * planificación pura (proponer semana, resumir microciclo, etc.).
+ */
+export function isSwimAgentIntent(userText: string): boolean {
+  const text = (userText ?? "").trim();
+  if (text.length === 0) return false;
+
+  const mentionsOtherSport = /\b(ciclismo|bici|rodillo|carrera|correr|running|run|trote)\b/i.test(text);
+  if (mentionsOtherSport) return false;
+
+  const mentionsSwim = SWIM_RE.test(text);
+  const mentionsSwimPiece = SWIM_BLOCK_RE.test(text);
+  const wantsCreate = CREATE_INTENT_RE.test(text) || SEEDED_FROM_RE.test(text);
+  const wantsTransform = TRANSFORM_INTENT_RE.test(text);
+
+  // Técnica: "hazme técnica, se le cae el codo" / "un bloque de técnica de
+  // respiración". El léxico de técnica ya es señal de natación (pieza), así que
+  // basta con que aparezca junto a una intención de crear, o con una carencia
+  // descrita (verbos de "ver en el agua" no siempre son de crear).
+  if (SWIM_TECHNIQUE_RE.test(text) && (wantsCreate || mentionsSwim || mentionsSwimPiece)) {
+    return true;
+  }
+
+  // Editar UNA parte dejando el resto ("cámbiame solo el main").
+  if (EDIT_PART_RE.test(text)) return true;
+
+  // Crear/variar/pegar natación (mismas señales de alta confianza del router
+  // de biblioteca, sin la desambiguación por LLM: en `/chat` preferimos el
+  // agente de planificación cuando hay ambigüedad).
+  if (mentionsSwim && wantsCreate) return true;
+  if (mentionsSwimPiece && wantsCreate) return true;
+  if ((mentionsSwim || mentionsSwimPiece) && wantsTransform) return true;
+  if (looksLikePastedWorkout(text)) return true;
+
+  return false;
+}
+
+/**
  * Enruta un turno del copiloto de Biblioteca a un agente. Devuelve el id del
  * agente que debe responder.
  */

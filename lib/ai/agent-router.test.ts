@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 
 import {
   routeLibraryAgent,
+  isSwimAgentIntent,
   wantsSwimBlock,
   wantsSeededFromWorkout,
   looksLikePastedWorkout,
@@ -194,6 +195,49 @@ describe("routeLibraryAgent — pegar/transformar un entreno enruta a natacion",
         userText: "cámbiame este entreno de bici: 3x10' Z4 r=5'",
       }),
     ).toBe("biblioteca")
+  })
+})
+
+/**
+ * DESVÍO A NATACIÓN DESDE /chat: `/chat` manda SIEMPRE planningContext, así que
+ * no pasa por routeLibraryAgent. `isSwimAgentIntent` es el filtro que detecta
+ * una petición de natación (técnica, edición de parte, crear/variar/pegar) para
+ * que la ruta la mande al AGENTE NATACIÓN (único con generate_swim_technique_block
+ * y edit_swim_part) en vez de al de planificación, que solo selecciona catálogo.
+ */
+describe("isSwimAgentIntent — desvío a natación desde /chat", () => {
+  it("BLOQUE DE TÉCNICA por una carencia (hallazgo de QA) → true", () => {
+    expect(isSwimAgentIntent("hazme técnica de nado, se le cae el codo al respirar")).toBe(true)
+    expect(isSwimAgentIntent("hazme un bloque de técnica, se le cae el codo en el agarre")).toBe(true)
+    expect(isSwimAgentIntent("necesita técnica de respiración bilateral")).toBe(true)
+    expect(isSwimAgentIntent("un bloque de técnica de patada de 400")).toBe(true)
+  })
+
+  it("CAMBIAR SOLO UNA PARTE dejando el resto → true (edit_swim_part)", () => {
+    expect(isSwimAgentIntent("cámbiame el main dejando el resto")).toBe(true)
+    expect(isSwimAgentIntent("cámbiame solo el main")).toBe(true)
+    expect(isSwimAgentIntent("regenera la técnica pero deja lo demás igual")).toBe(true)
+    expect(isSwimAgentIntent("otro calentamiento para este entreno manteniendo el resto")).toBe(true)
+  })
+
+  it("crear/variar/transformar/pegar natación → true", () => {
+    expect(isSwimAgentIntent("genérame una serie de natación Z4")).toBe(true)
+    expect(isSwimAgentIntent("crea un entreno de crol con palas")).toBe(true)
+    expect(isSwimAgentIntent("cámbiame este entreno de crol para hacerlo con palas")).toBe(true)
+    expect(isSwimAgentIntent("8x100 Z4 c/1'40")).toBe(true)
+  })
+
+  it("intención de planificación pura o vacío → false (se queda en planificación)", () => {
+    expect(isSwimAgentIntent("prepárame la semana de Juan")).toBe(false)
+    expect(isSwimAgentIntent("¿cómo va el microciclo actual?")).toBe(false)
+    expect(isSwimAgentIntent("resume la semana")).toBe(false)
+    expect(isSwimAgentIntent("")).toBe(false)
+  })
+
+  it("otra disciplina no se desvía a natación → false", () => {
+    expect(isSwimAgentIntent("hazme un bloque de técnica de carrera")).toBe(false)
+    expect(isSwimAgentIntent("cámbiame el main de bici dejando el resto")).toBe(false)
+    expect(isSwimAgentIntent("crea un entreno de ciclismo Z3")).toBe(false)
   })
 })
 

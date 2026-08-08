@@ -26,6 +26,7 @@ import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import {
   routeLibraryAgent,
+  isSwimAgentIntent,
   agentToolNames,
   AGENT_META,
   type AgentId,
@@ -233,12 +234,15 @@ export async function POST(req: Request) {
   // Firma del agente que responde este turno (se emite al cliente y se persiste).
   let agentMeta: AgentMeta = AGENT_META.planificacion;
 
+  // Último texto del coach en este turno: lo usan tanto el orquestador de
+  // biblioteca (routeLibraryAgent) como el desvío a natación desde /chat.
+  const lastUserText = [...messages]
+    .reverse()
+    .map((m) => extractUserText(m))
+    .find((t) => t.length > 0) ?? "";
+
   if (libraryContext != null) {
     // Copiloto de Biblioteca = ORQUESTADOR: enruta el turno al especialista.
-    const lastUserText = [...messages]
-      .reverse()
-      .map((m) => extractUserText(m))
-      .find((t) => t.length > 0) ?? "";
     const discipline =
       typeof (libraryContext as { discipline?: unknown }).discipline === "string"
         ? ((libraryContext as { discipline: string }).discipline)
@@ -259,6 +263,17 @@ export async function POST(req: Request) {
         buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
       activeTools = selectTools("biblioteca");
     }
+  } else if (planningContext != null && isSwimAgentIntent(lastUserText)) {
+    // `/chat` trae planningContext SIEMPRE, pero una petición de NATACIÓN
+    // (bloque de técnica por una carencia, editar una parte, crear/variar/
+    // transformar una serie) necesita el AGENTE NATACIÓN: es el único con las
+    // tools de Swim Pro (generate_swim_technique_block, edit_swim_part,
+    // transform_swim_workout…). El agente de planificación solo selecciona del
+    // catálogo, así que antes devolvía prosa o "sin resultados". No le pasamos
+    // libraryContext (no hay); el prompt de natación funciona sin él.
+    agentMeta = AGENT_META.natacion;
+    systemPrompt = buildSwimAgentPrompt();
+    activeTools = selectTools("natacion");
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
     // Fetch methodology server-side so the METODOLOGÍA ACTIVA section is
