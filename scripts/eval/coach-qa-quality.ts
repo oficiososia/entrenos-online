@@ -10,6 +10,19 @@
  * Uso:
  *   npm run eval:coach-qa
  *
+ * ── A/B DE MODELO `chat` (gpt-5 vs gpt-5-mini) ────────────────────────────
+ * QUÉ COMPARA: la EXPERIENCIA del copiloto respondiendo preguntas de
+ * entrenador — calidad de la respuesta, uso de tools (search_knowledge /
+ * search_workouts / propose_family) y aprovechamiento del RAG. El modelo del
+ * AGENTE-bajo-prueba se toma de la env `CHAT_MODEL` (default gpt-5, el actual de
+ * la task `chat`). NO toca el default de producción. Aquí no hay LLM-juez: la
+ * salida (_coach-qa-report.json) la juzga el coach / entrenador-juez.
+ *
+ *   # baseline:
+ *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts
+ *   # candidato del A/B:
+ *   CHAT_MODEL=gpt-5-mini npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts
+ *
  * NOTE: search_knowledge se implementa inline con cliente service-role porque
  * @/lib/supabase/server usa cookies() de Next.js (no disponible en scripts).
  * La lógica es idéntica a lib/knowledge/search.ts + lib/ai/knowledge-tools.ts.
@@ -28,6 +41,12 @@ import {
   DEFAULT_MATCH_THRESHOLD,
   DEFAULT_MATCH_COUNT,
 } from "@/lib/knowledge/search";
+
+/**
+ * Modelo del AGENTE bajo prueba. Override del A/B de la task `chat` vía env
+ * `CHAT_MODEL`; sin ella, el default de prod (gpt-5). NO cambia prod.
+ */
+const CHAT_MODEL = process.env.CHAT_MODEL?.trim() || "gpt-5";
 
 /* -------------------------------------------------------------------------- */
 /* Preguntas                                                                   */
@@ -380,7 +399,7 @@ async function runQuestion(
   } as ToolSet;
 
   const result = await generateText({
-    model: openai("gpt-5"),
+    model: openai(CHAT_MODEL),
     system,
     prompt: q.question,
     tools,
@@ -410,6 +429,7 @@ async function main() {
   console.log("=".repeat(70));
   console.log("HARNESS DE CALIDAD — PREGUNTAS DE ENTRENADOR");
   console.log("=".repeat(70));
+  console.log(`Modelo del agente: ${CHAT_MODEL}`);
   console.log(`Preguntas: ${QUESTIONS.length}\n`);
 
   for (const q of QUESTIONS) {
@@ -480,6 +500,7 @@ async function main() {
     JSON.stringify(
       {
         runAt: new Date().toISOString(),
+        chatModel: CHAT_MODEL,
         summary: { total: QUESTIONS.length, ok, withToolUse, totalToolCalls },
         results,
       },

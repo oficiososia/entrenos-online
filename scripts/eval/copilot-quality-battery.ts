@@ -2,15 +2,26 @@
  * Batería de evals de CALIDAD del copiloto (propose_family / Opción A).
  *
  * Para una batería de peticiones representativas (disciplina × zona × objetivo):
- *  1. Pide a gpt-5 que diseñe los 10 niveles (igual que la tool propose_family).
+ *  1. Pide al AGENTE (modelo de la task `chat`, def. gpt-5) que diseñe los 10
+ *     niveles (igual que la tool propose_family).
  *  2. Chequeos DETERMINISTAS (estructura: 10 niveles, no vacíos, zona presente,
  *     peldaños paralelos).
- *  3. JUEZ LLM (gpt-5): puntúa 1-5 dominio del N10, coherencia de la progresión,
- *     realismo y estructura paralela; lista problemas y emite un veredicto.
+ *  3. JUEZ LLM (SIEMPRE gpt-5, fijo): puntúa 1-5 dominio del N10, coherencia de
+ *     la progresión, realismo y estructura paralela; lista problemas y veredicto.
  *  4. Informe agregado + JSON en scripts/eval/_copilot-quality-report.json.
  *
+ * ── A/B DE MODELO `chat` (gpt-5 vs gpt-5-mini) ────────────────────────────
+ * QUÉ COMPARA: la EXPERIENCIA del copiloto (calidad del diseño de familia) con
+ * el modelo actual de la task `chat` (gpt-5) frente a un candidato más barato
+ * (gpt-5-mini). El modelo del AGENTE-bajo-prueba se toma de la env `CHAT_MODEL`
+ * (default gpt-5); el modelo del JUEZ se deja FIJO en gpt-5 para que la vara de
+ * medir no cambie entre corridas. NO toca el default de producción de la task.
+ *
  * Uso:
+ *   # baseline (modelo actual de chat):
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/copilot-quality-battery.ts
+ *   # candidato del A/B:
+ *   CHAT_MODEL=gpt-5-mini npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/copilot-quality-battery.ts
  */
 
 import "dotenv/config";
@@ -20,6 +31,13 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import { LIBRARY_AGENT_SYSTEM_PROMPT } from "@/lib/ai/library-agent-prompt";
+
+/**
+ * Modelo del AGENTE bajo prueba (el copiloto). Override del A/B de la task
+ * `chat` vía env `CHAT_MODEL`; sin ella, el default de prod (gpt-5). El JUEZ
+ * NO usa esta variable: se queda fijo en gpt-5 para no mover la vara.
+ */
+const CHAT_MODEL = process.env.CHAT_MODEL?.trim() || "gpt-5";
 
 /* -------------------------------------------------------------------------- */
 /* Escenarios                                                                  */
@@ -87,7 +105,7 @@ async function designFamily(scenario: Scenario): Promise<ProposeFamily | null> {
     inputSchema: proposeFamilySchema,
   });
   const result = await generateText({
-    model: openai("gpt-5"),
+    model: openai(CHAT_MODEL),
     system: LIBRARY_AGENT_SYSTEM_PROMPT,
     prompt:
       scenario.request +
@@ -249,10 +267,12 @@ async function main() {
     );
   }
 
+  console.log(`Modelo del agente:     ${CHAT_MODEL} (juez fijo: gpt-5)`);
+
   const outPath = "scripts/eval/_copilot-quality-report.json";
   writeFileSync(
     outPath,
-    JSON.stringify({ avgAll, detPass, poor, rows }, null, 2),
+    JSON.stringify({ chatModel: CHAT_MODEL, judgeModel: "gpt-5", avgAll, detPass, poor, rows }, null, 2),
     "utf8",
   );
   console.log(`\nInforme detallado → ${outPath}`);
