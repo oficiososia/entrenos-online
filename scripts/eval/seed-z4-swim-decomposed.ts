@@ -71,11 +71,29 @@ interface LoteSession {
 const WARMUP_ROLES = new Set(["warmup", "drill", "kick", "preset"]);
 const COOLDOWN_ROLES = new Set(["cooldown"]);
 
-/* ── Doctrina de umbral: volumen EN Z4 por nivel ─────────────────────────────
- * Anclas de docs/metodologias/umbral-natacion-z4.md §4: N3=900, N5=1350, N7=1800.
- * Ajuste lineal exacto por esas 3 anclas → base(N) = 225·(N+1). Redondeo a 25. */
+/* ── Doctrina de umbral: volumen EN Z4 por nivel (perfil TRIATLETA) ───────────
+ * Fuente: docs/metodologias/umbral-natacion-z4.md §4 (tabla N1-N10). La tabla NO
+ * es lineal: SATURA hacia el techo triatleta ~2000 m — >2000 ya es magnitud de
+ * nadador (Martin & Whyte 2000). La recta anterior (225·(N+1)) pasaba por 3 anclas
+ * pero se salía por arriba desde N4 y llegaba a 2475 en N10 (2871 en pico) → volumen
+ * de nadador. Corregido: `base` = punto MEDIO del rango §4 de cada nivel. */
+const Z4_BASE_BY_LEVEL: Record<number, number> =
+  { 1: 475, 2: 600, 3: 800, 4: 975, 5: 1150, 6: 1350, 7: 1550, 8: 1650, 9: 1750, 10: 1900 };
+/** Tope del rango §4 por nivel: la semana PICO del mesociclo no lo rebasa. */
+const Z4_CEILING_BY_LEVEL: Record<number, number> =
+  { 1: 550, 2: 700, 3: 900, 4: 1100, 5: 1300, 6: 1500, 7: 1700, 8: 1800, 9: 1900, 10: 2000 };
 function z4TargetForLevel(n: number): number {
-  return Math.round((225 * (n + 1)) / 25) * 25;
+  return Z4_BASE_BY_LEVEL[n] ?? Math.round((225 * (n + 1)) / 25) * 25;
+}
+/* Incremento intra-mesociclo: lo justo para que el pico (base + 2·inc) aterrice en
+ * el TOPE §4 del nivel, nunca por encima. Redondeo a la baja a 25 m (la piscina
+ * manda). El % de incremento sale MENOR en los niveles altos por construcción
+ * (rango más estrecho) — doctrina: "lo que se aprieta con el nivel es el descanso,
+ * no los metros". Antes era un 8% plano que empujaba el pico fuera de la zona. */
+function z4IncrementForLevel(n: number): number {
+  const base = z4TargetForLevel(n);
+  const ceil = Z4_CEILING_BY_LEVEL[n] ?? base;
+  return Math.max(0, Math.floor((ceil - base) / 2 / 25) * 25);
 }
 
 /* ── Parsing determinista de notación → estructura ───────────────────────────*/
@@ -190,7 +208,7 @@ function buildFamily(objectiveCode: string, name: string, decs: Decomposed[]): F
   const byLevel: Record<string, { base: number; increment: number }> = {};
   for (let n = 1; n <= 10; n++) {
     const base = z4TargetForLevel(n);
-    byLevel[`N${n}`] = { base, increment: Math.max(0, Math.round(base * 0.08)) };
+    byLevel[`N${n}`] = { base, increment: z4IncrementForLevel(n) };
   }
   const rule: ProgressionRules = { weeks: 4, deload_week: 4, deload_pct: 0.6, dimension: "distance_m", by_level: byLevel };
 
