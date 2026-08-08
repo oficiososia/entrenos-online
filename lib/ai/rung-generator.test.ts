@@ -36,6 +36,9 @@ import {
   findOrGenerateRung,
   deriveMechanic,
   checkHardLaw,
+  checkMechanic,
+  collectWorkDistances,
+  isLegalRepDistance,
   volumeMatches,
   DEFAULT_HARDNESS_TOLERANCE,
   DEFAULT_MAX_ATTEMPTS,
@@ -70,6 +73,35 @@ const HARD_HIGH = measureHardness(SIB_HIGH, { targetZone: "Z5" })
 
 const COORD: RungCoordinate = {
   discipline_code: "ciclismo",
+  zone_code: "Z5",
+  objective_code: "umbral",
+  level_n: 5,
+}
+
+/** repeat(reps){ interval(distMeters,zone) ; rest(restSeconds en tiempo) } — carrera/natación (metros). */
+function distStructure(
+  reps: number,
+  distMeters: number,
+  restSeconds: number,
+  zone = "Z4",
+  poolLengthM?: number,
+): WorkoutStructure {
+  const children: Step[] = [{ type: "interval", distance_m: distMeters, target: { zone } }]
+  if (restSeconds > 0) children.push({ type: "rest", duration_s: restSeconds, target: { zone: "Z1" } })
+  const s: WorkoutStructure = { version: 1, steps: [{ type: "repeat", reps, children }] }
+  if (poolLengthM) s.pool_length_m = poolLengthM
+  return s
+}
+
+const COORD_RUN_Z4: RungCoordinate = {
+  discipline_code: "carrera",
+  zone_code: "Z4",
+  objective_code: "desarrollo_habilidad",
+  level_n: 5,
+}
+
+const COORD_SWIM_Z5: RungCoordinate = {
+  discipline_code: "natacion",
   zone_code: "Z5",
   objective_code: "umbral",
   level_n: 5,
@@ -278,6 +310,109 @@ describe("checkHardLaw", () => {
 })
 
 /* ========================================================================== */
+/* Unitarias puras: guardarraíl de mecánica                                   */
+/* ========================================================================== */
+
+describe("collectWorkDistances", () => {
+  it("recoge las distancias de trabajo, ignora los descansos (no expande reps: dedup vía Set aguas arriba)", () => {
+    const s = distStructure(16, 1000, 90) // 16x1000 r=1'30" (descanso en tiempo, no en metros)
+    expect(collectWorkDistances(s)).toEqual([1000])
+  })
+
+  it("multi-distancia: recoge cada distancia distinta", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 2500, target: { zone: "Z5" } },
+        { type: "interval", distance_m: 2000, target: { zone: "Z5" } },
+        { type: "interval", distance_m: 1500, target: { zone: "Z5" } },
+      ],
+    }
+    expect(new Set(collectWorkDistances(s))).toEqual(new Set([2500, 2000, 1500]))
+  })
+})
+
+describe("isLegalRepDistance", () => {
+  const anchor = new Set([1000])
+
+  it("mecánica (a): la distancia intacta del ancla es legal", () => {
+    expect(isLegalRepDistance(1000, anchor, false, 25)).toBe(true)
+  })
+
+  it("mecánica (b): un divisor entero (mitad/cuarto/quinto) es legal", () => {
+    expect(isLegalRepDistance(500, anchor, false, 25)).toBe(true)
+    expect(isLegalRepDistance(250, anchor, false, 25)).toBe(true)
+    expect(isLegalRepDistance(200, anchor, false, 25)).toBe(true)
+  })
+
+  it("700 desde 1000 es ILEGAL (no divide entero): la deriva de nano", () => {
+    expect(isLegalRepDistance(700, anchor, false, 25)).toBe(false)
+  })
+
+  it("natación: un divisor que NO es múltiplo de piscina se rechaza", () => {
+    // 1000/3 no es entero; probamos un anchor donde el divisor existe pero no
+    // cuadra con la piscina: ancla 300, split 100 (múltiplo de 25 y 50) vs 60.
+    const swimAnchor = new Set([300])
+    expect(isLegalRepDistance(100, swimAnchor, true, 50)).toBe(true) // 300/3, y 100 múltiplo de 50
+    expect(isLegalRepDistance(60, swimAnchor, true, 50)).toBe(false) // 300/5 entero, pero 60 no es múltiplo de 50
+  })
+
+  it("sin ancla de distancia no bloquea nada", () => {
+    expect(isLegalRepDistance(700, new Set<number>(), false, 25)).toBe(true)
+  })
+})
+
+describe("checkMechanic", () => {
+  const anchor = new Set([1000])
+
+  it("estilo coach (500 y 1000 desde ancla 1000) NO viola", () => {
+    const coach = distStructure(10, 500, 60, "Z4") // 10x500Z4
+    expect(checkMechanic(coach, anchor, "m", "carrera").violations).toEqual([])
+    const coach1000 = distStructure(9, 1000, 90, "Z4")
+    expect(checkMechanic(coach1000, anchor, "m", "carrera").violations).toEqual([])
+  })
+
+  it("estilo nano (700 desde ancla 1000) es RECHAZADO", () => {
+    const nano = distStructure(9, 700, 90, "Z4") // 9x700Z4: 700 no divide 1000
+    const check = checkMechanic(nano, anchor, "m", "carrera")
+    expect(check.violations.length).toBeGreaterThan(0)
+    expect(check.violations[0]).toContain("700")
+  })
+
+  it("celda de TIEMPO: no aplica (unit 's' → sin violaciones)", () => {
+    const s = timeStructure(3, 200, 60)
+    expect(checkMechanic(s, anchor, "s", "ciclismo").violations).toEqual([])
+  })
+
+  it("natación: split no-múltiplo de piscina se rechaza", () => {
+    const swimAnchor = new Set([300])
+    const bad = distStructure(5, 60, 30, "Z5") // 5x60: 300/5 entero pero 60 no múltiplo de 50
+    expect(checkMechanic(bad, swimAnchor, "m", "natacion", 50).violations.length).toBeGreaterThan(0)
+    const good = distStructure(3, 100, 30, "Z5") // 3x100: 300/3, 100 múltiplo de 50
+    expect(checkMechanic(good, swimAnchor, "m", "natacion", 50).violations).toEqual([])
+  })
+
+  it("los descansos NO disparan el guardarraíl (aunque su distancia sea ilegal)", () => {
+    // Trabajo legal (500 desde 1000) + un descanso EN METROS de 700 (ilegal si
+    // se validara). El descanso no debe contar.
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", distance_m: 500, target: { zone: "Z4" } },
+            { type: "rest", distance_m: 700, target: { zone: "Z1" } },
+          ],
+        },
+      ],
+    }
+    expect(checkMechanic(s, anchor, "m", "carrera").violations).toEqual([])
+  })
+})
+
+/* ========================================================================== */
 /* Integración: findOrGenerateRung                                            */
 /* ========================================================================== */
 
@@ -417,6 +552,128 @@ describe("findOrGenerateRung — GENERAR", () => {
     expect(generateObjectMock).toHaveBeenCalledTimes(2)
     expect(result.texto).toBe(goodText)
     expect(result.avisos.every((a) => !a.includes("ley_dura"))).toBe(true)
+  })
+
+  it("guardarraíl de mecánica: un estilo coach (500/1000 desde ancla 1000) PASA", async () => {
+    // Celda carrera Z4 en METROS. Ancla = las distancias de los hermanos (1000).
+    // Hermanos lejos del objetivo para forzar generación.
+    const anchor16 = distStructure(16, 1000, 90, "Z4") // 16x1000 (N10, dureza ~0.06)
+    const anchor7 = distStructure(7, 1000, 90, "Z4") // 7x1000 (dureza ~0.14)
+    const supabase = supabaseForCell([
+      sib(1, 10, '16x1000Z4 r=1\'30"', anchor16),
+      sib(2, 5, '7x1000Z4 r=1\'30"', anchor7),
+    ])
+
+    // Generado estilo coach: 10x500 (mecánica b legal: 1000/2), volumen 5000 m
+    // = igual que el ancla (mediana 7000? — no: usamos volumen del ancla). Para
+    // que cuadre volumen, generamos 10x500 = 5000 y pedimos ese volumen objetivo.
+    const goodText = '10x500Z4 r=1\'30"'
+    const goodStruct = parseWorkoutDescription(goodText, "carrera").structure!
+    const goodMeasured = measureHardness(goodStruct, { targetZone: "Z4" })
+    expect(goodMeasured.unit).toBe("m")
+
+    mockLlmText(goodText)
+
+    const result = await findOrGenerateRung(supabase, {
+      ...COORD_RUN_Z4,
+      durezaObjetivo: goodMeasured.hardness,
+      volumen: { modo: "objetivo", valor: goodMeasured.zoneSeconds },
+    })
+
+    expect(result.origen).toBe("generado")
+    expect(result.texto).toBe(goodText)
+    expect(result.avisos.every((a) => !a.includes("mecanica_ilegal"))).toBe(true)
+    expect(generateObjectMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("guardarraíl de mecánica: un estilo nano (700 desde ancla 1000) es RECHAZADO y reintenta", async () => {
+    const anchor16 = distStructure(16, 1000, 90, "Z4")
+    const anchor7 = distStructure(7, 1000, 90, "Z4")
+    const supabase = supabaseForCell([
+      sib(1, 10, '16x1000Z4 r=1\'30"', anchor16),
+      sib(2, 5, '7x1000Z4 r=1\'30"', anchor7),
+    ])
+
+    const badText = '9x700Z4 r=1\'30"' // 700 no divide 1000: distancia de repetición ILEGAL
+    const goodText = '9x500Z4 r=1\'30"' // 500 = 1000/2: legal; mismo volumen 4500 m
+    const goodStruct = parseWorkoutDescription(goodText, "carrera").structure!
+    const goodMeasured = measureHardness(goodStruct, { targetZone: "Z4" })
+
+    // El intento malo mide la MISMA dureza y volumen que el bueno (ambos c≈d≈,
+    // 4500 m): sin el guardarraíl de mecánica, 9x700 cuadraría a la primera.
+    const badStruct = parseWorkoutDescription(badText, "carrera").structure!
+    const badMeasured = measureHardness(badStruct, { targetZone: "Z4" })
+    expect(badMeasured.zoneSeconds).toBe(6300) // 9x700
+    expect(goodMeasured.zoneSeconds).toBe(4500) // 9x500
+
+    mockLlmText(badText)
+    mockLlmText(goodText)
+
+    const result = await findOrGenerateRung(supabase, {
+      ...COORD_RUN_Z4,
+      durezaObjetivo: goodMeasured.hardness,
+      volumen: { modo: "objetivo", valor: goodMeasured.zoneSeconds }, // 4500 m
+    })
+
+    // Intento 1 (9x700) falla por MECÁNICA (700 ilegal) aunque el volumen no
+    // cuadre también — lo que importa es que NO se acepta y se reintenta.
+    expect(generateObjectMock).toHaveBeenCalledTimes(2)
+    expect(result.texto).toBe(goodText)
+    expect(result.avisos.every((a) => !a.includes("mecanica_ilegal"))).toBe(true)
+  })
+
+  it("guardarraíl de mecánica: si el nano NUNCA corrige, se devuelve el mejor MARCADO como mecanica_ilegal", async () => {
+    const anchor16 = distStructure(16, 1000, 90, "Z4")
+    const anchor7 = distStructure(7, 1000, 90, "Z4")
+    const supabase = supabaseForCell([
+      sib(1, 10, '16x1000Z4 r=1\'30"', anchor16),
+      sib(2, 5, '7x1000Z4 r=1\'30"', anchor7),
+    ])
+
+    const badText = '9x700Z4 r=1\'30"' // ilegal en TODOS los intentos
+    const badStruct = parseWorkoutDescription(badText, "carrera").structure!
+    const badMeasured = measureHardness(badStruct, { targetZone: "Z4" })
+
+    generateObjectMock.mockResolvedValue({ object: { text: badText, rationale: "test" } })
+
+    const result = await findOrGenerateRung(supabase, {
+      ...COORD_RUN_Z4,
+      durezaObjetivo: badMeasured.hardness,
+      volumen: { modo: "objetivo", valor: badMeasured.zoneSeconds }, // 6300 m: cuadra el volumen, solo falla la mecánica
+    })
+
+    expect(generateObjectMock).toHaveBeenCalledTimes(DEFAULT_MAX_ATTEMPTS)
+    expect(result.origen).toBe("generado")
+    expect(result.avisos.some((a) => a.includes("mecanica_ilegal"))).toBe(true)
+  })
+
+  it("guardarraíl de mecánica en NATACIÓN: un split no-múltiplo de piscina se rechaza y reintenta", async () => {
+    // Celda natación Z5 en metros, piscina de 50. Ancla = 300 (hermanos).
+    const anchorA = distStructure(6, 300, 60, "Z5", 50) // 6x300 (piscina 50)
+    const anchorB = distStructure(4, 300, 60, "Z5", 50)
+    const supabase = supabaseForCell([
+      sib(1, 1, "6x300Z5 r=1'", anchorA),
+      sib(2, 10, "4x300Z5 r=1'", anchorB),
+    ])
+
+    const badText = "5x60Z5 r=1'" // 300/5 entero PERO 60 no es múltiplo de 50 → ilegal en natación
+    const goodText = "9x100Z5 r=1'" // 300/3, 100 múltiplo de 50 → legal; 900 m
+    const goodStruct = parseWorkoutDescription(goodText, "natacion").structure!
+    const goodMeasured = measureHardness(goodStruct, { targetZone: "Z5" })
+    expect(goodMeasured.unit).toBe("m")
+
+    mockLlmText(badText)
+    mockLlmText(goodText)
+
+    const result = await findOrGenerateRung(supabase, {
+      ...COORD_SWIM_Z5,
+      durezaObjetivo: goodMeasured.hardness,
+      volumen: { modo: "objetivo", valor: goodMeasured.zoneSeconds }, // 900 m
+    })
+
+    expect(generateObjectMock).toHaveBeenCalledTimes(2)
+    expect(result.texto).toBe(goodText)
+    expect(result.avisos.every((a) => !a.includes("mecanica_ilegal"))).toBe(true)
   })
 
   it("mecánica 'volumen' con volumen fijo: avisa que aproxima con densidad/continuidad", async () => {

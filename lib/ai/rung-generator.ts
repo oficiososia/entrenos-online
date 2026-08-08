@@ -324,6 +324,125 @@ export function checkHardLaw(
   return { violations };
 }
 
+/* ========================================================================== */
+/* Guardarraíl de MECÁNICA (distancia de repetición legal desde el ancla)      */
+/* ========================================================================== */
+
+/**
+ * Longitud de piscina por defecto cuando la estructura no la declara (el parser
+ * hoy nunca rellena `pool_length_m`). 25 es la piscina estándar del catálogo y
+ * la MÁS permisiva: cualquier distancia legal en una piscina de 50 (múltiplo de
+ * 50) es también múltiplo de 25, así que asumir 25 nunca rechaza de más un
+ * entreno de 50 m. Solo se usa para la comprobación de "múltiplo de piscina" del
+ * guardarraíl de mecánica en NATACIÓN.
+ */
+export const DEFAULT_POOL_LENGTH_M = 25;
+
+/**
+ * Distancias de trabajo (en metros) de una estructura: cada `interval` que NO es
+ * `rest`, con su `distance_m`. Es la materia prima de la mecánica: el conjunto
+ * de "distancias de repetición" de un peldaño. Los descansos NO cuentan (la
+ * mecánica no valida el descanso). Se ignoran los pasos en tiempo (`duration_s`):
+ * el guardarraíl de mecánica es para celdas de DISTANCIA (ver `checkMechanic`).
+ *
+ * NO expande los `repeat`: recorre cada nodo `interval` una vez. La mecánica se
+ * juzga por el CONJUNTO de distancias distintas (`16x1000` aporta un solo `1000`),
+ * no por cuántas veces se repite cada una — quien lo consume deduplica con `Set`.
+ */
+export function collectWorkDistances(structure: WorkoutStructure): number[] {
+  const out: number[] = [];
+  const visit = (steps: readonly Step[]) => {
+    for (const s of steps) {
+      if (s.children) visit(s.children);
+      if (s.type === "rest") continue;
+      if (typeof s.distance_m === "number" && s.distance_m > 0) out.push(s.distance_m);
+    }
+  };
+  visit(structure.steps ?? []);
+  return out;
+}
+
+/**
+ * Distancias de repetición LEGALES derivadas del ancla (el catálogo real de la
+ * celda: coach + ya generado). Una distancia `d` de un peldaño generado es legal
+ * si, para ALGUNA distancia `A` del ancla:
+ *   (a) `d === A`           — mecánica (a): quitar repeticiones, distancia intacta.
+ *   (b) `A % d === 0`       — mecánica (b): PARTIR la serie del ancla en trozos
+ *                             enteros y coherentes (mitad/cuarto/…). Ej.: 1000→500
+ *                             sí (1000%500=0); 1000→700 NO (1000%700≠0).
+ * En NATACIÓN, además, un SPLIT (b) debe ser múltiplo de la longitud de piscina
+ * (`poolLengthM`): no se puede nadar 333 m en una piscina de 25/50. La distancia
+ * IGUAL (a) no exige el múltiplo — si el coach la usa, es legal por definición.
+ *
+ * `anchorDistances` es el CONJUNTO de distancias de trabajo del ancla (sin
+ * repetir); vacío ⇒ no hay ancla de distancia contra la que medir y `isLegalRepDistance`
+ * no puede afirmar nada (devuelve true: no bloquea lo que no puede juzgar).
+ */
+export function isLegalRepDistance(
+  d: number,
+  anchorDistances: ReadonlySet<number>,
+  isSwim: boolean,
+  poolLengthM: number,
+): boolean {
+  if (anchorDistances.size === 0) return true;
+  if (anchorDistances.has(d)) return true; // mecánica (a): distancia intacta
+  for (const anchor of anchorDistances) {
+    if (anchor % d === 0) {
+      // mecánica (b): split entero. En natación, además, múltiplo de piscina.
+      if (!isSwim || d % poolLengthM === 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Resultado del guardarraíl de mecánica sobre una pieza generada. */
+export interface MechanicCheck {
+  /** Vacío si toda distancia de repetición deriva legalmente del ancla. */
+  violations: string[];
+}
+
+/**
+ * GUARDARRAÍL DETERMINISTA DE MECÁNICA. Rechaza cualquier distancia de
+ * repetición del peldaño generado que no derive legalmente del ancla
+ * (ver `isLegalRepDistance`). Es la red que `measureHardness` no tiende: la
+ * dureza mide densidad/continuidad y no distingue un `9x700` de un `9x1000` en
+ * la misma zona, así que una distancia ILEGAL (700 desde 1000) pasaba el filtro
+ * de dureza y llegaba al catálogo (deriva verificada de gpt-5-nano, A/B
+ * ab-variation-mini-vs-nano.md).
+ *
+ * Solo aplica a celdas de DISTANCIA (`anchorUnit === "m"`): partir metros en
+ * trozos coherentes es la mecánica (b) del coach. En celdas de TIEMPO, "partir"
+ * es continuo (1'30" en cualquier reparto) y no hay una noción de "distancia de
+ * repetición ilegal" — se devuelve sin violaciones.
+ */
+export function checkMechanic(
+  structure: WorkoutStructure,
+  anchorDistances: ReadonlySet<number>,
+  anchorUnit: Unit,
+  discipline: DisciplineCode,
+  poolLengthM: number = DEFAULT_POOL_LENGTH_M,
+): MechanicCheck {
+  const violations: string[] = [];
+  if (anchorUnit !== "m" || anchorDistances.size === 0) return { violations };
+
+  const isSwim = discipline === "natacion";
+  const legalList = [...anchorDistances].sort((a, b) => a - b).join(", ");
+  const seen = new Set<number>();
+  for (const d of collectWorkDistances(structure)) {
+    if (seen.has(d)) continue;
+    seen.add(d);
+    if (!isLegalRepDistance(d, anchorDistances, isSwim, poolLengthM)) {
+      violations.push(
+        `distancia de repetición ${d} m no deriva del ancla: no es ninguna de sus distancias ` +
+          `[${legalList}] ni un troceo entero de ellas` +
+          (isSwim ? ` (múltiplo de piscina ${poolLengthM} m)` : "") +
+          ` — mecánica (b) es PARTIR (1000→500 sí, 1000→700 NO), no restar metros`,
+      );
+    }
+  }
+  return { violations };
+}
+
 /** ¿`measured` está a menos de `toleranceRatio` (relativo) de `target`? */
 export function volumeMatches(
   measured: number,
@@ -664,6 +783,14 @@ LEY DURA (doctrina §2 — no negociable, se verifica después de generar):
 - El peldaño es ZONA-RELATIVO: nunca metas un ritmo/pace concreto, solo la zona.
 - La ZONA y el OBJETIVO se mantienen fijos: no los cambies.
 
+MECÁNICA DE LA DISTANCIA (celdas de metros — se verifica después de generar):
+Tienes DOS palancas para cambiar la distancia de repetición, y solo dos:
+  (a) QUITAR/AÑADIR repeticiones enteras, con la MISMA distancia por serie (16x1000 → 9x1000).
+  (b) PARTIR la serie del ancla en trozos COHERENTES: mitad, cuarto, quinto… — un
+      divisor ENTERO de una distancia del ancla, y en natación además múltiplo de
+      la piscina. 1000 → 500 SÍ (1000/2). 1000 → 250 SÍ (1000/4). 1000 → 700 NO
+      (700 no divide 1000: no sale de partir nada). (b) es PARTIR, NUNCA restar metros.
+
 ESTILO (doctrina §4, "el coach edita una isla"): parte de los hermanos que se
 te dan como referencia y cambia SOLO lo necesario para tocar dureza/volumen.
 No reinventes la sesión ni cambies su estilo de notación.
@@ -676,6 +803,7 @@ function buildRungPrompt(
   targetVolume: VolumeAnchor,
   references: SiblingMeasured[],
   feedback: string | null,
+  anchorDistances: ReadonlySet<number>,
 ): string {
   const referencesSection =
     references.length === 0
@@ -701,6 +829,11 @@ ${MECHANIC_GUIDANCE[mechanic]}
 - Volumen en zona objetivo: ${formatAmount(targetVolume.amount, targetVolume.unit)} EXACTOS (${targetVolume.unit === "m" ? "distancia" : "tiempo"} — usa esa dimensión).
 `;
 
+  if (targetVolume.unit === "m" && anchorDistances.size > 0) {
+    const anchorList = [...anchorDistances].sort((a, b) => a - b).join(", ");
+    prompt += `- Distancias del ancla: [${anchorList}] m. La distancia por serie que uses debe ser UNA de ellas, o un troceo ENTERO de una de ellas (divisor exacto${params.discipline_code === "natacion" ? ", y múltiplo de la piscina" : ""}). NO inventes una distancia intermedia (ej.: desde 1000, usa 1000/500/250/200, NUNCA 700).\n`;
+  }
+
   if (feedback) {
     prompt += `\n## Tu intento anterior no cuadró — corrígelo\n${feedback}\n`;
   }
@@ -719,7 +852,19 @@ interface VerifyOutcome {
   desviacion: number;
   volumeOk: boolean;
   lawViolations: string[];
+  mechanicViolations: string[];
   ok: boolean;
+}
+
+/**
+ * Contexto de mecánica para la verificación de un intento: el conjunto de
+ * distancias de trabajo del ANCLA (catálogo real de la celda) y la longitud de
+ * piscina. Vacío `anchorDistances` (celda de tiempo o sin distancias de trabajo)
+ * ⇒ el guardarraíl de mecánica no bloquea nada.
+ */
+interface MechanicContext {
+  anchorDistances: ReadonlySet<number>;
+  poolLengthM: number;
 }
 
 type VerifyResult = { outcome: VerifyOutcome; feedback: string } | { parseError: string };
@@ -730,6 +875,7 @@ function verifyAttempt(
   durezaObjetivo: number,
   tolerancia: number,
   targetVolume: VolumeAnchor,
+  mechanicCtx: MechanicContext,
   volumeToleranceRatio: number = DEFAULT_VOLUME_TOLERANCE_RATIO,
 ): VerifyResult {
   const parsed = parseWorkoutDescription(text, coord.discipline_code);
@@ -748,7 +894,18 @@ function verifyAttempt(
   const desviacion = Math.abs(metrics.hardness - durezaObjetivo);
   const volumeOk = volumeMatches(metrics.zoneSeconds, targetVolume.amount, volumeToleranceRatio);
   const law = checkHardLaw(structure, metrics, coord, targetVolume.unit);
-  const ok = desviacion <= tolerancia && volumeOk && law.violations.length === 0;
+  // Guardarraíl de mecánica: ninguna distancia de repetición ilegal (no derivada
+  // del ancla). measureHardness no lo ve — un 9x700 y un 9x1000 miden dureza
+  // parecida — así que sin esta comprobación la deriva pasaría el filtro.
+  const mechanic = checkMechanic(
+    structure,
+    mechanicCtx.anchorDistances,
+    targetVolume.unit,
+    coord.discipline_code,
+    mechanicCtx.poolLengthM,
+  );
+  const ok =
+    desviacion <= tolerancia && volumeOk && law.violations.length === 0 && mechanic.violations.length === 0;
 
   const feedbackParts: string[] = [];
   if (!volumeOk) {
@@ -767,17 +924,28 @@ function verifyAttempt(
   if (law.violations.length > 0) {
     feedbackParts.push(`Ley dura incumplida: ${law.violations.join("; ")}.`);
   }
+  if (mechanic.violations.length > 0) {
+    feedbackParts.push(`Mecánica ilegal: ${mechanic.violations.join("; ")}.`);
+  }
 
   return {
-    outcome: { structure, metrics, desviacion, volumeOk, lawViolations: law.violations, ok },
+    outcome: {
+      structure,
+      metrics,
+      desviacion,
+      volumeOk,
+      lawViolations: law.violations,
+      mechanicViolations: mechanic.violations,
+      ok,
+    },
     feedback: feedbackParts.join(" "),
   };
 }
 
-/** Compara dos intentos para quedarse con el "mejor" cuando ninguno cuadra del todo: cumplir ley+volumen SIEMPRE gana sobre estar más cerca en dureza (nunca se cuela un 40x400 solo porque su dureza casualmente encajaba). */
+/** Compara dos intentos para quedarse con el "mejor" cuando ninguno cuadra del todo: cumplir ley+volumen+mecánica SIEMPRE gana sobre estar más cerca en dureza (nunca se cuela un 40x400 ni un 9x700 solo porque su dureza casualmente encajaba). */
 function isBetterAttempt(a: VerifyOutcome, b: VerifyOutcome): boolean {
-  const aCompliant = a.volumeOk && a.lawViolations.length === 0;
-  const bCompliant = b.volumeOk && b.lawViolations.length === 0;
+  const aCompliant = a.volumeOk && a.lawViolations.length === 0 && a.mechanicViolations.length === 0;
+  const bCompliant = b.volumeOk && b.lawViolations.length === 0 && b.mechanicViolations.length === 0;
   if (aCompliant !== bCompliant) return aCompliant;
   return a.desviacion < b.desviacion;
 }
@@ -857,6 +1025,21 @@ export async function findOrGenerateRung(
     .sort((a, b) => Math.abs(a.metrics.hardness - params.durezaObjetivo) - Math.abs(b.metrics.hardness - params.durezaObjetivo))
     .slice(0, 3);
 
+  // ANCLA de mecánica: el conjunto de distancias de trabajo del catálogo real de
+  // la celda (coach + ya generado). De ahí derivan las distancias de repetición
+  // LEGALES (misma distancia, o troceo entero coherente — ver checkMechanic).
+  // Solo tiene sentido en celdas de DISTANCIA (unit 'm'); en tiempo queda vacío.
+  const anchorDistances: ReadonlySet<number> =
+    targetVolume.unit === "m"
+      ? new Set(measured.flatMap((s) => (s.structure ? collectWorkDistances(s.structure) : [])))
+      : new Set<number>();
+  // Longitud de piscina: la que declare cualquier hermano medible; si ninguno la
+  // declara (el parser hoy no la rellena), el default permisivo (25).
+  const poolLengthM =
+    measured.find((s) => typeof s.structure?.pool_length_m === "number")?.structure?.pool_length_m ??
+    DEFAULT_POOL_LENGTH_M;
+  const mechanicCtx: MechanicContext = { anchorDistances, poolLengthM };
+
   const controller = new AbortController();
   // workout_variation es un modelo "mini" (structured output acotado, ver
   // model-config.ts); 90s cubre hasta `maxAttempts` llamadas secuenciales con
@@ -870,7 +1053,7 @@ export async function findOrGenerateRung(
 
   try {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const prompt = buildRungPrompt(params, mechanic, targetVolume, references, feedback);
+      const prompt = buildRungPrompt(params, mechanic, targetVolume, references, feedback, anchorDistances);
       const attemptStartedAt = Date.now();
       const { object, usage } = await generateObject({
         model: modelFor("workout_variation"),
@@ -894,7 +1077,15 @@ export async function findOrGenerateRung(
       });
 
       const text = object.text.trim();
-      const verified = verifyAttempt(text, params, params.durezaObjetivo, tolerancia, targetVolume, volumeToleranceRatio);
+      const verified = verifyAttempt(
+        text,
+        params,
+        params.durezaObjetivo,
+        tolerancia,
+        targetVolume,
+        mechanicCtx,
+        volumeToleranceRatio,
+      );
 
       if ("parseError" in verified) {
         attemptAvisos.push(`intento ${attempt}: ${verified.parseError}`);
@@ -942,6 +1133,9 @@ export async function findOrGenerateRung(
   }
   if (best.lawViolations.length > 0) {
     finalAvisos.push(`ley_dura_incumplida: ${best.lawViolations.join("; ")}`);
+  }
+  if (best.mechanicViolations.length > 0) {
+    finalAvisos.push(`mecanica_ilegal: ${best.mechanicViolations.join("; ")}`);
   }
 
   return {
