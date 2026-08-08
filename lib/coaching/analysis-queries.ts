@@ -5,7 +5,6 @@ import {
   type AssignmentRow,
   type MicrocycleRow,
   type PeriodizationDetail,
-  type WorkoutSummary,
 } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
@@ -90,7 +89,7 @@ interface ZoneDuration {
  * efectivo con workout. Cuando el workout trae una `structure` MULTI-ZONA (un
  * main `Z3-Z5`, un `30x50 Z3-Z4`, o una RAMPA `Z2-Z4`), el par se ABRE en uno
  * por zona: la duración real del bloque se reparte en proporción al split de la
- * structure (`zoneDurationsForWorkout` → `sessionZoneSplit`), en vez de
+ * structure (`zoneDurationsForStructure` → `sessionZoneSplit`), en vez de
  * atribuirse toda a la zona titular `block.zone_code`. Un workout mono-zona (o
  * sin structure) da EXACTAMENTE lo mismo que antes (no regresión). La duración
  * prioriza la del bloque/segmento; si no hay, devuelve 0 (no se puede atribuir
@@ -101,14 +100,20 @@ interface ZoneDuration {
  */
 export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
   // Sesión compuesta → uno o VARIOS pares por segmento (varios si su workout
-  // trae una structure multi-zona; ver `zoneDurationsForWorkout`).
+  // trae una structure multi-zona; ver `zoneDurationsForStructure`).
   if (a.session) {
     return assignmentEffectiveSegments(a).flatMap((seg) => {
       const block = seg.workout?.block ?? null;
       const duration =
         seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
-      return zoneDurationsForWorkout(
-        seg.workout ?? null,
+      // La estructura del segmento: la del workout de catálogo o —en los tramos
+      // SINTÉTICOS de la rampa (puente/piso/bajada), que no tienen workout— la
+      // proyectada en `seg.structure`. La zona titular de fallback sale del
+      // bloque; si el segmento es sintético (sin bloque) cae a `null` y la zona
+      // real la aporta el split de su propia estructura.
+      const structure = seg.workout?.structure ?? seg.structure ?? null;
+      return zoneDurationsForStructure(
+        structure,
         duration ?? 0,
         block?.zone_code ?? null,
       );
@@ -117,8 +122,8 @@ export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
 
   // Workout simple.
   const block = a.workout?.block ?? null;
-  return zoneDurationsForWorkout(
-    a.workout ?? null,
+  return zoneDurationsForStructure(
+    a.workout?.structure ?? null,
     block?.target_duration_seconds ?? 0,
     block?.zone_code ?? null,
   );
@@ -142,13 +147,11 @@ export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
  * heredan su zona, coherente con `inferTargetZone`/`hardness`), y solo cae a
  * `null` (banda "unknown" del TID) si el bloque tampoco tiene zona.
  */
-function zoneDurationsForWorkout(
-  workout: WorkoutSummary | null,
+function zoneDurationsForStructure(
+  structure: unknown | null,
   durationSeconds: number,
   blockZoneCode: string | null,
 ): ZoneDuration[] {
-  const structure = workout?.structure ?? null;
-
   // Sin structure o sin duración que repartir → comportamiento escalar previo.
   if (durationSeconds <= 0 || !isValidStructure(structure)) {
     return [{ zoneCode: blockZoneCode, durationSeconds }];

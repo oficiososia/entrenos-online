@@ -182,8 +182,11 @@ describe("zoneDurationsOf — override de calentamiento / vuelta a la calma", ()
     expect(secondsInZone(a, "Z1")).toBe(10 * 60);
     // El principal no se toca.
     expect(secondsInZone(a, "Z4")).toBe(30 * 60);
-    // Exactamente un calentamiento: 3 segmentos, no 4 (SUSTITUYE, no añade).
-    expect(zones).toHaveLength(3);
+    // Un calentamiento real (SUSTITUYE, no añade) + 1 tramo auto-ramp: el
+    // puente Z3→Z4 que la rampa inserta porque el main es Z4 y ni el
+    // calentamiento del override (Z2) ni ninguno tocan Z3+. Los tramos
+    // sintéticos van en metros → 0 s cada uno, por eso `secondsInZone` no cambia.
+    expect(zones).toHaveLength(4);
   });
 
   it("con override de vuelta a la calma: sustituye solo la vuelta a la calma", () => {
@@ -204,7 +207,9 @@ describe("zoneDurationsOf — override de calentamiento / vuelta a la calma", ()
     expect(secondsInZone(a, "Z2")).toBe(5 * 60);
     expect(secondsInZone(a, "Z1")).toBe(20 * 60); // solo el calentamiento base
     expect(secondsInZone(a, "Z4")).toBe(30 * 60);
-    expect(zoneDurationsOf(a)).toHaveLength(3);
+    // 3 segmentos reales + 1 tramo auto-ramp: el puente Z3→Z4 que la rampa
+    // inserta (main Z4, ningún calentamiento toca Z3+).
+    expect(zoneDurationsOf(a)).toHaveLength(4);
   });
 
   it("override vaciado (array vacío) elimina el calentamiento del reparto", () => {
@@ -214,14 +219,20 @@ describe("zoneDurationsOf — override de calentamiento / vuelta a la calma", ()
     });
 
     expect(secondsInZone(a, "Z1")).toBe(10 * 60); // solo la vuelta a la calma
-    expect(zoneDurationsOf(a)).toHaveLength(2);
+    // Vaciar el calentamiento deja el main Z4 sin nada suave delante: la rampa
+    // añade 2 tramos auto-ramp (piso Z1 + puente Z3→Z4). Quedan main + cooldown
+    // reales (2) + esos 2 sintéticos = 4. En metros → 0 s (Z1 sigue en 10').
+    expect(zoneDurationsOf(a)).toHaveLength(4);
   });
 });
 
 describe("loadOf — override de calentamiento / vuelta a la calma", () => {
   it("sin override: suma los segmentos de la sesión (regresión)", () => {
+    // + puente auto-ramp Z3→Z4 (main Z4, warmup Z1 no toca Z3+): en natación
+    // son 200 m (100 Z3 + 100 Z4), duración null → el volumen sube 200, el
+    // tiempo no cambia.
     expect(loadOf(assignment())).toEqual({
-      volume_m: 800 + 1500 + 400,
+      volume_m: 800 + 1500 + 400 + 200,
       duration_s: (20 + 30 + 10) * 60,
     });
   });
@@ -242,8 +253,10 @@ describe("loadOf — override de calentamiento / vuelta a la calma", () => {
     });
 
     // 20'/800 m del calentamiento base salen; entran 10'/400 m del override.
+    // + puente auto-ramp Z3→Z4 (main Z4, el nuevo warmup Z2 no toca Z3+): 200 m
+    // de natación, sin duración.
     expect(loadOf(a)).toEqual({
-      volume_m: 400 + 1500 + 400,
+      volume_m: 400 + 1500 + 400 + 200,
       duration_s: (10 + 30 + 10) * 60,
     });
   });
@@ -366,9 +379,14 @@ describe("zoneDurationsOf — reparto por structure multi-zona", () => {
       }),
     });
 
+    // La rampa añade 2 tramos auto-ramp (piso Z1 + puente Z3→Z4) porque el main
+    // es Z4 y la sesión no trae calentamiento. Van en metros → 0 s, así que
+    // aportan pares { zoneCode: null, durationSeconds: 0 }; el ÚNICO par con
+    // tiempo sigue siendo el del main mono-zona (idéntico que antes).
     const zones = zoneDurationsOf(a);
-    expect(zones).toHaveLength(1);
-    expect(zones[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
+    const withTime = zones.filter((z) => z.durationSeconds > 0);
+    expect(withTime).toHaveLength(1);
+    expect(withTime[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
   });
 
   it("sin structure: comportamiento escalar previo (no regresión)", () => {
@@ -379,8 +397,12 @@ describe("zoneDurationsOf — reparto por structure multi-zona", () => {
         structure: null,
       }),
     });
+    // Igual que arriba: los 2 tramos auto-ramp (piso + puente, main Z4 sin
+    // calentamiento) van en metros → 0 s; el único par con tiempo es el escalar
+    // previo del main.
     const zones = zoneDurationsOf(a);
-    expect(zones).toHaveLength(1);
-    expect(zones[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
+    const withTime = zones.filter((z) => z.durationSeconds > 0);
+    expect(withTime).toHaveLength(1);
+    expect(withTime[0]).toEqual({ zoneCode: "Z4", durationSeconds: 1800 });
   });
 });

@@ -138,3 +138,153 @@ describe("assignmentEffectiveSegments", () => {
     ]);
   });
 });
+
+/* ==========================================================================
+ * RAMPA GARANTIZADA activada en el path de RENDER/ANÁLISIS del plan.
+ *
+ * A diferencia de los tests de arriba (segmentos "pelados" sin zona → la rampa
+ * no puede razonar y no toca nada), aquí los segmentos traen la zona DECLARADA
+ * del bloque (`workout.block.zone_code`). Con eso `assignmentEffectiveSegments`
+ * activa la rampa: main Z4+ ⇒ puente; main sin nada suave ⇒ piso; main Z5+ con
+ * cooldown en seco ⇒ bajada. Todo determinista (mismo bloque ⇒ mismo puente).
+ * ======================================================================== */
+
+/** Segmento con zona DECLARADA en el bloque (lo que la rampa lee). */
+function zoneSeg(
+  id: string,
+  kind: SessionSegmentSummary["segment_kind"],
+  position: number,
+  zone: string,
+): SessionSegmentSummary {
+  return {
+    id,
+    position,
+    segment_kind: kind,
+    workout: {
+      id: 1,
+      description: id,
+      variation_index: 0,
+      structure: null,
+      block: {
+        id: 1,
+        target_duration_seconds: 600,
+        target_volume_meters: null,
+        progression_rules: null,
+        default_warmup_session_id: null,
+        default_cooldown_session_id: null,
+        disc_code: "natacion",
+        zone_code: zone,
+        obj_code: "",
+        obj_name: "",
+        level_n: 0,
+      },
+    },
+    custom_description: null,
+    duration_seconds: 600,
+    volume_meters: null,
+    notes: null,
+  };
+}
+
+const AUTO = "auto-ramp";
+
+describe("assignmentEffectiveSegments — rampa activada por zona del main", () => {
+  it("main Z4 con warmup Z1 → inserta un PUENTE (auto-ramp) antes del main", () => {
+    const a = assignment({
+      session: session([
+        zoneSeg("wu", "warmup", 0, "Z1"),
+        zoneSeg("main", "main", 1, "Z4"),
+        zoneSeg("cd", "cooldown", 2, "Z1"),
+      ]),
+    });
+    const eff = assignmentEffectiveSegments(a);
+
+    const autos = eff.filter((s) => s.source === AUTO);
+    expect(autos).toHaveLength(1);
+    const bridge = autos[0];
+    expect(bridge.segment_kind).toBe("warmup");
+    // El puente toca Z3 y Z4 (activación hacia la zona del main).
+    const zones = bridge.structure?.steps.map((st) => st.target?.zone) ?? [];
+    expect(zones).toContain("Z3");
+    expect(zones).toContain("Z4");
+    // Va justo antes del main y el warmup real sigue ahí (aditivo).
+    const bridgeIdx = eff.findIndex((s) => s.source === AUTO);
+    const mainIdx = eff.findIndex((s) => s.id === "main");
+    expect(bridgeIdx).toBeLessThan(mainIdx);
+    expect(eff.some((s) => s.id === "wu")).toBe(true);
+    // El sintético es honesto: sin workout, id propio, rótulo con la zona.
+    expect(bridge.workout).toBeNull();
+    expect(bridge.id).not.toBe("wu");
+    expect(bridge.custom_description).toMatch(/Puente/i);
+  });
+
+  it("main Z2 fácil → NO toca nada (regresión: mismos ids, sin auto-ramp)", () => {
+    const a = assignment({
+      session: session([
+        zoneSeg("wu", "warmup", 0, "Z1"),
+        zoneSeg("main", "main", 1, "Z2"),
+        zoneSeg("cd", "cooldown", 2, "Z1"),
+      ]),
+    });
+    const eff = assignmentEffectiveSegments(a);
+    expect(eff.some((s) => s.source === AUTO)).toBe(false);
+    expect(eff.map((s) => s.id)).toEqual(["wu", "main", "cd"]);
+  });
+
+  it("main Z6 con cooldown en seco (Z4) → puente + bajada de cooldown", () => {
+    const a = assignment({
+      session: session([
+        zoneSeg("wu", "warmup", 0, "Z1"),
+        zoneSeg("main", "main", 1, "Z6"),
+        zoneSeg("cd", "cooldown", 2, "Z4"),
+      ]),
+    });
+    const eff = assignmentEffectiveSegments(a);
+    expect(eff.filter((s) => s.source === AUTO && s.segment_kind === "warmup")).toHaveLength(1);
+    const autoCd = eff.filter((s) => s.source === AUTO && s.segment_kind === "cooldown");
+    expect(autoCd).toHaveLength(1);
+    // La bajada va al final.
+    expect(eff[eff.length - 1].source).toBe(AUTO);
+    expect(eff[eff.length - 1].segment_kind).toBe("cooldown");
+  });
+
+  it("es DETERMINISTA: el mismo bloque produce el MISMO puente cada vez", () => {
+    const build = () =>
+      assignment({
+        session: session([
+          zoneSeg("wu", "warmup", 0, "Z1"),
+          zoneSeg("main", "main", 1, "Z5"),
+          zoneSeg("cd", "cooldown", 2, "Z1"),
+        ]),
+      });
+    const shape = (a: AssignmentRow) =>
+      assignmentEffectiveSegments(a).map((s) => ({
+        kind: s.segment_kind,
+        auto: s.source === AUTO,
+        zones: s.structure?.steps.map((st) => st.target?.zone) ?? null,
+        dur: s.duration_seconds,
+        vol: s.volume_meters,
+      }));
+    // Dos ensamblados del mismo bloque (dos "semanas") → estructura idéntica.
+    expect(shape(build())).toEqual(shape(build()));
+  });
+
+  it("idempotente: re-ensamblar sobre segmentos ya efectivos no duplica el puente", () => {
+    const a = assignment({
+      session: session([
+        zoneSeg("wu", "warmup", 0, "Z1"),
+        zoneSeg("main", "main", 1, "Z5"),
+        zoneSeg("cd", "cooldown", 2, "Z1"),
+      ]),
+    });
+    const once = assignmentEffectiveSegments(a);
+    const twice = assignmentEffectiveSegments({
+      session: { ...a.session!, segments: once },
+      override_warmup_session: null,
+      override_cooldown_session: null,
+    });
+    const autoCount = (segs: SessionSegmentSummary[]) =>
+      segs.filter((s) => s.source === AUTO).length;
+    expect(autoCount(twice)).toBe(autoCount(once));
+  });
+});

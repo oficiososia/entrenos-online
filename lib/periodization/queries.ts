@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 export interface TrainingPhaseRow {
   id: number;
@@ -93,6 +94,22 @@ export interface SessionSegmentSummary {
   duration_seconds: number | null;
   volume_meters: number | null;
   notes: string | null;
+  /**
+   * Estructura parseada del segmento (árbol de pasos con zonas). Casi siempre
+   * `undefined`: los segmentos de catálogo llevan su estructura EN
+   * `workout.structure` (jsonb crudo). Este campo lo rellena la RAMPA
+   * (`assignmentEffectiveSegments`, lib/workouts/assignment-segments.ts) en los
+   * segmentos SINTÉTICOS que inserta (puente/piso/bajada): esos no tienen
+   * `workout`, así que su zona/dosis viven aquí. Es también la forma que exige
+   * `RampSegmentLike` (lib/workouts/warmup-ramp.ts) para razonar zonas.
+   */
+  structure?: WorkoutStructure | null;
+  /**
+   * Origen del segmento. `AUTO_RAMP_SOURCE` ('auto-ramp') en los segmentos
+   * sintéticos que inserta la rampa; ausente/`null` en los reales del catálogo.
+   * Auditable y usado para idempotencia (no re-insertar en una segunda pasada).
+   */
+  source?: string | null;
 }
 
 export interface SessionSummary {

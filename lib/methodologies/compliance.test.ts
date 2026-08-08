@@ -428,7 +428,15 @@ function secondsInZone(assignments: AssignmentRow[], zone: string): number {
 describe("assignmentsToComplianceInput — override de calentamiento / vuelta a la calma", () => {
   it("sin override: cuenta los segmentos de la sesión tal cual (regresión)", () => {
     const input = assignmentsToComplianceInput([makeAssignment()]);
-    expect(input[0].session?.session_segments).toHaveLength(3);
+    // 3 segmentos REALES (calentamiento, principal, vuelta a la calma). La
+    // rampa añade además 1 tramo auto-ramp (puente Z3→Z4, main Z4) que mapea a
+    // { workouts: null }; contamos solo los reales para el invariante original.
+    const real = (input[0].session?.session_segments ?? []).filter(
+      (s) => s.workouts !== null,
+    );
+    expect(real).toHaveLength(3);
+    // El puente auto-ramp no aporta bloque (workouts null) → 0 s: el reparto por
+    // zona no cambia.
     expect(secondsInZone([makeAssignment()], "Z1")).toBe(1800); // 20' + 10'
     expect(secondsInZone([makeAssignment()], "Z4")).toBe(1800);
   });
@@ -441,9 +449,13 @@ describe("assignmentsToComplianceInput — override de calentamiento / vuelta a 
       ]),
     });
 
-    // SUSTITUYE, no añade: siguen siendo 3 segmentos, no 4.
+    // SUSTITUYE, no añade: siguen siendo 3 segmentos REALES, no 4 (el override
+    // reemplaza al calentamiento de catálogo). La rampa suma aparte 1 tramo
+    // auto-ramp (puente Z3→Z4, main Z4) que mapea a { workouts: null }.
     expect(
-      assignmentsToComplianceInput([a])[0].session?.session_segments,
+      (
+        assignmentsToComplianceInput([a])[0].session?.session_segments ?? []
+      ).filter((s) => s.workouts !== null),
     ).toHaveLength(3);
 
     // El calentamiento nuevo aporta SU zona y SU duración…
@@ -499,8 +511,13 @@ describe("assignmentsToComplianceInput — override de calentamiento / vuelta a 
       override_warmup_session: makeSession([]),
     });
 
+    // Vaciar el calentamiento deja 2 segmentos REALES (principal, vuelta a la
+    // calma). La rampa añade 2 tramos auto-ramp (piso Z1 + puente Z3→Z4, main
+    // Z4 sin nada suave delante) con { workouts: null }: los ignoramos aquí.
     expect(
-      assignmentsToComplianceInput([a])[0].session?.session_segments,
+      (
+        assignmentsToComplianceInput([a])[0].session?.session_segments ?? []
+      ).filter((s) => s.workouts !== null),
     ).toHaveLength(2);
     expect(secondsInZone([a], "Z1")).toBe(600); // solo la vuelta a la calma
   });
