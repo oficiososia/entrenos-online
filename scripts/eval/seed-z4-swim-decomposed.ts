@@ -33,7 +33,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
-import type { Database } from "@/lib/database.types";
+import type { Database, Json } from "@/lib/database.types";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -343,10 +343,311 @@ async function main() {
     return;
   }
 
-  /* ── APPLY: aquí irían los inserts (pool → blocks → family → variations → wiring). ──
-   * Bloqueado a propósito hasta OK explícito del coach y verificación de nullability
-   * de owner_user_id. No implementado en este commit para no arriesgar escrituras. */
-  throw new Error("APPLY todavía no implementado — pendiente de OK del coach y verificación de owner_user_id nullable.");
+  /* ── APPLY: escritura real, IDEMPOTENTE, respetando el orden de FKs. ──────────
+   *
+   * Modelo y precedente EXACTO seguido:
+   *   · Pool de cal/suave = `workout_sessions` (kind='template', piece_kind=
+   *     'warmup'|'cooldown', owner NULL) + UN `session_segments`
+   *     (segment_kind='warmup'|'cooldown', custom_description = notación). Es la
+   *     forma que ya usan las 15 piezas semilla y `saveSwimWarmupsToLibrary`, y la
+   *     ÚNICA que lee el selector de bloques (`getWarmupOrCooldownTemplatesRaw`
+   *     filtra por `session_segments.segment_kind`, no por `piece_kind`).
+   *   · Familias + N10 canónico + scaling_rule + link family_id + workouts:
+   *     réplica de la migración 20260625180000 (base aeróbica Z1/Z2).
+   *
+   * owner_user_id = null (catálogo global). VERIFICADO nullable en el esquema:
+   *   workout_families.owner_user_id  uuid references auth.users(id)   (nullable;
+   *     la migración 20260625180000 inserta `null` y el UNIQUE de la familia
+   *     20260621120000 es (disc,zone,obj,owner) — con owner NULL la unicidad la
+   *     garantiza el guard `not exists`, no el índice).
+   *   workout_blocks.owner_user_id    text/uuid nullable (Insert opcional).
+   *   workout_sessions.owner_user_id  uuid references auth.users(id) nullable
+   *     (las 15 plantillas semilla tienen owner NULL).
+   *
+   * IDEMPOTENCIA (sin depender de nombres de índices): SELECT-primero por clave
+   * ESTABLE y se salta / reutiliza el id existente. Claves:
+   *   · sesión de pool → (discipline_id, kind='template', piece_kind, name) con
+   *     owner IS NULL. El `name` codifica metros+composición (determinista).
+   *   · familia        → (discipline_id, zone_id, objective_id) con owner IS NULL.
+   *   · bloque         → (discipline_id, zone_id, objective_id, level_id).
+   *   · variación      → (block_id, variation_index).
+   */
+  const line2 = "═".repeat(78);
+  console.log(line2);
+  console.log("APPLY — escribiendo en BD (idempotente)");
+  console.log(line2);
+
+  if (!natId || !z4Id) {
+    throw new Error(`Coordenada base no resoluble: natacion=${natId}, Z4=${z4Id}.`);
+  }
+
+  const stats = {
+    sessionsCreated: 0,
+    sessionsReused: 0,
+    familiesCreated: 0,
+    familiesReused: 0,
+    blocksCreated: 0,
+    blocksReused: 0,
+    variationsCreated: 0,
+    variationsReused: 0,
+    wired: 0,
+  };
+
+  /* ── ① Pool de sesiones (cal/suave) — dedup por nombre estable ────────────── */
+  // sig → workout_sessions.id (para cablear luego los defaults por familia).
+  const sessionIdBySig = new Map<string, string>();
+  const pieceText = (segs: Seg[]) => segs.map((s) => s.text).join(" · ");
+
+  const upsertPiece = async (p: PoolPiece): Promise<string> => {
+    const segmentKind = p.kind; // 'warmup' | 'cooldown'
+    // 1) ¿ya existe una sesión de catálogo con este nombre?
+    const { data: existing, error: selErr } = await supa
+      .from("workout_sessions")
+      .select("id")
+      .eq("discipline_id", natId)
+      .eq("kind", "template")
+      .eq("piece_kind", p.kind)
+      .eq("name", p.name)
+      .is("owner_user_id", null)
+      .maybeSingle();
+    if (selErr) throw new Error(`SELECT workout_sessions "${p.name}": ${selErr.message}`);
+    if (existing?.id) {
+      stats.sessionsReused += 1;
+      return existing.id as string;
+    }
+    // 2) crear sesión + su único segmento.
+    const { data: created, error: insErr } = await supa
+      .from("workout_sessions")
+      .insert({
+        kind: "template",
+        piece_kind: p.kind,
+        owner_user_id: null,
+        discipline_id: natId,
+        name: p.name,
+        notes: `Semilla Z4 natación (pool ${p.kind}). Usado por: ${p.fromLabels.join("; ")}.`,
+        total_duration_estimate_s: null,
+      })
+      .select("id")
+      .single();
+    if (insErr || !created) throw new Error(`INSERT workout_sessions "${p.name}": ${insErr?.message ?? "sin datos"}`);
+    const sessionId = created.id as string;
+    const { error: segErr } = await supa.from("session_segments").insert({
+      session_id: sessionId,
+      position: 1,
+      segment_kind: segmentKind,
+      workout_id: null,
+      custom_description: pieceText(p.segs),
+      duration_seconds: null,
+      volume_meters: p.meters > 0 ? p.meters : null,
+      notes: null,
+    });
+    if (segErr) {
+      // Best-effort rollback de la sesión huérfana.
+      await supa.from("workout_sessions").delete().eq("id", sessionId);
+      throw new Error(`INSERT session_segments de "${p.name}": ${segErr.message}`);
+    }
+    stats.sessionsCreated += 1;
+    return sessionId;
+  };
+
+  for (const p of [...warmups, ...cooldowns]) {
+    sessionIdBySig.set(p.sig, await upsertPiece(p));
+  }
+  console.log(
+    `① Pool: ${stats.sessionsCreated} creadas · ${stats.sessionsReused} reutilizadas ` +
+      `(${warmups.length} warmup + ${cooldowns.length} cooldown).`,
+  );
+
+  /* ── ② Por familia: familia → bloques N1..N10 → canónico N10 → link → wiring → variaciones ── */
+  for (const f of families) {
+    const objectiveId = objId(f.objectiveCode);
+    if (!objectiveId) throw new Error(`objective_id no resoluble para ${f.objectiveCode}`);
+
+    // 2a) Familia (SELECT-primero por coordenada + owner NULL).
+    const { data: existingFam, error: famSelErr } = await supa
+      .from("workout_families")
+      .select("id")
+      .eq("discipline_id", natId)
+      .eq("zone_id", z4Id)
+      .eq("objective_id", objectiveId)
+      .is("owner_user_id", null)
+      .maybeSingle();
+    if (famSelErr) throw new Error(`SELECT familia ${f.objectiveCode}: ${famSelErr.message}`);
+
+    let familyId: string;
+    if (existingFam?.id) {
+      familyId = existingFam.id as string;
+      stats.familiesReused += 1;
+    } else {
+      const { data: createdFam, error: famInsErr } = await supa
+        .from("workout_families")
+        .insert({
+          discipline_id: natId,
+          zone_id: z4Id,
+          objective_id: objectiveId,
+          owner_user_id: null,
+          canonical_block_id: null, // se rellena tras crear el bloque N10
+          name: f.name,
+          scaling_rule: f.rule as unknown as Json,
+        })
+        .select("id")
+        .single();
+      if (famInsErr || !createdFam) throw new Error(`INSERT familia ${f.objectiveCode}: ${famInsErr?.message ?? "sin datos"}`);
+      familyId = createdFam.id as string;
+      stats.familiesCreated += 1;
+    }
+
+    // 2b) Sesiones default de la familia (cableado warmup/cooldown).
+    const defWarmupId = f.defaultWarmupSig ? (sessionIdBySig.get(f.defaultWarmupSig) ?? null) : null;
+    const defCooldownId = f.defaultCooldownSig ? (sessionIdBySig.get(f.defaultCooldownSig) ?? null) : null;
+
+    // 2c) Bloques N1..N10 (SELECT-primero por coordenada; el canónico N10 lleva family_id).
+    const blockIdByLevel = new Map<number, number>();
+    let n10BlockId: number | null = null;
+
+    for (let n = 1; n <= 10; n++) {
+      const lvlId = levelId(n);
+      if (!lvlId) throw new Error(`level_id no resoluble para N${n}`);
+      const base = f.byLevel[`N${n}`].base;
+      // Estructura del bloque = canónico SIMPLE escalado por volumen del nivel
+      // (un intervalo Z4 = `base` metros). Es exactamente lo que imprime el
+      // dry-run y lo que exige el resolver (un solo repeat/interval escalable).
+      const structure = simpleZ4Canonical(base) as unknown as Json;
+
+      const { data: existingBlock, error: blkSelErr } = await supa
+        .from("workout_blocks")
+        .select("id, family_id, default_warmup_session_id, default_cooldown_session_id")
+        .eq("discipline_id", natId)
+        .eq("zone_id", z4Id)
+        .eq("objective_id", objectiveId)
+        .eq("level_id", lvlId)
+        .maybeSingle();
+      if (blkSelErr) throw new Error(`SELECT bloque ${f.objectiveCode} N${n}: ${blkSelErr.message}`);
+
+      let blockId: number;
+      if (existingBlock?.id) {
+        blockId = existingBlock.id as number;
+        stats.blocksReused += 1;
+        // Re-cablear defaults / family_id si faltan (no pisa lo ya puesto por el coach).
+        const patch: Record<string, unknown> = {};
+        if (!existingBlock.family_id) patch.family_id = familyId;
+        if (defWarmupId && !existingBlock.default_warmup_session_id) patch.default_warmup_session_id = defWarmupId;
+        if (defCooldownId && !existingBlock.default_cooldown_session_id) patch.default_cooldown_session_id = defCooldownId;
+        if (Object.keys(patch).length) {
+          const { error: upErr } = await supa.from("workout_blocks").update(patch).eq("id", blockId);
+          if (upErr) throw new Error(`UPDATE bloque #${blockId}: ${upErr.message}`);
+          if ("default_warmup_session_id" in patch || "default_cooldown_session_id" in patch) stats.wired += 1;
+        }
+      } else {
+        const { data: createdBlock, error: blkInsErr } = await supa
+          .from("workout_blocks")
+          .insert({
+            discipline_id: natId,
+            zone_id: z4Id,
+            objective_id: objectiveId,
+            level_id: lvlId,
+            family_id: familyId,
+            owner_user_id: null,
+            name: `Z4 · ${f.objectiveCode} · N${n}`,
+            notes: "Semilla Z4 natación (umbral). N10 canónico; N1-N9 por scaling_rule de la familia.",
+            structure,
+            target_volume_meters: base,
+            target_duration_seconds: null,
+            zone_volume_meters: base,
+            level_locked: false,
+            default_warmup_session_id: defWarmupId,
+            default_cooldown_session_id: defCooldownId,
+          })
+          .select("id")
+          .single();
+        if (blkInsErr || !createdBlock) throw new Error(`INSERT bloque ${f.objectiveCode} N${n}: ${blkInsErr?.message ?? "sin datos"}`);
+        blockId = createdBlock.id as number;
+        stats.blocksCreated += 1;
+        if (defWarmupId || defCooldownId) stats.wired += 1;
+      }
+      blockIdByLevel.set(n, blockId);
+      if (n === 10) n10BlockId = blockId;
+    }
+
+    // 2d) canonical_block_id de la familia = bloque N10 (tras existir el bloque).
+    if (n10BlockId) {
+      const { data: famRow } = await supa
+        .from("workout_families")
+        .select("canonical_block_id")
+        .eq("id", familyId)
+        .single();
+      if (famRow && famRow.canonical_block_id == null) {
+        const { error: canErr } = await supa
+          .from("workout_families")
+          .update({ canonical_block_id: n10BlockId })
+          .eq("id", familyId);
+        if (canErr) throw new Error(`UPDATE canonical_block_id familia ${f.objectiveCode}: ${canErr.message}`);
+      }
+    }
+
+    // 2e) Variaciones (workouts) por bloque.
+    //   · Con muestra rica del lote → vi=1 = main rico 25m, vi=2 = main rico 50m.
+    //   · Sin muestra              → vi=1 = canónico simple (relleno).
+    for (let n = 1; n <= 10; n++) {
+      const blockId = blockIdByLevel.get(n)!;
+      const rich = f.richByLevel.get(n) ?? [];
+      const base = f.byLevel[`N${n}`].base;
+
+      interface VarRow { variationIndex: number; description: string; structure: Json }
+      const varRows: VarRow[] = rich.length
+        ? rich.map((r, i) => ({
+            variationIndex: i + 1,
+            description: r.mainSegs.map((s) => s.text).join(" · "),
+            structure: r.mainStruct as unknown as Json,
+          }))
+        : [
+            {
+              variationIndex: 1,
+              description: `${base}m continuo Z4`,
+              structure: simpleZ4Canonical(base) as unknown as Json,
+            },
+          ];
+
+      for (const v of varRows) {
+        const { data: existingVar, error: varSelErr } = await supa
+          .from("workouts")
+          .select("id")
+          .eq("block_id", blockId)
+          .eq("variation_index", v.variationIndex)
+          .maybeSingle();
+        if (varSelErr) throw new Error(`SELECT workout N${n} vi=${v.variationIndex}: ${varSelErr.message}`);
+        if (existingVar?.id) {
+          stats.variationsReused += 1;
+          continue;
+        }
+        const { error: varInsErr } = await supa.from("workouts").insert({
+          block_id: blockId,
+          variation_index: v.variationIndex,
+          description: v.description,
+          structure: v.structure,
+          structure_status: "parsed",
+          source: "coach",
+          peldano_locked: false,
+        });
+        if (varInsErr) throw new Error(`INSERT workout N${n} vi=${v.variationIndex}: ${varInsErr.message}`);
+        stats.variationsCreated += 1;
+      }
+    }
+
+    console.log(`② ${f.name}: familia ${familyId} · 10 bloques · canónico N10 #${n10BlockId}.`);
+  }
+
+  /* ── Resumen final ───────────────────────────────────────────────────────── */
+  console.log("\n" + line2);
+  console.log("HECHO — resumen de escritura");
+  console.log(line2);
+  console.log(`  · Sesiones pool:  ${stats.sessionsCreated} creadas · ${stats.sessionsReused} reutilizadas`);
+  console.log(`  · Familias:       ${stats.familiesCreated} creadas · ${stats.familiesReused} reutilizadas`);
+  console.log(`  · Bloques:        ${stats.blocksCreated} creados · ${stats.blocksReused} reutilizados`);
+  console.log(`  · Variaciones:    ${stats.variationsCreated} creadas · ${stats.variationsReused} reutilizadas`);
+  console.log(`  · Cableados warmup/cooldown aplicados: ${stats.wired}`);
+  console.log(`  · Re-ejecutar este --apply es seguro: reutiliza por clave estable, no duplica.`);
+  console.log(line2 + "\n");
 }
 
 main().then(
