@@ -22,7 +22,7 @@ import {
   findCatalogMatches,
   type CatalogWorkout,
 } from "@/lib/ai/workout-matcher"
-import { planWeekStructure, type SlotProposal, type ZoneCode, type MethodologyCode, type PhaseCode } from "@/lib/ai/week-planner"
+import { planWeekStructure, type SlotProposal, type ZoneCode, type MethodologyCode, type PhaseCode, type DisciplineCode } from "@/lib/ai/week-planner"
 import type { MotorPhase } from "@/lib/periodization/phase-map"
 import type { MicrocycleZoneTargetRow } from "@/lib/methodologies/queries"
 import { fetchFamilyContext, type FamilyContext } from "@/lib/planning/family-progress"
@@ -161,6 +161,14 @@ export async function selectWorkoutsForMicrocycle(
   // corresponden. Se usara despues para filtrar el catalogo (interseccion).
   const modalityDisciplines = resolveModalityDisciplines(input.athleteModality ?? null)
 
+  // ── 0b-bis. Disciplinas ORDENADAS para planWeekStructure ─────────────────
+  // planWeekStructure necesita el conjunto de disciplinas para asignar una
+  // disciplina real a cada slot (assignDisciplines). Sin esto, cada slot llega
+  // con discipline=null y el factor de disciplina del ECO colapsa a 1.0 para
+  // TODO (natacion y ciclismo dejan de ponderarse). Se derivan de la modalidad
+  // del atleta; sin modalidad, triatlon completo (las tres).
+  const plannerDisciplines = resolvePlannerDisciplines(input.athleteModality ?? null)
+
   // ── 0c. Anotar gym si aplica ──────────────────────────────────────────────
   // includes_gym=true: se anota en warnings; sesiones de fuerza concretas son v2.
   if (input.includesGym === true) {
@@ -200,6 +208,10 @@ export async function selectWorkoutsForMicrocycle(
     })),
     available_days: input.availableDays,
     athlete_weekly_hours: effectiveHours,
+    // BUG 1 fix: propaga la disciplina real de cada slot para que el factor de
+    // disciplina del ECO (natacion ×0.75, ciclismo ×0.5) se aplique. Sin esto,
+    // discipline llega null y ECO_DISCIPLINE_FACTOR[null] ?? 1.0 uniformiza todo.
+    disciplines: plannerDisciplines,
   })
 
   const activeSlots = weekPlan.slots.filter((s) => s.session_type !== "rest")
@@ -321,6 +333,36 @@ function resolveModalityDisciplines(modality: string | null): Set<string> | null
  */
 function computeGymSessionsHint(availableDays: number): number {
   return Math.max(1, Math.floor(availableDays / 3))
+}
+
+/** Las tres disciplinas de resistencia como DisciplineCode (fuente de verdad). */
+const ENDURANCE_DISCIPLINE_CODES: readonly DisciplineCode[] = [
+  "natacion",
+  "ciclismo",
+  "carrera",
+]
+
+/**
+ * Disciplinas ORDENADAS que planWeekStructure usa para asignar una disciplina a
+ * cada slot. Deriva de la modalidad del atleta reutilizando getEnduranceDisciplines
+ * (misma fuente que el filtro de catalogo), y las estrecha al tipo DisciplineCode
+ * que exige el week-planner. Sin modalidad → triatlon completo (las tres).
+ *
+ * BUG 1: es esta lista la que, via assignDisciplines, hace que cada SelectedSlot
+ * lleve su disciplina real y el ECO aplique el factor correcto por disciplina.
+ */
+function resolvePlannerDisciplines(modality: string | null): DisciplineCode[] {
+  const sportCodeByModality: Record<string, string> = {
+    triathlon: "triathlon",
+    running_only: "run",
+    cycling_only: "bike",
+    swimming_only: "swim",
+  }
+  const sportCode = modality ? sportCodeByModality[modality] : undefined
+  const codes = getEnduranceDisciplines(sportCode)
+  const set = new Set(codes)
+  // Preserva el orden canonico (natacion, ciclismo, carrera) filtrando por el set.
+  return ENDURANCE_DISCIPLINE_CODES.filter((d) => set.has(d))
 }
 
 // ---------------------------------------------------------------------------

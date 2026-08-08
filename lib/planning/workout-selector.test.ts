@@ -16,9 +16,11 @@
 import { describe, it, expect } from "vitest"
 import { findCatalogMatches, type CatalogWorkout } from "@/lib/ai/workout-matcher"
 import { selectPeldano, type PeldanoCandidate, type SelectionCriteria } from "@/lib/orchestrator/peldano-selection"
-import type { SlotProposal } from "@/lib/ai/week-planner"
+import { planWeekStructure, type SlotProposal } from "@/lib/ai/week-planner"
 import { mapToWeekPlannerPhase, selectSlot } from "@/lib/planning/workout-selector"
 import type { FamilyContext } from "@/lib/planning/family-progress"
+import { weeklyEcoLoad } from "@/lib/planning/eco-load"
+import type { WorkoutStructure } from "@/lib/workouts/structure"
 import {
   motorPhaseFromTrainingPhaseCode,
   type MotorPhase,
@@ -650,5 +652,102 @@ describe("(e) fase del mesociclo: español (BD) → motor → week-planner", () 
   it("un código desconocido sí cae a base (fallback seguro, y solo ahí)", () => {
     expect(planWeekPhaseForDbCode("fase_inventada")).toBe("base")
     expect(planWeekPhaseForDbCode(null)).toBe("base")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (f) BUG 1 — el factor de disciplina del ECO se aplica (natación ×0.75, bici ×0.50)
+//
+// Antes, cada slot llegaba con discipline=null: assignDisciplines(slots, undefined)
+// asignaba null a todo, así que ECO_DISCIPLINE_FACTOR[null] ?? 1.0 aplicaba factor
+// de carrera (1.0) a natación y ciclismo — el ECO quedaba uniforme e inservible por
+// disciplina. El fix propaga la disciplina real desde planWeekStructure hasta el
+// cálculo del ECO. Aquí se pinnea de punta a punta:
+//   1) planWeekStructure con disciplines=[disc] etiqueta los slots con esa disciplina.
+//   2) selectSlot preserva slot.discipline en SelectedSlot.disciplineCode.
+//   3) weeklyEcoLoad aplica el factor correcto por disciplina.
+// ---------------------------------------------------------------------------
+
+describe("(f) BUG 1 — factor de disciplina del ECO: natación ×0.75, ciclismo ×0.50", () => {
+  /** 1 hora continua en Z2 (valor de zona Z2 = 2). */
+  const oneHourZ2: WorkoutStructure = {
+    version: 1,
+    steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 3600 }],
+  }
+
+  it("planWeekStructure con una disciplina etiqueta TODOS los slots activos con ella", () => {
+    const plan = planWeekStructure({
+      methodology_code: "polarized_80_20",
+      phase_code: "base",
+      target_tss: null,
+      tss_min: 0,
+      tss_max: 999,
+      zone_targets: [],
+      available_days: [1, 2, 3, 4, 5, 6, 7],
+      athlete_weekly_hours: 8,
+      disciplines: ["natacion"],
+    })
+    const active = plan.slots.filter((s) => s.session_type !== "rest")
+    expect(active.length).toBeGreaterThan(0)
+    // Antes del fix, sin `disciplines`, todos estos serían null.
+    for (const s of active) {
+      expect(s.discipline).toBe("natacion")
+    }
+  })
+
+  it("selectSlot preserva la disciplina del slot en SelectedSlot.disciplineCode", async () => {
+    const slotNat = makeSlot({ discipline: "natacion", primary_zone: "Z2", session_type: "endurance" })
+    const catalog = [
+      makeWorkout({ id: 1, discipline_code: "natacion", zone_code: "Z2", level_n: 3 }),
+    ]
+    const result = await selectSlot(
+      slotNat, catalog, new Set(), 5, new Map(), new Set(),
+      { progressByFamily: new Map() }, false, [],
+    )
+    expect(result.disciplineCode).toBe("natacion")
+  })
+
+  it("weeklyEcoLoad aplica ×0.75 a natación y ×0.50 a ciclismo (mismo tiempo/zona, ECO distinto)", () => {
+    // Dos slots idénticos salvo la disciplina: 1h Z2. Valor de zona Z2 = 2.
+    // Carrera (referencia): 60 min × 2 × 1.00 = 120 ECO.
+    // Natación:             60 min × 2 × 0.75 =  90 ECO.
+    // Ciclismo:             60 min × 2 × 0.50 =  60 ECO.
+    const mkSlot = (disc: string): {
+      structure: WorkoutStructure | null
+      disciplineCode: string | null
+      fallbackZone: string
+      plannedDurationSeconds: number
+    } => ({
+      structure: oneHourZ2,
+      disciplineCode: disc,
+      fallbackZone: "Z2",
+      plannedDurationSeconds: 3600,
+    })
+
+    const eco = weeklyEcoLoad([
+      mkSlot("carrera"),
+      mkSlot("natacion"),
+      mkSlot("ciclismo"),
+    ])
+
+    expect(eco.byDiscipline["carrera"]).toBe(120)
+    expect(eco.byDiscipline["natacion"]).toBe(90)
+    expect(eco.byDiscipline["ciclismo"]).toBe(60)
+    // El ECO NO es uniforme por disciplina (el bug hacía que las tres salieran 120).
+    expect(eco.byDiscipline["natacion"]).not.toBe(eco.byDiscipline["carrera"])
+    expect(eco.byDiscipline["ciclismo"]).not.toBe(eco.byDiscipline["carrera"])
+  })
+
+  it("regresión del bug: con disciplina null el factor colapsa a 1.0 (lo que producía el bug)", () => {
+    // Documenta el comportamiento erróneo previo: sin disciplina, todo pesa como carrera.
+    const nullDiscEco = weeklyEcoLoad([
+      { structure: oneHourZ2, disciplineCode: null, fallbackZone: "Z2", plannedDurationSeconds: 3600 },
+    ])
+    const carreraEco = weeklyEcoLoad([
+      { structure: oneHourZ2, disciplineCode: "carrera", fallbackZone: "Z2", plannedDurationSeconds: 3600 },
+    ])
+    // null → factor 1.0 → mismo ECO que carrera. Por eso natación/ciclismo con null
+    // quedaban inflados. El fix (disciplina real en el slot) evita este colapso.
+    expect(nullDiscEco.totalEco).toBe(carreraEco.totalEco)
   })
 })

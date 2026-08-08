@@ -554,7 +554,22 @@ async function evaluateC2(
   const avgDev =
     deviations.length > 0 ? deviations.reduce((s, x) => s + x, 0) / deviations.length : 0;
 
-  const status: CriterionStatus = avgDev <= 15 ? "PASS" : avgDev <= 30 ? "WARN" : "FAIL";
+  // BUG 2 fix: la MEDIA por zona diluye un fallo grande en UNA sola zona (p.ej.
+  // Z1 target=20% real=0% → Δ20pp) entre las demás zonas y sacaba 100/100.
+  // Ahora se mira también la desviación MÁXIMA por zona como GATE: una zona muy
+  // desviada no puede puntuar alto aunque el promedio parezca bueno.
+  //   - Gate FAIL: alguna zona con Δ > 25pp (una zona objetivo casi ausente/inflada).
+  //   - Gate WARN: alguna zona con Δ > 15pp (desvío notable en una zona).
+  // El resultado final es el PEOR entre el veredicto por promedio y el del gate.
+  const maxDev = deviations.length > 0 ? Math.max(...deviations) : 0;
+
+  const avgStatus: CriterionStatus = avgDev <= 15 ? "PASS" : avgDev <= 30 ? "WARN" : "FAIL";
+  const gateStatus: CriterionStatus = maxDev > 25 ? "FAIL" : maxDev > 15 ? "WARN" : "PASS";
+
+  // Peor de los dos (FAIL > WARN > PASS).
+  const severity: Record<CriterionStatus, number> = { PASS: 0, WARN: 1, FAIL: 2 };
+  const status: CriterionStatus =
+    severity[gateStatus] >= severity[avgStatus] ? gateStatus : avgStatus;
 
   // Resumen de distribución real
   const realSummary = Object.entries(realPercents)
@@ -563,11 +578,19 @@ async function evaluateC2(
     .map(([z, v]) => `${z}=${v.toFixed(0)}%`)
     .join(" ");
 
+  const gateNote =
+    status !== avgStatus
+      ? ` [gate por zona: Δmáx=${maxDev.toFixed(0)}pp domina sobre el promedio]`
+      : ` (Δmáx por zona=${maxDev.toFixed(0)}pp)`;
+
   const detail =
     `TID tiempo real: ${realSummary || "sin datos"}. Desviación promedio: ${avgDev.toFixed(1)}pp` +
+    gateNote +
     (deviationDetails.length > 0 ? `. Zonas con mayor desvío: ${deviationDetails.join(", ")}` : "");
 
-  return { id: "C2", name: "Distribución de zonas (tiempo)", status, detail, value: avgDev };
+  // value = la peor desviación (max), para que el gate sea visible en el JSON y
+  // en los conteos sistémicos; el promedio queda reflejado en el detail.
+  return { id: "C2", name: "Distribución de zonas (tiempo)", status, detail, value: maxDev };
 }
 
 // ─── CRITERIO C3 — Horas totales ─────────────────────────────────────────────
