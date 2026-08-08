@@ -15,8 +15,14 @@
  *   - el export a TrainingPeaks (texto/CSV, cliente y servidor),
  *   - el export `.zwo`.
  * Módulo plano: sin `"use client"` / `"server-only"`. No importa nada de
- * runtime — solo tipos borrados por el compilador.
+ * runtime salvo la rampa determinista (`warmup-ramp.ts`, también módulo plano).
  */
+
+import {
+  enforceRampToMainZone,
+  type EnforceRampOptions,
+  type RampSegmentLike,
+} from "./warmup-ramp";
 
 /** Lo mínimo que la fuente única necesita de un segmento. */
 export interface EffectiveSegmentLike {
@@ -46,6 +52,17 @@ export interface EffectiveSegmentsInput<Seg extends EffectiveSegmentLike> {
   overrideWarmup: readonly Seg[] | null;
   /** Ídem para la vuelta a la calma (`override_cooldown_session_id`). */
   overrideCooldown: readonly Seg[] | null;
+  /**
+   * RAMPA garantizada (fase 0 del arco de calentamientos). Si viene, tras
+   * resolver warmup/main/cooldown y ANTES de renumerar `position`, se aplica
+   * `enforceRampToMainZone`: puente a la zona del main (Z4+), piso Z1 y bajada
+   * del cooldown (Z5+) — aditivo, determinista e idempotente. OMITIRLO (por
+   * defecto) deja el comportamiento idéntico al de hoy: la rampa es OPT-IN para
+   * que solo la pidan los llamantes que conocen la zona del main / la estructura
+   * de los segmentos (los que hoy pasan `SessionSegmentSummary` "pelado" no
+   * cambian). Ver `lib/workouts/warmup-ramp.ts`.
+   */
+  ramp?: EnforceRampOptions;
 }
 
 /**
@@ -66,11 +83,14 @@ export function effectiveSegments<Seg extends EffectiveSegmentLike>({
   base,
   overrideWarmup,
   overrideCooldown,
+  ramp,
 }: EffectiveSegmentsInput<Seg>): Seg[] {
   const ordered = [...base].sort((a, b) => a.position - b.position);
 
-  // Camino rápido: sin ningún override, comportamiento idéntico a hoy.
-  if (overrideWarmup == null && overrideCooldown == null) {
+  // Camino rápido: sin ningún override NI rampa, comportamiento idéntico a hoy
+  // (mismos objetos base, sin renumerar). La rampa es opt-in: si no se pide, no
+  // toca nada — regresión garantizada para los llamantes actuales.
+  if (overrideWarmup == null && overrideCooldown == null && ramp == null) {
     return ordered;
   }
 
@@ -89,9 +109,21 @@ export function effectiveSegments<Seg extends EffectiveSegmentLike>({
     (s) => s.segment_kind !== WARMUP && s.segment_kind !== COOLDOWN,
   );
 
-  // Renumerar `position` para fijar el orden global tras la sustitución (los
-  // segmentos del override traen posiciones de OTRA sesión y colisionarían).
-  return [...warmup, ...middle, ...cooldown].map(
-    (s, i) => ({ ...s, position: i }) as Seg,
-  );
+  // Orden global tras la sustitución, ANTES de renumerar.
+  let assembled: Seg[] = [...warmup, ...middle, ...cooldown];
+
+  // RAMPA garantizada (opt-in): añade puente/piso/bajada que falten. Aditiva e
+  // idempotente; opera sobre el orden global ya resuelto. Requiere que `Seg`
+  // exponga la forma `RampSegmentLike` (structure/source), lo que el compilador
+  // verifica en el punto de llamada al pasar `ramp`.
+  if (ramp != null) {
+    assembled = enforceRampToMainZone(
+      assembled as ReadonlyArray<Seg & RampSegmentLike>,
+      ramp,
+    );
+  }
+
+  // Renumerar `position` para fijar el orden global (los segmentos del override
+  // y los sintéticos de la rampa traen posiciones que colisionarían).
+  return assembled.map((s, i) => ({ ...s, position: i }) as Seg);
 }
