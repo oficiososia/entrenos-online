@@ -45,6 +45,10 @@ import {
   type PeriodObjectiveOutput,
 } from "@/components/periodization/period-objective-proposal-card";
 import {
+  ComposeMesocycleProposalCard,
+  type ComposeMesocycleOutput,
+} from "@/components/periodization/compose-mesocycle-proposal-card";
+import {
   InverseToggleCard,
   type InverseToggleOutput,
 } from "@/components/periodization/inverse-toggle-card";
@@ -753,6 +757,19 @@ function parseAdjustMicrocycleLoad(
 }
 
 /**
+ * Valida el output de `compose_mesocycle` (Fase 2): requiere
+ * kind="compose_mesocycle" + proposed no vacio. `proposal` puede ser null (el
+ * modelo no trajo el contexto vivo): la card lo maneja deshabilitando Aceptar.
+ */
+function parseComposeMesocycle(output: unknown): ComposeMesocycleOutput | null {
+  if (!isObject(output)) return null;
+  if (typeof output.error === "string") return null;
+  if (output.kind !== "compose_mesocycle") return null;
+  if (!Array.isArray(output.proposed) || output.proposed.length === 0) return null;
+  return output as unknown as ComposeMesocycleOutput;
+}
+
+/**
  * Valida el output de `adjust_global_volume` (Fase 6): requiere
  * kind="adjust_global_volume" + periodization_id + proposed no vacio.
  */
@@ -1124,6 +1141,27 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       const periodObjective = parsePeriodObjective(part.output);
       if (periodObjective) {
         return <PeriodObjectiveProposalCard output={periodObjective} />;
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
+    case "compose_mesocycle": {
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      const compose = parseComposeMesocycle(part.output);
+      if (compose) {
+        return <ComposeMesocycleProposalCard output={compose} />;
       }
       return (
         <GenericToolPart

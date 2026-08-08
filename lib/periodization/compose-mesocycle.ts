@@ -36,7 +36,12 @@ import {
   type BlockModeEngineParams,
 } from "./block-modes";
 import { mesocycleWeekPlan, type WeekPlan } from "./mesocycle-progression";
-import type { PlanPhase } from "./discipline-volume";
+import {
+  planPhaseFromTrainingPhaseCode,
+  type PlanPhase,
+} from "./discipline-volume";
+import { addDays, formatDate, parseDate } from "./utils";
+import { renormalizeTo100, type ZoneTargets } from "./foto-copilot-helpers";
 import type { MicrocycleType } from "../planning/peak-weeks";
 import type {
   DistanceBand,
@@ -348,5 +353,128 @@ export function composeMesocycle(input: ComposeMesocycleInput): MesocycleComposi
     params: block.params,
     blockZoneTargets,
     microcycles,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Adaptador `main` → contrato de MATERIALIZACIÓN (Fase 2, opción B2)
+// ---------------------------------------------------------------------------
+
+/*
+ * `composeMesocycle` (arriba) es un tipo de ZONAS/CARÁCTER: describe la
+ * ondulación de carga y las zonas por semana, pero NO conoce los datos VIVOS
+ * que sólo se saben al ACEPTAR la propuesta (periodización, fase real, fecha de
+ * inicio). El materializador (`materialize-composed-mesocycle.ts`) necesita un
+ * contrato PERSISTIBLE con esos datos + `week_start` (lunes ISO) por semana.
+ *
+ * Este adaptador PURO combina la `MesocycleComposition` de `main` con los tres
+ * datos vivos ({periodizationId, phaseCode, startDate}) y produce el
+ * `ComposeMesocycleResult` que el materializador consume, sin tocar la
+ * composición ni el tool que ya la usan. Es el "pegamento" de la opción B2 del
+ * diseño (docs/specs/intencion-mesociclo/fase2-materializar-compose.md §3.2):
+ * el materializador se porta casi sin cambios y todo el mapeo vive aquí.
+ *
+ * MAPA DE TIPOS (main `MesocycleWeek` → `ComposedWeekProposal`):
+ *   weekIndex            → week_index
+ *   (derivado)           → week_start = addDays(parseDate(startDate), i*7)
+ *   type                 → type              (mismo MicrocycleType)
+ *   isDeload             → is_deload
+ *   loadFactor           → load_factor
+ *   zoneTargets: Row[]   → targets: ZoneTargets (Record) vía zoneRowsToRecord + renormalizeTo100
+ *   phaseCode (vivo)     → phase_code; plan_phase = planPhaseFromTrainingPhaseCode(phaseCode)
+ *   startDate (vivo)     → start_date; end_date = último week_start + 6 días (domingo ISO)
+ */
+
+/** Convierte ZoneTargetRow[] → { Z1: n, ... }. Espejo de `zoneRowsToRecord` de tools.ts. */
+export function zoneRowsToRecord(rows: ZoneTargetRow[]): ZoneTargets {
+  const t: ZoneTargets = {};
+  for (const r of rows) t[r.zone_code] = Math.round(r.target_pct * 10) / 10;
+  return t;
+}
+
+/** Modo de forma del bloque (pico único vs tileado): mismo corte que mesocycleWeekPlan (n<=5). */
+export type MesocycleComposeMode = "single_peak" | "tiled";
+
+/** Una semana de la propuesta persistible (contrato que consume el materializador). */
+export interface ComposedWeekProposal {
+  /** 1-indexado dentro del mesociclo. */
+  week_index: number;
+  /** Lunes ISO (YYYY-MM-DD) de esa semana, derivado de startDate + i*7. */
+  week_start: string;
+  type: MicrocycleType;
+  is_deload: boolean;
+  /** Factor de horas/TSS re-anclado (media de semanas de trabajo = 1.0). */
+  load_factor: number;
+  /** % por zona de esta semana, o `null` si no había zonas que persistir (dispara el fallback). */
+  targets: ZoneTargets | null;
+}
+
+/** Propuesta PERSISTIBLE de un mesociclo compuesto (datos vivos + rejilla). */
+export interface ComposeMesocycleResult {
+  periodization_id: string;
+  phase_code: string;
+  /** Meta-fase del motor derivada de phase_code. */
+  plan_phase: PlanPhase;
+  start_date: string;
+  /** Domingo ISO de la última semana propuesta (start_date si weeks=0). */
+  end_date: string;
+  weeks: number;
+  mode: MesocycleComposeMode;
+  proposed: ComposedWeekProposal[];
+  rationale: string | null;
+}
+
+export interface CompositionToProposalContext {
+  /** UUID de la periodización a la que se añadiría el mesociclo. */
+  periodizationId: string;
+  /** Código real de fase (training_phases.code, español). */
+  phaseCode: string;
+  /** Lunes ISO (YYYY-MM-DD) de la primera semana del bloque. */
+  startDate: string;
+  /** Motivo para mostrar al coach en la card de propuesta. */
+  rationale?: string | null;
+}
+
+/**
+ * Adaptador PURO: `MesocycleComposition` (main) + datos vivos →
+ * `ComposeMesocycleResult` (contrato de materialización). Determinista, sin BD.
+ */
+export function compositionToProposal(
+  composition: MesocycleComposition,
+  ctx: CompositionToProposalContext,
+): ComposeMesocycleResult {
+  const startDateObj = parseDate(ctx.startDate);
+
+  const proposed: ComposedWeekProposal[] = composition.microcycles.map(
+    (w, i) => {
+      const record = zoneRowsToRecord(w.zoneTargets);
+      const targets: ZoneTargets | null =
+        Object.keys(record).length > 0 ? renormalizeTo100(record) : null;
+      return {
+        week_index: w.weekIndex,
+        week_start: formatDate(addDays(startDateObj, i * 7)),
+        type: w.type,
+        is_deload: w.isDeload,
+        load_factor: w.loadFactor,
+        targets,
+      };
+    },
+  );
+
+  const endDate =
+    proposed.length > 0
+      ? formatDate(addDays(parseDate(proposed[proposed.length - 1]!.week_start), 6))
+      : ctx.startDate;
+
+  return {
+    periodization_id: ctx.periodizationId,
+    phase_code: ctx.phaseCode,
+    plan_phase: planPhaseFromTrainingPhaseCode(ctx.phaseCode),
+    start_date: ctx.startDate,
+    end_date: endDate,
+    weeks: proposed.length,
+    mode: composition.weeks <= 5 ? "single_peak" : "tiled",
+    proposed,
+    rationale: ctx.rationale ?? null,
   };
 }

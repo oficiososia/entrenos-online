@@ -61,6 +61,7 @@ import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 import {
   composeMesocycle,
+  compositionToProposal,
   resolveBlockMode,
 } from "@/lib/periodization/compose-mesocycle"
 import {
@@ -4064,8 +4065,28 @@ const composeMesocycleTool = tool({
       .string()
       .optional()
       .describe("Por que compones asi el mesociclo, para mostrar al coach en la propuesta."),
+    periodizationId: z
+      .string()
+      .uuid()
+      .optional()
+      .describe(
+        "UUID de la periodizacion a la que se ANADIRIA este mesociclo. Toma este valor del CONTEXTO DE PLANIFICACION del prompt; no lo inventes. Necesario para que el coach pueda ACEPTAR y materializar la propuesta.",
+      ),
+    phaseCode: z
+      .string()
+      .optional()
+      .describe(
+        "Codigo real de la fase del mesociclo (training_phases.code, en espanol: base|especifico|pico|descarga|transicion). Toma la fase activa del CONTEXTO DE PLANIFICACION si encaja; si el coach pide un caracter concreto (p.ej. base), usa el codigo que corresponda. Necesario para materializar.",
+      ),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u)
+      .optional()
+      .describe(
+        "Fecha de inicio (LUNES en ISO YYYY-MM-DD) de la primera semana del bloque. Necesaria para materializar: de aqui se derivan los lunes de cada microciclo (startDate + i*7). Debe ser lunes.",
+      ),
   }),
-  execute: async ({ weeks, objective, mode, discipline, distanceBand, rationale }) => {
+  execute: async ({ weeks, objective, mode, discipline, distanceBand, rationale, periodizationId, phaseCode, startDate }) => {
     // Modo-B: sin persistencia y sin tocar la BD del plan. requireUser solo
     // garantiza que la llamada viene de una sesion autenticada (mismo patron que
     // el resto de tools de planificacion).
@@ -4101,8 +4122,24 @@ const composeMesocycleTool = tool({
       (composition.hoursMultiplier - 1) * 100,
     )}%`;
 
+    // Propuesta PERSISTIBLE (contrato de materializacion, Fase 2): combina la
+    // composicion con los datos vivos que la card enviara a
+    // acceptComposedMesocycle. Solo se arma si el modelo trajo los tres datos
+    // vivos del contexto; si faltan, la card no podra ofrecer "Aceptar" y el
+    // coach vera solo la propuesta (mismo comportamiento que antes de F2).
+    const proposal =
+      periodizationId && phaseCode && startDate
+        ? compositionToProposal(composition, {
+            periodizationId,
+            phaseCode,
+            startDate,
+            rationale: rationale ?? null,
+          })
+        : null;
+
     return {
       kind: "compose_mesocycle" as const,
+      proposal,
       weeks: composition.weeks,
       objective,
       mode: composition.mode,
