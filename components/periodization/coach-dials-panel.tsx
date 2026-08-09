@@ -281,11 +281,20 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   const inverseSwitchValue = inversePending ?? inverse;
 
   const onGenerateObjectiveProposals = React.useCallback(() => {
-    for (const opt of DISCIPLINE_OPTIONS) {
+    const pending = DISCIPLINE_OPTIONS.filter((opt) => texts[opt.code].trim().length > 0);
+    if (pending.length === 0) {
+      // No hay nada que enviar: aviso honesto en vez de no-op silencioso.
+      toast.info("Escribe al menos un objetivo antes de generar propuestas.");
+      return;
+    }
+    for (const opt of pending) {
       const text = texts[opt.code].trim();
-      if (text.length === 0) continue;
+      // weekFrom ≤ weekTo garantizado: si el coach invirtió el rango lo corregimos
+      // sin bloquearlo. El clamp de [1, totalWeeks] ya lo hacen los inputs `min/max`.
+      const from = Math.min(weekFrom, weekTo);
+      const to = Math.max(weekFrom, weekTo);
       onSendToChat(
-        `Objetivo de periodo para ${opt.label} (semanas ${weekFrom}-${weekTo}): "${text}". Usa set_period_objective con discipline="${opt.code}", week_from=${weekFrom}, week_to=${weekTo}, free_text="${text}".`,
+        `Objetivo de periodo para ${opt.label} (semanas ${from}-${to}): "${text}". Usa set_period_objective con discipline="${opt.code}", week_from=${from}, week_to=${to}, free_text="${text}".`,
       );
     }
     setTexts({ swim: "", bike: "", run: "" });
@@ -509,7 +518,11 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                 min={1}
                 max={totalWeeks}
                 value={weekFrom}
-                onChange={(e) => setWeekFrom(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) =>
+                  setWeekFrom(
+                    Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
+                  )
+                }
                 className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
               />
               <span aria-hidden>–</span>
@@ -518,7 +531,11 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                 min={1}
                 max={totalWeeks}
                 value={weekTo}
-                onChange={(e) => setWeekTo(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) =>
+                  setWeekTo(
+                    Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
+                  )
+                }
                 className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
               />
             </div>

@@ -287,8 +287,15 @@ export function ConversationalPeriodizationSurface({
   );
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [touched, setTouched] = React.useState<DraftField[]>([]);
+  // `undefined` = aún no cargado; `null` = cargado (sin datos o error);
+  // `AthleteProfileLite` = cargado con datos. Esta distinción es crítica:
+  // el guard del saludo espera a que la carga termine (`!== undefined`), no a
+  // que el perfil exista (`!== null`). Sin ella, si la carga falla (error de
+  // red, atleta no encontrado…) el saludo quedaba mudo para siempre porque el
+  // guard `athleteProfile === null` nunca se liberaba (valor inicial = null
+  // → igual que el resultado de error → el efecto no volvía a correr).
   const [athleteProfile, setAthleteProfile] =
-    React.useState<AthleteProfileLite | null>(null);
+    React.useState<AthleteProfileLite | null | undefined>(undefined);
   const [thinking, setThinking] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [textInput, setTextInput] = React.useState("");
@@ -473,6 +480,11 @@ export function ConversationalPeriodizationSurface({
 
         if (!res.ok) return { ok: false, error: res.error };
 
+        // Warning NO-fatal de createPeriodization (p.ej. la propuesta de objetivos
+        // de bloque no pudo sembrarse). El plan YA existe: solo hay que avisarlo.
+        // Se combina con goalEventWarning más abajo en el toast final.
+        const intentWarning: string | undefined = res.warning;
+
         // A partir de aquí el PLAN ya existe. El enlace del evento-objetivo es un
         // paso posterior y NO puede tragarse ni tirar del catch de "creación
         // fallida": si lo hiciera, el coach creería que falló todo y reintentaría
@@ -536,6 +548,12 @@ export function ConversationalPeriodizationSurface({
         } else {
           toast.success("Periodización creada.");
         }
+        // Aviso secundario: propuesta de objetivos de bloque no pudo sembrarse.
+        // Toast separado para que el coach lea los dos mensajes de forma independiente
+        // y el de "creado" no se enmascare con el aviso técnico.
+        if (intentWarning) {
+          toast.warning(intentWarning);
+        }
         // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
         // (modo + frase por mesociclo), ANTES de la foto.
         if (res.data?.id) {
@@ -543,7 +561,10 @@ export function ConversationalPeriodizationSurface({
         } else {
           router.refresh();
         }
-        return { ok: true, warning: goalEventWarning ?? undefined };
+        return {
+          ok: true,
+          warning: goalEventWarning ?? intentWarning ?? undefined,
+        };
       } catch (err) {
         console.error("[ConversationalPeriodization] create", err);
         return { ok: false, error: "Error inesperado al crear." };
@@ -687,6 +708,24 @@ export function ConversationalPeriodizationSurface({
 
   /* ---- apertura: perfil + saludo ---- */
 
+  // ¿El componente sigue montado? El saludo de apertura es una operación ÚNICA
+  // (one-shot) que solo debe abortarse si el usuario se va de la ruta — NUNCA
+  // porque cambie una dependencia del efecto.
+  //
+  // Antes el flag `cancelled` vivía dentro del propio efecto del saludo y su
+  // cleanup se disparaba en CADA cambio de dependencia. Como `athleteProfile`
+  // es dependencia y el efecto de carga del perfil lo actualiza en el mismo
+  // mount, la petición en vuelo se cancelaba a sí misma: el mensaje nunca se
+  // pintaba y `thinking` se quedaba en true para siempre → chat MUDO.
+  // Verificado en vivo con Playwright (0 burbujas de saludo en /nueva).
+  const unmountedRef = React.useRef(false);
+  React.useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
   // Carga el perfil del atleta cada vez que cambia athlete_id.
   React.useEffect(() => {
     const athleteId = draft.athlete_id;
@@ -708,8 +747,11 @@ export function ConversationalPeriodizationSurface({
   // Saludo de apertura una sola vez al montar, cuando ya tenemos (o no) perfil.
   React.useEffect(() => {
     if (openedOnceRef.current) return;
-    // Si hay atleta, espera a tener el perfil resuelto para personalizar el saludo.
-    if (draftRef.current.athlete_id && athleteProfile === null) return;
+    // Si hay atleta, espera a que la carga del perfil termine (undefined = en
+    // curso). `null` significa "cargado: sin datos o error" → ya se puede saludar
+    // con el fallback genérico. Antes se usaba `null` como valor inicial Y como
+    // resultado de error, por lo que el guard nunca se liberaba si la carga fallaba.
+    if (draftRef.current.athlete_id && athleteProfile === undefined) return;
 
     openedOnceRef.current = true;
     setThinking(true);
@@ -722,8 +764,28 @@ export function ConversationalPeriodizationSurface({
           methodologies,
           today: todayIso(),
         });
-        setMessages([{ role: "assistant", text: result.reply }]);
+        if (!unmountedRef.current) {
+          // Si el modelo devuelve una respuesta vacía, el panel quedaría mudo
+          // igualmente: caemos al saludo por defecto para que SIEMPRE haya un
+          // estado visible (nunca un chat en blanco sin explicación).
+          const reply = result.reply?.trim()
+            ? result.reply
+            : "Hola. ¿Hacia qué prueba y fecha planificamos?";
+          setMessages([{ role: "assistant", text: reply }]);
+        }
       } catch (err) {
+        // Si el componente se DESMONTÓ antes de que llegara la respuesta
+        // (p. ej. el usuario navegó a otra ruta), la request en vuelo se aborta
+        // y llega un AbortError / "Failed to fetch". Ese caso es legítimo: no
+        // logueamos y no actualizamos el estado (el componente ya no existe).
+        // OJO: el guard es `unmountedRef` (desmontaje real), NO un flag de
+        // cleanup por dependencia — ver el comentario de unmountedRef arriba.
+        if (unmountedRef.current) return;
+        const isAbort =
+          err instanceof DOMException && err.name === "AbortError";
+        const isNetworkAbort =
+          err instanceof TypeError && err.message === "Failed to fetch";
+        if (isAbort || isNetworkAbort) return;
         console.error("[ConversationalPeriodization] opening", err);
         setMessages([
           {
@@ -732,7 +794,7 @@ export function ConversationalPeriodizationSurface({
           },
         ]);
       } finally {
-        setThinking(false);
+        if (!unmountedRef.current) setThinking(false);
       }
     })();
   }, [athleteProfile, methodologies]);
@@ -1746,9 +1808,23 @@ function CoachWeekPatternLine() {
         if (!cancelled) setPattern(items);
       })
       .catch((err) => {
+        // Desmontaje con la petición en vuelo (el coach navega fuera): llega un
+        // AbortError / "Failed to fetch" / "network error" que NO es un fallo
+        // real. Mismo criterio que el efecto del saludo de apertura: no se
+        // loguea ni se toca estado. Verificado en vivo (ruido de consola al
+        // navegar fuera de /periodization/nueva).
+        if (cancelled) return;
+        const isAbort = err instanceof DOMException && err.name === "AbortError";
+        const isNetworkAbort =
+          err instanceof TypeError &&
+          /failed to fetch|network error/i.test(err.message);
+        if (isAbort || isNetworkAbort) {
+          setPattern(null);
+          return;
+        }
         // Mismo criterio fail-soft que la action: sin estado positivo, no hay chip.
         console.error("[CoachWeekPatternLine] fetch", err);
-        if (!cancelled) setPattern(null);
+        setPattern(null);
       });
     return () => {
       cancelled = true;
