@@ -909,6 +909,53 @@ function WorkoutBody({
 }
 
 /**
+ * Techo de espera de una mutación de fuerza. Una server action puede no
+ * resolver NUNCA (la cola de acciones del App Router es serie: si una acción
+ * anterior se queda aplicando un árbol RSC que no termina, las siguientes ni
+ * siquiera salen por la red). Sin este techo, el `await` no vuelve, el `finally`
+ * no llega y el botón gira para siempre — el peor estado posible, porque el
+ * coach no sabe si guardó o no.
+ */
+const STRENGTH_ACTION_TIMEOUT_MS = 30_000;
+
+type StrengthResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Envuelve una server action de fuerza para que SIEMPRE resuelva: nunca lanza,
+ * nunca se cuelga. Cualquier rechazo (throw en el servidor → promesa rechazada
+ * en el cliente) o cualquier espera por encima del techo se traduce a un
+ * `{ ok: false, error }` que el llamante pinta como toast.
+ */
+async function runStrengthAction(
+  op: () => Promise<{ ok: boolean; error?: string }>,
+): Promise<StrengthResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const res = await Promise.race([
+      op(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("__timeout__")),
+          STRENGTH_ACTION_TIMEOUT_MS,
+        );
+      }),
+    ]);
+    if (res.ok) return { ok: true };
+    return { ok: false, error: res.error ?? "No hemos podido guardar el cambio." };
+  } catch (err) {
+    const timedOut = err instanceof Error && err.message === "__timeout__";
+    return {
+      ok: false,
+      error: timedOut
+        ? "El servidor no ha respondido en 30 s. Recarga la página para comprobar si el cambio llegó a guardarse."
+        : "No hemos podido contactar con el servidor. Vuelve a intentarlo.",
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * Cuerpo de una sesión de FUERZA (spec-v3 §2.4). Lista ordenada por `ord`, cada
  * línea con el formato de su RÉGIMEN. El resumen del entrenador
  * (`custom_description`, la dosis del principal) queda de subtítulo para no
@@ -920,7 +967,8 @@ function WorkoutBody({
  * catálogo, borrarlo o reordenarlo — cableado a `strength-actions.ts`. Cada
  * mutación exitosa hace `router.refresh()` para que la lista deje de estar
  * stale. La zod/ownership/RLS ya vive en las actions; aquí solo se recogen los
- * campos y se comunica idle→saving→saved/error.
+ * campos, se comunica idle→saving→saved/error y se garantiza que el estado
+ * SIEMPRE vuelve a idle (`runStrengthAction` + `finally`).
  */
 function StrengthBody({
   assignmentId,
@@ -945,13 +993,16 @@ function StrengthBody({
   const onDelete = React.useCallback(
     async (itemId: number) => {
       setBusyId(itemId);
-      const res = await deleteStrengthItem(itemId);
-      setBusyId(null);
-      if (res.ok) {
-        toast.success("Ejercicio eliminado.");
-        router.refresh();
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await runStrengthAction(() => deleteStrengthItem(itemId));
+        if (res.ok) {
+          toast.success("Ejercicio eliminado.");
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      } finally {
+        setBusyId(null);
       }
     },
     [router],
@@ -965,15 +1016,20 @@ function StrengthBody({
       const [moved] = next.splice(index, 1);
       next.splice(target, 0, moved!);
       setReordering(true);
-      const res = await reorderStrengthItems(
-        assignmentId,
-        next.map((i) => i.id),
-      );
-      setReordering(false);
-      if (res.ok) {
-        router.refresh();
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await runStrengthAction(() =>
+          reorderStrengthItems(
+            assignmentId,
+            next.map((i) => i.id),
+          ),
+        );
+        if (res.ok) {
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      } finally {
+        setReordering(false);
       }
     },
     [assignmentId, ordered, router],
@@ -1218,6 +1274,7 @@ function StrengthItemEditor({
   const showPct = item.regimen === "carga";
 
   const onSave = React.useCallback(async () => {
+    if (saving) return;
     const setsN = Number(sets);
     const restN = Number(restS);
     if (!Number.isFinite(setsN) || setsN < 1) {
@@ -1239,15 +1296,21 @@ function StrengthItemEditor({
     if (showPct) patch.pct_1rm = pct.trim() ? Number(pct) : null;
 
     setSaving(true);
-    const res = await updateStrengthItem(item.id, patch);
-    setSaving(false);
-    if (res.ok) {
-      toast.success("Ejercicio actualizado.");
-      onSaved();
-    } else {
-      toast.error(res.error);
+    try {
+      const res = await runStrengthAction(() => updateStrengthItem(item.id, patch));
+      if (res.ok) {
+        toast.success("Ejercicio actualizado.");
+        onSaved();
+      } else {
+        toast.error(res.error);
+      }
+    } finally {
+      // Pase lo que pase —error, rechazo, cuelgue— el botón vuelve a idle y el
+      // coach puede reintentar. Nunca un spinner que no acaba.
+      setSaving(false);
     }
   }, [
+    saving,
     sets,
     restS,
     note,
@@ -1377,6 +1440,7 @@ function StrengthAddForm({
   const showPct = regimen === "carga";
 
   const onSave = React.useCallback(async () => {
+    if (saving) return;
     if (exerciseId == null) {
       toast.error("Elige un ejercicio.");
       return;
@@ -1403,15 +1467,19 @@ function StrengthAddForm({
     if (showPct && pct.trim()) input.pct_1rm = Number(pct);
 
     setSaving(true);
-    const res = await addStrengthItem(assignmentId, input);
-    setSaving(false);
-    if (res.ok) {
-      toast.success("Ejercicio añadido.");
-      onSaved();
-    } else {
-      toast.error(res.error);
+    try {
+      const res = await runStrengthAction(() => addStrengthItem(assignmentId, input));
+      if (res.ok) {
+        toast.success("Ejercicio añadido.");
+        onSaved();
+      } else {
+        toast.error(res.error);
+      }
+    } finally {
+      setSaving(false);
     }
   }, [
+    saving,
     exerciseId,
     sets,
     restS,

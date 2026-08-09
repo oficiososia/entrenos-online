@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +19,7 @@ import {
  *    críptico (el CHECK de BD sigue siendo la última palabra);
  *  · la RLS `strength_items_coach_all` (FOR ALL, vía
  *    `fn_microcycle_managed_by_coach`) es quien MANDA; el ownership explícito de
- *    aquí es defensa en profundidad y sirve además para el `revalidatePath`;
+ *    aquí es defensa en profundidad y da un mensaje legible;
  *  · fail-soft ante tabla sin desplegar (42P01) — mensaje único.
  *
  * REGLA DE DOCTRINA (del motor, catalog.ts): `pct_1rm` SOLO tiene sentido en
@@ -33,6 +32,26 @@ import {
 export type StrengthActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };
+
+/**
+ * CONTRATO DURO: estas actions NUNCA lanzan. Una excepción que escapa de una
+ * server action llega al cliente como promesa RECHAZADA; el `await` del editor
+ * inline no se recupera de eso y el botón se queda girando para siempre (el
+ * peor estado posible). Todo lo que pueda romper —Supabase caído, embed que no
+ * resuelve, cookie corrupta— se traduce aquí a `{ ok: false, error }`, que el
+ * componente sabe pintar como toast.
+ */
+async function guard<T>(
+  label: string,
+  fn: () => Promise<StrengthActionResult<T>>,
+): Promise<StrengthActionResult<T>> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(`[${label}] excepción no controlada`, err);
+    return { ok: false, error: GENERIC };
+  }
+}
 
 const NOT_DEPLOYED =
   "El catálogo de fuerza todavía no está disponible en esta base de datos (falta aplicar su migración).";
@@ -98,58 +117,45 @@ function mapError(error: { code?: string; message?: string } | null): string {
 }
 
 /**
- * Resuelve el `assignment_id` y el `periodization_id` de un ítem (para
- * revalidar) y confirma que existe/es visible (RLS). `null` = no encontrado o
- * sin permiso; el string es el error.
+ * Confirma que el ítem existe y es visible para este coach (la RLS
+ * `strength_items_coach_all` es quien manda; esto es defensa en profundidad y
+ * un mensaje legible en vez de un 0-filas mudo).
+ *
+ * Se lee SOLO `assignment_id`. Antes se arrastraba el embed de tres niveles
+ * `workout_assignments → microcycles → mesocycles` para sacar el
+ * `periodization_id` que pedía `revalidatePath`; sin revalidación (ver el final
+ * del fichero) ese join es peso muerto en el camino crítico de cada mutación,
+ * justo el tipo de query que agota el statement timeout de Postgres.
  */
 async function resolveItem(
   supabase: SupabaseClient,
   itemId: number,
-): Promise<
-  | { ok: true; assignmentId: string; periodizationId: string | null }
-  | { ok: false; error: string }
-> {
+): Promise<{ ok: true; assignmentId: string } | { ok: false; error: string }> {
   const { data, error } = await supabase
     .from("strength_session_items")
-    .select(
-      "assignment_id, workout_assignments ( microcycle_id, microcycles ( mesocycles ( periodization_id ) ) )",
-    )
+    .select("assignment_id")
     .eq("id", itemId)
     .maybeSingle();
 
   if (error) return { ok: false, error: mapError(error) };
   if (!data) return { ok: false, error: "Ejercicio no encontrado o sin permiso." };
 
-  const nested = data as unknown as {
-    assignment_id: string;
-    workout_assignments: {
-      microcycles: { mesocycles: { periodization_id: string } | null } | null;
-    } | null;
-  };
-  return {
-    ok: true,
-    assignmentId: nested.assignment_id,
-    periodizationId:
-      nested.workout_assignments?.microcycles?.mesocycles?.periodization_id ?? null,
-  };
+  return { ok: true, assignmentId: (data as { assignment_id: string }).assignment_id };
 }
 
-/** `periodization_id` de una asignación (para revalidar y como ownership). */
+/** Confirma que la asignación existe y es visible para este coach (ownership). */
 async function resolveAssignment(
   supabase: SupabaseClient,
   assignmentId: string,
-): Promise<{ ok: true; periodizationId: string | null } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const { data, error } = await supabase
     .from("workout_assignments")
-    .select("id, microcycles ( mesocycles ( periodization_id ) )")
+    .select("id")
     .eq("id", assignmentId)
     .maybeSingle();
   if (error) return { ok: false, error: mapError(error) };
   if (!data) return { ok: false, error: "Asignación no encontrada o sin permiso." };
-  const nested = data as unknown as {
-    microcycles: { mesocycles: { periodization_id: string } | null } | null;
-  };
-  return { ok: true, periodizationId: nested.microcycles?.mesocycles?.periodization_id ?? null };
+  return { ok: true };
 }
 
 /** Lee el régimen del ejercicio del catálogo. `null` = no existe. */
@@ -229,6 +235,12 @@ export interface StrengthExerciseOption {
 export async function listStrengthExercises(): Promise<
   StrengthActionResult<StrengthExerciseOption[]>
 > {
+  return guard("listStrengthExercises", listStrengthExercisesImpl);
+}
+
+async function listStrengthExercisesImpl(): Promise<
+  StrengthActionResult<StrengthExerciseOption[]>
+> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("strength_exercises")
@@ -268,6 +280,13 @@ export async function listStrengthExercises(): Promise<
 /* -------------------------------------------------------------------------- */
 
 export async function addStrengthItem(
+  assignmentId: string,
+  input: z.input<typeof AddInput>,
+): Promise<StrengthActionResult<{ id: number }>> {
+  return guard("addStrengthItem", () => addStrengthItemImpl(assignmentId, input));
+}
+
+async function addStrengthItemImpl(
   assignmentId: string,
   input: z.input<typeof AddInput>,
 ): Promise<StrengthActionResult<{ id: number }>> {
@@ -322,7 +341,6 @@ export async function addStrengthItem(
     return { ok: false, error: mapError(error) };
   }
 
-  revalidateStrength(own.periodizationId);
   return { ok: true, data: { id: (inserted as { id: number }).id } };
 }
 
@@ -331,6 +349,13 @@ export async function addStrengthItem(
 /* -------------------------------------------------------------------------- */
 
 export async function updateStrengthItem(
+  itemId: number,
+  patch: z.input<typeof DosePatch>,
+): Promise<StrengthActionResult> {
+  return guard("updateStrengthItem", () => updateStrengthItemImpl(itemId, patch));
+}
+
+async function updateStrengthItemImpl(
   itemId: number,
   patch: z.input<typeof DosePatch>,
 ): Promise<StrengthActionResult> {
@@ -346,7 +371,7 @@ export async function updateStrengthItem(
   const { data: current, error: readErr } = await supabase
     .from("strength_session_items")
     .select(
-      "id, exercise_id, reps, duration_s, pct_1rm, assignment_id, workout_assignments ( microcycles ( mesocycles ( periodization_id ) ) ), strength_exercises ( regimen )",
+      "id, exercise_id, reps, duration_s, pct_1rm, assignment_id, strength_exercises ( regimen )",
     )
     .eq("id", idParsed.data)
     .maybeSingle();
@@ -355,15 +380,32 @@ export async function updateStrengthItem(
   if (!current) return { ok: false, error: "Ejercicio no encontrado o sin permiso." };
 
   const row = current as unknown as {
+    exercise_id: number;
     reps: number | null;
     duration_s: number | null;
     pct_1rm: number | null;
-    workout_assignments: {
-      microcycles: { mesocycles: { periodization_id: string } | null } | null;
-    } | null;
-    strength_exercises: { regimen: StrengthRegimen } | null;
+    // PostgREST devuelve el embed como objeto o como array de uno según cómo
+    // resuelva la relación; hay que aceptar las dos formas.
+    strength_exercises:
+      | { regimen: StrengthRegimen }
+      | Array<{ regimen: StrengthRegimen }>
+      | null;
   };
-  const regimen = row.strength_exercises?.regimen ?? "reps";
+
+  // El RÉGIMEN manda sobre qué campos son válidos. Antes se caía a `"reps"`
+  // cuando el embed no resolvía — y eso RECHAZA en silencio el %1RM de un
+  // ejercicio de carga perfectamente legítimo ("el %1RM solo tiene sentido en
+  // ejercicios de carga"). Si el embed no viene, se lee del catálogo; si eso
+  // también falla, se aborta con mensaje en vez de adivinar.
+  const embedded = Array.isArray(row.strength_exercises)
+    ? (row.strength_exercises[0] ?? null)
+    : row.strength_exercises;
+  let regimen = embedded?.regimen ?? null;
+  if (regimen == null) {
+    const reg = await regimenOf(supabase, row.exercise_id);
+    if (!reg.ok) return reg;
+    regimen = reg.regimen;
+  }
 
   // Los campos dependientes del régimen (reps/duration_s/pct_1rm) solo se tocan
   // si el patch los trae; si no, se conserva el valor actual para revalidar la
@@ -400,9 +442,6 @@ export async function updateStrengthItem(
     return { ok: false, error: mapError(error) };
   }
 
-  revalidateStrength(
-    row.workout_assignments?.microcycles?.mesocycles?.periodization_id ?? null,
-  );
   return { ok: true };
 }
 
@@ -411,6 +450,10 @@ export async function updateStrengthItem(
 /* -------------------------------------------------------------------------- */
 
 export async function deleteStrengthItem(itemId: number): Promise<StrengthActionResult> {
+  return guard("deleteStrengthItem", () => deleteStrengthItemImpl(itemId));
+}
+
+async function deleteStrengthItemImpl(itemId: number): Promise<StrengthActionResult> {
   const idParsed = ItemId.safeParse(itemId);
   if (!idParsed.success) return { ok: false, error: idParsed.error.issues[0]!.message };
 
@@ -429,7 +472,6 @@ export async function deleteStrengthItem(itemId: number): Promise<StrengthAction
     return { ok: false, error: mapError(error) };
   }
 
-  revalidateStrength(resolved.periodizationId);
   return { ok: true };
 }
 
@@ -446,6 +488,15 @@ export async function deleteStrengthItem(itemId: number): Promise<StrengthAction
  * rango (negativos) y luego al definitivo 1..n.
  */
 export async function reorderStrengthItems(
+  assignmentId: string,
+  orderedIds: number[],
+): Promise<StrengthActionResult> {
+  return guard("reorderStrengthItems", () =>
+    reorderStrengthItemsImpl(assignmentId, orderedIds),
+  );
+}
+
+async function reorderStrengthItemsImpl(
   assignmentId: string,
   orderedIds: number[],
 ): Promise<StrengthActionResult> {
@@ -507,7 +558,6 @@ export async function reorderStrengthItems(
     }
   }
 
-  revalidateStrength(own.periodizationId);
   return { ok: true };
 }
 
@@ -515,7 +565,23 @@ export async function reorderStrengthItems(
 /* Revalidación                                                                */
 /* -------------------------------------------------------------------------- */
 
-function revalidateStrength(periodizationId: string | null) {
-  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page");
-  revalidatePath("/periodization", "page");
-}
+/**
+ * NO se llama a `revalidatePath` aquí, y es a propósito.
+ *
+ * Estas dos páginas son 100% dinámicas (leen Supabase con la cookie del coach,
+ * sin `unstable_cache` ni `fetch` cacheado), así que `revalidatePath` no purga
+ * ningún dato: su ÚNICO efecto es marcar la petición como "revalidada", y
+ * entonces Next mete en la RESPUESTA de la server action el árbol RSC completo
+ * de `/periodization/[id]` recién renderizado. Consecuencias medidas:
+ *
+ *  1. El POST de "Guardar" deja de costar lo que cuesta un UPDATE y pasa a
+ *     costar lo que cuesta repintar la página más pesada de la app (queries de
+ *     `strength_items` que llegan a agotar el statement timeout de Postgres).
+ *  2. Peor: la cola de server actions del App Router es SERIE. Mientras el
+ *     reducer no termina de aplicar ese árbol, ninguna acción posterior llega
+ *     siquiera a salir por la red — se quedan en cola. Ese es el modo de fallo
+ *     que dejaba el botón girando sin una sola petición HTTP.
+ *
+ * El refresco lo hace el cliente con `router.refresh()` DESPUÉS de cerrar el
+ * editor: mismo repintado, pero fuera del camino crítico del guardado.
+ */
