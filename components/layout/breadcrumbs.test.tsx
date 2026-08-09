@@ -5,11 +5,12 @@
  * + uuid crudo en la migaja de /periodization/[id]).
  *
  * Cubre:
- *  1. Sin override: el segmento dinámico cae al fallback humanizado (el
- *     comportamiento de siempre) — sigue siendo básicamente el id crudo, que
- *     es justo el problema que resuelve `SetBreadcrumbLabel`.
+ *  1. Sin override: un segmento dinámico opaco (uuid) cae al fallback "—"
+ *     (`OPAQUE_ID` en breadcrumbs.tsx) — nunca al uuid crudo, que es justo el
+ *     problema que resuelve `SetBreadcrumbLabel` (o, en producción, el layout
+ *     de `/periodization/[id]` que lo registra de oficio).
  *  2. Con override (vía `SetBreadcrumbLabel`/`BreadcrumbLabelProvider`): la
- *     migaja muestra el nombre legible y NO el uuid.
+ *     migaja muestra el nombre legible y NO el uuid ni el fallback "—".
  *  3. Los eslabones flex (`ol`, `li`) tienen `min-w-0` — sin esto, el `li`
  *     del segmento largo no se encoge y el `truncate` del `span`/`Link` no
  *     hace nada, desbordando el header en viewports estrechos.
@@ -35,21 +36,23 @@ import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 const PLAN_ID = "71b033ed-1d44-48a5-8974-63aadc3b326d";
 const PLAN_PATH = `/periodization/${PLAN_ID}`;
-const HUMANIZED_UUID = "71b033ed 1d44 48a5 8974 63aadc3b326d";
+// `OPAQUE_ID` en breadcrumbs.tsx detecta este uuid y pinta "—" — nunca el
+// id crudo ni una versión "humanizada" con espacios.
+const OPAQUE_FALLBACK = "—";
 
 describe("Breadcrumbs", () => {
   beforeEach(() => {
     pathnameMock.mockReturnValue(PLAN_PATH);
   });
 
-  it("sin override, cae al segmento humanizado (sigue siendo el uuid)", () => {
+  it("sin override, cae al fallback opaco (\"—\") en vez del uuid crudo", () => {
     render(
       <BreadcrumbLabelProvider>
         <Breadcrumbs />
       </BreadcrumbLabelProvider>,
     );
 
-    expect(screen.getByText(HUMANIZED_UUID)).toBeTruthy();
+    expect(screen.getByText(OPAQUE_FALLBACK)).toBeTruthy();
   });
 
   it("con SetBreadcrumbLabel, muestra el nombre del plan y no el uuid", () => {
@@ -63,7 +66,7 @@ describe("Breadcrumbs", () => {
     );
 
     expect(screen.getByText(planName)).toBeTruthy();
-    expect(screen.queryByText(HUMANIZED_UUID)).toBeNull();
+    expect(screen.queryByText(OPAQUE_FALLBACK)).toBeNull();
   });
 
   it("no registra nada cuando el label todavía es null (evita un hueco en blanco)", () => {
@@ -74,8 +77,8 @@ describe("Breadcrumbs", () => {
       </BreadcrumbLabelProvider>,
     );
 
-    // Sin label todavía disponible, mantiene el fallback humanizado de siempre.
-    expect(screen.getByText(HUMANIZED_UUID)).toBeTruthy();
+    // Sin label todavía disponible, mantiene el fallback opaco de siempre.
+    expect(screen.getByText(OPAQUE_FALLBACK)).toBeTruthy();
   });
 
   it("una migaja ancestra puede relabelizarse con un href explícito", () => {
@@ -90,7 +93,7 @@ describe("Breadcrumbs", () => {
     );
 
     expect(screen.getByText(planName)).toBeTruthy();
-    expect(screen.queryByText(HUMANIZED_UUID)).toBeNull();
+    expect(screen.queryByText(OPAQUE_FALLBACK)).toBeNull();
   });
 
   it("ol y li llevan min-w-0 para que el truncate funcione en móvil", () => {

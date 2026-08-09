@@ -8,7 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        // `[a]:hover:` sólo casa con <a>, así que la variante primaria —la del
+        // CTA de cada pantalla— era la ÚNICA sin estado :hover cuando se
+        // renderiza como <button> (todas las demás usan `hover:` a secas).
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

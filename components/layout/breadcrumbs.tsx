@@ -8,8 +8,17 @@ import { ChevronRight } from "lucide-react";
 import { ROUTE_LABELS } from "@/components/layout/nav-items";
 import { useBreadcrumbLabelOverrides } from "@/components/layout/breadcrumb-label-provider";
 
+// Un uuid v4 o un id opaco largo: nunca es una etiqueta legible.
+const OPAQUE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function labelFor(segment: string): string {
   if (ROUTE_LABELS[segment]) return ROUTE_LABELS[segment];
+  // Un `[id]` sin `SetBreadcrumbLabel` registrado (la page aún no ha hidratado,
+  // o directamente no lo registra) caía aquí y el `.replace(/-/g, " ")` pintaba
+  // el uuid con espacios: «b57717bc f094 4d43 a835 5ddb5f1811e0» en la cabecera
+  // del plan. Eso rompe la promesa de más abajo. Mejor un guion que un uuid.
+  if (OPAQUE_ID.test(segment)) return "—";
   // Decode dynamic segments and fall back to a humanised version.
   try {
     return decodeURIComponent(segment).replace(/-/g, " ");
@@ -57,9 +66,12 @@ export function Breadcrumbs() {
                 {crumb.label}
               </span>
             ) : (
+              // `-my-1 py-1` sube el área de pulsación de 20px a 28px (el
+              // mínimo de WCAG 2.5.8 es 24px) sin mover nada de sitio: el
+              // margen negativo le devuelve al flujo el alto de caja original.
               <Link
                 href={crumb.href}
-                className="truncate transition-colors hover:text-foreground"
+                className="-my-1 truncate py-1 transition-colors hover:text-foreground"
               >
                 {crumb.label}
               </Link>

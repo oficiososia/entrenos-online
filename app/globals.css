@@ -178,7 +178,13 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* 5.49:1 sobre blanco (antes 0.556 → 4.74:1). El valor viejo pasaba AA por
+     0.24 puntos, o sea SIN margen: en cuanto `text-muted-foreground` cae sobre
+     una superficie teñida (celdas de zona de la hoja del catálogo) o se le
+     aplica un modificador de opacidad, se hunde por debajo de 4.5:1. Medido en
+     vivo: 3.75:1 en las celdas de /library, 4.35:1 en el `kbd` de la búsqueda.
+     Este valor da ~1 punto de margen y sigue leyéndose como texto secundario. */
+  --muted-foreground: oklch(0.52 0 0);
   /* Superficie de hover/activo. Lleva el hue de marca (286) con chroma
      mínima: `hover:bg-accent` debe leerse como un LEVANTE del fondo, no como
      un highlight de color. 0.945 → 1.18:1 sobre blanco (antes 1.09:1, casi
@@ -266,11 +272,22 @@
   --popover: oklch(0.25 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.66 0.16 286);
-  --primary-foreground: oklch(0.985 0 0);
+  /* Tinta SOBRE --primary. En oscuro --primary es un violeta CLARO (#8C80EE):
+     con texto casi-blanco encima medía 3.13:1 — incumple AA (4.5:1) y era el
+     fallo más repetido de la app, porque lo llevan TODOS los CTA primarios
+     («Nuevo atleta», «Nueva periodización», «Guardar cambios», el FAB del
+     copiloto, los badges de contador…). Con tinta oscura: 5.5:1.
+     Se corrige la TINTA y no --primary a propósito: bajar --primary rompería
+     `text-primary` (violeta sobre tarjeta), que hoy está en 4.88:1 y no tiene
+     margen para bajar. */
+  --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.35 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.305 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  /* 0.708 daba 4.40:1 sobre --secondary (0.35) — medido en vivo en la ficha
+     del atleta («Sin nivel», «Sin especificar»): por debajo de AA. A 0.74:
+     4.95:1 sobre secondary, 5.83:1 sobre muted, 6.93:1 sobre card. */
+  --muted-foreground: oklch(0.74 0 0);
   /* Superficie de hover/activo con el hue de marca (286) y chroma mínima:
      #313044. Sube por encima de --card (1.25:1) para que `hover:bg-accent` de
      los botones ghost y de los items de menú se NOTE, pero se queda muy lejos
@@ -326,7 +343,40 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* `outline-ring/50` (el default de shadcn) dejaba el color de outline de
+       TODA la app al 50% de opacidad: compuesto sobre el fondo daba 2.31:1 en
+       oscuro y 2.06:1 en claro, por debajo del 3:1 que pide WCAG 1.4.11 para
+       indicadores de UI. A opacidad plena: 6.07:1 / 5.56:1. Esto sólo afecta
+       al `outline`; los aros propios de los componentes usan `ring-*`
+       (box-shadow) y no se tocan. */
+    @apply border-border outline-ring;
+  }
+  /*
+   * Indicador de foco por teclado.
+   *
+   * Antes: la regla de arriba sólo fijaba el COLOR del outline (`ring` al 50%)
+   * y dejaba el ancho en el que pone el navegador por defecto. Medido en vivo
+   * sobre el sRGB compuesto (canvas, no `getComputedStyle`, que devuelve lab()):
+   * todos los enlaces de navegación daban una línea de 1px a 2.31:1 en oscuro y
+   * 2.06:1 en claro. WCAG 1.4.11 exige 3:1 para indicadores de UI, así que el
+   * foco de teclado de TODA la app —sidebar, breadcrumbs, tabs, filas, enlaces
+   * de tabla— era invisible en la práctica.
+   *
+   * Ahora: 2px a color pleno de --ring → 6.07:1 en oscuro, 5.56:1 en claro.
+   * Los componentes que ya traen su propio aro (Button, Input, Badge… con
+   * `focus-visible:ring-*` + `outline-none`) NO se ven afectados: sus
+   * utilidades viven en la capa `utilities`, que gana a `base`.
+   *
+   * OJO con la forma de escribirlo: en LONGHANDS a propósito. La abreviatura
+   * `outline: 2px solid var(--ring)` la descarta Lightning CSS en silencio —
+   * compila sin error, no sale en el CSS servido y el foco se queda como
+   * estaba. Verificado leyendo `document.styleSheets` en el navegador.
+   */
+  *:focus-visible {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: var(--ring);
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground;
