@@ -19,6 +19,8 @@ const ROLE_LABELS: Record<string, string> = {
 export function AccountCard({ role, emailConfirmed }: AccountCardProps) {
   const roleLabel = ROLE_LABELS[role] ?? role;
 
+  // TODO(logout-dedup): duplicado en user-menu.tsx, sidebar-user.tsx y
+  // command-palette.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
   function handleLogout() {
     const form = document.createElement("form");
     form.method = "POST";

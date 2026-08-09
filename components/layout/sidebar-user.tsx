@@ -28,6 +28,8 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
     return (first + second || first || "?").toUpperCase();
   }, [displayName]);
 
+  // TODO(logout-dedup): duplicado en user-menu.tsx, account-card.tsx y
+  // command-palette.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
   function handleLogout() {
     const form = document.createElement("form");
     form.method = "POST";

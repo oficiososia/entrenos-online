@@ -9,6 +9,8 @@ export interface UsageDailyPoint {
 interface UsageDailyChartProps {
   points: UsageDailyPoint[];
   formatUsd: (value: number) => string;
+  /** Nombre legible del modelo de comparación hipotético (ej. "Claude Sonnet 4.7"). */
+  comparisonModelLabel?: string;
 }
 
 /**
@@ -18,8 +20,17 @@ interface UsageDailyChartProps {
  *
  * Diseño minimalista, ancho fluido vía CSS grid. Sin SVG: usamos divs con
  * altura proporcional para que sea responsive sin viewBox calculado.
+ *
+ * P2(chart-a11y): el chart usa divs con aria-hidden y title en el contenedor
+ * padre — los lectores de pantalla no pueden navegar por los valores día a día.
+ * Mejora pendiente: añadir un <table> oculto visualmente (sr-only) con los
+ * mismos datos que sirva de alternativa textual accesible.
  */
-export function UsageDailyChart({ points, formatUsd }: UsageDailyChartProps) {
+export function UsageDailyChart({
+  points,
+  formatUsd,
+  comparisonModelLabel = "Sonnet",
+}: UsageDailyChartProps) {
   if (points.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -98,7 +109,7 @@ export function UsageDailyChart({ points, formatUsd }: UsageDailyChartProps) {
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground/60" />
-          Hipotético Sonnet 4.7
+          Hipotético {comparisonModelLabel}
         </span>
       </div>
     </div>

@@ -60,10 +60,19 @@ function iconFor(task: string | null): React.ComponentType<{ className?: string 
   return GROUP_ICON[TASK_META[task].group];
 }
 
+/**
+ * Columna Δ — convención: positivo = ahorro = bueno (verde, prefijo "+").
+ *   saving = (sonnet − real) / sonnet × 100
+ *   +N% → pagamos N% MENOS que el hipotético Sonnet → ahorro.
+ *   −N% → pagamos N% MÁS  que el hipotético Sonnet → sobre-coste.
+ * Coherente con `formatPct(savingPct)` en page.tsx, donde positivo es verde.
+ */
 function deltaPct(real: number, sonnet: number | null): string {
   if (sonnet == null || sonnet === 0) return "—";
   const pct = ((sonnet - real) / sonnet) * 100;
-  const sign = pct > 0 ? "−" : pct < 0 ? "+" : "";
+  // pct > 0 → real < sonnet → ahorramos: "+"
+  // pct < 0 → real > sonnet → sobre-coste: "−"
+  const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
   return `${sign}${Math.abs(pct).toFixed(1)}%`;
 }
 

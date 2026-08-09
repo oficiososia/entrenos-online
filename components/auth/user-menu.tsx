@@ -27,6 +27,9 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
     return (first + second || first || "?").toUpperCase();
   }, [displayName]);
 
+  // TODO(logout-dedup): este handleLogout está duplicado en sidebar-user.tsx,
+  // account-card.tsx y command-palette.tsx. Extraer a un helper compartido
+  // `lib/auth/logout-form.ts` (o un hook `useLogout`) y reemplazar las 4 copias.
   function handleLogout() {
     // Route handler aceptará GET y POST; usamos un form POST para tener
     // semántica correcta.

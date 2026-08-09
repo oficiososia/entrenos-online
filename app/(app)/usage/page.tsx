@@ -454,7 +454,11 @@ export default async function UsagePage({ searchParams }: PageProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <UsageDailyChart points={dailyPoints} formatUsd={formatUsd} />
+          <UsageDailyChart
+            points={dailyPoints}
+            formatUsd={formatUsd}
+            comparisonModelLabel={modelLabel(COMPARISON_MODEL)}
+          />
         </CardContent>
       </Card>
 

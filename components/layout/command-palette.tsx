@@ -42,6 +42,11 @@ import {
  */
 export const COMMAND_PALETTE_OPEN_EVENT = "entrenos:command-palette:open";
 
+// P2(command-palette-incomplete): la paleta solo incluye enlaces de navegación
+// y acciones básicas. Pendiente: añadir acciones de atleta (crear, buscar),
+// biblioteca (nueva sesión), y periodización (ir a semana actual).
+// No bloquea funcionalidad; es una mejora de UX.
+
 export function openCommandPalette() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(COMMAND_PALETTE_OPEN_EVENT));
@@ -186,6 +191,8 @@ export default function CommandPalette() {
     [closePalette],
   );
 
+  // TODO(logout-dedup): duplicado en user-menu.tsx, sidebar-user.tsx y
+  // account-card.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
   const handleLogout = React.useCallback(() => {
     const form = document.createElement("form");
     form.method = "POST";

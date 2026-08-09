@@ -1,5 +1,8 @@
 import * as React from "react";
 
+// P2(skeleton-width): los anchos fijos (w-64, w-96) de los skeletons del título
+// y descripción no se adaptan bien a pantallas < 400 px. Cambiar a w-full con
+// max-w para que no desborden en móvil.
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {

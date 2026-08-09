@@ -36,16 +36,29 @@ export async function updateProfile(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
+  // `.select("id")` devuelve las filas afectadas: las cuentas de atleta no
+  // tienen fila en `profiles`, así que UPDATE devuelve un array vacío, no
+  // genera error de Supabase y sin este check respondería { ok: true } con un
+  // toast de éxito falso.
+  const { data: updated, error } = await supabase
     .from("profiles")
     .update({ display_name: parsed.data.display_name })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .select("id");
 
   if (error) {
     console.error("[updateProfile]", error);
     return {
       ok: false,
       error: "No hemos podido guardar los cambios. Inténtalo de nuevo.",
+    };
+  }
+
+  if (!updated || updated.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Esta cuenta de atleta no tiene perfil de entrenador. Los cambios no se han guardado.",
     };
   }
 
