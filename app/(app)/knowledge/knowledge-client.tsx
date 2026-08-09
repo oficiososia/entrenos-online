@@ -91,6 +91,10 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
         startTransition(() => {
           refreshDocs();
         });
+      } else {
+        // La action devolvió ok:false sin lanzar excepción.
+        const msg = (res as { ok: false; error?: string }).error;
+        toast.error(msg ?? "No se pudo eliminar el documento. Inténtalo de nuevo.");
       }
     } catch (error: any) {
       console.error(error);

@@ -137,8 +137,20 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
       let blockId: number | null = null;
       if (canAttach) {
         const res = await resolveBlockIdForWorkout(data.attachToWorkoutId!);
-        if (res.ok && res.data) blockId = res.data.block_id;
-        else toast.warning(res.ok ? "" : res.error);
+        if (res.ok && res.data) {
+          blockId = res.data.block_id;
+        } else {
+          // La asociación al bloque ha fallado: avisamos claramente y
+          // ABORTAMOS — no guardamos en silencio como si hubiera quedado ligado.
+          setState("error");
+          toast.error(
+            res.ok
+              ? "No se pudo resolver el bloque del entreno."
+              : (res.error ?? "No se pudo resolver el bloque del entreno."),
+            { description: "El calentamiento NO se ha guardado ni asociado." },
+          );
+          return;
+        }
       }
 
       // El orden importa: la pieza que se asocia va PRIMERO para que

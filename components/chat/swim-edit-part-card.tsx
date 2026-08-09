@@ -4,8 +4,10 @@ import * as React from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Clipboard,
   HelpCircle,
   Lock,
   Ruler,
@@ -13,7 +15,9 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 
 /* -------------------------------------------------------------------------- */
@@ -362,6 +366,55 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
           ))}
         </div>
       ) : null}
+
+      {/* Acciones — Copiar la parte nueva al portapapeles.
+          TODO: cuando exista una server action para aplicar el cambio sobre un
+          entreno guardado (p.ej. `applySwimPartEdit(workoutId, partBefore, partAfter)`),
+          añadir aquí un botón "Aplicar" que llame a esa action y actualice el
+          entreno en la BD. La card necesitaría recibir `workoutId` del output de
+          la tool (`vary_swim_session` → `target_workout_id`). */}
+      {!isRemove && data.partAfter ? (
+        <CopyPartButton text={data.partAfter.text} />
+      ) : isRemove && data.partBefore ? (
+        <div className="border-t border-border/60 pt-2">
+          <p className="text-[10px] text-muted-foreground">
+            La parte ha sido marcada para quitar. Confirma el cambio regenerando la sesión con{" "}
+            <span className="font-mono">edit_swim_part</span>.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Botón de copiar la notación de la parte nueva al portapapeles. */
+function CopyPartButton({ text }: { text: string }) {
+  const [copied, setCopied] = React.useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success("Parte copiada al portapapeles.");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("No se pudo copiar. Copia manualmente el texto de arriba.");
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+      <p className="text-[10px] text-muted-foreground">
+        Propuesta — revísala y cópiala donde necesites.
+      </p>
+      <Button type="button" size="sm" variant="outline" onClick={handleCopy}>
+        {copied ? (
+          <Check aria-hidden className="size-3.5" />
+        ) : (
+          <Clipboard aria-hidden className="size-3.5" />
+        )}
+        {copied ? "Copiado" : "Copiar parte"}
+      </Button>
     </div>
   );
 }

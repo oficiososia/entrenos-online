@@ -209,7 +209,12 @@ async function loadSwimWorkout(
     .eq("id", workoutId)
     .maybeSingle();
 
-  if (!data) return { ok: false, error: "Entreno no encontrado." };
+  if (!data) {
+    return {
+      ok: false,
+      error: `Entreno #${workoutId} no encontrado. Puede que haya sido eliminado o que no tengas permiso para verlo.`,
+    };
+  }
 
   const disc =
     (data.workout_blocks as unknown as { disciplines: { code: string } | null } | null)
