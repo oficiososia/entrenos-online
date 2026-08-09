@@ -832,15 +832,22 @@ function WorkoutBody({
     );
   }, [block, athleteLevelN, weekInMeso]);
 
-  const hasProgression = !!block?.progression_rules;
-  const isDeload = resolved?.is_deload ?? false;
+  // Una única fuente de verdad: la progresión "está activa" si y solo si
+  // `resolveBlockFor` devolvió un valor > 0. `computed_value === 0` significa
+  // que las reglas existen pero no pudieron resolverse (nivel no definido,
+  // modo relativo sin semilla medible, etc.): en ese caso la píldora NO se
+  // muestra y los números caen al base — así píldora y números SIEMPRE
+  // coinciden. Sin esta guarda la píldora decía "Descarga" mientras los
+  // números mostraban el bloque sin modificar.
+  const progressionResolved = !!resolved && resolved.computed_value > 0;
+  const isDeload = progressionResolved ? resolved!.is_deload : false;
 
-  // Resolved metrics override the base block values
-  const displayDuration = resolved?.computed_value !== undefined && resolved.computed_value > 0
-    ? (block?.progression_rules?.dimension === "duration_s" ? resolved.computed_value : block?.target_duration_seconds)
+  // Métricas derivadas de la progresión (solo cuando está activa).
+  const displayDuration = progressionResolved
+    ? (block?.progression_rules?.dimension === "duration_s" ? resolved!.computed_value : block?.target_duration_seconds)
     : block?.target_duration_seconds;
-  const displayVolume = resolved?.computed_value !== undefined && resolved.computed_value > 0
-    ? (block?.progression_rules?.dimension === "distance_m" ? resolved.computed_value : block?.target_volume_meters)
+  const displayVolume = progressionResolved
+    ? (block?.progression_rules?.dimension === "distance_m" ? resolved!.computed_value : block?.target_volume_meters)
     : block?.target_volume_meters;
 
   return (
@@ -862,7 +869,7 @@ function WorkoutBody({
               <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Bloque
               </h3>
-              {hasProgression ? (
+              {progressionResolved ? (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",

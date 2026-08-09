@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Check, CircleSlash, Trash2 } from "lucide-react";
+import { Check, CircleSlash, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 import {
@@ -30,6 +31,16 @@ import {
   deleteAssignment,
   updateAssignment,
 } from "@/app/(app)/periodization/actions";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useTimeline } from "./timeline-context";
 
 interface AssignmentCardProps {
@@ -48,7 +59,9 @@ function isZoneCode(s: string | null | undefined): s is ZoneCode {
 }
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
+  const router = useRouter();
   const [pending, setPending] = React.useState(false);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const { openDetailSheet, movingAssignmentId, unreadByAssignment } =
     useTimeline();
   const unread = unreadByAssignment[assignment.id] ?? 0;
@@ -102,8 +115,13 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
     }
   }
 
-  async function handleDelete(e: React.MouseEvent) {
+  function handleDelete(e: React.MouseEvent) {
     e.stopPropagation();
+    if (pending) return;
+    setConfirmDelete(true);
+  }
+
+  async function executeDelete() {
     if (pending) return;
     setPending(true);
     try {
@@ -112,9 +130,11 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         toast.error(res.error);
       } else {
         toast.success("Asignación eliminada.");
+        router.refresh();
       }
     } finally {
       setPending(false);
+      setConfirmDelete(false);
     }
   }
 
@@ -140,101 +160,133 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
     (unread > 0 ? ` · ${unreadLabel(unread)}` : "");
 
   return (
-    <div
-      ref={setNodeRef}
-      {...(draggable ? attributes : undefined)}
-      {...(draggable ? listeners : undefined)}
-      role="button"
-      tabIndex={0}
-      onClick={handleOpen}
-      onKeyDown={handleKey}
-      aria-label={ariaLabel}
-      className={cn(
-        "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
-        assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
-        draggable && "cursor-grab active:cursor-grabbing",
-        isDragging && "opacity-30",
-        isMoving && "pointer-events-none opacity-50",
-      )}
-    >
-      {hasSession ? (
-        <SessionCardBody
-          assignment={assignment}
-          hasFeedback={hasFeedback}
-          unread={unread}
-        />
-      ) : (
-        <WorkoutCardBody
-          discCode={block?.disc_code}
-          zoneCode={block?.zone_code}
-          target={target}
-          desc={desc}
-          hasFeedback={hasFeedback}
-          unread={unread}
-        />
-      )}
+    <>
+      <div
+        ref={setNodeRef}
+        {...(draggable ? attributes : undefined)}
+        {...(draggable ? listeners : undefined)}
+        role="button"
+        tabIndex={0}
+        onClick={handleOpen}
+        onKeyDown={handleKey}
+        aria-label={ariaLabel}
+        className={cn(
+          "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
+          assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
+          draggable && "cursor-grab active:cursor-grabbing",
+          isDragging && "opacity-30",
+          isMoving && "pointer-events-none opacity-50",
+        )}
+      >
+        {hasSession ? (
+          <SessionCardBody
+            assignment={assignment}
+            hasFeedback={hasFeedback}
+            unread={unread}
+          />
+        ) : (
+          <WorkoutCardBody
+            discCode={block?.disc_code}
+            zoneCode={block?.zone_code}
+            target={target}
+            desc={desc}
+            hasFeedback={hasFeedback}
+            unread={unread}
+          />
+        )}
 
-      {/* FIX D (Review 2.0, P2): los botones de acción eran objetivos de
-          ~16px (icono 12px + p-0.5) pegados entre sí (gap de 2px) — dos
-          misclicks de precisión seguidos en prod acabaron abriendo el sheet
-          del card vecino. Ahora cada botón es una caja de hit REAL de 24px
-          (size-6) con el icono intacto a 12px; `-my-1` compensa los 8px de
-          alto extra para que la card no crezca (la zona clicable sobresale
-          4px hacia el hueco sobre la fila y hacia el padding inferior — justo
-          donde caían los misses). gap-1 deja 4px de zona muerta entre los
-          toggles (cajas reales, sin solape) y el ml-auto del borrado mantiene
-          la acción destructiva físicamente lejos. El click NO burbujea al
-          card: toggleStatus/handleDelete llaman e.stopPropagation() al entrar
-          y el onKeyDown de cada botón corta Enter/Espacio hacia handleKey. */}
-      {/* `group-focus-within:opacity-100` (mismo patrón que los botones de
-          export en microcycle-grid.tsx): con SOLO `group-hover` los tres
-          botones seguían siendo focusables por teclado pero invisibles —
-          tabulabas hacia un control que no se veía. Ahora, en cuanto el foco
-          entra en la tarjeta, las acciones aparecen. */}
-      <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-        <button
-          type="button"
-          onClick={(e) =>
-            toggleStatus(
-              e,
-              assignment.status === "completed" ? "planned" : "completed",
-            )
-          }
-          onKeyDown={(e) => e.stopPropagation()}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Marcar como completado"
-          disabled={pending}
-        >
-          <Check className="size-3" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={(e) =>
-            toggleStatus(
-              e,
-              assignment.status === "skipped" ? "planned" : "skipped",
-            )
-          }
-          onKeyDown={(e) => e.stopPropagation()}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Marcar como saltado"
-          disabled={pending}
-        >
-          <CircleSlash className="size-3" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          onKeyDown={(e) => e.stopPropagation()}
-          className="ml-auto flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-          aria-label="Eliminar asignación"
-          disabled={pending}
-        >
-          <Trash2 className="size-3" aria-hidden="true" />
-        </button>
+        {/* FIX D (Review 2.0, P2): los botones de acción eran objetivos de
+            ~16px (icono 12px + p-0.5) pegados entre sí (gap de 2px) — dos
+            misclicks de precisión seguidos en prod acabaron abriendo el sheet
+            del card vecino. Ahora cada botón es una caja de hit REAL de 24px
+            (size-6) con el icono intacto a 12px; `-my-1` compensa los 8px de
+            alto extra para que la card no crezca (la zona clicable sobresale
+            4px hacia el hueco sobre la fila y hacia el padding inferior — justo
+            donde caían los misses). gap-1 deja 4px de zona muerta entre los
+            toggles (cajas reales, sin solape) y el ml-auto del borrado mantiene
+            la acción destructiva físicamente lejos. El click NO burbujea al
+            card: toggleStatus/handleDelete llaman e.stopPropagation() al entrar
+            y el onKeyDown de cada botón corta Enter/Espacio hacia handleKey. */}
+        {/* `group-focus-within:opacity-100` (mismo patrón que los botones de
+            export en microcycle-grid.tsx): con SOLO `group-hover` los tres
+            botones seguían siendo focusables por teclado pero invisibles —
+            tabulabas hacia un control que no se veía. Ahora, en cuanto el foco
+            entra en la tarjeta, las acciones aparecen. */}
+        <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <button
+            type="button"
+            onClick={(e) =>
+              toggleStatus(
+                e,
+                assignment.status === "completed" ? "planned" : "completed",
+              )
+            }
+            onKeyDown={(e) => e.stopPropagation()}
+            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Marcar como completado"
+            disabled={pending}
+          >
+            <Check className="size-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) =>
+              toggleStatus(
+                e,
+                assignment.status === "skipped" ? "planned" : "skipped",
+              )
+            }
+            onKeyDown={(e) => e.stopPropagation()}
+            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Marcar como saltado"
+            disabled={pending}
+          >
+            <CircleSlash className="size-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleDelete}
+            onKeyDown={(e) => e.stopPropagation()}
+            className="ml-auto flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Eliminar asignación"
+            disabled={pending}
+          >
+            <Trash2 className="size-3" aria-hidden="true" />
+          </button>
+        </div>
       </div>
-    </div>
+
+      {/* Confirmación destructiva — mismo patrón que el AlertDialog del sheet
+          de detalle (assignment-detail-sheet.tsx). `e.stopPropagation()` en el
+          botón de papelera ya cortó la burbuja hacia la tarjeta; el diálogo se
+          monta en un portal así que no hereda el onClick de la tarjeta. */}
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar esta asignación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={executeDelete}
+              disabled={pending}
+            >
+              {pending ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Trash2 aria-hidden="true" />
+              )}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
