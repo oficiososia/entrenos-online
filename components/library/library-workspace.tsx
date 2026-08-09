@@ -185,15 +185,18 @@ export function LibraryWorkspace({
 
   // Al abrir el copiloto desde una pieza (?improve=<workoutId>) o al pedir
   // hablar de un entreno (?about=<workoutId>) garantizamos que sea visible, UNA
-  // sola vez por valor de la señal, ajustando estado DURANTE el render (patrón
-  // recomendado de React frente a un efecto con setState). Si el coach lo
-  // cierra a mano después, la misma señal no lo vuelve a forzar.
+  // sola vez por valor de la señal. Se hace en un efecto (no durante el render)
+  // porque el primer render usa isDesktop=true (SSR-safe default) y en móvil no
+  // corregiría el canal correcto — el efecto corre DESPUÉS de que isDesktop sea
+  // el valor real del dispositivo. Si el coach lo cierra a mano después, la misma
+  // señal no lo vuelve a forzar.
   const [seenOpenParam, setSeenOpenParam] = React.useState<string | null>(null);
-  if (openParam && seenOpenParam !== openParam) {
+  React.useEffect(() => {
+    if (!openParam || seenOpenParam === openParam) return;
     setSeenOpenParam(openParam);
     if (isDesktop) setDesktopOpen(true);
     else setMobileOpen(true);
-  }
+  }, [openParam, seenOpenParam, isDesktop]);
 
   const panel = (
     <React.Suspense fallback={<CopilotFallback />}>

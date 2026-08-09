@@ -436,6 +436,20 @@ export function NewPieceForm({
           toast.error("Añade al menos un bloque con zona.");
           return;
         }
+        // Require at least one block with a real duration or volume so the
+        // piece has a measurable load — a zone-only block defaults to Z4 but
+        // carries no training stimulus that the plan can schedule.
+        const hasMeasure = blocks.some((b) => {
+          const dur = Number.parseFloat(b.duration_min);
+          const vol = Number.parseInt(b.volume_m, 10);
+          return (Number.isFinite(dur) && dur > 0) || (Number.isFinite(vol) && vol > 0);
+        });
+        if (!hasMeasure) {
+          toast.error(
+            "Añade duración (min) o volumen (m) a al menos un bloque.",
+          );
+          return;
+        }
       }
     }
 

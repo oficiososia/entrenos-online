@@ -1178,8 +1178,9 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
         />
       ) : null}
 
-      {/* Help / shortcut legend */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {/* Help / shortcut legend — teclado, solo se muestra en pantallas md+
+          En móvil las teclas de acceso directo no aplican (pantalla táctil). */}
+      <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground md:flex">
         <span className="inline-flex items-center gap-1">
           Click escribe en notación
           <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
@@ -2175,7 +2176,12 @@ function PeldanosEditor({
           <h4 className="text-[11px] font-semibold text-foreground">
             Dureza de los peldaños
           </h4>
-          {ladderHealth && (
+          {/* Muestra el veredicto solo cuando hay ≥2 peldaños para comparar.
+              Con un único peldaño (ej. "1500m continuo Z1") classifyLadderHealth
+              devuelve health:"plana" reason:"sin-escalera" aunque la celda no
+              tenga nada malo — simplemente no hay escalera que evaluar, y el
+              badge rojo sería un falso positivo de parseo. */}
+          {ladderHealth && ladderHealth.rungs >= 2 && (
             <span
               className={cn(
                 "rounded px-1 py-px text-[10px] font-medium leading-none",

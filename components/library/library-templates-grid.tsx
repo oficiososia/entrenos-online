@@ -58,6 +58,11 @@ function disciplineHoverRingClass(code: string): string {
   }
 }
 
+// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
+// Adding these requires: a detail page at /library/templates/[sessionId], a
+// deleteTemplate server action in app/(app)/library/swim-warmup-actions.ts (and
+// analogous for generic warmup/cooldown), and a confirmation dialog. The card
+// would need to become interactive. Estimated: > 2h.
 function TemplateCard({
   card,
   kind,

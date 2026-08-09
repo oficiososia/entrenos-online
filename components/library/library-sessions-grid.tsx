@@ -43,6 +43,11 @@ function disciplineAccentClass(code: string): string {
   }
 }
 
+// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
+// Adding these requires: a detail page at /library/sessions/[sessionId], a
+// deleteSession server action in app/(app)/library/actions.ts, and a
+// confirmation dialog. The card component itself would need to become interactive
+// (clickable link + action menu). Estimated: > 2h.
 function SessionCard({ card }: { card: SessionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (
