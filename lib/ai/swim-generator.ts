@@ -103,8 +103,13 @@ export const SWIM_MODEL_MAX_RETRIES = 1;
  * latencia) manteniendo el modelo gpt-5 (que el A/B eligió sobre mini por
  * fiabilidad). NO tocamos el modelo por defecto; solo su esfuerzo. Si el coach
  * observa pérdida de calidad, subir a `medium` aquí es el dial.
+ *
+ * Sobreescribible por env: `SWIM_REASONING_EFFORT=medium` (para A/B de calidad
+ * sin tocar el código; p.ej. `scripts/eval/swim-effort-ab.ts`). Solo acepta
+ * los valores que admite la API de OpenAI: "low" | "medium" | "high".
  */
-export const SWIM_REASONING_EFFORT = "low" as const;
+export const SWIM_REASONING_EFFORT: "low" | "medium" | "high" =
+  (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ?? "low";
 
 /**
  * Cota dura de intentos de generación del PROPIO generador (auto-reparación).
@@ -145,7 +150,15 @@ async function generateSwimObject<S extends z.ZodType>(args: {
       prompt: args.prompt,
       abortSignal: controller.signal,
       maxRetries: SWIM_MODEL_MAX_RETRIES,
-      providerOptions: { openai: { reasoningEffort: SWIM_REASONING_EFFORT } },
+      providerOptions: {
+        openai: {
+          // Lee el env en TIEMPO DE LLAMADA (no de carga): así `SWIM_REASONING_EFFORT`
+          // puede sobreescribirse entre llamadas en el mismo proceso (p.ej. A/B de eval).
+          reasoningEffort:
+            (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ??
+            SWIM_REASONING_EFFORT,
+        },
+      },
     });
     return { object: object as z.infer<S>, usage };
   } catch (err) {
