@@ -1,4 +1,4 @@
-import { test as setup, expect } from "@playwright/test";
+import { test as setup, expect, chromium } from "@playwright/test";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -20,13 +20,26 @@ import { getCredentialsFromEnv } from "./helpers/auth";
  * - Evita acoplarse al formato interno de cookies de @supabase/ssr (chunking
  *   `sb-<ref>-auth-token.0/.1`, base64url, etc.), que es frágil entre versiones.
  *
- * Si NO hay credenciales pero existe un coach.json válido (con cookies sb-*),
- * este setup lo REUTILIZA sin sobrescribir — la sesión pre-grabada sigue activa.
- * Solo si el archivo no existe o está vacío se escribe un storageState vacío.
+ * Validación ACTIVA de la sesión pre-grabada:
+ * - Si coach.json tiene cookies sb-*, lanzamos un browser headless efímero con
+ *   ese storageState y navegamos a /dashboard.
+ * - Si la respuesta final NO contiene "/login" en la URL → sesión viva → skip.
+ * - Si acaba en /login → sesión caducada → intentamos re-login.
+ * - Si el dev server no responde → error explícito (nunca silencioso).
  */
 
+const BASE_URL = process.env["E2E_BASE_URL"] ?? "http://localhost:3000";
 const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
 export const STORAGE_STATE = path.join(AUTH_DIR, "coach.json");
+
+// ── Timeout para el probe de sesión activa (ms). ─────────────────────────────
+// Suficiente para que el dev server responda, pero no tan largo que bloquee si
+// el servidor no está levantado.
+const PROBE_TIMEOUT_MS = 15_000;
+
+// ── Timeout para el re-login vía UI (ms). ────────────────────────────────────
+// Hoy el form se quedó en "Entrando…"; con 25 s lo capturamos limpiamente.
+const RELOGIN_TIMEOUT_MS = 25_000;
 
 async function writeEmptyState(): Promise<void> {
   await fs.mkdir(AUTH_DIR, { recursive: true });
@@ -38,8 +51,11 @@ async function writeEmptyState(): Promise<void> {
   );
 }
 
-/** Comprueba si coach.json existe y tiene al menos una cookie sb-* */
-async function hasValidStorageState(): Promise<boolean> {
+/**
+ * Devuelve true si coach.json existe y contiene al menos una cookie sb-*.
+ * No valida que la sesión esté viva — eso lo hace probeStorageState().
+ */
+async function hasSbCookies(): Promise<boolean> {
   try {
     const raw = await fs.readFile(STORAGE_STATE, "utf8");
     const parsed = JSON.parse(raw) as { cookies?: Array<{ name: string }> };
@@ -53,65 +69,211 @@ async function hasValidStorageState(): Promise<boolean> {
   }
 }
 
+/**
+ * Resultado del probe de la sesión pre-grabada.
+ */
+type ProbeResult =
+  | { status: "alive" }
+  | { status: "expired" }
+  | { status: "server-unreachable"; error: string };
+
+/**
+ * Lanza un browser headless efímero con el storageState pre-grabado y navega
+ * a /dashboard. Si la URL final NO empieza por /login → sesión viva.
+ *
+ * Esta función NO modifica coach.json.
+ */
+async function probeStorageState(): Promise<ProbeResult> {
+  if (!(await hasSbCookies())) {
+    // Sin cookies sb-*: tratamos como "expirado" para que el flujo de abajo
+    // intente un login o avise claramente.
+    return { status: "expired" };
+  }
+
+  // Lanzamos un browser headless efímero — así el probe NO interfiere con el
+  // contexto que usa el propio test `setup`.
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+  } catch (err) {
+    return {
+      status: "server-unreachable",
+      error: `No se pudo lanzar Chromium: ${(err as Error).message}`,
+    };
+  }
+
+  try {
+    const context = await browser.newContext({
+      storageState: STORAGE_STATE,
+      baseURL: BASE_URL,
+    });
+    const page = await context.newPage();
+
+    let finalUrl: string | null = null;
+    let serverError: string | null = null;
+
+    try {
+      const response = await page.goto("/dashboard", {
+        waitUntil: "commit",   // solo necesitamos ver a qué URL aterriza
+        timeout: PROBE_TIMEOUT_MS,
+      });
+      // response puede ser null si es una navegación in-page
+      finalUrl = page.url();
+
+      // Detectamos si el servidor devolvió un error de conectividad
+      if (response === null) {
+        serverError = "goto() devolvió null (probablemente navigation fue abortada)";
+      }
+    } catch (err) {
+      const msg = (err as Error).message;
+      // "net::ERR_CONNECTION_REFUSED" o "connect ECONNREFUSED" → servidor caído
+      if (
+        msg.includes("ERR_CONNECTION_REFUSED") ||
+        msg.includes("ECONNREFUSED") ||
+        msg.includes("ERR_NAME_NOT_RESOLVED") ||
+        msg.includes("NS_ERROR_CONNECTION_REFUSED")
+      ) {
+        return {
+          status: "server-unreachable",
+          error: `El dev server (${BASE_URL}) no responde. Levanta 'npm run dev' antes de correr los tests.`,
+        };
+      }
+      // Timeout u otro error de red
+      return {
+        status: "server-unreachable",
+        error: `Error al probar la sesión contra /dashboard: ${msg}`,
+      };
+    } finally {
+      await context.close();
+    }
+
+    if (serverError) {
+      return { status: "server-unreachable", error: serverError };
+    }
+
+    // Si la URL final contiene "/login" → Supabase/middleware redirigió → sesión caducada.
+    const url = new URL(finalUrl ?? BASE_URL);
+    if (url.pathname.startsWith("/login")) {
+      return { status: "expired" };
+    }
+
+    return { status: "alive" };
+  } finally {
+    await browser.close();
+  }
+}
+
 setup("authenticate", async ({ page }) => {
   const creds = getCredentialsFromEnv();
 
-  // Si ya existe un storageState válido (cookies sb-*), lo REUTILIZAMOS sin
-  // volver a loguear, aunque haya credenciales en el entorno. El login por UI es
-  // frágil (la contraseña en .env.test puede estar caducada/rotada, y un fallo
-  // dejaría el form en "Entrando…" sin redirigir, tumbando TODA la suite). La
-  // sesión pre-grabada es la que de facto usa el proyecto `chromium`, así que es
-  // la fuente de verdad. Solo si no hay storageState válido intentamos el login.
-  if (await hasValidStorageState()) {
+  // ── 1) Probar si la sesión pre-grabada sigue viva ─────────────────────────
+  const probe = await probeStorageState();
+
+  if (probe.status === "alive") {
     console.log(
-      "[auth.setup] Reutilizando storageState existente (tests/.auth/coach.json). " +
-        "No se re-loguea (la sesión pre-grabada es válida).",
+      "[auth.setup] ✓ Sesión pre-grabada VÁLIDA (navegó a /dashboard sin redirigir a /login). " +
+        "Se reutiliza tests/.auth/coach.json.",
     );
     setup.skip(
       true,
-      "storageState válido (cookies sb-*): se reutiliza la sesión pre-grabada. " +
-        "Los tests @auth-required proceden.",
+      "Sesión pre-grabada activa: se reutiliza coach.json. Los tests @auth-required proceden.",
     );
     return;
   }
 
+  if (probe.status === "server-unreachable") {
+    // El dev server no está disponible: no podemos saber si la sesión es válida.
+    // Fallamos explícitamente — un instrumento que miente es peor que no tener instrumento.
+    throw new Error(
+      `[auth.setup] ✗ IMPOSIBLE VERIFICAR LA SESIÓN — el dev server no responde.\n` +
+        `  Detalle: ${probe.error}\n` +
+        `  Acción: levanta 'npm run dev' y vuelve a correr los tests.\n` +
+        `  NOTA: coach.json NO ha sido modificado.`,
+    );
+  }
+
+  // probe.status === "expired"
+  console.warn(
+    "[auth.setup] ⚠ La sesión pre-grabada en tests/.auth/coach.json HA CADUCADO " +
+      "(o no existe / está vacía). Intentando re-login…",
+  );
+
+  // ── 2) Sin credenciales y sesión caducada → aviso inequívoco ─────────────
   if (!creds) {
-    // No hay credenciales ni storageState válido: dejar state vacío.
     await writeEmptyState();
-    setup.skip(
-      true,
-      "Sin E2E_USER_EMAIL/E2E_USER_PASSWORD y sin storageState válido: " +
-        "storageState vacío generado. Los tests @auth-required se skippean.",
+    throw new Error(
+      "[auth.setup] ✗ SESIÓN CADUCADA y sin credenciales en .env.test.\n" +
+        "  Qué ha pasado: tests/.auth/coach.json ha expirado y no hay\n" +
+        "  E2E_USER_EMAIL / E2E_USER_PASSWORD en el entorno para regenerarla.\n" +
+        "  Qué hacer:\n" +
+        "    1. Añade E2E_USER_EMAIL y E2E_USER_PASSWORD a .env.test, O\n" +
+        "    2. Regenera manualmente tests/.auth/coach.json haciendo login en\n" +
+        "       http://localhost:3000/login y exportando el storageState.\n" +
+        "  Los tests @auth-required NO correrán hasta que esto esté resuelto.\n" +
+        "  NOTA: coach.json ha sido reemplazado por un state vacío.",
     );
-    return;
   }
 
-  // 1) Ir al login.
-  await page.goto("/login");
-  await expect(page.getByLabel(/email/i)).toBeVisible();
+  // ── 3) Intentar re-login con las credenciales del entorno ─────────────────
+  console.log(
+    `[auth.setup] Intentando re-login con E2E_USER_EMAIL (${creds.email})…`,
+  );
 
-  // 2) Rellenar credenciales.
+  // 3a) Ir al login.
+  await page.goto("/login");
+  await expect(page.getByLabel(/email/i)).toBeVisible({ timeout: 10_000 });
+
+  // 3b) Rellenar credenciales.
   await page.getByLabel(/email/i).fill(creds.email);
   await page.getByLabel(/contrase[ñn]a|password/i).fill(creds.password);
 
-  // 3) Enviar y esperar el redirect fuera de /login.
+  // 3c) Enviar y esperar el redirect fuera de /login, con timeout ajustado.
+  //     Hoy el form se quedó en "Entrando…" — capturamos ese caso explícitamente.
   await page.getByRole("button", { name: /entrar|iniciar|login/i }).click();
-  // waitUntil:"commit" — el destino (/dashboard, /chat…) puede mantener
-  // conexiones en vivo que dejan el evento `load` pendiente; basta con que la
-  // navegación fuera de /login se confirme.
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
-    timeout: 20_000,
-    waitUntil: "commit",
-  });
 
-  // 4) Sanity check: hay una cookie de sesión Supabase.
+  let reloginOk = false;
+  try {
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
+      timeout: RELOGIN_TIMEOUT_MS,
+      waitUntil: "commit",
+    });
+    reloginOk = true;
+  } catch {
+    // El form no redirigió en RELOGIN_TIMEOUT_MS — credenciales caducadas o
+    // problema en el flujo de login.
+  }
+
+  if (!reloginOk) {
+    // NO sobrescribimos coach.json: dejamos el estado caducado intacto y avisamos.
+    throw new Error(
+      "[auth.setup] ✗ SESIÓN CADUCADA y re-login FALLIDO.\n" +
+        `  La sesión pre-grabada expiró. Se intentó re-login con ${creds.email}\n` +
+        `  pero el form no redirigió fuera de /login en ${RELOGIN_TIMEOUT_MS / 1000}s\n` +
+        `  (el form puede haber quedado en "Entrando…" o las credenciales de\n` +
+        `  .env.test también están caducadas).\n` +
+        "  Qué hacer:\n" +
+        "    1. Verifica que E2E_USER_EMAIL / E2E_USER_PASSWORD en .env.test son\n" +
+        "       correctas y la cuenta existe en Supabase Auth.\n" +
+        "    2. O regenera tests/.auth/coach.json manualmente con una sesión fresca.\n" +
+        "  NOTA: tests/.auth/coach.json NO ha sido sobrescrito.\n" +
+        "  DIAGNÓSTICO: confundir 'sin sesión' con 'la app está rota' es el error\n" +
+        "  más caro del proyecto — si ves datos vacíos o errores de permiso RLS,\n" +
+        "  comprueba PRIMERO si la sesión está viva antes de asumir un bug.",
+    );
+  }
+
+  // 3d) Sanity check: hay una cookie de sesión Supabase.
   const cookies = await page.context().cookies();
   expect(
     cookies.some((c) => c.name.startsWith("sb-")),
-    "No se encontró cookie de sesión Supabase tras el login",
+    "No se encontró cookie de sesión Supabase tras el re-login",
   ).toBe(true);
 
-  // 5) Persistir el storageState.
+  // 3e) Persistir el storageState.
   await fs.mkdir(AUTH_DIR, { recursive: true });
   await page.context().storageState({ path: STORAGE_STATE });
+
+  console.log(
+    "[auth.setup] ✓ Re-login exitoso. tests/.auth/coach.json actualizado.",
+  );
 });
