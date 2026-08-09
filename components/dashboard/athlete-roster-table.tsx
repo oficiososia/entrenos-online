@@ -196,13 +196,50 @@ const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
 const MAX_VISIBLE_SIGNAL_CHIPS = 3;
 
 /**
+ * Resuelve el href de navegación de un chip de señal de riesgo.
+ *
+ * - thresholds_stale → pestaña Zonas del perfil del atleta (donde viven los
+ *   umbrales de CSS / FTP / ritmo).
+ * - tsb_very_negative / ramp_high / acwr_out_of_range → página de Análisis y
+ *   carga del atleta (gráficas PMC/CTL/TSB).
+ * - no_sync → no hay destino claro dentro del perfil del atleta (depende de
+ *   si usa Strava, intervals.icu…); se deja decorativo por ahora.
+ *   TODO: navegar a /athletes/[id]?tab=overview (ajustes de conexión) cuando
+ *   exista un panel de integraciones en el perfil del atleta.
+ */
+function signalHref(kind: RiskSignalKind, athleteId: string): string | null {
+  switch (kind) {
+    case "thresholds_stale":
+      return `/athletes/${athleteId}?tab=zones`;
+    case "tsb_very_negative":
+    case "ramp_high":
+    case "acwr_out_of_range":
+      return `/athletes/${athleteId}/analysis`;
+    case "no_sync":
+      // TODO: navegar a /athletes/[id]?tab=overview (ajustes de conexión)
+      // cuando exista un panel de integraciones en el perfil del atleta.
+      return null;
+    default:
+      return null;
+  }
+}
+
+/**
  * Chips de señales para UNA fila. `signals` ya viene ordenado por prioridad
  * (`computeAthleteRiskSignals`, más urgente primero). Cada chip lleva un
  * tooltip con el número exacto y la fuente (real/planeado) — nunca solo el
- * icono. Devuelve `null` si no hay señales (el caller decide qué mostrar en
- * ese caso: "—" en la tabla desktop, nada en la card mobile).
+ * icono. Cuando hay un destino claro, el chip navega al hacer clic; si no,
+ * sigue siendo un botón decorativo. Devuelve `null` si no hay señales (el
+ * caller decide qué mostrar en ese caso: "—" en la tabla desktop, nada en la
+ * card mobile).
  */
-function SignalChips({ signals }: { signals: RiskSignal[] }) {
+function SignalChips({
+  signals,
+  athleteId,
+}: {
+  signals: RiskSignal[];
+  athleteId: string;
+}) {
   if (signals.length === 0) return null;
   const visible = signals.slice(0, MAX_VISIBLE_SIGNAL_CHIPS);
   const overflow = signals.slice(MAX_VISIBLE_SIGNAL_CHIPS);
@@ -211,12 +248,13 @@ function SignalChips({ signals }: { signals: RiskSignal[] }) {
     <div className="flex flex-wrap items-center gap-1">
       {visible.map((signal) => {
         const Icon = SIGNAL_ICON[signal.kind];
+        const href = signalHref(signal.kind, athleteId);
         return (
           <Tooltip key={signal.kind}>
             <TooltipTrigger
               render={
                 <Badge
-                  render={<button type="button" />}
+                  render={href ? <Link href={href} /> : <button type="button" />}
                   className={`gap-1 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
                 >
                   <Icon className="size-3" aria-hidden="true" />
@@ -452,7 +490,7 @@ export function AthleteRosterTable({
                 {/* Señales de riesgo */}
                 <TableCell>
                   {row.riskSignals.length > 0 ? (
-                    <SignalChips signals={row.riskSignals} />
+                    <SignalChips signals={row.riskSignals} athleteId={row.id} />
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
@@ -610,7 +648,7 @@ export function AthleteRosterTable({
 
               {/* Señales de riesgo */}
               {row.riskSignals.length > 0 && (
-                <SignalChips signals={row.riskSignals} />
+                <SignalChips signals={row.riskSignals} athleteId={row.id} />
               )}
 
               {/* Metrics grid */}

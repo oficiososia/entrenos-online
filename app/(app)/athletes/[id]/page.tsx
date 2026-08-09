@@ -11,12 +11,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,6 +43,7 @@ import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
+import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -286,15 +281,8 @@ export default async function AthleteProfilePage({
         </div>
       </div>
 
-      <Tabs defaultValue="overview" className="w-full">
-        <TabsList>
-          <TabsTrigger value="overview">Resumen</TabsTrigger>
-          <TabsTrigger value="zones">Zonas</TabsTrigger>
-          <TabsTrigger value="periodization">Periodizaciones</TabsTrigger>
-          <TabsTrigger value="upcoming">Próximas sesiones</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="pt-4">
+      <AthleteDetailTabs
+        overviewContent={
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Ficha editable — sustituye al modal Y al bloque de solo
                 lectura que repetía estos mismos datos. */}
@@ -498,9 +486,8 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-
-        <TabsContent value="zones" className="pt-4">
+        }
+        zonesContent={
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Umbrales — panel ÚNICO: zonas Z1-Z8 + TSS/PMC (Hallazgo #8) */}
             <Card>
@@ -544,9 +531,8 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-
-        <TabsContent value="periodization" className="pt-4">
+        }
+        periodizationContent={
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
@@ -607,22 +593,8 @@ export default async function AthleteProfilePage({
               </div>
             )}
           </div>
-        </TabsContent>
-
-        <TabsContent value="upcoming" className="pt-4">
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-              <p className="text-sm font-medium text-foreground">
-                Próximamente en Fase 6
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Las sesiones planificadas aparecerán cuando exista una
-                periodización activa.
-              </p>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+        }
+      />
     </div>
   );
 }
