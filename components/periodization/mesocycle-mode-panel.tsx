@@ -47,6 +47,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -309,6 +310,7 @@ export function MesocycleModeEditor({
   deferApply = false,
   onDraftChange,
 }: MesocycleModeEditorProps) {
+  const router = useRouter();
   const [draftMode, setDraftMode] = React.useState<BlockMode | null>(mesocycle.coach_block_mode);
   const [draftLimiter, setDraftLimiter] = React.useState<LimiterDisciplineOption | null>(
     mesocycle.coach_limiter_discipline,
@@ -432,11 +434,12 @@ export function MesocycleModeEditor({
         );
         setPreview(null);
         onSaved();
+        router.refresh();
       } else {
         toast.error(result.error);
       }
     });
-  }, [periodizationId, mesocycle.id, draftMode, draftLimiter, draftObjective, withObjective, onSaved]);
+  }, [periodizationId, mesocycle.id, draftMode, draftLimiter, draftObjective, withObjective, onSaved, router]);
 
   const onDiscardDraft = React.useCallback(() => {
     setDraftMode(mesocycle.coach_block_mode);

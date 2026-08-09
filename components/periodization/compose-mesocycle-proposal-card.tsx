@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -79,6 +80,7 @@ function sortedZoneEntries(t: Record<string, number>): Array<[string, number]> {
 type CardStatus = "pending" | "accepting" | "accepted";
 
 export function ComposeMesocycleProposalCard({ output }: Props) {
+  const router = useRouter();
   const [status, setStatus] = React.useState<CardStatus>("pending");
   const canAccept = output.proposal != null;
 
@@ -98,12 +100,13 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
           );
         }
         setStatus("accepted");
+        router.refresh();
       } else {
         toast.error(result.error);
         setStatus("pending");
       }
     })();
-  }, [output.proposal]);
+  }, [output.proposal, router]);
 
   const hoursPct = Math.round((output.hours_multiplier - 1) * 100);
 

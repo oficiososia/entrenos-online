@@ -411,7 +411,7 @@ export function ConversationalPeriodizationSurface({
     async (
       d: ConversationalDraft,
       mesosToUse: MesoDraft[],
-    ): Promise<{ ok: boolean; error?: string }> => {
+    ): Promise<{ ok: boolean; error?: string; warning?: string }> => {
       if (submittingRef.current) return { ok: false, error: "Ya se está creando." };
 
       const missing = missingRequiredFields(d);
@@ -473,15 +473,30 @@ export function ConversationalPeriodizationSurface({
 
         if (!res.ok) return { ok: false, error: res.error };
 
+        // A partir de aquí el PLAN ya existe. El enlace del evento-objetivo es un
+        // paso posterior y NO puede tragarse ni tirar del catch de "creación
+        // fallida": si lo hiciera, el coach creería que falló todo y reintentaría
+        // → plan DUPLICADO. Se aísla en su propio try/catch y el fallo se cuenta
+        // como advertencia, sin abortar la navegación al plan ya creado.
+        let goalEventWarning: string | null = null;
         if (d.event_date && res.data?.id) {
-          await upsertPeriodizationGoalEvent(res.data.id, d.athlete_id, {
-            name: d.event_name.trim() || d.periodization_name.trim(),
-            event_date: d.event_date,
-            priority: d.priority,
-            sport: d.sport || null,
-            distance: d.distance || null,
-            notes: null,
-          });
+          try {
+            const evRes = await upsertPeriodizationGoalEvent(res.data.id, d.athlete_id, {
+              name: d.event_name.trim() || d.periodization_name.trim(),
+              event_date: d.event_date,
+              priority: d.priority,
+              sport: d.sport || null,
+              distance: d.distance || null,
+              notes: null,
+            });
+            if (!evRes.ok) goalEventWarning = evRes.error;
+          } catch (evErr) {
+            console.error(
+              "[ConversationalPeriodization] upsertPeriodizationGoalEvent",
+              evErr,
+            );
+            goalEventWarning = "No se pudo enlazar el evento objetivo.";
+          }
         }
 
         // Aterrizar las horas/semana objetivo capturadas en el perfil del atleta.
@@ -514,7 +529,13 @@ export function ConversationalPeriodizationSurface({
           }
         }
 
-        toast.success("Periodización creada.");
+        if (goalEventWarning) {
+          toast.warning(
+            `Periodización creada, pero el evento objetivo no se enlazó: ${goalEventWarning} Puedes asignarlo desde el plan.`,
+          );
+        } else {
+          toast.success("Periodización creada.");
+        }
         // Continuidad (G7 Fase 1): el primer paso es "Objetivos de los bloques"
         // (modo + frase por mesociclo), ANTES de la foto.
         if (res.data?.id) {
@@ -522,7 +543,7 @@ export function ConversationalPeriodizationSurface({
         } else {
           router.refresh();
         }
-        return { ok: true };
+        return { ok: true, warning: goalEventWarning ?? undefined };
       } catch (err) {
         console.error("[ConversationalPeriodization] create", err);
         return { ok: false, error: "Error inesperado al crear." };

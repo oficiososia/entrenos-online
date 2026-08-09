@@ -19,6 +19,10 @@ import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
 vi.mock("@/app/(app)/periodization/[id]/mesocycle-mode-actions", () => ({
   fetchMesocyclesForModePicker: vi.fn(),
   previewMesocycleBlockMode: vi.fn(),

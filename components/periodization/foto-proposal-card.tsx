@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CheckCircle2, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -183,6 +184,7 @@ function ZoneDeltaRow({ delta }: { delta: ZoneDelta }) {
 type CardStatus = "pending" | "accepting" | "accepted" | "discarded";
 
 export function FotoProposalCard({ output }: FotoProposalCardProps) {
+  const router = useRouter();
   const [status, setStatus] = React.useState<CardStatus>("pending");
 
   const phases = React.useMemo(() => parseSummary(output.summary), [output.summary]);
@@ -208,12 +210,13 @@ export function FotoProposalCard({ output }: FotoProposalCardProps) {
       if (result.ok) {
         toast.success("Distribución de zonas aplicada a la foto.");
         setStatus("accepted");
+        router.refresh();
       } else {
         toast.error(result.error);
         setStatus("pending");
       }
     })();
-  }, [output]);
+  }, [output, router]);
 
   const onDiscard = React.useCallback(() => {
     setStatus("discarded");

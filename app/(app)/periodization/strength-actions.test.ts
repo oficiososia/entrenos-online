@@ -31,6 +31,7 @@ import {
   updateStrengthItem,
   deleteStrengthItem,
   reorderStrengthItems,
+  listStrengthExercises,
 } from "./strength-actions";
 
 const ASSIGNMENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -192,6 +193,20 @@ function makeFake(opts: {
           const ex = EXERCISES[filters.id as number];
           return Promise.resolve({ data: ex ? { regimen: ex.regimen } : null, error: null });
         };
+        // Listado del catálogo (listStrengthExercises): await sobre el chain.
+        chain.then = (res: (v: unknown) => void) => {
+          if (opts.missingCatalog) {
+            return Promise.resolve({ data: null, error: missingErr }).then(res);
+          }
+          const rows = Object.entries(EXERCISES).map(([id, ex]) => ({
+            id: Number(id),
+            code: `ex-${id}`,
+            name: `Ejercicio ${id}`,
+            pattern: "empuje",
+            regimen: ex.regimen,
+          }));
+          return Promise.resolve({ data: rows, error: null }).then(res);
+        };
         return chain;
       }
 
@@ -347,6 +362,31 @@ describe("deleteStrengthItem", () => {
 /* -------------------------------------------------------------------------- */
 /* reorderStrengthItems                                                        */
 /* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* listStrengthExercises — catálogo para el selector de "añadir ejercicio"     */
+/* -------------------------------------------------------------------------- */
+
+describe("listStrengthExercises", () => {
+  it("devuelve el catálogo con id/name/pattern/regimen para el selector", async () => {
+    makeFake();
+    const res = await listStrengthExercises();
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data!.length).toBe(Object.keys(EXERCISES).length);
+      expect(res.data![0]).toHaveProperty("id");
+      expect(res.data![0]).toHaveProperty("name");
+      expect(res.data![0]).toHaveProperty("regimen");
+    }
+  });
+
+  it("fail-soft: catálogo sin desplegar → mensaje de no-desplegado", async () => {
+    makeFake({ missingCatalog: true });
+    const res = await listStrengthExercises();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/todavía no está disponible/i);
+  });
+});
 
 describe("reorderStrengthItems", () => {
   const three = (): ItemRow[] => [

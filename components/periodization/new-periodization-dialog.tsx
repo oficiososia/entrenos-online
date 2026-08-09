@@ -468,19 +468,36 @@ export function NewPeriodizationDialog({
         return;
       }
 
-      // If an event date was provided, upsert the goal event
+      // El PLAN ya existe a partir de aquí. El enlace del evento-objetivo es un
+      // paso posterior y NO debe tragarse: si falla (throw o {ok:false}) el
+      // coach tiene que enterarse SIN creer que la creación entera falló (o
+      // reintentaría y duplicaría el plan). Se avisa como advertencia y se sigue
+      // navegando al plan ya creado.
+      let goalEventWarning: string | null = null;
       if (eventDate && res.data?.id) {
-        await upsertPeriodizationGoalEvent(res.data.id, athleteId, {
-          name: eventName.trim() || name.trim(),
-          event_date: eventDate,
-          priority: eventPriority,
-          sport: eventSport || null,
-          distance: eventDistance || null,
-          notes: null,
-        });
+        try {
+          const evRes = await upsertPeriodizationGoalEvent(res.data.id, athleteId, {
+            name: eventName.trim() || name.trim(),
+            event_date: eventDate,
+            priority: eventPriority,
+            sport: eventSport || null,
+            distance: eventDistance || null,
+            notes: null,
+          });
+          if (!evRes.ok) goalEventWarning = evRes.error;
+        } catch (evErr) {
+          console.error("[NewPeriodizationDialog] upsertPeriodizationGoalEvent", evErr);
+          goalEventWarning = "No se pudo enlazar el evento objetivo.";
+        }
       }
 
-      toast.success("Periodización creada.");
+      if (goalEventWarning) {
+        toast.warning(
+          `Periodización creada, pero el evento objetivo no se enlazó: ${goalEventWarning} Puedes asignarlo desde el plan.`,
+        );
+      } else {
+        toast.success("Periodización creada.");
+      }
       if (res.data?.id) {
         // G7 Fase 1: el primer paso del plan es "Objetivos de los bloques"
         // (modo + frase por mesociclo), ANTES de la foto.

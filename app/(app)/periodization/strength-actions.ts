@@ -208,6 +208,62 @@ function coerceForRegimen(
 }
 
 /* -------------------------------------------------------------------------- */
+/* listStrengthExercises — catálogo para el selector de "añadir ejercicio"     */
+/* -------------------------------------------------------------------------- */
+
+export interface StrengthExerciseOption {
+  id: number;
+  code: string;
+  name: string;
+  pattern: string;
+  regimen: StrengthRegimen;
+}
+
+/**
+ * Catálogo de ejercicios del gimnasio (`strength_exercises`), listo para el
+ * `<select>` del control "añadir ejercicio" del StrengthBody. Devuelve el `id`
+ * de BD (que es lo que `addStrengthItem` exige), no el `code` del catálogo
+ * estático. Ordenado por patrón y nombre para agrupar. Fail-soft: catálogo sin
+ * desplegar → lista vacía (el control lo comunica), nunca tumba el sheet.
+ */
+export async function listStrengthExercises(): Promise<
+  StrengthActionResult<StrengthExerciseOption[]>
+> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("strength_exercises")
+    .select("id, code, name, pattern, regimen")
+    .order("pattern", { ascending: true })
+    .order("name", { ascending: true });
+
+  if (error) {
+    if (isMissingRelationError({ code: error.code ?? "", message: error.message ?? "" })) {
+      return { ok: false, error: NOT_DEPLOYED };
+    }
+    console.error("[listStrengthExercises]", error);
+    return { ok: false, error: GENERIC };
+  }
+
+  const rows = (data ?? []) as Array<{
+    id: number;
+    code: string;
+    name: string;
+    pattern: string;
+    regimen: string;
+  }>;
+  return {
+    ok: true,
+    data: rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      pattern: r.pattern,
+      regimen: r.regimen as StrengthRegimen,
+    })),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /* addStrengthItem                                                             */
 /* -------------------------------------------------------------------------- */
 

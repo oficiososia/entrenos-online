@@ -24,6 +24,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -121,6 +122,7 @@ interface CoachDialsPanelProps {
 }
 
 export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: CoachDialsPanelProps) {
+  const router = useRouter();
   const [savedDials, setSavedDials] = React.useState<DialValues>(ZERO_DIALS);
   const [draftDials, setDraftDials] = React.useState<DialValues>(ZERO_DIALS);
   const [preview, setPreview] = React.useState<DialPreviewResult | null>(null);
@@ -128,6 +130,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   const [saving, setSaving] = React.useState(false);
   const [reverting, setReverting] = React.useState(false);
   const [inverse, setInverse] = React.useState(false);
+  // Intención pendiente del switch inversa: el valor persistido solo cambia
+  // cuando el coach confirma la card en el chat (Modo B). Mientras tanto el
+  // switch refleja lo que el coach acaba de pedir (flip optimista) para que no
+  // se sienta muerto. Se limpia cuando fetchPeriodizationInverse confirma el
+  // valor real (al aceptar la card o al recuperar foco de pestaña).
+  const [inversePending, setInversePending] = React.useState<boolean | null>(null);
   const [objectives, setObjectives] = React.useState<PeriodObjectiveListItem[]>([]);
   const [objectiveFormOpen, setObjectiveFormOpen] = React.useState(false);
   const [weekFrom, setWeekFrom] = React.useState(1);
@@ -146,7 +154,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   // no un useState() efimero: refleja si el coach ya acepto la propuesta de
   // set_inverse (en esta sesion o en una anterior).
   const loadInverse = React.useCallback(() => {
-    void fetchPeriodizationInverse(periodizationId).then(setInverse);
+    void fetchPeriodizationInverse(periodizationId).then((v) => {
+      setInverse(v);
+      // El valor persistido es la fuente de verdad: al confirmarse (o al
+      // recuperar foco) la intención optimista deja de tener sentido.
+      setInversePending(null);
+    });
   }, [periodizationId]);
 
   React.useEffect(() => {
@@ -212,11 +225,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
         toast.success("Diales aplicados. La foto se ha recalculado.");
         setSavedDials(draftDials);
         setPreview(null);
+        router.refresh();
       } else {
         toast.error(result.error);
       }
     });
-  }, [periodizationId, draftDials]);
+  }, [periodizationId, draftDials, router]);
 
   const onDiscardDraft = React.useCallback(() => {
     setDraftDials(savedDials);
@@ -232,18 +246,27 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
         setSavedDials(ZERO_DIALS);
         setDraftDials(ZERO_DIALS);
         setPreview(null);
+        router.refresh();
       } else {
         toast.error(result.error);
       }
     });
-  }, [periodizationId]);
+  }, [periodizationId, router]);
 
   const onToggleInverse = React.useCallback(
     (checked: boolean) => {
-      // No optimista: el flag persistido (periodizations.is_inverse_active)
-      // solo cambia cuando el coach confirma la card de set_inverse (Modo B +
-      // confirmacion explicita, D-E). El switch vuelve a su valor actual
-      // hasta que fetchPeriodizationInverse lo confirme tras aceptar/recargar.
+      // El flag persistido (periodizations.is_inverse_active) solo cambia
+      // cuando el coach confirma la card de set_inverse en el chat (Modo B +
+      // confirmación explícita, D-E). Pero el clic NO debe sentirse muerto:
+      // reflejamos la intención en el switch (flip optimista) y avisamos de que
+      // la confirmación viene por el copiloto. Si el coach no acepta la card, el
+      // flip se deshace al recuperar foco (loadInverse limpia inversePending).
+      setInversePending(checked);
+      toast.info(
+        checked
+          ? "Propuesta enviada al copiloto: confirma la periodización inversa en el chat para aplicarla."
+          : "Propuesta enviada al copiloto: confirma la desactivación en el chat para aplicarla.",
+      );
       onSendToChat(
         checked
           ? `Usa la tool set_inverse con periodizationId="${periodizationId}" y enabled=true para activar la periodización inversa de todo el plan.`
@@ -252,6 +275,10 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     },
     [onSendToChat, periodizationId],
   );
+
+  // El switch muestra la intención pendiente si la hay; si no, el valor
+  // persistido real.
+  const inverseSwitchValue = inversePending ?? inverse;
 
   const onGenerateObjectiveProposals = React.useCallback(() => {
     for (const opt of DISCIPLINE_OPTIONS) {
@@ -417,8 +444,13 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           <span className="text-[10px] text-muted-foreground">
             OFF por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
           </span>
+          {inversePending != null && inversePending !== inverse ? (
+            <span className="text-[10px] text-amber-600 dark:text-amber-400">
+              Pendiente de confirmar en el chat…
+            </span>
+          ) : null}
         </div>
-        <Switch checked={inverse} onCheckedChange={onToggleInverse} size="sm" />
+        <Switch checked={inverseSwitchValue} onCheckedChange={onToggleInverse} size="sm" />
       </div>
 
       {/* --------------------------- Objetivos activos --------------------------- */}

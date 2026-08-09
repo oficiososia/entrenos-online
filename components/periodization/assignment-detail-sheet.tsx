@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import {
+  ArrowDown,
   ArrowRightLeft,
+  ArrowUp,
   Check,
   ChevronDown,
   CircleSlash,
@@ -10,10 +12,12 @@ import {
   Flame,
   Loader2,
   Pencil,
+  Plus,
   Snowflake,
   Target,
   TrendingUp,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   buildExportSessionFromAssignment,
@@ -86,6 +90,15 @@ import {
   deleteAssignment,
   updateAssignment,
 } from "@/app/(app)/periodization/actions";
+import {
+  addStrengthItem,
+  deleteStrengthItem,
+  listStrengthExercises,
+  reorderStrengthItems,
+  updateStrengthItem,
+  type StrengthExerciseOption,
+} from "@/app/(app)/periodization/strength-actions";
+import { Input } from "@/components/ui/input";
 import { AssignmentWarmupCooldownOverride } from "@/components/periodization/assignment-warmup-cooldown-override";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { AssignmentStructureEditor } from "@/components/periodization/assignment-structure-editor";
@@ -328,6 +341,7 @@ export function AssignmentDetailSheet({
                   <SessionBody assignment={assignment} />
                 ) : isStrength ? (
                   <StrengthBody
+                    assignmentId={assignment.id}
                     items={assignment.strength_items ?? []}
                     doseTitle={assignment.custom_description}
                   />
@@ -893,43 +907,138 @@ function WorkoutBody({
  * (`custom_description`, la dosis del principal) queda de subtítulo para no
  * perder la información que ya se veía. Estado vacío cuando no hay ítems
  * detallados (backfill pendiente, decisión D).
+ *
+ * EDITABLE (P0 auditoría UI): el coach puede editar la dosis de cada línea
+ * (series/reps/duración/%1RM/descanso/nota/principal), añadir un ejercicio del
+ * catálogo, borrarlo o reordenarlo — cableado a `strength-actions.ts`. Cada
+ * mutación exitosa hace `router.refresh()` para que la lista deje de estar
+ * stale. La zod/ownership/RLS ya vive en las actions; aquí solo se recogen los
+ * campos y se comunica idle→saving→saved/error.
  */
 function StrengthBody({
+  assignmentId,
   items,
   doseTitle,
 }: {
+  assignmentId: string;
   items: StrengthAssignmentItem[];
   doseTitle: string | null;
 }) {
+  const router = useRouter();
   const ordered = React.useMemo(
     () => [...items].sort((a, b) => a.ord - b.ord),
     [items],
   );
 
+  const [editingId, setEditingId] = React.useState<number | null>(null);
+  const [busyId, setBusyId] = React.useState<number | null>(null);
+  const [reordering, setReordering] = React.useState(false);
+  const [addOpen, setAddOpen] = React.useState(false);
+
+  const onDelete = React.useCallback(
+    async (itemId: number) => {
+      setBusyId(itemId);
+      const res = await deleteStrengthItem(itemId);
+      setBusyId(null);
+      if (res.ok) {
+        toast.success("Ejercicio eliminado.");
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    },
+    [router],
+  );
+
+  const onMove = React.useCallback(
+    async (index: number, dir: -1 | 1) => {
+      const target = index + dir;
+      if (target < 0 || target >= ordered.length) return;
+      const next = [...ordered];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved!);
+      setReordering(true);
+      const res = await reorderStrengthItems(
+        assignmentId,
+        next.map((i) => i.id),
+      );
+      setReordering(false);
+      if (res.ok) {
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    },
+    [assignmentId, ordered, router],
+  );
+
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          Sesión de fuerza
-        </h3>
-        {doseTitle ? (
-          <p className="font-mono text-[12px] text-muted-foreground">{doseTitle}</p>
-        ) : null}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Sesión de fuerza
+          </h3>
+          {doseTitle ? (
+            <p className="font-mono text-[12px] text-muted-foreground">{doseTitle}</p>
+          ) : null}
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 shrink-0 gap-1 text-[11px]"
+          onClick={() => setAddOpen((v) => !v)}
+        >
+          <Plus className="size-3.5" aria-hidden="true" />
+          Añadir ejercicio
+        </Button>
       </div>
+
+      {addOpen ? (
+        <StrengthAddForm
+          assignmentId={assignmentId}
+          onClose={() => setAddOpen(false)}
+          onSaved={() => {
+            setAddOpen(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       {ordered.length === 0 ? (
         <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
           <Dumbbell className="size-5 text-muted-foreground" aria-hidden="true" />
           <p className="text-xs text-muted-foreground">
-            Sesión de fuerza sin ejercicios detallados. Se rellenará al regenerar el
-            plan.
+            Sesión de fuerza sin ejercicios detallados. Añade uno o regenera el plan.
           </p>
         </div>
       ) : (
         <ol className="flex flex-col gap-2">
-          {ordered.map((item) => (
-            <StrengthItemLine key={item.id} item={item} />
-          ))}
+          {ordered.map((item, index) =>
+            editingId === item.id ? (
+              <StrengthItemEditor
+                key={item.id}
+                item={item}
+                onClose={() => setEditingId(null)}
+                onSaved={() => {
+                  setEditingId(null);
+                  router.refresh();
+                }}
+              />
+            ) : (
+              <StrengthItemLine
+                key={item.id}
+                item={item}
+                index={index}
+                total={ordered.length}
+                busy={busyId === item.id || reordering}
+                onEdit={() => setEditingId(item.id)}
+                onDelete={() => onDelete(item.id)}
+                onMoveUp={() => onMove(index, -1)}
+                onMoveDown={() => onMove(index, 1)}
+              />
+            ),
+          )}
         </ol>
       )}
     </section>
@@ -954,7 +1063,27 @@ function formatStrengthDose(item: StrengthAssignmentItem): string {
   }
 }
 
-function StrengthItemLine({ item }: { item: StrengthAssignmentItem }) {
+function StrengthItemLine({
+  item,
+  index,
+  total,
+  busy,
+  onEdit,
+  onDelete,
+  onMoveUp,
+  onMoveDown,
+}: {
+  item: StrengthAssignmentItem;
+  index: number;
+  total: number;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+}) {
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+
   return (
     <li className="flex flex-col gap-0.5 rounded-md border border-border bg-card px-3 py-2">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -973,7 +1102,449 @@ function StrengthItemLine({ item }: { item: StrengthAssignmentItem }) {
       ) : item.catalog_note ? (
         <p className="text-[11px] text-muted-foreground">{item.catalog_note}</p>
       ) : null}
+
+      <div className="mt-1 flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 text-muted-foreground"
+          disabled={busy || index === 0}
+          onClick={onMoveUp}
+          aria-label="Subir ejercicio"
+          title="Subir"
+        >
+          <ArrowUp className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 text-muted-foreground"
+          disabled={busy || index === total - 1}
+          onClick={onMoveDown}
+          aria-label="Bajar ejercicio"
+          title="Bajar"
+        >
+          <ArrowDown className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 gap-1 px-1.5 text-[11px]"
+          disabled={busy}
+          onClick={onEdit}
+        >
+          <Pencil className="size-3" aria-hidden="true" />
+          Editar
+        </Button>
+        {confirmDelete ? (
+          <span className="ml-auto flex items-center gap-1">
+            <span className="text-[10px] text-muted-foreground">¿Borrar?</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-[11px]"
+              disabled={busy}
+              onClick={() => setConfirmDelete(false)}
+            >
+              No
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              className="h-6 px-1.5 text-[11px]"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              {busy ? (
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+              ) : (
+                "Sí, borrar"
+              )}
+            </Button>
+          </span>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto size-6 text-muted-foreground hover:text-destructive"
+            disabled={busy}
+            onClick={() => setConfirmDelete(true)}
+            aria-label="Borrar ejercicio"
+            title="Borrar"
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </li>
+  );
+}
+
+/**
+ * Editor inline de la dosis de una línea de fuerza. Los campos visibles
+ * dependen del RÉGIMEN del ejercicio (que NO cambia al editar — es del
+ * catálogo): `carga` muestra reps + %1RM; `reps`/`contactos` solo reps;
+ * `tiempo` solo duración. Llama a `updateStrengthItem` con el patch.
+ */
+function StrengthItemEditor({
+  item,
+  onClose,
+  onSaved,
+}: {
+  item: StrengthAssignmentItem;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [sets, setSets] = React.useState(String(item.sets));
+  const [reps, setReps] = React.useState(item.reps != null ? String(item.reps) : "");
+  const [durationS, setDurationS] = React.useState(
+    item.duration_s != null ? String(item.duration_s) : "",
+  );
+  const [pct, setPct] = React.useState(item.pct_1rm != null ? String(item.pct_1rm) : "");
+  const [restS, setRestS] = React.useState(String(item.rest_s));
+  const [note, setNote] = React.useState(item.note ?? "");
+  const [principal, setPrincipal] = React.useState(item.principal);
+  const [saving, setSaving] = React.useState(false);
+
+  const showReps = item.regimen !== "tiempo";
+  const showDuration = item.regimen === "tiempo";
+  const showPct = item.regimen === "carga";
+
+  const onSave = React.useCallback(async () => {
+    const setsN = Number(sets);
+    const restN = Number(restS);
+    if (!Number.isFinite(setsN) || setsN < 1) {
+      toast.error("Series ≥ 1.");
+      return;
+    }
+    if (!Number.isFinite(restN) || restN < 0) {
+      toast.error("Descanso ≥ 0.");
+      return;
+    }
+    const patch: Parameters<typeof updateStrengthItem>[1] = {
+      sets: setsN,
+      rest_s: restN,
+      note: note.trim() ? note.trim() : null,
+      principal,
+    };
+    if (showReps) patch.reps = reps.trim() ? Number(reps) : null;
+    if (showDuration) patch.duration_s = durationS.trim() ? Number(durationS) : null;
+    if (showPct) patch.pct_1rm = pct.trim() ? Number(pct) : null;
+
+    setSaving(true);
+    const res = await updateStrengthItem(item.id, patch);
+    setSaving(false);
+    if (res.ok) {
+      toast.success("Ejercicio actualizado.");
+      onSaved();
+    } else {
+      toast.error(res.error);
+    }
+  }, [
+    sets,
+    restS,
+    note,
+    principal,
+    reps,
+    durationS,
+    pct,
+    showReps,
+    showDuration,
+    showPct,
+    item.id,
+    onSaved,
+  ]);
+
+  return (
+    <li className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5">
+      <span className="text-sm font-medium text-foreground">{item.name}</span>
+      <div className="grid grid-cols-2 gap-2">
+        <NumField label="Series" value={sets} onChange={setSets} min={1} />
+        <NumField label="Descanso (s)" value={restS} onChange={setRestS} min={0} />
+        {showReps ? (
+          <NumField label="Repeticiones" value={reps} onChange={setReps} min={1} />
+        ) : null}
+        {showDuration ? (
+          <NumField
+            label="Duración (s)"
+            value={durationS}
+            onChange={setDurationS}
+            min={1}
+          />
+        ) : null}
+        {showPct ? (
+          <NumField label="%1RM" value={pct} onChange={setPct} min={1} max={100} />
+        ) : null}
+      </div>
+      <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+        Nota
+        <Input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={500}
+          className="h-8 text-xs"
+        />
+      </label>
+      <label className="flex items-center gap-2 text-[11px] text-foreground">
+        <input
+          type="checkbox"
+          checked={principal}
+          onChange={(e) => setPrincipal(e.target.checked)}
+        />
+        Ejercicio principal
+      </label>
+      <div className="flex justify-end gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 text-[11px]"
+          disabled={saving}
+          onClick={onClose}
+        >
+          Cancelar
+        </Button>
+        <Button
+          size="sm"
+          className="h-7 text-[11px]"
+          disabled={saving}
+          onClick={onSave}
+        >
+          {saving ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Check className="size-3.5" aria-hidden="true" />
+          )}
+          Guardar
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Formulario de "añadir ejercicio": selector del catálogo + dosis por régimen. */
+function StrengthAddForm({
+  assignmentId,
+  onClose,
+  onSaved,
+}: {
+  assignmentId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [options, setOptions] = React.useState<StrengthExerciseOption[] | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [exerciseId, setExerciseId] = React.useState<number | null>(null);
+  const [sets, setSets] = React.useState("3");
+  const [reps, setReps] = React.useState("10");
+  const [durationS, setDurationS] = React.useState("30");
+  const [pct, setPct] = React.useState("");
+  const [restS, setRestS] = React.useState("120");
+  const [note, setNote] = React.useState("");
+  const [principal, setPrincipal] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    let alive = true;
+    void listStrengthExercises().then((res) => {
+      if (!alive) return;
+      if (res.ok) {
+        setOptions(res.data ?? []);
+        setExerciseId((res.data ?? [])[0]?.id ?? null);
+      } else {
+        setLoadError(res.error);
+        setOptions([]);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const selected = React.useMemo(
+    () => options?.find((o) => o.id === exerciseId) ?? null,
+    [options, exerciseId],
+  );
+  const regimen = selected?.regimen ?? "reps";
+  const showReps = regimen !== "tiempo";
+  const showDuration = regimen === "tiempo";
+  const showPct = regimen === "carga";
+
+  const onSave = React.useCallback(async () => {
+    if (exerciseId == null) {
+      toast.error("Elige un ejercicio.");
+      return;
+    }
+    const setsN = Number(sets);
+    const restN = Number(restS);
+    if (!Number.isFinite(setsN) || setsN < 1) {
+      toast.error("Series ≥ 1.");
+      return;
+    }
+    if (!Number.isFinite(restN) || restN < 0) {
+      toast.error("Descanso ≥ 0.");
+      return;
+    }
+    const input: Parameters<typeof addStrengthItem>[1] = {
+      exercise_id: exerciseId,
+      sets: setsN,
+      rest_s: restN,
+      note: note.trim() ? note.trim() : null,
+      principal,
+    };
+    if (showReps) input.reps = reps.trim() ? Number(reps) : null;
+    if (showDuration) input.duration_s = durationS.trim() ? Number(durationS) : null;
+    if (showPct && pct.trim()) input.pct_1rm = Number(pct);
+
+    setSaving(true);
+    const res = await addStrengthItem(assignmentId, input);
+    setSaving(false);
+    if (res.ok) {
+      toast.success("Ejercicio añadido.");
+      onSaved();
+    } else {
+      toast.error(res.error);
+    }
+  }, [
+    exerciseId,
+    sets,
+    restS,
+    note,
+    principal,
+    reps,
+    durationS,
+    pct,
+    showReps,
+    showDuration,
+    showPct,
+    assignmentId,
+    onSaved,
+  ]);
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Añadir ejercicio
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 text-muted-foreground"
+          onClick={onClose}
+          aria-label="Cerrar"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+
+      {options == null ? (
+        <p className="text-[11px] text-muted-foreground">Cargando catálogo…</p>
+      ) : loadError ? (
+        <p className="text-[11px] text-destructive">{loadError}</p>
+      ) : options.length === 0 ? (
+        <p className="text-[11px] text-muted-foreground">
+          No hay ejercicios en el catálogo.
+        </p>
+      ) : (
+        <>
+          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            Ejercicio
+            <select
+              value={exerciseId ?? ""}
+              onChange={(e) => setExerciseId(Number(e.target.value))}
+              className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground"
+            >
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} · {o.pattern} · {o.regimen}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <NumField label="Series" value={sets} onChange={setSets} min={1} />
+            <NumField label="Descanso (s)" value={restS} onChange={setRestS} min={0} />
+            {showReps ? (
+              <NumField label="Repeticiones" value={reps} onChange={setReps} min={1} />
+            ) : null}
+            {showDuration ? (
+              <NumField
+                label="Duración (s)"
+                value={durationS}
+                onChange={setDurationS}
+                min={1}
+              />
+            ) : null}
+            {showPct ? (
+              <NumField label="%1RM" value={pct} onChange={setPct} min={1} max={100} />
+            ) : null}
+          </div>
+          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            Nota (opcional)
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              className="h-8 text-xs"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[11px] text-foreground">
+            <input
+              type="checkbox"
+              checked={principal}
+              onChange={(e) => setPrincipal(e.target.checked)}
+            />
+            Ejercicio principal
+          </label>
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              className="h-7 text-[11px]"
+              disabled={saving || exerciseId == null}
+              onClick={onSave}
+            >
+              {saving ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Plus className="size-3.5" aria-hidden="true" />
+              )}
+              Añadir
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Campo numérico compacto reutilizado por el editor/alta de fuerza. */
+function NumField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+      {label}
+      <Input
+        type="number"
+        inputMode="numeric"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-8 text-xs tabular-nums"
+      />
+    </label>
   );
 }
 
