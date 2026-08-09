@@ -639,8 +639,8 @@ function ZoneDistributionCell({
             disabled={isPending}
             title={
               isOverride
-                ? "El % objetivo de esta zona está editado a mano y el motor lo respeta. OJO: las SESIONES que ves aquí se recalculan desde ese % — «Regenerar» las rehace aunque las hayas escrito tú."
-                : "Sesiones planeadas en esta zona. Se recalculan desde el % de zona: «Regenerar» rehace este número aunque lo hayas escrito a mano."
+                ? "El % objetivo de esta zona está editado a mano y el motor lo respeta. Las sesiones se reparten desde ese %; si además las escribes tú aquí, quedan fijadas y «Regenerar» tampoco las toca."
+                : "Sesiones planeadas en esta zona. Se reparten desde el % de zona, pero si las escribes aquí quedan marcadas como manuales y «Regenerar» las respeta."
             }
             className={cn(
               "relative h-6 w-full rounded border border-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border disabled:opacity-50",
@@ -665,19 +665,24 @@ function ZoneDistributionCell({
           ) : null}
         </p>
         {/*
-          DEUDA CONOCIDA (review 03-periodizacion §3.B, issue #10, mitad
-          "sesiones sin override"): `microcycle_zone_distribution` NO tiene
-          columna `is_manual_override` — a diferencia de `microcycle_plan_volume`
-          y `microcycle_zone_targets`. Por eso `fillFotoGridCore` en modo
-          "overwrite" BORRA todas las filas de la semana (foto-fill-core.ts:619-628)
-          y las reescribe desde el %: lo que el coach escriba aquí se pierde sin
-          aviso. Hasta que exista esa columna (migración + respeto en el motor),
-          lo único honesto es decirlo en la UI en vez de fingir que se preserva.
+          DEUDA SALDADA (review 03-periodizacion §3.B, issue #10, mitad
+          "sesiones sin override"): `microcycle_zone_distribution` YA tiene
+          columna `is_manual_override` (migración
+          20260809120000_zone_distribution_manual_override.sql), igual que sus
+          hermanas `microcycle_plan_volume` y `microcycle_zone_targets`.
+          `upsertZoneDistribution` la marca al guardar y `fillFotoGridCore` en
+          modo "overwrite" ni borra ni reescribe esas filas. Este aviso decía lo
+          contrario porque entonces era verdad; ahora dice lo que hace el motor.
+
+          NOTA: el punto ámbar de la celda sigue reflejando el override del %
+          (`microcycle_zone_targets`), que es el único que llega hasta aquí por
+          props (fetch-foto-core). Las sesiones marcadas se preservan igual, solo
+          que todavía sin distintivo propio en la rejilla.
         */}
-        <p className="mb-2 text-[11px] leading-snug text-amber-600 dark:text-amber-400">
-          Editar sesiones aquí <strong>no</strong> queda marcado como manual:
-          «Regenerar» las recalcula desde el % de zona. Para fijarlas, edita el
-          % de zona (ese sí se respeta).
+        <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+          Lo que escribas aquí queda marcado como <strong>manual</strong>:
+          «Regenerar» recalcula el resto de la rejilla pero ya no vuelve a tocar
+          estas sesiones.
         </p>
         <div className="flex flex-col gap-2">
           {disciplines
@@ -959,8 +964,15 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
             "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla.",
           );
         } else {
+          // El recuento de celdas es el de las REALMENTE escritas; las que el
+          // coach marcó a mano se nombran aparte en vez de esconderse en el
+          // total (foto-fill-core: `zoneOverridesPreserved`).
+          const preserved = r.zoneOverridesPreserved ?? 0;
           toast.success(
-            `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.`,
+            `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.` +
+              (preserved > 0
+                ? ` ${preserved} celda${preserved === 1 ? "" : "s"} editada${preserved === 1 ? "" : "s"} a mano intacta${preserved === 1 ? "" : "s"}.`
+                : ""),
           );
         }
       } catch (e) {
@@ -1024,9 +1036,9 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
               se recalculan.{" "}
               <strong>
                 Las sesiones por zona que hayas escrito en el popover de una
-                celda SÍ se rehacen
+                celda también se preservan
               </strong>{" "}
-              (esa tabla todavía no guarda marca manual). ¿Continuar?
+              (quedan marcadas como manuales al guardarlas). ¿Continuar?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1286,9 +1298,13 @@ const ZEBRA_ROW_CLS = "even:bg-muted/20";
 /**
  * Fase 4: contrato de "tres estados de celda" (P0.1/P0.2 de revision-mockup.md).
  *   1. Motor: sin marca (valor por defecto sembrado por fillFotoGridCore).
- *   2. Editado a mano: `is_manual_override=true` en microcycle_zone_targets o
- *      microcycle_plan_volume. El motor NUNCA recalcula estas celdas, ni en
- *      modo "Regenerar" (overwrite). Marcadas con fondo ambar + punto.
+ *   2. Editado a mano: `is_manual_override=true` en microcycle_zone_targets,
+ *      microcycle_plan_volume o microcycle_zone_distribution (esta última desde
+ *      la migración 20260809120000). El motor NUNCA recalcula estas celdas, ni
+ *      en modo "Regenerar" (overwrite). Marcadas con fondo ambar + punto —
+ *      salvo las de zone_distribution, cuya marca todavía no viaja hasta este
+ *      componente (fetch-foto-core no la expone): se preservan igual, pero sin
+ *      distintivo propio.
  *   3. Real registrado: filas "... REAL" de la tabla (ya en gris/mono, sin
  *      cambios aquí, no forman parte de esta migración).
  */

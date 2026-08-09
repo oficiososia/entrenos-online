@@ -42,6 +42,12 @@ interface Fx {
   forceUpdateError: string | null;
   forceUpsertError: string | null;
   forceDeleteError: string | null;
+  /**
+   * Simula la BD SIN la migración 20260809120000 aplicada: cualquier upsert que
+   * traiga `is_manual_override` sobre `microcycle_zone_distribution` falla con el
+   * PGRST204 real de PostgREST ("column … in the schema cache").
+   */
+  missingOverrideColumn: boolean;
 }
 
 function makeFixture(): Fx {
@@ -63,6 +69,7 @@ function makeFixture(): Fx {
     forceUpdateError: null,
     forceUpsertError: null,
     forceDeleteError: null,
+    missingOverrideColumn: false,
   };
 }
 
@@ -102,6 +109,22 @@ function makeSupabase(fx: Fx) {
       if (pendingUpsert !== null) {
         if (fx.forceUpsertError) {
           return { data: null, error: { message: fx.forceUpsertError } };
+        }
+        const values = pendingUpsert.values as Record<string, unknown> | null;
+        if (
+          fx.missingOverrideColumn &&
+          table === "microcycle_zone_distribution" &&
+          values !== null &&
+          "is_manual_override" in values
+        ) {
+          return {
+            data: null,
+            error: {
+              code: "PGRST204",
+              message:
+                "Could not find the 'is_manual_override' column of 'microcycle_zone_distribution' in the schema cache",
+            },
+          };
         }
         fx.ops.push({
           table,
@@ -375,6 +398,58 @@ describe("upsertZoneDistribution", () => {
       sessions: 0,
     });
     expect(r.ok).toBe(true);
+  });
+
+  /**
+   * EL FIX (review 03-periodizacion §3.B, issue #10): editar aquí es una
+   * edición DEL COACH, así que la fila se marca igual que en `upsertPlanVolume`
+   * — es lo único que hace que `fillFotoGridCore` en modo "Regenerar" no la
+   * borre. Sin esta marca, la celda se perdía en silencio.
+   */
+  it("marca la fila como override manual (igual que upsertPlanVolume con las horas)", async () => {
+    const r = await upsertZoneDistribution({
+      microcycleId: MICROCYCLE_UUID,
+      zoneCode: "Z4",
+      disciplineCode: "natacion",
+      sessions: 2,
+    });
+    expect(r.ok).toBe(true);
+    const op = fx.ops.find((o) => o.table === "microcycle_zone_distribution");
+    expect(op!.values).toMatchObject({ is_manual_override: true });
+  });
+
+  it("DEGRADACIÓN SUAVE: sin la migración aplicada guarda igual, solo que sin marca", async () => {
+    fx.missingOverrideColumn = true;
+    const r = await upsertZoneDistribution({
+      microcycleId: MICROCYCLE_UUID,
+      zoneCode: "Z4",
+      disciplineCode: "natacion",
+      sessions: 2,
+    });
+    // El número del coach SE GUARDA (fail-soft): perder la marca es malo,
+    // perder la edición entera lo es mucho más.
+    expect(r.ok).toBe(true);
+    const ops = fx.ops.filter((o) => o.table === "microcycle_zone_distribution");
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.values).toMatchObject({
+      microcycle_id: MICROCYCLE_UUID,
+      zone_id: 4,
+      discipline_id: 1,
+      planned_sessions_count: 2,
+    });
+    expect(ops[0]!.values as Record<string, unknown>).not.toHaveProperty("is_manual_override");
+    expect(revalidatePathMock).toHaveBeenCalled();
+  });
+
+  it("un error REAL de BD sí se propaga (no se confunde con la migración)", async () => {
+    fx.forceUpsertError = "RLS denied";
+    const r = await upsertZoneDistribution({
+      microcycleId: MICROCYCLE_UUID,
+      zoneCode: "Z4",
+      disciplineCode: "natacion",
+      sessions: 2,
+    });
+    expect(r.ok).toBe(false);
   });
 });
 

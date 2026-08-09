@@ -5,7 +5,11 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fillFotoGridCore, type FillFotoResult } from "@/lib/periodization/foto-fill-core";
+import {
+  fillFotoGridCore,
+  isMissingManualOverrideColumn,
+  type FillFotoResult,
+} from "@/lib/periodization/foto-fill-core";
 import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
 import {
   loadCalendarDrift,
@@ -319,20 +323,47 @@ export async function upsertZoneDistribution(input: {
     };
   }
 
+  const baseRow = {
+    microcycle_id: input.microcycleId,
+    zone_id: zoneId,
+    discipline_id: disciplineId,
+    planned_sessions_count: input.sessions,
+    updated_at: new Date().toISOString(),
+  };
+
+  // Edicion inline del coach (popover de la celda de zona de la foto) marca la
+  // fila como override manual, EXACTAMENTE igual que `upsertPlanVolume` con las
+  // horas: fillFotoGridCore en modo overwrite ("Regenerar") ni borra ni
+  // reescribe estas filas (ver migracion
+  // 20260809120000_zone_distribution_manual_override.sql). Antes de esa columna,
+  // "Regenerar" se llevaba por delante en silencio lo que el coach escribia aqui.
   const { error } = await supabase
     .from("microcycle_zone_distribution")
-    .upsert(
-      {
-        microcycle_id: input.microcycleId,
-        zone_id: zoneId,
-        discipline_id: disciplineId,
-        planned_sessions_count: input.sessions,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "microcycle_id,zone_id,discipline_id" },
-    );
+    .upsert({ ...baseRow, is_manual_override: true }, {
+      onConflict: "microcycle_id,zone_id,discipline_id",
+    });
 
   if (error) {
+    // DEGRADACION SUAVE: entre el deploy del codigo y la aplicacion MANUAL de la
+    // migracion, la columna no existe y PostgREST responde PGRST204 ("Could not
+    // find the 'is_manual_override' column … in the schema cache"). Guardar el
+    // numero sin marca es peor que con marca, pero infinitamente mejor que no
+    // guardar nada: se reintenta sin el campo y se avisa por log (mismo criterio
+    // fail-soft que `listStrengthExercises` con el catalogo sin desplegar).
+    if (isMissingManualOverrideColumn(error)) {
+      console.warn(
+        "[upsertZoneDistribution] microcycle_zone_distribution.is_manual_override no existe todavia (migracion 20260809120000 sin aplicar) — se guarda SIN marca manual: 'Regenerar' seguira rehaciendo esta celda",
+      );
+      const { error: retryErr } = await supabase
+        .from("microcycle_zone_distribution")
+        .upsert(baseRow, { onConflict: "microcycle_id,zone_id,discipline_id" });
+      if (retryErr) {
+        console.error("[upsertZoneDistribution] retry sin marca", retryErr);
+        return { ok: false, error: retryErr.message };
+      }
+      await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+      return { ok: true };
+    }
     console.error("[upsertZoneDistribution]", error);
     return { ok: false, error: error.message };
   }

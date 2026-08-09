@@ -22,7 +22,7 @@ import {
   type IntentDisciplineCode,
   type QualityBand,
 } from "./discipline-intent";
-import { isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import {
   seedPlanVolumeCore,
   resolveDeclaredLimiter,
@@ -73,6 +73,13 @@ export type FillFotoResult =
        * siempre 0 porque el rellenado se lo llevaba todo por delante.
        */
       assignmentsPreserved?: number;
+      /**
+       * Celdas de `microcycle_zone_distribution` marcadas `is_manual_override`
+       * que esta pasada NO tocó (ni borró ni reescribió). `undefined` cuando la
+       * columna todavía no existe en la BD (migración
+       * 20260809120000 sin aplicar) — ver `readZoneOverrideKeys`.
+       */
+      zoneOverridesPreserved?: number;
     }
   | { ok: false; error: string };
 
@@ -106,6 +113,86 @@ export interface FillFotoOptions {
    * `isEngineSeededAssignment`.
    */
   calendarMicrocycleIds?: readonly string[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Celdas EDITADAS A MANO de la rejilla (microcycle_zone_distribution)         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * true si el error significa "la columna `is_manual_override` todavía no existe
+ * en esta base de datos".
+ *
+ * POR QUÉ NO BASTA `isMissingColumnError`: ese guard cubre el camino de LECTURA
+ * (SQLSTATE 42703 / "column … does not exist"), pero al ESCRIBIR una columna
+ * desconocida PostgREST no llega a Postgres: responde `PGRST204` con "Could not
+ * find the 'is_manual_override' column of 'microcycle_zone_distribution' in the
+ * schema cache". Los dos casos son la MISMA situación (migración
+ * `20260809120000_zone_distribution_manual_override.sql` sin aplicar) y el
+ * código debe degradar igual en ambos: guardar/borrar como antes, sin marca.
+ */
+export function isMissingManualOverrideColumn(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (isMissingColumnError({ code: error.code ?? "", message: error.message ?? "" })) return true;
+  if (error.code === "PGRST204") return true;
+  return /could not find the .*is_manual_override.* column/i.test(error.message ?? "");
+}
+
+/** Identidad de una celda de la rejilla (la PK lógica: mc × zona × disciplina). */
+function zoneCellKey(microcycleId: string, zoneId: number, disciplineId: number): string {
+  return `${microcycleId}|${zoneId}|${disciplineId}`;
+}
+
+type ZoneOverrideRead =
+  /** Columna presente: estas son las celdas que el coach marcó a mano. */
+  | { status: "ok"; keys: Set<string> }
+  /** Migración sin aplicar: no hay marcas que respetar (comportamiento previo). */
+  | { status: "sin-columna" }
+  /** Fallo real de BD: no sabemos qué proteger. */
+  | { status: "error"; message: string };
+
+/**
+ * Lee las celdas de la rejilla marcadas como override manual
+ * (`upsertZoneDistribution`, el popover de la celda de la foto).
+ *
+ * DEGRADACIÓN SUAVE (mismo patrón que `listStrengthExercises` con el catálogo
+ * sin desplegar): si la columna no existe todavía devuelve `sin-columna` y el
+ * motor se comporta EXACTAMENTE como antes de la migración — nada que
+ * preservar, borrado incondicional. Un fallo distinto sí se propaga: es la
+ * única lectura de la que depende un DELETE destructivo, y regenerar a ciegas
+ * volvería a borrar en silencio lo que el coach escribió.
+ */
+async function readZoneOverrideKeys(
+  supabase: SupabaseLike,
+  microcycleIds: readonly string[],
+): Promise<ZoneOverrideRead> {
+  const { data, error } = await supabase
+    .from("microcycle_zone_distribution")
+    .select("microcycle_id, zone_id, discipline_id")
+    .in("microcycle_id", microcycleIds)
+    .eq("is_manual_override", true);
+
+  if (error) {
+    if (isMissingManualOverrideColumn(error)) {
+      console.warn(
+        "[fillFotoGridCore] microcycle_zone_distribution.is_manual_override no existe todavía (migración 20260809120000 sin aplicar) — la rejilla se regenera entera, como antes",
+      );
+      return { status: "sin-columna" };
+    }
+    return { status: "error", message: error.message };
+  }
+
+  const keys = new Set<string>();
+  for (const r of (data ?? []) as Array<{
+    microcycle_id: string;
+    zone_id: number;
+    discipline_id: number;
+  }>) {
+    keys.add(zoneCellKey(r.microcycle_id, r.zone_id, r.discipline_id));
+  }
+  return { status: "ok", keys };
 }
 
 /**
@@ -616,21 +703,56 @@ export async function fillFotoGridCore(
     });
   }
 
-  // 8. overwrite: clear the grid for the target weeks first.
+  // 8. overwrite: clear the grid for the target weeks first — SALVO las celdas
+  //    que el coach editó a mano (`is_manual_override = true`), que se
+  //    preservan intactas igual que ya hacían sus hermanas
+  //    `microcycle_plan_volume` (RPC seed_microcycle_plan_volume, migración
+  //    20260701150000) y `microcycle_zone_targets`.
+  //
+  //    Son DOS guardas, no una: no basta con no borrarlas, porque el upsert de
+  //    abajo tiene el mismo onConflict y las pisaría igualmente. Por eso la
+  //    misma lectura sirve para (a) acotar el DELETE y (b) sacar esas
+  //    coordenadas del payload que se reescribe.
+  //
+  //    En "fill-empty" no hace falta leer nada: ese modo solo toca semanas SIN
+  //    ninguna fila de rejilla, así que no puede haber override que pisar.
+  let zoneOverrideKeys: Set<string> | null = null;
+  let overrideColumnMissing = false;
   if (mode === "overwrite") {
-    const { error: delErr } = await supabase
+    const read = await readZoneOverrideKeys(supabase, microIdsToFill);
+    if (read.status === "error") {
+      return {
+        ok: false,
+        error: `No se pudo comprobar qué celdas están editadas a mano: ${read.message}`,
+      };
+    }
+    if (read.status === "sin-columna") overrideColumnMissing = true;
+    else zoneOverrideKeys = read.keys;
+
+    const del = supabase
       .from("microcycle_zone_distribution")
       .delete()
       .in("microcycle_id", microIdsToFill);
+    // `IS NOT TRUE` (no `= false`): cubre false Y null, así que da igual si
+    // alguna fila viejísima quedara sin valor. Sin columna desplegada, borrado
+    // incondicional: el comportamiento de antes de la migración.
+    const { error: delErr } = await (overrideColumnMissing
+      ? del
+      : del.not("is_manual_override", "is", true));
     if (delErr) {
       return { ok: false, error: `No se pudo limpiar la rejilla previa: ${delErr.message}` };
     }
   }
 
-  if (rows.length > 0) {
+  const rowsToWrite =
+    zoneOverrideKeys != null && zoneOverrideKeys.size > 0
+      ? rows.filter((r) => !zoneOverrideKeys.has(zoneCellKey(r.microcycle_id, r.zone_id, r.discipline_id)))
+      : rows;
+
+  if (rowsToWrite.length > 0) {
     const { error: insErr } = await supabase
       .from("microcycle_zone_distribution")
-      .upsert(rows, { onConflict: "microcycle_id,zone_id,discipline_id" });
+      .upsert(rowsToWrite, { onConflict: "microcycle_id,zone_id,discipline_id" });
     if (insErr) {
       return { ok: false, error: insErr.message };
     }
@@ -723,7 +845,10 @@ export async function fillFotoGridCore(
   return {
     ok: true,
     filledMicrocycles: microIdsToFill.length,
-    cells: rows.length,
+    // Celdas REALMENTE escritas: las editadas a mano no se cuentan porque no se
+    // han tocado (el toast de la foto no puede apuntarse un trabajo que no hizo).
+    cells: rowsToWrite.length,
+    zoneOverridesPreserved: overrideColumnMissing ? undefined : (zoneOverrideKeys?.size ?? 0),
     planVolumeRows,
     tssRows,
     assignmentsCreated,
