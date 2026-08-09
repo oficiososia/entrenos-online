@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   MoreHorizontal,
@@ -214,17 +215,8 @@ export function AthletesTable({
           return (
             <li key={row.id}>
               <div
-                role="button"
-                tabIndex={0}
-                aria-label={`Abrir perfil de ${fullName}`}
                 onClick={() => navigateTo(row.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigateTo(row.id);
-                  }
-                }}
-                className="flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 outline-none transition-colors focus-visible:bg-muted/60"
+                className="flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/30"
               >
                 <div className="flex items-start gap-2">
                   <AthleteAvatar
@@ -234,9 +226,13 @@ export function AthletesTable({
                     photoUrl={row.photo_url}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
+                    <Link
+                      href={`/athletes/${row.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="block truncate text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                       {fullName}
-                    </p>
+                    </Link>
                     <p className="truncate text-xs text-muted-foreground">
                       {row.email ?? "—"}
                     </p>
@@ -302,18 +298,9 @@ export function AthletesTable({
               return (
                 <TableRow
                   key={row.id}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`Abrir perfil de ${fullName}`}
                   onClick={() => navigateTo(row.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      navigateTo(row.id);
-                    }
-                  }}
                   className={cn(
-                    "cursor-pointer outline-none focus-visible:bg-muted/60",
+                    "cursor-pointer",
                   )}
                 >
                   <TableCell>
@@ -324,9 +311,13 @@ export function AthletesTable({
                         size="sm"
                         photoUrl={row.photo_url}
                       />
-                      <span className="text-sm font-medium text-foreground">
+                      <Link
+                        href={`/athletes/${row.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      >
                         {fullName}
-                      </span>
+                      </Link>
                     </div>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
