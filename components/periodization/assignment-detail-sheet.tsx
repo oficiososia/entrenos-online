@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ArrowRightLeft,
   Check,
   ChevronDown,
   CircleSlash,
@@ -20,6 +21,11 @@ import {
 } from "@/lib/export/trainingpeaks";
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import {
+  brickLabel,
+  disciplinesPresent,
+  isBrickSession,
+} from "@/lib/workouts/brick-split";
 import {
   CopyTextButton,
   CsvExportButton,
@@ -68,6 +74,7 @@ import {
 import type {
   AssignmentRow,
   SessionSegmentSummary,
+  SessionSummary,
   StrengthAssignmentItem,
   WorkoutSummary,
 } from "@/lib/periodization/queries";
@@ -725,15 +732,40 @@ function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
   // debajo. (`total_duration_estimate_s` es la estimación guardada de la
   // sesión de catálogo; cuando existe sigue mandando, como en el resto de la
   // app.)
+  const segments = assignmentEffectiveSegments(assignment);
   const total =
     session.total_duration_estimate_s ??
-    assignmentEffectiveSegments(assignment).reduce(
-      (acc, s) => acc + (s.duration_seconds ?? 0),
-      0,
-    );
+    segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
+
+  // Detección de brick: ≥2 disciplinas efectivas distintas entre los segmentos.
+  // Los segmentos de transición heredan la disciplina de la sesión (discipline_code
+  // null) → no cuentan como segunda disciplina, no confunden el detector.
+  const brickSegInputs = segments.map((s) => ({
+    disciplineCode: s.discipline_code ?? null,
+    durationSeconds: s.duration_seconds ?? null,
+    volumeMeters: s.volume_meters ?? null,
+  }));
+  const isBrick = isBrickSession(brickSegInputs, session.discipline.code);
+  const brickDisciplines = isBrick
+    ? disciplinesPresent(brickSegInputs, session.discipline.code)
+    : null;
+
   return (
     <>
-      {isDisciplineCode(session.discipline.code) ? (
+      {isBrick && brickDisciplines ? (
+        <>
+          {/* Muestra los iconos de AMBAS disciplinas del brick, sin etiqueta
+              (showLabel=false) para no repetir el nombre que ya da brickLabel). */}
+          {brickDisciplines.map((code) =>
+            isDisciplineCode(code) ? (
+              <DisciplineBadge key={code} code={code} size="sm" showLabel={false} />
+            ) : null,
+          )}
+          <Badge variant="secondary" className="shrink-0">
+            {brickLabel(brickDisciplines)}
+          </Badge>
+        </>
+      ) : isDisciplineCode(session.discipline.code) ? (
         <DisciplineBadge code={session.discipline.code} size="sm" />
       ) : null}
       <Badge variant="outline" className="shrink-0">
@@ -971,6 +1003,22 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   // export y los mismos que suma la cabecera.
   const ordered = assignmentEffectiveSegments(assignment);
 
+  // Detección de brick: ≥2 disciplinas efectivas distintas entre los segmentos.
+  const brickSegInputs = ordered.map((s) => ({
+    disciplineCode: s.discipline_code ?? null,
+    durationSeconds: s.duration_seconds ?? null,
+    volumeMeters: s.volume_meters ?? null,
+  }));
+  const isBrick = isBrickSession(brickSegInputs, session.discipline.code);
+
+  if (isBrick) {
+    // En un brick los segmentos se pintan EN ORDEN de posición:
+    // main(bici) → transición → main(carrera). No se agrupan por kind
+    // porque lo que el coach quiere VER es el flujo — las zonas de cada
+    // mitad y la transición en su sitio.
+    return <BrickSessionBody session={session} segments={ordered} />;
+  }
+
   // Group: warmup / main / cooldown / others (transition, free)
   const warmup = ordered.filter((s) => s.segment_kind === "warmup");
   const main = ordered.filter((s) => s.segment_kind === "main");
@@ -1004,6 +1052,121 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
         ))}
       </div>
     </section>
+  );
+}
+
+/**
+ * Cuerpo del sheet para sesiones BRICK (≥2 disciplinas encadenadas).
+ *
+ * Pinta los segmentos EN ORDEN DE POSICIÓN — que es exactamente el flujo de la
+ * sesión (main bici → transición → main carrera) — en vez de agruparlos por
+ * kind. Cada segmento lleva su etiqueta propia:
+ *  - main con `discipline_code` explícita → etiqueta de esa disciplina.
+ *  - segment_kind === 'transition' → bloque "T1/T2" con icono propio.
+ *  - warmup / cooldown / free → etiqueta estándar.
+ *
+ * NO confundir `segment_kind='transition'` (la T1/T2 del triatlón — puente
+ * entre disciplinas físicas) con la FASE `transicion` de Friel (semanas de
+ * recuperación entre bloques de periodización). Son conceptos distintos en
+ * niveles distintos del modelo.
+ */
+function BrickSessionBody({
+  session,
+  segments,
+}: {
+  session: SessionSummary;
+  segments: SessionSegmentSummary[];
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      {session.notes ? (
+        <p className="rounded-md border border-border bg-muted/30 p-2 text-[12px] text-muted-foreground">
+          {session.notes}
+        </p>
+      ) : null}
+      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Secuencia del brick
+      </h3>
+      <div className="flex flex-col gap-2">
+        {segments.map((seg, idx) => {
+          if (seg.segment_kind === "transition") {
+            return (
+              <BrickTransitionBlock key={seg.id} segment={seg} index={idx} />
+            );
+          }
+          // Para los main del brick se muestra la disciplina PROPIA del segmento
+          // (discipline_code), no la de la sesión (que es la líder).
+          const segDisc = seg.discipline_code ?? session.discipline.code;
+          const kindLabel =
+            seg.segment_kind === "warmup"
+              ? "Calentamiento"
+              : seg.segment_kind === "cooldown"
+                ? "Vuelta a la calma"
+                : seg.segment_kind === "free"
+                  ? "Libre"
+                  : isDisciplineCode(segDisc)
+                    ? DISCIPLINE_SHORT_LABEL[segDisc]
+                    : "Principal";
+          return (
+            <SegmentAccordionItem
+              key={seg.id}
+              kind={
+                seg.segment_kind === "warmup"
+                  ? "warmup"
+                  : seg.segment_kind === "cooldown"
+                    ? "cooldown"
+                    : "main"
+              }
+              label={kindLabel}
+              segments={[seg]}
+              defaultOpen
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Etiqueta larga de disciplina para la cabecera del tramo del brick. */
+const DISCIPLINE_SHORT_LABEL: Record<string, string> = {
+  natacion: "Principal · Natación",
+  ciclismo: "Principal · Ciclismo",
+  carrera: "Principal · Carrera",
+};
+
+/**
+ * Bloque visual de la transición T1/T2 en el detalle del brick. Diferenciado
+ * visualmente del resto de segmentos (borde punteado, icono propio) para que
+ * el coach no lo confunda con un tramo de entrenamiento normal. Si la
+ * transición tiene nombre y/o duración, se muestran.
+ */
+function BrickTransitionBlock({
+  segment,
+  index,
+}: {
+  segment: SessionSegmentSummary;
+  index: number;
+}) {
+  const label =
+    segment.custom_description ??
+    segment.notes ??
+    `T${index + 1}`;
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/20 px-3 py-2">
+      <ArrowRightLeft
+        className="size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span className="text-sm font-medium text-muted-foreground">
+        Transición · {label}
+      </span>
+      {segment.duration_seconds ? (
+        <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
+          {formatDuration(segment.duration_seconds)}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

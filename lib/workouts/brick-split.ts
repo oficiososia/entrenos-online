@@ -222,3 +222,28 @@ export function leadDisciplineOf(split: readonly DisciplineDose[]): string | nul
   }
   return best.disciplineCode
 }
+
+/* -------------------------------------------------------------------------- */
+/* Etiqueta legible de un brick                                                */
+/* -------------------------------------------------------------------------- */
+
+const DISCIPLINE_SHORT: Record<string, string> = {
+  natacion: 'nado',
+  ciclismo: 'bici',
+  carrera: 'carrera',
+}
+
+/**
+ * Etiqueta legible de un brick a partir de los códigos de disciplina en orden
+ * de aparición: `"Brick bici→carrera"`, `"Brick nado→bici"`, etc.
+ *
+ * Recibe los códigos EFECTIVOS (ya resueltos de la sesión). Los desconocidos
+ * se muestran tal cual para que el coach vea qué falta mapear.
+ *
+ * @param disciplineCodes lista de códigos en orden de aparición (primer
+ *   elemento = disciplina de arranque, mismo orden que `disciplinesPresent`).
+ */
+export function brickLabel(disciplineCodes: readonly string[]): string {
+  const parts = disciplineCodes.map((c) => DISCIPLINE_SHORT[c] ?? c)
+  return `Brick ${parts.join('→')}`
+}

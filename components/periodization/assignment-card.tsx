@@ -22,6 +22,11 @@ import { UnreadDot, unreadLabel } from "@/components/messages/unread-dot";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
+  brickLabel,
+  disciplinesPresent,
+  isBrickSession,
+} from "@/lib/workouts/brick-split";
+import {
   deleteAssignment,
   updateAssignment,
 } from "@/app/(app)/periodization/actions";
@@ -353,10 +358,38 @@ function SessionCardBody({
     session.total_duration_estimate_s ??
     segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
 
+  // Detección de brick: ≥2 disciplinas efectivas distintas entre los segmentos.
+  const brickSegInputs = segments.map((s) => ({
+    disciplineCode: s.discipline_code ?? null,
+    durationSeconds: s.duration_seconds ?? null,
+    volumeMeters: s.volume_meters ?? null,
+  }));
+  const isBrick = isBrickSession(brickSegInputs, session.discipline.code);
+  const brickDisciplines = isBrick
+    ? disciplinesPresent(brickSegInputs, session.discipline.code)
+    : null;
+
   return (
     <>
       <div className="flex min-w-0 items-center gap-1">
-        {isDisciplineCode(discCode) ? (
+        {isBrick && brickDisciplines ? (
+          <>
+            {/* Para un brick se muestran los iconos de AMBAS disciplinas, sin
+                etiqueta: la tarjeta es compacta y el nombre de la sesión ya
+                identifica la sesión. La zona del bloque principal sigue
+                apareciendo porque define la intensidad del tramo más duro. */}
+            {brickDisciplines.map((code) =>
+              isDisciplineCode(code) ? (
+                <DisciplineBadge
+                  key={code}
+                  code={code}
+                  size="sm"
+                  showLabel={false}
+                />
+              ) : null,
+            )}
+          </>
+        ) : isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
         {/* Zona del bloque PRINCIPAL, en la cabecera y con color: es la que
@@ -372,7 +405,9 @@ function SessionCardBody({
             la duración FUERA de la tarjeta y se leía flotando sobre la columna
             de al lado. `truncate` por sí solo no lo evita. */}
         <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
-          {session.name}
+          {isBrick && brickDisciplines
+            ? brickLabel(brickDisciplines)
+            : session.name}
         </span>
         {totalDuration > 0 || hasFeedback || unread > 0 ? (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1">
