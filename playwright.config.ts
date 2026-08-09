@@ -61,6 +61,14 @@ export default defineConfig({
       name: "setup",
       testMatch: /auth\.setup\.ts/,
     },
+    // teardown: persiste el storageState refrescado al terminar el proyecto
+    // chromium. @supabase/ssr rota el refresh token en cada respuesta; sin esto,
+    // coach.json queda con tokens revocados y el siguiente run arranca con sesión
+    // muerta (síntoma: datos vacíos / redirección a /login a mitad de suite).
+    {
+      name: "teardown",
+      testMatch: /auth\.teardown\.ts/,
+    },
     {
       name: "chromium",
       testMatch: /e2e\/.*\.spec\.ts/,
@@ -69,6 +77,7 @@ export default defineConfig({
         storageState: STORAGE_STATE,
       },
       dependencies: ["setup"],
+      teardown: "teardown",
     },
   ],
   webServer: {
