@@ -7,8 +7,10 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { AgentAvatar, AgentName } from "@/components/domain/agent-avatar";
 import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
+import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { acceptAssignment } from "@/app/(app)/chat/actions";
 import type {
@@ -1245,8 +1247,31 @@ function CitationsList({ citations }: { citations: Citation[] }) {
 /* ChatMessage                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export function ChatMessage({ message }: { message: UiMessage }) {
+export function ChatMessage({
+  message,
+  showAgentHeader = true,
+  thinking = false,
+}: {
+  message: UiMessage;
+  /**
+   * Repetir la firma del agente en este mensaje. El hilo la apaga en los
+   * mensajes seguidos del MISMO agente: la identidad se lee de un vistazo por
+   * el avatar y repetir el nombre en cada burbuja es ruido.
+   */
+  showAgentHeader?: boolean;
+  /** Este mensaje es el que se está generando ahora mismo. */
+  thinking?: boolean;
+}) {
   const isUser = message.role === "user";
+  // Se resuelve por `agent_id` contra el registro; el `agent_name` guardado en
+  // la fila solo entra si el id no se reconoce (ver `resolveAgentIdentity`).
+  const identity = isUser
+    ? null
+    : resolveAgentIdentity(message.agent?.id, message.agent?.name);
+  const hasContent = message.parts.some(
+    (p) => (p.type === "text" && p.text.length > 0) || p.type === "tool",
+  );
+
   return (
     <div
       className={cn(
@@ -1255,9 +1280,18 @@ export function ChatMessage({ message }: { message: UiMessage }) {
       )}
     >
       {!isUser ? (
-        <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
-          <Sparkles className="size-3.5" aria-hidden />
-        </div>
+        identity ? (
+          <AgentAvatar
+            identity={identity}
+            size="md"
+            pulsing={thinking}
+            className="mt-0.5"
+          />
+        ) : (
+          <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+            <Sparkles className="size-4" aria-hidden />
+          </div>
+        )
       ) : null}
       <div
         className={cn(
@@ -1265,10 +1299,29 @@ export function ChatMessage({ message }: { message: UiMessage }) {
           isUser ? "items-end" : "items-start",
         )}
       >
-        {!isUser && message.agent?.name ? (
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {message.agent.name}
-          </span>
+        {!isUser && identity && showAgentHeader ? (
+          <AgentName
+            identity={identity}
+            suffix={
+              thinking
+                ? hasContent
+                  ? "escribiendo…"
+                  : "pensando…"
+                : (identity.tagline ?? undefined)
+            }
+            className="pt-0.5"
+          />
+        ) : null}
+        {!isUser && thinking && !hasContent ? (
+          <div
+            className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
+            data-testid="agent-thinking"
+          >
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+            {identity
+              ? `${identity.shortName} está pensando…`
+              : "Pensando…"}
+          </div>
         ) : null}
         {message.parts.map((part, i) => {
           if (part.type === "text") {

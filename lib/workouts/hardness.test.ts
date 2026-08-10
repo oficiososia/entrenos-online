@@ -582,7 +582,14 @@ describe("measureHardness — herencia con etiquetas hermanas (guard de unanimid
     const m = measureDescCell(texto, "natacion", "Z5");
     // idéntico a la llamada a secas: los pasos mudos NO heredan Z5 con hermanos Z6
     expect(m).toEqual(antes);
-    expect(m.zoneSeconds).toBe(1200); // solo los 4x300 etiquetados Z6 (8x50 y 2x200 van mudos)
+    /* 1600 y no 1200: el `2x200/100Z1 (95%RZ6)` NO se perdía por el guard, se
+       perdía por el parser. La coletilla `(95%RZ6)` se leía como grupo, tumbaba
+       el segmento entero y lo sustituía por el paso fantasma de 1 metro — así
+       que los 400 m del 2x200 desaparecían del entreno. Ahora la coletilla se
+       aparta como prosa (va a `executionNotes`) y el segmento se mide. El guard
+       de unanimidad sigue haciendo su trabajo; lo que cambió es que ya hay un
+       tercer bloque que medir. */
+    expect(m.zoneSeconds).toBe(1600);
   });
 
   it("mixta Z6/Z7 sin pasos mudos: idéntica con o sin celda (regla b)", () => {

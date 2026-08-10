@@ -18,6 +18,7 @@ import {
   countCoachAthletes,
   countCoachPeriodizations,
   countTestAthletes,
+  fetchCoachAthleteOptions,
   fetchCoachRoster,
   fetchTestAthleteIds,
 } from "@/lib/athletes/roster-queries";
@@ -128,14 +129,39 @@ describe("countCoachAthletes", () => {
     errorSpy.mockRestore();
   });
 
-  it("logs and returns 0 on a genuine (non-missing-column) error", async () => {
+  it("PROPAGATES (does not return 0) on a genuine (non-missing-column) error — audit/errores-tragados-como-vacio", async () => {
     const supabase = makeFakeSupabase({
       athletes: [{ count: null, error: { code: "500", message: "boom" } }],
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const n = await countCoachAthletes(supabase, "coach-1");
-    expect(n).toBe(0);
+    // Antes devolvía 0 — indistinguible de "coach sin atletas" en el saludo y
+    // en la cabecera del dashboard. El dashboard atrapa esta excepción POR
+    // SECCIÓN (app/(app)/dashboard/page.tsx) y pinta un aviso.
+    await expect(countCoachAthletes(supabase, "coach-1")).rejects.toThrow();
     expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGATES with the 57014 (statement timeout) code intact in the message", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [
+        {
+          count: null,
+          error: { code: "57014", message: "canceling statement due to statement timeout" },
+        },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(countCoachAthletes(supabase, "coach-1")).rejects.toThrow(/57014/);
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGATES on a connection failure (no Postgres code)", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ count: null, error: { message: "fetch failed" } }],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(countCoachAthletes(supabase, "coach-1")).rejects.toThrow(/fetch failed/);
     errorSpy.mockRestore();
   });
 });
@@ -155,6 +181,20 @@ describe("countTestAthletes", () => {
     const n = await countTestAthletes(supabase, "coach-1");
     expect(n).toBe(0);
     expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGATES (does not return 0) on a genuine 57014 timeout", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [
+        {
+          count: null,
+          error: { code: "57014", message: "canceling statement due to statement timeout" },
+        },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(countTestAthletes(supabase, "coach-1")).rejects.toThrow(/57014/);
     errorSpy.mockRestore();
   });
 });
@@ -229,6 +269,20 @@ describe("countCoachPeriodizations", () => {
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
+
+  it("PROPAGATES (does not return 0) on a genuine 57014 timeout", async () => {
+    const supabase = makeFakeSupabase({
+      periodizations: [
+        {
+          count: null,
+          error: { code: "57014", message: "canceling statement due to statement timeout" },
+        },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(countCoachPeriodizations(supabase)).rejects.toThrow(/57014/);
+    errorSpy.mockRestore();
+  });
 });
 
 describe("fetchCoachRoster — is_test defensive fallback", () => {
@@ -277,6 +331,43 @@ describe("fetchCoachRoster — is_test defensive fallback", () => {
     const rows = await fetchCoachRoster(supabase, "coach-1");
     expect(rows).toHaveLength(1);
     expect(rows[0]?.id).toBe("a2");
+  });
+
+  it("PROPAGATES (does not silently return []) on a genuine 57014 timeout — the dashboard used to render 'no athletes'", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [
+        {
+          data: null,
+          error: { code: "57014", message: "canceling statement due to statement timeout" },
+        },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(fetchCoachRoster(supabase, "coach-1")).rejects.toThrow(/57014/);
+    errorSpy.mockRestore();
+  });
+});
+
+describe("fetchCoachAthleteOptions — límite deliberado de este arreglo", () => {
+  it("degrada a [] (no propaga) ante un error genuino: /chat y /mensajes no deben caer por esto", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [
+        {
+          data: null,
+          error: { code: "57014", message: "canceling statement due to statement timeout" },
+        },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    // A diferencia de `fetchCoachRoster` (dashboard, ahora propaga), esta
+    // función alimenta superficies secundarias (selector de atleta del chat,
+    // roster de la bandeja de /mensajes) fuera del alcance de este arreglo —
+    // ver docblock de `fetchCoachAthleteOptions`. Se prueba explícitamente
+    // para proteger la frontera: un cambio futuro que la haga propagar
+    // rompería este test, no en producción sin aviso.
+    await expect(fetchCoachAthleteOptions(supabase, "coach-1")).resolves.toEqual([]);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });
 

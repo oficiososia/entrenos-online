@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Sparkles, Trophy, CalendarClock } from "lucide-react";
+import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -29,18 +29,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
+import type { PeriodizationFoto, FotoDataIssue } from "@/lib/periodization/fetch-foto-core";
 import {
   upsertMicrocycleType,
   upsertPlanVolume,
   upsertZoneDistribution,
   upsertMicrocycleTest,
   deleteMicrocycleTest,
+  upsertMicrocycleNote,
   fillFotoGrid,
   fetchCalendarDrift,
   resyncCalendarWithFoto,
   type CalendarDriftSummary,
 } from "@/app/(app)/periodization/[id]/foto-actions";
+import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 
 /* -------------------------------------------------------------------------- */
@@ -201,6 +203,14 @@ function formatShortDateEs(iso: string): string {
   ];
   const monthIdx = Number(m) - 1;
   return `${Number(d)}-${months[monthIdx] ?? m}`;
+}
+
+/** Mismo recorte que `mesocycle-bar.tsx` (la otra superficie que edita
+ * `coach_block_objective`): un tooltip nativo con las 500 posibles no aporta,
+ * así que se corta a un tamaño legible con elipsis. Copia local deliberada —
+ * ese helper no está exportado y es de 2 líneas, no merece un módulo compartido. */
+function truncateForTitle(text: string, max = 240): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
 function buildZoneCellString(
@@ -831,6 +841,308 @@ function TestCell({
   );
 }
 
+/* ---------- Notes cell (nota de la semana) ---------- */
+
+/**
+ * Fila "Nota de la semana" — texto libre del coach en `microcycles.notes`.
+ * Mismo patrón de edición/guardado/feedback que `TestCell` (popover +
+ * Textarea + estado local sincronizado en render + `startAction`). La única
+ * diferencia es del lado del servidor: `notes` es una columna simple de
+ * `microcycles` (como `microcycle_type`), así que un único `upsertMicrocycleNote`
+ * con `note: null` cubre el "borrar" — no hace falta una acción de delete
+ * aparte como con `microcycle_tests` (tabla hija).
+ */
+function NotesCell({
+  microcycleId,
+  current,
+  isPending,
+  startAction,
+}: {
+  microcycleId: string;
+  current: string | null;
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const initialText = current ?? "";
+  const [text, setText] = React.useState(initialText);
+  // Ajuste de estado durante el render (en vez de useEffect+setState): mismo
+  // patrón que TestCell/PlanVolumeCell más arriba.
+  const [prevText, setPrevText] = React.useState(initialText);
+  if (initialText !== prevText) {
+    setPrevText(initialText);
+    setText(initialText);
+  }
+
+  const handleSave = () => {
+    setOpen(false);
+    const trimmed = text.trim();
+    startAction(async () => {
+      const r = await upsertMicrocycleNote({
+        microcycleId,
+        note: trimmed === "" ? null : trimmed,
+      });
+      if (!r.ok) toast.error(r.error || "Error");
+    });
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            disabled={isPending}
+            className={cn(
+              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
+              current ? "font-medium text-foreground" : EMPTY_CELL_CLS,
+            )}
+          >
+            {current ?? "·"}
+          </button>
+        }
+      />
+      <PopoverContent className="w-64 p-3">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Nota de la semana
+        </p>
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          placeholder="p.ej. Semana de exámenes, baja disponibilidad"
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
+          <Button size="sm" onClick={handleSave}>
+            Guardar
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ---------- Objetivo del bloque (mesocycles.coach_block_objective) ---------- */
+
+/**
+ * Fila "Objetivo del bloque" (§ tarea "llevar el objetivo de cada bloque a
+ * la Foto"): UNA celda por MESOCICLO, no por semana — se renderiza con
+ * `colSpan` sobre el tramo de semanas de ese bloque (ver `mesocycleBlocks` en
+ * `FotoTable`). El objetivo es propiedad del bloque; repetirlo en cada
+ * columna de semana (o peor, truncarlo a un glifo por columna de 68px) lo
+ * habría hecho ilegible. El idioma "celda fusionada" es el mismo que ya usa
+ * cualquier hoja de cálculo para "este dato pertenece a este rango de
+ * columnas" — coherente con que el propio coach ya lee esta tabla como una
+ * hoja tipo Excel (ver `mapPhaseCodeToLabel`), así que resuelve la relación
+ * bloque↔semanas sin inventar un widget nuevo.
+ *
+ * Popover+Textarea: MISMO patrón que `NotesCell`/`TestCell` de más arriba —
+ * la Foto ya tiene su propio idioma de edición inline por celda, así que esta
+ * fila lo reutiliza en vez de importar el patrón `MesoInlineField` de
+ * `mesocycle-bar.tsx` (la OTRA superficie que edita esta misma columna, con
+ * un idioma de edición propio del timeline). Guarda con
+ * `saveMesocycleBlockObjective` (mesocycle-mode-actions.ts), deliberadamente
+ * ligera (sin recompute de zonas/foto — "solo anotación"): por eso puede
+ * colgarse del mismo `startAction`/refresco coalescido que el resto de la
+ * tabla sin que cada objetivo ajustado mientras el coach revisa dispare un
+ * recálculo caro.
+ *
+ * Vacío = SIN objetivo, a propósito SIN la sugerencia de plantilla
+ * (`NOTE_BY_PHASE`) que sí se ve como affordance de arranque en
+ * `mesocycle-bar.tsx`/`mesocycle-mode-panel.tsx`: aquellas son superficies de
+ * EDICIÓN (el cursor ya está en el campo, el placeholder desaparece al
+ * escribir); la Foto es una vista de LECTURA/revisión — pintar ahí un texto
+ * que el coach no escribió se leería como su texto. El vacío se resuelve con
+ * una invitación tenue y genérica ("Objetivo del bloque", cursiva/atenuada,
+ * MISMO idioma visual que la sugerencia de mesocycle-bar.tsx pero con un
+ * texto que nunca puede confundirse con una frase real del coach).
+ */
+function MesocycleObjectiveCell({
+  periodizationId,
+  mesocycleId,
+  current,
+  isPending,
+  startAction,
+}: {
+  periodizationId: string;
+  mesocycleId: string;
+  current: string | null;
+  isPending: boolean;
+  startAction: (fn: () => Promise<void>) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const initialText = current ?? "";
+  const [text, setText] = React.useState(initialText);
+  // Ajuste de estado durante el render — mismo patrón que TestCell/NotesCell
+  // más arriba (evita el antipatrón useEffect+setState para resincronizar
+  // con props tras un refresh del servidor).
+  const [prevText, setPrevText] = React.useState(initialText);
+  if (initialText !== prevText) {
+    setPrevText(initialText);
+    setText(initialText);
+  }
+
+  const hasObjective = current != null && current.trim().length > 0;
+
+  const handleSave = () => {
+    setOpen(false);
+    const trimmed = text.trim();
+    startAction(async () => {
+      const r = await saveMesocycleBlockObjective({
+        periodizationId,
+        mesocycleId,
+        objectiveText: trimmed === "" ? null : trimmed,
+      });
+      if (!r.ok) toast.error(r.error || "Error al guardar el objetivo");
+      else toast.success(trimmed === "" ? "Objetivo borrado" : "Objetivo guardado");
+    });
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            disabled={isPending}
+            title={
+              hasObjective
+                ? `Objetivo del bloque: ${truncateForTitle(current ?? "")} — clic para editar`
+                : "Sin objetivo — clic para escribir uno"
+            }
+            className={cn(
+              "block w-full rounded border border-transparent px-1.5 py-1 text-left leading-snug hover:border-border disabled:opacity-50",
+              hasObjective
+                ? "font-medium text-foreground"
+                : "italic text-muted-foreground/60",
+            )}
+          >
+            <span className="line-clamp-2">
+              {hasObjective ? current : "Objetivo del bloque"}
+            </span>
+          </button>
+        }
+      />
+      <PopoverContent className="w-72 p-3">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Objetivo del bloque
+        </p>
+        <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+          Nota del coach para todo el bloque (hasta 500 caracteres). No mueve
+          la rejilla ni el calendario — es solo la intención por escrito.
+        </p>
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          maxLength={500}
+          placeholder="p.ej. Construir base aeróbica mientras se introduce técnica de pedaleo"
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
+          <Button size="sm" onClick={handleSave}>
+            Guardar
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ---------- Aviso de consultas caídas (bugfix: Foto vacía por timeout silencioso) ---------- */
+
+/**
+ * Nombres en español de cada `FotoDataIssue.query` para el aviso — la UI no
+ * expone los identificadores internos ("zone_dist") al coach.
+ */
+const DATA_ISSUE_LABELS: Record<FotoDataIssue["query"], string> = {
+  phases: "fases del plan",
+  disciplines: "disciplinas",
+  zones: "catálogo de zonas",
+  events: "competiciones",
+  plan_volume: "horas/sesiones planeadas",
+  zone_dist: "distribución por zona (sesiones)",
+  tests: "tests",
+  zone_targets: "% objetivo de zona",
+  assignments: "carga real (entrenos completados)",
+};
+
+/**
+ * Aviso cuando una o más de las consultas SECUNDARIAS de la foto fallaron
+ * (`PeriodizationFoto.data_issues` — ver fetch-foto-core.ts). A diferencia de
+ * `CalendarDriftBanner` (que PROPONE una acción sobre un desfase real) este
+ * banner solo INFORMA: la causa típica es un timeout transitorio (57014) bajo
+ * carga concurrente, no algo que el coach deba decidir — solo reintentar.
+ *
+ * Deliberadamente en rojo/ámbar de alerta (no el ámbar informativo de
+ * `CalendarDriftBanner`): esto NO es "hay una propuesta pendiente", es "una
+ * parte de lo que ves puede estar mintiendo por omisión" — las filas
+ * concretas afectadas se marcan además con `UnavailableCell` más abajo en la
+ * tabla, en vez de con el punto vacío normal.
+ */
+function FotoDataIssuesBanner({ issues }: { issues: FotoDataIssue[] }) {
+  const router = useRouter();
+  const [isPending, startTransition] = React.useTransition();
+
+  if (issues.length === 0) return null;
+
+  const labels = [...new Set(issues.map((i) => DATA_ISSUE_LABELS[i.query] ?? i.query))];
+
+  return (
+    <div className="w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
+      <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
+        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+        Datos incompletos: fallo al leer la base de datos
+      </div>
+      <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
+        No se pudo leer: <strong>{labels.join(", ")}</strong>. Suele ser un
+        timeout transitorio por carga alta — las celdas marcadas con{" "}
+        <AlertTriangle
+          className="inline size-3 -translate-y-px text-amber-600 dark:text-amber-400"
+          aria-hidden="true"
+        />{" "}
+        <strong>no están confirmadas a cero</strong>: no se pudieron
+        consultar, no es que estén vacías. No lo interpretes como "sin
+        planear" hasta reintentar.
+      </p>
+      <div className="mt-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => startTransition(() => router.refresh())}
+          disabled={isPending}
+        >
+          {isPending ? "Reintentando…" : "Reintentar"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Celda "no disponible" — DISTINTA del punto vacío (`EMPTY_CELL_CLS`, "no hay
+ * dato") para las filas cuya consulta de origen falló (ver
+ * `FotoDataIssuesBanner`). Deliberadamente NO renderiza el editor interactivo
+ * de la celda (p.ej. `ZoneDistributionCell`/`PlanVolumeCell`): no tiene
+ * sentido dejar que el coach "edite" un valor que no se sabe si es 0 o
+ * desconocido — primero tiene que reintentar y ver el dato real.
+ */
+function UnavailableCell({ title }: { title: string }) {
+  return (
+    <span
+      title={title}
+      className="flex h-6 w-full items-center justify-center text-amber-600/90 dark:text-amber-400/90"
+    >
+      <AlertTriangle className="size-3" aria-hidden="true" />
+    </span>
+  );
+}
+
 /* ---------- Desfase foto ↔ calendario (PROPONE, no pisa) ---------- */
 
 /**
@@ -1257,10 +1569,13 @@ export function PeriodizationFotoView({
     [scheduleFotoRefresh],
   );
 
+  const dataIssues = data.data_issues ?? [];
+
   if (data.weeks.length === 0) {
     return (
       <section className="flex flex-col gap-3">
         <AthleteContextCard data={data} />
+        <FotoDataIssuesBanner issues={dataIssues} />
         <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No hay microciclos para mostrar todavía. Genera el macrociclo con el
           wizard Plan IA o edita la periodización para definir su estructura.
@@ -1272,6 +1587,7 @@ export function PeriodizationFotoView({
   return (
     <section className="flex flex-col gap-3">
       <AthleteContextCard data={data} />
+      <FotoDataIssuesBanner issues={dataIssues} />
       <FotoFillToolbar periodizationId={data.periodization.id} />
       <FotoTable
         data={data}
@@ -1340,6 +1656,20 @@ function FotoTable({
   const [zoneMetric, setZoneMetric] = React.useState<ZoneMetric>("sesiones");
   const weeks = data.weeks;
   const disciplines = data.disciplines;
+
+  // Bugfix (Foto vacía por timeout silencioso): qué FILAS mostrar como "no
+  // disponible" (UnavailableCell) en vez del punto vacío normal. Una consulta
+  // fallida afecta a TODAS las semanas por igual (es una única query
+  // `.in(microcycle_id, allMicrocycleIds)` para el plan entero), así que basta
+  // con un booleano por dimensión — no hace falta rastrear el fallo celda a
+  // celda. `eco_planned` depende TANTO de zone_targets (el %) COMO de
+  // plan_volume (las horas por disciplina, `hoursByDisc` en fetch-foto-core) —
+  // si CUALQUIERA de las dos falló, la fila ECO PLANEADO no es de fiar.
+  const issueQueries = new Set((data.data_issues ?? []).map((i) => i.query));
+  const zoneRowsUnavailable = issueQueries.has("zone_dist") || issueQueries.has("zone_targets");
+  const realLoadUnavailable = issueQueries.has("assignments");
+  const ecoPlannedUnavailable = issueQueries.has("zone_targets") || issueQueries.has("plan_volume");
+  const planVolumeUnavailable = issueQueries.has("plan_volume");
   // For the foto we use the 3 endurance disciplines for KM/HHMM/sessions rows
   // and "gimnasio" separately for # sessions.
   const enduranceDisciplines = disciplines.filter((d) => d.code !== "gimnasio");
@@ -1355,6 +1685,34 @@ function FotoTable({
     (idx: number) => idx === 0 || weeks[idx]?.mesocycle_id !== weeks[idx - 1]?.mesocycle_id,
     [weeks],
   );
+
+  /**
+   * Agrupa las semanas consecutivas del MISMO mesociclo en un solo tramo
+   * (mismo criterio que `isBlockStart`: un mesociclo nunca cruza fases ni
+   * deja huecos entre semanas, así que agrupar en orden ya alcanza — no hace
+   * falta comparar fechas). Alimenta la fila "Objetivo del bloque": un
+   * `colSpan` por tramo en vez de una celda por semana.
+   */
+  const mesocycleBlocks = React.useMemo(() => {
+    const blocks: Array<{
+      mesocycle_id: string;
+      span: number;
+      coach_block_objective: string | null;
+    }> = [];
+    for (const w of weeks) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.mesocycle_id === w.mesocycle_id) {
+        last.span += 1;
+      } else {
+        blocks.push({
+          mesocycle_id: w.mesocycle_id,
+          span: 1,
+          coach_block_objective: w.coach_block_objective ?? null,
+        });
+      }
+    }
+    return blocks;
+  }, [weeks]);
 
   /* ---------------- IntersectionObserver → microciclo visible ---------------- */
   // La tabla es transpuesta (semanas = columnas, no filas) y navega con scroll
@@ -1443,6 +1801,35 @@ function FotoTable({
           </tr>
         </thead>
         <tbody>
+          {/* Objetivo del bloque (mesocycles.coach_block_objective) — UNA
+              celda por mesociclo (colSpan), primera fila del cuerpo: es lo
+              primero que lee el coach al entrar en la Foto, justo bajo la
+              cabecera de semanas. Sin zebra (ZEBRA_ROW_CLS) y sin fondo
+              nuevo — se distingue por posición, tipografía (prosa, no
+              font-mono) y un borde inferior reforzado que cierra el grupo
+              antes de que empiece la rejilla numérica (mismo recurso que ya
+              usa la fila "TSB proyectado" más abajo para abrir su propia
+              sección, `border-t-2 border-t-border`). No roba sitio a la
+              rejilla: como mucho 2 líneas (line-clamp-2 en la celda). */}
+          <tr className="border-b-2 border-b-border">
+            <td className={ROW_LABEL_CLS}>Objetivo del bloque</td>
+            {mesocycleBlocks.map((block, blockIdx) => (
+              <td
+                key={block.mesocycle_id}
+                colSpan={block.span}
+                className={cn(CELL_CLS, blockIdx !== 0 && BLOCK_START_CLS)}
+              >
+                <MesocycleObjectiveCell
+                  periodizationId={data.periodization.id}
+                  mesocycleId={block.mesocycle_id}
+                  current={block.coach_block_objective}
+                  isPending={isPending}
+                  startAction={startAction}
+                />
+              </td>
+            ))}
+          </tr>
+
           {/* Periodo */}
           <tr className={ZEBRA_ROW_CLS}>
             <td className={ROW_LABEL_CLS}>Periodo</td>
@@ -1585,20 +1972,17 @@ function FotoTable({
             ))}
           </tr>
 
-          {/* Personal (notes) — read-only for now */}
+          {/* Nota de la semana (microcycles.notes) — editable, mismo patrón que Test */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td className={ROW_LABEL_CLS}>Personal</td>
+            <td className={ROW_LABEL_CLS}>Nota de la semana</td>
             {weeks.map((w, idx) => (
-              <td
-                key={w.microcycle_id}
-                className={cn(CELL_CLS, "text-center text-[11px]", isBlockStart(idx) && BLOCK_START_CLS)}
-              >
-                <span
-                  className={cn("truncate", w.notes ? "font-semibold text-foreground" : EMPTY_CELL_CLS)}
-                  title={w.notes ?? undefined}
-                >
-                  {w.notes ?? "·"}
-                </span>
+              <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
+                <NotesCell
+                  microcycleId={w.microcycle_id}
+                  current={w.notes}
+                  isPending={isPending}
+                  startAction={startAction}
+                />
               </td>
             ))}
           </tr>
@@ -1612,21 +1996,25 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    <PlanVolumeCell
-                      microcycleId={w.microcycle_id}
-                      disciplineCode={disc.code}
-                      current={
-                        w.plan_volume_by_discipline[disc.code] ?? {
-                          planned_distance_m: null,
-                          planned_duration_s: null,
-                          planned_sessions_count: null,
-                          notes: null,
+                    {planVolumeUnavailable ? (
+                      <UnavailableCell title="No se pudo leer el volumen planeado (fallo de consulta) — no confirmado a cero." />
+                    ) : (
+                      <PlanVolumeCell
+                        microcycleId={w.microcycle_id}
+                        disciplineCode={disc.code}
+                        current={
+                          w.plan_volume_by_discipline[disc.code] ?? {
+                            planned_distance_m: null,
+                            planned_duration_s: null,
+                            planned_sessions_count: null,
+                            notes: null,
+                          }
                         }
-                      }
-                      field="km"
-                      isPending={isPending}
-                      startAction={startAction}
-                    />
+                        field="km"
+                        isPending={isPending}
+                        startAction={startAction}
+                      />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -1636,22 +2024,26 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    <PlanVolumeCell
-                      microcycleId={w.microcycle_id}
-                      disciplineCode={disc.code}
-                      current={
-                        w.plan_volume_by_discipline[disc.code] ?? {
-                          planned_distance_m: null,
-                          planned_duration_s: null,
-                          planned_sessions_count: null,
-                          notes: null,
+                    {planVolumeUnavailable ? (
+                      <UnavailableCell title="No se pudo leer el volumen planeado (fallo de consulta) — no confirmado a cero." />
+                    ) : (
+                      <PlanVolumeCell
+                        microcycleId={w.microcycle_id}
+                        disciplineCode={disc.code}
+                        current={
+                          w.plan_volume_by_discipline[disc.code] ?? {
+                            planned_distance_m: null,
+                            planned_duration_s: null,
+                            planned_sessions_count: null,
+                            notes: null,
+                          }
                         }
-                      }
-                      field="hhmm"
-                      isPending={isPending}
-                      startAction={startAction}
-                      computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.duration_s ?? null}
-                    />
+                        field="hhmm"
+                        isPending={isPending}
+                        startAction={startAction}
+                        computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.duration_s ?? null}
+                      />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -1661,22 +2053,26 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    <PlanVolumeCell
-                      microcycleId={w.microcycle_id}
-                      disciplineCode={disc.code}
-                      current={
-                        w.plan_volume_by_discipline[disc.code] ?? {
-                          planned_distance_m: null,
-                          planned_duration_s: null,
-                          planned_sessions_count: null,
-                          notes: null,
+                    {planVolumeUnavailable || zoneRowsUnavailable ? (
+                      <UnavailableCell title="No se pudo leer el nº de sesiones planeadas (fallo de consulta) — no confirmado a cero." />
+                    ) : (
+                      <PlanVolumeCell
+                        microcycleId={w.microcycle_id}
+                        disciplineCode={disc.code}
+                        current={
+                          w.plan_volume_by_discipline[disc.code] ?? {
+                            planned_distance_m: null,
+                            planned_duration_s: null,
+                            planned_sessions_count: null,
+                            notes: null,
+                          }
                         }
-                      }
-                      field="sessions"
-                      isPending={isPending}
-                      startAction={startAction}
-                      computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.sessions_count ?? null}
-                    />
+                        field="sessions"
+                        isPending={isPending}
+                        startAction={startAction}
+                        computedFallback={w.plan_volume_computed_by_discipline?.[disc.code]?.sessions_count ?? null}
+                      />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -1697,21 +2093,25 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    <PlanVolumeCell
-                      microcycleId={w.microcycle_id}
-                      disciplineCode={gymDiscipline.code}
-                      current={
-                        w.plan_volume_by_discipline[gymDiscipline.code] ?? {
-                          planned_distance_m: null,
-                          planned_duration_s: null,
-                          planned_sessions_count: null,
-                          notes: null,
+                    {planVolumeUnavailable ? (
+                      <UnavailableCell title="No se pudo leer el nº de sesiones planeadas (fallo de consulta) — no confirmado a cero." />
+                    ) : (
+                      <PlanVolumeCell
+                        microcycleId={w.microcycle_id}
+                        disciplineCode={gymDiscipline.code}
+                        current={
+                          w.plan_volume_by_discipline[gymDiscipline.code] ?? {
+                            planned_distance_m: null,
+                            planned_duration_s: null,
+                            planned_sessions_count: null,
+                            notes: null,
+                          }
                         }
-                      }
-                      field="sessions"
-                      isPending={isPending}
-                      startAction={startAction}
-                    />
+                        field="sessions"
+                        isPending={isPending}
+                        startAction={startAction}
+                      />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -1785,6 +2185,8 @@ function FotoTable({
                     ) : (
                       <span className="font-medium text-foreground">{val}</span>
                     )
+                  ) : loadMetric === "ECO" && ecoPlannedUnavailable ? (
+                    <UnavailableCell title="No se pudo leer el % de zona o las horas planeadas (fallo de consulta) — el ECO planeado no está confirmado a cero." />
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
                   )}
@@ -1816,7 +2218,13 @@ function FotoTable({
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
                 >
-                  {val != null ? val : <span className={EMPTY_CELL_CLS}>·</span>}
+                  {val != null ? (
+                    val
+                  ) : realLoadUnavailable ? (
+                    <UnavailableCell title="No se pudo leer la carga real (entrenos completados, fallo de consulta) — no confirmado a cero." />
+                  ) : (
+                    <span className={EMPTY_CELL_CLS}>·</span>
+                  )}
                 </td>
               );
             })}
@@ -2063,7 +2471,9 @@ function FotoTable({
                       key={w.microcycle_id}
                       className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
                     >
-                      {zoneMetric === "sesiones" ? (
+                      {zoneRowsUnavailable ? (
+                        <UnavailableCell title="No se pudo leer la distribución por zona (fallo de consulta) — no confirmado a cero/sin planear." />
+                      ) : zoneMetric === "sesiones" ? (
                         <ZoneDistributionCell
                           microcycleId={w.microcycle_id}
                           zoneCode={z.code}

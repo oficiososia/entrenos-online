@@ -7,9 +7,13 @@ import {
   buildClonedMesocycleRows,
   buildClonedMicrocycleRows,
   buildClonedAssignmentRows,
+  assignmentNaturalKey,
   buildClonedDayPreferenceRows,
   buildClonedManualZoneTargetRows,
   buildClonedManualPlanVolumeRows,
+  buildClonedStrengthItemRows,
+  buildClonedDisciplineIntentRows,
+  countUnavailableDayAssignments,
   type SourceMesocycleRow,
   type SourceMicrocycleRow,
   type SourceAssignmentRow,
@@ -254,9 +258,10 @@ describe("buildClonedMicrocycleRows", () => {
 describe("buildClonedAssignmentRows", () => {
   const oldMicroIdToNewMicroId = new Map([["micro-src-1", "micro-new-1"]]);
 
-  it("maps microcycle_id, remaps scheduled_date, and forces status='planned' + generated_status=null", () => {
+  it("maps microcycle_id, remaps scheduled_date, forces status='planned' + generated_status=null + is_manual_override=true, and carries sourceId+key for correlation", () => {
     const sourceAssignments: SourceAssignmentRow[] = [
       {
+        id: "assign-src-1",
         microcycle_id: "micro-src-1",
         scheduled_date: "2026-07-07", // martes
         scheduled_time: "07:00",
@@ -267,6 +272,7 @@ describe("buildClonedAssignmentRows", () => {
         override_cooldown_session_id: null,
       },
       {
+        id: "assign-src-2",
         microcycle_id: "micro-src-1",
         scheduled_date: "2026-07-11", // sábado
         scheduled_time: null,
@@ -277,13 +283,14 @@ describe("buildClonedAssignmentRows", () => {
         override_cooldown_session_id: "cooldown-1",
       },
     ];
-    const rows = buildClonedAssignmentRows({
+    const built = buildClonedAssignmentRows({
       sourceAssignments,
       oldMicroIdToNewMicroId,
       sourcePlanStart: "2026-07-06",
       targetPlanStart: "2026-09-14",
     });
-    expect(rows).toEqual([
+    expect(built.map((b) => b.sourceId)).toEqual(["assign-src-1", "assign-src-2"]);
+    expect(built.map((b) => b.row)).toEqual([
       {
         microcycle_id: "micro-new-1",
         scheduled_date: "2026-09-15", // martes de la semana destino
@@ -295,6 +302,7 @@ describe("buildClonedAssignmentRows", () => {
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
         generated_status: null,
+        is_manual_override: true,
       },
       {
         microcycle_id: "micro-new-1",
@@ -307,18 +315,25 @@ describe("buildClonedAssignmentRows", () => {
         override_warmup_session_id: "warmup-1",
         override_cooldown_session_id: "cooldown-1",
         generated_status: null,
+        is_manual_override: true,
       },
     ]);
+    // La key es exactamente assignmentNaturalKey(row) — es lo que la action
+    // usará para correlacionar tras el INSERT (ver correlateInsertedRows).
+    expect(built[0]!.key).toBe(assignmentNaturalKey(built[0]!.row));
+    expect(built[1]!.key).toBe(assignmentNaturalKey(built[1]!.row));
+    expect(built[0]!.key).not.toBe(built[1]!.key);
   });
 
   it("clones a COMPLETED assignment's content but strips execution data and resets status to 'planned'", () => {
-    // El tipo SourceAssignmentRow (== CopyableAssignmentFields) ni siquiera
-    // acepta athlete_feedback/athlete_rpe/actual_tss/completed_at como
-    // input — así que "no copiarlos" no es un filtro en runtime, es que el
-    // tipo no los deja entrar. Este test documenta esa garantía.
-    const rows = buildClonedAssignmentRows({
+    // El tipo SourceAssignmentRow (== CopyableAssignmentFields + id) ni
+    // siquiera acepta athlete_feedback/athlete_rpe/actual_tss/completed_at
+    // como input — así que "no copiarlos" no es un filtro en runtime, es que
+    // el tipo no los deja entrar. Este test documenta esa garantía.
+    const built = buildClonedAssignmentRows({
       sourceAssignments: [
         {
+          id: "assign-src-3",
           microcycle_id: "micro-src-1",
           scheduled_date: "2026-07-09",
           scheduled_time: null,
@@ -333,11 +348,13 @@ describe("buildClonedAssignmentRows", () => {
       sourcePlanStart: "2026-07-06",
       targetPlanStart: "2026-09-14",
     });
-    expect(rows[0]!.status).toBe("planned");
-    expect(Object.keys(rows[0]!).sort()).toEqual(
+    expect(built[0]!.row.status).toBe("planned");
+    expect(built[0]!.row.is_manual_override).toBe(true);
+    expect(Object.keys(built[0]!.row).sort()).toEqual(
       [
         "custom_description",
         "generated_status",
+        "is_manual_override",
         "microcycle_id",
         "override_cooldown_session_id",
         "override_warmup_session_id",
@@ -351,9 +368,10 @@ describe("buildClonedAssignmentRows", () => {
   });
 
   it("omits assignments whose source microcycle was not cloned (defensive)", () => {
-    const rows = buildClonedAssignmentRows({
+    const built = buildClonedAssignmentRows({
       sourceAssignments: [
         {
+          id: "assign-orphan",
           microcycle_id: "does-not-exist",
           scheduled_date: "2026-07-09",
           scheduled_time: null,
@@ -368,7 +386,7 @@ describe("buildClonedAssignmentRows", () => {
       sourcePlanStart: "2026-07-06",
       targetPlanStart: "2026-09-14",
     });
-    expect(rows).toEqual([]);
+    expect(built).toEqual([]);
   });
 
   it("returns an empty array for an empty source plan", () => {
@@ -380,6 +398,155 @@ describe("buildClonedAssignmentRows", () => {
         targetPlanStart: "2026-09-14",
       }),
     ).toEqual([]);
+  });
+});
+
+describe("assignmentNaturalKey", () => {
+  const base = {
+    microcycle_id: "micro-1",
+    scheduled_date: "2026-07-07",
+    scheduled_time: null,
+    workout_id: 42,
+    session_id: null,
+    custom_description: null,
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+  };
+
+  it("es estable para el mismo contenido", () => {
+    expect(assignmentNaturalKey(base)).toBe(assignmentNaturalKey({ ...base }));
+  });
+
+  it("cambia si cambia CUALQUIER campo copiable", () => {
+    const k0 = assignmentNaturalKey(base);
+    expect(assignmentNaturalKey({ ...base, scheduled_date: "2026-07-08" })).not.toBe(k0);
+    expect(assignmentNaturalKey({ ...base, workout_id: 43 })).not.toBe(k0);
+    expect(assignmentNaturalKey({ ...base, scheduled_time: "07:00" })).not.toBe(k0);
+    expect(assignmentNaturalKey({ ...base, custom_description: "Fuerza" })).not.toBe(k0);
+  });
+});
+
+describe("buildClonedStrengthItemRows", () => {
+  const oldAssignmentIdToNewAssignmentId = new Map([["assign-src-1", "assign-new-1"]]);
+
+  it("remaps assignment_id and copies the full dose (sets/reps/carga/descanso/nota)", () => {
+    const rows = buildClonedStrengthItemRows(
+      [
+        {
+          assignment_id: "assign-src-1",
+          exercise_id: 12,
+          ord: 1,
+          sets: 4,
+          reps: 8,
+          duration_s: null,
+          pct_1rm: 75,
+          rest_s: 90,
+          principal: true,
+          note: "Cuidado con la rodilla",
+        },
+      ],
+      oldAssignmentIdToNewAssignmentId,
+    );
+    expect(rows).toEqual([
+      {
+        assignment_id: "assign-new-1",
+        exercise_id: 12,
+        ord: 1,
+        sets: 4,
+        reps: 8,
+        duration_s: null,
+        pct_1rm: 75,
+        rest_s: 90,
+        principal: true,
+        note: "Cuidado con la rodilla",
+      },
+    ]);
+  });
+
+  it("omits items whose source assignment did not get correlated (defensive)", () => {
+    const rows = buildClonedStrengthItemRows(
+      [
+        {
+          assignment_id: "does-not-exist",
+          exercise_id: 12,
+          ord: 1,
+          sets: 4,
+          reps: 8,
+          duration_s: null,
+          pct_1rm: null,
+          rest_s: 60,
+          principal: false,
+          note: null,
+        },
+      ],
+      oldAssignmentIdToNewAssignmentId,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("returns an empty array for an empty source list", () => {
+    expect(buildClonedStrengthItemRows([], oldAssignmentIdToNewAssignmentId)).toEqual([]);
+  });
+});
+
+describe("buildClonedDisciplineIntentRows", () => {
+  const oldMesoIdToNewMesoId = new Map([["meso-src-1", "meso-new-1"]]);
+
+  it("maps mesocycle_id and copies discipline_code/intent_text/quality_emphasis/quality_band", () => {
+    const rows = buildClonedDisciplineIntentRows(
+      [
+        {
+          mesocycle_id: "meso-src-1",
+          discipline_code: "natacion",
+          intent_text: "Prioriza técnica sobre volumen",
+          quality_emphasis: 1,
+          quality_band: "mid",
+        },
+      ],
+      oldMesoIdToNewMesoId,
+    );
+    expect(rows).toEqual([
+      {
+        mesocycle_id: "meso-new-1",
+        discipline_code: "natacion",
+        intent_text: "Prioriza técnica sobre volumen",
+        quality_emphasis: 1,
+        quality_band: "mid",
+      },
+    ]);
+  });
+
+  it("omits rows whose mesocycle was not cloned (defensive)", () => {
+    const rows = buildClonedDisciplineIntentRows(
+      [{ mesocycle_id: "does-not-exist", discipline_code: "carrera", intent_text: null, quality_emphasis: 0, quality_band: null }],
+      oldMesoIdToNewMesoId,
+    );
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("countUnavailableDayAssignments", () => {
+  it("counts rows whose ISO weekday falls outside availableDays", () => {
+    // 2026-07-06 = lunes(1), 2026-07-07 = martes(2), 2026-07-11 = sábado(6), 2026-07-12 = domingo(7).
+    const rows = [
+      { scheduled_date: "2026-07-06" }, // lunes — disponible
+      { scheduled_date: "2026-07-07" }, // martes — NO disponible
+      { scheduled_date: "2026-07-11" }, // sábado — NO disponible
+      { scheduled_date: "2026-07-12" }, // domingo — disponible
+    ];
+    expect(countUnavailableDayAssignments(rows, [1, 7])).toBe(2);
+  });
+
+  it("empty availableDays ⇒ 0 (no inventa una restricción que nadie declaró)", () => {
+    expect(countUnavailableDayAssignments([{ scheduled_date: "2026-07-07" }], [])).toBe(0);
+  });
+
+  it("all days available ⇒ 0", () => {
+    expect(countUnavailableDayAssignments([{ scheduled_date: "2026-07-07" }], [1, 2, 3, 4, 5, 6, 7])).toBe(0);
+  });
+
+  it("empty rows ⇒ 0", () => {
+    expect(countUnavailableDayAssignments([], [1])).toBe(0);
   });
 });
 

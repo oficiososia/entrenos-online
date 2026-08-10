@@ -10,7 +10,6 @@ import { headingToAnchor } from "@/lib/knowledge/slug";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { getDocumentMarkdownAction } from "../knowledge-actions";
 
 interface ViewPageProps {
@@ -92,8 +91,8 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
-      {/* Migaja del header: título del documento en vez del uuid crudo. */}
-      <SetBreadcrumbLabel label={doc.title} />
+      {/* Migaja del header: título del documento — la registra
+          app/(app)/knowledge/[id]/layout.tsx para toda la subruta. */}
 
       <PageHeader
         title={doc.title}

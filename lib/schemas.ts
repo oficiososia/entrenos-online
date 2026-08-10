@@ -813,6 +813,17 @@ export const periodizationCreateSchema = z.object({
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  /**
+   * Preferencias/restricciones en lenguaje natural — DISTINTO de `notes`.
+   * `preferences_text` es lo que alimenta LITERALMENTE el prompt del copiloto
+   * que diseña el plan (lib/ai/periodization-draft-prompt.ts, confirmedLines);
+   * `notes` es memoria libre del coach que la IA nunca lee. Antes de la
+   * columna `periodizations.preferences_text` (migración
+   * 20260809130000_periodization_preferences_text.sql) ambas se concatenaban
+   * en `notes` y la distinción se perdía. Opcional: quien no lo mande se
+   * comporta igual que antes (columna null).
+   */
+  preferences_text: optionalString,
   methodology_id: z
     .string()
     .uuid()
@@ -853,6 +864,8 @@ export const periodizationUpdateSchema = z.object({
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  /** Ver el docblock gemelo en periodizationCreateSchema — misma distinción notes/preferences_text. */
+  preferences_text: optionalString,
   methodology_id: z
     .preprocess(
       (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),

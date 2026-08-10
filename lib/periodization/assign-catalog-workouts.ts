@@ -152,20 +152,54 @@ export interface AssignmentOwnershipFields {
   generated_status?: string | null;
   override_warmup_session_id?: string | null;
   override_cooldown_session_id?: string | null;
+  /**
+   * Migración 20260810110000_workout_assignments_manual_override.sql. `true`
+   * = autoría/aceptación directa del coach, señal PRIMARIA de
+   * `isEngineSeededAssignment` (más abajo). `undefined` = columna no leída
+   * (SELECT contra una BD donde la migración aún no se aplicó) — se trata
+   * como "sin información", nunca como protección ni como su ausencia.
+   */
+  is_manual_override?: boolean | null;
 }
 
 /**
  * ¿Esta asignación la sembró EL MOTOR (y por tanto puede regenerarla), o la
  * puso una persona (o la aceptó)?
  *
- * INVENTARIO DE COLUMNAS (verificado contra los escritores reales, no supuesto).
+ * ── REGLA NO NEGOCIABLE: EL RIESGO ES ASIMÉTRICO ─────────────────────────────
+ * Ante cualquier ambigüedad, la fila se lee PROTEGIDA. Que el motor no
+ * regenere algo regenerable es una molestia; que borre algo que el coach
+ * movió, aceptó, duplicó o clonó DESTRUYE su trabajo. Cada condición de abajo
+ * está en OR (cualquiera que dispare protege) — nunca en AND — a propósito:
+ * añadir una señal más solo puede AUMENTAR la protección, jamás reducirla.
+ *
+ * ── SEÑAL PRIMARIA: `is_manual_override` ─────────────────────────────────────
+ * Columna (migración 20260810110000_workout_assignments_manual_override.sql),
+ * mismo patrón que sus tres hermanas de la familia "foto"
+ * (`microcycle_zone_targets`, `microcycle_plan_volume`,
+ * `microcycle_zone_distribution`). Cada escritor de `workout_assignments` la
+ * marca explícitamente:
+ *   `true`  — assignWorkout / assignSession / moveAssignment (actions.ts),
+ *             acceptAsCustom (chat/proposals-actions.ts),
+ *             assignStrengthSessions, buildDuplicatedAssignmentRows
+ *             (duplicate-week.ts), buildClonedAssignmentRows
+ *             (clone-periodization.ts), y el RPC orchestrate_micro_commit
+ *             (propuesta de IA que el coach ACEPTÓ — supabase/migrations/
+ *             20260810110100_patch_micro_commit_manual_override.sql).
+ *   `false` — SOLO el motor (assignCatalogWorkouts, más abajo).
+ * Si viene `true`, esta función devuelve `false` de inmediato: fin de la
+ * historia, ninguna otra columna importa. Si viene `undefined` (SELECT contra
+ * una BD donde esa migración aún no se aplicó — mismo patrón defensivo
+ * 42703/PGRST204 que ya usaba `generated_status`, ver `loadPlannedAssignments`
+ * más abajo) o `false`, el predicado cae a las condiciones HEREDADAS de abajo.
+ *
+ * ── CONDICIONES HEREDADAS (inventario verificado contra los escritores
+ *    reales, no supuesto) ────────────────────────────────────────────────────
  * El motor escribe SIEMPRE, y solo, este shape:
  *   `{microcycle_id, workout_id≠null, scheduled_date, status:'planned',
  *     planned_tss, planned_duration_s, custom_description: null|'⚙ GENERADO:…',
- *     generated_status: null|'pending'}`
+ *     generated_status: null|'pending', is_manual_override: false}`
  * y NUNCA toca `scheduled_time`, `session_id` ni los `override_*`.
- *
- * De ahí las seis condiciones de abajo, cada una atada a un escritor concreto:
  *
  *  - `workout_id == null`   → fuerza (assign-strength-sessions.ts), texto libre
  *                             del coach (assignWorkout) o propuesta de IA
@@ -182,37 +216,44 @@ export interface AssignmentOwnershipFields {
  *                             "Por validar" y decidió (actions.ts ·
  *                             acceptGeneratedAssignment). 'pending' y null
  *                             siguen siendo del motor.
+ *  - `planned_tss == null`  → ver el § siguiente: ya no hace falta, pero se
+ *                             CONSERVA a propósito.
  *
- * ── LÍMITE CONOCIDO (leer antes de tocar esto) ───────────────────────────────
- * `planned_tss == null` también protege. NO es una firma del motor: es la
- * ÚNICA señal que hoy separa una fila sembrada por el motor de un entreno de
- * catálogo que el coach asignó A MANO, porque `assignWorkout`
- * (app/(app)/periodization/actions.ts:479, y sus 3 puntos de UI:
- * add-assignment-sheet.tsx, quick-add-popover.tsx, periodization-timeline.tsx)
- * inserta EXACTAMENTE `{microcycle_id, scheduled_date, workout_id}` — byte a
- * byte lo mismo que el motor salvo la carga por sesión, que el coach nunca
- * escribe. Igual que `buildDuplicatedAssignmentRows` (duplicate-week.ts), que
- * tampoco copia `planned_tss`.
+ * ── POR QUÉ SE CONSERVA `planned_tss == null` (ya no hace falta, pero no
+ *    estorba) ─────────────────────────────────────────────────────────────
+ * Antes de `is_manual_override` esta era la ÚNICA señal que separaba una fila
+ * sembrada por el motor de un entreno de catálogo asignado A MANO
+ * (`assignWorkout` insertaba EXACTAMENTE `{microcycle_id, scheduled_date,
+ * workout_id}` — byte a byte lo mismo que el motor salvo la carga por sesión,
+ * que el coach nunca escribía) — y el único motivo por el que las semanas
+ * duplicadas (`buildDuplicatedAssignmentRows`, que tampoco copia
+ * `planned_tss`) sobrevivían. Ahora TODOS esos escritores marcan
+ * `is_manual_override=true` explícitamente, así que esta condición ya no
+ * debería hacer falta para ningún caso real. Se conserva de todos modos como
+ * red de seguridad adicional (regla no negociable de arriba: una condición
+ * extra en OR solo puede AÑADIR protección, nunca quitarla — de más
+ * protegido no se rompe nada). Si algún escritor futuro olvidara marcar
+ * `is_manual_override`, una fila sin carga (`planned_tss == null`) queda
+ * protegida igual que antes de esta migración.
  *
- * La condición solo puede ESTRECHAR el borrado (es una AND más): todo lo que
- * clasifica mal queda PROTEGIDO, nunca destruido. Sus dos costes, asumidos y
- * acotados:
- *   a) una fila del motor sin carga (plan sin rango de TSS en la metodología Y
- *      bloque de catálogo sin `estimated_tss`) sobrevive a su regeneración —
- *      el anti-duplicado por hueco (microciclo, fecha, workout) evita que se
- *      duplique al repetir la pasada;
- *   b) NO protege las filas de `orchestrate_micro_commit`
- *      (supabase/migrations/20260611130100_patch_micro_commit.sql), que
- *      escribe `workout_id + planned_tss` sin ninguna otra marca y por tanto
- *      es indistinguible del motor.
- *
- * (b) no se puede cerrar con las columnas de hoy. El dato que falta es una
- * PROCEDENCIA explícita en `workout_assignments` — p.ej.
- * `source text check (source in ('engine','coach','ai'))`, escrita por cada
- * insertador — que convertiría todo esto en un `where source = 'engine'`.
- * Mientras no exista, este predicado es el mejor límite demostrable.
+ * ── LÍMITE HISTÓRICO, YA CERRADO (abierto 24 jul, cerrado 10 ago 2026) ──────
+ * Hasta la migración de `is_manual_override`, esta función no tenía forma de
+ * distinguir dos casos que hoy sí distingue:
+ *   a) una fila arrastrada con drag&drop (`moveAssignment`, actions.ts) —
+ *      antes solo hacía UPDATE de `scheduled_date`/`microcycle_id`, así que
+ *      una fila del motor movida a otro día seguía siendo indistinguible de
+ *      una sin mover. Documentado como test "LÍMITE CONOCIDO" en
+ *      assign-catalog-workouts.test.ts — ese test ahora afirma la conducta
+ *      NUEVA (protegida).
+ *   b) una fila de `orchestrate_micro_commit` (propuesta de IA que el coach
+ *      ACEPTÓ) — la RPC escribía `workout_id + planned_tss` sin ninguna otra
+ *      marca, indistinguible del motor byte a byte. Parcheada en
+ *      supabase/migrations/20260810110100_patch_micro_commit_manual_override.sql.
+ * Ambos casos marcan `is_manual_override=true` desde ahora y quedan
+ * protegidos por la señal primaria de arriba.
  */
 export function isEngineSeededAssignment(a: AssignmentOwnershipFields): boolean {
+  if (a.is_manual_override) return false;
   if (a.workout_id == null) return false;
   if (a.session_id != null) return false;
   if (a.scheduled_time != null) return false;
@@ -657,7 +698,13 @@ const CATALOG_SELECTS = [
  * reintenta SIN ellas y la escalera cae al paso por índice de siempre. Generar
  * un plan NUNCA debe romperse por una columna nueva.
  */
-async function loadCatalogIndex(
+/**
+ * Exportada además de para `assignCatalogWorkouts`: la reutiliza
+ * `lib/periodization/clone-level-adaptation.ts` (adaptación de nivel al clonar
+ * un plan a otro atleta) para no reimplementar la cascada defensiva de SELECT
+ * ni la paginación — "reutiliza, no reinventes" también aplica al índice.
+ */
+export async function loadCatalogIndex(
   supabase: SupabaseLike,
   zoneCodeById: Map<number, string>,
 ): Promise<CatalogBlockRow[]> {
@@ -733,7 +780,7 @@ interface ExistingAssignmentRow extends AssignmentOwnershipFields {
   scheduled_date: string;
 }
 
-/** Columnas de propiedad SIN `generated_status` (el fallback defensivo). */
+/** Columnas de propiedad SIN `generated_status`/`is_manual_override` (el fallback defensivo). */
 const OWNERSHIP_SELECT_BASE =
   "id, microcycle_id, scheduled_date, workout_id, session_id, scheduled_time, custom_description, planned_tss, override_warmup_session_id, override_cooldown_session_id";
 
@@ -742,10 +789,14 @@ const OWNERSHIP_SELECT_BASE =
  * `isEngineSeededAssignment` necesita.
  *
  * DEFENSIVO (mismo patrón que `queries.ts` y que el INSERT de más abajo): si
- * `workout_assignments.generated_status` todavía no está desplegada (42703),
- * reintenta sin ella. Las filas llegan entonces con el campo AUSENTE
- * (`undefined`, no `null`) y el predicado lo lee como "sin información" — cae
- * al marcador de texto, que es la señal que existía antes de esa columna.
+ * `workout_assignments.generated_status` y/o `.is_manual_override` todavía no
+ * están desplegadas (42703/PGRST204), reintenta sin ellas — AMBAS a la vez,
+ * en un único reintento: da igual cuál de las dos falte, el resultado
+ * correcto es el mismo (leer sin ninguna de las dos). Las filas llegan
+ * entonces con esos campos AUSENTES (`undefined`, no `null`) y el predicado
+ * los lee como "sin información" — cae a las condiciones heredadas (el
+ * marcador de texto y `planned_tss`), que son las señales que existían antes
+ * de esas dos columnas.
  *
  * Un fallo aquí NO se traga: sin saber de quién es cada fila no se puede
  * borrar nada, así que se propaga como error y el caller (no-fatal) deja el
@@ -762,10 +813,10 @@ async function loadPlannedAssignments(
       .in("microcycle_id", microcycleIds)
       .eq("status", "planned");
 
-  const { data, error } = await query(`${OWNERSHIP_SELECT_BASE}, generated_status`);
+  const { data, error } = await query(`${OWNERSHIP_SELECT_BASE}, generated_status, is_manual_override`);
   if (error && isMissingColumnError(error)) {
     console.warn(
-      "[assignCatalogWorkouts] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — leyendo la propiedad de las asignaciones sin ese campo",
+      "[assignCatalogWorkouts] columna workout_assignments.generated_status o is_manual_override no existe todavía (migración sin aplicar) — leyendo la propiedad de las asignaciones sin esos campos",
     );
     const retry = await query(OWNERSHIP_SELECT_BASE);
     if (retry.error) return { ok: false, error: retry.error.message };
@@ -1479,34 +1530,39 @@ export async function assignCatalogWorkouts(
   const skippedOccupied = rows.length - rowsToInsert.length;
 
   /**
-   * Fila lista para el INSERT real. `includeGeneratedStatus=false` omite el
-   * campo por completo — usado tras detectar 42703 (columna aún no
-   * desplegada), para que el insert quede indistinguible del comportamiento
-   * previo a este incremento (Obj6 completo).
+   * Fila lista para el INSERT real. `includeNewColumns=false` omite
+   * `generated_status` E `is_manual_override` por completo — usado tras
+   * detectar 42703/PGRST204 (alguna de las dos columnas aún no desplegada),
+   * para que el insert quede indistinguible del comportamiento previo a
+   * ambos incrementos (Obj6 completo, y la migración
+   * 20260810110000_workout_assignments_manual_override.sql). El motor
+   * SIEMPRE marca `is_manual_override: false` — es el único escritor que
+   * debe seguir siendo regenerable (ver isEngineSeededAssignment).
    */
-  function toInsertRow(row: (typeof rows)[number], includeGeneratedStatus: boolean) {
+  function toInsertRow(row: (typeof rows)[number], includeNewColumns: boolean) {
     const { isGeneratedRow, ...base } = row;
-    return includeGeneratedStatus
-      ? { ...base, generated_status: isGeneratedRow ? "pending" : null }
+    return includeNewColumns
+      ? { ...base, generated_status: isGeneratedRow ? "pending" : null, is_manual_override: false }
       : base;
   }
 
   let created = 0;
-  // Obj6 completo: aprendido tras el PRIMER 42703 (columna
-  // workout_assignments.generated_status sin desplegar todavía) — evita
-  // reintentar (y volver a fallar) en cada chunk siguiente de un plan grande.
-  let generatedStatusColumnMissing = false;
+  // Obj6 completo: aprendido tras el PRIMER 42703/PGRST204 (alguna de las dos
+  // columnas nuevas de workout_assignments sin desplegar/cachear todavía) —
+  // evita reintentar (y volver a fallar) en cada chunk siguiente de un plan
+  // grande.
+  let newColumnsMissing = false;
   for (let i = 0; i < rowsToInsert.length; i += 500) {
     const batch = rowsToInsert.slice(i, i + 500);
     const { error } = await supabase
       .from("workout_assignments")
-      .insert(batch.map((r) => toInsertRow(r, !generatedStatusColumnMissing)));
+      .insert(batch.map((r) => toInsertRow(r, !newColumnsMissing)));
 
-    if (error && !generatedStatusColumnMissing && isMissingColumnError(error)) {
+    if (error && !newColumnsMissing && isMissingColumnError(error)) {
       console.warn(
-        "[assignCatalogWorkouts] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — reintentando el insert sin ese campo",
+        "[assignCatalogWorkouts] columna workout_assignments.generated_status o is_manual_override no existe todavía (migración sin aplicar) — reintentando el insert sin esos campos",
       );
-      generatedStatusColumnMissing = true;
+      newColumnsMissing = true;
       const { error: retryError } = await supabase
         .from("workout_assignments")
         .insert(batch.map((r) => toInsertRow(r, false)));

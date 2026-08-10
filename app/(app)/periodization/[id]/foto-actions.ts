@@ -435,6 +435,50 @@ export async function deleteMicrocycleTest(input: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* upsertMicrocycleNote                                                       */
+/* -------------------------------------------------------------------------- */
+
+const microcycleNoteSchema = z.string().trim().max(500);
+
+/**
+ * Fila "Nota de la semana" de la Foto — texto libre del coach persistido en
+ * `microcycles.notes`. A diferencia de `upsertMicrocycleTest`/`deleteMicrocycleTest`
+ * (tabla hija `microcycle_tests`, con fila propia que crear/borrar), `notes` es
+ * una columna simple de `microcycles` — mismo patrón que `upsertMicrocycleType`:
+ * un único `.update()` que acepta `null` para borrar, sin acción de delete aparte.
+ */
+export async function upsertMicrocycleNote(input: {
+  microcycleId: string;
+  note: string | null;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.microcycleId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+
+  let noteValue: string | null = null;
+  if (input.note !== null) {
+    const noteCheck = microcycleNoteSchema.safeParse(input.note);
+    if (!noteCheck.success) return { ok: false, error: noteCheck.error.message };
+    noteValue = noteCheck.data === "" ? null : noteCheck.data;
+  }
+
+  const { error } = await supabase
+    .from("microcycles")
+    .update({ notes: noteValue })
+    .eq("id", input.microcycleId);
+
+  if (error) {
+    console.error("[upsertMicrocycleNote]", error);
+    return { ok: false, error: error.message };
+  }
+
+  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
 /* upsertMicrocycleZoneTargets — overwrite zone targets + re-render foto      */
 /* -------------------------------------------------------------------------- */
 

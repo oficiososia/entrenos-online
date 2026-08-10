@@ -157,7 +157,12 @@ export function PeriodizationDetailTabs({
         <TabsTrigger value="cumplimiento">Cumplimiento</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="resumen" className="flex flex-col gap-6 pt-2">
+      {/* `gap-8` (y no el `gap-6` de las demás): el Resumen está organizado en
+          secciones separadas por aire —ésa es su jerarquía, en vez de meter
+          cada dato en una caja—, y la metodología del pie es una sección más.
+          Con gap-6 el hueco entre secciones internas (gap-8) sería MAYOR que el
+          hueco hasta la última, y el agrupamiento se leería al revés. */}
+      <TabsContent value="resumen" className="flex flex-col gap-8 pt-2">
         {resumen}
       </TabsContent>
 

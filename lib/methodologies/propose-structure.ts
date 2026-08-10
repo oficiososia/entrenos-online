@@ -566,11 +566,23 @@ export function buildMesocycleStructure(
       available_phases: trainingPhases,
     });
     if (proposed.length > 0) {
+      // `notes: ""` A PROPÓSITO (fusión "Objetivo del bloque"): antes se
+      // reenviaba `p.notes`/`tail.notes` (el texto de NOTES/BLOCK_NOTES de
+      // arriba, o el de NOTE_BY_PHASE vía buildPostEventTail) y ESO es lo que
+      // terminaba en `mesocycles.notes` al crear el plan (ambos diálogos de
+      // alta — new-periodization-dialog.tsx / conversational-periodization.tsx
+      // — hacen `notes: m.notes.trim() ? m.notes.trim() : null` sin mostrarlo
+      // nunca en pantalla) como si fuera contenido real del coach. Ya no: el
+      // texto por fase pasó a ser una SUGERENCIA de interfaz
+      // (NOTE_BY_PHASE, lib/periodization/build-default-macro.ts, ahora
+      // exportado) que se calcula en el momento de pintar, no un dato que se
+      // guarda al crear. `"".trim() ? … : null` en ambos diálogos convierte
+      // esto en `null` de forma natural, sin tocar esos ficheros.
       const drafts: MesocycleDraft[] = proposed.map((p) => ({
         phase_code: p.phase_code,
         start_date: p.start_date,
         end_date: p.end_date,
-        notes: p.notes,
+        notes: "",
       }));
       // `proposeMesocycleStructure` cierra en el evento; si el plan sigue
       // después, el hueco es la transición de fin de temporada (+ vuelta a
@@ -581,7 +593,7 @@ export function buildMesocycleStructure(
           phase_code: resolvePhaseCode(tail.phase_code, trainingPhases),
           start_date: tail.start_date,
           end_date: tail.end_date,
-          notes: tail.notes,
+          notes: "",
         });
       }
       return drafts;
@@ -598,6 +610,10 @@ export function buildMesocycleStructure(
   }
 
   // Sin metodología: macro por defecto del proyecto, anclado al evento.
+  // `notes: ""` — mismo motivo que arriba: `buildAnchoredDefaultMacro` sigue
+  // computando internamente el texto de NOTE_BY_PHASE (build-default-macro.ts
+  // lo sigue testeando/usando tal cual, es un detalle interno suyo), pero esta
+  // frontera hacia los diálogos de alta ya no lo reenvía.
   const { mesocycles } = buildAnchoredDefaultMacro({
     start_date,
     end_date,
@@ -609,6 +625,6 @@ export function buildMesocycleStructure(
     phase_code: resolvePhaseCode(m.phase_code, trainingPhases),
     start_date: m.start_date,
     end_date: m.end_date,
-    notes: m.notes,
+    notes: "",
   }));
 }

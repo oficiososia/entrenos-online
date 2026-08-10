@@ -559,9 +559,16 @@ describe("serie descendente con `/` en vez de `+`", () => {
 
   it("NO se dispara sin zona pegada al último término", () => {
     // La zona es la señal de que el `/` separa esfuerzos. Sin ella el disparador
-    // no se arriesga y deja que caiga a `partial` (mejor que inventar la serie).
+    // no se arriesga y no inventa la serie.
     const r = parseWorkoutDescription("1500/1000/500 r=4'/3'", "carrera")
-    expect(r.status).toBe("partial")
+    /* `unparsed` y no `partial`: aquí no se reconoce NI UN paso. Antes salía
+       `partial` porque el parser fabricaba un intervalo de 1 metro para no
+       perder el texto, y ese metro fantasma se sumaba luego al volumen del
+       entreno. Ahora el texto se conserva igual (en la descripción y en
+       `executionNotes`) pero no se inventa un paso, así que el estado dice la
+       verdad: de esto no he entendido nada. */
+    expect(r.status).toBe("unparsed")
+    expect(r.structure).toBeNull()
   })
 })
 

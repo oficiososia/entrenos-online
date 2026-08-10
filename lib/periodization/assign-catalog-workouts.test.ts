@@ -127,6 +127,8 @@ interface FakeAssignmentRow {
   custom_description: string | null;
   /** Obj6 completo — ausente del todo (no solo `undefined`) cuando el insert cayó al fallback defensivo sin la columna. */
   generated_status?: "pending" | null;
+  /** El motor SIEMPRE la escribe `false` — ausente del todo cuando cae al fallback defensivo (mismo criterio que `generated_status`). */
+  is_manual_override?: boolean;
 }
 
 /** Chain fluent mínima: cualquier método pass-through devuelve la misma chain;
@@ -219,6 +221,8 @@ type FakeExistingAssignment = {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   generated_status?: "pending" | "accepted" | "rejected" | null;
+  /** Señal PRIMARIA de propiedad (migración 20260810110000_workout_assignments_manual_override.sql). */
+  is_manual_override?: boolean;
   /** El fake filtra por él, igual que el `.eq("status","planned")` real. */
   status: "planned" | "completed" | "skipped";
 };
@@ -232,10 +236,14 @@ interface FakeSupabaseOptions {
    */
   includeZ3Gap?: boolean;
   /**
-   * Obj6 completo: simula que `workout_assignments.generated_status` NO
-   * existe todavía en BD — tanto el SELECT de propiedad como el INSERT
-   * devuelven 42703 al mencionar la columna, para ejercitar los dos
-   * reintentos defensivos de `assignCatalogWorkouts`.
+   * Obj6 completo (ampliado para is_manual_override, migración
+   * 20260810110000_workout_assignments_manual_override.sql): simula que
+   * `workout_assignments.generated_status` (Y `is_manual_override`, mismo
+   * reintento combinado en el código real) NO existen todavía en BD — tanto
+   * el SELECT de propiedad como el INSERT devuelven 42703 al mencionar
+   * `generated_status`, para ejercitar los dos reintentos defensivos de
+   * `assignCatalogWorkouts`. El nombre del flag se conserva (no se renombra)
+   * para no ensanchar el diff de los tests existentes.
    */
   forceMissingGeneratedStatusColumn?: boolean;
   /** Asignaciones planificadas ya presentes en los microciclos del alcance. */
@@ -484,7 +492,7 @@ describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
     for (const r of normalRows) expect(r.generated_status).toBeNull();
   });
 
-  it("DEFENSIVO: columna generated_status ausente (42703) — reintenta el insert sin el campo, la generación no se rompe", async () => {
+  it("DEFENSIVO: columna generated_status ausente (42703) — reintenta el insert sin el campo (Y sin is_manual_override, mismo reintento), la generación no se rompe", async () => {
     const { supabase, insertedRows } = makeFakeSupabase({
       includeZ3Gap: true,
       forceMissingGeneratedStatusColumn: true,
@@ -494,10 +502,14 @@ describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
 
     expect(result.ok).toBe(true);
     expect(insertedRows.length).toBeGreaterThan(0);
-    // El fallback quitó el campo POR COMPLETO (no solo lo dejó null/undefined)
-    // — el insert queda indistinguible del comportamiento previo a Obj6.
+    // El fallback quitó AMBOS campos POR COMPLETO (no solo los dejó
+    // null/undefined) — el insert queda indistinguible del comportamiento
+    // previo a Obj6 y a la migración de is_manual_override.
     for (const r of insertedRows) {
       expect(Object.prototype.hasOwnProperty.call(r, "generated_status")).toBe(
+        false,
+      );
+      expect(Object.prototype.hasOwnProperty.call(r, "is_manual_override")).toBe(
         false,
       );
     }
@@ -548,6 +560,7 @@ function existingAssignment(
     override_warmup_session_id: null,
     override_cooldown_session_id: null,
     generated_status: null,
+    is_manual_override: false,
     status: "planned",
     ...overrides,
   };
@@ -591,6 +604,7 @@ describe("isEngineSeededAssignment — de quién es cada asignación (predicado 
     ["generado que el coach YA validó", { generated_status: "accepted" as const }],
     ["generado que el coach rechazó", { generated_status: "rejected" as const }],
     ["entreno de catálogo puesto a mano (sin carga del motor)", { planned_tss: null }],
+    ["marcado a mano por el coach (is_manual_override=true)", { is_manual_override: true }],
   ])("NO es del motor: %s", (_label, patch) => {
     expect(isEngineSeededAssignment(engineSeededAssignment({ id: "a", ...patch }))).toBe(false);
   });
@@ -599,6 +613,23 @@ describe("isEngineSeededAssignment — de quién es cada asignación (predicado 
     const { generated_status: _omit, ...withoutColumn } = engineSeededAssignment({ id: "a" });
     void _omit;
     expect(isEngineSeededAssignment(withoutColumn)).toBe(true);
+  });
+
+  it("columna is_manual_override AUSENTE (migración sin aplicar) = sin información, cae a las condiciones heredadas", () => {
+    const { is_manual_override: _omit, ...withoutColumn } = engineSeededAssignment({ id: "a" });
+    void _omit;
+    expect(isEngineSeededAssignment(withoutColumn)).toBe(true);
+  });
+
+  it("SÍ protege SIN ninguna otra marca: shape 100% motor (workout_id + planned_tss, nada más) con is_manual_override=true — el caso de orchestrate_micro_commit tras el parche", () => {
+    // Antes de is_manual_override esta fila era indistinguible del motor
+    // (§ LÍMITE HISTÓRICO del docblock de isEngineSeededAssignment): mismo
+    // workout_id, misma carga, sin session_id/scheduled_time/overrides/texto
+    // humano/generated_status que la delataran. is_manual_override=true es
+    // la ÚNICA razón de que ahora quede protegida.
+    expect(
+      isEngineSeededAssignment(engineSeededAssignment({ id: "a", is_manual_override: true })),
+    ).toBe(false);
   });
 });
 
@@ -615,6 +646,25 @@ describe("assignCatalogWorkouts — (a) el trabajo de la IA sobrevive al rellena
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(deletedIds).not.toContain("ia-1");
+    expect(result.preserved).toBe(1);
+    expect(result.deleted).toBe(0);
+  });
+
+  it("una propuesta de IA comprometida vía orchestrate_micro_commit (el coach la ACEPTÓ en el asistente) NO se borra — shape indistinguible del motor salvo is_manual_override", async () => {
+    // orchestrate_micro_commit (supabase/migrations/20260810110100_patch_
+    // micro_commit_manual_override.sql) escribe EXACTAMENTE
+    // {microcycle_id, scheduled_date, workout_id, planned_tss, status,
+    // is_manual_override:true} -- antes del parche, sin la última columna,
+    // esta fila era el caso (b) del § LÍMITE HISTÓRICO (docblock de
+    // isEngineSeededAssignment): indistinguible del motor byte a byte.
+    const aiCommitted = engineSeededAssignment({ id: "ia-micro-commit", is_manual_override: true });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [aiCommitted] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).not.toContain("ia-micro-commit");
     expect(result.preserved).toBe(1);
     expect(result.deleted).toBe(0);
   });
@@ -707,17 +757,28 @@ describe("assignCatalogWorkouts — (c) una movida de día sobrevive", () => {
     expect(result.ok && result.preserved).toBe(1);
   });
 
-  it("LÍMITE CONOCIDO: mover una fila que el motor sembró NO la protege — es indistinguible de una sin mover", async () => {
-    // Documentado a propósito (ver isEngineSeededAssignment): sin una columna
-    // de PROCEDENCIA, una fila del motor arrastrada a otro día sigue teniendo
-    // exactamente las mismas columnas que una que nadie tocó. Este test fija
-    // el límite para que no se descubra en producción.
-    const engineMoved = engineSeededAssignment({ id: "motor-movida", scheduled_date: "2026-01-11" });
+  it("YA NO es un límite conocido: mover una fila que el motor sembró SÍ la protege — moveAssignment marca is_manual_override=true", async () => {
+    // Hasta la migración 20260810110000_workout_assignments_manual_override.sql
+    // este test se llamaba "LÍMITE CONOCIDO" y fijaba a propósito que una fila
+    // del motor arrastrada a otro día seguía teniendo exactamente las mismas
+    // columnas que una que nadie tocó (sin columna de PROCEDENCIA, drag&drop
+    // solo hacía UPDATE de scheduled_date/microcycle_id — ver el § LÍMITE
+    // HISTÓRICO del docblock de isEngineSeededAssignment). moveAssignment
+    // (app/(app)/periodization/actions.ts) ahora marca is_manual_override=true
+    // al mover, así que la fila SIEMPRE llega aquí ya protegida — el gemelo de
+    // sabotaje de este test (que la fila SIN mover sí se borra) sigue vivo en
+    // el describe "(d) regenerar SÍ rehace lo que el motor sembró".
+    const engineMoved = engineSeededAssignment({
+      id: "motor-movida",
+      scheduled_date: "2026-01-11",
+      is_manual_override: true,
+    });
     const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [engineMoved] });
 
-    await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
 
-    expect(deletedIds).toEqual(["motor-movida"]);
+    expect(deletedIds).toEqual([]);
+    expect(result.ok && result.preserved).toBe(1);
   });
 });
 

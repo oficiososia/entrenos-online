@@ -200,7 +200,7 @@ export function PeriodObjectiveProposalCard({ output }: PeriodObjectiveProposalC
           </Badge>
         </div>
         <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          Objetivo de periodo (texto libre)
+          Objetivo del periodo (mueve la foto vía IA)
         </span>
         <p className="text-xs italic text-foreground/80">&ldquo;{output.free_text}&rdquo;</p>
       </div>

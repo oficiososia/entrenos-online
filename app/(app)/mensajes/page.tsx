@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { MessagesInbox } from "@/components/messages/messages-inbox";
+import { InboxSummaryErrorBanner } from "@/components/messages/inbox-summary-error-banner";
 import { totalInboxUnread } from "@/lib/messages/types";
 
 import { fetchInbox } from "./fetch-inbox";
@@ -17,7 +18,7 @@ import { fetchInbox } from "./fetch-inbox";
  * que es donde vive el tiempo real.
  */
 export default async function MensajesPage() {
-  const entries = await fetchInbox();
+  const { entries, summaryReadError } = await fetchInbox();
   const unread = totalInboxUnread(entries);
 
   return (
@@ -33,6 +34,7 @@ export default async function MensajesPage() {
             : `Conversaciones con tus ${entries.length} ${entries.length === 1 ? "atleta" : "atletas"}`
         }
       />
+      {summaryReadError ? <InboxSummaryErrorBanner /> : null}
       <MessagesInbox initialEntries={entries} />
     </div>
   );

@@ -10,6 +10,7 @@ import {
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
 import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
+import { extractDisplayName } from "@/lib/library/display-name";
 // Mismo helper que usan `lib/athletes/queries.ts` y `roster-queries.ts` para el
 // fallback 42703: es el precedente de los módulos de query.
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -126,6 +127,42 @@ export function parseLibraryNav(
 }
 
 
+
+/**
+ * Nombre para mostrar de un bloque (un SELECT de `notes`) — para la migaja de
+ * pan del segmento `[blockId]` desde
+ * `app/(app)/library/blocks/[blockId]/layout.tsx` SIN pagar la query
+ * completa de detalle (workouts + ladder + tags + calentamientos/vueltas a
+ * la calma...) que hace la page. Usa el MISMO cómputo que la propia page para
+ * su `<h1>` (`extractDisplayName(notes, "Bloque #<id>")`, 2 argumentos, sin
+ * la columna `name` — la page tampoco la usa hoy) para que la migaja y la
+ * cabecera digan siempre lo mismo.
+ *
+ * RLS-scoped igual que la query de detalle (owner_user_id = auth.uid() OR
+ * canónico): si el bloque no existe o no es visible, devuelve `null` y el
+ * layout no registra ninguna etiqueta.
+ */
+export const fetchBlockDisplayName = cache(
+  async function fetchBlockDisplayName(
+    blockId: number,
+  ): Promise<{ id: number; displayName: string } | null> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("workout_blocks")
+      .select("id, notes")
+      .eq("id", blockId)
+      .maybeSingle();
+    if (error) {
+      console.error("[fetchBlockDisplayName]", error);
+      return null;
+    }
+    if (!data) return null;
+    return {
+      id: data.id,
+      displayName: extractDisplayName(data.notes, `Bloque #${data.id}`),
+    };
+  },
+);
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.
@@ -857,11 +894,31 @@ const SHEET_SELECT_SEMANTICS = SHEET_SELECT_BASE.replace(
 
 const SHEET_SELECTS = [SHEET_SELECT_SEMANTICS, SHEET_SELECT_BASE] as const;
 
-async function getCatalogSheetRaw(
+/**
+ * Resultado de `getCatalogSheet`/`getCatalogSheetRaw`. Regla 2
+ * (audit/errores-tragados-como-vacio, engram proyecto entrenos-online): la
+ * hoja del catálogo DECORA una pantalla que ya existe (`/library?type=block`)
+ * — un fallo de lectura no debe tirar la página, pero tampoco puede
+ * indistinguirse de "esta disciplina no tiene contenido todavía".
+ */
+export interface CatalogSheetResult {
+  rows: CatalogSheetRow[];
+  /**
+   * `true` = la lectura falló por un motivo REAL (57014, conexión…), no por
+   * "columna `progression_semantics` ausente" (`isMissingColumnError`, que
+   * sigue degradando en silencio como hasta ahora — eso NO es un fallo).
+   * `rows` queda `[]` en ese caso, pero un `[]` con `readError: true` NO
+   * significa "sin bloques": significa "no se pudo leer". La interfaz debe
+   * pintar el aviso en vez de dejar que se lea como catálogo vacío.
+   */
+  readError: boolean;
+}
+
+export async function getCatalogSheetRaw(
   userId: string,
   disc: SidebarDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   const client = createStaticClient(cookieList);
 
   const run = (sel: string) =>
@@ -882,11 +939,11 @@ async function getCatalogSheetRaw(
 
   if (error) {
     console.error("[getCatalogSheet] error:", error);
-    return [];
+    return { rows: [], readError: true };
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => {
+  const rows = (data ?? []).map((row: any) => {
     // PostgREST returns joins as single objects or arrays — handle both shapes.
     const zone = Array.isArray(row.zones) ? row.zones[0] : row.zones;
     const obj = Array.isArray(row.objectives) ? row.objectives[0] : row.objectives;
@@ -986,13 +1043,14 @@ async function getCatalogSheetRaw(
       progression_semantics: parseProgressionSemantics(row.progression_semantics),
     };
   });
+  return { rows, readError: false };
 }
 
 async function getCatalogSheetCached(
   userId: string,
   disc: SidebarDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   "use cache";
   // Busted by any block mutation (same broad tag as coverage matrix).
   cacheTag(`library:blocks:${userId}`);
@@ -1006,11 +1064,16 @@ async function getCatalogSheetCached(
  * Returns all blocks for a discipline, shaped for the catalog sheet (hoja).
  * Cached with `library:blocks:{userId}` — busted by any block mutation.
  * Always requires cookieList for RLS-safe cookie injection.
+ *
+ * `result.readError` distingue "sin bloques" de "no se pudo leer" — ver
+ * `CatalogSheetResult`. NOTA: al ir detrás de "use cache", un `readError`
+ * también queda cacheado unos minutos (`cacheLife("minutes")`) — mismo
+ * comportamiento que ya tenía el `[]` silencioso de antes, ahora honesto.
  */
 export async function getCatalogSheet(
   userId: string,
   disc: SidebarDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   return getCatalogSheetCached(userId, disc, cookieList);
 }

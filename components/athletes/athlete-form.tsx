@@ -298,17 +298,24 @@ export function AthleteForm({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-notes`}>Notas</Label>
-        <Textarea
-          id={`${formId}-notes`}
-          name="notes"
-          rows={3}
-          placeholder="Observaciones, lesiones, preferencias…"
-          defaultValue={defaultValues?.notes ?? ""}
-          disabled={disabled}
-        />
-      </div>
+      {mode === "edit" && defaultValues?.notes ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${formId}-notes`}>
+            Notas (campo antiguo — usa Notas del coach)
+          </Label>
+          <Textarea
+            id={`${formId}-notes`}
+            rows={3}
+            defaultValue={defaultValues.notes}
+            disabled
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Ya no se edita aquí: se conserva de solo lectura para que no
+            pierdas lo que hubiera escrito. Pásalo a &ldquo;Notas del
+            coach&rdquo; si quieres seguir usándolo.
+          </p>
+        </div>
+      ) : null}
 
       {mode === "create" ? (
         <div className="flex flex-col gap-2">
@@ -393,11 +400,11 @@ export function AthleteForm({
         />
       </div>
 
-      {/* ---------------------- Disponibilidad ---------------------- */}
+      {/* ---------------------- Preferencias de entrenamiento ---------------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Disponibilidad
+            Preferencias de entrenamiento (atleta)
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             <FieldOriginBadge origin={fieldOrigins?.available_days} />
@@ -491,7 +498,7 @@ export function AthleteForm({
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${formId}-constraints_notes`}>
-            Restricciones / notas físicas
+            Notas de restricciones (atleta)
           </Label>
           <Textarea
             id={`${formId}-constraints_notes`}

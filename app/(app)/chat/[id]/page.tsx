@@ -15,7 +15,6 @@ import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { ChatCopilotThread } from "@/components/chat/chat-copilot-thread";
 import { ChatHeader } from "@/components/chat/chat-header";
 import type { ChatStoredMessage } from "@/components/chat/types";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -125,9 +124,8 @@ export default async function ChatConversationPage({ params }: PageProps) {
 
   return (
     <div className="flex flex-1 overflow-hidden">
-      {/* Migaja del header: título de la conversación en vez del uuid crudo
-          (si aún no tiene título, no se registra nada y cae al fallback). */}
-      <SetBreadcrumbLabel label={conversation.title} />
+      {/* Migaja del header: título de la conversación (con fallback si aún no
+          tiene) — la registra app/(app)/chat/[id]/layout.tsx. */}
 
       <ChatSidebar
         conversations={conversations ?? []}

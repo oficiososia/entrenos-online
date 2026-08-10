@@ -760,3 +760,58 @@ describe("P0 — fillFotoGridCore ya no borra el trabajo del coach ni el de la I
     expect(afterSecond.sort()).toEqual(afterFirst.sort());
   });
 });
+
+// ---------------------------------------------------------------------------
+// NIVEL 4 — Capa 3 FALLIDA: el éxito de la rejilla no puede callar que el
+// calendario de sesiones no se generó (audit/errores-tragados-como-vacio)
+// ---------------------------------------------------------------------------
+//
+// Antes, un `ok: false` de `assignCatalogWorkouts` (o `assignStrengthSessions`,
+// o una excepción cualquiera) vivía dentro de un try/catch NO-FATAL que no
+// dejaba NINGÚN rastro visible, mientras `fillFotoGridCore` seguía
+// devolviendo `ok: true` — el toast de "Rellenar foto" anunciaba éxito
+// ("N semanas · M celdas") aunque el calendario se hubiera quedado
+// exactamente como estaba. Ver también catalogAssignmentFailedWarning en
+// plan-warnings.test.ts (la función pura que compone el mensaje).
+
+describe("Capa 3 fallida — el éxito de Capas 1-2 no puede callar que el calendario no se generó", () => {
+  it("catálogo vacío → assignCatalogWorkouts falla, pero fillFotoGridCore lo avisa en vez de callarlo", async () => {
+    // makeCoreFixture NO siembra `workouts`: el catálogo está vacío a
+    // propósito, así que assignCatalogWorkouts debe devolver
+    // `{ ok: false, error: "Catálogo vacío (sin workouts)." }`.
+    const { tables } = makeCoreFixture("tabla-vacia");
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite");
+
+    // Capas 1-2 (rejilla + horas) siguen siendo un producto válido por sí
+    // solas — esto NO se convierte en un fallo total del rellenado.
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.cells).toBeGreaterThan(0);
+    // Pero Capa 3 (calendario) sí falló — el resultado lo refleja: sin
+    // assignmentsCreated (nunca se llegó a asignar nada).
+    expect(result.assignmentsCreated).toBeUndefined();
+
+    // Y, sobre todo: el fallo NO desapareció. Antes de este fix, esta
+    // aserción fallaba — `plan_warnings` no tenía NADA sobre Capa 3.
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    const capa3 = warnings.find((w) => w.code === "capa3_fallida");
+    expect(capa3).toBeDefined();
+    expect(capa3!.message).toContain("Catálogo vacío");
+    expect(capa3!.message).toMatch(/rejilla.*horas.*SÍ se guardaron/i);
+  });
+
+  it("catálogo con contenido → SIN aviso capa3_fallida (no genera ruido cuando todo fue bien)", async () => {
+    const tables = makeCalendarFixture();
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.assignmentsCreated).toBeGreaterThan(0);
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    expect(warnings.find((w) => w.code === "capa3_fallida")).toBeUndefined();
+  });
+});

@@ -549,7 +549,23 @@ function weeksToEvent(
 export async function getMicrocycleSuggestions(
   periodizationId: string,
 ): Promise<MicrocycleSuggestions[]> {
-  const p = await fetchPeriodizationById(periodizationId);
+  let p: PeriodizationDetail | null;
+  try {
+    p = await fetchPeriodizationById(periodizationId);
+  } catch (err) {
+    // Panel NO crítico: `app/(app)/periodization/[id]/page.tsx` ya resolvió y
+    // validó la periodización por su cuenta (fetchPeriodizationById directo,
+    // ANTES del Promise.all donde vive esta llamada). Un fallo AQUÍ (segunda
+    // lectura completa, redundante, solo para derivar sugerencias) no debe
+    // tirar la página entera a error.tsx — se degrada a "sin sugerencias",
+    // mismo criterio que ya usa este fichero más abajo con
+    // `resolveWeekPlansByMicrocycle` ("Nunca bloquear el panel por la
+    // derivación"). Ver bugfix/periodizacion-404-fetchperiodizationbyid-q1
+    // (engram): `fetchPeriodizationById` ahora LANZA ante un error real de
+    // Postgres (antes devolvía `null`, indistinguible de "no existe").
+    console.error("[getMicrocycleSuggestions] fetchPeriodizationById", err);
+    return [];
+  }
   if (!p) return [];
 
   const flat = flattenMicrocycles(p);

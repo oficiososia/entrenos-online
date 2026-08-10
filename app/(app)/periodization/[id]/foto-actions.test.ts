@@ -224,6 +224,7 @@ import {
   upsertZoneDistribution,
   upsertMicrocycleTest,
   deleteMicrocycleTest,
+  upsertMicrocycleNote,
 } from "./foto-actions";
 
 /* -------------------------------------------------------------------------- */
@@ -494,6 +495,74 @@ describe("deleteMicrocycleTest", () => {
     fx.forceDeleteError = "no permission";
     const r = await deleteMicrocycleTest({ microcycleId: MICROCYCLE_UUID });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("upsertMicrocycleNote", () => {
+  it("updates microcycles.notes and revalidates the periodization page", async () => {
+    const r = await upsertMicrocycleNote({
+      microcycleId: MICROCYCLE_UUID,
+      note: "Semana de exámenes, baja disponibilidad",
+    });
+    expect(r.ok).toBe(true);
+    const upd = fx.ops.find(
+      (o) => o.table === "microcycles" && o.kind === "update",
+    );
+    expect(upd).toBeDefined();
+    expect(upd!.values).toEqual({
+      notes: "Semana de exámenes, baja disponibilidad",
+    });
+    expect(revalidatePathMock).toHaveBeenCalledWith(
+      `/periodization/${PERIODIZATION_UUID}`,
+      "page",
+    );
+  });
+
+  it("accepts null to clear the note", async () => {
+    const r = await upsertMicrocycleNote({
+      microcycleId: MICROCYCLE_UUID,
+      note: null,
+    });
+    expect(r.ok).toBe(true);
+    const upd = fx.ops.find((o) => o.table === "microcycles");
+    expect(upd!.values).toEqual({ notes: null });
+  });
+
+  it("trims whitespace and treats a blank string as null", async () => {
+    const r = await upsertMicrocycleNote({
+      microcycleId: MICROCYCLE_UUID,
+      note: "   ",
+    });
+    expect(r.ok).toBe(true);
+    const upd = fx.ops.find((o) => o.table === "microcycles");
+    expect(upd!.values).toEqual({ notes: null });
+  });
+
+  it("rejects an invalid microcycleId", async () => {
+    const r = await upsertMicrocycleNote({
+      microcycleId: "not-a-uuid",
+      note: "hola",
+    });
+    expect(r.ok).toBe(false);
+  });
+
+  it("rejects a note longer than 500 characters", async () => {
+    const r = await upsertMicrocycleNote({
+      microcycleId: MICROCYCLE_UUID,
+      note: "a".repeat(501),
+    });
+    expect(r.ok).toBe(false);
+  });
+
+  it("surfaces a database error", async () => {
+    fx.forceUpdateError = "RLS denied";
+    const r = await upsertMicrocycleNote({
+      microcycleId: MICROCYCLE_UUID,
+      note: "hola",
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("RLS denied");
   });
 });
 

@@ -91,14 +91,19 @@ teardown("persist refreshed session", async () => {
     });
     const page = await context.newPage();
 
+    let navigationOk = false;
     try {
       await page.goto("/dashboard", {
         waitUntil: "commit", // solo necesitamos que el server procese la sesión
-        timeout: 15_000,
+        // El dev server compila bajo demanda y hoy responde despacio bajo
+        // carga (~90s medidos en vivo para /dashboard — ver tests/e2e/
+        // tmp-periodizacion-404-verify.spec.ts). 15s disparaba el aviso de
+        // "no responde" con el servidor simplemente LENTO, no caído.
+        timeout: 120_000,
       });
+      navigationOk = true;
     } catch (err) {
       const msg = (err as Error).message;
-      // Si el servidor no responde, no tocamos coach.json.
       if (
         msg.includes("ERR_CONNECTION_REFUSED") ||
         msg.includes("ECONNREFUSED") ||
@@ -107,19 +112,43 @@ teardown("persist refreshed session", async () => {
         console.warn(
           `[auth.teardown] ⚠ Dev server (${BASE_URL}) no responde — coach.json NO actualizado.`,
         );
-        await context.close();
-        return;
+      } else {
+        // Timeout u otro error: el estado del contexto es ambiguo (¿a medio
+        // navegar? ¿redirigiendo?) — mejor NO sobrescribir coach.json con algo
+        // que no hemos podido verificar. A diferencia de una versión anterior
+        // de este fichero, aquí NO seguimos para "capturar de todos modos": un
+        // teardown que persiste estado sin confirmar que es válido es
+        // exactamente el tipo de instrumento que miente que este arnés existe
+        // para evitar (ver tests/auth.setup.ts).
+        console.warn(
+          `[auth.teardown] ⚠ Navegación a /dashboard falló (${msg}) — ` +
+            `coach.json NO actualizado (no se pudo confirmar el estado resultante).`,
+        );
       }
-      // Timeout u otro error: logueamos pero seguimos para intentar capturar
-      // las cookies que tenga el contexto (pueden ser más frescas que el fichero).
+    }
+
+    // Guard adicional: si SÍ navegamos pero el destino final es /login, la
+    // sesión murió durante el run (o el refresh del propio teardown falló) —
+    // exactamente el mismo criterio que probeStorageState() en auth.setup.ts.
+    // Persistir aquí escribiría un storageState que PARECE válido (puede
+    // conservar cookies sb-* residuales) pero no sirve — el próximo run
+    // fallaría igual, solo que con un diagnóstico más confuso.
+    const landedOnLogin =
+      navigationOk && new URL(page.url()).pathname.startsWith("/login");
+    if (landedOnLogin) {
       console.warn(
-        `[auth.teardown] ⚠ Navegación a /dashboard falló (${msg}). ` +
-          `Se intentará guardar el storageState actual igualmente.`,
+        "[auth.teardown] ⚠ La navegación de cierre acabó en /login — la sesión " +
+          "murió durante el run. coach.json NO actualizado; el próximo " +
+          "'npx playwright test --project=setup' debe re-loguear.",
       );
     }
 
-    // Capturamos el estado DESPUÉS de la navegación (puede incluir cookies rotadas).
-    freshState = await context.storageState() as typeof freshState;
+    // Solo capturamos y persistimos el storageState cuando la navegación
+    // llegó a buen puerto Y no acabó en /login.
+    freshState =
+      navigationOk && !landedOnLogin
+        ? (await context.storageState() as typeof freshState)
+        : { cookies: [], origins: [] };
     await context.close();
   } finally {
     await browser.close();

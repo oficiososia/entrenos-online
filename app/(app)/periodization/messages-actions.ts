@@ -44,9 +44,26 @@ export type MessageActionResult = { ok: true } | { ok: false; error: string };
 /**
  * Hilo de una asignación tal y como lo ve el coach.
  *
- * `null` = la feature no está disponible (migración sin aplicar o lectura
- * fallida) → el sheet oculta la sección entera en vez de pintar un hilo vacío
- * que se leería como "aquí no habéis hablado".
+ * `null` = la feature no está disponible (migración sin aplicar) O la lectura
+ * falló por un motivo real (57014, conexión…) → el sheet oculta la sección
+ * entera en vez de pintar un hilo vacío que se leería como "aquí no habéis
+ * hablado".
+ *
+ * REVISADO (audit/errores-tragados-como-vacio, engram proyecto
+ * entrenos-online): las dos causas SÍ deberían distinguirse — un timeout no
+ * es lo mismo que "la feature no está desplegada", y hoy el coach no lo nota,
+ * ve la sección "Conversación" desaparecer sin más. `fetchThread`
+ * (lib/messages/queries.ts) ya distingue INTERNAMENTE para el logging
+ * (`isMissingRelationError` — un timeout SÍ hace `console.error`, un 42P01
+ * no), pero el valor de retorno no puede llevar esa distinción sin cambiar
+ * este contrato — y su único consumidor,
+ * `components/periodization/assignment-detail-sheet.tsx`
+ * (`ConversationSection`), queda DELIBERADAMENTE fuera de esta ronda de
+ * cambios. Un test (`messages-actions.test.ts`, "DEPLOY-GATED... vs error
+ * genuino") deja el comportamiento actual explícito y protegido. El
+ * gemelo con visibilidad completa SÍ resuelto: `fetchInboxSummary` (misma
+ * ronda) en la bandeja `/mensajes`, cuyas pages/componentes sí estaban en
+ * alcance.
  */
 export async function fetchThreadForAssignment(
   assignmentId: string,

@@ -134,6 +134,18 @@ export function dayInitial(date: Date): string {
   return initials[date.getUTCDay()];
 }
 
+/**
+ * Día de la semana ISO (1=lunes..7=domingo) — mismo convenio que
+ * `athletes.available_days`, `periodization_day_preferences.day_of_week` y
+ * `session-scheduler.ts` (ver sus jsdoc: "1=lunes .. 7=domingo"). `getUTCDay()`
+ * da 0=domingo..6=sábado; esto solo traduce el 0 de domingo a 7 y deja el
+ * resto tal cual.
+ */
+export function isoDayOfWeek(date: Date): number {
+  const day = date.getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Feedback del atleta (workout_assignments.athlete_rpe/athlete_feeling/      */
 /* athlete_feedback) — ver lib/periodization/queries.ts:AssignmentRow para el */

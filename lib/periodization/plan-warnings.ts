@@ -21,12 +21,16 @@ export interface PlanWarning {
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
-   * brecha_nivel | bloque_sin_escalera.
+   * brecha_nivel | bloque_sin_escalera | capa3_fallida |
+   * dia_no_disponible_clonado.
    *
    * Los de la FICHA DEPORTIVA (lesiones y material del atleta) los computa
    * `computeRestrictionWarnings` en `lib/athletes/injuries.ts` y los inyecta
    * `fillFotoGridCore` por este mismo canal: restriccion_lesion |
-   * restriccion_material | restriccion_solo_aviso | restriccion_conflicto.
+   * restriccion_material | restriccion_solo_aviso | restriccion_conflicto |
+   * restriccion_ficha_no_disponible (este último, construido directamente en
+   * `fillFotoGridCore` cuando `loadEngineConstraints` devuelve
+   * `status: 'unknown'` — lectura de la ficha FALLIDA, no "sin restricciones").
    */
   code: string;
   message: string;
@@ -304,6 +308,59 @@ export function schedulerAdjustedWarning(count: number): PlanWarning | null {
   return {
     code: "calendario_ajustado",
     message: `En ${count} ${count === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+  };
+}
+
+/**
+ * Aviso de DÍA NO DISPONIBLE TRAS CLONAR: `clonePeriodizationToAthlete`
+ * (clone-periodization-actions.ts) conserva el DÍA DE LA SEMANA de cada
+ * asignación del plan origen (mismo criterio que `remapPlanDates`: lunes→
+ * lunes, sábado→sábado…), pero eso no comprueba si el atleta DESTINO puede
+ * entrenar ese día (`athletes.available_days`) — antes esto era una pérdida
+ * SILENCIOSA (docblock de clone-level-adaptation.ts). No se corrige moviendo
+ * asignaciones (eso es recolocar el calendario, la complejidad de scheduler
+ * que la estrategia in-place de la adaptación de nivel decidió NO
+ * re-ejecutar): solo se cuenta y se avisa, para que el coach decida —
+ * moverlas a mano (drag&drop ya existe) o ajustar los días disponibles del
+ * atleta. `count` lo calcula `countUnavailableDayAssignments`
+ * (clone-periodization.ts). `null` si `count` es 0. Puro.
+ */
+export function clonedDayAvailabilityWarning(count: number): PlanWarning | null {
+  if (count <= 0) return null;
+  const plural = count !== 1;
+  return {
+    code: "dia_no_disponible_clonado",
+    message: `Este plan es una copia: ${count} ${plural ? "sesiones cayeron" : "sesión cayó"} en el mismo día de la semana que en el plan origen, pero el atleta destino no está disponible ese día (ficha del atleta → días disponibles). El contenido y el nivel SÍ están adaptados; ${plural ? "muévelas" : "muévela"} a mano al día que corresponda, o amplía los días disponibles del atleta.`,
+  };
+}
+
+/**
+ * Aviso de CAPA 3 FALLIDA (docs/specs/planificacion-3-capas): enlazar el
+ * calendario de sesiones con el catálogo (`assignCatalogWorkouts`) y/o
+ * colocar la fuerza (`assignStrengthSessions`) no se completó.
+ *
+ * EL BUG QUE ESTO CIERRA: `fillFotoGridCore` sigue devolviendo `ok: true` en
+ * este caso a propósito (rejilla + horas — Capas 1-2 — SÍ se escribieron y
+ * son un producto válido por sí solas), así que el toast de "Rellenar foto"
+ * ("N semanas · M celdas") sigue anunciando éxito. Sin este aviso, un fallo
+ * total de Capa 3 antes desaparecía en un `catch` mudo (ni `console.error`) y
+ * un `ok: false` de `assignCatalogWorkouts` no dejaba NINGÚN rastro visible —
+ * el coach leía éxito mientras el calendario se quedaba exactamente como
+ * estaba (o a medias). Puro; puede combinar 1 o 2 motivos. `null` si no hubo
+ * ninguno.
+ */
+export function catalogAssignmentFailedWarning(
+  reasons: ReadonlyArray<{ step: "calendario" | "fuerza"; detail: string }>,
+): PlanWarning | null {
+  if (reasons.length === 0) return null;
+  const parts = reasons.map((r) =>
+    r.step === "calendario"
+      ? `el calendario de sesiones (enlazar cada celda de la rejilla con un entreno del catálogo) no se pudo completar: ${r.detail}`
+      : `las sesiones de fuerza no se pudieron colocar en el calendario: ${r.detail}`,
+  );
+  return {
+    code: "capa3_fallida",
+    message: `La rejilla y las horas SÍ se guardaron, pero ${parts.join("; y ")}. El calendario de este plan puede tener menos entrenos concretos de los que esperas (o los mismos de antes de "Rellenar foto"). Revísalo y vuelve a pulsar "Rellenar foto" o "Regenerar" para reintentarlo.`,
   };
 }
 

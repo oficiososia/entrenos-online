@@ -16,6 +16,12 @@
  *      no dependen de que el motor imponga nada.
  *   3. Sin lesiones ni material, la ficha no añade ruido.
  *   4. Si la tabla no está desplegada, la generación sigue como siempre.
+ *   5. Si la LECTURA de la ficha FALLA de verdad (57014, no "no desplegada"),
+ *      el motor lo dice explícitamente (`restriccion_ficha_no_disponible`) en
+ *      vez de tragárselo como "sin restricciones" — audit/errores-tragados-
+ *      como-vacio (engram, proyecto entrenos-online): loadEngineConstraints
+ *      (lib/athletes/injuries-queries.ts) devuelve `status: 'unknown'` para
+ *      este caso, nunca `'ok'` con datos vacíos.
  *
  * Solo interesa el paso 1c (avisos): el fixture no trae objetivos de zona a
  * propósito, así que `fillFotoGridCore` devuelve `ok:false` DESPUÉS de haber
@@ -33,7 +39,15 @@ type Tables = Record<string, Row[]>;
 /** Tablas que deben responder como "todavía no existe" (pre-deploy). */
 type MissingTables = ReadonlySet<string>;
 
-function makeFakeSupabase(tables: Tables, missing: MissingTables = new Set()) {
+/** Tablas que deben responder con un error ARBITRARIO (no 42P01) — modela un
+ * fallo REAL de lectura (57014, conexión…) distinto de "no desplegada". */
+type CustomErrors = Readonly<Record<string, { code: string; message: string }>>;
+
+function makeFakeSupabase(
+  tables: Tables,
+  missing: MissingTables = new Set(),
+  customErrors: CustomErrors = {},
+) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const from = (table: string): any => {
     const filters: Array<(r: Row) => boolean> = [];
@@ -46,6 +60,9 @@ function makeFakeSupabase(tables: Tables, missing: MissingTables = new Set()) {
           data: null,
           error: { code: "42P01", message: `relation "${table}" does not exist` },
         };
+      }
+      if (customErrors[table]) {
+        return { data: null, error: customErrors[table] };
       }
       const src = tables[table] ?? (tables[table] = []);
       const matched = src.filter((r) => filters.every((f) => f(r)));
@@ -178,9 +195,10 @@ function injuryRow(over: Row = {}): Row {
 async function persistedWarnings(
   opts: FixtureOpts,
   missing?: MissingTables,
+  customErrors?: CustomErrors,
 ): Promise<Array<{ code: string; message: string }>> {
   const tables = makeTables(opts);
-  await fillFotoGridCore(makeFakeSupabase(tables, missing), "P1", "overwrite");
+  await fillFotoGridCore(makeFakeSupabase(tables, missing, customErrors), "P1", "overwrite");
   return (tables.plan_warnings ?? []).map((w) => ({
     code: String(w.code),
     message: String(w.message),
@@ -254,5 +272,22 @@ describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
     );
     expect(codes).toContain("sin_evento");
     expect(codes.filter((c) => c.startsWith("restriccion_"))).toEqual([]);
+  });
+
+  it("FALLO REAL (57014, no 'no desplegada') leyendo lesiones → aviso EXPLÍCITO, nunca silencio ni 'sin restricciones'", async () => {
+    const warnings = await persistedWarnings({}, undefined, {
+      athlete_injuries: { code: "57014", message: "canceling statement due to statement timeout" },
+    });
+    const codes = warnings.map((w) => w.code);
+    // El resto de avisos del motor (no relacionados con la ficha) sigue saliendo.
+    expect(codes).toContain("sin_evento");
+    // Y la ficha, en vez de callarse, avisa que NO pudo leerse.
+    expect(codes).toContain("restriccion_ficha_no_disponible");
+    const aviso = warnings.find((w) => w.code === "restriccion_ficha_no_disponible")!;
+    expect(aviso.message).not.toMatch(/sin restricciones|no tiene lesiones/i);
+    // NUNCA sale disfrazado de "solo aviso normal" (que sí sale cuando la
+    // lectura fue correcta pero el motor F0 no impone) ni de un conflicto —
+    // son canales distintos con causas distintas.
+    expect(codes).not.toContain("restriccion_conflicto");
   });
 });

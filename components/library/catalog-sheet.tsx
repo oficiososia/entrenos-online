@@ -72,6 +72,7 @@ import {
   type LadderViewMode,
 } from "@/components/library/ladder-preview";
 import { LadderCurve } from "@/components/library/ladder-curve";
+import { useLadderMode, LADDER_MODES } from "@/components/library/use-ladder-mode";
 import {
   classifyLadderHealth,
   type LadderHealthVerdict,
@@ -193,46 +194,10 @@ interface CatalogSheetProps {
   activeDisc: SidebarDisc;
 }
 
-/** Clave de la preferencia "ver progresiones" en la rejilla (localStorage). */
-const SHOW_LADDERS_KEY = "catalog-sheet:show-ladders";
-
-/** Suscriptores del toggle: permiten que varias instancias no se desincronicen. */
-const showLaddersListeners = new Set<() => void>();
-
-function subscribeShowLadders(onChange: () => void) {
-  showLaddersListeners.add(onChange);
-  return () => showLaddersListeners.delete(onChange);
-}
-
-/** Valores válidos del modo, para no fiarse de lo que haya en localStorage. */
-const LADDER_MODES: readonly LadderViewMode[] = ["off", "compact", "full"];
-
-function readLadderMode(): LadderViewMode {
-  const saved = window.localStorage.getItem(SHOW_LADDERS_KEY);
-  return LADDER_MODES.includes(saved as LadderViewMode)
-    ? (saved as LadderViewMode)
-    : "compact";
-}
-
-/**
- * Cuánto se enseña de la escalera en la rejilla, recordado entre visitas y
- * leído sin romper la hidratación: el servidor no tiene localStorage, así que
- * su snapshot es SIEMPRE el valor por defecto y React reconcilia en el
- * cliente. `useSyncExternalStore` es el mecanismo previsto para esto — evita
- * el `setState` dentro de un efecto (que además parpadea al primer pintado).
- */
-function useLadderMode(): [LadderViewMode, (next: LadderViewMode) => void] {
-  const value = React.useSyncExternalStore(
-    subscribeShowLadders,
-    readLadderMode,
-    () => "compact" as LadderViewMode,
-  );
-  const set = React.useCallback((next: LadderViewMode) => {
-    window.localStorage.setItem(SHOW_LADDERS_KEY, next);
-    for (const listener of showLaddersListeners) listener();
-  }, []);
-  return [value, set];
-}
+/* El modo de progresión (`useLadderMode`) vivía aquí como barra global de la
+   hoja. Se mudó a `use-ladder-mode.ts` y su control a la pantalla de la celda,
+   que es donde la pregunta "¿cuánto quiero ver de esta escalera?" significa
+   algo. La hoja sigue leyendo la misma preferencia. */
 
 // Keep SCAFFOLD_LEVELS_DISPLAY for fillDown compatibility (N1..N10 descending used in filter)
 const SCAFFOLD_LEVELS_DISPLAY = [...SCAFFOLD_LEVELS].reverse() as number[];

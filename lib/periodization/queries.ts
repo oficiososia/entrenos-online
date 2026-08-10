@@ -290,12 +290,35 @@ export interface MesocycleRow {
   microcycles: MicrocycleRow[];
 }
 
+/**
+ * Ver `PeriodizationDetail.data_issues`. Mismo contrato que `FotoDataIssue`
+ * (lib/periodization/fetch-foto-core.ts): una consulta SECUNDARIA (no Q1 — Q1
+ * ya se propaga como excepción vía `throwOnQueryError`, así que si llegamos a
+ * construir un `PeriodizationDetail` es porque el ESQUELETO del plan es de
+ * fiar) que falló y degradó con gracia en vez de tumbar la carga entera.
+ */
+export interface PeriodizationDataIssue {
+  query: "assignments" | "workouts" | "sessions";
+  /** Mensaje crudo de Postgres/PostgREST (logging/soporte; la UI lo resume con un label en español). */
+  message: string;
+}
+
 export interface PeriodizationDetail {
   id: string;
   name: string;
   start_date: string;
   end_date: string;
   notes: string | null;
+  /**
+   * Preferencias/restricciones que SÍ alimentan el prompt del copiloto que
+   * diseña el plan (`lib/ai/periodization-draft-prompt.ts`) — DISTINTO de
+   * `notes` (memoria libre del coach, la IA nunca la lee). Columna
+   * `periodizations.preferences_text`, migración
+   * 20260809130000_periodization_preferences_text.sql. `null` tanto si el
+   * coach no ha escrito nada como si la migración aún no está aplicada en
+   * este entorno (fallback defensivo en el SELECT, ver Q1a más abajo).
+   */
+  preferences_text: string | null;
   created_at: string;
   methodology_id: string | null;
   athlete: {
@@ -308,6 +331,20 @@ export interface PeriodizationDetail {
     available_days: number[] | null;
   };
   mesocycles: MesocycleRow[];
+  /**
+   * Bugfix (mismo síntoma que `PeriodizationFoto.data_issues`, hermano del
+   * mismo día — ver fetch-foto-core.ts): labels de las consultas SECUNDARIAS
+   * de `fetchPeriodizationById` (Q2 asignaciones, Q3a workouts, Q3b sesiones)
+   * que FALLARON, p.ej. 57014 por statement_timeout. Antes esto degradaba EN
+   * SILENCIO — un plan real con 214 asignaciones podía pintarse con
+   * `assignments: []` en cada microciclo, EXACTAMENTE igual que un plan recién
+   * creado sin nada asignado todavía. Vacío = todas las consultas fueron
+   * bien. Cuando NO está vacío, `assignments`/`workout`/`session` en las filas
+   * afectadas pueden estar INCOMPLETOS (no es "no hay dato", es "no se pudo
+   * leer") — la UI (`app/(app)/periodization/[id]/page.tsx`) lo pinta con un
+   * aviso explícito en vez de dejar que se lea como "plan vacío".
+   */
+  data_issues?: PeriodizationDataIssue[];
 }
 
 /**
@@ -518,6 +555,11 @@ interface RawPeriodMeta {
   start_date: string;
   end_date: string;
   notes: string | null;
+  /** Ver PeriodizationDetail.preferences_text. Ausente del objeto (no
+   * `undefined` explícito) cuando Q1a tuvo que caer al SELECT sin la columna
+   * — el fallback de más abajo la deja `undefined` y el mapeo final la
+   * normaliza a `null`. */
+  preferences_text?: string | null;
   created_at: string;
   methodology_id: string | null;
   athletes: {
@@ -583,66 +625,218 @@ interface RawSessionFull {
   }>;
 }
 
+/**
+ * Nombre del plan (un SELECT de una sola columna) — para resolver la migaja
+ * de pan del segmento `[id]` desde `app/(app)/periodization/[id]/layout.tsx`
+ * SIN pagar el coste de `fetchPeriodizationById` (mesociclos + microciclos +
+ * asignaciones enteras). El layout corre para TODA la subruta
+ * (`/periodization/[id]`, `/objetivos`, futuras rutas hijas) y sobrevive a
+ * que la page hija haga `notFound()` (o aún no haya hidratado), así que el
+ * nombre llega a la migaja aunque la page nunca registre su propio
+ * `<SetBreadcrumbLabel>` — el bug de fondo del uuid crudo en la cabecera
+ * (P1 Review 2.0).
+ */
+export const fetchPeriodizationName = cache(
+  async function fetchPeriodizationName(
+    id: string,
+  ): Promise<{ id: string; name: string } | null> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("periodizations")
+      .select("id, name")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      console.error("[fetchPeriodizationName]", error);
+      return null;
+    }
+    return data;
+  },
+);
+
+/**
+ * Un error de Postgres/PostgREST en las consultas Q1 de
+ * `fetchPeriodizationById` (timeout 57014, fallo de conexión, lo que sea) NO
+ * es lo mismo que "el plan no existe": antes `fetchPeriodizationById`
+ * devolvía `null` en AMBOS casos y las pages
+ * (`app/(app)/periodization/[id]/page.tsx`, `.../objetivos/page.tsx`)
+ * llamaban `notFound()` sobre ese `null` sin distinguir — un timeout
+ * transitorio bajo carga se disfrazaba de "Página no encontrada" para un
+ * plan real, del coach, con RLS correcta. Este helper hace la distinción
+ * explícita: un error de verdad se PROPAGA como excepción (las pages la
+ * dejan subir sin capturarla → cae en el `error.tsx` más cercano, con
+ * reintento) — `null` queda reservado EXCLUSIVAMENTE para "de verdad no hay
+ * fila" (id inexistente, o el atleta oculto por RLS). Ver
+ * bugfix/periodizacion-404-fetchperiodizationbyid-q1 (engram, proyecto
+ * entrenos-online).
+ */
+function throwOnQueryError(
+  context: string,
+  periodizationId: string,
+  error: Pick<PostgrestError, "code" | "message"> | null,
+): void {
+  if (!error) return;
+  console.error(`[fetchPeriodizationById] ${context}`, error);
+  throw new Error(
+    `[fetchPeriodizationById] ${context} (periodización ${periodizationId}): ${error.message} (código ${error.code ?? "?"})`,
+  );
+}
+
 export async function fetchPeriodizationById(
   id: string,
 ): Promise<PeriodizationDetail | null> {
   const supabase = await createClient();
 
   // -----------------------------------------------------------------------
-  // Q1 — periodization meta + athlete + mesocycles + microcycles (NO assignments).
-  // Keeping assignments out of Q1 prevents the deep nested join from timing out
-  // when a periodization has >100 workout_assignments.
-  // Run in parallel with lookup tables.
+  // Q1a/Q1b/Q1c — periodization+athlete / mesocycles / microcycles, en TRES
+  // consultas PLANAS en vez de un embed anidado de 3 niveles (NO assignments
+  // todavía — igual que antes, ver Q2 más abajo). Mismo tratamiento que
+  // `fetchUserSessions` (más abajo en este módulo, comentario "root cause of
+  // the 57014 timeout"): el embed `periodizations -> mesocycles ->
+  // microcycles` obligaba a PostgREST a resolver, DENTRO de una única
+  // sentencia, la RLS EXISTS correlacionada de `mesocycles_owner` Y
+  // `microcycles_owner` (cada policy es su propio JOIN periodizations+
+  // athletes — ver `pg_policies`, `auth.uid()` sin envolver en `(select …)`)
+  // anidada 3 niveles de profundidad — el planner "expande políticas en
+  // cascada" (mismo síntoma que ya diagnosticó y arregló
+  // supabase/migrations/20260629110000_rls_security_definer_helpers_fix_plan_explosion.sql
+  // para otras tablas) y el rol `authenticated` tiene `statement_timeout=8s`.
+  //
+  // Separado en 3 sentencias planas, cada una con como mucho un nivel de RLS
+  // que resolver y filtrando por columna indexada (verificado contra el
+  // proyecto Supabase vía MCP — ambos índices ya existen, no hace falta
+  // migración):
+  //   Q1a — periodizations.eq(id) + athletes!inner (igual que antes).
+  //   Q1b — mesocycles.eq(periodization_id) → mesocycles_periodization_idx.
+  //   Q1c — microcycles.in(mesocycle_id)    → microcycles_meso_idx.
+  // Q1c depende de los ids que devuelve Q1b, así que no puede ir en el mismo
+  // Promise.all — Q1a y Q1b sí (ninguna depende de la otra).
+  //
+  // El orden de mesociclos/microciclos NO depende de la BD: el ensamblado de
+  // más abajo ya reordena en memoria por `start_date`/`week_start` — el
+  // `.order()` de aquí abajo es gratis con estos índices, no una garantía
+  // que el resto de la función necesite.
   // -----------------------------------------------------------------------
 
+  interface RawMesocycleMetaRow {
+    id: string;
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    order_index: number;
+    notes: string | null;
+    weekly_hours_target: number | null;
+    coach_block_mode: string | null;
+  }
+  type RawMicroNoAssignments = Omit<RawMicro, "workout_assignments">;
   // Reuse RawPeriodMeta but omit workout_assignments from the microcycles shape
   type RawPeriodMetaNoAssignments = Omit<RawPeriodMeta, "mesocycles"> & {
-    mesocycles: Array<{
-      id: string;
-      phase_id: number;
-      start_date: string;
-      end_date: string;
-      order_index: number;
-      notes: string | null;
-      weekly_hours_target: number | null;
-      coach_block_mode: string | null;
-      microcycles: Array<Omit<RawMicro, "workout_assignments">>;
-    }>;
+    mesocycles: Array<RawMesocycleMetaRow & { microcycles: RawMicroNoAssignments[] }>;
   };
 
-  const [q1Result, phases, disciplines, levelMap] = await Promise.all([
-    supabase
-      .from("periodizations")
-      .select(
-        `
-        id, name, start_date, end_date, notes, created_at, methodology_id,
-        athletes!inner (
-          id, first_name, last_name, weekly_hours_target, available_days,
-          athlete_discipline_levels ( discipline_id, level_id )
-        ),
-        mesocycles (
-          id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target, coach_block_mode,
-          microcycles (
-            id, mesocycle_id, week_start, intensity_target, notes, target_tss, microcycle_type
-          )
-        )
-      `,
+  // Select de Q1a con `preferences_text` (periodizations.preferences_text,
+  // migración 20260809130000_periodization_preferences_text.sql) + fallback
+  // defensivo si esa columna no existe todavía en algún entorno (42703) —
+  // mismo patrón que `generated_status` en Q2 más abajo
+  // (`hasGeneratedStatusColumn`): reintenta SIN la columna en vez de tirar
+  // toda la ficha del plan a un error por un SELECT con una columna ausente.
+  // IIFE (no una función aparte) para poder cerrar sobre `supabase`/`id` y
+  // seguir siendo UNA promesa dentro del Promise.all de abajo — Q1a corre en
+  // paralelo con Q1b/phases/disciplines/levelMap en el caso normal (columna
+  // presente, sin reintento) igual que antes de este cambio.
+  const periodizationMetaQuery = (async () => {
+    const BASE_SELECT = `
+      id, name, start_date, end_date, notes, created_at, methodology_id,
+      athletes!inner (
+        id, first_name, last_name, weekly_hours_target, available_days,
+        athlete_discipline_levels ( discipline_id, level_id )
       )
+    `;
+    let data: unknown;
+    let error: Pick<PostgrestError, "code" | "message"> | null;
+    ({ data, error } = await supabase
+      .from("periodizations")
+      .select(`preferences_text, ${BASE_SELECT}`)
       .eq("id", id)
-      .maybeSingle(),
-    fetchTrainingPhases(),
-    fetchDisciplinesByIdMap(),
-    fetchLevelIdToNMap(),
-  ]);
+      .maybeSingle());
 
-  if (q1Result.error) {
-    console.error("[fetchPeriodizationById] query1", q1Result.error);
-    return null;
+    if (error && isMissingColumnError(error)) {
+      console.warn(
+        "[fetchPeriodizationById] columna periodizations.preferences_text no existe todavía (migración sin aplicar) — sirviendo el plan sin preferencias",
+      );
+      ({ data, error } = await supabase
+        .from("periodizations")
+        .select(BASE_SELECT)
+        .eq("id", id)
+        .maybeSingle());
+    }
+    return { data, error };
+  })();
+
+  const [periodizationResult, mesocyclesResult, phases, disciplines, levelMap] =
+    await Promise.all([
+      periodizationMetaQuery,
+      supabase
+        .from("mesocycles")
+        .select(
+          "id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target, coach_block_mode",
+        )
+        .eq("periodization_id", id)
+        .order("order_index", { ascending: true }),
+      fetchTrainingPhases(),
+      fetchDisciplinesByIdMap(),
+      fetchLevelIdToNMap(),
+    ]);
+
+  // Un error aquí es un FALLO de la consulta (timeout 57014, conexión...), no
+  // una señal de que el plan no existe: se PROPAGA (throwOnQueryError) para
+  // que la page caiga en error.tsx en vez de mentir con notFound(). Cero
+  // filas SÍ es "no existe" (id inexistente, o el atleta oculto por RLS):
+  // `.maybeSingle()` las distingue de un error — devuelve `data: null, error:
+  // null`, nunca lanza por "0 filas".
+  throwOnQueryError("query1a (periodización + atleta)", id, periodizationResult.error);
+  if (!periodizationResult.data) return null;
+  throwOnQueryError("query1b (mesociclos)", id, mesocyclesResult.error);
+
+  const periodizationMeta = periodizationResult.data as unknown as Omit<
+    RawPeriodMeta,
+    "mesocycles"
+  >;
+  if (!periodizationMeta.athletes) return null;
+
+  const rawMesocyclesFlat = (mesocyclesResult.data ??
+    []) as unknown as RawMesocycleMetaRow[];
+  const mesocycleIds = rawMesocyclesFlat.map((m) => m.id);
+
+  let rawMicrocyclesFlat: RawMicroNoAssignments[] = [];
+  if (mesocycleIds.length > 0) {
+    const microcyclesResult = await supabase
+      .from("microcycles")
+      .select(
+        "id, mesocycle_id, week_start, intensity_target, notes, target_tss, microcycle_type",
+      )
+      .in("mesocycle_id", mesocycleIds)
+      .order("week_start", { ascending: true });
+
+    throwOnQueryError("query1c (microciclos)", id, microcyclesResult.error);
+    rawMicrocyclesFlat = (microcyclesResult.data ??
+      []) as unknown as RawMicroNoAssignments[];
   }
-  if (!q1Result.data) return null;
 
-  const rawMeta = q1Result.data as unknown as RawPeriodMetaNoAssignments;
-  if (!rawMeta.athletes) return null;
+  const microsByMesocycle = new Map<string, RawMicroNoAssignments[]>();
+  for (const mc of rawMicrocyclesFlat) {
+    const arr = microsByMesocycle.get(mc.mesocycle_id);
+    if (arr) arr.push(mc);
+    else microsByMesocycle.set(mc.mesocycle_id, [mc]);
+  }
+
+  const rawMeta: RawPeriodMetaNoAssignments = {
+    ...periodizationMeta,
+    mesocycles: rawMesocyclesFlat.map((m) => ({
+      ...m,
+      microcycles: microsByMesocycle.get(m.id) ?? [],
+    })),
+  };
 
   // Collect all microcycle IDs so we can fetch their assignments separately.
   const allMicrocycleIds = rawMeta.mesocycles.flatMap((m) =>
@@ -664,6 +858,17 @@ export async function fetchPeriodizationById(
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
     "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss";
+
+  // Ver `PeriodizationDetail.data_issues`: consultas SECUNDARIAS (Q2, Q3a,
+  // Q3b) que fallan degradan con gracia (regla 2: Q1 ya confirmó que el plan
+  // EXISTE, así que un timeout aquí no debe tirar el detalle a 404) pero el
+  // fallo se COLECCIONA en vez de desaparecer en un simple console.error —
+  // la interfaz lo pinta para que "cero asignaciones" no se lea igual que
+  // "no se pudo leer si había asignaciones".
+  const dataIssues: PeriodizationDataIssue[] = [];
+  function describeQueryError(error: Pick<PostgrestError, "code" | "message">): string {
+    return `${error.message}${error.code ? ` (código ${error.code})` : ""}`;
+  }
 
   let allAssignments: RawAssignment[] = [];
   let hasGeneratedStatusColumn = true;
@@ -704,7 +909,11 @@ export async function fetchPeriodizationById(
       // así que un timeout aquí NO debe tirar todo el detalle a null (page.tsx llama
       // notFound() sobre null -> 404 engañoso para un timeout transitorio). Cae a un
       // plan sin asignaciones — misma forma que una periodización recién creada, que
-      // la UI ya soporta.
+      // la UI ya soporta. REGLA 2: el fallo se colecciona (data_issues) para que la
+      // interfaz lo pinte — "cero asignaciones" no puede leerse igual que "no se
+      // pudo comprobar si había asignaciones" (bug real: un plan con 214
+      // asignaciones se pintaba idéntico a uno recién creado bajo un 57014).
+      dataIssues.push({ query: "assignments", message: describeQueryError(asgError) });
       asgData = [];
     }
     allAssignments = (asgData ?? []) as unknown as RawAssignment[];
@@ -879,11 +1088,15 @@ export async function fetchPeriodizationById(
     console.error("[fetchPeriodizationById] query3a (workouts)", workoutsResult.error);
     // Degrada con gracia (ver nota en query2 más arriba): las asignaciones que
     // referencian estos ids quedan con workout: null (mapWorkoutSummary ya
-    // maneja null) en vez de tirar el detalle entero a 404.
+    // maneja null) en vez de tirar el detalle entero a 404. REGLA 2: se
+    // colecciona — un `workout: null` por error de lectura no puede leerse
+    // igual que un `workout_id` que de verdad no resolvió a nada.
+    dataIssues.push({ query: "workouts", message: describeQueryError(workoutsResult.error) });
   }
   if (sessionsResult.error) {
     console.error("[fetchPeriodizationById] query3b (sessions)", sessionsResult.error);
     // Idem: las asignaciones afectadas quedan con session: null.
+    dataIssues.push({ query: "sessions", message: describeQueryError(sessionsResult.error) });
   }
 
   for (const w of (workoutsResult.data ?? []) as unknown as RawWorkoutFull[]) {
@@ -997,6 +1210,7 @@ export async function fetchPeriodizationById(
     start_date: raw.start_date,
     end_date: raw.end_date,
     notes: raw.notes,
+    preferences_text: raw.preferences_text ?? null,
     created_at: raw.created_at,
     methodology_id: raw.methodology_id,
     athlete: {
@@ -1008,6 +1222,7 @@ export async function fetchPeriodizationById(
       available_days: rawAthletes.available_days ?? null,
     },
     mesocycles,
+    data_issues: dataIssues,
   };
 }
 

@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { MesocycleModePanel } from "./mesocycle-mode-panel";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { updateMesocycle } from "@/app/(app)/periodization/actions";
+import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
 
 interface MesocycleBarProps {
   phase: TrainingPhaseRow;
@@ -30,12 +32,32 @@ interface MesocycleBarProps {
   /** Horas/semana del atleta (para mostrar herencia). */
   athleteWeeklyHoursTarget?: number | null;
   /**
-   * Objetivo/notas corto del mesociclo (mesocycles.notes). Obj1 (backlog
-   * Review 2.0 #1, docs/specs/autoria-directa-entrenador/review-2-backlog.md):
-   * editable inline en este mismo sitio, junto a las horas. Opcional/nullable
+   * `mesocycles.notes` — YA NO es el campo "Objetivo del bloque" (fusión
+   * docs/specs pendiente de archivar: esa etiqueta ahora es SOLO
+   * `coach_block_objective`, ver `coachBlockObjective` más abajo).
+   * `notes` queda como pass-through de solo lectura: `persistHours` sigue
+   * teniendo que reenviarlo tal cual en cada guardado de horas porque
+   * `updateMesocycle` (app/(app)/periodization/actions.ts) exige el campo en
+   * su payload y sobrescribe la fila entera (no hay merge parcial en
+   * servidor) — pero esta barra ya NO lo edita ni lo pinta. Opcional/nullable
    * como el resto de campos de MesocycleRow (lib/periodization/queries.ts).
    */
   notes?: string | null;
+  /**
+   * `mesocycles.coach_block_objective` — LA fuente única de "Objetivo del
+   * bloque" (fusión docs/specs pendiente de archivar: antes esta barra
+   * editaba `notes`, que competía en la misma etiqueta con el paso
+   * "Objetivos de los bloques"; ahora las dos superficies escriben la MISMA
+   * columna). `MesocycleRow` (lib/periodization/queries.ts) no selecciona
+   * esta columna — el padre (`PeriodizationTimeline`) la resuelve con un
+   * self-fetch propio (`fetchMesocyclesForModePicker`, UNA vez para todo el
+   * timeline, no una por barra) y la reparte por prop. `undefined`/ausente se
+   * trata igual que `null` (sin objetivo) — no hay distinción de "cargando"
+   * aquí: el fetch del padre es rápido y, si aún no resolvió cuando el coach
+   * pulsa para editar, `initialDraft` se siembra en el momento del click, no
+   * en el render inicial.
+   */
+  coachBlockObjective?: string | null;
   /**
    * Modo de bloque actual del mesociclo (Increment 2,
    * mesocycles.coach_block_mode — ver lib/periodization/block-modes.ts).
@@ -59,10 +81,10 @@ interface MesocycleBarProps {
    * UUID de ESTE mesociclo (mesocycles.id). Se reenvía a MesocycleModePanel
    * como `initialMesocycleId` para que el popover abra directamente en el
    * mesociclo cuyo badge pulsó el coach, en vez de siempre el primero del
-   * plan. También habilita la edición inline de horas/objetivo (Obj1): sin
-   * este prop no hay id al que llamar `updateMesocycle`, así que esos campos
-   * caen a su fallback de solo lectura (o no se muestran, en el caso del
-   * objetivo, que antes de Obj1 no se mostraba en absoluto).
+   * plan. También habilita la edición inline de horas (Obj1: sin este prop no
+   * hay id al que llamar `updateMesocycle`, así que ese campo cae a su
+   * fallback de solo lectura). El objetivo del bloque, además, exige
+   * `periodizationId` (ver ese prop) — sin los dos juntos no se muestra.
    */
   mesocycleId?: string;
   /**
@@ -119,11 +141,15 @@ function validateHoursDraft(raw: string): ValidateResult {
   return { ok: true, value: String(n) };
 }
 
-function validateNotesDraft(raw: string): ValidateResult {
+/** Límite de 500 — calza con el CHECK de `coach_block_objective`
+ * (mesocycles_coach_block_objective_len_check, 20260720130000) y con el
+ * `objectiveTextSchema`/`maxLength` que ya validan el mismo campo en
+ * mesocycle-mode-actions.ts / mesocycle-mode-panel.tsx. */
+function validateObjectiveDraft(raw: string): ValidateResult {
   const trimmed = raw.trim();
   if (trimmed === "") return { ok: true, value: null };
-  if (trimmed.length > 2000) {
-    return { ok: false, message: "El objetivo no puede superar los 2000 caracteres." };
+  if (trimmed.length > 500) {
+    return { ok: false, message: "El objetivo no puede superar los 500 caracteres." };
   }
   return { ok: true, value: trimmed };
 }
@@ -261,87 +287,109 @@ export function MesocycleBar({
   weeklyHoursTarget,
   athleteWeeklyHoursTarget,
   notes,
+  coachBlockObjective,
   coachBlockMode,
   periodizationId,
   mesocycleId,
   structureMenu,
 }: MesocycleBarProps) {
   const router = useRouter();
-  const [pending, startTransition] = React.useTransition();
 
-  // Último estado local (optimista mientras se guarda, confirmado si el
-  // guardado tiene éxito) para los dos campos que este componente puede
-  // escribir (weekly_hours_target, notes). `null` = "sin escritura local
-  // todavía, confiar en las props del servidor". SOLO lo tocan los handlers
-  // de `persist` (al empezar a guardar y, si falla, al deshacer) — nunca un
-  // efecto que resincronice con props; ver el comentario de MesoInlineField
-  // sobre por qué se evita el patrón set-state-in-effect de TargetTssInput.
-  //
-  // Ambos campos viven en un ÚNICO estado (en vez de uno por editor) a
-  // propósito: `updateMesocycle` persiste las dos columnas JUNTAS en cada
-  // llamada (no hay merge parcial en servidor — ver actions.ts:347-383). Si
-  // cada editor llevara su propio estado local y leyera el OTRO campo de la
-  // prop (potencialmente desactualizada mientras el `router.refresh()` del
-  // primer guardado todavía no resuelve), editar horas y luego objetivo en
-  // rápida sucesión podría revertir en silencio el primer guardado. Un único
-  // `confirmed` compartido, con `persist` siempre leyendo de ahí para el
-  // campo "no tocado", elimina esa carrera.
-  const [confirmed, setConfirmed] = React.useState<{
-    hours: number | null;
-    notes: string | null;
-  } | null>(null);
+  // Horas/semana (mesocycles.weekly_hours_target, via updateMesocycle) y
+  // objetivo (mesocycles.coach_block_objective, via
+  // saveMesocycleBlockObjective) son HOY dos columnas independientes que se
+  // guardan con DOS acciones distintas — a diferencia de antes (Obj1), cuando
+  // horas y "notes" viajaban JUNTAS en la misma llamada a `updateMesocycle` y
+  // por eso necesitaban compartir un único estado `confirmed` (evitar que
+  // guardar una campo con una prop desactualizada pisara el otro). Esa razón
+  // ya no aplica: cada campo lleva su propio estado local + su propia
+  // transition, y pueden guardarse en paralelo sin pisarse.
+  const [pendingHours, startHoursTransition] = React.useTransition();
+  const [pendingObjective, startObjectiveTransition] = React.useTransition();
+  const pending = pendingHours || pendingObjective;
 
-  const currentHoursOverride = confirmed ? confirmed.hours : (weeklyHoursTarget ?? null);
-  const currentNotes = confirmed ? confirmed.notes : (notes ?? null);
+  // `{ value } | null`: el `null` EXTERIOR distingue "sin escritura local
+  // todavía, confiar en la prop del servidor" de `{ value: null }` ("edición
+  // local que borró el campo" — un `null` A SECAS aquí sería ambiguo con ese
+  // caso). Optimista mientras se guarda; solo lo tocan los handlers de
+  // persist (al empezar a guardar y, si falla, al deshacer) — nunca un efecto
+  // que resincronice con props (ver el comentario de MesoInlineField sobre
+  // por qué se evita el patrón set-state-in-effect de TargetTssInput).
+  const [confirmedHours, setConfirmedHours] = React.useState<{ value: number | null } | null>(null);
+  const [confirmedObjective, setConfirmedObjective] = React.useState<{ value: string | null } | null>(null);
+
+  const currentHoursOverride = confirmedHours ? confirmedHours.value : (weeklyHoursTarget ?? null);
+  const currentObjective = confirmedObjective ? confirmedObjective.value : (coachBlockObjective ?? null);
 
   // Valor efectivo: override del mesociclo o herencia del atleta.
   const effectiveHours = currentHoursOverride ?? athleteWeeklyHoursTarget ?? null;
   const isInherited = currentHoursOverride == null && athleteWeeklyHoursTarget != null;
 
-  function persist(patch: { hours?: number | null; notes?: string | null }) {
+  function persistHours(nextHours: number | null) {
     if (!mesocycleId) return;
-    const nextHours = patch.hours !== undefined ? patch.hours : currentHoursOverride;
-    const nextNotes = patch.notes !== undefined ? patch.notes : currentNotes;
-    if (nextHours === currentHoursOverride && nextNotes === currentNotes) return; // sin cambios reales
+    if (nextHours === currentHoursOverride) return; // sin cambios reales
 
-    // Snapshot para deshacer si falla el guardado.
-    const rollbackTo = confirmed;
-    // Optimista: refleja el valor nuevo YA, sin esperar el round-trip. El
-    // editor ya se cerró (MesoInlineField.commit hace setEditing(false)
-    // antes de llamar a onCommit/persist) — si esperásemos a que
-    // updateMesocycle resuelva para actualizar `confirmed`, la barra
-    // parpadearía de vuelta al valor ANTIGUO (props todavía sin refrescar)
-    // durante ese hueco y luego saltaría al nuevo. Actualizar aquí, fuera de
-    // `startTransition`, hace que ese cambio se pinte con prioridad normal
-    // (inmediata), mientras que `pending` (dentro de la transition) solo
-    // gobierna el disabled de los disparadores durante el guardado real.
-    setConfirmed({ hours: nextHours, notes: nextNotes });
+    const rollbackTo = confirmedHours;
+    // Optimista: ver el comentario de más arriba (mismo motivo que antes).
+    setConfirmedHours({ value: nextHours });
 
-    startTransition(async () => {
+    startHoursTransition(async () => {
       const res = await updateMesocycle(mesocycleId, {
         phase_id: phase.id,
         start_date: start,
         end_date: end,
-        notes: nextNotes,
+        // Pass-through SIN editar: notes ya no es "Objetivo del bloque" (ver
+        // el docblock del prop), pero updateMesocycle sigue exigiéndolo en su
+        // payload (sobrescribe la fila entera, no hay merge parcial).
+        notes: notes ?? null,
         weekly_hours_target: nextHours,
       });
       if (!res.ok) {
         toast.error(res.error);
-        setConfirmed(rollbackTo); // deshace el optimismo
+        setConfirmedHours(rollbackTo); // deshace el optimismo
         return;
       }
-      if (patch.hours !== undefined) {
-        toast.success(
-          nextHours === null
-            ? "Ahora hereda las horas/semana del atleta."
-            : `${nextHours} h/semana guardadas para este bloque.`,
-        );
-      } else {
-        toast.success(nextNotes === null ? "Objetivo del bloque borrado." : "Objetivo del bloque guardado.");
-      }
+      toast.success(
+        nextHours === null
+          ? "Ahora hereda las horas/semana del atleta."
+          : `${nextHours} h/semana guardadas para este bloque.`,
+      );
       router.refresh();
     });
   }
+
+  function persistObjective(nextObjective: string | null) {
+    if (!mesocycleId || !periodizationId) return;
+    if (nextObjective === currentObjective) return; // sin cambios reales
+
+    const rollbackTo = confirmedObjective;
+    setConfirmedObjective({ value: nextObjective });
+
+    startObjectiveTransition(async () => {
+      const res = await saveMesocycleBlockObjective({
+        periodizationId,
+        mesocycleId,
+        objectiveText: nextObjective,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        setConfirmedObjective(rollbackTo); // deshace el optimismo
+        return;
+      }
+      toast.success(
+        nextObjective === null ? "Objetivo del bloque borrado." : "Objetivo del bloque guardado.",
+      );
+      router.refresh();
+    });
+  }
+
+  // Sugerencia de arranque por fase (fusión "Objetivo del bloque"): SOLO
+  // decorativa mientras no hay objetivo real — nunca se guarda por sí sola
+  // (ni aquí ni en mesocycle-mode-panel.tsx, que usa el MISMO mapa como
+  // placeholder del Textarea del paso "Objetivos de los bloques").
+  const objectiveSuggestion =
+    phase.code in NOTE_BY_PHASE ? NOTE_BY_PHASE[phase.code as MacroPhaseCode] : null;
+  const hasRealObjective = !!currentObjective && currentObjective.trim().length > 0;
 
   const [modeOpen, setModeOpen] = React.useState(false);
   const [inverseActive, setInverseActive] = React.useState(false);
@@ -442,38 +490,62 @@ export function MesocycleBar({
             initialDraft={currentHoursOverride != null ? String(currentHoursOverride) : ""}
             type="number"
             placeholder="h/sem"
-            pending={pending}
+            pending={pendingHours}
             validate={validateHoursDraft}
-            onCommit={(value) => persist({ hours: value === null ? null : Number(value) })}
+            onCommit={(value) => persistHours(value === null ? null : Number(value))}
             triggerClassName="font-mono tabular-nums"
             inputClassName="w-14 font-mono tabular-nums"
           />
           {currentHoursOverride != null ? (
             <button
               type="button"
-              onClick={() => persist({ hours: null })}
-              disabled={pending}
+              onClick={() => persistHours(null)}
+              disabled={pendingHours}
               title="Quitar el override de horas — volver a heredar del atleta"
               className="inline-flex shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="size-2.5" aria-hidden="true" />
             </button>
           ) : null}
-          <MesoInlineField
-            title={
-              currentNotes
-                ? `Objetivo del bloque: ${truncateForTitle(currentNotes)} — clic para editar`
-                : "Sin objetivo — clic para escribir uno"
-            }
-            display={currentNotes ?? "Sin objetivo"}
-            initialDraft={currentNotes ?? ""}
-            placeholder="Objetivo del bloque"
-            pending={pending}
-            validate={validateNotesDraft}
-            onCommit={(value) => persist({ notes: value })}
-            triggerClassName="max-w-[120px] truncate"
-            inputClassName="w-32"
-          />
+          {periodizationId ? (
+            // Objetivo del bloque (fusión: mesocycles.coach_block_objective,
+            // MISMA columna que el editor de "Objetivos de los bloques").
+            // Requiere periodizationId (a diferencia de las horas): lo exige
+            // saveMesocycleBlockObjective como defensa en profundidad, igual
+            // que el resto de acciones de mesocycle-mode-actions.ts. En
+            // producción periodizationId SIEMPRE llega junto a mesocycleId
+            // (periodization-timeline.tsx los pasa juntos); esta guarda solo
+            // importa para llamantes parciales (tests, futuros usos sueltos).
+            <MesoInlineField
+              title={
+                currentObjective && currentObjective.trim().length > 0
+                  ? `Objetivo del bloque: ${truncateForTitle(currentObjective)} — clic para editar`
+                  : objectiveSuggestion
+                    ? `Sugerencia por fase (sin guardar): "${objectiveSuggestion}" — clic para escribir el objetivo real`
+                    : "Sin objetivo — clic para escribir uno"
+              }
+              display={
+                hasRealObjective ? (
+                  currentObjective
+                ) : (
+                  // Visiblemente distinto de lo que escribe el coach (en gris,
+                  // en cursiva): es una SUGERENCIA de NOTE_BY_PHASE, no un dato
+                  // guardado — nunca se guarda sola con solo abrir/cerrar el
+                  // editor (initialDraft de abajo solo siembra el valor REAL).
+                  <span className="italic text-muted-foreground/60">
+                    {objectiveSuggestion ?? "Sin objetivo"}
+                  </span>
+                )
+              }
+              initialDraft={currentObjective ?? ""}
+              placeholder={objectiveSuggestion ?? "Objetivo del bloque"}
+              pending={pendingObjective}
+              validate={validateObjectiveDraft}
+              onCommit={(value) => persistObjective(value)}
+              triggerClassName="max-w-[120px] truncate"
+              inputClassName="w-32"
+            />
+          ) : null}
           {pending ? (
             <Loader2 className="inline-block size-3 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
           ) : null}

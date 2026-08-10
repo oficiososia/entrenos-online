@@ -243,6 +243,7 @@ export async function assignStrengthSessions(
     planned_tss: null;
     planned_duration_s: null;
     custom_description: string;
+    is_manual_override: true;
   }> = [];
   /**
    * Que EJERCICIOS lleva cada fila, indexado por su clave natural
@@ -304,6 +305,9 @@ export async function assignStrengthSessions(
         planned_tss: null,
         planned_duration_s: null,
         custom_description: dose.title,
+        // La fuerza es contenido prescrito por el entrenador (la dosis sale
+        // de su escalera P12) -- nunca algo que el motor deba regenerar.
+        is_manual_override: true,
       });
     }
   }

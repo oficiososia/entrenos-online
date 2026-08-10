@@ -37,7 +37,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 import { computeRestrictionWarnings } from "@/lib/athletes/injuries";
@@ -410,15 +410,42 @@ export async function fillFotoGridCore(
     // `enforced: true` — y los mismos datos pasan a emitir
     // `restriccion_lesion` / `restriccion_material`.
     if (athleteId) {
-      const { available, constraints } = await loadEngineConstraints(supabase, athleteId);
-      if (available) {
-        warnings.push(
-          ...computeRestrictionWarnings({
-            constraints,
-            availableDays,
-            enforced: false,
-          }),
-        );
+      const engineConstraintsResult = await loadEngineConstraints(supabase, athleteId);
+      // Switch EXHAUSTIVO (con chequeo `never` en el default): añadir un
+      // cuarto estado a `EngineConstraintsStatus` sin tocar este bloque deja
+      // de compilar — es la garantía de que ningún estado futuro puede colarse
+      // como "sano" por descuido (ver injuries-queries.ts).
+      switch (engineConstraintsResult.status) {
+        case "ok":
+          warnings.push(
+            ...computeRestrictionWarnings({
+              constraints: engineConstraintsResult.constraints,
+              availableDays,
+              enforced: false,
+            }),
+          );
+          break;
+        case "not_deployed":
+          // Deliberado (fail-soft): la migración de la ficha no está aplicada
+          // todavía en este entorno — nada que avisar, comportamiento idéntico
+          // al de antes de que existiera la ficha.
+          break;
+        case "unknown": {
+          // Fallo REAL leyendo la ficha (timeout, conexión, RLS…): el atleta
+          // puede tener lesiones o material que este plan NO ha tenido en
+          // cuenta. Decirlo explícitamente en vez de tragárselo como "sin
+          // restricciones" — ver audit/errores-tragados-como-vacio (engram).
+          warnings.push({
+            code: "restriccion_ficha_no_disponible",
+            message:
+              "No se ha podido leer la ficha del atleta (lesiones y material) al generar este plan: puede haber restricciones activas que este plan no tiene en cuenta. Revisa la ficha del atleta a mano y vuelve a generar la foto cuando quieras confirmarlo.",
+          });
+          break;
+        }
+        default: {
+          const _exhaustive: never = engineConstraintsResult;
+          throw new Error(`[fillFotoGridCore] estado de ficha no manejado: ${JSON.stringify(_exhaustive)}`);
+        }
       }
     }
 
@@ -767,6 +794,15 @@ export async function fillFotoGridCore(
   let assignmentsUnresolved: number | undefined;
   let assignmentsPreserved: number | undefined;
   let strengthAssignmentsCreated: number | undefined;
+  // Motivos de fallo de Capa 3 (calendario / fuerza) — ver
+  // catalogAssignmentFailedWarning (plan-warnings.ts). Antes un `ok: false` de
+  // assignCatalogWorkouts/assignStrengthSessions, o una excepción cualquiera,
+  // desaparecía sin dejar NINGÚN rastro visible mientras el resultado seguía
+  // anunciando éxito (`ok: true`, "N semanas · M celdas"). `capa3Stage` marca
+  // en qué paso estamos por si el `catch` de abajo dispara SIN haber podido
+  // distinguir cuál de las dos llamadas lanzó.
+  const capa3Failures: Array<{ step: "calendario" | "fuerza"; detail: string }> = [];
+  let capa3Stage: "calendario" | "fuerza" = "calendario";
   try {
     // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
     // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
@@ -824,6 +860,11 @@ export async function fillFotoGridCore(
         const wErr = await appendPlanWarning(supabase, periodizationId, ladderWarn);
         if (wErr) console.error("[fillFotoGridCore] bloque_sin_escalera", wErr);
       }
+    } else {
+      // Antes esto no dejaba NINGÚN rastro: `ok: true` seguía saliendo del
+      // todo con "N semanas · M celdas" sin que nada dijera que el calendario
+      // se quedó exactamente como estaba. Ver catalogAssignmentFailedWarning.
+      capa3Failures.push({ step: "calendario", detail: assigned.error });
     }
 
     // FASE 2b — la FUERZA llega al calendario. Hermana de assignCatalogWorkouts
@@ -835,11 +876,33 @@ export async function fillFotoGridCore(
     // asignaciones planificadas del plan. Si `assignCatalogWorkouts` devolvió
     // ok:false (p.ej. catálogo vacío) la fuerza SIGUE colocándose: solo pierde
     // la información de días duros.
+    capa3Stage = "fuerza";
     const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules);
-    if (strength.ok) strengthAssignmentsCreated = strength.created;
-    else console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
-  } catch {
-    // Silencioso: enlazar entrenos es aditivo, nunca tumba el rellenado.
+    if (strength.ok) {
+      strengthAssignmentsCreated = strength.created;
+    } else {
+      console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
+      capa3Failures.push({ step: "fuerza", detail: strength.error });
+    }
+  } catch (err) {
+    // Antes esto era mudo del todo (ni console.error): un fallo aquí
+    // desaparecía sin dejar rastro y el resultado seguía anunciando éxito.
+    // Sigue siendo NO-FATAL (enlazar entrenos es aditivo, nunca tumba el
+    // rellenado) pero ahora se registra Y se avisa al coach — mismo criterio
+    // que el resto de esta Capa 3.
+    console.error(`[fillFotoGridCore] Capa 3 (${capa3Stage}) threw`, err);
+    capa3Failures.push({
+      step: capa3Stage,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  if (capa3Failures.length > 0) {
+    const capa3Warn = catalogAssignmentFailedWarning(capa3Failures);
+    if (capa3Warn) {
+      const wErr = await appendPlanWarning(supabase, periodizationId, capa3Warn);
+      if (wErr) console.error("[fillFotoGridCore] capa3_fallida", wErr);
+    }
   }
 
   return {

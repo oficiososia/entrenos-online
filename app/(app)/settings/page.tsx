@@ -46,14 +46,14 @@ export default async function SettingsPage() {
           Ajustes
         </h1>
         <p className="text-sm text-muted-foreground">
-          Gestiona tu perfil, preferencias y cuenta.
+          Gestiona tu perfil, apariencia y cuenta.
         </p>
       </div>
 
       <Tabs defaultValue="profile">
         <TabsList>
           <TabsTrigger value="profile">Perfil</TabsTrigger>
-          <TabsTrigger value="preferences">Preferencias</TabsTrigger>
+          <TabsTrigger value="preferences">Apariencia</TabsTrigger>
           <TabsTrigger value="account">Cuenta</TabsTrigger>
         </TabsList>
 
@@ -77,7 +77,7 @@ export default async function SettingsPage() {
         <TabsContent value="preferences" className="mt-4 flex flex-col gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>Preferencias</CardTitle>
+              <CardTitle>Apariencia</CardTitle>
               <CardDescription>
                 Personaliza la apariencia y notificaciones.
               </CardDescription>

@@ -116,7 +116,7 @@ export function PlanTemplateSaveDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tpl-notes">Notas (opcional)</Label>
+            <Label htmlFor="tpl-notes">Notas de la plantilla (opcional)</Label>
             <Textarea
               id="tpl-notes"
               value={notes}

@@ -13,7 +13,9 @@
 import { describe, it, expect, vi } from "vitest";
 
 type FakeResult = {
-  data?: unknown[] | null;
+  // `unknown` (no `unknown[]`): las respuestas de listado usan un array, pero
+  // `fetchAthleteById` termina en `.maybeSingle()` y su fixture es UN objeto.
+  data?: unknown;
   error?: { code?: string; message?: string } | null;
   count?: number | null;
 };
@@ -34,6 +36,10 @@ function makeBuilder(result: FakeResult, recorded: EqCall[]) {
     or: () => builder,
     order: () => builder,
     limit: () => builder,
+    // `fetchAthleteById` usa `.maybeSingle()` — el fake solo necesita
+    // devolver la MISMA respuesta configurada (single vs list es un detalle
+    // de forma que decide quien construye `responses`, no este builder).
+    maybeSingle: () => Promise.resolve(result),
     then(
       onFulfilled?: (v: FakeResult) => unknown,
       onRejected?: (e: unknown) => unknown,
@@ -62,7 +68,7 @@ vi.mock("@/lib/athletes/photo", () => ({
   getAthletePhotoUrl: async () => null,
 }));
 
-import { fetchAthletesList } from "@/lib/athletes/queries";
+import { fetchAthleteById, fetchAthletesList } from "@/lib/athletes/queries";
 
 function setup(next: Record<string, FakeResult[]>) {
   for (const k of Object.keys(callIndex)) delete callIndex[k];
@@ -183,21 +189,108 @@ describe("fetchAthletesList — visibilidad de atletas de prueba", () => {
     errorSpy.mockRestore();
   });
 
-  it("devuelve totales a 0 (y totalTest 0) ante un error genuino", async () => {
+  it("PROPAGA (no devuelve totales a 0) ante un error genuino — bugfix audit/errores-tragados-como-vacio", async () => {
     setup({
       athletes: [{ data: null, error: { code: "500", message: "boom" } }],
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await fetchAthletesList(BASE_FILTERS);
-
-    expect(result).toEqual({
-      rows: [],
-      totalActive: 0,
-      totalAll: 0,
-      totalTest: 0,
-    });
+    // Antes: `fetchAthletesList` devolvía `{rows: [], totalActive: 0, ...}`
+    // ante CUALQUIER error — indistinguible de "no tienes atletas" para un
+    // coach que sí los tiene (el bug PRIORITARIO que vio en vivo). Ahora se
+    // propaga como excepción, para que `/athletes` caiga en
+    // `app/(app)/error.tsx` con un mensaje honesto y "Reintentar" en vez del
+    // empty state de onboarding.
+    await expect(fetchAthletesList(BASE_FILTERS)).rejects.toThrow();
     expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGA con el código 57014 (statement timeout) intacto en el mensaje", async () => {
+    setup({
+      athletes: [
+        { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchAthletesList(BASE_FILTERS)).rejects.toThrow(/57014/);
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGA ante un fallo de conexión (sin código Postgres)", async () => {
+    setup({
+      athletes: [{ data: null, error: { message: "fetch failed" } }],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchAthletesList(BASE_FILTERS)).rejects.toThrow(/fetch failed/);
+    errorSpy.mockRestore();
+  });
+});
+
+describe("fetchAthleteById", () => {
+  const DETAIL_ATHLETE = {
+    id: "a1",
+    first_name: "Miguel",
+    last_name: "Benito",
+    email: null,
+    birthdate: null,
+    notes: null,
+    coach_notes: null,
+    is_active: true,
+    created_at: "2026-01-01T00:00:00Z",
+    available_days: null,
+    weekly_hours_target: null,
+    constraints_notes: null,
+    current_fitness_level: null,
+    recovery_cycle_weeks: null,
+    min_weekly_hours: null,
+    max_weekly_hours: null,
+    modality: null,
+    includes_gym: null,
+    photo_path: null,
+    years_training: null,
+    body_weight_kg: null,
+    performance_limiter_swim: null,
+    performance_limiter_bike: null,
+    performance_limiter_run: null,
+    gender: null,
+    menstrual_cycle_tracking: null,
+    intervals_icu_athlete_id: null,
+    athlete_discipline_levels: [],
+  };
+
+  it("devuelve la ficha cuando la fila existe", async () => {
+    setup({ athletes: [{ data: DETAIL_ATHLETE, error: null }] });
+    const athlete = await fetchAthleteById("a1");
+    expect(athlete?.id).toBe("a1");
+    expect(athlete?.first_name).toBe("Miguel");
+  });
+
+  it("id inexistente (o RLS): data null SIN error → null (no lanza)", async () => {
+    setup({ athletes: [{ data: null, error: null }] });
+    await expect(fetchAthleteById("no-existe")).resolves.toBeNull();
+  });
+
+  it("PROPAGA (no devuelve null) ante un error genuino 57014 — antes producía notFound() para un atleta real", async () => {
+    setup({
+      athletes: [
+        { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } },
+      ],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchAthleteById("a1")).rejects.toThrow(/57014/);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("PROPAGA ante un fallo de conexión (sin código Postgres)", async () => {
+    setup({ athletes: [{ data: null, error: { message: "connection refused" } }] });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchAthleteById("a1")).rejects.toThrow(/connection refused/);
     errorSpy.mockRestore();
   });
 });

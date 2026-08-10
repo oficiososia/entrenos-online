@@ -215,8 +215,7 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
           }
           break
         }
-        case "interval":
-        case "rest": {
+        case "interval": {
           const hasDistance = step.distance_m !== undefined
           const hasDuration = step.duration_s !== undefined
           // XOR: exactamente uno de los dos.
@@ -226,6 +225,26 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
               path: ["distance_m"],
               message:
                 "interval/rest requiere distance_m XOR duration_s (exactamente uno)",
+            })
+          }
+          break
+        }
+        case "rest": {
+          const hasDistance = step.distance_m !== undefined
+          const hasDuration = step.duration_s !== undefined
+          /* DESCANSO ABIERTO: un `rest` puede no traer medida ninguna.
+             El entrenador escribe recuperaciones que no son un número —
+             `10'PZ4/bajada`, `r':la bajada` — y son descansos de verdad: se
+             recupera bajando el puerto, y dura lo que dure. Antes esto no
+             cabía en el modelo, así que el parser metía `distance_m = 1` como
+             relleno: de ahí los entrenos de 2700 m que medían 1 m.
+             Ahora el descanso existe sin medida y lleva su `note`; lo que NO
+             se admite nunca es traer las dos medidas a la vez. */
+          if (hasDistance && hasDuration) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["distance_m"],
+              message: "rest no puede traer distance_m y duration_s a la vez",
             })
           }
           break

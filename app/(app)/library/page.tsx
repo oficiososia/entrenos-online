@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { requireUser } from "@/lib/auth";
@@ -11,10 +12,12 @@ import {
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
+import { CatalogMap } from "@/components/library/catalog-map";
+import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
 import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Mic } from "lucide-react";
 import type { SidebarDisc } from "@/lib/library/types";
 
@@ -42,6 +45,12 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   const cookieList = cookieStore.getAll();
 
   const isSheet = nav.type === "block";
+  // El MAPA (zona × objetivo) es la vista por defecto. La hoja de 400 celdas
+  // ya NO es imprescindible — crear, editar, vaciar y rellenar hacia abajo
+  // viven en la pantalla de celda — pero sigue a un clic porque es la única
+  // que hace operaciones a lo ANCHO: pegar un bloque desde Excel, rellenar una
+  // columna entera, seleccionar rangos entre zonas.
+  const vista = raw.vista === "hoja" ? "hoja" : "mapa";
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
@@ -49,33 +58,50 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {isSheet ? "Hoja del catálogo" : "Biblioteca"}
+            {isSheet
+              ? vista === "hoja"
+                ? "Hoja del catálogo"
+                : "Catálogo"
+              : "Biblioteca"}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {isSheet
-              ? "Catálogo completo por zona × objetivo × nivel. Rellena cualquier celda."
+              ? vista === "hoja"
+                ? "Las 400 celdas, zona × objetivo × nivel. Rellena cualquiera."
+                : "Zona × objetivo. Abre una celda para ver y editar su escalera."
               : "Explora y gestiona tus recursos de entrenamiento."}
           </p>
         </div>
-        {isSheet && nav.disc === "natacion" ? (
-          <DictatePieceDialog
-            trigger={
-              <Button type="button" variant="outline" size="sm" className="shrink-0">
-                <Mic aria-hidden />
-                Dictar pieza
-              </Button>
-            }
-          />
+        {isSheet ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href={`/library?type=block&disc=${nav.disc}${vista === "hoja" ? "" : "&vista=hoja"}`}
+              className={buttonVariants({ variant: "ghost", size: "sm" })}
+            >
+              {vista === "hoja" ? "Ver mapa" : "Ver hoja completa"}
+            </Link>
+            {nav.disc === "natacion" ? (
+              <DictatePieceDialog
+                trigger={
+                  <Button type="button" variant="outline" size="sm">
+                    <Mic aria-hidden />
+                    Dictar pieza
+                  </Button>
+                }
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
 
       {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}
       {isSheet && (
-        <Suspense key={`sheet-${nav.disc}`} fallback={<SheetSkeleton />}>
+        <Suspense key={`sheet-${nav.disc}-${vista}`} fallback={<SheetSkeleton />}>
           <SheetPanel
             userId={user.id}
             cookieList={cookieList}
             activeDisc={nav.disc}
+            vista={vista}
           />
         </Suspense>
       )}
@@ -131,11 +157,26 @@ interface SheetPanelProps {
   userId: string;
   cookieList: Array<{ name: string; value: string }>;
   activeDisc: SidebarDisc;
+  vista: "mapa" | "hoja";
 }
 
-async function SheetPanel({ userId, cookieList, activeDisc }: SheetPanelProps) {
-  const rows = await getCatalogSheet(userId, activeDisc, cookieList);
-  return <CatalogSheet rows={rows} activeDisc={activeDisc} />;
+async function SheetPanel({
+  userId,
+  cookieList,
+  activeDisc,
+  vista,
+}: SheetPanelProps) {
+  const { rows, readError } = await getCatalogSheet(userId, activeDisc, cookieList);
+  return (
+    <>
+      {readError ? <CatalogReadErrorBanner /> : null}
+      {vista === "hoja" ? (
+        <CatalogSheet rows={rows} activeDisc={activeDisc} />
+      ) : (
+        <CatalogMap rows={rows} activeDisc={activeDisc} />
+      )}
+    </>
+  );
 }
 
 interface LibraryContentPanelProps {

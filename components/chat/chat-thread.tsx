@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AgentSwitcher } from "@/components/chat/agent-switcher";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatEmptyState } from "@/components/chat/empty-state";
 import {
@@ -12,6 +12,7 @@ import {
   type UiMessage,
 } from "@/components/chat/chat-message";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import type { AgentId } from "@/lib/ai/agent-identity";
 import type { Citation } from "@/lib/knowledge/citation";
 
 export interface ChatThreadApi {
@@ -39,6 +40,11 @@ interface ChatThreadProps {
   /** Push-to-talk, ver ChatComposer. Reenviado tal cual. */
   voiceStartSignal?: number;
   voiceStopSignal?: number;
+  /**
+   * Barra de agente sobre el hilo (quién responde + cómo fijarlo). Se puede
+   * apagar en superficies donde el chat es un accesorio muy estrecho.
+   */
+  showAgentBar?: boolean;
 }
 
 interface UIRequestMessage {
@@ -372,14 +378,35 @@ export function ChatThread({
   renderEmptyState,
   voiceStartSignal,
   voiceStopSignal,
+  showAgentBar = true,
 }: ChatThreadProps) {
   const [messages, setMessages] = React.useState<UiMessage[]>(() =>
     hydrateInitialMessages(initialMessages),
   );
   const [streaming, setStreaming] = React.useState(false);
   const [composerPrefill, setComposerPrefill] = React.useState<string>("");
+  // Agente fijado a mano. `null` = automático (el orquestador enruta el turno).
+  const [pinnedAgentId, setPinnedAgentId] = React.useState<AgentId | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Índice del mensaje que se está generando: SIEMPRE el último, y solo
+  // mientras dure el stream. El "Pensando…" cuelga de él (antes era una fila
+  // suelta al final de la lista, sin nombre y desligada de la burbuja).
+  const streamingIndex = streaming ? messages.length - 1 : -1;
+
+  /**
+   * Quién respondió el último turno. Es la mejor pista de quién responderá el
+   * siguiente cuando el enrutado es automático, y durante el stream es el
+   * agente que está escribiendo (el orquestador emite `data-agent` de primero).
+   */
+  const activeAgentId = React.useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m?.role === "assistant" && m.agent?.id) return m.agent.id;
+    }
+    return null;
+  }, [messages]);
 
   const handleStarterPick = React.useCallback((prompt: string) => {
     // Append a unique suffix to ensure useEffect in composer fires even if
@@ -416,6 +443,10 @@ export function ChatThread({
         id: assistantId,
         role: "assistant",
         parts: [],
+        // Con agente fijado ya sabemos quién va a responder ANTES de que llegue
+        // el primer byte: la burbuja nace con su cara puesta. En automático se
+        // queda en null hasta que el orquestador emita `data-agent`.
+        agent: pinnedAgentId ? { id: pinnedAgentId, name: pinnedAgentId } : null,
       };
 
       const nextHistory = [...messages, userMessage];
@@ -433,6 +464,9 @@ export function ChatThread({
             conversationId,
             messages: toRequestMessages(nextHistory),
             ...(getExtraBody?.() ?? {}),
+            // Se manda DESPUÉS del extra body a propósito: la elección explícita
+            // del coach no la puede pisar el contexto de la pantalla.
+            ...(pinnedAgentId ? { forcedAgentId: pinnedAgentId } : {}),
           }),
           signal: controller.signal,
         });
@@ -480,7 +514,7 @@ export function ChatThread({
         abortRef.current = null;
       }
     },
-    [conversationId, messages, streaming, getExtraBody],
+    [conversationId, messages, streaming, getExtraBody, pinnedAgentId],
   );
 
   // Expone la API imperativa (send) al contenedor.
@@ -490,6 +524,14 @@ export function ChatThread({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {showAgentBar ? (
+        <AgentSwitcher
+          activeAgentId={activeAgentId}
+          pinnedAgentId={pinnedAgentId}
+          onPinnedChange={setPinnedAgentId}
+          streaming={streaming}
+        />
+      ) : null}
       <div
         ref={scrollerRef}
         className="flex-1 overflow-y-auto"
@@ -502,14 +544,25 @@ export function ChatThread({
               ? renderEmptyState(handleStarterPick)
               : <ChatEmptyState onPick={handleStarterPick} />
           ) : (
-            messages.map((m) => <ChatMessage key={m.id} message={m} />)
+            messages.map((m, i) => {
+              // La firma se repite solo cuando CAMBIA de emisor. Dos respuestas
+              // seguidas del mismo agente no necesitan volver a decir quién es
+              // (el avatar sigue ahí); un relevo Biblioteca → Swim Pro sí, y
+              // así el cambio de agente se ve como lo que es: un cambio.
+              const prev = i > 0 ? messages[i - 1] : undefined;
+              const changedAgent =
+                prev?.role !== "assistant" ||
+                (prev?.agent?.id ?? null) !== (m.agent?.id ?? null);
+              return (
+                <ChatMessage
+                  key={m.id}
+                  message={m}
+                  showAgentHeader={changedAgent}
+                  thinking={i === streamingIndex}
+                />
+              );
+            })
           )}
-          {streaming ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              Pensando…
-            </div>
-          ) : null}
         </div>
       </div>
       <ChatComposer

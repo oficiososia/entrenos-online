@@ -1,12 +1,17 @@
 /**
  * Tests for acceptGeneratedAssignment / rejectGeneratedAssignment (Obj6
  * completo — generated_status, docs/specs/gaps-ui-objetivos.md · F3 de
- * docs/specs/planificacion-3-capas/arquitectura.md).
+ * docs/specs/planificacion-3-capas/arquitectura.md) y moveAssignment
+ * (drag&drop, migración 20260810110000_workout_assignments_manual_override.sql).
  *
  * Strategy mirrors app/(app)/periodization/[id]/foto-actions.test.ts: mock
  * next/cache + inject a tiny fake supabase client (via @/lib/supabase/server)
- * that supports exactly the `.update().eq().select().single()` chain these
- * two actions use, then assert on what was written / what came back.
+ * that supports exactly the `.update().eq().select().single()` chain the
+ * first two actions use, then assert on what was written / what came back.
+ * `moveAssignment` uses a DIFFERENT chain shape (select con joins anidados +
+ * un update sin `.select().single()` detrás) — tiene su propio fake
+ * (`makeMoveAssignmentSupabase`) inyectado vía `mockResolvedValueOnce`, ver
+ * el describe "moveAssignment" al final del fichero.
  *
  * Covers:
  *  1. acceptGeneratedAssignment — success: UPDATE {generated_status:'accepted'},
@@ -21,6 +26,9 @@
  *  5. A generic/unrelated DB error → generic friendly message, `code` is
  *     NOT set to "missing_column" (so the UI doesn't disable Aceptar forever
  *     over a transient error).
+ *  6. moveAssignment — el UPDATE de un arrastre (mismo día de semana) marca
+ *     is_manual_override=true (cierra el gap de drag&drop), y el caso
+ *     "asignación no encontrada" no toca la BD.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -92,13 +100,54 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => makeSupabase(fx)),
 }));
 
+// ---------------------------------------------------------------------------
+// moveAssignment — chain distinta (select con joins anidados + update sin
+// .select().single() detrás), así que usa su PROPIO fake por test vía
+// `mockResolvedValueOnce`, en vez de retorcer `fx`/`makeSupabase` de arriba
+// (tallados a medida para acceptGeneratedAssignment/rejectGeneratedAssignment).
+// ---------------------------------------------------------------------------
+
+interface MoveFx {
+  existingRow: Record<string, unknown> | null;
+  fetchError: { code?: string; message: string } | null;
+  updateError: { message: string } | null;
+  updateCalls: unknown[];
+}
+
+function makeMoveAssignmentSupabase(fixture: MoveFx) {
+  return {
+    from(_table: string) {
+      void _table;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const chain: any = {};
+      chain.select = () => chain;
+      chain.eq = () => chain;
+      chain.maybeSingle = async () => ({
+        data: fixture.fetchError ? null : fixture.existingRow,
+        error: fixture.fetchError,
+      });
+      chain.update = (values: unknown) => {
+        fixture.updateCalls.push(values);
+        return chain;
+      };
+      // `.update(...).eq(...)` se hace `await` directamente, sin `.select().single()`
+      // detrás (a diferencia de accept/reject) — chain thenable para resolver ahí.
+      chain.then = (resolve: (v: unknown) => void) =>
+        Promise.resolve({ error: fixture.updateError ?? null }).then(resolve);
+      return chain;
+    },
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Import under test                                                          */
 /* -------------------------------------------------------------------------- */
 
+import { createClient } from "@/lib/supabase/server";
 import {
   acceptGeneratedAssignment,
   rejectGeneratedAssignment,
+  moveAssignment,
 } from "./actions";
 
 /* -------------------------------------------------------------------------- */
@@ -187,5 +236,71 @@ describe("rejectGeneratedAssignment", () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toBe("No hemos podido rechazar el entreno generado.");
+  });
+});
+
+describe("moveAssignment", () => {
+  const MOVE_ID = "55555555-5555-4555-8555-555555555555";
+  /** Lunes real (mismo contrato que el resto de la base — ver duplicate-week.test.ts). */
+  const WEEK_START = "2026-01-05";
+
+  function makeMoveFx(overrides?: Partial<MoveFx>): MoveFx {
+    return {
+      existingRow: {
+        id: MOVE_ID,
+        microcycle_id: "mc-1",
+        microcycles: {
+          id: "mc-1",
+          week_start: WEEK_START,
+          mesocycle_id: "meso-1",
+          mesocycles: { periodization_id: PERIODIZATION_UUID },
+        },
+      },
+      fetchError: null,
+      updateError: null,
+      updateCalls: [],
+      ...overrides,
+    };
+  }
+
+  it("arrastrar (mismo día de la semana) marca is_manual_override=true en el UPDATE — cierra el gap de drag&drop", async () => {
+    // Antes de is_manual_override, moveAssignment solo tocaba scheduled_date/
+    // microcycle_id: una fila del motor arrastrada a otro día seguía siendo
+    // indistinguible de una sin mover (ver el test "YA NO es un límite
+    // conocido" en assign-catalog-workouts.test.ts, y el § LÍMITE HISTÓRICO
+    // del docblock de isEngineSeededAssignment).
+    const moveFx = makeMoveFx();
+    vi.mocked(createClient).mockResolvedValueOnce(
+      makeMoveAssignmentSupabase(moveFx) as never,
+    );
+
+    const r = await moveAssignment(MOVE_ID, "2026-01-07"); // miércoles, misma semana
+
+    expect(r.ok).toBe(true);
+    expect(moveFx.updateCalls).toEqual([
+      {
+        scheduled_date: "2026-01-07",
+        microcycle_id: "mc-1", // sin cambio: misma semana ISO que WEEK_START
+        is_manual_override: true,
+      },
+    ]);
+    expect(revalidatePathMock).toHaveBeenCalledWith(
+      `/periodization/${PERIODIZATION_UUID}`,
+      "page",
+    );
+  });
+
+  it("asignación no encontrada → error amigable, sin tocar la BD", async () => {
+    const moveFx = makeMoveFx({ existingRow: null });
+    vi.mocked(createClient).mockResolvedValueOnce(
+      makeMoveAssignmentSupabase(moveFx) as never,
+    );
+
+    const r = await moveAssignment(MOVE_ID, "2026-01-07");
+
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toBe("Asignación no encontrada.");
+    expect(moveFx.updateCalls).toEqual([]);
   });
 });

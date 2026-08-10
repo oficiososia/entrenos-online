@@ -65,6 +65,13 @@ interface ParsedCell {
   status: "parsed" | "partial" | "unparsed";
   targetDurationSeconds: number | null;
   targetVolumeMeters: number | null;
+  /**
+   * La OTRA capa (ver `ParseResult.executionNotes`): lo que el entrenador
+   * escribió para el ATLETA y no para el reloj — "subiendo puerto",
+   * "95%RZ6", "remadas/técnica/nado". Va a `workouts.execution_notes`.
+   * El texto original nunca se pierde: `description` lo guarda entero.
+   */
+  executionNotes: string | null;
 }
 
 function parseCell(text: string, disc: DisciplineCode): ParsedCell {
@@ -73,8 +80,10 @@ function parseCell(text: string, disc: DisciplineCode): ParsedCell {
     status: "unparsed",
     targetDurationSeconds: null,
     targetVolumeMeters: null,
+    executionNotes: null,
   };
   const pr = parseWorkoutDescription(text.trim(), disc);
+  out.executionNotes = pr.executionNotes ?? null;
   if ((pr.status === "parsed" || pr.status === "partial") && pr.structure) {
     out.structure = pr.structure;
     out.status = pr.status;
@@ -153,6 +162,46 @@ async function fetchCellZoneOfBlock(supabase: Db, blockId: number): Promise<stri
   return zones?.code ?? null;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Guardarraíl: no pisar un dato bueno con un re-parseo peor                    */
+/* -------------------------------------------------------------------------- */
+
+/** Normaliza para comparar textos: espacios colapsados, sin extremos. */
+function mismoTexto(a: string | null | undefined, b: string | null | undefined): boolean {
+  const n = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+  const na = n(a);
+  return na.length > 0 && na === n(b);
+}
+
+/**
+ * ¿Volver a escribir esta variación DESTRUIRÍA la medida que ya había?
+ *
+ * El upsert del catálogo re-parsea el texto en cada guardado. Eso está bien
+ * cuando el entrenador cambia algo, pero es una mina cuando NO cambia nada: hay
+ * 54 celdas cuyo texto el parser todavía no mide bien (`9x300/100Z1 (95%RZ6)`
+ * mide 1 m en vez de 2700), y otras 90 vivían con una estructura hecha a mano
+ * (`structure_status='manual'`). Abrir esa celda y pulsar Guardar sin tocar una
+ * coma cambiaba 2700 por 1 — en silencio, y con la pantalla de celda nueva a un
+ * solo clic.
+ *
+ * La regla es deliberadamente estrecha: solo protege cuando el texto es el
+ * MISMO. Si el entrenador reescribe la celda, manda él y su parseo, aunque mida
+ * menos. El umbral (la mitad) busca el placeholder de 1 m y los ceros, no
+ * discrepancias de redondeo.
+ */
+export function reparseoDestruyeMedida(args: {
+  textoNuevo: string;
+  textoGuardado: string | null | undefined;
+  medidaGuardada: number | null | undefined;
+  medidaNueva: number | null | undefined;
+}): boolean {
+  const { textoNuevo, textoGuardado, medidaGuardada, medidaNueva } = args;
+  if (!mismoTexto(textoNuevo, textoGuardado)) return false;
+  if (medidaGuardada == null || medidaGuardada <= 0) return false;
+  if (medidaNueva == null) return true;
+  return medidaNueva < medidaGuardada * 0.5;
+}
+
 /** Upsert de la variación base (variation_index=1) por block. */
 async function writeBaseVariation(
   supabase: Db,
@@ -162,24 +211,44 @@ async function writeBaseVariation(
   status: string,
   structure: WorkoutStructure | null,
   cellZone: string | null,
+  executionNotes?: string | null,
 ): Promise<string | null> {
   const { data: existing } = await supabase
     .from("workouts")
-    .select("id")
+    .select("id, description, zone_amount")
     .eq("block_id", blockId)
     .eq("variation_index", variationIndex)
     .maybeSingle();
+  const hardness = computeWorkoutHardnessPatch(structure, {
+    cellZone: cellZone ?? undefined,
+  });
   const payload = {
     description,
     structure_status: status,
     structure: structure as never,
+    // Segunda capa: la prosa para el atleta, separada de lo que ejecuta el
+    // reloj. `undefined` deja la columna como esté; `null` la limpia.
+    ...(executionNotes !== undefined ? { execution_notes: executionNotes } : {}),
     // D4.3: métricas de dureza DERIVADAS de `structure` — se recalculan en
     // cada escritura para que nunca se desincronicen en silencio (ver
     // lib/workouts/hardness-metrics.ts y la migración de estas columnas).
     // La zona de la CELDA viaja con la medida (herencia P0-5).
-    ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
+    ...hardness,
   };
   if (existing) {
+    // Guardado sin cambios sobre un texto que el parser aún no sabe medir: se
+    // conserva lo que había. Ver `reparseoDestruyeMedida`.
+    if (
+      reparseoDestruyeMedida({
+        textoNuevo: description,
+        textoGuardado: existing.description,
+        medidaGuardada:
+          existing.zone_amount == null ? null : Number(existing.zone_amount),
+        medidaNueva: hardness.zone_amount,
+      })
+    ) {
+      return null;
+    }
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
     return error ? readableSupabaseError(error.message) : null;
   }
@@ -294,7 +363,7 @@ export async function upsertCellCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code);
+  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, p.executionNotes);
   if (wErr) return { ok: false, error: wErr };
 
   // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
@@ -534,7 +603,7 @@ export async function upsertCellsBatchCore(
       firstError ??= readableSupabaseError(blockErr?.message);
       continue;
     }
-    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code);
+    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code, p.executionNotes);
     if (wErr) {
       firstError ??= wErr;
       continue;
@@ -708,6 +777,7 @@ export async function setLadderCore(
       pp.status,
       pp.structure,
       coord.zone_code,
+      pp.executionNotes,
     );
     if (wErr) firstError ??= wErr;
     else count++;

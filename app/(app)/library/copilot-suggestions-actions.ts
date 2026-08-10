@@ -36,7 +36,7 @@ export async function getCatalogSuggestions(
     const cookieStore = await cookies();
     const cookieList = cookieStore.getAll();
 
-    const rows = await getCatalogSheet(user.id, discipline, cookieList);
+    const { rows } = await getCatalogSheet(user.id, discipline, cookieList);
 
     const suggestions: CatalogSuggestion[] = [];
     const discLabel = DISC_LABEL[discipline];

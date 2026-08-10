@@ -18,6 +18,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { EmptyLibrary } from "@/components/empty-states/empty-library";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 import { RosterSectionClient } from "@/components/dashboard/roster-section-client";
+import { DashboardSectionErrorBanner } from "@/components/dashboard/dashboard-section-error-banner";
 import {
   countCoachAthletes,
   countCoachPeriodizations,
@@ -175,8 +176,11 @@ async function StatsAndGreeting({
 }) {
   const supabase = await createClient();
 
-  const [totalAthletes, totalPeriodizations, upcomingCount] =
-    await Promise.all([
+  let totalAthletes: number;
+  let totalPeriodizations: number;
+  let upcomingCount: number;
+  try {
+    [totalAthletes, totalPeriodizations, upcomingCount] = await Promise.all([
       countCoachAthletes(supabase, userId, { includeTest }),
       countCoachPeriodizations(supabase, { includeTest }),
       (async () => {
@@ -193,6 +197,20 @@ async function StatsAndGreeting({
         return count ?? 0;
       })(),
     ]);
+  } catch (err) {
+    // `countCoachAthletes`/`countCoachPeriodizations` ahora PROPAGAN un error
+    // genuino (ver lib/athletes/roster-queries.ts) en vez de mentir con 0 —
+    // se atrapa AQUÍ, por sección, para no tirar roster/biblioteca con ella.
+    console.error("[StatsAndGreeting]", err);
+    return (
+      <div className="flex flex-col gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          {formatLongDate(new Date())}
+        </h1>
+        <DashboardSectionErrorBanner label="tu resumen (atletas y periodizaciones)" />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -234,11 +252,24 @@ async function RosterSection({
   // `totalAny` ignores the toggle on purpose: it decides whether the section
   // renders AT ALL, so a coach whose only athletes are `is_test` still sees
   // the card (and the toggle to reveal them) instead of it vanishing.
-  const [rosterRows, totalAny, testAthleteCount] = await Promise.all([
-    fetchCoachRoster(supabase, userId, { includeTest }),
-    countCoachAthletes(supabase, userId, { includeTest: true }),
-    countTestAthletes(supabase, userId),
-  ]);
+  let rosterRows: Awaited<ReturnType<typeof fetchCoachRoster>>;
+  let totalAny: number;
+  let testAthleteCount: number;
+  try {
+    [rosterRows, totalAny, testAthleteCount] = await Promise.all([
+      fetchCoachRoster(supabase, userId, { includeTest }),
+      countCoachAthletes(supabase, userId, { includeTest: true }),
+      countTestAthletes(supabase, userId),
+    ]);
+  } catch (err) {
+    // `fetchCoachRoster`/`countCoachAthletes`/`countTestAthletes` ahora
+    // PROPAGAN un error genuino en vez de mentir con `[]`/0 — con eso el
+    // roster ya NO desaparece indistinguible de "0 atletas" (bug que el
+    // coach vio en vivo). Se atrapa por sección: un fallo aquí no debe
+    // tirar el saludo ni la biblioteca.
+    console.error("[RosterSection]", err);
+    return <DashboardSectionErrorBanner label="tus atletas" />;
+  }
 
   if (totalAny === 0) return null;
 
@@ -264,15 +295,22 @@ async function RosterSection({
   );
 }
 
-async function LibrarySection({
-  userId,
-  includeTest,
-}: {
-  userId: string;
-  includeTest: boolean;
-}) {
-  const supabase = await createClient();
+type LibrarySupabase = Awaited<ReturnType<typeof createClient>>;
 
+/**
+ * Las 7 consultas del resumen de biblioteca, extraídas a su propia función
+ * para que `libraryData` (abajo) tenga un tipo INFERIDO por TypeScript en vez
+ * de duplicado a mano — evita que una anotación manual se desincronice del
+ * `select(...)` real. `countCoachAthletes`/`countCoachPeriodizations` pueden
+ * PROPAGAR un error genuino (ver lib/athletes/roster-queries.ts); el resto
+ * son consultas Supabase planas que no lanzan (su fallback es `?? []`/`?? 0`
+ * más abajo, sin cambios de comportamiento).
+ */
+async function loadLibraryStats(
+  supabase: LibrarySupabase,
+  userId: string,
+  includeTest: boolean,
+) {
   const [
     { count: workoutsCount },
     totalAthletes,
@@ -310,9 +348,54 @@ async function LibrarySection({
     })(),
   ]);
 
-  const totalWorkouts = workoutsCount ?? 0;
-  const disciplines = disciplinesData ?? [];
-  const objectives = objectivesData ?? [];
+  return {
+    workoutsCount,
+    totalAthletes,
+    totalPeriodizations,
+    disciplinesData,
+    objectivesData,
+    blockStats,
+    upcomingCount,
+  };
+}
+
+async function LibrarySection({
+  userId,
+  includeTest,
+}: {
+  userId: string;
+  includeTest: boolean;
+}) {
+  const supabase = await createClient();
+
+  let libraryData: Awaited<ReturnType<typeof loadLibraryStats>>;
+  try {
+    libraryData = await loadLibraryStats(supabase, userId, includeTest);
+  } catch (err) {
+    // `countCoachAthletes`/`countCoachPeriodizations` ahora PROPAGAN un error
+    // genuino en vez de mentir con 0 (ver lib/athletes/roster-queries.ts) —
+    // se atrapa por sección: un fallo aquí no debe tirar el saludo ni el
+    // roster.
+    console.error("[LibrarySection]", err);
+    return (
+      <details className="group" open>
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
+          <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">
+            ›
+          </span>
+          Biblioteca — resumen del catálogo
+        </summary>
+        <div className="mt-4">
+          <DashboardSectionErrorBanner label="el resumen de la biblioteca" />
+        </div>
+      </details>
+    );
+  }
+
+  const { totalAthletes, totalPeriodizations, upcomingCount } = libraryData;
+  const totalWorkouts = libraryData.workoutsCount ?? 0;
+  const disciplines = libraryData.disciplinesData ?? [];
+  const objectives = libraryData.objectivesData ?? [];
 
   type BlockRow = {
     id: number;
@@ -322,7 +405,7 @@ async function LibrarySection({
     zone_id: number;
     workouts: Array<{ id: number }> | null;
   };
-  const blocks = (blockStats as BlockRow[] | null) ?? [];
+  const blocks = (libraryData.blockStats as BlockRow[] | null) ?? [];
 
   const countsByDiscipline = new Map<number, number>();
   const countsByLevel = new Map<number, number>();

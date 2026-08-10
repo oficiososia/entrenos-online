@@ -44,7 +44,7 @@ export function CoachNotesCard({ athleteId, initialNotes }: CoachNotesCardProps)
         defaultValue={initialNotes ?? ""}
         placeholder="Apuntes sobre lesiones, objetivos personales, notas de la última sesión..."
         className="min-h-[100px] resize-y text-sm"
-        aria-label="Notas privadas del coach"
+        aria-label="Notas del coach (privadas)"
       />
       <div className="flex items-center gap-3">
         <SaveButton />

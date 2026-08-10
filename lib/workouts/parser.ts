@@ -40,6 +40,18 @@ export interface ParseResult {
   status: "parsed" | "partial" | "unparsed"
   /** Trozo de texto que no se pudo descomponer (si lo hay). */
   unparsedRemainder?: string
+  /**
+   * La OTRA capa: los trozos que no son ejecutables sino instrucciones para el
+   * atleta ("subiendo puerto", "remadas/técnica/nado", "95%RZ6"). Es la misma
+   * separación que hace TrainingPeaks entre el entreno estructurado que se
+   * manda al reloj y la descripción que lee el atleta.
+   *
+   * Antes esto no existía y cada trozo así se convertía en un paso falso de
+   * 1 metro que se sumaba al total: entrenos de 2700 m que medían 1 m. Ahora
+   * el esqueleto medible sobrevive intacto y la prosa sale por aquí, para
+   * guardarse en `workouts.execution_notes`.
+   */
+  executionNotes?: string
   warnings: string[]
 }
 
@@ -80,12 +92,17 @@ export function normalizeNotation(raw: string): string {
  */
 const FREE_TEXT_HINTS: RegExp[] = [
   /\bregresiv/i,
-  /\btécnic/i,
-  /\bremad/i,
-  /\bnado\b/i,
   /\bcalentamiento\b/i,
   /\bvuelta a la calma\b/i,
 ]
+
+/* `técnica`, `remadas` y `nado` estaban aquí y cortaban el texto ENTERO antes
+   de intentar nada: `2x(2x(75/2' + 25 Z8/1')) + 500 remadas/técnica/nado Z1` no
+   llegaba ni a parsearse, y son 12 celdas del catálogo. Ya no hacen falta: esas
+   palabras son prosa de ejecución y las aparta `extractModifiers`, que es
+   justamente lo que este atajo intentaba evitar a lo bruto — que el parser se
+   inventara una estructura con ellas dentro. El esqueleto medible sobrevive y
+   las palabras salen por `executionNotes`. */
 
 function looksLikeFreeText(text: string): boolean {
   return FREE_TEXT_HINTS.some((re) => re.test(text))
@@ -161,6 +178,14 @@ interface Modifiers {
    */
   toZone?: string
   toMetric?: "power"
+  /**
+   * Trozos que NO son ejecutables: instrucciones para el atleta que iban
+   * pegadas al esfuerzo ("subiendo puerto", "95%RZ6", "suaves"). Se separan
+   * para que el esqueleto medible sobreviva, y el llamante los manda a
+   * `executionNotes` marcando el entreno como `partial`: la medida es buena,
+   * pero hay contenido que no supe expresar como estructura.
+   */
+  prose?: string[]
   remainder: string
 }
 
@@ -176,7 +201,12 @@ function extractModifiers(text: string): Modifiers {
   }
 
   // progresivo/prog (P)Zx a (P)Zy → rampa
-  const rampM = remainder.match(/prog(?:resiv\w*)?\s*(p?)\s*z\s*([1-8])\s*a\s*(p?)\s*z\s*([1-8])/i)
+  // El entrenador escribe la rampa de las dos formas: `progresivo PZ5 a PZ6` y
+  // `prog PZ4-PZ5`. Solo se admitía la primera, así que la segunda tumbaba el
+  // tramo entero (las escaleras de bici van todas con guion).
+  const rampM = remainder.match(
+    /prog(?:resiv\w*)?\s*(p?)\s*z\s*([1-8])\s*(?:a|[-–—])\s*(p?)\s*z\s*([1-8])/i,
+  )
   if (rampM) {
     ramp = {
       fromZone: `Z${rampM[2]}`,
@@ -219,11 +249,67 @@ function extractModifiers(text: string): Modifiers {
     cut(llanoM)
   }
 
+  // continuo / continua / continuos: el esfuerzo NO se trocea, es un solo
+  // bloque en esa zona. Es la prosa del entrenador en 90 celdas del catálogo
+  // ("1500m continuo Z1", "105' continuo Z2") y se sembraron a mano con
+  // `structure_status='manual'` PRECISAMENTE porque el parser no las entendía.
+  // Sin esta línea, volver a guardar una de esas celdas desde la UI re-parsea
+  // el mismo texto y machaca los 1500 m con 1 m — destrucción silenciosa de un
+  // dato bueno, a un clic de distancia.
+  const continuoM = remainder.match(/\bcontinu[oa]s?\b/i)
+  if (continuoM) {
+    mods.push("continuo")
+    cut(continuoM)
+  }
+
   // de pie / sentado
   const posM = remainder.match(/de\s+pie|sentad[oa]/i)
   if (posM) {
     mods.push(posM[0].replace(/\s+/g, " ").trim())
     cut(posM)
+  }
+
+  /* Coletilla FINAL entre paréntesis que es intensidad descrita, no un grupo:
+     `9x300/100Z1 (95%RZ6)` = "a 95% del ritmo de Z6". Sin separarla, el
+     paréntesis se leía como grupo de repeticiones y tumbaba el segmento entero
+     (2700 m medidos como 1). Exige `%` y prohíbe marcadores de tiempo para no
+     confundirla NUNCA con un grupo de verdad — `2x(60"PZ6/20"; 40"PZ6/20")`
+     lleva comillas y no entra aquí. */
+  const prose: string[] = []
+  const colaPctM = remainder.match(/\(\s*([^()'"]*%[^()'"]*)\s*\)\s*$/)
+  if (colaPctM) {
+    prose.push(colaPctM[1]!.trim())
+    cut(colaPctM)
+  }
+
+  /* Coletilla tras la ÚLTIMA coma sin ningún número: `6x8' PZ4, subiendo
+     puerto`. Es contexto de ejecución, no un paso. Con números no se toca:
+     `cuesta 5-7%` o una medida detrás de una coma sí son parte del entreno. */
+  const colaComaM = remainder.match(/,\s*([^,\d()]+)$/)
+  if (colaComaM) {
+    prose.push(colaComaM[1]!.trim())
+    cut(colaComaM)
+  }
+
+  /* Adjetivos de ejecución sueltos (carrera): `10' suaves + 4x40" progresivos`.
+     Describen CÓMO se corre, no cuánto. `progresivos` va aquí y no en la rampa
+     porque no declara zonas: no hay rampa medible que construir. */
+  /* Grupo de palabras unidas por barras: `remadas/técnica/nado`. En natación
+     eso es CÓMO se hace el bloque — tres modos alternándose dentro de los
+     mismos 500 m. Un `Step` solo admite un `mode`, así que elegir uno sería
+     inventar: va entero a la nota del atleta y el bloque conserva su medida.
+     Exige que no haya un solo dígito, para no tocar NUNCA un `50/1'45` ni un
+     `PZ4/Z5`. */
+  const modosM = remainder.match(/\b([a-záéíóúñü]+(?:\s*\/\s*[a-záéíóúñü]+)+)/i)
+  if (modosM) {
+    prose.push(modosM[1]!.replace(/\s*\/\s*/g, "/").trim())
+    cut(modosM)
+  }
+
+  const adjM = remainder.match(/\b(suaves?|progresivos?|fuertes?|c[oó]modos?)\b/i)
+  if (adjM) {
+    mods.push(adjM[1]!.trim())
+    cut(adjM)
   }
 
   // al X% (intensidad)
@@ -235,8 +321,28 @@ function extractModifiers(text: string): Modifiers {
     cut(alM)
   }
 
+  /* Y la regla general, la última: lo que quede colgando al final sin un solo
+     dígito es prosa. `parseLeaf` solo admite un número (con unidad opcional) y
+     una zona pegada, así que cualquier palabra suelta que sobreviva hasta aquí
+     iba a tumbar el fragmento entero de todos modos — apartarla no puede
+     perder nada y salva el esqueleto: `4x2' PZ5 activacion torso` pasa de no
+     medir nada a medir 480 s. */
+  const COLA_PALABRAS = /\s+([a-záéíóúñü.]{2,}(?:\s+[a-záéíóúñü.]+)*)\s*$/i
+  const COLA_PCT = /\s+([^\s()]*%[^\s()]*)\s*$/
+  /* En BUCLE: la prosa real alterna palabras y trozos con `%`
+     ("alcanzando 95%fcmax en el ultimo minuto"), y una sola pasada dejaba el
+     `95%fcmax` en medio tumbando el fragmento igual. Se para en cuanto una
+     vuelta no quita nada. */
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    const m = remainder.match(COLA_PALABRAS) ?? remainder.match(COLA_PCT)
+    if (!m) break
+    prose.push(m[1]!.trim())
+    cut(m)
+  }
+
   return {
     modifier: mods.length ? mods.join(" ") : undefined,
+    prose: prose.length ? prose : undefined,
     pctLow,
     pctHigh,
     ramp,
@@ -358,6 +464,11 @@ interface Ctx {
   warnings: string[]
   /** Se vuelve true si algún trozo cayó a `note` sin descomponer. */
   degraded: boolean
+  /**
+   * Trozos NO ejecutables: prosa para el atleta, no pasos para el reloj.
+   * Salen en `ParseResult.executionNotes` y de ahí a `execution_notes`.
+   */
+  notes: string[]
 }
 
 /* -------------------------------------------------------------------------- */
@@ -436,11 +547,20 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
       if (ctx.discipline === "ciclismo") rest.duration_s = Number(num[1]) * 60
       else rest.distance_m = Number(num[1])
     } else {
-      // no se pudo medir: descanso con nota cruda (distance_m=1 mínimo válido).
+      /* DESCANSO ABIERTO. Antes se metía `distance_m = 1` porque el modelo
+         exigía una medida, y ese 1 se sumaba al total: un entreno de 2700 m
+         acababa midiendo 1 m. Una recuperación que el entrenador describe en
+         palabras ("la bajada") no es un fallo de escritura, es un descanso sin
+         duración fijada — ahora se guarda como tal, con el texto en la nota.
+
+         Sigue marcando `degraded` a propósito: `partial` no significa "el
+         parser no se enteró", significa "hay algo aquí que no puedo medir", y
+         eso es exactamente el caso. Quitarlo ascendería a `parsed` cientos de
+         entrenos y cambiaría lo que se fía de ellos aguas abajo, que es una
+         decisión mucho más gorda que arreglar el fantasma del metro. */
       ctx.degraded = true
-      ctx.warnings.push(`Recuperación no parseable: "${value}" (ver note)`)
+      ctx.warnings.push(`Recuperación sin medida: "${value}" (descanso abierto)`)
       rest.note = value
-      rest.distance_m = 1
     }
   }
   if (zone) {
@@ -490,8 +610,16 @@ function extractSendOff(
  *
  * Devuelve el `rest` resultante (o null) y el fragmento sin la cláusula `/REST`.
  */
+/*
+ * El valor tras `/` admite además una PALABRA — `10'PZ4/bajada`, `/la bajada`:
+ * la recuperación descrita, no medida (descanso abierto). Va detrás de las
+ * alternativas numéricas para que un número siempre gane, y lleva un lookahead
+ * que excluye las zonas: en `PZ4/Z5` (que es una sensación, no un descanso) el
+ * `Z5` no debe convertirse en recuperación. El mínimo de 3 letras evita cazar
+ * restos sueltos de una palabra ya troceada.
+ */
 const SLASH_REST_RE =
-  /(\d\s*['"]?\s*(?:p?\s*z\s*[1-8])?)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+)(\s+p?\s*z\s*[1-8])?/i
+  /(\d\s*['"]?\s*(?:p?\s*z\s*[1-8])?)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+|(?!p?\s*z\s*[1-8]\b)(?:la\s+)?[a-záéíóúñ]{3,})(p?z\s*[1-8])?(\s+p?\s*z\s*[1-8])?/i
 
 function extractSlashRest(
   fragment: string,
@@ -499,11 +627,18 @@ function extractSlashRest(
 ): { rest: Step | null; remainder: string } {
   const m = fragment.match(SLASH_REST_RE)
   if (!m) return { rest: null, remainder: fragment }
-  // Una zona SUELTA detrás del descanso es del DESCANSO solo cuando el esfuerzo
-  // ya lleva la suya (`2'Z4/2' Z1`). Si el esfuerzo no la lleva (`6'/2' Z2`),
-  // esa zona es la DEL ESFUERZO y hay que devolverla al remanente.
+  // Una zona detrás del descanso es del DESCANSO solo cuando el esfuerzo ya
+  // lleva la suya (`2'Z4/2' Z1`). Si el esfuerzo no la lleva (`6'/2' Z2`), esa
+  // zona es la DEL ESFUERZO y hay que devolverla al remanente.
+  //
+  // La zona puede venir PEGADA al valor (`200Z5/100Z1`, m[3]) o separada por un
+  // espacio (`2'Z4/2' Z1`, m[4]). Solo se contemplaba la separada: en la pegada
+  // el `Z1` se quedaba en el remanente y el fragmento entero dejaba de parsear
+  // — `200Z5/100Z1` acababa en el paso fantasma de 1 metro. Las dos pasan ahora
+  // por la MISMA decisión; lo que no puede hacer la pegada es saltársela, o le
+  // roba al esfuerzo su zona en `6x200/90"Z6`.
   const effortHasZone = /p?\s*z\s*[1-8]\s*$/i.test(m[1]!)
-  const trailingZone = m[3] ?? ""
+  const trailingZone = m[3] ?? m[4] ?? ""
   const zoneBelongsToRest = effortHasZone && trailingZone !== ""
   const rest = parseRecoveryValue(zoneBelongsToRest ? `${m[2]}${trailingZone}` : m[2]!, ctx)
   // conservamos el esfuerzo previo (m[1]) y eliminamos solo "/VALOR".
@@ -539,6 +674,24 @@ function parseLeaf(fragment: string, ctx: Ctx): Step | null {
   } else if (hasTimeMarker(body)) {
     return null // parecía tiempo pero no parseó limpio
   } else {
+    // Distancia con unidad EXPLÍCITA: `1500m`, `2km`, `2,5 km`. Manda sobre la
+    // convención de la disciplina — si el entrenador escribe la unidad, es una
+    // distancia aunque en bici un número desnudo signifique minutos (`Puerto
+    // 4km`, `últimos 1000m PZ6`). Sin esta rama, `1500m Z1` no parseaba y el
+    // fragmento caía al placeholder de 1 m: el catálogo tiene 30 celdas así.
+    const dist = body.match(/^(\d+(?:[.,]\d+)?)\s*(m|metros?|km|kms?)$/i)
+    if (dist) {
+      const value = Number(dist[1]!.replace(",", "."))
+      const isKm = /^k/i.test(dist[2]!)
+      step.distance_m = isKm ? value * 1000 : value
+      if (zone) {
+        const target: Target = { zone }
+        if (metric) target.metric = metric
+        step.target = target
+      }
+      return step
+    }
+
     const num = body.match(/^(\d+(?:\.\d+)?)$/)
     if (!num) return null
     if (ctx.discipline === "ciclismo") {
@@ -588,7 +741,8 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     if (close === -1) {
       ctx.degraded = true
       ctx.warnings.push(`Paréntesis sin cerrar: "${segment}"`)
-      return [{ type: "interval", distance_m: 1, note: segment }]
+      ctx.notes.push(segment.trim())
+      return []
     }
     const inner = text.slice(1, close)
     let tail = text.slice(close + 1).trim() // cola detrás del grupo (R=…, c/…, zona)
@@ -659,6 +813,15 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   const mods = extractModifiers(afterSlash)
   const leafText = mods.remainder
 
+  /* La prosa apartada no es gratis: el entreno queda `partial`. La medida es
+     correcta (ése era el fallo gordo), pero decir `parsed` sería afirmar que
+     entendí TODO lo que el entrenador escribió, y no es verdad — "alcanzando
+     95%fcmax en el último minuto" es entrenamiento, no adorno. */
+  if (mods.prose) {
+    ctx.degraded = true
+    for (const p of mods.prose) ctx.notes.push(p)
+  }
+
   // Segmento que es SOLO recuperación (ej. "R=200Z1"): sin medida, sin reps.
   if (
     !leafText &&
@@ -687,9 +850,14 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   } else {
     main = parseLeaf(leafText, ctx)
     if (!main) {
+      /* No es un paso: es prosa. Antes se devolvía un intervalo falso de 1 m
+         "para no perder el texto", y ese metro se sumaba al total del entreno
+         — el fantasma que hacía que 2700 m midieran 1. El texto no se pierde:
+         sale por `executionNotes` a la capa que lee el atleta. */
       ctx.degraded = true
-      ctx.warnings.push(`Fragmento no parseable: "${segment}"`)
-      return [{ type: "interval", distance_m: 1, note: segment.trim() }]
+      ctx.warnings.push(`No ejecutable, va a notas: "${segment}"`)
+      ctx.notes.push(segment.trim())
+      return []
     }
     if (sendOff !== undefined) main.send_off_s = sendOff
     // Adjuntar modificadores / intensidad al target del esfuerzo.
@@ -1063,8 +1231,9 @@ export function parseWorkoutDescription(
   }
 
   try {
-    const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false }
+    const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false, notes: [] }
     const steps = parseSequence(main, ctx)
+    const executionNotes = ctx.notes.length > 0 ? ctx.notes.join(" · ") : undefined
 
     if (alternativeNote && steps.length > 0) {
       const last = steps[steps.length - 1]
@@ -1077,6 +1246,7 @@ export function parseWorkoutDescription(
         structure: null,
         status: "unparsed",
         unparsedRemainder: raw,
+        executionNotes,
         warnings: ["No se reconoció ningún paso"],
       }
     }
@@ -1099,6 +1269,7 @@ export function parseWorkoutDescription(
         structure,
         status: "partial",
         unparsedRemainder: raw,
+        executionNotes,
         warnings: ctx.warnings,
       }
     }
@@ -1107,6 +1278,7 @@ export function parseWorkoutDescription(
       ok: true,
       structure,
       status: "parsed",
+      executionNotes,
       warnings: ctx.warnings,
     }
   } catch (err) {

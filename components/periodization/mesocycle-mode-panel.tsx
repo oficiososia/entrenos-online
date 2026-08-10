@@ -71,6 +71,7 @@ import {
   type LimiterDisciplineOption,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
+import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
 
 export const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
   base: {
@@ -157,6 +158,29 @@ function mesocycleOptionLabel(m: MesocycleModeOption): React.ReactNode {
  */
 function hasNoteContent(value: string | null | undefined): boolean {
   return !!value && value.trim().length > 0;
+}
+
+/** Ejemplo genérico — se usa cuando el `phase_code` del mesociclo no coincide
+ * con ninguno de los 5 códigos canónicos del proyecto (catálogo de fases
+ * distinto: EXTENDED_PHASES-like, ver propose-structure.ts). */
+const GENERIC_OBJECTIVE_PLACEHOLDER =
+  "p. ej. Construir base aeróbica y técnica; sin trabajo de intensidad todavía.";
+
+/**
+ * Sugerencia de arranque por fase (fusión "Objetivo del bloque", docs/specs
+ * pendiente de archivar): antes del cambio, esta MISMA frase se escribía sola
+ * en `mesocycles.notes` al crear el plan — el coach nunca la escribió, era
+ * texto de plantilla (NOTE_BY_PHASE, lib/periodization/build-default-macro.ts)
+ * disfrazado de dato guardado. Ahora solo se SUGIERE como placeholder nativo
+ * del Textarea (gris, desaparece en cuanto el coach escribe) — nunca se
+ * guarda por sí sola. Cuando `phase_code` no coincide con ninguno de los 5
+ * códigos canónicos del proyecto, cae al ejemplo genérico de siempre.
+ */
+function objectivePlaceholderFor(phaseCode: string | null | undefined): string {
+  if (phaseCode && phaseCode in NOTE_BY_PHASE) {
+    return NOTE_BY_PHASE[phaseCode as MacroPhaseCode];
+  }
+  return GENERIC_OBJECTIVE_PLACEHOLDER;
 }
 
 interface MesocycleModePanelProps {
@@ -577,13 +601,15 @@ export function MesocycleModeEditor({
               disabled={inverseActive}
               maxLength={500}
               rows={3}
-              placeholder="p. ej. Construir base aeróbica y técnica; sin trabajo de intensidad todavía."
+              placeholder={objectivePlaceholderFor(mesocycle.phase_code)}
               className="min-h-16 text-sm"
             />
             <span className="text-[10px] leading-snug text-muted-foreground">
               Frase libre con la intención de TODO el bloque (máx. 500). No
               mueve la foto: solo queda anotada para quien lea el plan. La
               intención por disciplina va un nivel más abajo, en cada chip.
+              Vacío: el texto atenuado de arriba es una SUGERENCIA por fase, no
+              un dato guardado — en cuanto escribes algo, manda lo tuyo.
             </span>
           </div>
         </details>

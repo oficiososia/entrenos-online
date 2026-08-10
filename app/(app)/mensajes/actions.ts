@@ -140,9 +140,20 @@ export async function markChannelRead(
   return { ok: true };
 }
 
-/** Recarga la bandeja (tras un evento de tiempo real o un envío). */
+/**
+ * Recarga la bandeja (tras un evento de tiempo real o un envío).
+ *
+ * Devuelve solo `entries` — `MessagesInbox` (components/messages/
+ * messages-inbox.tsx) ya atrapa un `refreshInbox()` fallido y conserva la
+ * bandeja que el coach ya ve (`reloadInbox`), así que este refresco de fondo
+ * mantiene su contrato de siempre. El aviso de `summaryReadError` se pinta en
+ * la CARGA INICIAL (`page.tsx`), donde un fallo silencioso es indistinguible
+ * de "no tienes conversaciones" — ver audit/errores-tragados-como-vacio
+ * (engram, proyecto entrenos-online).
+ */
 export async function refreshInbox(): Promise<InboxEntry[]> {
-  return fetchInbox();
+  const { entries } = await fetchInbox();
+  return entries;
 }
 
 /**

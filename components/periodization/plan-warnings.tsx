@@ -44,6 +44,9 @@ const WARNING_TITLES: Record<string, string> = {
   calendario_ajustado: "Calendario ajustado",
   ctl_desconocido: "CTL de partida desconocido",
   brecha_nivel: "Brecha de nivel en la biblioteca",
+  capa3_fallida: "Calendario de sesiones no generado",
+  restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
+  dia_no_disponible_clonado: "Día no disponible tras clonar",
 };
 
 /** A partir de cuántos avisos el bloque arranca plegado. */

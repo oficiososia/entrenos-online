@@ -3,10 +3,12 @@
 import * as React from "react";
 import { Sparkles } from "lucide-react";
 
+import { AgentRoster } from "@/components/chat/agent-roster";
+
 /**
- * Empty state del chat: muestra cuatro starter prompts clickables. Al pulsar
- * uno, se invoca `onPick` con el texto del prompt para que el thread lo
- * cargue en el composer.
+ * Empty state del chat: presenta QUIÉN hay dentro (el reparto de agentes) y
+ * muestra cuatro starter prompts clickables. Al pulsar uno, se invoca `onPick`
+ * con el texto del prompt para que el thread lo cargue en el composer.
  */
 
 export const STARTER_PROMPTS: readonly string[] = [
@@ -34,11 +36,18 @@ export function ChatEmptyState({ onPick }: EmptyStateProps) {
           ¿Qué quieres planificar hoy?
         </p>
         <p className="max-w-md text-sm text-muted-foreground">
-          Pídeme propuestas, búsquedas o resúmenes. Aquí tienes algunas ideas
-          para empezar:
+          Responde el especialista que toque según lo que pidas. Puedes fijar
+          uno a mano arriba, en la barra del hilo.
         </p>
       </div>
-      <ul className="flex w-full max-w-xl flex-col gap-2">
+
+      <AgentRoster className="grid w-full max-w-xl gap-2 sm:grid-cols-3" />
+
+      <div className="flex w-full max-w-xl flex-col gap-2">
+        <p className="text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Para empezar
+        </p>
+        <ul className="flex w-full flex-col gap-2">
         {STARTER_PROMPTS.map((prompt) => (
           <li key={prompt}>
             <button
@@ -54,7 +63,8 @@ export function ChatEmptyState({ onPick }: EmptyStateProps) {
             </button>
           </li>
         ))}
-      </ul>
+        </ul>
+      </div>
     </div>
   );
 }

@@ -48,6 +48,14 @@ interface Fixture {
     planned_sessions_count: number;
   }>;
   microcycle_tests: Array<{ microcycle_id: string; description: string }>;
+  /**
+   * Inyección de error por tabla (simula un 57014 u otro fallo de
+   * Postgres/PostgREST) — bugfix "Foto vacía por timeout silencioso". Cuando
+   * está presente para una tabla, `exec()` devuelve `{ data: null, error }`
+   * ANTES de tocar los datos de fixture de esa tabla, imitando exactamente lo
+   * que hace supabase-js ante un error real.
+   */
+  errors?: Partial<Record<string, { code: string; message: string }>>;
 }
 
 function defaultFixture(): Fixture {
@@ -93,6 +101,43 @@ function fakeClient(fx: Fixture) {
     let isMaybeSingle = false;
 
     function rowsFor(t: string): Array<Record<string, unknown>> {
+      // `mesocycles`/`microcycles` ya NO son fixtures propias: se DERIVAN
+      // (flatten) de `fx.periodizations[*].mesocycles[*].microcycles[*]` —
+      // fetch-foto-core.ts las consulta como 2 tablas PLANAS aparte (Q1b/Q1c,
+      // filtrando por `periodization_id`/`mesocycle_id`) en vez del embed
+      // anidado de antes (bugfix: mismo tratamiento anti-57014 que
+      // `fetchPeriodizationById`). Esto deja `buildPeriodization()` y los ~40
+      // tests existentes SIN TOCAR — siguen escribiendo la forma anidada de
+      // siempre, y aquí se aplana solo para servir las 2 queries nuevas.
+      if (t === "mesocycles") {
+        return fx.periodizations.flatMap((p) => {
+          const meso = (p as { mesocycles?: Array<Record<string, unknown>> }).mesocycles ?? [];
+          return meso.map((m) => ({
+            id: m.id,
+            phase_id: m.phase_id,
+            start_date: m.start_date,
+            end_date: m.end_date,
+            order_index: m.order_index,
+            periodization_id: p.id,
+          }));
+        });
+      }
+      if (t === "microcycles") {
+        return fx.periodizations.flatMap((p) => {
+          const meso = (p as { mesocycles?: Array<Record<string, unknown>> }).mesocycles ?? [];
+          return meso.flatMap((m) => {
+            const micro = (m as { microcycles?: Array<Record<string, unknown>> }).microcycles ?? [];
+            return micro.map((mc) => ({
+              id: mc.id,
+              mesocycle_id: m.id,
+              week_start: mc.week_start,
+              target_tss: mc.target_tss,
+              notes: mc.notes,
+              microcycle_type: mc.microcycle_type,
+            }));
+          });
+        });
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const map: Record<string, any[]> = {
         periodizations: fx.periodizations,
@@ -121,6 +166,10 @@ function fakeClient(fx: Fixture) {
     }
 
     function exec() {
+      const injectedError = fx.errors?.[table];
+      if (injectedError) {
+        return { data: null, error: injectedError };
+      }
       const data = apply();
       if (isSingle || isMaybeSingle) {
         return { data: data[0] ?? null, error: null };
@@ -896,5 +945,146 @@ describe("fetchPeriodizationFotoWithClient - mesocycle_label", () => {
     );
     const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
     expect(result!.weeks.map((w) => w.mesocycle_label)).toEqual(["1", "2"]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Bugfix: Foto vacía por timeout silencioso (plan 00d6cfc5, 214 asignaciones */
+/* en BD, pantalla vacía). Fija la conducta nueva: consulta fallida != vacío. */
+/* -------------------------------------------------------------------------- */
+
+function onePeriodizationWithOneWeek() {
+  return buildPeriodization({
+    mesocycles: [
+      {
+        id: "m1",
+        phase_id: 1,
+        order_index: 0,
+        start_date: "2025-01-06",
+        end_date: "2025-01-12",
+        microcycles: [{ id: "mc1", week_start: "2025-01-06" }],
+      },
+    ],
+  });
+}
+
+describe("fetchPeriodizationFotoWithClient - fallos de consulta fundacional (Q1)", () => {
+  it("propaga (throw) cuando Q1a (periodizations) falla — no lo confunde con 'no existe'", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      periodizations: { code: "57014", message: "canceling statement due to statement timeout" },
+    };
+    await expect(
+      fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1"),
+    ).rejects.toThrow(/Q1a/);
+  });
+
+  it("propaga (throw) cuando Q1b (mesocycles) falla", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      mesocycles: { code: "57014", message: "canceling statement due to statement timeout" },
+    };
+    await expect(
+      fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1"),
+    ).rejects.toThrow(/Q1b/);
+  });
+
+  it("propaga (throw) cuando Q1c (microcycles) falla", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      microcycles: { code: "57014", message: "canceling statement due to statement timeout" },
+    };
+    await expect(
+      fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1"),
+    ).rejects.toThrow(/Q1c/);
+  });
+
+  it("el mensaje del throw incluye el código Postgres para poder diagnosticarlo en logs", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      periodizations: { code: "57014", message: "canceling statement due to statement timeout" },
+    };
+    await expect(
+      fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1"),
+    ).rejects.toThrow(/57014/);
+  });
+
+  it("cero filas SIN error sigue siendo 'no existe' (null) — no se convierte en throw", async () => {
+    const fx = defaultFixture();
+    // Ninguna periodización con ese id, ningún error inyectado.
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "missing-id");
+    expect(result).toBeNull();
+  });
+});
+
+describe("fetchPeriodizationFotoWithClient - fallos de consultas secundarias (data_issues)", () => {
+  it("sin ningún fallo, data_issues queda vacío (no falsos positivos)", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.data_issues).toEqual([]);
+  });
+
+  it("una consulta secundaria caída (distribución de zona) NO tira la foto entera: weeks sigue poblado y el fallo queda registrado en data_issues", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      microcycle_zone_distribution: {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+      },
+    };
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result).not.toBeNull();
+    // El esqueleto de semanas viene de Q1 (sana): sigue presente. La foto NO
+    // se pinta como "sin microciclos" solo porque una dimensión secundaria falló.
+    expect(result!.weeks).toHaveLength(1);
+    expect(result!.data_issues).toHaveLength(1);
+    expect(result!.data_issues![0]!.query).toBe("zone_dist");
+    expect(result!.data_issues![0]!.message).toContain("57014");
+    // La zona vuelve vacía (mismo comportamiento defensivo de antes: `.data ??
+    // []`) — lo que cambia es que ahora el fallo QUEDA REGISTRADO en vez de
+    // desaparecer en un console.error que el coach nunca ve.
+    expect(result!.weeks[0]!.zone_distribution.every((z) => Object.keys(z.sessions_by_discipline).length === 0)).toBe(true);
+  });
+
+  it("caso mixto: varias consultas secundarias fallan a la vez, TODAS quedan listadas (no solo la primera)", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      microcycle_zone_distribution: {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+      },
+      workout_assignments: {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+      },
+    };
+
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result).not.toBeNull();
+    const queries = result!.data_issues!.map((i) => i.query).sort();
+    expect(queries).toEqual(["assignments", "zone_dist"]);
+  });
+
+  it("un fallo de 'assignments' dista tss_real/eco_real de null, igual que 'sin datos' — la distinción vive en data_issues, no en el valor", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(onePeriodizationWithOneWeek());
+    fx.errors = {
+      workout_assignments: {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+      },
+    };
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[0]!.tss_real).toBeNull();
+    expect(result!.weeks[0]!.eco_real).toBeNull();
+    expect(result!.data_issues!.some((i) => i.query === "assignments")).toBe(true);
   });
 });

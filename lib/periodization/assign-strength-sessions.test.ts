@@ -22,6 +22,7 @@ interface FakeInsertedRow {
   planned_tss: number | null;
   planned_duration_s: number | null;
   custom_description: string;
+  is_manual_override?: boolean;
 }
 
 interface FakeExistingRow {
@@ -289,6 +290,15 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
     for (const row of inserted) {
       expect(row.planned_tss).toBeNull();
       expect(row.planned_duration_s).toBeNull();
+    }
+  });
+
+  it("marca is_manual_override=true: la fuerza es contenido prescrito por el entrenador, nunca regenerable por el motor", async () => {
+    const { supabase, inserted } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.length).toBeGreaterThan(0);
+    for (const row of inserted) {
+      expect(row.is_manual_override).toBe(true);
     }
   });
 });

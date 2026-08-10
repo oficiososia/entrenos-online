@@ -115,10 +115,17 @@ export async function resolveWeakestDiscipline(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Discipline | null> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("discipline_id, level_id")
-    .eq("athlete_id", athleteId);
+  // `disciplines` es un catálogo estático: no depende de `athlete_discipline_levels`
+  // ni de sus level_ids, así que se dispara A LA VEZ que esa primera consulta en
+  // vez de esperarla (antes: 3 round trips en serie; ahora 2, porque `athlete_levels`
+  // SÍ depende de los level_id que devuelve `adl`).
+  const [{ data: adl }, { data: discs }] = await Promise.all([
+    supabase
+      .from("athlete_discipline_levels")
+      .select("discipline_id, level_id")
+      .eq("athlete_id", athleteId),
+    supabase.from("disciplines").select("id, code"),
+  ]);
   const rows = (adl ?? []) as Array<{ discipline_id: number; level_id: number }>;
   if (rows.length < 2) return null;
 
@@ -129,7 +136,6 @@ export async function resolveWeakestDiscipline(
   const nById = new Map<number, number>(
     ((levels ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]),
   );
-  const { data: discs } = await supabase.from("disciplines").select("id, code");
   const codeById = new Map<number, string>(
     ((discs ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
   );
@@ -171,10 +177,16 @@ export async function resolveDisciplineLevels(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Partial<Record<Discipline, number>>> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("discipline_id, level_id")
-    .eq("athlete_id", athleteId);
+  // Mismo patrón que resolveWeakestDiscipline arriba: `disciplines` es estático
+  // y no depende de `athlete_discipline_levels`, así que se lanza en paralelo
+  // con esa consulta en vez de encadenarse detrás (3 round trips en serie → 2).
+  const [{ data: adl }, { data: discs }] = await Promise.all([
+    supabase
+      .from("athlete_discipline_levels")
+      .select("discipline_id, level_id")
+      .eq("athlete_id", athleteId),
+    supabase.from("disciplines").select("id, code"),
+  ]);
   const rows = (adl ?? []) as Array<{ discipline_id: number; level_id: number }>;
   if (rows.length === 0) return {};
 
@@ -185,7 +197,6 @@ export async function resolveDisciplineLevels(
   const nById = new Map<number, number>(
     ((levels ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]),
   );
-  const { data: discs } = await supabase.from("disciplines").select("id, code");
   const codeById = new Map<number, string>(
     ((discs ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
   );

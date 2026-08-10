@@ -78,7 +78,6 @@ import {
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -561,8 +560,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     // El layout de la biblioteca recorta: esta página es dueña de su scroll.
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-screen-2xl px-6 py-5">
-        {/* Migaja del header: nombre del bloque en vez del id numérico crudo. */}
-        <SetBreadcrumbLabel label={displayName} />
+        {/* Migaja del header: nombre del bloque — la registra
+            app/(app)/library/blocks/[blockId]/layout.tsx. */}
 
         {/* Back */}
         <div className="mb-3">

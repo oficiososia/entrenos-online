@@ -1,4 +1,4 @@
-import { addDays, formatDate, getISOWeekStart, parseDate } from "./utils";
+import { addDays, formatDate, getISOWeekStart, isoDayOfWeek, parseDate } from "./utils";
 import { dayOffsetInWeek, type CopyableAssignmentFields } from "./duplicate-week";
 
 /**
@@ -18,14 +18,30 @@ import { dayOffsetInWeek, type CopyableAssignmentFields } from "./duplicate-week
  *      semana distinta del plan, no todas a la misma.
  *   2. Constructores de fila (`buildCloned*Rows`) para cada tabla que se
  *      copia: mesociclos, microciclos, asignaciones, patrón de días,
- *      overrides manuales de zona/volumen. Puros: reciben filas origen +
- *      mapas de id ya resueltos, devuelven filas listas para INSERT. La
- *      server action decide CUÁNDO insertar cada lote y qué hacer si algo
- *      falla a mitad (rollback) — eso no es lógica pura.
+ *      overrides manuales de zona/volumen, detalle de fuerza
+ *      (`strength_session_items`) e intención por disciplina
+ *      (`mesocycle_discipline_intent`). Puros: reciben filas origen + mapas
+ *      de id ya resueltos, devuelven filas listas para INSERT. La server
+ *      action decide CUÁNDO insertar cada lote y qué hacer si algo falla a
+ *      mitad (rollback) — eso no es lógica pura.
  *   3. `correlateInsertedRows` — helper genérico para averiguar, DESPUÉS de
  *      un INSERT por lotes, qué id nuevo corresponde a qué fila origen, sin
  *      asumir que Postgres devuelve las filas en el mismo orden en que se
- *      mandaron (no lo garantiza).
+ *      mandaron (no lo garantiza). `assignmentNaturalKey` es la clave que
+ *      usa para las asignaciones — necesaria para poder recolgar
+ *      `strength_session_items` (FK dura a `workout_assignments.id`) en las
+ *      filas NUEVAS.
+ *   4. `countUnavailableDayAssignments` — detecta (no corrige: mover
+ *      asignaciones es la complejidad de scheduler que la estrategia
+ *      in-place decidió no re-ejecutar) cuántas asignaciones clonadas caen
+ *      en un día de la semana en el que el atleta DESTINO no está
+ *      disponible, para poder avisar en vez de fallar en silencio.
+ *
+ * La CUARTA pieza — sustituir el `workout_id` de cada asignación clonada por
+ * su equivalente en el NIVEL del atleta destino — vive en un módulo hermano,
+ * `clone-level-adaptation.ts` (no aquí: necesita el índice del catálogo, que
+ * es una cosa muy distinta a "remapear filas ya conocidas" y comparte
+ * maquinaria con `assign-catalog-workouts.ts`, no con este fichero).
  *
  * QUÉ NO SE CLONA (decisión deliberada, ver docblocks de cada builder):
  *   - `mesocycles.weekly_hours_target` / `microcycles.target_tss` — targets
@@ -302,8 +318,18 @@ export function buildClonedMicrocycleRows(args: {
 /* 5. Asignaciones (workout_assignments)                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Fila origen de `workout_assignments`: los campos que DEFINEN el entreno (mismo shape que duplicate-week.ts) + su microciclo. */
+/**
+ * Fila origen de `workout_assignments`: los campos que DEFINEN el entreno
+ * (mismo shape que duplicate-week.ts) + su microciclo + su `id`. El `id` NO
+ * se copia a la fila clonada (`ClonedAssignmentInsert` no lo tiene) — se
+ * necesita aparte para poder CORRELACIONAR, tras el INSERT, qué asignación
+ * NUEVA corresponde a cada asignación ORIGEN (ver `assignmentNaturalKey` y
+ * `buildClonedAssignmentRows`): sin esa correlación no hay forma de recolgar
+ * `strength_session_items.assignment_id` (FK dura a `workout_assignments.id`)
+ * en las filas clonadas.
+ */
 export interface SourceAssignmentRow extends CopyableAssignmentFields {
+  id: string;
   microcycle_id: string;
 }
 
@@ -320,6 +346,51 @@ export interface ClonedAssignmentInsert {
   override_cooldown_session_id: string | null;
   /** SIEMPRE null — una copia es autoría del coach, nunca "pendiente de validar" (mismo criterio que duplicate-week.ts). */
   generated_status: null;
+  /** SIEMPRE true — clonar un plan es autoría del coach, nunca algo que el motor deba regenerar (mismo criterio que duplicate-week.ts). */
+  is_manual_override: true;
+}
+
+/**
+ * Clave natural de una asignación clonada: única "en la práctica" por
+ * (microciclo destino, fecha, hora, workout, sesión, descripción libre,
+ * overrides de calentamiento/vuelta a la calma) — TODOS los campos que
+ * `ClonedAssignmentInsert` copia del origen. Se usa para correlacionar, tras
+ * el `INSERT … SELECT`, qué fila NUEVA corresponde a cada fila ORIGEN (mismo
+ * patrón que `microcycleKey` para microciclos — ver `correlateInsertedRows`).
+ *
+ * LÍMITE CONOCIDO (documentado, no un bug): a diferencia de `order_index`
+ * (mesociclos) o `(mesocycle_id, week_start)` (microciclos), NINGÚN
+ * constraint de BD garantiza que esta combinación sea única — dos
+ * asignaciones del plan origen podrían, en teoría, compartir microciclo,
+ * fecha Y los siete campos de contenido (p.ej. dos entradas de fuerza el
+ * mismo día con el mismo `custom_description` genérico). Si eso ocurre, la
+ * correlación puede emparejar la fila nueva "equivocada" entre las dos
+ * candidatas — ambas tienen contenido BYTE A BYTE idéntico en estos campos,
+ * así que el único efecto práctico posible es que `strength_session_items`
+ * (que sí puede diferir aunque el resumen no) aterrice en la ocurrencia
+ * hermana en vez de la suya. Caso raro, y estrictamente mejor que el
+ * comportamiento anterior (perderlos siempre) — ver clone-periodization-actions.ts.
+ */
+export function assignmentNaturalKey(row: {
+  microcycle_id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  workout_id: number | null;
+  session_id: string | null;
+  custom_description: string | null;
+  override_warmup_session_id: string | null;
+  override_cooldown_session_id: string | null;
+}): string {
+  return [
+    row.microcycle_id,
+    row.scheduled_date,
+    row.scheduled_time ?? "",
+    row.workout_id ?? "",
+    row.session_id ?? "",
+    row.custom_description ?? "",
+    row.override_warmup_session_id ?? "",
+    row.override_cooldown_session_id ?? "",
+  ].join("|");
 }
 
 /**
@@ -334,24 +405,35 @@ export interface ClonedAssignmentInsert {
  * `completed_at` (no forman parte de `CopyableAssignmentFields`, así que ni
  * siquiera se aceptan como input) ni `planned_duration_s`/`planned_tss`
  * (tampoco copiados por `duplicate-week.ts`; se recalculan aguas abajo).
+ * SIEMPRE `is_manual_override: true` (igual que `generated_status: null`,
+ * nunca copiado del origen): clonar un plan es autoría del coach, y esa
+ * marca es lo que evita que "Rellenar foto"/"Regenerar" en el plan DESTINO
+ * borre las filas recién clonadas (isEngineSeededAssignment,
+ * assign-catalog-workouts.ts).
+ *
+ * Devuelve `{sourceId, key, row}` (mismo patrón que los demás builders, NO un
+ * `ClonedAssignmentInsert[]` plano como antes): la action necesita
+ * correlacionar cada fila nueva con su origen para recolgar
+ * `strength_session_items` y para saber a qué asignaciones aplicar la
+ * adaptación de nivel — ver `assignmentNaturalKey`.
  */
 export function buildClonedAssignmentRows(args: {
   sourceAssignments: readonly SourceAssignmentRow[];
   oldMicroIdToNewMicroId: ReadonlyMap<string, string>;
   sourcePlanStart: string;
   targetPlanStart: string;
-}): ClonedAssignmentInsert[] {
+}): Array<{ sourceId: string; key: string; row: ClonedAssignmentInsert }> {
   const { sourceAssignments, oldMicroIdToNewMicroId, sourcePlanStart, targetPlanStart } = args;
   const remappedDates = remapPlanDates(
     sourcePlanStart,
     targetPlanStart,
     sourceAssignments.map((a) => a.scheduled_date),
   );
-  const out: ClonedAssignmentInsert[] = [];
+  const out: Array<{ sourceId: string; key: string; row: ClonedAssignmentInsert }> = [];
   sourceAssignments.forEach((a, idx) => {
     const newMicroId = oldMicroIdToNewMicroId.get(a.microcycle_id);
     if (!newMicroId) return;
-    out.push({
+    const row: ClonedAssignmentInsert = {
       microcycle_id: newMicroId,
       scheduled_date: remappedDates[idx]!,
       scheduled_time: a.scheduled_time,
@@ -362,7 +444,9 @@ export function buildClonedAssignmentRows(args: {
       override_warmup_session_id: a.override_warmup_session_id,
       override_cooldown_session_id: a.override_cooldown_session_id,
       generated_status: null,
-    });
+      is_manual_override: true,
+    };
+    out.push({ sourceId: a.id, key: assignmentNaturalKey(row), row });
   });
   return out;
 }
@@ -492,4 +576,159 @@ export function buildClonedManualPlanVolumeRows(
     });
   }
   return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Detalle de fuerza (strength_session_items) — una de las CUATRO pérdidas */
+/*    silenciosas del clonado: hoy solo sobrevive el custom_description       */
+/*    resumen, las series/reps/carga desaparecen porque la FK es dura a       */
+/*    workout_assignments.id (el id VIEJO, que el clonado nunca reescribe).   */
+/* -------------------------------------------------------------------------- */
+
+/** Fila origen de `strength_session_items` (ya filtrada por el caller a los `assignment_id` del plan origen). */
+export interface SourceStrengthItemRow {
+  assignment_id: string;
+  exercise_id: number;
+  ord: number;
+  sets: number;
+  reps: number | null;
+  duration_s: number | null;
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+  note: string | null;
+}
+
+/** Fila lista para el INSERT en `strength_session_items` del plan clonado. */
+export interface ClonedStrengthItemInsert {
+  assignment_id: string;
+  exercise_id: number;
+  ord: number;
+  sets: number;
+  reps: number | null;
+  duration_s: number | null;
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+  note: string | null;
+}
+
+/**
+ * Construye las filas de `strength_session_items` del plan clonado. Requiere
+ * `oldAssignmentIdToNewAssignmentId` ya resuelto (ver `assignmentNaturalKey` +
+ * `correlateInsertedRows` sobre las asignaciones recién insertadas). Ítems
+ * cuya asignación origen no aparece en el mapa se OMITEN (defensivo — la
+ * asignación no se clonó, o la correlación no pudo resolverla, ver el
+ * "LÍMITE CONOCIDO" de `assignmentNaturalKey`).
+ *
+ * Copia la dosis completa (series, reps/duración, %1RM, descanso, si es el
+ * movimiento PRINCIPAL, y la nota del coach) — todo lo que hoy desaparece.
+ */
+export function buildClonedStrengthItemRows(
+  sourceRows: readonly SourceStrengthItemRow[],
+  oldAssignmentIdToNewAssignmentId: ReadonlyMap<string, string>,
+): ClonedStrengthItemInsert[] {
+  const out: ClonedStrengthItemInsert[] = [];
+  for (const r of sourceRows) {
+    const newAssignmentId = oldAssignmentIdToNewAssignmentId.get(r.assignment_id);
+    if (!newAssignmentId) continue;
+    out.push({
+      assignment_id: newAssignmentId,
+      exercise_id: r.exercise_id,
+      ord: r.ord,
+      sets: r.sets,
+      reps: r.reps,
+      duration_s: r.duration_s,
+      pct_1rm: r.pct_1rm,
+      rest_s: r.rest_s,
+      principal: r.principal,
+      note: r.note,
+    });
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9. Intención por disciplina y mesociclo (mesocycle_discipline_intent) —    */
+/*    segunda pérdida silenciosa: hoy no se copia en absoluto.                */
+/* -------------------------------------------------------------------------- */
+
+/** Fila origen de `mesocycle_discipline_intent`. */
+export interface SourceDisciplineIntentRow {
+  mesocycle_id: string;
+  discipline_code: string;
+  intent_text: string | null;
+  quality_emphasis: number;
+  quality_band: string | null;
+}
+
+/** Fila lista para el INSERT en `mesocycle_discipline_intent` del plan clonado. */
+export interface ClonedDisciplineIntentInsert {
+  mesocycle_id: string;
+  discipline_code: string;
+  intent_text: string | null;
+  quality_emphasis: number;
+  quality_band: string | null;
+}
+
+/**
+ * Construye las filas de `mesocycle_discipline_intent` del plan clonado.
+ * Requiere `oldMesoIdToNewMesoId` ya resuelto (el mismo mapa que ya produce
+ * el INSERT de mesociclos). Filas cuyo mesociclo origen no aparece en el mapa
+ * se OMITEN (defensivo). Clave primaria real `(mesocycle_id, discipline_code)`
+ * — como cada mesociclo NUEVO nace sin filas propias, no hace falta upsert.
+ */
+export function buildClonedDisciplineIntentRows(
+  sourceRows: readonly SourceDisciplineIntentRow[],
+  oldMesoIdToNewMesoId: ReadonlyMap<string, string>,
+): ClonedDisciplineIntentInsert[] {
+  const out: ClonedDisciplineIntentInsert[] = [];
+  for (const r of sourceRows) {
+    const newMesoId = oldMesoIdToNewMesoId.get(r.mesocycle_id);
+    if (!newMesoId) continue;
+    out.push({
+      mesocycle_id: newMesoId,
+      discipline_code: r.discipline_code,
+      intent_text: r.intent_text,
+      quality_emphasis: r.quality_emphasis,
+      quality_band: r.quality_band,
+    });
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. Fechas vs. disponibilidad del atleta DESTINO — tercera pérdida         */
+/*     silenciosa: el clonado conserva el DÍA DE SEMANA del origen (por       */
+/*     diseño, ver remapPlanDates) sin comprobar si el atleta destino puede   */
+/*     entrenar ese día. Igual que la brecha de nivel, esto NO se corrige     */
+/*     moviendo asignaciones — moverlas es exactamente "recolocar qué día     */
+/*     cae cada sesión", la complejidad completa del scheduler que la         */
+/*     estrategia in-place decidió NO re-ejecutar (ver clone-level-           */
+/*     adaptation.ts) — así que aquí solo se DETECTA y se cuenta, para que    */
+/*     `clonedDayAvailabilityWarning` (plan-warnings.ts) lo convierta en un   */
+/*     aviso honesto en vez de un silencio.                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Cuenta cuántas de `rows` (ya remapeadas al calendario destino) caen en un
+ * día de la semana FUERA de `availableDays` (`athletes.available_days`,
+ * convenio 1=lunes..7=domingo — ver `isoDayOfWeek`, utils.ts). Pura.
+ *
+ * `availableDays` vacío se trata como "todos disponibles" (mismo fallback que
+ * `assignCatalogWorkouts` — un atleta sin días declarados no puede tener
+ * huecos "no disponibles" que avisar, sería inventar una restricción que
+ * nadie declaró).
+ */
+export function countUnavailableDayAssignments(
+  rows: readonly { scheduled_date: string }[],
+  availableDays: readonly number[],
+): number {
+  if (availableDays.length === 0) return 0;
+  const allowed = new Set(availableDays);
+  let count = 0;
+  for (const r of rows) {
+    if (!allowed.has(isoDayOfWeek(parseDate(r.scheduled_date)))) count += 1;
+  }
+  return count;
 }

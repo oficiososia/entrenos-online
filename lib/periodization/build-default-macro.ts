@@ -181,7 +181,19 @@ const PHASE_CODE_BY_ID: Record<number, MacroPhaseCode> = {
  */
 const MAX_TRANSITION_WEEKS = 4;
 
-const NOTE_BY_PHASE: Record<MacroPhaseCode, string> = {
+/**
+ * EXPORTADO (fusión "Objetivo del bloque", docs/specs pendiente de archivar):
+ * este mapa dejó de alimentar `mesocycles.notes` al crear planes (ver
+ * `buildMesocycleStructure` en lib/methodologies/propose-structure.ts, que ya
+ * NO reenvía estos textos a `MesocycleDraft.notes`) y pasó a ser la SUGERENCIA
+ * de arranque que pinta la interfaz — en gris, atenuada — cuando
+ * `mesocycles.coach_block_objective` está vacío. La UI (mesocycle-bar.tsx,
+ * mesocycle-mode-panel.tsx) la indexa por el `code` REAL de `training_phases`
+ * de cada mesociclo, no por la crearon (default macro vs metodología): un
+ * mismo phase_code siempre sugiere la MISMA frase, sea cual sea el camino de
+ * alta.
+ */
+export const NOTE_BY_PHASE: Record<MacroPhaseCode, string> = {
   base: "Base aeróbica con volumen progresivo",
   especifico: "Trabajo específico de la prueba",
   pico: "Pico de carga específica",

@@ -93,6 +93,15 @@ interface CreatePayload {
   start_date: string;
   end_date: string;
   notes: string | null;
+  /**
+   * Preferencias/restricciones en lenguaje natural que alimentan LITERALMENTE
+   * el prompt del copiloto que diseña el plan (lib/ai/periodization-draft-prompt.ts).
+   * Columna propia `periodizations.preferences_text` — DISTINTA de `notes`
+   * (memoria libre del coach, la IA no la lee). Opcional: los llamantes que no
+   * la manden (p. ej. el diálogo clásico, que no tiene este campo) se
+   * comportan igual que antes (columna null).
+   */
+  preferences_text?: string | null;
   methodology_id?: string | null;
   mesocycles: Array<{
     phase_code: string;
@@ -115,9 +124,62 @@ interface CreatePayload {
 }
 
 
+/**
+ * MEDICIÓN TEMPORAL (TAREA 1 — paralelización de createPeriodization, ver
+ * engram topic_key architecture/periodization-async-creation). Timing por
+ * tramo con `performance.now()`, logueado al final en UNA línea `[TIMING]`
+ * fácil de grepear en los logs del servidor (`console.time`/`console.timeEnd`
+ * habría dejado 8-10 líneas sueltas intercaladas con el resto del log). Vive
+ * aquí — no en un módulo de lib/ — porque es puramente instrumental: un
+ * helper interno de esta función, no una pieza de dominio reutilizable.
+ *
+ * DEJADO EN PRODUCCIÓN A PROPÓSITO (no es código desechable): antes de este
+ * cambio no había NINGÚN dato real sobre dónde se iba el tiempo de crear un
+ * plan — solo la impresión del coach de que "tarda". Con esto, la próxima vez
+ * que alguien pregunte "¿por qué tarda X?" hay logs, no que releer código.
+ *
+ * INTERRUPTOR (apagado por defecto): el repo no tiene ningún mecanismo de
+ * logging condicional/flags de depuración ya existente (comprobado: no hay
+ * `DEBUG`/`NEXT_PUBLIC_DEBUG` en uso, y `lib/logger.ts` es un logger
+ * estructurado SIEMPRE activo pensado para eventos de producción, no un
+ * gate de depuración) — así que este interruptor es mínimo y local a este
+ * módulo, no un mecanismo nuevo en paralelo a algo ya existente.
+ *
+ * Se activa con la variable de entorno `DEBUG_TIMING` a `1` o `true` — p.ej.
+ * añadiendo `DEBUG_TIMING=1` a `.env.local`, o al vuelo:
+ * `DEBUG_TIMING=1 npm run dev`. Sin ella, `mark()`/`report()` son no-ops:
+ * cero líneas `[TIMING]` en los logs y cero coste (ni siquiera se llama a
+ * `performance.now()`).
+ */
+const TIMING_ENABLED =
+  process.env.DEBUG_TIMING === "1" || process.env.DEBUG_TIMING === "true";
+
+function startTimings() {
+  const marks: Array<{ label: string; ms: number }> = [];
+  let last = performance.now();
+  return {
+    mark(label: string) {
+      if (!TIMING_ENABLED) return;
+      const now = performance.now();
+      marks.push({ label, ms: Math.round((now - last) * 10) / 10 });
+      last = now;
+    },
+    report(totalStart: number) {
+      if (!TIMING_ENABLED) return;
+      const total = Math.round((performance.now() - totalStart) * 10) / 10;
+      console.log(
+        `[TIMING][createPeriodization] total=${total}ms`,
+        marks.map((m) => `${m.label}=${m.ms}ms`).join(" | "),
+      );
+    },
+  };
+}
+
 export async function createPeriodization(
   payload: CreatePayload,
 ): Promise<ActionResult<{ id: string }>> {
+  const __t0 = performance.now();
+  const timings = startTimings();
   const parsed = periodizationCreateSchema.safeParse(payload);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -129,30 +191,181 @@ export async function createPeriodization(
   }
 
   const supabase = await createClient();
+  timings.mark("createClient");
 
-  // Map phase codes → ids
-  const { data: phases, error: phasesErr } = await supabase
-    .from("training_phases")
-    .select("id, code");
+  // ---------------------------------------------------------------------
+  // PARALELO (1/2): catálogo de fases, INSERT de la periodización, y TODO
+  // el contexto del atleta (banda de distancia, limitador declarado, niveles
+  // por disciplina, includes_gym). Las 6 operaciones son independientes entre
+  // sí — ninguna necesita el RESULTADO de otra, solo `data` (el payload ya
+  // parseado, disponible desde el principio de la función):
+  //   - `training_phases` es un catálogo estático.
+  //   - El INSERT de `periodizations` solo necesita `data`.
+  //   - Las 4 piezas de contexto solo necesitan `data.athlete_id` (o
+  //     `data.event_distance`/`event_sport`) — NINGUNA depende del id de la
+  //     periodización que se está insertando en este mismo grupo. La única
+  //     dependencia real (la rama SIN borrador de la banda de distancia
+  //     necesita `created.id` para `selectPlanTargetEvent`) se resuelve
+  //     DESPUÉS del await, con el resultado YA disponible — ver más abajo.
+  // Antes: 6 round trips ENCADENADOS uno detrás de otro. Ahora: el tiempo de
+  // este bloque es el del MÁS LENTO de los 6, no la suma.
+  //
+  // Cada pieza de contexto es RESILIENTE POR SU CUENTA (try/catch o .catch()
+  // propios que devuelven el valor neutro de siempre) para que un fallo en
+  // una NUNCA tumbe a las demás vía Promise.all — mismo criterio no-fatal que
+  // el try/catch único que envolvía todo esto antes, pero más fino: antes,
+  // si p.ej. resolveDeclaredLimiter lanzaba, el resto del contexto (que ni
+  // siquiera se había intentado, por ser secuencial) también caía a defaults;
+  // ahora cada pieza que SÍ tuvo éxito se conserva.
+  // ---------------------------------------------------------------------
+  const phasesPromise = supabase.from("training_phases").select("id, code");
+
+  const periodizationRow = {
+    athlete_id: data.athlete_id,
+    name: data.name,
+    start_date: data.start_date,
+    end_date: data.end_date,
+    notes: data.notes ?? null,
+    methodology_id: data.methodology_id ?? null,
+  };
+  // `preferences_text` (columna nueva, migración
+  // supabase/migrations/20260809130000_periodization_preferences_text.sql)
+  // puede no estar desplegada todavía en este entorno — DEFENSIVO: si el
+  // INSERT falla por columna ausente (42703, isMissingColumnError), se
+  // reintenta sin ese campo en vez de romper el alta del plan entero por una
+  // columna opcional. El texto de preferencias se pierde SOLO en ese caso
+  // transitorio (no es su única fuente: el coach lo tiene en el lienzo/chat);
+  // en cuanto la migración esté desplegada, el camino normal lo guarda.
+  const insertPromise = (async () => {
+    let { data: created, error: insertErr } = await supabase
+      .from("periodizations")
+      .insert({ ...periodizationRow, preferences_text: data.preferences_text ?? null })
+      .select("id")
+      .single();
+    if (insertErr && isMissingColumnError(insertErr)) {
+      console.warn(
+        "[createPeriodization] preferences_text sin desplegar todavía, reintentando sin ella",
+      );
+      ({ data: created, error: insertErr } = await supabase
+        .from("periodizations")
+        .insert(periodizationRow)
+        .select("id")
+        .single());
+    }
+    return { data: created, error: insertErr };
+  })();
+
+  // Banda de distancia + modalidad del evento OBJETIVO. Con ellas se SIEMBRAN
+  // los %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos) y
+  // se PROPONEN los objetivos de bloque. Dos fuentes, en este orden:
+  //
+  //  1. EL BORRADOR (`event_distance`/`event_sport` del payload). Es la fuente
+  //     CORRECTA en creación: quien crea el plan ya eligió la distancia en el
+  //     lienzo/formulario, y la carrera se escribe en `athlete_goal_events`
+  //     DESPUÉS de esta función (upsertPeriodizationGoalEvent), así que la
+  //     consulta de abajo NO puede verla todavía. Sin este camino, un atleta
+  //     sin eventos previos creaba su Ironman con banda "all" → pico sembrado
+  //     con la plantilla GENÉRICA (Z5 5.8 / Z6 4.4 / Z7 1.5, cuando long/peak
+  //     es umbral) y objetivos propuestos con banda de calidad VO2 en los 4
+  //     bloques. El borrador manda: no se "corrige" con la carrera de otro plan.
+  //  2. Sin borrador (llamantes antiguos): `athlete_goal_events` vía
+  //     selectPlanTargetEvent (lib/periodization/resolve-target-event.ts) — ese
+  //     módulo documenta el bug que arregla (evs[0] arbitrario → Ironman+
+  //     Olímpico sembraba el olímpico con banda "long", pico sin Z5) y es la
+  //     MISMA función que usa lib/periodization/reseed-zone-targets.ts para
+  //     re-sembrar planes ya creados con la banda equivocada.
+  //
+  // Devuelve la forma CRUDA de la rama sin borrador (`evs`) sin resolver
+  // `selectPlanTargetEvent` todavía — esa función pura necesita `created.id`,
+  // que en este punto se está resolviendo EN PARALELO (insertPromise, arriba)
+  // y por tanto no está disponible aquí dentro. Se resuelve fuera, justo
+  // después del await conjunto, sin ningún round trip adicional.
+  const distanceCtxPromise = (async (): Promise<
+    | { kind: "draft"; band: DistanceBand; modality: Modality }
+    | {
+        kind: "fallback";
+        evs: Array<{
+          distance: string | null;
+          periodization_id: string | null;
+          sport: string | null;
+          event_date: string | null;
+        }>;
+      }
+  > => {
+    try {
+      const draftDistance = data.event_distance ?? null;
+      const draftSport = data.event_sport ?? null;
+      if (draftDistance || draftSport) {
+        return {
+          kind: "draft",
+          band: distanceToBand(draftDistance),
+          modality: resolveModality(draftSport, (draftDistance ?? "custom") as EventDistance),
+        };
+      }
+      const { data: evRows } = await supabase
+        .from("athlete_goal_events")
+        .select("distance, periodization_id, sport, event_date")
+        .eq("athlete_id", data.athlete_id);
+      return { kind: "fallback", evs: (evRows ?? []) as Array<{
+        distance: string | null;
+        periodization_id: string | null;
+        sport: string | null;
+        event_date: string | null;
+      }> };
+    } catch (err) {
+      console.error("[createPeriodization] resolve distance context (non-fatal)", err);
+      return { kind: "fallback", evs: [] };
+    }
+  })();
+
+  const declaredLimiterPromise = resolveDeclaredLimiter(supabase, data.athlete_id).catch(
+    (err: unknown) => {
+      console.error("[createPeriodization] resolveDeclaredLimiter (non-fatal)", err);
+      return "none" as const;
+    },
+  );
+  const disciplineLevelsPromise = resolveDisciplineLevels(supabase, data.athlete_id).catch(
+    (err: unknown) => {
+      console.error("[createPeriodization] resolveDisciplineLevels (non-fatal)", err);
+      return {} as Partial<Record<Discipline, number>>;
+    },
+  );
+  const includesGymPromise = (async (): Promise<boolean> => {
+    try {
+      const { data: athRow } = await supabase
+        .from("athletes")
+        .select("includes_gym")
+        .eq("id", data.athlete_id)
+        .maybeSingle();
+      return (athRow as { includes_gym: boolean | null } | null)?.includes_gym ?? false;
+    } catch (err) {
+      console.error("[createPeriodization] includes_gym (non-fatal)", err);
+      return false;
+    }
+  })();
+
+  const [
+    { data: phases, error: phasesErr },
+    { data: created, error: insertErr },
+    distanceCtx,
+    declaredLimiter,
+    disciplineLevels,
+    includesGym,
+  ] = await Promise.all([
+    phasesPromise,
+    insertPromise,
+    distanceCtxPromise,
+    declaredLimiterPromise,
+    disciplineLevelsPromise,
+    includesGymPromise,
+  ]);
+  timings.mark("parallel: phases + insert periodization + context (distance/limiter/levels/gym)");
+
   if (phasesErr || !phases) {
     return { ok: false, error: "No se pudo cargar el catálogo de fases." };
   }
   const phaseIdByCode = new Map<string, number>();
   for (const p of phases) phaseIdByCode.set(p.code, p.id);
-
-  // Insert periodization
-  const { data: created, error: insertErr } = await supabase
-    .from("periodizations")
-    .insert({
-      athlete_id: data.athlete_id,
-      name: data.name,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      notes: data.notes ?? null,
-      methodology_id: data.methodology_id ?? null,
-    })
-    .select("id")
-    .single();
 
   if (insertErr || !created) {
     console.error("[createPeriodization] insert", insertErr);
@@ -162,73 +375,20 @@ export async function createPeriodization(
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Contexto del atleta para (a) la PROPUESTA de objetivos de bloque — el
-  // copiloto propone modo + limitador + intención por disciplina al crear,
-  // determinista y sin IA — y (b) el sesgo de zona del seed. Se resuelve UNA
-  // vez. NO-FATAL: ante cualquier fallo cae a valores neutros/seguros y la
-  // creación del plan sigue igual (nunca bloquea crear por no poder proponer).
-  // -------------------------------------------------------------------------
+  // Resolución FINAL de la banda de distancia — ahora que `created.id` (del
+  // grupo paralelo de arriba) está disponible. Puro, sin I/O: la rama
+  // "fallback" solo evalúa selectPlanTargetEvent sobre los `evs` que ya
+  // trajo distanceCtxPromise; ningún round trip adicional aquí.
   let planDistanceBand: DistanceBand = "all";
-  let declaredLimiter: Discipline | "none" = "none";
-  let disciplineLevels: Partial<Record<Discipline, number>> = {};
   let planModality: Modality = "triathlon";
-  let includesGym = false;
-  try {
-    // -----------------------------------------------------------------------
-    // Banda de distancia + modalidad del evento OBJETIVO. Con ellas se SIEMBRAN
-    // los %zona (congelados aquí; foto-fill solo reparte sesiones sobre ellos) y
-    // se PROPONEN los objetivos de bloque. Dos fuentes, en este orden:
-    //
-    //  1. EL BORRADOR (`event_distance`/`event_sport` del payload). Es la fuente
-    //     CORRECTA en creación: quien crea el plan ya eligió la distancia en el
-    //     lienzo/formulario, y la carrera se escribe en `athlete_goal_events`
-    //     DESPUÉS de esta función (upsertPeriodizationGoalEvent), así que la
-    //     consulta de abajo NO puede verla todavía. Sin este camino, un atleta
-    //     sin eventos previos creaba su Ironman con banda "all" → pico sembrado
-    //     con la plantilla GENÉRICA (Z5 5.8 / Z6 4.4 / Z7 1.5, cuando long/peak
-    //     es umbral) y objetivos propuestos con banda de calidad VO2 en los 4
-    //     bloques. El borrador manda: no se "corrige" con la carrera de otro plan.
-    //  2. Sin borrador (llamantes antiguos): `athlete_goal_events` vía
-    //     selectPlanTargetEvent (lib/periodization/resolve-target-event.ts) — ese
-    //     módulo documenta el bug que arregla (evs[0] arbitrario → Ironman+
-    //     Olímpico sembraba el olímpico con banda "long", pico sin Z5) y es la
-    //     MISMA función que usa lib/periodization/reseed-zone-targets.ts para
-    //     re-sembrar planes ya creados con la banda equivocada.
-    // -----------------------------------------------------------------------
-    const draftDistance = data.event_distance ?? null;
-    const draftSport = data.event_sport ?? null;
-    if (draftDistance || draftSport) {
-      planDistanceBand = distanceToBand(draftDistance);
-      planModality = resolveModality(
-        draftSport,
-        (draftDistance ?? "custom") as EventDistance,
-      );
-    } else {
-      const { data: evRows } = await supabase
-        .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date")
-        .eq("athlete_id", data.athlete_id);
-      const evs = (evRows ?? []) as Array<{
-        distance: string | null;
-        periodization_id: string | null;
-        sport: string | null;
-        event_date: string | null;
-      }>;
-      const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
-      planDistanceBand = distanceToBand(linked?.distance ?? null);
-      planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
-    }
-    declaredLimiter = await resolveDeclaredLimiter(supabase, data.athlete_id);
-    disciplineLevels = await resolveDisciplineLevels(supabase, data.athlete_id);
-    const { data: athRow } = await supabase
-      .from("athletes")
-      .select("includes_gym")
-      .eq("id", data.athlete_id)
-      .maybeSingle();
-    includesGym = (athRow as { includes_gym: boolean | null } | null)?.includes_gym ?? false;
-  } catch (err) {
-    console.error("[createPeriodization] resolve block-objective context (non-fatal)", err);
+  if (distanceCtx.kind === "draft") {
+    planDistanceBand = distanceCtx.band;
+    planModality = distanceCtx.modality;
+  } else {
+    const evs = distanceCtx.evs;
+    const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
+    planDistanceBand = distanceToBand(linked?.distance ?? null);
+    planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
   }
 
   // Propuesta del copiloto por bloque (idempotente: al crear todo está vacío, así
@@ -244,6 +404,7 @@ export async function createPeriodization(
     },
   );
   const proposalByIndex = new Map(proposals.map((p) => [p.key, p]));
+  timings.mark("proposeBlockObjectives (in-memory)");
 
   // Build phase_code-per-meso for later auto-seed (index maps to mesocycle order)
   const mesoPhaseCodeByIdx: string[] = data.mesocycles.map((m) => m.phase_code);
@@ -283,9 +444,11 @@ export async function createPeriodization(
     .from("mesocycles")
     .insert(validRows)
     .select("id, start_date, end_date, order_index, coach_block_mode");
+  timings.mark("insert mesocycles");
 
   if (mesoErr || !insertedMesos) {
     console.error("[createPeriodization] mesocycles", mesoErr);
+    timings.report(__t0);
     // Best-effort cleanup
     await supabase.from("periodizations").delete().eq("id", created.id);
     return {
@@ -325,32 +488,45 @@ export async function createPeriodization(
     }
   }
 
-  let insertedMicroIds: Array<{ id: string; mesocycle_id: string }> = [];
-  if (microRows.length > 0) {
+  // ---------------------------------------------------------------------
+  // PARALELO (2/2): microciclos, intención por disciplina, y semana-tipo del
+  // coach. Las 3 son independientes entre sí — ninguna lee lo que otra
+  // escribe:
+  //   - microciclos necesita `microRows` (ya construido arriba, sin I/O).
+  //   - mesocycle_discipline_intent necesita `insertedMesos` (mismo insert de
+  //     mesociclos de más arriba, YA resuelto a estas alturas).
+  //   - la semana-tipo del coach ni siquiera necesita insertedMesos: solo
+  //     `created.id` + `planModality`, disponibles desde el bloque paralelo
+  //     anterior. Se agrupa aquí porque no hay ganancia en adelantarla más
+  //     (dependía del mismo punto de partida que las otras dos) y mantiene
+  //     el código en dos bloques paralelos claros en vez de tres escalonados.
+  // seedMicrocycleZoneTargets (más abajo) SÍ depende de insertedMicroIds —
+  // por eso queda FUERA de este grupo y espera a que resuelva.
+  //
+  // Si microciclos falla, se hace ROLLBACK (delete periodizations) igual que
+  // antes. El ON DELETE CASCADE (mesocycles→microcycles,
+  // mesocycles→mesocycle_discipline_intent, periodizations→
+  // periodization_day_preferences — las tres verificadas en sus migraciones)
+  // limpia cualquier fila que las otras dos ramas hubieran llegado a escribir
+  // en el mismo instante, así que el rollback sigue siendo completo aunque
+  // ahora las tres se disparen a la vez en vez de en cadena.
+  // ---------------------------------------------------------------------
+  const microcyclesPromise = (async (): Promise<
+    | { ok: true; microIds: Array<{ id: string; mesocycle_id: string }> }
+    | { ok: false; error: unknown }
+  > => {
+    if (microRows.length === 0) return { ok: true, microIds: [] };
     const { data: insertedMicros, error: microErr } = await supabase
       .from("microcycles")
       .insert(microRows)
       .select("id, mesocycle_id");
-    if (microErr) {
-      console.error("[createPeriodization] microcycles", microErr);
-      // Rollback: borrar la periodizacion arrastra por FK ON DELETE CASCADE
-      // los mesocycles (mesocycles.periodization_id) y a su vez los
-      // microcycles (microcycles.mesocycle_id). Evita dejar mesos y la
-      // periodizacion huerfanos sin microciclos.
-      await supabase.from("periodizations").delete().eq("id", created.id);
-      return {
-        ok: false,
-        error: "No hemos podido crear los microciclos.",
-      };
-    } else {
-      insertedMicroIds = (insertedMicros ?? []) as Array<{
-        id: string;
-        mesocycle_id: string;
-      }>;
-    }
-  }
+    if (microErr) return { ok: false, error: microErr };
+    return {
+      ok: true,
+      microIds: (insertedMicros ?? []) as Array<{ id: string; mesocycle_id: string }>,
+    };
+  })();
 
-  // -------------------------------------------------------------------------
   // El copiloto PROPONE la intención por disciplina de cada bloque: activa las
   // disciplinas que el atleta practica (su modalidad + fuerza si la incluye),
   // con énfasis NEUTRO (0) y banda de calidad por distancia. Es un punto de
@@ -361,16 +537,13 @@ export async function createPeriodization(
   // DEFENSIVO (igual que fetchBlockDisciplineIntents/saveBlockIntents): si la
   // tabla mesocycle_discipline_intent aún no existe (42P01), se omite la
   // propuesta por disciplina sin romper la creación del plan.
-  // -------------------------------------------------------------------------
-  // Aviso que se DEVUELVE al coach si la propuesta de objetivos no pudo
-  // sembrarse. DECISIÓN (F5): warning, NO rollback. El plan (periodización +
-  // mesos + microciclos) ya está creado y es plenamente usable; revertirlo por
-  // un paso best-effort dejaría al coach sin plan por un fallo secundario. Pero
-  // hasta ahora el fallo se TRAGABA en silencio (solo console.error) → el coach
-  // veía objetivos vacíos creyendo que fue bien. Ahora se le reporta para que
-  // sepa que debe fijar la intención a mano.
-  let intentWarning: string | undefined;
-  if (insertedMesos.length > 0) {
+  //
+  // Devuelve el aviso que se DEVUELVE al coach si la propuesta de objetivos no
+  // pudo sembrarse. DECISIÓN (F5): warning, NO rollback. El plan (periodización
+  // + mesos + microciclos) ya está creado y es plenamente usable; revertirlo
+  // por un paso best-effort dejaría al coach sin plan por un fallo secundario.
+  const disciplineIntentPromise = (async (): Promise<string | undefined> => {
+    if (insertedMesos.length === 0) return undefined;
     const now = new Date().toISOString();
     const intentRows = insertedMesos.flatMap((m) => {
       const proposal = proposalByIndex.get(m.order_index);
@@ -383,24 +556,22 @@ export async function createPeriodization(
         updated_at: now,
       }));
     });
-    if (intentRows.length > 0) {
-      const { error: intentErr } = await supabase
-        .from("mesocycle_discipline_intent")
-        .insert(intentRows);
-      if (intentErr && !isMissingRelationError(intentErr)) {
-        // No-fatal: el plan ya está creado y es usable; el coach puede fijar la
-        // intención a mano. Se registra Y se reporta al coach (warning en el
-        // resultado) en vez de tragarse el fallo. Tabla sin desplegar todavía
-        // (42P01, isMissingRelationError) NO es un aviso: es el fallback
-        // defensivo pre-deploy, esperado y silencioso.
-        console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
-        intentWarning =
-          "El plan se creó, pero no pudimos proponer los objetivos por bloque. Revísalos y complétalos a mano.";
-      }
+    if (intentRows.length === 0) return undefined;
+    const { error: intentErr } = await supabase
+      .from("mesocycle_discipline_intent")
+      .insert(intentRows);
+    if (intentErr && !isMissingRelationError(intentErr)) {
+      // No-fatal: el plan ya está creado y es usable; el coach puede fijar la
+      // intención a mano. Se registra Y se reporta al coach (warning en el
+      // resultado) en vez de tragarse el fallo. Tabla sin desplegar todavía
+      // (42P01, isMissingRelationError) NO es un aviso: es el fallback
+      // defensivo pre-deploy, esperado y silencioso.
+      console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
+      return "El plan se creó, pero no pudimos proponer los objetivos por bloque. Revísalos y complétalos a mano.";
     }
-  }
+    return undefined;
+  })();
 
-  // -------------------------------------------------------------------------
   // SEMANA TIPO del coach → patrón de días del plan. Si el coach tiene default
   // declarado (coach_week_pattern, migración 20260803110000), el plan NACE con
   // él copiado a periodization_day_preferences — deja de repetirse plan a plan.
@@ -412,15 +583,40 @@ export async function createPeriodization(
   // sin patrón, o cualquier fallo → se omite con console.warn como mucho; el
   // alta del plan JAMÁS se bloquea por esto. try/catch de cinturón por si
   // acaso, mismo criterio no-fatal que los bloques vecinos.
-  // -------------------------------------------------------------------------
-  try {
-    await seedDayPreferencesFromCoachPattern(supabase, {
-      periodizationId: created.id,
-      planDisciplines: disciplinesForModality(planModality),
-    });
-  } catch (err) {
-    console.warn("[createPeriodization] seed semana tipo del coach (non-fatal)", err);
+  const dayPreferencesPromise = (async (): Promise<void> => {
+    try {
+      await seedDayPreferencesFromCoachPattern(supabase, {
+        periodizationId: created.id,
+        planDisciplines: disciplinesForModality(planModality),
+      });
+    } catch (err) {
+      console.warn("[createPeriodization] seed semana tipo del coach (non-fatal)", err);
+    }
+  })();
+
+  const [microResult, intentWarning] = await Promise.all([
+    microcyclesPromise,
+    disciplineIntentPromise,
+    dayPreferencesPromise,
+  ]);
+  timings.mark(
+    "parallel: insert microcycles + insert mesocycle_discipline_intent + seedDayPreferencesFromCoachPattern",
+  );
+
+  if (!microResult.ok) {
+    console.error("[createPeriodization] microcycles", microResult.error);
+    timings.report(__t0);
+    // Rollback: borrar la periodizacion arrastra por FK ON DELETE CASCADE
+    // los mesocycles (mesocycles.periodization_id) y a su vez los
+    // microcycles (microcycles.mesocycle_id). Evita dejar mesos y la
+    // periodizacion huerfanos sin microciclos.
+    await supabase.from("periodizations").delete().eq("id", created.id);
+    return {
+      ok: false,
+      error: "No hemos podido crear los microciclos.",
+    };
   }
+  const insertedMicroIds = microResult.microIds;
 
   // -------------------------------------------------------------------------
   // Auto-seed microcycle_zone_targets if a methodology was chosen.
@@ -464,9 +660,12 @@ export async function createPeriodization(
       // Non-fatal — don't roll back; the periodization is still usable.
     }
   }
+  timings.mark("seedMicrocycleZoneTargets");
 
   revalidatePath("/periodization", "page");
   revalidatePath(`/athletes/${data.athlete_id}`, "page");
+  timings.mark("revalidatePath x2");
+  timings.report(__t0);
   return { ok: true, data: { id: created.id }, ...(intentWarning ? { warning: intentWarning } : {}) };
 }
 
@@ -483,6 +682,7 @@ export async function updatePeriodization(
     start_date: String(formData.get("start_date") ?? ""),
     end_date: String(formData.get("end_date") ?? ""),
     notes: formData.get("notes"),
+    preferences_text: formData.get("preferences_text"),
     methodology_id: formData.get("methodology_id"),
   };
   const parsed = periodizationUpdateSchema.safeParse(raw);
@@ -501,17 +701,33 @@ export async function updatePeriodization(
   // `.select("id")`: filas realmente actualizadas. Vacío = id inexistente/ajeno
   // (RLS lo oculta) → error claro en vez de un `{ok:true}` que hace que la UI se
   // comporte como si hubiera guardado.
-  const { data, error } = await supabase
+  const baseUpdateRow = {
+    name: parsed.data.name,
+    start_date: parsed.data.start_date,
+    end_date: parsed.data.end_date,
+    notes: parsed.data.notes ?? null,
+    methodology_id: parsed.data.methodology_id ?? null,
+  };
+  // `preferences_text` (migración 20260809130000_periodization_preferences_text.sql)
+  // puede no estar desplegada todavía — mismo patrón defensivo que el INSERT de
+  // createPeriodization: si el UPDATE falla por columna ausente, se reintenta
+  // sin ese campo (el resto de la edición SÍ se guarda) en vez de bloquear
+  // "Guardar" entero por un campo opcional nuevo.
+  let { data, error } = await supabase
     .from("periodizations")
-    .update({
-      name: parsed.data.name,
-      start_date: parsed.data.start_date,
-      end_date: parsed.data.end_date,
-      notes: parsed.data.notes ?? null,
-      methodology_id: parsed.data.methodology_id ?? null,
-    })
+    .update({ ...baseUpdateRow, preferences_text: parsed.data.preferences_text ?? null })
     .eq("id", id)
     .select("id");
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[updatePeriodization] preferences_text sin desplegar todavía, reintentando sin ella",
+    );
+    ({ data, error } = await supabase
+      .from("periodizations")
+      .update(baseUpdateRow)
+      .eq("id", id)
+      .select("id"));
+  }
 
   if (error) {
     console.error("[updatePeriodization]", error);
@@ -726,6 +942,10 @@ export async function assignWorkout(payload: {
       scheduled_time: parsed.data.scheduled_time ?? null,
       workout_id: parsed.data.workout_id ?? null,
       custom_description: parsed.data.custom_description ?? null,
+      // Autoría directa del coach (el calendario, a mano) — is_manual_override
+      // protege esta fila de "Rellenar foto"/"Regenerar" (isEngineSeededAssignment,
+      // assign-catalog-workouts.ts).
+      is_manual_override: true,
     })
     .select("id")
     .single();
@@ -781,6 +1001,9 @@ export async function assignSession(payload: {
       scheduled_time: parsed.data.scheduled_time ?? null,
       session_id: parsed.data.session_id,
       status: "planned",
+      // Autoría directa del coach (sesión de biblioteca, a mano) — mismo
+      // criterio que assignWorkout, ver ese comentario.
+      is_manual_override: true,
     })
     .select("id")
     .single();
@@ -1064,6 +1287,14 @@ export async function moveAssignment(
     .update({
       scheduled_date: newDate,
       microcycle_id: targetMicrocycleId,
+      // Arrastrar es un acto deliberado de curación del coach — antes esta
+      // fila (si el motor la había sembrado) seguía siendo indistinguible de
+      // una sin mover tras el UPDATE ("LÍMITE CONOCIDO", ver
+      // assign-catalog-workouts.test.ts y el docblock de
+      // isEngineSeededAssignment). Marcar is_manual_override=true aquí cierra
+      // ese hueco: "Rellenar foto"/"Regenerar" ya no puede comerse una fila
+      // que el coach acaba de mover a mano.
+      is_manual_override: true,
     })
     .eq("id", id);
 
@@ -1219,9 +1450,16 @@ export async function duplicateMicrocycleAssignments(
     return { ok: true, data: { copied: 0 } };
   }
 
-  /** Igual que assign-catalog-workouts.ts:toInsertRow — omite `generated_status` del todo tras detectar 42703. */
-  function toInsertRow(row: DuplicatedAssignmentRow, includeGeneratedStatus: boolean) {
-    return includeGeneratedStatus ? { ...row, generated_status: null } : row;
+  /**
+   * Igual que assign-catalog-workouts.ts:toInsertRow — omite
+   * `generated_status`/`is_manual_override` del todo tras detectar 42703.
+   * `is_manual_override: true` a propósito (mismo criterio documentado en el
+   * comentario de más arriba, § "generated_status"): duplicar una semana es
+   * autoría propia del coach, nunca algo que "Rellenar foto"/"Regenerar"
+   * pueda borrar y recrear.
+   */
+  function toInsertRow(row: DuplicatedAssignmentRow, includeNewColumns: boolean) {
+    return includeNewColumns ? { ...row, generated_status: null, is_manual_override: true } : row;
   }
 
   const firstAttempt = await supabase
@@ -1231,7 +1469,7 @@ export async function duplicateMicrocycleAssignments(
 
   if (insertErr && isMissingColumnError(insertErr)) {
     console.warn(
-      "[duplicateMicrocycleAssignments] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — reintentando el insert sin ese campo",
+      "[duplicateMicrocycleAssignments] columna workout_assignments.generated_status o is_manual_override no existe todavía (migración sin aplicar) — reintentando el insert sin esos campos",
     );
     const retryAttempt = await supabase
       .from("workout_assignments")

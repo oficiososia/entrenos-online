@@ -811,7 +811,7 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="injury-notes">Notas</Label>
+          <Label htmlFor="injury-notes">Notas de la lesión</Label>
           <Textarea
             id="injury-notes"
             rows={3}

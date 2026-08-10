@@ -41,6 +41,7 @@ import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { AssignmentCardGhost } from "./assignment-card";
 import { WeeklyTotals } from "./weekly-totals";
 import { assignWorkout, moveAssignment } from "@/app/(app)/periodization/actions";
+import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
 import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
@@ -275,6 +276,32 @@ export function PeriodizationTimeline({
     [movingAssignmentId, unreadByAssignment],
   );
 
+  // Fusión "Objetivo del bloque" (docs/specs pendiente de archivar):
+  // `mesocycles.coach_block_objective` NO viaja en `MesocycleRow`
+  // (lib/periodization/queries.ts) — mismo motivo por el que ya necesitó su
+  // propio self-fetch en mesocycle-mode-panel.tsx. Se resuelve UNA vez aquí
+  // (no una por barra) y se reparte por prop, para que abrir un plan con 5-6
+  // mesociclos no dispare 5-6 fetches redundantes del mismo picker. Depende
+  // SOLO de `periodizationId`: los guardados desde la propia barra actualizan
+  // su bar con estado local optimista (ver mesocycle-bar.tsx), y los
+  // guardados desde el paso "Objetivos de los bloques" llegan aquí en la
+  // siguiente navegación/montaje (esta pantalla y esa son rutas distintas).
+  const [objectiveByMesocycle, setObjectiveByMesocycle] = React.useState<
+    Record<string, string | null>
+  >({});
+  React.useEffect(() => {
+    let cancelled = false;
+    void fetchMesocyclesForModePicker(periodizationId).then((rows) => {
+      if (cancelled) return;
+      setObjectiveByMesocycle(
+        Object.fromEntries(rows.map((r) => [r.id, r.coach_block_objective])),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [periodizationId]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 4 },
@@ -392,6 +419,7 @@ export function PeriodizationTimeline({
                     weeklyHoursTarget={m.weekly_hours_target}
                     athleteWeeklyHoursTarget={athleteWeeklyHoursTarget}
                     notes={m.notes}
+                    coachBlockObjective={objectiveByMesocycle[m.id] ?? null}
                     coachBlockMode={m.coach_block_mode as BlockMode | null}
                     periodizationId={periodizationId}
                     mesocycleId={m.id}

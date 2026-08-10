@@ -20,6 +20,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 
 import {
   fetchChannelWindow,
+  fetchInboxSummary,
   fetchThread,
   fetchUnreadByAthlete,
   fetchUnreadFromCoach,
@@ -281,5 +282,69 @@ describe("fetchUnreadFromCoach (badge del lado atleta)", () => {
   it("DEPLOY-GATED: tabla ausente → 0", async () => {
     const fx = makeFixture({ error: MISSING_TABLE });
     await expect(fetchUnreadFromCoach(makeSupabase(fx), ATHLETE)).resolves.toBe(0);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Bandeja — resumen                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `fetchInboxSummary` distingue "el RPC/la tabla no está desplegada aún"
+ * (readError:false, esperado) de "la lectura falló de verdad"
+ * (readError:true) — antes ambos degradaban a `[]` sin ninguna distinción,
+ * y `/mensajes` no tenía forma de avisar de un timeout. Ver
+ * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ */
+describe("fetchInboxSummary", () => {
+  function makeRpcSupabase(result: { data?: unknown[] | null; error?: unknown }) {
+    return { rpc: async () => result };
+  }
+
+  const SUMMARY_ROW = {
+    athlete_id: ATHLETE,
+    last_body: "el 3x800 se me hizo eterno",
+    last_at: "2026-08-01T19:02:00.000Z",
+    last_sender_role: "athlete",
+    last_assignment_id: "asg-1",
+    last_broadcast_id: null,
+    unread_count: 1,
+    total_count: 4,
+  };
+
+  it("lectura correcta: rows normalizadas y readError:false", async () => {
+    const supabase = makeRpcSupabase({ data: [SUMMARY_ROW], error: null });
+    const result = await fetchInboxSummary(supabase);
+    expect(result.readError).toBe(false);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]?.athlete_id).toBe(ATHLETE);
+  });
+
+  it("DEPLOY-GATED: RPC/tabla ausente → rows:[] Y readError:false, sin ruido en consola", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const supabase = makeRpcSupabase({ error: MISSING_TABLE });
+    const result = await fetchInboxSummary(supabase);
+    expect(result.rows).toEqual([]);
+    expect(result.readError).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("error GENUINO 57014: rows:[] pero readError:true — antes indistinguible de 'nadie te ha escrito'", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const supabase = makeRpcSupabase({
+      error: { code: "57014", message: "canceling statement due to statement timeout" },
+    });
+    const result = await fetchInboxSummary(supabase);
+    expect(result.rows).toEqual([]);
+    expect(result.readError).toBe(true);
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it("fallo de conexión (sin código Postgres): readError:true", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const supabase = makeRpcSupabase({ error: { message: "fetch failed" } });
+    const result = await fetchInboxSummary(supabase);
+    expect(result.readError).toBe(true);
+    expect(spy).toHaveBeenCalled();
   });
 });

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 
 import {
   appendPlanWarning,
+  catalogAssignmentFailedWarning,
+  clonedDayAvailabilityWarning,
   computePlanWarnings,
   ctlUnknownWarning,
   generatedContentWarning,
@@ -305,6 +307,71 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   it("singular vs plural", () => {
     expect(generatedContentWarning(1)?.message).toContain("1 sesión ");
     expect(generatedContentWarning(2)?.message).toContain("2 sesiones");
+  });
+});
+
+describe("clonedDayAvailabilityWarning (clonado: día conservado que el destino no tiene disponible)", () => {
+  it("0 asignaciones afectadas → sin aviso", () => {
+    expect(clonedDayAvailabilityWarning(0)).toBeNull();
+    expect(clonedDayAvailabilityWarning(-1)).toBeNull();
+  });
+
+  it("N>0 → aviso dia_no_disponible_clonado con el conteo, y deja claro que NO se movieron solas", () => {
+    const w = clonedDayAvailabilityWarning(19);
+    expect(w?.code).toBe("dia_no_disponible_clonado");
+    expect(w?.message).toContain("19");
+    expect(w?.message.toLowerCase()).toContain("día");
+  });
+
+  it("singular vs plural", () => {
+    expect(clonedDayAvailabilityWarning(1)?.message).toContain("1 sesión cayó");
+    expect(clonedDayAvailabilityWarning(2)?.message).toContain("2 sesiones cayeron");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// catalogAssignmentFailedWarning — CAPA 3 FALLIDA (calendario y/o fuerza)
+// ---------------------------------------------------------------------------
+//
+// El bug que cierra: antes un `ok: false` de assignCatalogWorkouts/
+// assignStrengthSessions (o una excepción cualquiera) desaparecía sin dejar
+// NINGÚN rastro mientras `fillFotoGridCore` seguía devolviendo `ok: true` y
+// el toast anunciaba éxito ("N semanas · M celdas"). Este aviso es lo que
+// hace que un éxito PARCIAL diga qué NO se generó.
+
+describe("catalogAssignmentFailedWarning (Capa 3 fallida: calendario y/o fuerza)", () => {
+  it("sin motivos → sin aviso", () => {
+    expect(catalogAssignmentFailedWarning([])).toBeNull();
+  });
+
+  it("solo falló el calendario → menciona el calendario, no la fuerza", () => {
+    const w = catalogAssignmentFailedWarning([
+      { step: "calendario", detail: "Catálogo vacío (sin workouts)." },
+    ]);
+    expect(w?.code).toBe("capa3_fallida");
+    expect(w?.message).toContain("calendario de sesiones");
+    expect(w?.message).toContain("Catálogo vacío (sin workouts).");
+    expect(w?.message).not.toContain("fuerza");
+  });
+
+  it("solo falló la fuerza → menciona la fuerza, no el calendario", () => {
+    const w = catalogAssignmentFailedWarning([{ step: "fuerza", detail: "boom" }]);
+    expect(w?.message).toContain("fuerza");
+    expect(w?.message).not.toContain("calendario de sesiones");
+  });
+
+  it("fallan las DOS → un solo aviso combinando ambos motivos", () => {
+    const w = catalogAssignmentFailedWarning([
+      { step: "calendario", detail: "timeout" },
+      { step: "fuerza", detail: "boom" },
+    ]);
+    expect(w?.message).toContain("calendario de sesiones");
+    expect(w?.message).toContain("fuerza");
+  });
+
+  it("nunca dice que el rellenado entero falló (rejilla+horas SÍ se guardaron)", () => {
+    const w = catalogAssignmentFailedWarning([{ step: "calendario", detail: "x" }]);
+    expect(w?.message).toMatch(/rejilla.*horas.*SÍ se guardaron/i);
   });
 });
 

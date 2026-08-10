@@ -44,7 +44,23 @@ export async function publishWeekToIntervalsIcu(
   if (!user) return { ok: false, message: "No autenticado." };
 
   // La lectura pasa por RLS del coach: si el plan no es suyo, no hay plan.
-  const periodization = await fetchPeriodizationById(periodizationId);
+  // `fetchPeriodizationById` ahora LANZA ante un error real de Postgres
+  // (timeout 57014, etc. — antes devolvía `null`, indistinguible de "no
+  // existe", ver bugfix/periodizacion-404-fetchperiodizationbyid-q1 en
+  // engram). Esta action SIEMPRE devuelve `{ok, message}` — nunca lanza al
+  // cliente — así que un fallo transitorio se traduce a un mensaje propio,
+  // distinto de "Plan no encontrado" (que sigue significando exactamente eso).
+  let periodization;
+  try {
+    periodization = await fetchPeriodizationById(periodizationId);
+  } catch (err) {
+    console.error("[publishWeekToIntervalsIcu] fetchPeriodizationById", err);
+    return {
+      ok: false,
+      message:
+        "No se pudo leer el plan (fallo temporal de la base de datos). Inténtalo de nuevo en unos segundos.",
+    };
+  }
   if (!periodization) return { ok: false, message: "Plan no encontrado." };
 
   const meso = periodization.mesocycles.find((m) =>

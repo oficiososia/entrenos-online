@@ -102,6 +102,15 @@ interface EditPeriodizationDialogProps {
     end_date: string;
     target_event: string | null;
     notes: string | null;
+    /**
+     * Preferencias/restricciones que alimentan el prompt de la IA
+     * (periodizations.preferences_text, migración
+     * 20260809130000_periodization_preferences_text.sql) — DISTINTO de
+     * `notes`. Opcional: los llamantes que aún no seleccionen esta columna
+     * (p. ej. si su SELECT no la incluye todavía) siguen siendo válidos sin
+     * tocarlos — el campo simplemente sale vacío hasta que la incluyan.
+     */
+    preferences_text?: string | null;
     event_type: string | null;
     event_date: string | null;
     methodology_id?: string | null;
@@ -168,6 +177,9 @@ export function EditPeriodizationDialog({
   );
   const [methodologyId, setMethodologyId] = React.useState<string>(
     defaultValues.methodology_id ?? "",
+  );
+  const [preferencesText, setPreferencesText] = React.useState(
+    defaultValues.preferences_text ?? "",
   );
 
   const eventDateOutOfRange =
@@ -431,7 +443,18 @@ export function EditPeriodizationDialog({
               <input type="hidden" name="methodology_id" value={methodologyId || "__none__"} />
             )}
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ep-notes">Notas</Label>
+              <Label htmlFor="ep-preferences">Preferencias del plan (guían a la IA)</Label>
+              <Textarea
+                id="ep-preferences"
+                name="preferences_text"
+                value={preferencesText}
+                onChange={(e) => setPreferencesText(e.target.value)}
+                placeholder="P. ej. poco tiempo entre semana, priorizar rodillo"
+                rows={2}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ep-notes">Notas del plan (opcional — la IA no las usa)</Label>
               <Textarea
                 id="ep-notes"
                 name="notes"

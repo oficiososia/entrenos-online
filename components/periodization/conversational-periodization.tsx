@@ -46,9 +46,20 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { formatDays } from "@/lib/format";
 
@@ -86,6 +97,7 @@ import {
   deleteMyCoachWeekPatternPin,
   fetchMyCoachWeekPattern,
   upsertMyCoachWeekPatternPin,
+  type CoachWeekPatternActionResult,
 } from "@/app/(app)/periodization/coach-week-pattern-actions";
 import type { DayPreferenceItem } from "@/lib/periodization/day-preferences";
 import type { AthleteProfileLite } from "@/lib/periodization/conversational-draft";
@@ -440,11 +452,6 @@ export function ConversationalPeriodizationSurface({
         };
       }
 
-      // notes finales = preferencias + notas (sin duplicar separadores).
-      const combinedNotes = [d.preferences_text.trim(), d.notes.trim()]
-        .filter(Boolean)
-        .join("\n\n");
-
       // Reutiliza EXACTAMENTE la estructura visible en el lienzo, de modo que lo
       // que se ve == lo que se crea. createPeriodization exige al menos un
       // mesociclo (isMesosValid ya lo garantiza).
@@ -464,7 +471,13 @@ export function ConversationalPeriodizationSurface({
           name: d.periodization_name.trim(),
           start_date: d.start_date,
           end_date: d.end_date,
-          notes: combinedNotes ? combinedNotes : null,
+          // Columnas SEPARADAS (antes se concatenaban en `notes` y la
+          // distinción se perdía para siempre — ver migración
+          // 20260809130000_periodization_preferences_text.sql): preferences_text
+          // es lo que gobierna al motor/IA (lib/ai/periodization-draft-prompt.ts),
+          // notes es memoria libre del coach que la IA no lee.
+          notes: d.notes.trim() ? d.notes.trim() : null,
+          preferences_text: d.preferences_text.trim() ? d.preferences_text.trim() : null,
           methodology_id: d.methodology_id || null,
           mesocycles,
           // El borrador YA sabe la distancia (el copiloto la dedujo del nombre de
@@ -485,61 +498,67 @@ export function ConversationalPeriodizationSurface({
         // Se combina con goalEventWarning más abajo en el toast final.
         const intentWarning: string | undefined = res.warning;
 
-        // A partir de aquí el PLAN ya existe. El enlace del evento-objetivo es un
-        // paso posterior y NO puede tragarse ni tirar del catch de "creación
-        // fallida": si lo hiciera, el coach creería que falló todo y reintentaría
-        // → plan DUPLICADO. Se aísla en su propio try/catch y el fallo se cuenta
-        // como advertencia, sin abortar la navegación al plan ya creado.
-        let goalEventWarning: string | null = null;
-        if (d.event_date && res.data?.id) {
-          try {
-            const evRes = await upsertPeriodizationGoalEvent(res.data.id, d.athlete_id, {
-              name: d.event_name.trim() || d.periodization_name.trim(),
-              event_date: d.event_date,
-              priority: d.priority,
-              sport: d.sport || null,
-              distance: d.distance || null,
-              notes: null,
-            });
-            if (!evRes.ok) goalEventWarning = evRes.error;
-          } catch (evErr) {
-            console.error(
-              "[ConversationalPeriodization] upsertPeriodizationGoalEvent",
-              evErr,
-            );
-            goalEventWarning = "No se pudo enlazar el evento objetivo.";
-          }
-        }
-
-        // Aterrizar las horas/semana objetivo capturadas en el perfil del atleta.
-        // Best-effort: no bloquea la creación si falla (spec §8).
-        if (d.weekly_hours.trim()) {
-          try {
-            await setAthleteWeeklyHoursTarget(d.athlete_id, d.weekly_hours);
-          } catch (err) {
-            console.error(
-              "[ConversationalPeriodization] setAthleteWeeklyHoursTarget",
-              err,
-            );
-          }
-        }
-
-        // Aterrizar los días de entrenamiento dictados por voz en el perfil del
-        // atleta (mismo criterio best-effort que las horas). Solo si se dictaron
-        // para ESTE atleta (no arrastrar los de otro).
-        const captured = capturedDaysRef.current;
-        const days =
-          captured && captured.athleteId === d.athlete_id ? captured.days : null;
-        if (days && days.length > 0) {
-          try {
-            await setAthleteAvailableDays(d.athlete_id, days);
-          } catch (err) {
-            console.error(
-              "[ConversationalPeriodization] setAthleteAvailableDays",
-              err,
-            );
-          }
-        }
+        // A partir de aquí el PLAN ya existe. El enlace del evento-objetivo, las
+        // horas/semana y los días disponibles son TRES escrituras independientes
+        // (tablas/columnas distintas — athlete_goal_events vs. dos columnas del
+        // perfil del atleta — ninguna lee lo que otra escribe) que antes iban en
+        // SERIE sumando su latencia entera a la barra "Creando...". Se disparan
+        // LAS TRES A LA VEZ (Promise.all) conservando cada una su propio
+        // try/catch de siempre: un fallo en una NO debe tragarse ni enmascarar el
+        // resultado de las otras dos, ni tirar del catch de "creación fallida"
+        // (el coach creería que falló todo y reintentaría → plan DUPLICADO).
+        const [goalEventWarning] = await Promise.all([
+          (async (): Promise<string | null> => {
+            if (!(d.event_date && res.data?.id)) return null;
+            try {
+              const evRes = await upsertPeriodizationGoalEvent(res.data.id, d.athlete_id, {
+                name: d.event_name.trim() || d.periodization_name.trim(),
+                event_date: d.event_date,
+                priority: d.priority,
+                sport: d.sport || null,
+                distance: d.distance || null,
+                notes: null,
+              });
+              return evRes.ok ? null : evRes.error;
+            } catch (evErr) {
+              console.error(
+                "[ConversationalPeriodization] upsertPeriodizationGoalEvent",
+                evErr,
+              );
+              return "No se pudo enlazar el evento objetivo.";
+            }
+          })(),
+          // Aterrizar las horas/semana objetivo capturadas en el perfil del
+          // atleta. Best-effort: no bloquea la creación si falla (spec §8).
+          (async () => {
+            if (!d.weekly_hours.trim()) return;
+            try {
+              await setAthleteWeeklyHoursTarget(d.athlete_id, d.weekly_hours);
+            } catch (err) {
+              console.error(
+                "[ConversationalPeriodization] setAthleteWeeklyHoursTarget",
+                err,
+              );
+            }
+          })(),
+          // Aterrizar los días de entrenamiento dictados por voz en el perfil
+          // del atleta (mismo criterio best-effort). Solo si se dictaron para
+          // ESTE atleta (no arrastrar los de otro).
+          (async () => {
+            const captured = capturedDaysRef.current;
+            const days =
+              captured && captured.athleteId === d.athlete_id ? captured.days : null;
+            if (!days || days.length === 0) return;
+            try {
+              await setAthleteAvailableDays(d.athlete_id, days);
+            } catch (err) {
+              console.error(
+                "[ConversationalPeriodization] setAthleteAvailableDays",
+                err,
+              );
+            }
+          })(),
+        ]);
 
         if (goalEventWarning) {
           toast.warning(
@@ -1488,10 +1507,10 @@ export function ConversationalPeriodizationSurface({
               {/* Grupo: Preferencias / notas */}
               <div className="border-t border-border pt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Preferencias y notas
+                  Preferencias y notas del plan
                 </h3>
                 <div className="mt-2.5 flex flex-col gap-1.5">
-                  <Label htmlFor="cp-prefs">Preferencias y restricciones</Label>
+                  <Label htmlFor="cp-prefs">Preferencias del plan (guían a la IA)</Label>
                   <Textarea
                     id="cp-prefs"
                     value={draft.preferences_text}
@@ -1503,7 +1522,7 @@ export function ConversationalPeriodizationSurface({
                     className={ringFor("preferences_text")}
                   />
                   <Label htmlFor="cp-notes" className="mt-1">
-                    Notas (opcional)
+                    Notas del plan (opcional — la IA no las usa)
                   </Label>
                   <Textarea
                     id="cp-notes"
@@ -1782,6 +1801,40 @@ function ChatBubble({ role, text }: ChatMessage) {
 /* Semana tipo del coach                                                       */
 /* -------------------------------------------------------------------------- */
 
+/** Identidad de un pin — para diferenciar dos patrones sin importar el orden. */
+function weekPatternKey(item: DayPreferenceItem): string {
+  return `${item.disciplineCode}::${item.slotKind}::${item.dayOfWeek}`;
+}
+
+/** true si `a` y `b` tienen EXACTAMENTE los mismos pines (orden irrelevante). */
+function sameWeekPattern(
+  a: readonly DayPreferenceItem[],
+  b: readonly DayPreferenceItem[],
+): boolean {
+  if (a.length !== b.length) return false;
+  const keysB = new Set(b.map(weekPatternKey));
+  return a.every((item) => keysB.has(weekPatternKey(item)));
+}
+
+/**
+ * Diferencia mínima entre el patrón guardado (`base`) y el borrador (`next`):
+ * qué pines hay que AÑADIR y cuáles QUITAR para que el servidor pase a
+ * reflejar `next`. Fijar un pin y devolverlo a su sitio dentro de la misma
+ * sesión de edición no genera ninguna llamada (no aparece ni en additions ni
+ * en removals).
+ */
+function diffWeekPattern(
+  base: readonly DayPreferenceItem[],
+  next: readonly DayPreferenceItem[],
+): { additions: DayPreferenceItem[]; removals: DayPreferenceItem[] } {
+  const baseKeys = new Set(base.map(weekPatternKey));
+  const nextKeys = new Set(next.map(weekPatternKey));
+  return {
+    additions: next.filter((item) => !baseKeys.has(weekPatternKey(item))),
+    removals: base.filter((item) => !nextKeys.has(weekPatternKey(item))),
+  };
+}
+
 /**
  * Chip "Semana tipo" del lienzo: anuncia que el plan nuevo nacerá con el
  * patrón de días POR DEFECTO del coach (`coach_week_pattern`) y permite
@@ -1796,10 +1849,33 @@ function ChatBubble({ role, text }: ChatMessage) {
  *
  * Editar aquí cambia SOLO el default (los planes ya creados no se tocan); la
  * siembra real la hace createPeriodization al crear.
+ *
+ * MODELO DE BORRADOR (P0 UI, 2026-08-09): antes la rejilla autoguardaba en
+ * cada clic y el único cierre era la X — el coach no tenía forma de saber si
+ * sus clics habían quedado guardados. Ahora:
+ *  - `pattern` = último estado PERSISTIDO conocido (baseline).
+ *  - `draft`   = lo que el coach está tocando en el dialog, SIN persistir.
+ *  - `WeeklyPatternGrid` recibe un `persist` de mentira (`draftPersist`) que
+ *    nunca toca la red: solo confirma el toggle al instante para que la
+ *    rejilla avance su propio estado optimista y dispare `onChange`, que
+ *    aquí alimenta `draft` (no `pattern`). El tope de 3 días de calidad se
+ *    sigue aplicando dentro de la rejilla (WeeklyPatternGrid.toggle) antes de
+ *    llegar a `persist`, así que ese guard no cambia.
+ *  - "Guardar" difiere `draft` contra `pattern` (`diffWeekPattern`) y solo
+ *    manda a red los pines que de verdad cambiaron. Al terminar, SIEMPRE
+ *    re-lee el servidor (verdad última) y solo cierra el dialog si todo fue
+ *    bien; si algo falló, el dialog se queda abierto con el estado real
+ *    recién releído (nunca finge un éxito que no ocurrió).
+ *  - Cerrar con cambios sin guardar (X, Escape, clic fuera o "Cancelar") pasa
+ *    por `requestOpenChange`, que interpone un AlertDialog de confirmación en
+ *    vez de descartar en silencio.
  */
 function CoachWeekPatternLine() {
   const [pattern, setPattern] = React.useState<DayPreferenceItem[] | null | undefined>(undefined);
   const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState<DayPreferenceItem[]>([]);
+  const [saving, setSaving] = React.useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -1831,14 +1907,82 @@ function CoachWeekPatternLine() {
     };
   }, []);
 
-  // La rejilla persiste contra el DEFAULT del coach (no contra un plan).
-  const persist = React.useMemo<WeeklyPatternPersist>(
+  const isDirty = pattern != null && !sameWeekPattern(draft, pattern);
+
+  // Persistencia de MENTIRA: nunca toca la red. Deja que WeeklyPatternGrid
+  // avance su propio estado optimista (siempre "confirmado") y lo recoge
+  // `onChange` hacia `draft` — la rejilla se convierte así en un editor
+  // puramente local mientras el dialog está abierto.
+  const draftPersist = React.useMemo<WeeklyPatternPersist>(
     () => ({
-      upsert: (item) => upsertMyCoachWeekPatternPin(item),
-      remove: (item) => deleteMyCoachWeekPatternPin(item),
+      upsert: async () => ({ ok: true }),
+      remove: async () => ({ ok: true }),
     }),
     [],
   );
+
+  // Único punto de entrada para abrir/cerrar: abrir siembra el borrador desde
+  // el baseline; cerrar con cambios sin guardar interpone la confirmación en
+  // vez de tirarlos en silencio. Cubre la X, Escape, clic fuera y "Cancelar"
+  // (todos pasan por el mismo `onOpenChange` del Dialog controlado).
+  const requestOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (saving) return; // guardado en vuelo: ignora intentos de cerrar
+      if (next) {
+        setDraft(pattern ?? []);
+        setOpen(true);
+        return;
+      }
+      if (isDirty) {
+        setConfirmDiscardOpen(true);
+        return;
+      }
+      setOpen(false);
+    },
+    [saving, pattern, isDirty],
+  );
+
+  function handleDiscardConfirmed() {
+    setConfirmDiscardOpen(false);
+    setDraft(pattern ?? []);
+    setOpen(false);
+  }
+
+  async function handleSave() {
+    if (saving || !isDirty) return;
+    const base = pattern ?? [];
+    const { additions, removals } = diffWeekPattern(base, draft);
+
+    setSaving(true);
+    const results: CoachWeekPatternActionResult[] = await Promise.all([
+      ...additions.map((item) => upsertMyCoachWeekPatternPin(item)),
+      ...removals.map((item) => deleteMyCoachWeekPatternPin(item)),
+    ]);
+    // Verdad última: relee el servidor pase lo que pase. Si algo falló a
+    // medias, el coach ve exactamente lo que quedó guardado, no lo que creía
+    // haber tocado.
+    const fresh = await fetchMyCoachWeekPattern();
+    setSaving(false);
+
+    const failed = results.find((r): r is { ok: false; error: string } => !r.ok);
+    if (fresh != null) {
+      setPattern(fresh);
+      setDraft(fresh);
+    } else if (!failed) {
+      // La relectura falló pero todas las escrituras confirmaron ok: confía
+      // en lo escrito en vez de dejar el baseline obsoleto.
+      setPattern(draft);
+    }
+    // fresh==null y hubo fallos de escritura: no se toca pattern/draft — el
+    // coach conserva su borrador tal cual para poder reintentar.
+
+    if (failed) {
+      toast.error(failed.error);
+      return; // el dialog sigue abierto con el estado real recién releído
+    }
+    toast.success("Preferencias de días guardadas.");
+    setOpen(false);
+  }
 
   if (pattern == null) return null;
 
@@ -1848,7 +1992,7 @@ function CoachWeekPatternLine() {
   return (
     <div className="sm:col-span-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs">
       <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="font-medium text-foreground">Semana tipo:</span>
+      <span className="font-medium text-foreground">Preferencias de días — por defecto:</span>
       {pattern.length > 0 ? (
         <>
           <span className="text-muted-foreground">
@@ -1857,38 +2001,87 @@ function CoachWeekPatternLine() {
           <span className="text-muted-foreground" aria-hidden="true">
             ·
           </span>
-          <button type="button" onClick={() => setOpen(true)} className={editLinkClass}>
+          <button type="button" onClick={() => requestOpenChange(true)} className={editLinkClass}>
             Editar
           </button>
         </>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={editLinkClass}>
-          Definir mi semana tipo
+        <button type="button" onClick={() => requestOpenChange(true)} className={editLinkClass}>
+          Definir mis preferencias de días
         </button>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={requestOpenChange}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Mi semana tipo</DialogTitle>
+            <DialogTitle>Preferencias de días — por defecto</DialogTitle>
             <DialogDescription>
-              El día por defecto de la larga y de la calidad de cada disciplina. Cada plan
-              nuevo nace con este patrón ya puesto (y lo ajustas plan a plan en Objetivos).
+              El día por defecto de la larga y de la calidad de cada disciplina — lo que sueles
+              llamar &quot;tu semana tipo&quot;. Cada plan nuevo nace con este patrón ya puesto
+              (y lo ajustas plan a plan en Objetivos).
             </DialogDescription>
           </DialogHeader>
           <WeeklyPatternGrid
-            initialPreferences={pattern}
-            persist={persist}
-            onChange={setPattern}
+            initialPreferences={draft}
+            persist={draftPersist}
+            onChange={setDraft}
             footnote={
               <p className="text-[10px] text-muted-foreground">
                 Esto es tu <span className="font-medium text-foreground">default</span>: se
-                siembra al crear cada plan. Cambiarlo no toca los planes ya creados.
+                siembra al crear cada plan. Cambiarlo no toca los planes ya creados. Los clics
+                de aquí arriba no se guardan solos: pulsa{" "}
+                <span className="font-medium text-foreground">Guardar</span> para aplicarlos.
               </p>
             }
           />
+          <DialogFooter className="sm:items-center">
+            <span className="mr-auto text-xs text-muted-foreground" aria-live="polite">
+              {isDirty && !saving ? "Cambios sin guardar" : null}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => requestOpenChange(false)}
+              disabled={saving}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!isDirty || saving}
+              aria-busy={saving}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Guardando…
+                </>
+              ) : (
+                "Guardar"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmDiscardOpen} onOpenChange={setConfirmDiscardOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Descartar cambios sin guardar?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Has tocado tu semana tipo pero no has pulsado Guardar. Si cierras ahora, esos
+              cambios se pierden y el default sigue como estaba.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Seguir editando</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleDiscardConfirmed}>
+              Descartar cambios
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
