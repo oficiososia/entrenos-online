@@ -163,7 +163,7 @@ v1) · `Pieza` = tramo continuo más largo · `Dureza` = medida con
 | 5 | `4x25Z6 C/45" + 1x50Z6 C/1’30 R=150Z1 + 1x100Z6 C/2’15` | 250 | 150 | 100 | 6 | 0.400 |
 | 6 | `2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=150Z1` | 250 | 300 | 100 | 4 | 0.400 |
 | 7 | `1x100Z6 C/2’15 + 2x50Z6 C/1’30 R=150Z1 + 2x25Z6 C/45"` | 250 | 150 | 100 | 5 | 0.400 |
-| 8 | `2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=200Z1` | 250 | 400 | 100 | 4 | 0.400 |
+| 8 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 2x50Z6 C/1’30` | 250 | 150 | 100 | 4 | 0.400 |
 | 9 | `2x100Z6 C/2’15 R=200Z1 + 2x25Z6 C/45"` | 250 | 200 | 100 | 4 | 0.400 |
 | 10 | `2x100Z6 C/2’15 R=200Z1 + 1x50Z6 C/1’30` | 250 | 200 | 100 | 3 | 0.400 |
 
@@ -206,7 +206,7 @@ v1) · `Pieza` = tramo continuo más largo · `Dureza` = medida con
 | 3 | `3x(3x50Z6 C/1’15 + 1x25Z6 C/40")R=200Z1` | 525 | 600 | 50 | 12 | 0.095 |
 | 4 | `3x100Z6 C/2’ R=200Z1 + 2x50Z6 C/1’15 R=150Z1 + 4x25Z6 C/40"` | 500 | 350 | 100 | 9 | 0.200 |
 | 5 | `2x50Z6 C/1’15 R=200Z1 + 3x100Z6 C/2’ R=200Z1 + 2x50Z6 C/1’15` | 500 | 400 | 100 | 7 | 0.200 |
-| 6 | `3x(1x100Z6 C/2’ + 2x25Z6 C/40")R=200Z1` | 450 | 600 | 100 | 9 | 0.222 |
+| 6 | `3x(1x100Z6 C/2’ + 3x25Z6 C/40")R=200Z1` | 525 | 600 | 100 | 12 | 0.190 |
 | 7 | `3x(1x100Z6 C/2’ + 1x50Z6 C/1’15 + 1x25Z6 C/40")R=200Z1` | 525 | 600 | 100 | 9 | 0.190 |
 | 8 | `3x(1x100Z6 C/2’ + 1x50Z6 C/1’15)R=200Z1` | 450 | 600 | 100 | 6 | 0.222 |
 | 9 | `2x(2x100Z6 C/2’ + 2x25Z6 C/40")R=250Z1` | 500 | 500 | 100 | 8 | 0.200 |
@@ -235,8 +235,9 @@ del entrenador — no es un parecido de vista:
 
 | | N1 | N2 | N3 | N4 | N5 | N6 | N7 | **N8** | **N9** | **N10** |
 |---|---|---|---|---|---|---|---|---|---|---|
-| lin. dureza | 0,81 | 0,77 | 0,77 | 0,74 | 0,75 | 0,75 | 0,75 | **0,67** | **0,73** | **0,71** |
-| lin. volumen | 0,52 | 0,52 | 0,52 | 0,52 | 0,52 | 0,26 | 0,52 | **0,69** | **0,49** | **0,52** |
+| lin. dureza | 0,81 | 0,77 | 0,77 | 0,74 | 0,75 | 0,77 | 0,75 | **0,67** | **0,73** | **0,71** |
+| lin. volumen | 0,52 | 0,52 | 0,52 | 0,52 | 0,52 | 0,29 | 0,52 | **0,69** | **0,49** | **0,52** |
+| mecánica | consol. | mixta | mixta | mixta | mixta | mixta | **densidad** | **densidad** | **densidad** | **densidad** |
 
 ## 6. Decisiones al escalar (y dónde dudé)
 
@@ -312,3 +313,42 @@ and source = 'llm_variation'` y volver a poner en los siete bloques
    en N1–N3 frente a R=200–300 del molde), no calcado por posición. Para Z6 es
    descanso completo igualmente, pero si prefiere el calco literal del molde
    es un campo por fila.
+
+## 8. Revisión posterior (2026-08-10) — dos peldaños sustituidos
+
+Repasada la columna ya sembrada, con las métricas leídas de BD y no del
+módulo. La integridad salió limpia (los 70 textos con el mismo md5 que el
+repo, la `structure` de cada uno cuadrando con sus propias métricas al
+recorrerla en SQL, el molde intacto), pero la lectura de entrenador encontró
+dos peldaños que valía la pena cambiar. Ya están sustituidos aquí, en BD y en
+las tablas del §4:
+
+1. **N3 v8 era un paso atrás.** Decía
+   `2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=200Z1`, que es EXACTAMENTE el v6 con el
+   macro-descanso subido de 150 a 200: mismo trabajo, más descanso → el
+   peldaño 8 salía más fácil que el 6. En el molde el descanso también crece
+   al final (200→300), pero allí crece **también el bloque** (1×100 → 2×100) y
+   el peldaño sí endurece. Ahora dice
+   `1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 2x50Z6 C/1’30`: mismos 250 m, el
+   bloque pasa de 125 a 150 y el descanso vuelve a 150 (ratio 1,60 → 0,60).
+2. **N6 v6 se quedaba corto de volumen.** Con `2x25` por bloque medía 450 m
+   contra los 500 de la celda (−10 %, el borde de la tolerancia) y dejaba el
+   ratio de descanso en 1,33. Con `3x25` mide 525, que es el mismo total que
+   sus vecinos v3 y v7, y el ratio baja a 1,14.
+
+**Lo que se deja como está, a propósito.** Cuatro peldaños siguen por encima
+del techo de recuperación del molde (1,20 de recuperación por metro de
+trabajo): N6 v8 (1,33), N4 v8 (1,29) y los v1 de N2 y N3 (1,25). Los dos
+primeros son series de `Nx(100 + …)` con el `R=200`/`R=150` del entrenador y
+un bloque más pequeño que el suyo; corregir el ratio significaría **añadir
+trabajo a una sesión cuyo objetivo es mantenimiento**, que es peor remedio que
+la enfermedad — en tiempo real esos peldaños dan 1:2,6 de trabajo:descanso,
+por encima del mínimo de 1:2 que pide la doctrina de Z6. Los dos v1 tienen el
+ratio inflado por construcción: son el peldaño de zona mixta, su Z6 está
+adrede por debajo de la dosis y la cola en Z5 cuenta como recuperación.
+
+**Sobre el descanso, para que conste**: la relación 1:2 de Z6 la sostienen los
+`R=…Z1` entre bloques, no los `C/`. Contando en tiempo (y no en metros, que
+engaña porque el Z1 se nada mucho más lento), los peldaños caen entre 1:1,7 y
+1:2,1. Los `C/` por sí solos van entre 1:0,6 y 1:1,4 — son ritmo de salida,
+no recuperación.
