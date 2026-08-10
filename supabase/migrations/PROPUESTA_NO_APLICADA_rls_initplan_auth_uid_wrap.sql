@@ -1,7 +1,16 @@
 -- ============================================================================
--- PROPUESTA — NO APLICADA. NO ES UNA MIGRACION EN ORDEN (a proposito, sin
--- prefijo de fecha: para que ninguna herramienta la recoja por accidente).
+-- PROPUESTA — NO ES UNA MIGRACION EN ORDEN (a proposito, sin prefijo de fecha:
+-- para que ninguna herramienta la recoja por accidente).
 -- ============================================================================
+--
+-- ESTADO (2026-08-10): las 12 policies de §1/§2 de este fichero SI se
+-- aplicaron, verificadas linea a linea contra pg_policies en vivo, dentro de
+-- `supabase/migrations/20260810120000_rls_initplan_auth_uid_wrap_batch1.sql`
+-- (que ademas amplia la cobertura a 26 policies mas — 36 de las 59 que marcaba
+-- el advisor `auth_rls_initplan`). Este fichero se conserva como el analisis
+-- original de origen; el estado real vivo esta en el fichero de arriba. Quedan
+-- 23 policies sin tocar (documentadas alli): push_subscriptions, strava_*,
+-- workout_blocks/tags/variations/families, workouts_write_coach.
 --
 -- Generada por la investigacion research/rls-security-definer-timeout
 -- (2026-08-10, agente delegado). SOLO LECTURA se uso para producir esto: se
