@@ -37,9 +37,10 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, type CalendarCoverageWeek } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
+import { isStrengthDoseTitle } from "./strength-volume";
 import { computeRestrictionWarnings } from "@/lib/athletes/injuries";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 
@@ -895,6 +896,69 @@ export async function fillFotoGridCore(
       step: capa3Stage,
       detail: err instanceof Error ? err.message : String(err),
     });
+  }
+
+  // SEGURO DE COBERTURA (ver § "COBERTURA DE CALENDARIO" en plan-warnings.ts):
+  // ni `ok:false` ni `unresolved` cazan el caso real de "Ironman Vitoria
+  // 2027" — 19 semanas con la rejilla perfectamente sembrada (8
+  // sesiones/semana) y CERO asignaciones de catálogo, porque esas semanas
+  // quedaron fuera de `calendarMicrocycleIds` mientras la rejilla SÍ las
+  // cubría (assign-catalog-workouts.ts, "Semana fuera del alcance… no se le
+  // crean filas"). La pregunta aquí no es "¿falló la llamada?" sino "¿el
+  // calendario de lo que ESTA pasada acaba de escribir en la rejilla tiene de
+  // verdad algo?". Se salta si `capa3Failures` YA tiene un motivo de
+  // "calendario" (el mensaje de `ok:false`/excepción ya es más específico) y
+  // corre SIEMPRE que haya rejilla nueva que comprobar — gane o pierda el
+  // try de arriba, exactamente igual que el resto de esta Capa 3.
+  if (!capa3Failures.some((f) => f.step === "calendario")) {
+    try {
+      const gridSessionsByMicro = new Map<string, number>();
+      for (const r of rowsToWrite) {
+        gridSessionsByMicro.set(
+          r.microcycle_id,
+          (gridSessionsByMicro.get(r.microcycle_id) ?? 0) + r.planned_sessions_count,
+        );
+      }
+      if (gridSessionsByMicro.size > 0) {
+        const { data: covRows, error: covErr } = await supabase
+          .from("workout_assignments")
+          .select("microcycle_id, workout_id, session_id, custom_description")
+          .in("microcycle_id", [...gridSessionsByMicro.keys()])
+          .eq("status", "planned");
+        if (covErr) {
+          console.error("[fillFotoGridCore] coverage check", covErr);
+        } else {
+          const realByMicro = new Map<string, number>();
+          for (const a of (covRows ?? []) as Array<{
+            microcycle_id: string;
+            workout_id: number | null;
+            session_id: string | null;
+            custom_description: string | null;
+          }>) {
+            // Fuerza: no cubre una sesión de la rejilla (que no tiene zonas
+            // de gimnasio) — mismo reconocimiento que assign-strength-
+            // sessions.ts usa para no duplicarse a sí mismo.
+            if (a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description)) {
+              continue;
+            }
+            realByMicro.set(a.microcycle_id, (realByMicro.get(a.microcycle_id) ?? 0) + 1);
+          }
+          const coverageWeeks: CalendarCoverageWeek[] = [...gridSessionsByMicro.entries()].map(
+            ([microcycleId, gridSessions]) => ({
+              microcycleId,
+              gridSessions,
+              realAssignments: realByMicro.get(microcycleId) ?? 0,
+            }),
+          );
+          const detail = calendarCoverageGapDetail(coverageWeeks);
+          if (detail) capa3Failures.push({ step: "calendario", detail });
+        }
+      }
+    } catch (err) {
+      // No-fatal como el resto de Capa 3: un fallo AQUÍ (comprobando si algo
+      // falló) no puede tumbar un rellenado que sí funcionó.
+      console.error("[fillFotoGridCore] coverage check threw", err);
+    }
   }
 
   if (capa3Failures.length > 0) {

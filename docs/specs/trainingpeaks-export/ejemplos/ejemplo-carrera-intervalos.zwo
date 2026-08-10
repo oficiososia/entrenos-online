@@ -1,0 +1,25 @@
+<workout_file>
+    <author>Entrenos Online</author>
+    <name>Carrera · Z6 · N3 · 4x(1&apos;45&quot;+30&quot;) — bloque #548 peldaño 3</name>
+    <description>4x(1’45&quot;Z6 r=3’Z1 + 30&quot;Z6)R=4’Z1</description>
+    <sportType>run</sportType>
+    <tags/>
+    <workout>
+        <SteadyState Duration="105" Power="1.16"/>
+        <SteadyState Duration="180" Power="0.675"/>
+        <SteadyState Duration="30" Power="1.16"/>
+        <SteadyState Duration="240" Power="0.675"/>
+        <SteadyState Duration="105" Power="1.16"/>
+        <SteadyState Duration="180" Power="0.675"/>
+        <SteadyState Duration="30" Power="1.16"/>
+        <SteadyState Duration="240" Power="0.675"/>
+        <SteadyState Duration="105" Power="1.16"/>
+        <SteadyState Duration="180" Power="0.675"/>
+        <SteadyState Duration="30" Power="1.16"/>
+        <SteadyState Duration="240" Power="0.675"/>
+        <SteadyState Duration="105" Power="1.16"/>
+        <SteadyState Duration="180" Power="0.675"/>
+        <SteadyState Duration="30" Power="1.16"/>
+        <SteadyState Duration="240" Power="0.675"/>
+    </workout>
+</workout_file>

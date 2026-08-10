@@ -1026,6 +1026,31 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
     case "propose_family":
       // La IA propone una familia de entrenos (N10 canónico + propagación a N1..N9)
       return <FamilyProposalCard output={part.output} />;
+    case "generate_workout_alternative":
+    case "raise_workout_volume": {
+      // Sin tarjeta dedicada todavía: el shape de éxito cae a GenericToolPart
+      // (JSON crudo, sin cambios aquí). Lo que SÍ hay que cubrir es el error
+      // honesto de `lib/ai/alternative-tools.ts` ("no tiene dureza medible…
+      // Estructúralo primero") — sin este case caía al MISMO GenericToolPart,
+      // que en `output-available` pinta un <details>/<pre> con el JSON crudo
+      // colapsado por defecto: el coach podía no verlo nunca. Mismo patrón que
+      // el resto de tools de este switch.
+      const out = part.output as { error?: string } | undefined;
+      if (out && typeof out === "object" && typeof out.error === "string") {
+        return (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {out.error}
+          </p>
+        );
+      }
+      return (
+        <GenericToolPart
+          toolName={part.toolName}
+          state={part.state}
+          output={part.output}
+        />
+      );
+    }
     case "propose_microcycle_plan": {
       const out = part.output as { error?: string } | undefined;
       if (out && typeof out === "object" && typeof out.error === "string") {

@@ -53,6 +53,9 @@ import {
   blockSignature,
   buildReferenceSection,
   equipmentNotAvailable,
+  SWIM_MODEL_TIMEOUT_MS,
+  SWIM_MODEL_MAX_RETRIES,
+  SWIM_REASONING_EFFORT,
   type SwimSegmentMeta,
   type SwimSegmentRole,
 } from "@/lib/ai/swim-generator";
@@ -455,7 +458,13 @@ export function verifyTechniqueBlock(input: TechniqueVerifyInput): TechniqueVeri
 /* Motor                                                                       */
 /* ========================================================================== */
 
-const TECHNIQUE_TIMEOUT_MS = 120_000;
+// El presupuesto de tiempo/reintentos/esfuerzo de razonamiento es el MISMO que
+// el resto de generadores de natación (swim-generator.ts `generateSwimObject`):
+// no se cablea un valor propio aquí. Ese wrapper documenta por qué (QA vio
+// `generate_swim_session` ">7 min pensando" con gpt-5 en razonamiento por
+// defecto + reintentos del SDK sin capar) y por qué un timeout suelto y
+// divergente (esto usaba 120 s) es justo el antipatrón a evitar.
+const TECHNIQUE_TIMEOUT_MS = SWIM_MODEL_TIMEOUT_MS;
 
 /** Convierte la salida cruda del LLM al input del ensamblador del generador. */
 function toAssembleInput(out: TechniqueLlmOutput, poolLen: number) {
@@ -605,6 +614,19 @@ export async function generateSwimTechniqueBlock(
         system,
         prompt,
         abortSignal,
+        // Mismas guardas anti-cuelgue que `generateSwimObject` (swim-generator.ts):
+        // capar los reintentos del SDK evita que un 429 con backoff devore el
+        // presupuesto de tiempo bajo el mismo abortSignal, y bajar el esfuerzo de
+        // razonamiento de gpt-5 es lo que de verdad recorta la latencia (un
+        // timeout por sí solo solo decide CUÁNDO se corta, no CUÁNTO tarda).
+        maxRetries: SWIM_MODEL_MAX_RETRIES,
+        providerOptions: {
+          openai: {
+            reasoningEffort:
+              (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ??
+              SWIM_REASONING_EFFORT,
+          },
+        },
       });
       await recordAiUsage({
         task: "swim_session",

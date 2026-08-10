@@ -685,55 +685,78 @@ function ExportSection({
   const showCopyDual = !!workout && isDisciplineCode(workoutDisc);
 
   // Aviso honesto cuando NO hay .zwo (natación / sin estructura estructurable).
+  // "Copiar" es la alternativa real (pega texto en TP); el CSV NO lo es — ver
+  // la sección separada más abajo — así que no se nombra aquí.
   const zwoUnavailableNote =
     zwo && !zwo.ok
       ? zwo.reason === "swim"
-        ? "La natación va como texto: TrainingPeaks no estructura la piscina en .zwo."
-        : "Sin estructura para .zwo: esta sesión va como texto (usa Copiar o CSV)."
+        ? "La natación va como texto: el .zwo (Zwift) no admite piscina estructurada — no es TrainingPeaks, que sí la modela a mano en su Workout Builder."
+        : "Sin equivalente en el .zwo: esta sesión va como texto (usa Copiar)."
       : null;
 
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        Exportar a TrainingPeaks
-      </h3>
-      {showCopyDual ? (
-        <CopyToTrainingPeaks
-          structure={workout.structure}
-          description={workout.description}
-          disciplineCode={workoutDisc as DisciplineCode}
-        />
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        {zwo?.ok ? (
-          <ZwoExportButton
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Exportar a TrainingPeaks
+        </h3>
+        {showCopyDual ? (
+          <CopyToTrainingPeaks
+            structure={workout.structure}
+            description={workout.description}
+            disciplineCode={workoutDisc as DisciplineCode}
+          />
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {zwo?.ok ? (
+            <ZwoExportButton
+              type="session"
+              periodizationId={periodizationId}
+              assignmentId={assignment.id}
+              label="Descargar .zwo"
+              icon="download"
+            />
+          ) : null}
+          <CopyTextButton text={plainText} />
+        </div>
+        {zwo?.ok && zwo.degradedSteps > 0 ? (
+          <p className="text-[11px] text-muted-foreground">
+            {zwo.degradedSteps === 1
+              ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
+              : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+          </p>
+        ) : null}
+        {zwoUnavailableNote ? (
+          <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
+        ) : null}
+      </section>
+
+      {/* Hoja de referencia (CSV) — DELIBERADAMENTE fuera de "Exportar a
+          TrainingPeaks": TP no tiene botón de importar CSV para planes
+          (docs/specs/trainingpeaks-export/plan-completo.md §1.2), así que
+          agruparla con Copiar/.zwo (que sí aterrizan en TP) prometía una vía
+          de entrada que no existe. Sigue siendo útil como hoja de trabajo
+          (Excel/Sheets) o para un puente de terceros — por eso se conserva,
+          solo que con su propio rótulo honesto. */}
+      <section className="flex flex-col gap-1.5">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Hoja de referencia (CSV)
+        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <CsvExportButton
             type="session"
             periodizationId={periodizationId}
             assignmentId={assignment.id}
-            label="Descargar .zwo"
+            label="Descargar CSV"
             icon="download"
           />
-        ) : null}
-        <CopyTextButton text={plainText} />
-        <CsvExportButton
-          type="session"
-          periodizationId={periodizationId}
-          assignmentId={assignment.id}
-          label="Descargar CSV"
-          icon="download"
-        />
-      </div>
-      {zwo?.ok && zwo.degradedSteps > 0 ? (
+        </div>
         <p className="text-[11px] text-muted-foreground">
-          {zwo.degradedSteps === 1
-            ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
-            : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+          Para tu Excel/Sheets, no para TrainingPeaks: TP no tiene botón de
+          importar CSV, este fichero no entra solo.
         </p>
-      ) : null}
-      {zwoUnavailableNote ? (
-        <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
-      ) : null}
-    </section>
+      </section>
+    </div>
   );
 }
 

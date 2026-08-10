@@ -18,7 +18,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowDownToLine,
@@ -26,6 +26,7 @@ import {
   CornerDownLeft,
   ExternalLink,
   Lock,
+  MessagesSquare,
   Pencil,
   Plus,
   Trash2,
@@ -34,6 +35,12 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
 import {
@@ -102,6 +109,8 @@ export function CellLevelsScreen({
      retirar. El flujo rápido que la hacía buena (Enter guarda y baja al
      siguiente nivel) se conserva tal cual. */
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [editing, setEditing] = React.useState<number | null>(null);
   const [draft, setDraft] = React.useState("");
   const [pending, startTransition] = React.useTransition();
@@ -137,6 +146,24 @@ export function CellLevelsScreen({
     setEditing(null);
     setDraft("");
   }, []);
+
+  /* ---- Hablar de un peldaño con el copiloto -------------------------------
+     Mismo mecanismo que `catalog-sheet.tsx::talkAbout` (`?about=<workoutId>`,
+     resuelto en servidor: texto + coordenada + dureza, ver
+     `copilot-about-actions.ts`), pero disponible POR PELDAÑO en vez de solo
+     para celdas de un único peldaño — aquí el nivel es una fila con espacio de
+     sobra, así que no hace falta esa limitación. */
+  const talkAbout = React.useCallback(
+    (workoutId: number) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.set("about", String(workoutId));
+      params.delete("improve");
+      const base = pathname ?? "/library";
+      router.push(`${base}?${params.toString()}`, { scroll: false });
+      cancelEdit();
+    },
+    [router, pathname, searchParams, cancelEdit],
+  );
 
   /** Cuenta la propagación de familia cuando se guarda el canónico. */
   function toastSave(n: number, family?: { levels_written: number; levels_skipped: number }) {
@@ -306,6 +333,7 @@ export function CellLevelsScreen({
               onSave={(advance) => save(n, advance)}
               onClear={() => clear(n)}
               onFillDown={() => fillDown(n)}
+              onTalkAbout={talkAbout}
             />
           ))}
         </ul>
@@ -379,6 +407,8 @@ interface LevelRowProps {
   onSave: (advance: boolean) => void;
   onClear: () => void;
   onFillDown: () => void;
+  /** Lleva UN peldaño concreto (workouts.id) a la conversación del copiloto. */
+  onTalkAbout: (workoutId: number) => void;
 }
 
 function LevelRow(props: LevelRowProps) {
@@ -498,6 +528,7 @@ function LevelRow(props: LevelRowProps) {
             <ExternalLink className="size-3" aria-hidden />
           </Link>
         </div>
+        <TalkAboutControl peldanos={row.peldanos} onTalkAbout={props.onTalkAbout} />
         {row.peldanos.length > 1 ? (
           <div className="w-full">
             <LadderCurve rungs={row.peldanos} />
@@ -505,6 +536,71 @@ function LevelRow(props: LevelRowProps) {
         ) : null}
       </div>
     </li>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Hablar de este entreno — por peldaño                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Con un único peldaño es un botón directo. Con varios (el caso que la hoja
+ * vieja no cubría — ver `catalog-sheet.tsx::talkAbout`), un desplegable para
+ * elegir CUÁL: "hablar de este entreno" tiene que apuntar a un `workouts.id`
+ * concreto, no a la fila entera.
+ */
+function TalkAboutControl({
+  peldanos,
+  onTalkAbout,
+}: {
+  peldanos: CatalogSheetRow["peldanos"];
+  onTalkAbout: (workoutId: number) => void;
+}) {
+  if (peldanos.length === 0) return null;
+
+  const triggerClass =
+    "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+  if (peldanos.length === 1) {
+    const p = peldanos[0]!;
+    return (
+      <button
+        type="button"
+        onClick={() => onTalkAbout(p.id)}
+        className={triggerClass}
+        title="Abrir el copiloto con este entreno como contexto"
+      >
+        <MessagesSquare className="size-3" aria-hidden />
+        Hablar
+      </button>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            className={triggerClass}
+            title="Hablar de un peldaño concreto con el copiloto"
+          >
+            <MessagesSquare className="size-3" aria-hidden />
+            Hablar
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-64">
+        {peldanos.map((p) => (
+          <DropdownMenuItem key={p.id} onClick={() => onTalkAbout(p.id)}>
+            <span className="mr-1.5 shrink-0 font-mono text-[10px] text-muted-foreground">
+              P{p.idx}
+            </span>
+            <span className="truncate font-mono text-xs">{p.text || "—"}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

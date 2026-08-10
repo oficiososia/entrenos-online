@@ -11,6 +11,7 @@ import {
   Waves,
   Bike,
   Activity,
+  Shuffle,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ const TYPE_TABS: TypeTab[] = [
   { type: "warmup", label: "Calentamientos", icon: Flame },
   { type: "cooldown", label: "Cooldowns", icon: Snowflake },
   { type: "session", label: "Sesiones", icon: Dumbbell },
+  { type: "transition", label: "Transiciones", icon: Shuffle },
 ];
 
 interface DiscPill {
@@ -96,32 +98,37 @@ export function LibraryTopbar() {
         );
       })}
 
-      {/* ── Separador vertical ── */}
-      <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-
-      {/* ── Pills de disciplina ── */}
-      {DISC_PILLS.map(({ code, label, icon: Icon }) => {
-        const isActive = discActual === code;
-        return (
-          <Link
-            key={code}
-            href={`/library?type=${typeActual}&disc=${code}`}
-            replace
-            scroll={false}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100",
-              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-              isActive
-                ? "bg-primary/10 text-primary font-medium"
-                : "border text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
-          </Link>
-        );
-      })}
+      {/* ── Pills de disciplina ──
+          Una transición combina dos disciplinas (bici→carrera, nado→carrera…):
+          el filtro mono-disciplina no aplica, así que se oculta entero junto
+          con el separador (docs/specs/biblioteca-transiciones/design.md §5). */}
+      {typeActual !== "transition" ? (
+        <>
+          <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          {DISC_PILLS.map(({ code, label, icon: Icon }) => {
+            const isActive = discActual === code;
+            return (
+              <Link
+                key={code}
+                href={`/library?type=${typeActual}&disc=${code}`}
+                replace
+                scroll={false}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100",
+                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                  isActive
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </>
+      ) : null}
 
       {/* ── Espaciador ── */}
       <div className="flex-1" />

@@ -68,7 +68,7 @@ export {
 export const DEFAULT_TIPO: SidebarTipo = "block";
 export const DEFAULT_DISC: SidebarDisc = "natacion";
 
-function createStaticClient(cookieList: Array<{ name: string; value: string }>) {
+export function createStaticClient(cookieList: Array<{ name: string; value: string }>) {
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -95,7 +95,13 @@ export function parseLibraryNav(
   const typeVal = get("type");
   const discVal = get("disc");
 
-  const validTypes: SidebarTipo[] = ["block", "warmup", "cooldown", "session"];
+  const validTypes: SidebarTipo[] = [
+    "block",
+    "warmup",
+    "cooldown",
+    "session",
+    "transition",
+  ];
   const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera"];
 
   const type = validTypes.includes(typeVal as SidebarTipo)
@@ -491,7 +497,7 @@ interface SessionQueryArgs {
  * -> zones (ver el comentario dentro de `getUserSessionsRaw` sobre por qué
  * está acotado a estos campos y no al resto del bloque).
  */
-interface RawSegmentJoinRow {
+export interface RawSegmentJoinRow {
   id: string;
   session_id: string;
   position: number;
@@ -523,7 +529,7 @@ interface RawSegmentJoinRow {
  * pagar los 3 joins extra (disciplines/objectives/athlete_levels) que esta
  * card no necesita.
  */
-function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
+export function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
   const workout = row.workouts;
   const block = workout?.workout_blocks ?? null;
   return {

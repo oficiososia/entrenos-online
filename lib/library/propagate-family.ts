@@ -389,6 +389,130 @@ async function upsertDerivedBlock(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Preview de borrado (dry-run, solo lectura)                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Un peldaño derivado que `propagateFamily` BORRARÍA (paso 5d) si corriera ahora. */
+export interface PendingPeldanoDeletion {
+  /** Nivel derivado donde vive el peldaño en riesgo. */
+  levelN: number
+  /** `workouts.variation_index` del peldaño — no existe en la semilla (ancla). */
+  variationIndex: number
+  /** Notación del peldaño, para que el coach lo reconozca en el aviso. */
+  text: string
+}
+
+export interface PropagationDeletionPreview {
+  deletions: PendingPeldanoDeletion[]
+}
+
+/**
+ * DRY-RUN de solo lectura (CERO escrituras): calcula EXACTAMENTE qué peldaños
+ * borraría `propagateFamily` en su paso 5d si se ejecutara ahora mismo con este
+ * ancla — para que un caller (el diálogo "Adaptar a todos los niveles") pueda
+ * ENSEÑAR la pérdida ANTES de que el coach confirme, en vez de que ocurra en
+ * silencio como hoy.
+ *
+ * Un peldaño derivado se pierde cuando, en su nivel:
+ * - el nivel NO está `level_locked` (si lo está, TODO el nivel se salta — 5b,
+ *   nada se toca ahí, así que nada de él puede perderse), Y
+ * - su `variation_index` NO existe en el ancla (5d), Y
+ * - el propio peldaño NO está `peldano_locked` (la ÚNICA salvaguarda real —
+ *   5d la respeta explícitamente: SÍ protege).
+ *
+ * Espejo deliberado de las lecturas de `propagateFamily` (mismas tablas,
+ * mismos filtros) pero SIN depender de que exista ya una fila
+ * `workout_families`: trabaja directo sobre la coordenada + el bloque ancla,
+ * así puede llamarse ANTES de `resolveOrCreateFamily` (que si la familia no
+ * existía la CREARÍA — un efecto que un preview no debe disparar) y antes de
+ * que la familia tenga `scaling_rule` calibrada.
+ */
+export async function previewPropagationDeletions(
+  supabase: Db,
+  params: {
+    disciplineId: number
+    zoneId: number
+    objectiveId: number
+    ownerUserId: string
+    /** Bloque de la semilla (el nivel ancla) — sus peldaños son la verdad. */
+    anchorBlockId: number
+    anchorLevel: number
+  },
+): Promise<PropagationDeletionPreview> {
+  // Peldaños del ancla (la semilla real) — mismo filtro que canonicalPeldanos
+  // en propagateFamily: solo la ESPINA (variation_index no nulo).
+  const { data: anchorPeldanos } = await supabase
+    .from("workouts")
+    .select("variation_index")
+    .eq("block_id", params.anchorBlockId)
+    .not("variation_index", "is", null)
+
+  const anchorVariationIndexes = new Set(
+    (anchorPeldanos ?? []).map((p) => p.variation_index),
+  )
+
+  // Todos los niveles 1..10 salvo el ancla.
+  const { data: allLevelRows } = await supabase
+    .from("athlete_levels")
+    .select("id, n")
+    .lte("n", 10)
+    .order("n", { ascending: true })
+
+  const otherLevels = (allLevelRows ?? []).filter((l) => l.n !== params.anchorLevel)
+  if (otherLevels.length === 0) return { deletions: [] }
+
+  // Los blocks derivados que YA existen para esta coordenada (los que no
+  // existen todavía no pueden perder nada: se crearán vacíos).
+  const { data: blocks } = await supabase
+    .from("workout_blocks")
+    .select("id, level_id, level_locked")
+    .eq("discipline_id", params.disciplineId)
+    .eq("zone_id", params.zoneId)
+    .eq("objective_id", params.objectiveId)
+    .eq("owner_user_id", params.ownerUserId)
+    .in(
+      "level_id",
+      otherLevels.map((l) => l.id),
+    )
+
+  const levelNById = new Map(otherLevels.map((l) => [l.id, l.n]))
+  const levelNByBlockId = new Map<number, number>()
+  const blockIdsToCheck: number[] = []
+  for (const b of blocks ?? []) {
+    if (b.level_locked) continue // 5b: nivel entero fijado, se salta -> nada se toca ahí
+    const levelN = levelNById.get(b.level_id)
+    if (levelN == null) continue
+    levelNByBlockId.set(b.id, levelN)
+    blockIdsToCheck.push(b.id)
+  }
+  if (blockIdsToCheck.length === 0) return { deletions: [] }
+
+  const { data: derivedPeldanos } = await supabase
+    .from("workouts")
+    .select("block_id, variation_index, description, peldano_locked")
+    .in("block_id", blockIdsToCheck)
+    .not("variation_index", "is", null)
+
+  const deletions: PendingPeldanoDeletion[] = []
+  for (const p of derivedPeldanos ?? []) {
+    if (p.peldano_locked) continue // salvaguarda real: SÍ protege (ver 5d)
+    const vi = p.variation_index
+    if (vi == null) continue // ya filtrado por la query; defensivo para TS
+    if (anchorVariationIndexes.has(vi)) continue
+    const levelN = levelNByBlockId.get(p.block_id)
+    if (levelN == null) continue
+    deletions.push({
+      levelN,
+      variationIndex: vi,
+      text: (p.description ?? "").trim() || `Peldaño ${vi}`,
+    })
+  }
+
+  deletions.sort((a, b) => b.levelN - a.levelN || a.variationIndex - b.variationIndex)
+  return { deletions }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Función principal                                                           */
 /* -------------------------------------------------------------------------- */
 

@@ -742,6 +742,38 @@ describe("P0 — fillFotoGridCore ya no borra el trabajo del coach ni el de la I
     expect(survivorIds(tables)).toEqual(["motor-mc1"]); // mc5 sí se regeneró
   });
 
+  it("EL BUG REAL (00d6cfc5) — alcance acotado + semanas SIN calendario previo → capa3_fallida avisa del hueco", async () => {
+    // Mismo escenario que el test anterior ("el alcance del caller no puede
+    // tocar el calendario de las demás"), pero SIN ninguna asignación
+    // preexistente en mc1..mc4/mc6/mc7 (el caso real: un plan recién creado
+    // donde esas semanas JAMÁS tuvieron calendario). "overwrite" reescribe la
+    // rejilla del PLAN ENTERO (foto-fill-core.ts, microIdsToFill sin filtrar
+    // en modo overwrite) mientras el calendario se queda acotado a mc5 — así
+    // que mc1..mc4/mc6/mc7 salen de esta pasada con rejilla nueva (8
+    // sesiones/semana, ver GOLDEN_CORE_ROWS) y CERO asignaciones. Antes de
+    // este fix, ni `ok:false` ni `unresolved` se enteraban: el resultado
+    // seguía siendo `ok:true` sin ningún rastro en plan_warnings.
+    const tables = makeCalendarFixture();
+    tables.workout_assignments = [];
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite", undefined, {
+      calendarMicrocycleIds: ["mc5"],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // mc5 (en alcance) sí se rellenó de verdad.
+    expect(result.assignmentsCreated).toBeGreaterThan(0);
+
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    const capa3 = warnings.find((w) => w.code === "capa3_fallida");
+    expect(capa3).toBeDefined();
+    expect(capa3?.message).toMatch(/semanas? tiene/);
+    // Las 6 semanas fuera de alcance (mc1-4, mc6-7) quedaron con rejilla y sin calendario.
+    expect(capa3?.message).toContain("6 semanas");
+  });
+
   it("idempotencia: dos rellenados seguidos dejan el MISMO calendario, sin duplicar", async () => {
     const tables = makeCalendarFixture();
     const { supabase } = makeFakeSupabase(tables);

@@ -155,6 +155,17 @@ export function LibraryCopilotPanel({
   const [suggestions, setSuggestions] = React.useState<CatalogSuggestion[]>([]);
 
   const blockMatch = pathname?.match(/\/library\/blocks\/([^/]+)/);
+  // La disciplina de `/library/celda/[disc]/[zone]/[obj]` vive en el SEGMENTO
+  // de ruta, no en el query string — a diferencia de la hoja vieja
+  // (`/library?type=block&disc=...`), esa pantalla nunca lleva `?disc=` en sus
+  // enlaces (ver catalog-map.tsx::cellHref). Leer solo `searchParams.get
+  // ("disc")` aquí hacía que el copiloto cayera SIEMPRE a "natacion" por
+  // defecto en cualquier celda de ciclismo o carrera — bug confirmado, que
+  // además contaminaba el enrutado entre agentes (usan `libraryContext.
+  // discipline`). El segmento SIEMPRE está presente en esta ruta, así que es
+  // la fuente robusta; el query string queda como fallback para el resto de
+  // vistas de la biblioteca, que no tienen segmento de disciplina.
+  const discFromRoute = pathname?.match(/^\/library\/celda\/([^/]+)/)?.[1] ?? null;
   const improveWorkoutId = parseWorkoutIdParam(searchParams.get("improve"));
   const aboutWorkoutId = parseWorkoutIdParam(searchParams.get("about"));
 
@@ -196,13 +207,13 @@ export function LibraryCopilotPanel({
   const context: LibraryChatContext = React.useMemo(
     () => ({
       view: asView(searchParams.get("type")),
-      discipline: asDiscipline(searchParams.get("disc")),
+      discipline: asDiscipline(discFromRoute ?? searchParams.get("disc")),
       query: searchParams.get("q")?.trim() || undefined,
       blockDetailId: blockMatch?.[1],
       improveWorkoutId,
       about: about ?? undefined,
     }),
-    [searchParams, blockMatch, improveWorkoutId, about],
+    [searchParams, blockMatch, improveWorkoutId, about, discFromRoute],
   );
 
   /** Cierra la conversación sobre este entreno: quita `about` de la URL. */

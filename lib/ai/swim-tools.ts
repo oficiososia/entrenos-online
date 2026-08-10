@@ -119,7 +119,7 @@ export const generateSwimSessionTool = tool({
       .positive()
       .optional()
       .describe(
-        "ID de un entreno de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un entreno existente preservándolo usa vary_swim_session.",
+        "ID de un entreno de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un entreno existente preservándolo usa vary_swim_session. OPCIONAL — solo si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA: si no, OMÍTELO. Nunca inventes un número.",
       ),
   }),
   execute: async (input) => {
@@ -212,7 +212,7 @@ async function loadSwimWorkout(
   if (!data) {
     return {
       ok: false,
-      error: `Entreno #${workoutId} no encontrado. Puede que haya sido eliminado o que no tengas permiso para verlo.`,
+      error: `No encuentro el entreno #${workoutId} en tu biblioteca (no existe, se eliminó, o no es tuyo). Este id NO es válido — no lo reintentes con otro número inventado: si lo necesitas, pide el id exacto al coach o búscalo con search_workouts; si era un parámetro opcional, sigue sin él.`,
     };
   }
 
@@ -220,7 +220,10 @@ async function loadSwimWorkout(
     (data.workout_blocks as unknown as { disciplines: { code: string } | null } | null)
       ?.disciplines?.code ?? null;
   if (disc !== "natacion") {
-    return { ok: false, error: `El entreno #${workoutId} no es de natación (${disc ?? "?"}).` };
+    return {
+      ok: false,
+      error: `El entreno #${workoutId} no es de natación (${disc ?? "?"}), así que no vale para esta operación. No pruebes con otro número inventado: pide el id exacto al coach o búscalo con search_workouts; si era un parámetro opcional, sigue sin él.`,
+    };
   }
 
   if (isValidStructure(data.structure)) {
@@ -256,7 +259,13 @@ export const varySwimSessionTool = tool({
   description:
     "Crea una VARIACIÓN de un entreno de natación EXISTENTE para corregir una debilidad concreta del nadador (p.ej. 'arrastra las piernas' → más patada con tabla; 'mala posición' → pull-buoy/snorkel). PRESERVA la serie principal (misma zona y volumen) y añade alrededor el trabajo correctivo (calentamiento, técnica, patada/brazada). Úsala cuando el coach selecciona un entreno y pide trabajarlo enfocado a algo. NO persiste: es una propuesta.",
   inputSchema: z.object({
-    workout_id: z.number().int().positive().describe("ID del entreno de natación base."),
+    workout_id: z
+      .number()
+      .int()
+      .positive()
+      .describe(
+        "ID del entreno de natación base. OBLIGATORIO: tiene que venir del coach o del CONTEXTO DE LA BIBLIOTECA. Si no lo tienes, PREGÚNTASELO al coach — nunca inventes un número para poder llamar a la tool.",
+      ),
     focus: z
       .string()
       .min(3)
@@ -385,7 +394,7 @@ export const generateSwimBlockTool = tool({
       .positive()
       .optional()
       .describe(
-        "ID de un entreno/bloque de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un bloque existente preservándolo usa vary_swim_block.",
+        "ID de un entreno/bloque de natación que sirve de PLANTILLA/semilla: genera uno NUEVO e independiente inspirado en él (no lo modifica ni lo ata). Úsalo para 'haz uno parecido a/basado en/como este'. Para MODIFICAR un bloque existente preservándolo usa vary_swim_block. OPCIONAL — solo si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA: si no, OMÍTELO. Nunca inventes un número.",
       ),
   }),
   execute: async (input) => {
@@ -484,7 +493,9 @@ export const varySwimBlockTool = tool({
       .int()
       .positive()
       .optional()
-      .describe("ID del bloque base en el catálogo (si existe). Alternativa a base_text."),
+      .describe(
+        "ID del bloque base en el catálogo (si existe). Alternativa a base_text. Solo si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA: si no tienes ninguno de los dos, usa base_text (o pide el id) — nunca inventes un número.",
+      ),
     base_text: z
       .string()
       .min(2)
@@ -731,7 +742,7 @@ export const transformSwimWorkoutTool = tool({
       .positive()
       .optional()
       .describe(
-        "ID de un entreno de natación del catálogo, si el coach lo referenció en vez de pegarlo. Alternativa a workout_text.",
+        "ID de un entreno de natación del catálogo, si el coach lo referenció en vez de pegarlo. Alternativa a workout_text. Solo si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA: si no tienes ninguno de los dos, usa workout_text (pídele que lo pegue) — nunca inventes un número.",
       ),
     pool_length_m: z
       .union([z.literal(25), z.literal(50)])
@@ -903,7 +914,7 @@ export const proposeSwimWarmupsTool = tool({
       .positive()
       .optional()
       .describe(
-        "ID del entreno/bloque de natación para el que se calienta. Si se da, la propuesta aceptada se puede ASOCIAR a ese bloque como calentamiento por defecto.",
+        "ID del entreno/bloque de natación para el que se calienta. Si se da, la propuesta aceptada se puede ASOCIAR a ese bloque como calentamiento por defecto. Solo si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA: si no tienes ninguno, usa workout_text o pregunta — nunca inventes un número.",
       ),
     workout_text: z
       .string()
@@ -1123,7 +1134,9 @@ export const generateSwimTechniqueBlockTool = tool({
       .int()
       .positive()
       .optional()
-      .describe("Entreno del catálogo donde va a encajar el bloque, si lo hay: ancla la zona y el volumen."),
+      .describe(
+        "Entreno del catálogo donde va a encajar el bloque, si lo hay: ancla la zona y el volumen. ES DECORATIVO — el bloque se genera igual de bien sin él. Pásalo SOLO si el coach te dio ese id o está en el CONTEXTO DE LA BIBLIOTECA (ENTRENO EN CONVERSACIÓN); si no tienes ninguno de los dos, OMÍTELO por completo. Nunca inventes un número aquí: la petición de técnica casi nunca necesita este campo.",
+      ),
     session_main_zone: z
       .string()
       .optional()
@@ -1139,12 +1152,23 @@ export const generateSwimTechniqueBlockTool = tool({
     let sessionVolumeM = 0;
     let blockPoolLen: 25 | 50 = poolLen;
     const baseWarnings: string[] = [];
+    // session_workout_id es SOLO un ancla opcional (zona/volumen de referencia):
+    // el bloque de técnica se genera igual de bien sin ella. Si no resuelve (id
+    // inventado, borrado, de otra disciplina...) NO abortamos el encargo entero
+    // — degradamos a "sin ancla" avisando, en vez de devolver {error} y cortar
+    // toda la respuesta (lo que además invitaba al modelo a "reintentar" con
+    // OTRO id inventado en vez de seguir sin él).
     if (input.session_workout_id != null) {
       const loaded = await loadSwimWorkout(input.session_workout_id);
-      if (!loaded.ok) return { error: loaded.error };
-      sessionMainZone = sessionMainZone ?? dominantZone(loaded.structure);
-      sessionVolumeM = summarizeWorkload(loaded.structure).total_distance_m;
-      blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
+      if (loaded.ok) {
+        sessionMainZone = sessionMainZone ?? dominantZone(loaded.structure);
+        sessionVolumeM = summarizeWorkload(loaded.structure).total_distance_m;
+        blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
+      } else {
+        baseWarnings.push(
+          `No he podido anclar el bloque al entreno #${input.session_workout_id} (${loaded.error}); genero el bloque de técnica sin esa referencia.`,
+        );
+      }
     }
 
     // La pregunta se resuelve AQUÍ, sin pagar una llamada al modelo para

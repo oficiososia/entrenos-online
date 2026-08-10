@@ -19,12 +19,21 @@
  * escalado calibrada y el motor ABORTA sin escribir nada. No es un fallo
  * técnico, así que no se pinta como toast de error sino como estado explicativo
  * con la salida concreta (calibrar el escalado en esta misma ficha).
+ *
+ * Aviso de pérdida (`data.pending_deletions`): el motor BORRA en cada nivel
+ * derivado los peldaños cuyo `variation_index` no existe en el ancla (paso 5d
+ * de `propagateFamily`) — en silencio, salvo `peldano_locked`. Si el preview
+ * trae algo en `pending_deletions`, el botón principal NO dispara la
+ * propagación directamente: primero pasa por `DeletionConfirmView`, que lista
+ * EXACTAMENTE qué se pierde (nivel + notación) y exige una confirmación
+ * explícita. Sin pérdida, el flujo es el de siempre (cero fricción extra).
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   Layers,
   Loader2,
@@ -49,6 +58,7 @@ import {
   adaptToAllLevels,
   getAdaptPreview,
   type AdaptLevelPreview,
+  type AdaptPendingDeletion,
   type AdaptPreviewData,
 } from "@/app/(app)/library/adapt-levels-actions";
 
@@ -75,11 +85,15 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
     levels_written: number;
     levels_skipped: number;
   } | null>(null);
+  // El coach ya vio el aviso de pérdida y está en la pantalla de confirmación
+  // explícita (solo se entra aquí cuando `data.pending_deletions` NO está vacío).
+  const [confirmingLoss, setConfirmingLoss] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setStatus("loading");
     setErrorMsg(null);
     setBlockedMsg(null);
+    setConfirmingLoss(false);
     const res = await getAdaptPreview({ block_id: blockId });
     if (!res.ok) {
       setErrorMsg(res.error);
@@ -130,7 +144,23 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
       router.refresh();
     } finally {
       setAdapting(false);
+      setConfirmingLoss(false);
     }
+  }
+
+  /**
+   * CTA principal: si hay algo que se perdería, la PRIMERA pulsación no
+   * propaga — abre `DeletionConfirmView` con el detalle exacto. Solo una
+   * segunda pulsación EXPLÍCITA (dentro de esa vista) dispara `handleAdapt`.
+   * Sin pérdida, va directo (cero fricción cuando no hay nada que avisar).
+   */
+  function handlePrimaryClick() {
+    const pending = data?.pending_deletions ?? [];
+    if (!confirmingLoss && pending.length > 0) {
+      setConfirmingLoss(true);
+      return;
+    }
+    void handleAdapt();
   }
 
   // base-ui DialogTrigger usa render prop (no asChild); el Button va CON sus
@@ -237,7 +267,18 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
           </>
         ) : null}
 
-        {status === "ready" && data ? (
+        {status === "ready" && data && confirmingLoss ? (
+          <DeletionConfirmView
+            deletions={data.pending_deletions}
+            anchorLevel={data.anchor_level}
+            disciplineLabel={data.discipline_label || data.discipline_code}
+            adapting={adapting}
+            onCancel={() => setConfirmingLoss(false)}
+            onConfirm={handlePrimaryClick}
+          />
+        ) : null}
+
+        {status === "ready" && data && !confirmingLoss ? (
           <>
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {/* Banner honesto: en qué nivel del autor ancla la propagación. */}
@@ -283,6 +324,24 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
                 </span>
               </div>
 
+              {/* Aviso de pérdida — solo cuando hay algo real que perder (si no,
+                  cero ruido). El detalle exacto vive en DeletionConfirmView; aquí
+                  solo se anticipa para que el paso extra al pulsar no sorprenda. */}
+              {!family && data.pending_deletions.length > 0 ? (
+                <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                  <AlertTriangle className="mt-px size-4 shrink-0" aria-hidden="true" />
+                  <span className="leading-snug">
+                    Adaptar ahora borraría{" "}
+                    <span className="font-semibold">
+                      {data.pending_deletions.length} peldaño
+                      {data.pending_deletions.length !== 1 ? "s" : ""}
+                    </span>{" "}
+                    que no está{data.pending_deletions.length !== 1 ? "n" : ""} en tu
+                    semilla. Antes de propagar te enseñamos exactamente cuáles.
+                  </span>
+                </div>
+              ) : null}
+
               <div className="flex flex-col gap-3">
                 {[...data.levels]
                   .sort((a, b) => b.level_n - a.level_n)
@@ -303,7 +362,7 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
               </Button>
               <Button
                 size="sm"
-                onClick={() => void handleAdapt()}
+                onClick={handlePrimaryClick}
                 disabled={adapting}
                 className="gap-1.5"
               >
@@ -323,6 +382,127 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Confirmación explícita de pérdida — antes de propagar de verdad             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Se entra aquí SOLO cuando `data.pending_deletions` no está vacío y el coach
+ * ya pulsó el CTA una vez. Lista EXACTAMENTE qué se pierde (nivel + notación,
+ * agrupado por nivel) — no un "¿seguro?" genérico — y exige una segunda
+ * pulsación explícita antes de disparar `handleAdapt` de verdad.
+ */
+function DeletionConfirmView({
+  deletions,
+  anchorLevel,
+  disciplineLabel,
+  adapting,
+  onCancel,
+  onConfirm,
+}: {
+  deletions: AdaptPendingDeletion[];
+  anchorLevel: number;
+  disciplineLabel: string;
+  adapting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const byLevel = React.useMemo(() => {
+    const m = new Map<number, AdaptPendingDeletion[]>();
+    for (const d of deletions) {
+      const list = m.get(d.level_n);
+      if (list) list.push(d);
+      else m.set(d.level_n, [d]);
+    }
+    return [...m.entries()].sort((a, b) => b[0] - a[0]);
+  }, [deletions]);
+
+  const count = deletions.length;
+
+  return (
+    <>
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="mb-4 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs text-foreground">
+          <AlertTriangle
+            className="mt-px size-4 shrink-0 text-destructive"
+            aria-hidden="true"
+          />
+          <span className="leading-snug">
+            Vas a perder{" "}
+            <span className="font-semibold">
+              {count} peldaño{count !== 1 ? "s" : ""}
+            </span>
+            . Al adaptar tu nivel{" "}
+            <span className="font-mono font-semibold">N{anchorLevel}</span> de{" "}
+            {disciplineLabel} al resto de niveles, estos peldaños NO están en
+            tu semilla y se borrarían de sus niveles porque no están fijados.
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          {byLevel.map(([levelN, items]) => (
+            <div
+              key={levelN}
+              className="flex flex-col gap-2 rounded-lg border border-destructive/20 bg-destructive/5 p-3.5"
+            >
+              <div className="flex items-center gap-2 border-b border-destructive/10 pb-1.5">
+                <span className="min-w-[2rem] font-mono text-sm font-semibold text-foreground">
+                  N{levelN}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  se pierde{items.length !== 1 ? "n" : ""} {items.length} peldaño
+                  {items.length !== 1 ? "s" : ""}
+                </span>
+              </div>
+              <ol className="flex flex-col gap-1.5">
+                {items.map((d) => (
+                  <li key={d.variation_index} className="flex items-start gap-2">
+                    <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-[10px] font-medium text-muted-foreground/70">
+                      P{d.variation_index}
+                    </span>
+                    <span className="flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
+                      {d.text}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
+          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          Los peldaños que SÍ están fijados (bloqueados) no se tocan — es la
+          única protección real. Fíjalos desde la hoja del catálogo si quieres
+          conservarlos sin tener que revisar este aviso cada vez.
+        </p>
+      </div>
+
+      <DialogFooter className="border-t border-border px-6 py-4">
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={adapting}>
+          Cancelar
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          onClick={onConfirm}
+          disabled={adapting}
+          className="gap-1.5"
+        >
+          {adapting ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="size-3.5" aria-hidden="true" />
+          )}
+          {adapting
+            ? "Adaptando…"
+            : `Sí, perder ${count} peldaño${count !== 1 ? "s" : ""} y adaptar`}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 

@@ -82,6 +82,27 @@ export interface SessionsByDiscipline {
   cards: SessionCardData[];
 }
 
+/**
+ * Card para una TRANSICIÓN (brick): sesión con ≥1 segmento
+ * `segment_kind='transition'` (docs/specs/biblioteca-transiciones/design.md).
+ * Sin agrupación por disciplina — una transición combina dos, el filtro
+ * mono-disciplina de Natación/Bici/Carrera no aplica (ver LibraryTopbar).
+ */
+export interface TransitionCardData {
+  session_id: string;
+  name: string;
+  /** `system` = seed del histórico (owner_user_id NULL), `user` = del coach. */
+  source: "system" | "user";
+  /** Disciplina LÍDER (arranque) — workout_sessions.discipline_id, ya NOT NULL. */
+  lead_disc_code: string;
+  lead_disc_name: string;
+  total_duration_estimate_s: number | null;
+  segment_count: number;
+  notes: string | null;
+  /** Segmentos ordenados por `position` — alimenta `SessionBlocksSummary`. */
+  segments: SessionSegmentSummary[];
+}
+
 export interface LibraryCatalog {
   disciplines: Array<{
     id: number;
@@ -104,7 +125,12 @@ export interface LibraryCatalog {
   levelRows: Array<{ id: number; n: number }>;
 }
 
-export type SidebarTipo = "block" | "warmup" | "cooldown" | "session";
+export type SidebarTipo =
+  | "block"
+  | "warmup"
+  | "cooldown"
+  | "session"
+  | "transition";
 export type SidebarDisc = "natacion" | "ciclismo" | "carrera";
 
 export const VALID_ZONE_CODES: ReadonlyArray<ZoneCode> = [

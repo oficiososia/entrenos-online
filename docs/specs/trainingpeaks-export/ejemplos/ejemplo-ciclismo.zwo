@@ -1,0 +1,10 @@
+<workout_file>
+    <author>Entrenos Online</author>
+    <name>Ciclismo · Activar y recuperar · 76&apos; continuo Z1</name>
+    <description>76&apos; continuo Z1</description>
+    <sportType>bike</sportType>
+    <tags/>
+    <workout>
+        <SteadyState Duration="4560" Power="0.675"/>
+    </workout>
+</workout_file>

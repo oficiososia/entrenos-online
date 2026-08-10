@@ -25,7 +25,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { extractDisplayName } from "@/lib/library/display-name";
 import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
-import { propagateFamily } from "@/lib/library/propagate-family";
+import { propagateFamily, previewPropagationDeletions } from "@/lib/library/propagate-family";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
@@ -60,6 +60,20 @@ export interface AdaptLevelPreview {
   exists: boolean;
 }
 
+/**
+ * Un peldaño derivado que "Adaptar a todos los niveles" BORRARÍA ahora mismo
+ * si el coach confirma (ver `previewPropagationDeletions` en
+ * `lib/library/propagate-family.ts`, paso 5d del motor). El diálogo lo usa
+ * para exigir una confirmación explícita ANTES de propagar — el motor borra
+ * en silencio, así que quien dispara la acción debe enseñar la pérdida.
+ */
+export interface AdaptPendingDeletion {
+  level_n: number;
+  variation_index: number;
+  /** Notación del peldaño, para que el coach lo reconozca antes de perderlo. */
+  text: string;
+}
+
 export interface AdaptPreviewData {
   /** Nivel del autor en esta disciplina (semilla de la propagación). */
   anchor_level: number;
@@ -73,6 +87,14 @@ export interface AdaptPreviewData {
   seed_exists: boolean;
   /** Los 10 niveles ordenados N1..N10 (el preview los pinta de N10 a N1). */
   levels: AdaptLevelPreview[];
+  /**
+   * Peldaños que se PERDERÍAN ahora mismo si el coach confirma la
+   * propagación. Vacío cuando no hay pérdida real — incluye el caso en que la
+   * familia no tiene `scaling_rule` calibrada, porque entonces el motor
+   * ABORTA antes de llegar a borrar nada (ver NO_SCALING_RULE_MESSAGE): no
+   * hay nada real que avisar.
+   */
+  pending_deletions: AdaptPendingDeletion[];
 }
 
 export interface AdaptResultData extends AdaptPreviewData {
@@ -285,6 +307,68 @@ async function readCoordLevels(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Preview de la pérdida — qué peldaños BORRARÍA propagar ahora mismo          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ¿Tiene esta coordenada una familia con `scaling_rule` YA calibrada? Si no la
+ * tiene (o la familia ni siquiera existe todavía), `propagateFamily` ABORTA
+ * antes de llegar al paso de borrado (contención de `no_scaling_rule`, ver
+ * NO_SCALING_RULE_MESSAGE) — así que calcular una pérdida en ese caso sería
+ * una falsa alarma: nada se tocaría. Mismo criterio de unicidad que
+ * `resolveOrCreateFamily` (discipline_id, zone_id, objective_id,
+ * owner_user_id — la UNIQUE constraint real de `workout_families`).
+ */
+async function familyHasScalingRule(
+  supabase: SupabaseServer,
+  coord: Pick<BlockCoord, "discipline_id" | "zone_id" | "objective_id">,
+  ownerUserId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("workout_families")
+    .select("scaling_rule")
+    .eq("discipline_id", coord.discipline_id)
+    .eq("zone_id", coord.zone_id)
+    .eq("objective_id", coord.objective_id)
+    .eq("owner_user_id", ownerUserId)
+    .maybeSingle();
+  return data?.scaling_rule != null;
+}
+
+/**
+ * Envuelve `previewPropagationDeletions` con el gate de `familyHasScalingRule`
+ * (sin regla calibrada, propagar no borra nada — ver arriba) y mapea al shape
+ * snake_case que consume el diálogo. Sin semilla en el nivel ancla → `[]`
+ * (todavía no hay nada que propagar, así que nada que perder).
+ */
+async function resolvePendingDeletions(
+  supabase: SupabaseServer,
+  coord: BlockCoord,
+  ownerUserId: string,
+  anchorLevel: number,
+  seedBlockId: number | null,
+): Promise<AdaptPendingDeletion[]> {
+  if (seedBlockId == null) return [];
+  const hasRule = await familyHasScalingRule(supabase, coord, ownerUserId);
+  if (!hasRule) return [];
+
+  const { deletions } = await previewPropagationDeletions(supabase, {
+    disciplineId: coord.discipline_id,
+    zoneId: coord.zone_id,
+    objectiveId: coord.objective_id,
+    ownerUserId,
+    anchorBlockId: seedBlockId,
+    anchorLevel,
+  });
+
+  return deletions.map((d) => ({
+    level_n: d.levelN,
+    variation_index: d.variationIndex,
+    text: d.text,
+  }));
+}
+
+/* -------------------------------------------------------------------------- */
 /* getAdaptPreview — estado "antes" (lectura, sin propagar)                    */
 /* -------------------------------------------------------------------------- */
 
@@ -316,6 +400,13 @@ export async function getAdaptPreview(
       coord,
       anchorLevel,
     );
+    const pendingDeletions = await resolvePendingDeletions(
+      supabase,
+      coord,
+      user.id,
+      anchorLevel,
+      seedBlockId,
+    );
 
     return {
       ok: true,
@@ -327,6 +418,7 @@ export async function getAdaptPreview(
         block_name: coord.block_name,
         seed_exists: seedBlockId != null,
         levels,
+        pending_deletions: pendingDeletions,
       },
     };
   } catch (err) {
@@ -406,6 +498,18 @@ export async function adaptToAllLevels(
 
     // 3. Releer los 10 niveles ya materializados.
     const after = await readCoordLevels(supabase, user.id, coord, anchorLevel);
+    // Recalcula la pérdida SOBRE EL ESTADO NUEVO (debería salir vacía: la
+    // propagación que se acaba de ejecutar ya sincronizó la espina). Se
+    // recomputa en vez de reutilizar el "antes" para que el shape de
+    // AdaptResultData siga siendo honesto si algo quedó pendiente (p.ej. un
+    // nivel bloqueado con peldaños que ya no cuadran).
+    const pendingDeletions = await resolvePendingDeletions(
+      supabase,
+      coord,
+      user.id,
+      anchorLevel,
+      after.seedBlockId,
+    );
 
     // Refrescar las vistas que leen del catálogo.
     revalidatePath("/library", "page");
@@ -421,6 +525,7 @@ export async function adaptToAllLevels(
         block_name: coord.block_name,
         seed_exists: true,
         levels: after.levels,
+        pending_deletions: pendingDeletions,
         family: {
           family_id: familyResult.familyId,
           levels_written: propResult.levelsWritten,

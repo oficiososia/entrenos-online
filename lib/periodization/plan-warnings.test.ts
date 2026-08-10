@@ -2,14 +2,17 @@ import { describe, it, expect } from "vitest";
 
 import {
   appendPlanWarning,
+  calendarCoverageGapDetail,
   catalogAssignmentFailedWarning,
   clonedDayAvailabilityWarning,
   computePlanWarnings,
   ctlUnknownWarning,
+  findCalendarCoverageGapWeeks,
   generatedContentWarning,
   levelGapWarning,
   noLadderBlockWarning,
   CTL_UNKNOWN_WARNING_CODE,
+  type CalendarCoverageWeek,
   type LevelGapCoord,
 } from "./plan-warnings";
 
@@ -385,6 +388,85 @@ describe("catalogAssignmentFailedWarning (Capa 3 fallida: calendario y/o fuerza)
 // REPETIR un entreno ya usado esa misma semana porque la exclusión de
 // assign-catalog-workouts.ts agotó todos los tiers (P0 "dos días el mismo
 // entreno").
+
+// ---------------------------------------------------------------------------
+// findCalendarCoverageGapWeeks / calendarCoverageGapDetail — COBERTURA DE
+// CALENDARIO (el hueco que capa3_fallida NO cubría)
+// ---------------------------------------------------------------------------
+//
+// El bug real que esto cierra: plan "Ironman Vitoria 2027" (00d6cfc5), 19
+// semanas con la rejilla en 8 sesiones/semana y CERO asignaciones de catálogo,
+// sin que `ok:false` ni `unresolved` lo hubieran contado nunca — esas semanas
+// habían quedado fuera de `calendarMicrocycleIds` aunque la rejilla SÍ las
+// cubría (ver assign-catalog-workouts.ts:1464, "Semana fuera del alcance").
+
+describe("findCalendarCoverageGapWeeks (rejilla vs calendario real)", () => {
+  const week = (over: Partial<CalendarCoverageWeek>): CalendarCoverageWeek => ({
+    microcycleId: "mc1",
+    gridSessions: 0,
+    realAssignments: 0,
+    ...over,
+  });
+
+  it("sin rejilla (gridSessions=0) → nunca es hueco, aunque no haya calendario", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 0, realAssignments: 0 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 sesiones y CERO en el calendario → hueco (el caso real)", () => {
+    const w = week({ microcycleId: "mc-especifico", gridSessions: 8, realAssignments: 0 });
+    expect(findCalendarCoverageGapWeeks([w])).toEqual([w]);
+  });
+
+  it("rejilla de 8 y calendario completo → sin hueco", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 8, realAssignments: 8 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 con solo 1-2 sin resolver → SIN hueco (degradación parcial normal, no esto)", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 8, realAssignments: 6 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 con la mayoría sin cubrir (2 de 8) → SÍ es hueco", () => {
+    const w = week({ gridSessions: 8, realAssignments: 2 });
+    expect(findCalendarCoverageGapWeeks([w])).toEqual([w]);
+  });
+
+  it("mezcla: solo devuelve las semanas realmente huecas", () => {
+    const ok = week({ microcycleId: "ok", gridSessions: 8, realAssignments: 8 });
+    const hueco = week({ microcycleId: "hueco", gridSessions: 8, realAssignments: 0 });
+    expect(findCalendarCoverageGapWeeks([ok, hueco])).toEqual([hueco]);
+  });
+});
+
+describe("calendarCoverageGapDetail (mensaje para catalogAssignmentFailedWarning)", () => {
+  it("sin huecos → null", () => {
+    expect(
+      calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 8 }]),
+    ).toBeNull();
+  });
+
+  it("con huecos → menciona el nº de semanas y el total esperado/real", () => {
+    const detail = calendarCoverageGapDetail([
+      { microcycleId: "mc1", gridSessions: 8, realAssignments: 0 },
+      { microcycleId: "mc2", gridSessions: 8, realAssignments: 0 },
+      { microcycleId: "mc3", gridSessions: 8, realAssignments: 8 }, // no cuenta: sin hueco
+    ]);
+    expect(detail).toContain("2 semanas");
+    expect(detail).toContain("0 de 16");
+  });
+
+  it("singular correcto para una sola semana", () => {
+    const detail = calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 0 }]);
+    expect(detail).toContain("1 semana tiene");
+  });
+
+  it("integrado en catalogAssignmentFailedWarning produce el código capa3_fallida", () => {
+    const detail = calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 0 }]);
+    expect(detail).not.toBeNull();
+    const w = catalogAssignmentFailedWarning([{ step: "calendario", detail: detail! }]);
+    expect(w?.code).toBe("capa3_fallida");
+    expect(w?.message).toContain("calendario de sesiones");
+  });
+});
 
 describe("noLadderBlockWarning (bloque sin escalera / entreno repetido)", () => {
   it("las dos cuentas en 0 → sin aviso", () => {

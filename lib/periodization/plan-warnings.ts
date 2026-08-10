@@ -522,6 +522,91 @@ export function levelGapWarning(gaps: readonly LevelGapCoord[]): PlanWarning | n
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// COBERTURA DE CALENDARIO (el hueco que `capa3_fallida` NO cubría)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// EL BUG QUE ESTO CIERRA (plan real "Ironman Vitoria 2027", periodización
+// 00d6cfc5): los mesociclos Específico y Pico (19 semanas) tenían la rejilla
+// (`microcycle_zone_distribution`) perfectamente sembrada — 8 sesiones/semana,
+// igual que el resto del plan — pero CERO asignaciones de catálogo en
+// `workout_assignments` en las 19 semanas, sin que `capa3_fallida` saltara.
+//
+// POR QUÉ NO SALTABA: `capa3_fallida` (más abajo, `catalogAssignmentFailedWarning`)
+// solo se dispara cuando `assignCatalogWorkouts`/`assignStrengthSessions`
+// devuelven `ok:false` o lanzan. Pero hay un tercer camino, mudo del todo:
+// `assignCatalogWorkouts` puede terminar con `ok:true` habiendo escrito CERO
+// filas para una semana concreta, sin que ESO cuente como fallo — por diseño,
+// cuando una semana queda fuera de `options.microcycleIds`
+// (`calendarMicrocycleIds` de `fillFotoGridCore`) el bucle la recorre para
+// mantener el cursor de la escalera pero hace `continue` antes de emitir nada
+// (assign-catalog-workouts.ts, comentario "Semana fuera del alcance: ya ha
+// cumplido su único papel"). Ese `continue` es CORRECTO cuando la semana ya
+// tenía calendario de antes (no hay razón para tocarla); es un
+// AGUJERO NEGRO cuando nunca lo tuvo: la rejilla promete N sesiones y nada,
+// ni un `unresolved`, ni un `ok:false`, se entera de que el calendario se
+// quedó vacío.
+//
+// LA SEÑAL: no "¿falló la llamada?" sino "¿el calendario de esta semana tiene
+// de verdad lo que la rejilla acaba de prometer?" — un chequeo de COBERTURA,
+// no de excepción. Ortogonal a `calendar-drift.ts` (que compara SELLOS DE
+// TIEMPO para detectar ediciones posteriores): una semana que NUNCA tuvo
+// calendario tiene `newestEngineMs == null`, y si además tiene fuerza
+// (`workout_id` null pero `is_manual_override:true`, ver
+// `assign-strength-sessions.ts`) `classifyMicrocycleDrift` la cuenta como
+// "protegida" (`protectedCount > 0`) y la declara `stale:false` — exactamente
+// el plan real de arriba, donde 1-2 sesiones de gimnasio por semana hacían
+// que el desfase de calendario tampoco la señalara. Este chequeo no mira
+// sellos de tiempo ni propiedad: mira CUÁNTO hay contra cuánto se prometió.
+
+/**
+ * Fracción MÍNIMA de cobertura real (asignaciones que NO son fuerza) frente a
+ * lo que pide la rejilla antes de considerar la semana un HUECO DE
+ * CALENDARIO. 0,34 deja margen a una semana con un par de sesiones sin
+ * resolver (fallo parcial normal de catálogo, ya cubierto por
+ * `brecha_nivel`/`contenido_generado`) y solo dispara ante un vacío CASI
+ * TOTAL — el caso que este chequeo existe para cazar es "0 de 8", no "6 de 8".
+ */
+export const CALENDAR_COVERAGE_MIN_RATIO = 0.34;
+
+export interface CalendarCoverageWeek {
+  microcycleId: string;
+  /** Suma de `microcycle_zone_distribution.planned_sessions_count` de la semana. */
+  gridSessions: number;
+  /**
+   * `workout_assignments` 'planned' de la semana que SÍ cubren una sesión de
+   * la rejilla: catálogo (`workout_id`), biblioteca (`session_id`) o texto
+   * real del coach — la fuerza (dosis `N x M … 1RM`, `workout_id`/`session_id`
+   * nulos) NO cuenta: no vive en la rejilla, que no tiene zonas de gimnasio.
+   */
+  realAssignments: number;
+}
+
+/** Semanas con rejilla pero cuyo calendario real está MUY por debajo. Pura. */
+export function findCalendarCoverageGapWeeks(
+  weeks: readonly CalendarCoverageWeek[],
+): CalendarCoverageWeek[] {
+  return weeks.filter(
+    (w) => w.gridSessions > 0 && w.realAssignments < w.gridSessions * CALENDAR_COVERAGE_MIN_RATIO,
+  );
+}
+
+/**
+ * Traduce las semanas con hueco a un `detail` para `catalogAssignmentFailedWarning`
+ * (mismo aviso `capa3_fallida`: para el coach es la MISMA señal —"el
+ * calendario no tiene lo que la rejilla promete"— tanto si la llamada falló
+ * como si corrió entera y aun así dejó el hueco). `null` si no hay ninguna.
+ * Pura y determinista.
+ */
+export function calendarCoverageGapDetail(weeks: readonly CalendarCoverageWeek[]): string | null {
+  const gaps = findCalendarCoverageGapWeeks(weeks);
+  if (gaps.length === 0) return null;
+  const totalGrid = gaps.reduce((sum, w) => sum + w.gridSessions, 0);
+  const totalReal = gaps.reduce((sum, w) => sum + w.realAssignments, 0);
+  const n = gaps.length;
+  return `${n} ${n === 1 ? "semana tiene" : "semanas tienen"} muchas menos sesiones reales en el calendario de las que pide la rejilla (${totalReal} de ${totalGrid} sesiones esperadas en ${n === 1 ? "esa semana" : "esas semanas"}): puede ser un desajuste de alcance entre el relleno de la rejilla y el del calendario, o contenido que no se pudo resolver sin que quedara registrado. Pulsa "Regenerar" para reintentar sobre todo el plan.`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // BLOQUE SIN ESCALERA / ENTRENO REPETIDO EN LA SEMANA
 // ─────────────────────────────────────────────────────────────────────────────
 //

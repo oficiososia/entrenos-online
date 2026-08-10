@@ -9,8 +9,10 @@ import {
   getUserSessions,
   getCatalogSheet,
 } from "@/lib/library/queries";
+import { getTransitionSessions } from "@/lib/library/transitions-queries";
 import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
+import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
@@ -224,6 +226,20 @@ async function LibraryContentPanel({
         total={result.total}
         hasActiveFilters={hasActiveFilters}
         clearHref={clearHref}
+      />
+    );
+  }
+
+  if (nav.type === "transition") {
+    // Sin filtro de disciplina: una transición combina dos (ver LibraryTopbar
+    // y docs/specs/biblioteca-transiciones/design.md §5).
+    const result = await getTransitionSessions({ q }, userId, cookieList);
+    return (
+      <LibraryTransitionsGrid
+        cards={result.cards}
+        total={result.total}
+        hasActiveFilters={hasActiveFilters}
+        clearHref={`/library?type=${nav.type}`}
       />
     );
   }

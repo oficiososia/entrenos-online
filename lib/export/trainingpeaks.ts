@@ -2,7 +2,14 @@
  * Exportación a TrainingPeaks — generadores PUROS (sin server-only).
  *
  * Dos salidas:
- *  - `rowsToCsv`: filas `TPWorkoutRow` → CSV bulk-import RFC 4180.
+ *  - `rowsToCsv`: filas `TPWorkoutRow` → CSV RFC 4180. OJO: esto NO es un
+ *    import a TrainingPeaks — TP no tiene botón de importar CSV para planes
+ *    (`docs/specs/trainingpeaks-export/plan-completo.md` §1.2: "TrainingPeaks
+ *    no tiene botón de importar CSV, así que ese fichero no entra solo"). Es
+ *    una HOJA DE REFERENCIA para el coach (Excel/Sheets) o para un puente de
+ *    terceros que sí sepa leer este formato — nunca algo que se arrastre o
+ *    suba directamente a TP. No lo etiquetes como "export a TrainingPeaks"
+ *    sin ese matiz en la UI.
  *  - `sessionToPlainText`: una sesión → texto legible para pegar en la
  *    descripción de un workout en TP (botón "Copiar").
  *

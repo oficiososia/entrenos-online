@@ -64,7 +64,12 @@ import { extractDisplayName } from "@/lib/library/display-name";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
-import type { DisciplineCode as CopyDisciplineCode } from "@/lib/workouts/trainingpeaks-format";
+import {
+  pieceToTrainingPeaks,
+  type DisciplineCode as CopyDisciplineCode,
+  type PieceSegment,
+  type TrainingPeaksDual,
+} from "@/lib/workouts/trainingpeaks-format";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
@@ -212,8 +217,22 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`);
   const isCanonical = b.owner_user_id === null;
 
+  // Ids del calentamiento/vuelta a la calma POR DEFECTO de este bloque (si los
+  // hay) — se resuelven a texto pegable más abajo (§2.1), para que "Copiar
+  // bloques/descripción" produzca la SESIÓN COMPLETA por defecto.
+  const warmupSessionId = b.default_warmup_session_id;
+  const cooldownSessionId = b.default_cooldown_session_id;
+
   // 2. Variations count + ALL workouts (ladder) + tags + warmup/cooldown catalog. Run in parallel.
-  const [variationsRes, workoutsRes, tagsRes, warmupRes, cooldownRes] = await Promise.all([
+  const [
+    variationsRes,
+    workoutsRes,
+    tagsRes,
+    warmupRes,
+    cooldownRes,
+    warmupPieceRes,
+    cooldownPieceRes,
+  ] = await Promise.all([
     supabase
       .from("workout_variations")
       .select("id", { count: "exact", head: true })
@@ -244,9 +263,71 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
       .eq("piece_kind", "cooldown")
       .order("name"),
+    // §2.1 — segmentos del calentamiento por defecto, para el texto de copiar.
+    // Mismo shape de embed que `fetchPeriodizationById` (lib/periodization/queries.ts)
+    // usa para session_segments→workouts, aquí reducido a structure+texto.
+    warmupSessionId
+      ? supabase
+          .from("session_segments")
+          .select("position, custom_description, workouts(structure, description)")
+          .eq("session_id", warmupSessionId)
+          .order("position", { ascending: true })
+      : Promise.resolve({ data: null, error: null }),
+    cooldownSessionId
+      ? supabase
+          .from("session_segments")
+          .select("position, custom_description, workouts(structure, description)")
+          .eq("session_id", cooldownSessionId)
+          .order("position", { ascending: true })
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const variationsCount = variationsRes.count ?? 0;
+
+  // §2.1 — calentamiento/vuelta a la calma por defecto, resueltos a texto
+  // pegable (dual laps+description). `pieceToTrainingPeaks` trata el shape
+  // mínimo de `session_segments`: si el segmento referencia un `workout` usa
+  // su `structure`/`description`; si no, su `custom_description` suelto (el
+  // caso de HOY para toda pieza sembrada — ver docstring del propio helper).
+  // Disciplina de la pieza = la del BLOQUE: las piezas compartidas bici/
+  // carrera (discipline_id NULL) no llevan estilo/material que formatear
+  // distinto por disciplina, así que reusar `disc.code` es seguro.
+  type SegRow = {
+    position: number;
+    custom_description: string | null;
+    workouts: { structure: unknown; description: string | null } | Array<{
+      structure: unknown;
+      description: string | null;
+    }> | null;
+  };
+  function toPieceSegments(rows: SegRow[] | null): PieceSegment[] {
+    return (rows ?? [])
+      .slice()
+      .sort((a, b) => a.position - b.position)
+      .map((row) => {
+        const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
+        return {
+          structure: w?.structure,
+          text: w?.description ?? row.custom_description ?? null,
+        };
+      });
+  }
+  const pieceDiscipline =
+    disc?.code && isDisciplineCode(disc.code) ? (disc.code as CopyDisciplineCode) : null;
+  const warmupPiece: TrainingPeaksDual | null =
+    pieceDiscipline && warmupSessionId
+      ? pieceToTrainingPeaks(
+          toPieceSegments(warmupPieceRes.data as SegRow[] | null),
+          pieceDiscipline,
+        )
+      : null;
+  const cooldownPiece: TrainingPeaksDual | null =
+    pieceDiscipline && cooldownSessionId
+      ? pieceToTrainingPeaks(
+          toPieceSegments(cooldownPieceRes.data as SegRow[] | null),
+          pieceDiscipline,
+        )
+      : null;
 
   // Ladder rungs — all workouts ordered by variation_index.
   const ladderRungs: LadderRung[] = (workoutsRes.data ?? []).map((w) => ({
@@ -484,6 +565,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 structure={b.structure}
                 description={firstWorkout?.description ?? b.notes}
                 disciplineCode={disc.code as CopyDisciplineCode}
+                warmup={warmupPiece}
+                cooldown={cooldownPiece}
               />
             </div>
           ) : null}
@@ -667,7 +750,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Escalera de progresión
             </h2>
-            <BlockLadderView rungs={ladderRungs} disciplineCode={disc?.code} />
+            <BlockLadderView
+              rungs={ladderRungs}
+              disciplineCode={disc?.code}
+              warmupPiece={warmupPiece}
+              cooldownPiece={cooldownPiece}
+            />
           </section>
 
           {/* DERECHA — todo lo que se consulta, no se compara. */}

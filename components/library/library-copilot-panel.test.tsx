@@ -30,13 +30,15 @@ const h = vi.hoisted(() => ({
   getWorkoutAbout: vi.fn(),
   getCatalogSuggestions: vi.fn(),
   searchParams: new URLSearchParams(),
+  /** Ruta activa — controlable por test (default "/library"). */
+  pathname: "/library",
   /** Última función `getExtraBody` que el panel pasó al ChatThread. */
   getExtraBody: null as null | (() => Record<string, unknown>),
 }));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => h.searchParams,
-  usePathname: () => "/library",
+  usePathname: () => h.pathname,
   useRouter: () => ({ replace: h.replaceSpy, push: h.pushSpy, refresh: vi.fn() }),
 }));
 
@@ -127,9 +129,52 @@ beforeEach(() => {
   h.getCatalogSuggestions.mockReset();
   h.getCatalogSuggestions.mockResolvedValue([]);
   h.searchParams = new URLSearchParams("type=block&disc=natacion");
+  h.pathname = "/library";
   h.getExtraBody = null;
 });
 afterEach(cleanup);
+
+/* -------------------------------------------------------------------------- */
+/* Disciplina resuelta desde el SEGMENTO de ruta (bug: caía a "natacion")     */
+/* -------------------------------------------------------------------------- */
+
+describe("LibraryCopilotPanel — disciplina en /library/celda/[disc]/...", () => {
+  it("sin ?disc en la URL, resuelve la disciplina del segmento de ruta (ciclismo, no natacion)", async () => {
+    h.pathname = "/library/celda/ciclismo/Z4/desarrollo_habilidad";
+    h.searchParams = new URLSearchParams(); // sin ?disc= — el bug real
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    expect(currentContext().discipline).toBe("ciclismo");
+  });
+
+  it("misma celda pero carrera: también resuelve del segmento, no del default", async () => {
+    h.pathname = "/library/celda/carrera/Z2/aerobico_basico";
+    h.searchParams = new URLSearchParams();
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    expect(currentContext().discipline).toBe("carrera");
+  });
+
+  it("si además hay un ?disc= distinto en la URL, el segmento de ruta gana (es la fuente robusta)", async () => {
+    h.pathname = "/library/celda/ciclismo/Z4/desarrollo_habilidad";
+    h.searchParams = new URLSearchParams("disc=natacion");
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    expect(currentContext().discipline).toBe("ciclismo");
+  });
+
+  it("fuera de /library/celda/... sigue leyendo el query string como siempre (compatibilidad)", async () => {
+    h.pathname = "/library";
+    h.searchParams = new URLSearchParams("type=block&disc=ciclismo");
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    expect(currentContext().discipline).toBe("ciclismo");
+  });
+});
 
 describe("LibraryCopilotPanel — entreno en conversación (?about)", () => {
   it("sin ?about no hay chip ni contexto de entreno", async () => {

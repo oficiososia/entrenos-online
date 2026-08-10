@@ -36,7 +36,10 @@ import * as React from "react";
 import { StructureStatusBadge } from "@/components/library/structure-status-badge";
 import { LadderCopyActions } from "@/components/library/ladder-copy-actions";
 import { Badge } from "@/components/ui/badge";
-import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
+import type {
+  DisciplineCode,
+  TrainingPeaksDual,
+} from "@/lib/workouts/trainingpeaks-format";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import {
   resolveLineages,
@@ -74,6 +77,15 @@ interface BlockLadderViewProps {
   rungs: LadderRung[];
   /** Código de disciplina para contextualizar el volumen (p.ej. "natacion"). */
   disciplineCode?: string;
+  /**
+   * Calentamiento/vuelta a la calma POR DEFECTO de este bloque (resueltos a
+   * texto server-side desde `workout_blocks.default_warmup_session_id`/
+   * `_cooldown_session_id`). Es UN valor para TODA la escalera: hoy no existe
+   * un calentamiento por peldaño (variation_index) — ver nota en
+   * `LadderCopyActions`. `null`/`undefined` = sin asociar, no se inventa uno.
+   */
+  warmupPiece?: TrainingPeaksDual | null;
+  cooldownPiece?: TrainingPeaksDual | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -430,11 +442,15 @@ function LadderRungRow({
   isPeak,
   disciplineCode,
   lineage,
+  warmupPiece,
+  cooldownPiece,
 }: {
   rung: LadderRung;
   isPeak: boolean;
   disciplineCode?: string;
   lineage?: ResolvedLineage;
+  warmupPiece?: TrainingPeaksDual | null;
+  cooldownPiece?: TrainingPeaksDual | null;
 }) {
   const structure = rung.structure as unknown;
   const continuity = deriveContinuity(structure);
@@ -546,6 +562,8 @@ function LadderRungRow({
             structure={structure}
             description={rung.description}
             disciplineCode={copyDiscipline}
+            warmup={warmupPiece}
+            cooldown={cooldownPiece}
             className="justify-end"
           />
         ) : null}
@@ -561,7 +579,12 @@ function LadderRungRow({
 const HEAD_CELL =
   "sticky top-0 z-10 border-b bg-background px-2 py-1.5 text-[10px] font-medium text-foreground/70";
 
-export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps) {
+export function BlockLadderView({
+  rungs,
+  disciplineCode,
+  warmupPiece,
+  cooldownPiece,
+}: BlockLadderViewProps) {
   if (rungs.length === 0) {
     return (
       <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm italic text-muted-foreground">
@@ -639,6 +662,8 @@ export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps)
                 isPeak={rung.variation_index === peakIndex}
                 disciplineCode={disciplineCode}
                 lineage={lineages.get(rung.id)}
+                warmupPiece={warmupPiece}
+                cooldownPiece={cooldownPiece}
               />
             ))}
           </tbody>
@@ -657,6 +682,26 @@ export function BlockLadderView({ rungs, disciplineCode }: BlockLadderViewProps)
           {sorted.length} {sorted.length === 1 ? "peldaño" : "peldaños"}
         </span>
       </div>
+
+      {/* Señal discreta de cobertura, ANTES de que el coach copie/exporte
+          nada — no al descubrirlo después. Solo natación: es el caso
+          "siempre aplica a todo el bloque" (el fichero .zwo que generamos es
+          de Zwift, que no tiene modo de nado — NO es una limitación de
+          TrainingPeaks, que sí modela piscina estructurada de forma nativa,
+          ver docs/specs/trainingpeaks-export/formato.md §3.1; lo que no
+          tenemos es una vía de auto-servicio hasta ahí, solo a mano en su
+          Workout Builder). El caso "depende del contenido" (series de
+          carrera/bici por distancia) ya se avisa POR PELDAÑO en el `title`
+          de sus botones de copiar (`LadderCopyActions`), donde es preciso en
+          vez de genérico. Tipografía + color, sin caja nueva (docs/ui-review). */}
+      {disciplineCode === "natacion" ? (
+        <p className="text-[11px] text-muted-foreground">
+          Natación: el fichero .zwo (Zwift) no admite piscina estructurada,
+          así que estos peldaños llegan siempre como texto (Copiar) — no es
+          una limitación de TrainingPeaks, que sí la modela: se puede
+          construir a mano en su Workout Builder.
+        </p>
+      ) : null}
     </div>
   );
 }

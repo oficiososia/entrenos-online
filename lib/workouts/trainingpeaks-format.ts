@@ -7,9 +7,15 @@
  * - `workouts.description` (texto): la prosa rica (drills, técnica, cues,
  *   material, sensaciones). Es la DESCRIPCIÓN.
  *
- * TrainingPeaks soporta MAL la natación (su builder estructurado es flojo para
- * piscina), así que el coach acaba pegando texto. Este módulo produce DOS
- * cadenas independientes que el coach copia y pega en TP:
+ * NUESTRA vía de exportación (el fichero `.zwo`, nacido para Zwift) no admite
+ * natación estructurada — Zwift no tiene modo de nado. Eso NO es una
+ * limitación de TrainingPeaks: TP sí tiene un modelo nativo de piscina
+ * estructurada (metros + % de ritmo umbral), solo que hoy únicamente se
+ * alcanza a mano en su propio Workout Builder o vía su Partner API (cerrada a
+ * uso personal) — ver `docs/specs/trainingpeaks-export/formato.md` §3.1. Por
+ * eso el coach acaba pegando texto: no porque TP no pueda, sino porque
+ * nuestra vía de auto-servicio no llega. Este módulo produce DOS cadenas
+ * independientes que el coach copia y pega en TP:
  * - los LAPS formateados (estructura) → al builder / al texto de la sesión.
  * - la DESCRIPCIÓN → al campo de descripción de TP.
  *
@@ -53,11 +59,27 @@ function formatMeasure(step: Step): string {
   return ""
 }
 
-/** Etiqueta legible de intensidad: zona + modificador de texto libre. */
+/**
+ * Etiqueta legible de intensidad: zona + modificador de texto libre.
+ *
+ * La zona lleva prefijo `P` cuando `target.metric === "power"` (`PZ6`, no
+ * `Z6`): es la MISMA convención que ya acepta el parser en la entrada
+ * (`parseZoneSuffix`, `lib/workouts/parser.ts` — el coach escribe `PZ6` y eso
+ * se guarda como `{ zone: "Z6", metric: "power" }`). Antes de este fix,
+ * `formatTarget` ignoraba `metric` del todo: una serie de POTENCIA en
+ * ciclismo se pegaba en TrainingPeaks como "Z5/Z6" a secas, indistinguible de
+ * una zona de FC — se perdía justo la distinción que el coach había escrito.
+ * `metric` sin especificar (el caso por defecto, "hr" implícito) y `"pace"`
+ * NO llevan prefijo: no hay una notación de coach equivalente para ellos hoy
+ * (el parser nunca emite `metric: "pace"`), así que añadir letras aquí solo
+ * ensuciaría el texto de natación/carrera con ruido sin precedente.
+ */
 function formatTarget(target: Target | undefined): string {
   if (!target) return ""
   const parts: string[] = []
-  if (target.zone) parts.push(target.zone)
+  if (target.zone) {
+    parts.push(target.metric === "power" ? `P${target.zone}` : target.zone)
+  }
   if (target.modifier) parts.push(target.modifier)
   return parts.join(" ")
 }
@@ -261,4 +283,126 @@ export function workoutToTrainingPeaks(
     laps: structureToTrainingPeaksLaps(structure, disciplineCode),
     description: (description ?? "").trim(),
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sesión completa: calentamiento + principal + vuelta a la calma             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un segmento de una pieza de calentamiento/vuelta a la calma tal y como vive
+ * en `session_segments`: o referencia un workout con su propia `structure`/
+ * `description`, o trae solo su texto suelto (columna `custom_description`
+ * cuando `workout_id` es null). Mismo shape mínimo que `AssignmentSegmentLike`
+ * de `lib/export/trainingpeaks.ts`, reducido a lo que hace falta para laps.
+ */
+export interface PieceSegment {
+  /** jsonb crudo de `workouts.structure`, si el segmento referencia un workout. */
+  structure?: unknown
+  /** `workouts.description` del workout referenciado, o `session_segments.custom_description` si no hay workout. */
+  text: string | null
+}
+
+/**
+ * Resuelve los segmentos de una pieza de calentamiento/vuelta a la calma
+ * (`workout_sessions` con `piece_kind`) a un `TrainingPeaksDual`.
+ *
+ * HOY, en la práctica, toda pieza sembrada o creada desde la UI
+ * (`app/(app)/library/new-piece-actions.ts`, `scripts/eval/seed-warmup-*.ts`)
+ * trae UN único segmento SIN `workout_id`, con la notación suelta en su
+ * `text` (ej. `"10' Z1 · 3' Z2 · 2' Z3"`). Ese texto se trata como LAPS
+ * (estructura/posición), no como prosa: es el mismo tipo de contenido que
+ * produce `structureToTrainingPeaksLaps`, solo que ya viene en texto porque
+ * la pieza no tiene un árbol `Step` propio que formatear. Si algún día un
+ * segmento SÍ referencia un workout con `structure`, esa estructura se
+ * formatea igual que el entreno principal y su `description` cuenta como
+ * prosa — mismo criterio dual que el resto del módulo.
+ */
+export function pieceToTrainingPeaks(
+  segments: readonly PieceSegment[],
+  disciplineCode: DisciplineCode,
+): TrainingPeaksDual {
+  const laps: string[] = []
+  const prose: string[] = []
+  for (const seg of segments) {
+    if (isValidStructure(seg.structure)) {
+      const line = structureToTrainingPeaksLaps(seg.structure, disciplineCode)
+      if (line) laps.push(line)
+      const text = seg.text?.trim()
+      if (text) prose.push(text)
+    } else {
+      const text = seg.text?.trim()
+      if (text) laps.push(text)
+    }
+  }
+  return { laps: laps.join("\n"), description: prose.join("\n\n") }
+}
+
+const SESSION_SECTION_LABEL = {
+  warmup: "Calentamiento",
+  main: "Principal",
+  cooldown: "Vuelta a la calma",
+} as const
+
+/**
+ * Compone calentamiento + principal + vuelta a la calma en un ÚNICO texto
+ * pegable por sección (laps y descripción por separado — mismo contrato dual
+ * que el resto del módulo). Encargo del coach: *"la idea sería que se
+ * copiara con su calentamiento y su suelto"* — que la sesión completa sea lo
+ * natural al copiar, no un modo escondido.
+ *
+ * Las piezas ausentes (`warmup`/`cooldown` null/undefined — el bloque no
+ * tiene una asociada) se omiten SIN inventar nada y sin dejar hueco: nunca se
+ * fabrica un calentamiento de relleno. El encabezado de sección
+ * ("Calentamiento:", "Principal:", "Vuelta a la calma:") solo aparece cuando
+ * hay MÁS DE UNA sección con contenido real — con una sola pieza presente
+ * (el caso de hoy más común: bloque sin calentamiento asociado, o pieza sin
+ * texto) el resultado es IDÉNTICO al de `workoutToTrainingPeaks` a secas, así
+ * que no rompe el comportamiento ni los tests existentes.
+ */
+export function composeTrainingPeaksSession(input: {
+  main: TrainingPeaksDual
+  warmup?: TrainingPeaksDual | null
+  cooldown?: TrainingPeaksDual | null
+}): TrainingPeaksDual {
+  const sections: Array<{
+    key: keyof typeof SESSION_SECTION_LABEL
+    dual: TrainingPeaksDual
+  }> = []
+  if (input.warmup) sections.push({ key: "warmup", dual: input.warmup })
+  sections.push({ key: "main", dual: input.main })
+  if (input.cooldown) sections.push({ key: "cooldown", dual: input.cooldown })
+
+  function join(pick: (d: TrainingPeaksDual) => string): string {
+    const present = sections
+      .map((s) => ({ key: s.key, text: pick(s.dual).trim() }))
+      .filter((s) => s.text.length > 0)
+    if (present.length === 0) return ""
+    if (present.length === 1) return present[0]!.text
+    return present
+      .map((s) => `${SESSION_SECTION_LABEL[s.key]}:\n${s.text}`)
+      .join("\n\n")
+  }
+
+  return { laps: join((d) => d.laps), description: join((d) => d.description) }
+}
+
+/**
+ * Describe en prosa corta QUÉ va a copiar el botón, para su `title`/tooltip:
+ * "calentamiento + principal + vuelta a la calma", "calentamiento + principal",
+ * "principal + vuelta a la calma", o "el bloque principal" cuando el bloque no
+ * tiene ninguna pieza asociada (o la pieza asociada no aporta texto — mismo
+ * resultado visible para el coach). Compartido por `CopyToTrainingPeaks` y
+ * `LadderCopyActions` para no repetir el criterio en dos sitios.
+ */
+export function describeTrainingPeaksScope(
+  warmup: TrainingPeaksDual | null | undefined,
+  cooldown: TrainingPeaksDual | null | undefined,
+): string {
+  const hasWarmup = !!warmup && (warmup.laps.length > 0 || warmup.description.length > 0)
+  const hasCooldown = !!cooldown && (cooldown.laps.length > 0 || cooldown.description.length > 0)
+  if (hasWarmup && hasCooldown) return "calentamiento + principal + vuelta a la calma"
+  if (hasWarmup) return "calentamiento + principal"
+  if (hasCooldown) return "principal + vuelta a la calma"
+  return "el bloque principal"
 }

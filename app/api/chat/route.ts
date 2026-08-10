@@ -38,6 +38,19 @@ import {
 } from "@/lib/ai/agent-router";
 import type { Citation } from "@/lib/knowledge/citation";
 
+// Sin esto, la plataforma aplica su límite POR DEFECTO (bastante más corto
+// que lo que tarda una generación de natación real) y mata la función a medio
+// stream: el cliente se queda con el tool call en "ejecutando" para siempre,
+// sin ningún evento de error que lo resuelva (ver bug: generate_swim_technique_block
+// colgado). Las otras rutas con llamadas IA lentas de este repo ya declaran la
+// suya (`app/api/ai/orchestrate/route.ts` = 60, `app/api/voice/transcribe/route.ts`
+// = 60); esta ruta le faltaba pese a ser la que hospeda las tools de natación
+// (swim_session = gpt-5, ~60-70 s típico, hasta 2 intentos internos con tope
+// SWIM_MODEL_TIMEOUT_MS=75s cada uno ⇒ ~150s peor caso). 300s da margen sin
+// pasarse del techo configurable habitual de Vercel (Hobby: si no soporta este
+// valor, la plataforma lo recorta — revisa el plan si sigue cortándose).
+export const maxDuration = 300;
+
 interface ChatRequestBody {
   conversationId: string;
   messages: UIMessage[];
