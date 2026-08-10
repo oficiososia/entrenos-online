@@ -8,30 +8,32 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { requestPasswordReset } from "@/app/(auth)/forgot-password/actions";
+import {
+  requestPasswordReset,
+  type RequestPasswordResetState,
+} from "@/app/(auth)/forgot-password/actions";
+
+const initialState: RequestPasswordResetState = { status: "idle" };
 
 export function ForgotPasswordForm() {
-  const [isPending, startTransition] = React.useTransition();
-  const [error, setError] = React.useState<string | null>(null);
-  const [sent, setSent] = React.useState(false);
+  // `action={formAction}` (en vez de `onSubmit` + `preventDefault`) garantiza
+  // que el envio nativo del navegador — el que ocurre si el usuario pulsa
+  // "Enviar" antes de que React hidrate — use POST. El mismo agujero que en
+  // login-form.tsx aplicaba aqui: sin `method`/`action` en el <form>, ese
+  // envio pre-hidratacion caia a GET y el email quedaba en
+  // `/forgot-password?email=...`.
+  const [state, formAction, isPending] = React.useActionState(
+    requestPasswordReset,
+    initialState,
+  );
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    setError(null);
+  React.useEffect(() => {
+    if (state.status === "error") {
+      toast.error(state.error);
+    }
+  }, [state]);
 
-    startTransition(async () => {
-      const result = await requestPasswordReset(formData);
-      if (result.ok) {
-        setSent(true);
-      } else {
-        setError(result.error);
-        toast.error(result.error);
-      }
-    });
-  }
-
-  if (sent) {
+  if (state.status === "sent") {
     return (
       <div className="flex flex-col items-center gap-3 text-center">
         <CheckCircle2 className="size-8 text-accent" aria-hidden="true" />
@@ -49,7 +51,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+    <form action={formAction} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">Email</Label>
         <Input
@@ -59,18 +61,20 @@ export function ForgotPasswordForm() {
           autoComplete="email"
           required
           disabled={isPending}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "forgot-password-error" : undefined}
+          aria-invalid={state.status === "error" ? true : undefined}
+          aria-describedby={
+            state.status === "error" ? "forgot-password-error" : undefined
+          }
         />
       </div>
 
-      {error ? (
+      {state.status === "error" ? (
         <p
           id="forgot-password-error"
           role="alert"
           className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
         >
-          {error}
+          {state.error}
         </p>
       ) : null}
 
