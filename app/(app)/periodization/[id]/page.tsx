@@ -152,10 +152,13 @@ export default async function PeriodizationDetailPage({
     fetchPendingProposalsByPeriodization(periodization.id),
     fetchPeriodizationFoto(periodization.id),
     fetchAiPlanProposalsByPeriodization(periodization.id),
+    // Mismo desajuste que en /library/blocks/[blockId]: tras el split de
+    // 20260805190000 las piezas del histórico se guardan como `preparation` /
+    // `activation`, y pedir solo `warmup` dejaba fuera las 46 sembradas.
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, disciplines(code)")
-      .eq("piece_kind", "warmup")
+      .select("id, name, piece_kind, total_duration_estimate_s, disciplines(code)")
+      .in("piece_kind", ["warmup", "preparation", "activation"])
       .order("name"),
     supabase
       .from("workout_sessions")
@@ -208,6 +211,7 @@ export default async function PeriodizationDetailPage({
   type WcRow = {
     id: string;
     name: string;
+    piece_kind?: string | null;
     total_duration_estimate_s: number | null;
     disciplines: { code: string } | Array<{ code: string }> | null;
   };
@@ -218,6 +222,7 @@ export default async function PeriodizationDetailPage({
     return {
       id: row.id,
       name: row.name,
+      piece_kind: row.piece_kind ?? null,
       discipline_code: disc?.code ?? "",
       total_duration_estimate_s: row.total_duration_estimate_s,
     };
