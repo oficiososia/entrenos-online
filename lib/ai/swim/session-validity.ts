@@ -23,6 +23,14 @@
  *    `REST_ANCHOR_POINTS_S`, `restAnchorSecondsForDistance`,
  *    `restSecondsForRep`. Generaliza Z5-Z8 (antes solo Z4 estaba
  *    evidence-anchored; F1a dejó Z5-Z8 como heurística plana).
+ * 1b. Piso duro de descanso por zona — `ZONE_REST_FLOOR_S`,
+ *    `zoneRestFloorSeconds`, `isRestBelowZoneFloor`. Guardarraíl: un
+ *    descanso por debajo del piso de su zona hace la fila INEJECUTABLE (no
+ *    se puede nadar EN esa zona) y no debe escribirse. Nace del caso real
+ *    natación·Z3·desarrollo_activar (2026-08, ver
+ *    `scripts/fix-swim-z3-rest-based-send-offs.ts`): un backfill ancló la
+ *    salida al ritmo de umbral Z4 y dejó descanso 0 o negativo en los 10
+ *    niveles de la familia.
  * 2. Techo (y piso) de calentamiento — `WARMUP_VOLUME_FLOOR_M`,
  *    `WARMUP_VOLUME_SHARE_CEILING`, `isWarmupVolumeInsufficient`,
  *    `isWarmupShareExcessive`. Antes solo había piso.
@@ -186,6 +194,55 @@ export function restSecondsForRep(distanceM: number, zone: string): number {
   const raw = restAnchorSecondsForDistance(distanceM) * mult;
   const capped = Math.min(raw, REST_CEILING_S);
   return Math.max(5, Math.round(capped / 5) * 5);
+}
+
+/* ========================================================================== */
+/* 1b. Piso duro de descanso por zona — guardarraíl "no escribas lo           */
+/* inejecutable"                                                              */
+/* ========================================================================== */
+
+/**
+ * Piso duro de descanso (s) por zona: por debajo de este valor el nadador no
+ * puede nadar la repe EN esa zona (Maglischo, zona En-2: "nunca tan corto que
+ * impida nadar en la zona" — `docs` no lo cita literal todavía, ver memoria
+ * del proyecto `research/descanso-por-zonas-y-salida-en-nado`, principio §3).
+ * Distinto de `REST_CEILING_S` (techo GLOBAL, una sola cifra para las 8
+ * zonas): esto es un PISO, y solo está poblado para las zonas con piso
+ * REALMENTE investigado.
+ *
+ * `[evidencia, certeza baja-moderada]` Z3 = 10 s — Maglischo En-1 (equivale a
+ * Z3 de este motor): rango citado 10-30 s, rango operativo recomendado en el
+ * brief 10-20 s, PISO 10 s (memoria `research/descanso-por-zonas-y-salida-en-
+ * nado`, tabla "APLICABLE AL MODELO"). Caso real que motivó esto: la familia
+ * natación·Z3·desarrollo_activar (bloques 512/524-532) tenía descanso 0 o
+ * NEGATIVO en los 10 niveles porque la salida se ancló al ritmo de umbral Z4
+ * en vez de al de Z3 — ver `scripts/fix-swim-z3-rest-based-send-offs.ts`.
+ *
+ * El resto de zonas NO tiene piso investigado todavía: caen al piso genérico
+ * del reloj de piscina vía `zoneRestFloorSeconds` (5 s — el mismo mínimo que
+ * ya impone `restSecondsForRep`). AMPLIAR esta tabla con literatura real
+ * cuando exista, nunca con un número inventado (mismo criterio que el resto
+ * del módulo: no recalibrar sin evidencia).
+ */
+export const ZONE_REST_FLOOR_S: Partial<Record<string, number>> = {
+  Z3: 10,
+};
+
+/** Piso de descanso (s) para `zone`: el investigado en `ZONE_REST_FLOOR_S`, o si no el piso genérico del reloj de piscina (5 s). */
+export function zoneRestFloorSeconds(zone: string): number {
+  return ZONE_REST_FLOOR_S[zone] ?? 5;
+}
+
+/**
+ * GUARDARRAÍL DURO: ¿`restS` (el descanso que deja una salida calculada) cae
+ * por debajo del piso de `zone`? `true` ⇒ la fila es INVÁLIDA — abortar y
+ * avisar, NUNCA escribir un entreno inejecutable (ni "arreglarlo" en
+ * silencio subiendo el descanso por debajo cuerda). Cualquier script o RPC
+ * que DERIVE una salida a partir de ritmo + descanso objetivo debe llamar a
+ * esto antes de persistir la fila.
+ */
+export function isRestBelowZoneFloor(restS: number, zone: string): boolean {
+  return restS < zoneRestFloorSeconds(zone);
 }
 
 /* ========================================================================== */

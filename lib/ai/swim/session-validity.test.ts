@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest"
 
 import {
   ZONE_REST_MULTIPLIER,
+  ZONE_REST_FLOOR_S,
   REST_ANCHOR_POINTS_S,
   REST_CEILING_S,
   restAnchorSecondsForDistance,
   restSecondsForRep,
+  zoneRestFloorSeconds,
+  isRestBelowZoneFloor,
   WARMUP_VOLUME_FLOOR_M,
   WARMUP_VOLUME_SHARE_CEILING,
   isWarmupVolumeInsufficient,
@@ -205,6 +208,52 @@ describe("restSecondsForRep — calibrado contra los pares reales del entrenador
       for (let i = 1; i < rests.length; i++) {
         expect(rests[i]).toBeGreaterThanOrEqual(rests[i - 1])
       }
+    }
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Piso duro de descanso por zona (guardarraíl — caso real natación Z3,       */
+/* bloques 512/524-532, 2026-08)                                              */
+/* -------------------------------------------------------------------------- */
+
+describe("ZONE_REST_FLOOR_S / isRestBelowZoneFloor", () => {
+  it("Z3 tiene piso investigado de 10s (Maglischo En-1, memoria research/descanso-por-zonas-y-salida-en-nado)", () => {
+    expect(ZONE_REST_FLOOR_S.Z3).toBe(10)
+  })
+
+  it("zoneRestFloorSeconds cae al piso genérico del reloj de piscina (5s) para zonas sin brief propio todavía", () => {
+    expect(zoneRestFloorSeconds("Z1")).toBe(5)
+    expect(zoneRestFloorSeconds("Z6")).toBe(5)
+    expect(zoneRestFloorSeconds("Z8")).toBe(5)
+  })
+
+  it("zoneRestFloorSeconds usa el piso investigado cuando existe (Z3 -> 10, no el genérico 5)", () => {
+    expect(zoneRestFloorSeconds("Z3")).toBe(10)
+  })
+
+  it("isRestBelowZoneFloor: por debajo del piso -> true", () => {
+    expect(isRestBelowZoneFloor(5, "Z3")).toBe(true)
+    expect(isRestBelowZoneFloor(9.9, "Z3")).toBe(true)
+  })
+
+  it("isRestBelowZoneFloor: en el piso o por encima -> false", () => {
+    expect(isRestBelowZoneFloor(10, "Z3")).toBe(false)
+    expect(isRestBelowZoneFloor(15, "Z3")).toBe(false)
+  })
+
+  it("reproduce el bug real: la familia natación Z3·desarrollo_activar tenía descanso 0 o negativo en los 10 niveles — ambos casos deben caer por debajo del piso", () => {
+    // La salida vieja = ritmo de umbral Z4 (level_thresholds.z4_pace_seconds)
+    // copiado tal cual; a ritmo Z3 real eso deja descanso 0 (bloque 512,
+    // ancla) o negativo (los 9 niveles derivados 524-532). Ver
+    // scripts/fix-swim-z3-rest-based-send-offs.ts para la derivación completa.
+    expect(isRestBelowZoneFloor(0, "Z3")).toBe(true)
+    expect(isRestBelowZoneFloor(-12.62, "Z3")).toBe(true)
+  })
+
+  it("el descanso corregido (~13-17s, formula ritmo Z3 + descanso objetivo) queda por encima del piso", () => {
+    for (const r of [12.98, 13.85, 14.44, 15.39, 15.99, 16.59, 17.19, 15.58, 16.78]) {
+      expect(isRestBelowZoneFloor(r, "Z3")).toBe(false)
     }
   })
 })
