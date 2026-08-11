@@ -12,6 +12,7 @@ import {
   Bike,
   Activity,
   Shuffle,
+  Wrench,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -46,6 +47,12 @@ const DISC_PILLS: DiscPill[] = [
   { code: "natacion", label: "Natación", icon: Waves },
   { code: "ciclismo", label: "Bici", icon: Bike },
   { code: "carrera", label: "Carrera", icon: Activity },
+  // Gimnasio (2026-08-11): mismo icono que StrengthBody usa para fuerza en
+  // toda la app (assignment-detail-sheet.tsx). No colisiona con la pestaña de
+  // TIPO "Sesiones" (arriba, también Dumbbell): esa fila entera se oculta
+  // cuando la disciplina activa es gimnasio, así que las dos nunca se ven a
+  // la vez — ver el guard de `typeActual !== "transition"` más abajo.
+  { code: "gimnasio", label: "Gimnasio", icon: Dumbbell },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -56,7 +63,8 @@ const DISC_PILLS: DiscPill[] = [
  * Barra horizontal superior de la biblioteca.
  * – Lado izquierdo: pestañas de tipo (Bloques / Calentamientos / Cooldowns / Sesiones).
  * – Centro: separador + pills de disciplina (Natación / Bici / Carrera).
- * – Lado derecho: CTA de nuevo elemento.
+ * – Lado derecho: CTA de nuevo elemento, seguido del icono de "Migrar
+ *   familias" (herramienta puntual, ver comentario junto a ese `<Link>`).
  *
  * Lee `type` y `disc` de los search-params; los defaults son "block" y "natacion".
  */
@@ -74,34 +82,47 @@ export function LibraryTopbar() {
       role="navigation"
       aria-label="Filtros de biblioteca"
     >
-      {/* ── Pestañas de tipo ── */}
-      {TYPE_TABS.map(({ type, label, icon: Icon }) => {
-        const isActive = typeActual === type;
-        return (
-          <Link
-            key={type}
-            href={`/library?type=${type}&disc=${discActual}`}
-            replace
-            scroll={false}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-1.5 border-b-2 px-1 pb-2 pt-1 text-sm font-medium transition-colors duration-100",
-              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-              isActive
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
-          </Link>
-        );
-      })}
+      {/* ── Pestañas de tipo ──
+          Gimnasio no tiene bloques/calentamientos/cooldowns/sesiones/
+          transiciones — su "catálogo" son los 39 ejercicios, una superficie
+          propia (ver GimnasioLibraryPanel en la página). Se oculta la fila
+          entera en vez de dejarla enseñando pestañas que no significan nada
+          para esa disciplina — mismo criterio que ya usa esta barra para
+          ocultar las pills de disciplina en type=transition, justo abajo. */}
+      {discActual !== "gimnasio" ? (
+        <>
+          {TYPE_TABS.map(({ type, label, icon: Icon }) => {
+            const isActive = typeActual === type;
+            return (
+              <Link
+                key={type}
+                href={`/library?type=${type}&disc=${discActual}`}
+                replace
+                scroll={false}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-1.5 border-b-2 px-1 pb-2 pt-1 text-sm font-medium transition-colors duration-100",
+                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                  isActive
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </>
+      ) : null}
 
       {/* ── Pills de disciplina ──
           Una transición combina dos disciplinas (bici→carrera, nado→carrera…):
           el filtro mono-disciplina no aplica, así que se oculta entero junto
-          con el separador (docs/specs/biblioteca-transiciones/design.md §5). */}
+          con el separador (docs/specs/biblioteca-transiciones/design.md §5).
+          Se mantienen visibles con disc=gimnasio a propósito: son la única
+          forma de VOLVER a una disciplina de escalera desde Gimnasio, ahora
+          que la fila de pestañas de tipo se oculta para esa disciplina. */}
       {typeActual !== "transition" ? (
         <>
           <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
@@ -135,6 +156,39 @@ export function LibraryTopbar() {
 
       {/* ── CTA derecho ── */}
       <LibraryNewCta />
+
+      {/* ── Herramienta puntual: migración retroactiva de familias ──
+          Vivía en el nav lateral de biblioteca (retirado — ver
+          library-sidebar.tsx en el historial); este topbar persistente es su
+          único punto de entrada real hoy fuera de escribir la URL a mano.
+          Icono solo (sin label visible) + `title` + `aria-label`: mismo
+          patrón que ThemeToggle (layout/theme-toggle.tsx) para un utility
+          button de esta fila.
+          POSICIÓN — a propósito DESPUÉS de "Nuevo", no antes: esta fila ya
+          iba muy justa de ancho a 1280px (portátil típico) incluso ANTES de
+          tocar nada (medido en vivo quitando esta pieza por completo — sigue
+          sin sobrar nada). Poniendo el link ANTES de "Nuevo" el que se caía a
+          una 2ª línea, desalineado, era el CTA primario — el peor sitio para
+          perder una línea. Puesto DESPUÉS, si algo tiene que ceder ante poco
+          ancho es este icono suelto (uso puntual) — "Nuevo" no se mueve nunca
+          respecto a como estaba, porque nada nuevo se antepone a él en el
+          flujo. Sin badge de recuento: el contador exigiría una query extra
+          en CADA carga de biblioteca por un enlace que se visita rara vez —
+          el total ya vive en la propia página de destino. */}
+      <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <Link
+        href="/library/admin/migrate-families"
+        title="Migrar familias — agrupa bloques sin familia asignada"
+        aria-label="Migrar familias — agrupa bloques sin familia asignada"
+        className={cn(
+          "flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors duration-100",
+          "hover:bg-muted hover:text-foreground",
+          "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        )}
+      >
+        <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="sr-only">Migrar familias</span>
+      </Link>
     </div>
   );
 }

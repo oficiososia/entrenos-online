@@ -50,10 +50,12 @@ export const ROUTE_LABELS: Record<string, string> = {
   usage: "Consumo IA",
   settings: "Ajustes",
   admin: "Admin",
+  "migrate-families": "Migrar familias",
   knowledge: "Base de Conocimiento",
   metodologias: "Metodologías",
   agentes: "Agentes",
   new: "Nuevo",
   edit: "Editar",
   analysis: "Análisis",
+  comparar: "Comparar atletas",
 };

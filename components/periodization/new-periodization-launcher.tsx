@@ -16,6 +16,17 @@
  * (`templatesCount > 0`); con la tabla sin desplegar el server pasa 0 y la vía
  * no existe (fail-soft).
  *
+ * CUARTA VÍA (no es creación, es lectura): "Comparar atletas" enlaza a
+ * `/periodization/comparar` (Fase 7 — varianza multi-atleta, antes sin NINGÚN
+ * punto de entrada salvo escribir la URL a mano). Vive en la MISMA fila
+ * secundaria que "Desde plantilla"/"Prefiero el formulario" — mismo peso
+ * visual (outline, sm), separada por un divisor para no leerse como una
+ * cuarta forma de crear. Necesita ≥2 periodizaciones para comparar algo (la
+ * propia página de comparar exige seleccionar 2+); con 0 o 1, el botón se
+ * queda VISIBLE pero deshabilitado con el motivo en `title` — ocultarlo lo
+ * volvería a hacer indescubrible, y un link habilitado que aterriza en
+ * "No hay periodizaciones todavía" es peor que ninguno.
+ *
  * Ver docs/specs/alta-conversacional-periodizacion/spec.md §9 (convivencia, no
  * sustitución).
  */
@@ -23,7 +34,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { LayoutTemplate, Plus } from "lucide-react";
+import { GitCompare, LayoutTemplate, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { NewPeriodizationDialog } from "@/components/periodization/new-periodization-dialog";
@@ -59,7 +70,17 @@ interface NewPeriodizationLauncherProps {
    * se comportan exactamente como antes.
    */
   templatesCount?: number;
+  /**
+   * Nº de periodizaciones visibles del coach (mismo criterio de filtro que la
+   * lista, ya excluye atletas de prueba salvo toggle). Controla si "Comparar
+   * atletas" navega o se deshabilita — ver comentario de cabecera. Los
+   * llamantes que no lo pasan se comportan como 0 (botón deshabilitado).
+   */
+  comparableCount?: number;
 }
+
+/** Comparar exige elegir 2+ periodizaciones (periodization-compare-picker.tsx). */
+const MIN_COMPARABLE = 2;
 
 export function NewPeriodizationLauncher({
   athletes,
@@ -68,6 +89,7 @@ export function NewPeriodizationLauncher({
   trainingPhases = [],
   defaultAthleteId,
   templatesCount = 0,
+  comparableCount = 0,
 }: NewPeriodizationLauncherProps) {
   // El botón primario navega a la superficie conversacional a pantalla
   // completa. Si hay atleta preseleccionado, lo pasamos por query param para
@@ -147,6 +169,37 @@ export function NewPeriodizationLauncher({
           autoOpen={autoOpenForm && handoff.done}
           initialValues={handoff.value}
         />
+
+        {/* Divisor: separa las vías de CREACIÓN (arriba) de "Comparar
+            atletas", que es lectura, no creación — mismo idioma visual que
+            el separador de LibraryTopbar entre grupos de acciones. */}
+        <div className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+
+        {/* Cuarta vía: comparar. Visible SIEMPRE (no se oculta con pocos
+            planes — si no, vuelve a ser indescubrible); deshabilitada con el
+            motivo en `title` hasta tener 2+ periodizaciones, igual que
+            "Confirmar" en family-migration-client.tsx deshabilita con motivo
+            en vez de desaparecer. */}
+        {comparableCount >= MIN_COMPARABLE ? (
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/periodization/comparar" />}
+          >
+            <GitCompare aria-hidden="true" />
+            Comparar atletas
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled
+            title="Crea al menos 2 periodizaciones para comparar atletas entre sí"
+          >
+            <GitCompare aria-hidden="true" />
+            Comparar atletas
+          </Button>
+        )}
       </div>
     </div>
   );
