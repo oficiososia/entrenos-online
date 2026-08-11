@@ -453,6 +453,50 @@ describe("computeRestrictionWarnings", () => {
     expect(w.find((x) => x.code === RESTRICTION_WARNING_CODES.soloAviso)).toBeUndefined();
   });
 
+  it("F1 PARCIAL: `enforcedKinds` es POR KIND, no por lesión — una lesión con DOS restricciones (una enchufada, otra no) sale partida en los DOS avisos", () => {
+    const w = computeRestrictionWarnings({
+      constraints: parseRestrictions(
+        [
+          injury({
+            title: "Fascitis + tendinopatía",
+            restrictions: ["tope_zona:carrera:Z2", "tope_bloque:carrera:8"],
+          }),
+        ],
+        null,
+      ),
+      availableDays: null,
+      enforced: true,
+      enforcedKinds: new Set(["sin_disciplina", "tope_zona", "sin_fuerza"]),
+    });
+    const lesion = w.find((x) => x.code === RESTRICTION_WARNING_CODES.lesion);
+    const solo = w.find((x) => x.code === RESTRICTION_WARNING_CODES.soloAviso);
+    // tope_zona (enchufado) → restriccion_lesion, con SOLO esa restricción.
+    expect(lesion).toBeDefined();
+    expect(lesion!.message).toContain("Carrera: nada por encima de Z2");
+    expect(lesion!.message).not.toContain("bloques continuos");
+    // tope_bloque (todavía no enchufado) → restriccion_solo_aviso, de la MISMA lesión.
+    expect(solo).toBeDefined();
+    expect(solo!.message).toContain("bloques continuos de 8 min");
+    expect(solo!.message).not.toContain("nada por encima de Z2");
+  });
+
+  it("enforcedKinds AUSENTE con enforced=true → default ENGINE_ENFORCED_RESTRICTION_KINDS (mismo resultado que antes de este parámetro)", () => {
+    const input = {
+      constraints: parseRestrictions(
+        [injury({ title: "Tendinopatía rotuliana", restrictions: ["tope_zona:carrera:Z2"] })],
+        null,
+      ),
+      availableDays: null,
+      enforced: true,
+    } as const;
+    const conDefault = computeRestrictionWarnings(input);
+    const conExplicito = computeRestrictionWarnings({
+      ...input,
+      enforcedKinds: new Set(["sin_disciplina", "tope_zona", "sin_fuerza"]),
+    });
+    expect(conDefault).toEqual(conExplicito);
+  });
+
   it("F1: pool_days acotados generan restriccion_material", () => {
     const w = computeRestrictionWarnings({
       constraints: parseRestrictions([], { pool_days: [2, 4, 6] }),

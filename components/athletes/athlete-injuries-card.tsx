@@ -375,9 +375,11 @@ function InjuryDialog({ athleteId, state, onClose }: InjuryDialogProps) {
         <DialogHeader>
           <DialogTitle>{editing ? "Editar lesión" : "Nueva lesión"}</DialogTitle>
           <DialogDescription>
-            Lo que marques como restricción viaja al plan: el motor lo avisa hoy y lo
-            impondrá cuando el filtro duro esté conectado. El atleta ve sus lesiones en
-            su app (no estas notas de restricción).
+            Lo que marques como restricción viaja al plan: sin disciplina, tope de zona
+            y sin gimnasio ya los impone el motor (no verás esas sesiones, o las verás
+            en otra zona, marcadas para tu validación); tope de duración, tope de bloque,
+            cuestas y rodillo todavía solo avisan. El atleta ve sus lesiones en su app
+            (no estas notas de restricción).
           </DialogDescription>
         </DialogHeader>
         {/*

@@ -486,3 +486,78 @@ describe("scheduleWeek — multi-calidad (varios pines de calidad por disciplina
     expect(hardDaysOf(days, "ciclismo")).toEqual([2, 4]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// allowedDays — F1 · LESIÓN/MATERIAL (días de piscina de la ficha del atleta)
+// ---------------------------------------------------------------------------
+//
+// El caso real: `build-week-schedule.ts` pone `allowedDays` en las sesiones
+// de NATACIÓN cuando `EngineConstraints.poolDays` acota la piscina. Aquí se
+// prueba el mecanismo GENÉRICO del scheduler, sin esa capa.
+
+describe("scheduleWeek — allowedDays (subconjunto de días permitido por sesión)", () => {
+  it("una sesión FÁCIL con allowedDays solo cae en uno de sus días permitidos", () => {
+    const restringida: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: [2, 4] };
+    const { days } = scheduleWeek([restringida], { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const day = days.find((d) => d.sessions.length > 0)!.day;
+    expect([2, 4]).toContain(day);
+  });
+
+  it("NO afecta a sesiones de otra disciplina sin allowedDays — solo se acota la que lo trae", () => {
+    const nadoRestringido: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: [2] };
+    const bici = sess("ciclismo", "Z2");
+    const { days } = scheduleWeek([nadoRestringido, bici], { availableDays: [1, 2, 3] });
+    const nadoDay = days.find((d) => d.sessions.some((s) => s.discipline === "natacion"))!.day;
+    expect(nadoDay).toBe(2);
+    // La bici pudo colocarse en cualquier día libre — no heredó la restricción.
+    const totalPlaced = days.reduce((n, d) => n + d.sessions.length, 0);
+    expect(totalPlaced).toBe(2);
+  });
+
+  it("intersección VACÍA con availableDays → la sesión NO se coloca y lo avisa (nunca en silencio)", () => {
+    const imposible: PrescribedSession = { discipline: "natacion", zone: "Z1", allowedDays: [6, 7] };
+    const { days, warnings } = scheduleWeek([imposible], { availableDays: [1, 2, 3] });
+    const totalPlaced = days.reduce((n, d) => n + d.sessions.length, 0);
+    expect(totalPlaced).toBe(0);
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.join(" ")).toMatch(/restricción de días de la ficha del atleta/);
+  });
+
+  it("allowedDays SATURADO (todos los días permitidos ya llenos) → mensaje de 'lleno', no de 'sin días permitidos'", () => {
+    const dos: PrescribedSession[] = [
+      { discipline: "natacion", zone: "Z1", allowedDays: [2] },
+      { discipline: "natacion", zone: "Z2", allowedDays: [2] },
+      { discipline: "natacion", zone: "Z1", allowedDays: [2] },
+    ];
+    const { warnings } = scheduleWeek(dos, { availableDays: [1, 2, 3], maxSessionsPerDay: 2 });
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.join(" ")).toMatch(/todos los días llenos/);
+  });
+
+  it("sesión DURA (Z4+) con allowedDays respeta el tope Y el subconjunto de días", () => {
+    const duraNado: PrescribedSession = { discipline: "natacion", zone: "Z4", allowedDays: [1, 3, 5] };
+    const { days } = scheduleWeek([duraNado], { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const day = days.find((d) => d.sessions.length > 0)!.day;
+    expect([1, 3, 5]).toContain(day);
+  });
+
+  it("DOS duras de natación con allowedDays siguen espaciándose ≥minRest DENTRO del subconjunto permitido", () => {
+    const dos: PrescribedSession[] = [
+      { discipline: "natacion", zone: "Z4", allowedDays: [1, 2, 3, 4, 5] },
+      { discipline: "natacion", zone: "Z5", allowedDays: [1, 2, 3, 4, 5] },
+    ];
+    const { days } = scheduleWeek(dos, { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const hardDays = days.filter((d) => d.sessions.some((s) => isHardZone(s.zone))).map((d) => d.day);
+    expect(hardDays).toHaveLength(2);
+    expect(Math.abs(hardDays[1]! - hardDays[0]!)).toBeGreaterThanOrEqual(2);
+    for (const d of hardDays) expect([1, 2, 3, 4, 5]).toContain(d);
+  });
+
+  it("sin allowedDays (ausente): comportamiento IDÉNTICO al de antes — mismo resultado con y sin el campo", () => {
+    const sinCampo = sess("natacion", "Z2");
+    const conUndefined: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: undefined };
+    const a = scheduleWeek([sinCampo], { availableDays: [1, 2, 3, 4, 5] });
+    const b = scheduleWeek([conUndefined], { availableDays: [1, 2, 3, 4, 5] });
+    expect(a).toEqual(b);
+  });
+});

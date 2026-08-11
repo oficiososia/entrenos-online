@@ -31,6 +31,12 @@ export interface PlanWarning {
    * restriccion_ficha_no_disponible (este último, construido directamente en
    * `fillFotoGridCore` cuando `loadEngineConstraints` devuelve
    * `status: 'unknown'` — lectura de la ficha FALLIDA, no "sin restricciones").
+   * restriccion_adaptada (F1, este módulo — `restrictionContentAdjustedWarning`
+   * más abajo) es el resultado CONCRETO de aplicar esas restricciones al
+   * generar ESTE plan: qué sesiones no se generaron y cuáles se sirvieron en
+   * una zona distinta — complementa a restriccion_lesion (que dice QUÉ
+   * restricción manda y POR QUÉ lesión) con el QUÉ pasó de verdad al
+   * calendario.
    */
   code: string;
   message: string;
@@ -293,6 +299,66 @@ export function generatedContentWarning(count: number): PlanWarning | null {
   return {
     code: "contenido_generado",
     message: `Este plan incluye ${count} ${count === 1 ? "sesión" : "sesiones"} con contenido GENERADO: adaptado de una zona adyacente de tu biblioteca porque no había un entreno dedicado para esa coordenada (disciplina × zona). ${count === 1 ? "Es provisional" : "Son provisionales"} — revísal${count === 1 ? "a" : "as"} y valídal${count === 1 ? "a" : "as"} para incorporarl${count === 1 ? "a" : "as"} a tu biblioteca.`,
+  };
+}
+
+/**
+ * Aviso de RESTRICCIÓN APLICADA AL CALENDARIO (F1 · lesión, ver injuries.ts):
+ * el resultado CONCRETO de imponer las restricciones DURAS de la ficha del
+ * atleta (disciplina excluida, tope de zona) al generar ESTE plan. Se
+ * computa TARDE, igual que `generatedContentWarning`/`levelGapWarning`
+ * (necesita los contadores de `assignCatalogWorkouts`), y complementa —
+ * nunca sustituye— a `restriccion_lesion` (`computeRestrictionWarnings`,
+ * injuries.ts): aquel dice QUÉ restricción manda y POR QUÉ lesión; este dice
+ * QUÉ pasó de verdad con las sesiones — "qué se cambió y qué se puso en su
+ * lugar" (o que no se puso nada, y por qué). Puro y determinista; `null` si
+ * las tres cuentas son 0 (atleta sin restricciones activas, o restricciones
+ * que no llegaron a afectar ninguna sesión de este plan).
+ */
+export interface RestrictionContentAdjustments {
+  /**
+   * Sesiones que NO se han generado porque su disciplina está excluida por
+   * una restricción de la ficha (`sin:<disc>`). Hueco DELIBERADO.
+   */
+  excludedCount: number;
+  /**
+   * Sesiones servidas en una zona MÁS BAJA que la prescrita por un
+   * `tope_zona` de la ficha. Contenido REAL del catálogo, adaptado.
+   */
+  zoneCappedCount: number;
+  /**
+   * Sesiones que NI SIQUIERA al tope de zona permitido encontraron
+   * contenido del catálogo. Hueco, no inventado.
+   */
+  zoneCapGapCount: number;
+}
+
+export function restrictionContentAdjustedWarning(
+  a: RestrictionContentAdjustments,
+): PlanWarning | null {
+  if (a.excludedCount <= 0 && a.zoneCappedCount <= 0 && a.zoneCapGapCount <= 0) return null;
+  const parts: string[] = [];
+  if (a.excludedCount > 0) {
+    const plural = a.excludedCount !== 1;
+    parts.push(
+      `${a.excludedCount} ${plural ? "sesiones no se han generado" : "sesión no se ha generado"} porque su disciplina está excluida por una lesión de la ficha`,
+    );
+  }
+  if (a.zoneCappedCount > 0) {
+    const plural = a.zoneCappedCount !== 1;
+    parts.push(
+      `${a.zoneCappedCount} ${plural ? "sesiones se han servido" : "sesión se ha servido"} en una zona más baja que la prescrita, por el tope de zona de una lesión (contenido real del catálogo, marcado para tu validación)`,
+    );
+  }
+  if (a.zoneCapGapCount > 0) {
+    const plural = a.zoneCapGapCount !== 1;
+    parts.push(
+      `${a.zoneCapGapCount} ${plural ? "sesiones se han quedado" : "sesión se ha quedado"} sin entreno: ni siquiera al tope de zona permitido había contenido en el catálogo`,
+    );
+  }
+  return {
+    code: "restriccion_adaptada",
+    message: `Este plan se ha adaptado a las restricciones de la ficha del atleta: ${parts.join("; ")}. Son huecos y ajustes deliberados por seguridad, no un fallo del motor — revísalos en el calendario (cola «Por validar» para los servidos en otra zona).`,
   };
 }
 

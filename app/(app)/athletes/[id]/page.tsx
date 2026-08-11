@@ -362,8 +362,9 @@ export default async function AthleteProfilePage({
                 <CardTitle>Lesiones y restricciones</CardTitle>
                 <CardDescription>
                   Qué le pasa al atleta y qué NO puede hacer. Lo que marques como
-                  restricción llega al plan: hoy como aviso, y como filtro duro cuando
-                  el motor lo imponga. El atleta ve sus lesiones en su app.
+                  restricción llega al plan: disciplina excluida, tope de zona y sin
+                  gimnasio ya se aplican al generar; el resto (duración, bloque, terreno)
+                  todavía solo avisa. El atleta ve sus lesiones en su app.
                 </CardDescription>
               </CardHeader>
               <CardContent>

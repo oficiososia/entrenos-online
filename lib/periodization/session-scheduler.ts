@@ -36,6 +36,16 @@ export interface PrescribedSession {
   objectiveCode?: string;
   /** Nivel del atleta (N1-N10) para la coordenada. */
   levelN?: number;
+  /**
+   * F1 · LESIÓN/MATERIAL (ficha del atleta): días permitidos para ESTA
+   * sesión, subconjunto de `ScheduleConstraints.availableDays` — el caso real
+   * es `EngineConstraints.poolDays` para natación (`build-week-schedule.ts`).
+   * Ausente = cualquier día disponible del atleta, el comportamiento de
+   * siempre. Si la intersección con `availableDays` queda vacía (o llena),
+   * la sesión no se coloca — mismo canal `warnings` que el resto del
+   * scheduler, nunca en silencio (ver `daysFor` más abajo).
+   */
+  allowedDays?: number[];
 }
 
 export interface ScheduleConstraints {
@@ -193,6 +203,15 @@ export function scheduleWeek(
   const minRest = constraints.minRestDaysBetweenHard ?? 2;
   const warnings: string[] = [];
 
+  /**
+   * Días candidatos para UNA sesión: su `allowedDays` (si trae) acotado a los
+   * días entrenables del atleta — nunca al revés, así que `allowedDays` solo
+   * puede ESTRECHAR el resultado, jamás añadir un día que el atleta no tenga.
+   * Sin `allowedDays`, es exactamente `availableDays` (comportamiento actual).
+   */
+  const daysFor = (s: PrescribedSession): number[] =>
+    s.allowedDays ? availableDays.filter((d) => s.allowedDays!.includes(d)) : availableDays;
+
   const byDay = new Map<number, PrescribedSession[]>();
   const hardDay = new Set<number>();
   for (const d of availableDays) byDay.set(d, []);
@@ -294,7 +313,7 @@ export function scheduleWeek(
   //    Las YA fijadas por un pin (fase 0) se saltan aquí.
   for (const s of longs) {
     if (pinnedSessions.has(s)) continue;
-    const free = availableDays.filter(
+    const free = daysFor(s).filter(
       (d) => byDay.get(d)!.length < maxPerDay && !longDay.has(d) && !claimedByPin.has(d),
     );
     if (free.length === 0) {
@@ -337,7 +356,19 @@ export function scheduleWeek(
   const unplacedHard: PrescribedSession[] = [];
   const tightDiscs: string[] = [];
   for (const [disc, discHard] of discByLoad) {
-    const free = midweekDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
+    // `allowedDays` (poolDays de la ficha) es uniforme dentro de una
+    // disciplina — build-week-schedule.ts lo pone igual en TODAS las
+    // sesiones de natación de la semana — así que basta mirar la primera.
+    // LÍMITE CONOCIDO: un pin del coach (fase 0, `pinnedHardAnchors`) puede
+    // caer fuera de este pool — los pines NUNCA pasan por aquí (se colocan
+    // antes y quedan en `pinnedSessions`), así que un pin de calidad de
+    // natación en un día sin piscina no se detecta como conflicto aquí. Es
+    // una interacción entre dos mecanismos (patrón semanal del coach vs.
+    // días de piscina de la lesión) que este cambio no resuelve a propósito.
+    const groupAllowedDays = discHard[0]?.allowedDays
+      ? midweekDays.filter((d) => discHard[0]!.allowedDays!.includes(d))
+      : midweekDays;
+    const free = groupAllowedDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
     // Con ANCLAS (pines de calidad de ESTA disciplina, fase 0 — puede haber
     // varias, multi-calidad): el resto se EMPAQUETA ALREDEDOR maximizando
     // distancia a todas las anclas y entre sí (packAroundAnchors). Sin ancla,
@@ -396,10 +427,19 @@ export function scheduleWeek(
   // 2b. FÁCILES: repartir CADA disciplina en días no consecutivos (nado L-X-V,
   //     no L-M-X). Score: (a) día más vacío; (b) más lejos de la misma disciplina.
   for (const s of normals) {
-    const candidates = availableDays.filter((d) => byDay.get(d)!.length < maxPerDay);
+    const dayPool = daysFor(s);
+    const candidates = dayPool.filter((d) => byDay.get(d)!.length < maxPerDay);
     if (candidates.length === 0) {
+      // Dos motivos distintos, dos mensajes distintos: sin días PERMITIDOS
+      // (p.ej. ningún día de piscina de la ficha coincide con lo que queda
+      // libre) no es lo mismo que "está todo lleno" — el primero apunta a la
+      // ficha del atleta, el segundo a añadir un día de entreno.
+      const reason =
+        dayPool.length === 0
+          ? "no tiene ningún día permitido disponible (restricción de días de la ficha del atleta)"
+          : `todos los días llenos (máx. ${maxPerDay}/día)`;
       warnings.push(
-        `No cabe una sesión de ${s.discipline} (Z${s.zone.replace(/[^0-9]/g, "")}): todos los días llenos (máx. ${maxPerDay}/día).`,
+        `No cabe una sesión de ${s.discipline} (Z${s.zone.replace(/[^0-9]/g, "")}): ${reason}.`,
       );
       continue;
     }

@@ -623,3 +623,37 @@ describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v
     expect(items).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// F1 · LESIÓN — sin_fuerza (constraints.noStrength)
+// ---------------------------------------------------------------------------
+
+describe("assignStrengthSessions — F1 · sin_fuerza (EngineConstraints.noStrength)", () => {
+  it("noStrength=true: NO crea NINGUNA sesión de fuerza nueva, aunque haya gym sembrado", async () => {
+    const { supabase, inserted, items, deleteCalls } = makeFakeSupabase();
+
+    const res = await assignStrengthSessions(supabase, PERIO_ID, undefined, { noStrength: true });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.created).toBe(0);
+    expect(res.weeks).toBe(0);
+    expect(inserted).toHaveLength(0);
+    expect(items).toHaveLength(0);
+    // Docblock: "nunca borra nada ajeno" — sigue siendo cierto con la lesión:
+    // esta función no borra fuerza YA asignada de antes de la lesión.
+    expect(deleteCalls()).toBe(0);
+  });
+
+  it("noStrength=false y ausente: comportamiento IDÉNTICO (un atleta sin sin_fuerza no nota F1)", async () => {
+    const a = makeFakeSupabase();
+    const b = makeFakeSupabase();
+
+    const resSinOpcion = await assignStrengthSessions(a.supabase, PERIO_ID);
+    const resConFalse = await assignStrengthSessions(b.supabase, PERIO_ID, undefined, { noStrength: false });
+
+    expect(resSinOpcion).toEqual(resConFalse);
+    expect(a.inserted).toEqual(b.inserted);
+    expect(a.inserted.length).toBeGreaterThan(0);
+  });
+});

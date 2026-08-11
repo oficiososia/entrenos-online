@@ -8,10 +8,15 @@
  * `athlete_injuries` + `athletes.equipment_profile` → `fillFotoGridCore` →
  * fila persistida en `plan_warnings`.
  *
- * Lo que este test FIJA de F0:
- *   1. Una lesión con restricción dura NO produce `restriccion_lesion`: el
- *      motor todavía no la impone y decir lo contrario sería mentir. Sale como
- *      `restriccion_solo_aviso`.
+ * Lo que este test FIJA (F1 PARCIAL — ver ENGINE_ENFORCED_RESTRICTION_KINDS
+ * en injuries.ts):
+ *   1. Una lesión con `tope_zona` (un kind YA enchufado: assignCatalogWorkouts
+ *      recorta la elección de contenido) produce `restriccion_lesion`, NO
+ *      `restriccion_solo_aviso` — el motor SÍ la impone y decir lo contrario
+ *      sería mentir.
+ *   1b. Una lesión con `tope_bloque` (un kind TODAVÍA no enchufado) sigue
+ *      produciendo `restriccion_solo_aviso` aunque `enforced=true` viaje
+ *      globalmente — la honestidad es POR KIND, no solo por plan.
  *   2. Los conflictos de ficha (pool_days ∩ available_days = ∅) SÍ salen ya:
  *      no dependen de que el motor imponga nada.
  *   3. Sin lesiones ni material, la ficha no añade ruido.
@@ -25,7 +30,10 @@
  *
  * Solo interesa el paso 1c (avisos): el fixture no trae objetivos de zona a
  * propósito, así que `fillFotoGridCore` devuelve `ok:false` DESPUÉS de haber
- * escrito los avisos. Se asierta sobre las filas persistidas.
+ * escrito los avisos. Se asierta sobre las filas persistidas. La APLICACIÓN
+ * real de sin_disciplina/tope_zona al calendario (Capa 3) se fija en
+ * `assign-catalog-workouts.test.ts`, no aquí — este fichero solo fija el
+ * CABLEADO de los avisos.
  */
 
 import { describe, it, expect } from "vitest";
@@ -205,13 +213,13 @@ async function persistedWarnings(
   }));
 }
 
-describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
+describe("fillFotoGridCore → avisos de la ficha deportiva (F1 parcial)", () => {
   it("sin lesiones ni material, la ficha NO añade ruido", async () => {
     const codes = (await persistedWarnings({})).map((w) => w.code);
     expect(codes.filter((c) => c.startsWith("restriccion_"))).toEqual([]);
   });
 
-  it("lesión activa con restricción dura → solo_aviso, NUNCA restriccion_lesion (F0 no impone)", async () => {
+  it("lesión activa con tope_zona (F1 YA lo impone) → restriccion_lesion, NUNCA solo_aviso", async () => {
     const warnings = await persistedWarnings({
       injuries: [
         injuryRow({
@@ -221,12 +229,32 @@ describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
       ],
     });
     const codes = warnings.map((w) => w.code);
+    expect(codes).toContain(RESTRICTION_WARNING_CODES.lesion);
+    expect(codes).not.toContain(RESTRICTION_WARNING_CODES.soloAviso);
+
+    const aviso = warnings.find((w) => w.code === RESTRICTION_WARNING_CODES.lesion)!;
+    expect(aviso.message).toContain("Carrera: nada por encima de Z2");
+    expect(aviso.message).toContain("Tendinopatía rotuliana");
+  });
+
+  it("lesión activa con tope_bloque (F1 todavía NO lo impone) → sigue en solo_aviso aunque enforced=true", async () => {
+    const warnings = await persistedWarnings({
+      injuries: [
+        injuryRow({
+          title: "Fascitis plantar",
+          restrictions: ["tope_bloque:carrera:8"],
+        }),
+      ],
+    });
+    const codes = warnings.map((w) => w.code);
+    // La honestidad es POR KIND, no solo por plan: tope_bloque no está en
+    // ENGINE_ENFORCED_RESTRICTION_KINDS todavía (ningún código filtra
+    // candidatos por workouts.longest_bout), así que sigue siendo aviso.
     expect(codes).toContain(RESTRICTION_WARNING_CODES.soloAviso);
     expect(codes).not.toContain(RESTRICTION_WARNING_CODES.lesion);
 
     const aviso = warnings.find((w) => w.code === RESTRICTION_WARNING_CODES.soloAviso)!;
-    expect(aviso.message).toContain("Carrera: nada por encima de Z2");
-    expect(aviso.message).toContain("Tendinopatía rotuliana");
+    expect(aviso.message).toContain("Fascitis plantar");
   });
 
   it("lesión HISTÓRICA no genera ningún aviso (no afecta al plan)", async () => {

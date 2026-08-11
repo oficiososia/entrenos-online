@@ -4,6 +4,7 @@ import {
   resolveCatalogWorkout,
   resolveOrGenerate,
   resolveOrGenerateAsync,
+  zoneNum,
   type CatalogBlockRow,
   type GenerateOnMissCoord,
   type GeneratedSession,
@@ -338,5 +339,84 @@ describe("resolveOrGenerateAsync (PATH B — generación on-demand tras el flag)
     const c = await resolveOrGenerateAsync(IDX, 1, 999, "Z4", 6, 7);
     const d = await resolveOrGenerateAsync(IDX, 1, 999, "Z4", 6, 7);
     expect(c?.block?.workoutId).toBe(d?.block?.workoutId);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolveOrGenerate — maxZoneNumber (F1 · tope_zona de la ficha del atleta)
+// ---------------------------------------------------------------------------
+//
+// El vocabulario de injuries.ts define tope_zona como "nada por encima de
+// Zx": aquí se verifica que el resolver lo cumple al pie de la letra — nunca
+// sirve la zona pedida ni una vecina por encima del tope, y si no hay NADA
+// al tope o por debajo, devuelve null (hueco, no inventa).
+
+describe("resolveOrGenerate — maxZoneNumber (tope de zona F1)", () => {
+  // Disciplina 1: Z2 (zona 100, DOS candidatos), Z3 (zona 103), Z5 (zona 105).
+  const IDX: CatalogBlockRow[] = [
+    { workoutId: 10, disciplineId: 1, zoneId: 100, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 40 },
+    { workoutId: 11, disciplineId: 1, zoneId: 100, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 41 },
+    { workoutId: 13, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 5, levelId: 6, estimatedTss: 55 },
+    { workoutId: 15, disciplineId: 1, zoneId: 105, zoneCode: "Z5", objectiveId: 7, levelId: 6, estimatedTss: 70 },
+  ];
+
+  it("zona pedida POR ENCIMA del tope → NUNCA la sirve; degrada a la más alta permitida (Z3, tope Z3)", () => {
+    const r = resolveOrGenerate(IDX, 1, 105, "Z5", 6, 7, 0, undefined, 3);
+    expect(r?.block.zoneCode).toBe("Z3");
+    expect(r?.block.workoutId).toBe(13);
+    expect(r?.generated).toBe(true); // sigue siendo una adaptación de zona
+  });
+
+  it("con tope MÁS estricto (Z2), la misma zona pedida (Z5) degrada hasta Z2, nunca Z3", () => {
+    const r = resolveOrGenerate(IDX, 1, 105, "Z5", 6, 7, 0, undefined, 2);
+    expect(r?.block.zoneCode).toBe("Z2");
+    expect([10, 11]).toContain(r?.block.workoutId);
+  });
+
+  it("zona pedida YA está al tope o por debajo → sin cambio de comportamiento (match exacto, generated=false)", () => {
+    const conTope = resolveOrGenerate(IDX, 1, 100, "Z2", 6, 5, 0, undefined, 4);
+    const sinTope = resolveOrGenerate(IDX, 1, 100, "Z2", 6, 5, 0, undefined, undefined);
+    expect(conTope?.block.workoutId).toBe(sinTope?.block.workoutId);
+    expect(conTope?.generated).toBe(false);
+  });
+
+  it("NI al tope ni por debajo hay contenido → null: hueco, NO inventa por encima del tope", () => {
+    // Disciplina SOLO tiene Z5; con tope Z2 no hay nada permitido.
+    const SOLO_Z5: CatalogBlockRow[] = [
+      { workoutId: 99, disciplineId: 1, zoneId: 105, zoneCode: "Z5", objectiveId: 7, levelId: 6, estimatedTss: 70 },
+    ];
+    expect(resolveOrGenerate(SOLO_Z5, 1, 105, "Z5", 6, 7, 0, undefined, 2)).toBeNull();
+  });
+
+  it("maxZoneNumber ausente (undefined) → comportamiento IDÉNTICO a no pasar el parámetro", () => {
+    const a = resolveOrGenerate(IDX, 1, 105, "Z5", 6, 7, 3);
+    const b = resolveOrGenerate(IDX, 1, 105, "Z5", 6, 7, 3, undefined, undefined);
+    expect(a?.block.workoutId).toBe(b?.block.workoutId);
+    expect(a?.block.zoneCode).toBe("Z5"); // exacto, sin tope que lo impida
+  });
+
+  it("interactúa con excludeWorkoutIds: el reintento SIN exclusión (repeated) sigue respetando el tope", () => {
+    // Único candidato AL TOPE (Z2, tope Z2) ya usado esta semana → el
+    // reintento sin exclusión repite ese MISMO candidato (mejor repetir real
+    // que dejar un hueco), pero JAMÁS sube a Z3/Z5 para evitar la repetición.
+    const UNICO: CatalogBlockRow[] = [
+      { workoutId: 10, disciplineId: 1, zoneId: 100, zoneCode: "Z2", objectiveId: 5, levelId: 6, estimatedTss: 40 },
+      { workoutId: 13, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 5, levelId: 6, estimatedTss: 55 },
+    ];
+    const r = resolveOrGenerate(UNICO, 1, 103, "Z3", 6, 5, 0, new Set([10]), 2);
+    expect(r?.block.zoneCode).toBe("Z2");
+    expect(r?.block.workoutId).toBe(10);
+    expect(r?.repeated).toBe(true);
+  });
+});
+
+describe("zoneNum (exportada para el caller de maxZoneNumber)", () => {
+  it("extrae el número de un código de zona", () => {
+    expect(zoneNum("Z1")).toBe(1);
+    expect(zoneNum("Z8")).toBe(8);
+  });
+
+  it("sin dígitos → 0 (no revienta con un código no numérico)", () => {
+    expect(zoneNum("x")).toBe(0);
   });
 });

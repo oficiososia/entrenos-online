@@ -43,7 +43,7 @@ import {
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
 import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
-import { availableGymEquipment, parseEquipmentProfile } from "../athletes/injuries";
+import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -93,13 +93,27 @@ function addDays(iso: string, n: number): string {
  *
  * `weekSchedules` viene de `assignCatalogWorkouts` (misma llamada de
  * `fillFotoGridCore`) para poder esquivar los dias duros de verdad.
+ *
+ * `constraints` (F1 · lesión, ver injuries.ts): cuando
+ * `constraints.noStrength` es true (`sin_fuerza`, lesión ACTIVA), esta
+ * función no crea NINGUNA sesión de fuerza nueva — `restriccion_lesion` ya
+ * avisa al coach por el canal `plan_warnings` (computeRestrictionWarnings).
+ * NO borra fuerza YA asignada de antes de la lesión (esta función nunca ha
+ * borrado nada ajeno — ver el docblock de arriba, "Idempotente SIN borrar
+ * nada ajeno"): si la lesión llega a mitad de plan, el coach tiene que
+ * limpiar a mano las sesiones ya puestas. Ausente/undefined = comportamiento
+ * de siempre (sin restricción).
  */
 export async function assignStrengthSessions(
   supabase: SupabaseLike,
   periodizationId: string,
   weekSchedules?: readonly WeekSchedule[],
+  constraints?: Pick<EngineConstraints, "noStrength">,
 ): Promise<StrengthAssignResult> {
   const empty = { ok: true as const, created: 0, skipped: 0, weeks: 0, items: 0 };
+
+  // 0. F1 · LESIÓN: `sin_fuerza` (lesión ACTIVA) — no se crea fuerza nueva.
+  if (constraints?.noStrength) return empty;
 
   // 1. La disciplina gimnasio. Si el despliegue no la tiene, no hay fuerza que
   //    colocar (no es un error: es un plan sin gimnasio).

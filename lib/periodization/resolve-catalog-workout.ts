@@ -282,8 +282,13 @@ export function resolveCatalogWorkout(
   return null;
 }
 
-/** Nº de zona de un código "Z3" → 3; NaN si no aplica. */
-function zoneNum(zoneCode: string): number {
+/**
+ * Nº de zona de un código "Z3" → 3; NaN si no aplica. Exportada: la consume
+ * `assign-catalog-workouts.ts` para saber si la zona PEDIDA de una sesión
+ * excede el `tope_zona` de la ficha del atleta (F1 · lesión) antes de llamar
+ * a `resolveOrGenerate` con `maxZoneNumber`.
+ */
+export function zoneNum(zoneCode: string): number {
   const n = Number(zoneCode.replace(/\D/g, ""));
   return Number.isFinite(n) ? n : NaN;
 }
@@ -312,12 +317,23 @@ function degradeToNeighbor(
   objectiveId: number | null,
   variationSeed: number,
   excludeWorkoutIds?: ReadonlySet<number>,
+  /**
+   * F1 · LESIÓN (`tope_zona`, ver injuries.ts): ninguna zona vecina por
+   * ENCIMA de este número puede entrar en la degradación — "nada por
+   * encima de Z2" significa que ni el match exacto NI su vecina pueden ser
+   * Z3+. `undefined` = sin tope, el comportamiento de siempre. Con esto la
+   * zona MÁS ALTA que queda por debajo del tope es la más cercana al target
+   * original, así que el criterio de desempate (más cercana, luego más
+   * fácil) sigue siendo el mismo, solo que dentro del subconjunto permitido.
+   */
+  maxZoneNumber?: number,
 ): CatalogBlockRow | null {
   const target = zoneNum(zoneCode);
   const inDisc = index.filter((r) => r.disciplineId === disciplineId);
   if (inDisc.length === 0) return null;
   const zonesByDistance = [...new Set(inDisc.map((r) => r.zoneCode))]
     .filter((zc) => zc !== zoneCode)
+    .filter((zc) => maxZoneNumber == null || zoneNum(zc) <= maxZoneNumber)
     .sort((a, b) => Math.abs(zoneNum(a) - target) - Math.abs(zoneNum(b) - target) || zoneNum(a) - zoneNum(b));
   for (const zc of zonesByDistance) {
     const zId = inDisc.find((r) => r.zoneCode === zc)?.zoneId;
@@ -360,6 +376,18 @@ function degradeToNeighbor(
  * mejor repetir un entreno real que dejar la sesión sin resolver — y el
  * resultado se marca `repeated:true` para que el caller pueda avisar al coach
  * (ver `noLadderBlockWarning`, plan-warnings.ts).
+ *
+ * `maxZoneNumber` (F1 · LESIÓN, `tope_zona` de la ficha del atleta — ver
+ * injuries.ts §6 `EngineConstraints.zoneCapByDiscipline`): tope DURO en el eje
+ * de zona. `undefined` ⇒ comportamiento idéntico a siempre (compatibilidad
+ * total con los callers que no lo pasan). Cuando la zona PEDIDA (`zoneCode`)
+ * excede el tope, el match EXACTO ni se intenta (serviría la zona prohibida) y
+ * el resolver va derecho a la degradación — que a su vez descarta cualquier
+ * zona vecina por encima del tope — así que el resultado es SIEMPRE la zona
+ * más alta disponible que respeta el tope, nunca la pedida. Si ni así hay
+ * contenido (ni al tope ni por debajo), devuelve `null`: un hueco, no un
+ * entreno que se pasa de zona — el caller debe dejarlo sin asignar y avisar,
+ * nunca inventar contenido por encima del tope.
  */
 export function resolveOrGenerate(
   index: CatalogBlockRow[],
@@ -370,19 +398,45 @@ export function resolveOrGenerate(
   objectiveId: number | null,
   variationSeed = 0,
   excludeWorkoutIds?: ReadonlySet<number>,
+  maxZoneNumber?: number,
 ): ResolvedWorkout | null {
-  const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed, excludeWorkoutIds);
+  const exceedsCap = maxZoneNumber != null && zoneNum(zoneCode) > maxZoneNumber;
+  const exact = exceedsCap
+    ? null
+    : resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed, excludeWorkoutIds);
   if (exact) return { block: exact, generated: false };
-  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed, excludeWorkoutIds);
+  const adapted = degradeToNeighbor(
+    index,
+    disciplineId,
+    zoneCode,
+    levelId,
+    objectiveId,
+    variationSeed,
+    excludeWorkoutIds,
+    maxZoneNumber,
+  );
   if (adapted) return { block: adapted, generated: true };
   if (!excludeWorkoutIds || excludeWorkoutIds.size === 0) return null;
 
   // TODOS los tiers (exacto + toda zona vecina) se agotaron tras excluir lo ya
   // usado esta semana: reintenta SIN exclusión (comportamiento de siempre) y
-  // marca `repeated` — mejor repetir un entreno real que dejar un hueco.
-  const exactRepeat = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
+  // marca `repeated` — mejor repetir un entreno real que dejar un hueco. El
+  // tope de zona sigue vigente en el reintento: repetir NUNCA puede colar una
+  // zona prohibida por la ficha del atleta.
+  const exactRepeat = exceedsCap
+    ? null
+    : resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
   if (exactRepeat) return { block: exactRepeat, generated: false, repeated: true };
-  const adaptedRepeat = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
+  const adaptedRepeat = degradeToNeighbor(
+    index,
+    disciplineId,
+    zoneCode,
+    levelId,
+    objectiveId,
+    variationSeed,
+    undefined,
+    maxZoneNumber,
+  );
   return adaptedRepeat ? { block: adaptedRepeat, generated: true, repeated: true } : null;
 }
 

@@ -110,7 +110,7 @@
  */
 
 import { deriveSessionObjective } from "./session-objective";
-import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
+import { resolveOrGenerate, zoneNum, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -123,6 +123,7 @@ import { isMissingColumnError } from "./validation-queue";
 import { stepLadderByIndex } from "./select-rung-by-hardness";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
+import type { EngineConstraints, RestrictionDiscipline } from "@/lib/athletes/injuries";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,6 +137,17 @@ export interface SupabaseLike {
  * y por tanto parte del criterio de propiedad de abajo.
  */
 export const GENERATED_MARKER = "⚙ GENERADO:";
+
+/**
+ * Marcador de texto para filas AJUSTADAS por un `tope_zona` de la ficha del
+ * atleta (F1 · lesión — ver injuries.ts). DISTINTO de `GENERATED_MARKER` a
+ * propósito: aquí el contenido SÍ es el dedicado del catálogo para la zona
+ * entregada (no una adaptación por hueco de catálogo) — lo que cambió fue la
+ * ZONA pedida, recortada por la lesión, no la disponibilidad de contenido.
+ * Mismo criterio de propiedad que `GENERATED_MARKER`: `isEngineSeededAssignment`
+ * (abajo) reconoce ambos prefijos como "esta fila es del motor".
+ */
+export const RESTRICTION_ADAPTED_MARKER = "⚙ AJUSTADO (ficha del atleta):";
 
 /**
  * Lo mínimo que hay que leer de una `workout_assignments` para saber DE QUIÉN
@@ -260,7 +272,18 @@ export function isEngineSeededAssignment(a: AssignmentOwnershipFields): boolean 
   if (a.scheduled_time != null) return false;
   if (a.override_warmup_session_id != null) return false;
   if (a.override_cooldown_session_id != null) return false;
-  if (a.custom_description != null && !a.custom_description.startsWith(GENERATED_MARKER)) return false;
+  // Amplía el set de prefijos "del motor" (nunca lo estrecha — regla no
+  // negociable de arriba): RESTRICTION_ADAPTED_MARKER es tan del motor como
+  // GENERATED_MARKER, solo que por un tope de zona de la ficha en vez de un
+  // hueco de catálogo. Sin este reconocimiento, la SIGUIENTE regeneración
+  // trataría estas filas como trabajo del coach y dejaría de poder
+  // recalcularlas cuando la lesión cambie.
+  if (
+    a.custom_description != null &&
+    !a.custom_description.startsWith(GENERATED_MARKER) &&
+    !a.custom_description.startsWith(RESTRICTION_ADAPTED_MARKER)
+  )
+    return false;
   if (a.generated_status != null && a.generated_status !== "pending") return false;
   if (a.planned_tss == null) return false;
   return true;
@@ -272,6 +295,31 @@ export type AssignResult =
       created: number;
       generated: number;
       unresolved: number;
+      /**
+       * F1 · LESIÓN: sesiones que NO se han generado porque su disciplina
+       * está excluida por una restricción de la ficha (`sin:<disc>`). Hueco
+       * DELIBERADO — NUNCA suma a `unresolved` (ese sigue significando "el
+       * catálogo no tenía nada", una señal de calidad de catálogo distinta
+       * de "el motor decidió no generar esto"). Ver
+       * `restrictionContentAdjustedWarning` (plan-warnings.ts).
+       */
+      restrictedExcludedCount: number;
+      /**
+       * F1 · LESIÓN: sesiones servidas en una zona MÁS BAJA que la
+       * prescrita por un `tope_zona` de la ficha. Contenido REAL del
+       * catálogo (marcado con `RESTRICTION_ADAPTED_MARKER`, no
+       * `GENERATED_MARKER`: no es un hueco de catálogo) — el coach debe
+       * poder verlo y validarlo, por eso entra en la misma cola que
+       * `generated` pero se cuenta aparte para no confundir las dos causas.
+       */
+      restrictedZoneCappedCount: number;
+      /**
+       * F1 · LESIÓN: sesiones que NI SIQUIERA al tope de zona permitido
+       * encontraron contenido del catálogo. Hueco, no inventado — mismo
+       * principio que `unresolved` pero con causa distinta (restricción,
+       * no catálogo pobre).
+       */
+      restrictedZoneCapGapCount: number;
       schedWarningWeeks: number;
       /** Filas del motor borradas para regenerarlas (0 = no había nada suyo). */
       deleted: number;
@@ -872,6 +920,29 @@ export interface AssignCatalogOptions {
    * la disciplina sin dato, no para todas.
    */
   levelByDiscipline?: Readonly<Partial<Record<string, number>>>;
+  /**
+   * F1 · LESIÓN (ver injuries.ts §6 `EngineConstraints`, `loadEngineConstraints`
+   * en injuries-queries.ts): restricciones YA compiladas de la ficha del
+   * atleta. Ausente = sin restricciones, comportamiento idéntico a siempre.
+   * Lo que impone ESTA función:
+   *   - `excludedDisciplines` → esas sesiones NO se generan (ni reservan día
+   *     en el scheduler — se filtran antes de `buildWeekSchedule`). Hueco
+   *     DELIBERADO, contado en `restrictedExcludedCount`.
+   *   - `zoneCapByDiscipline` → ninguna sesión de esa disciplina se sirve
+   *     por encima de la zona tope (`resolveOrGenerate` con
+   *     `maxZoneNumber`); si no hay contenido ni al tope, hueco (no se
+   *     inventa), contado en `restrictedZoneCapGapCount`.
+   *   - `poolDays` → se traduce a `allowedDays` de las sesiones de
+   *     natación en `buildWeekSchedule` (días de piscina de la ficha).
+   * Lo que NO impone (sigue siendo F0, solo aviso — ver
+   * `ENGINE_ENFORCED_RESTRICTION_KINDS` en injuries.ts):
+   *   - `durationCapS` (`tope_duracion`) y `continuousBoutCapS`
+   *     (`tope_bloque`): dimensionar/filtrar por duración exige decisiones
+   *     de degradación que este cambio deja explícitamente sin tomar (ver
+   *     el informe de la tarea). `noStrength` (`sin_fuerza`) lo aplica
+   *     `assignStrengthSessions`, no el calendario de resistencia.
+   */
+  constraints?: EngineConstraints;
 }
 
 /**
@@ -952,6 +1023,15 @@ export async function assignCatalogWorkouts(
   const levelNFor = (disciplineCode: string): number => levelByDiscipline?.[disciplineCode] ?? repLevelN;
   const levelIdFor = (disciplineCode: string): number | null => levelIdByN.get(levelNFor(disciplineCode)) ?? null;
 
+  // F1 · LESIÓN (ver injuries.ts): restricciones de la ficha del atleta, ya
+  // compiladas. `undefined` en cualquiera de los tres = sin esa restricción,
+  // comportamiento idéntico al de siempre (un atleta sin lesiones activas ni
+  // material acotado no debe notar NINGÚN cambio).
+  const constraints = options?.constraints;
+  const excludedDisciplines = constraints?.excludedDisciplines;
+  const zoneCapByDiscipline = constraints?.zoneCapByDiscipline;
+  const poolDaysForSwim = constraints?.poolDays ?? null;
+
   const index = await loadCatalogIndex(supabase, zoneCodeById);
   if (index.length === 0) return { ok: false, error: "Catálogo vacío (sin workouts)." };
 
@@ -984,7 +1064,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
+    return { ok: true, created: 0, generated: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -1116,6 +1196,10 @@ export async function assignCatalogWorkouts(
   }> = [];
   let generated = 0;
   let unresolved = 0;
+  /** Ver AssignResult.restrictedExcludedCount / .restrictedZoneCappedCount / .restrictedZoneCapGapCount. */
+  let restrictedExcludedCount = 0;
+  let restrictedZoneCappedCount = 0;
+  let restrictedZoneCapGapCount = 0;
   let schedWarningWeeks = 0;
   /** Ver AssignResult.noLadderCount / .repeatedCount. */
   let noLadderCount = 0;
@@ -1207,16 +1291,45 @@ export async function assignCatalogWorkouts(
     // comportamiento más conservador posible: llegar al techo de la fase ya.
     const pos = weekPositions.get(microId) ?? { weekInBlock: 1, weeksInBlock: 1, loadWeeks: 1 };
 
+    // F1 · LESIÓN: celdas de una disciplina EXCLUIDA (`sin:<disc>`) se
+    // filtran ANTES de tocar el scheduler — así esas sesiones ni reservan
+    // día (el hueco que dejan queda libre para las demás disciplinas, no
+    // "ocupado" por una sesión que nunca se va a crear). Hueco DELIBERADO,
+    // no un fallo: se cuenta aparte (nunca en `unresolved`) y se avisa.
+    const effectiveCells =
+      excludedDisciplines && excludedDisciplines.size > 0
+        ? cells.filter((c) => {
+            const disc = discCodeById.get(c.discipline_id);
+            return !(disc != null && excludedDisciplines.has(disc as RestrictionDiscipline));
+          })
+        : cells;
+    if (inScopeWeek && effectiveCells.length !== cells.length) {
+      const excludedSet = new Set(effectiveCells);
+      for (const c of cells) {
+        if (!excludedSet.has(c)) restrictedExcludedCount += c.planned_sessions_count;
+      }
+    }
+
     // DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
     // largas al finde, respeta available_days) — NO `i % 7` (P0 it11: apilaba toda
     // la semana en lunes e ignoraba la disponibilidad).
     const zoneCounts: ZoneCount[] = [];
-    for (const c of cells) {
+    for (const c of effectiveCells) {
       const disc = discCodeById.get(c.discipline_id);
       const zone = zoneCodeById.get(c.zone_id);
       if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
-    const built = buildWeekSchedule({ zoneCounts, phase, microcycleType: micro.microcycle_type, levelN: repLevelN, availableDays, pinnedDays });
+    const built = buildWeekSchedule({
+      zoneCounts,
+      phase,
+      microcycleType: micro.microcycle_type,
+      levelN: repLevelN,
+      availableDays,
+      pinnedDays,
+      // F1 · LESIÓN/MATERIAL: días de piscina de la ficha — solo afecta a la
+      // colocación de las sesiones de natación (ver build-week-schedule.ts).
+      poolDays: poolDaysForSwim,
+    });
     // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
     // es la fuente de "que dias son duros" para la fuerza (fase 2b).
     if (inScopeWeek) weekSchedules.push({ microcycle_id: microId, days: built.days });
@@ -1235,7 +1348,7 @@ export async function assignCatalogWorkouts(
     // disciplina-larga y semana) — se reusa aquí en vez de reimplementar la
     // regla de "cuál es la larga".
     let sessionIdx = 0;
-    for (const c of cells) {
+    for (const c of effectiveCells) {
       const zoneCode = zoneCodeById.get(c.zone_id) ?? null;
       const discCode = discCodeById.get(c.discipline_id) ?? null;
       if (!zoneCode || !discCode) continue;
@@ -1268,7 +1381,7 @@ export async function assignCatalogWorkouts(
     // por lo REAL, no lo prescrito. Se resuelve ANTES de repartir días para que una
     // sesión SIN resolver no "gaste" el día de otra de la misma clave (consumo lazy,
     // no eager — P2 it13; dormido hoy porque unresolved=0, pero correcto).
-    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; day: number; isLong: boolean }> = [];
+    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; restrictionCapped: boolean; day: number; isLong: boolean }> = [];
     // Cuántas veces ha salido ya cada familia ESTA semana → desplazamiento de
     // variedad dentro del peldaño de la semana (ver `stepFamilyLadder`).
     const familyOccurrenceThisWeek = new Map<string, number>();
@@ -1291,6 +1404,11 @@ export async function assignCatalogWorkouts(
     // flujo): el motor no debe volver a servir lo que el atleta ya hizo.
     const usedWorkoutIdsThisWeek = new Set<number>(survivorWorkoutIdsByMicro.get(microId) ?? []);
     for (const o of order) {
+      // F1 · LESIÓN: tope de zona (`tope_zona`) para la disciplina de ESTA
+      // sesión. `undefined` = sin tope, comportamiento idéntico a siempre.
+      const zoneCap = zoneCapByDiscipline?.get(o.discCode as RestrictionDiscipline);
+      const maxZoneNumber = zoneCap != null ? zoneNum(zoneCap) : undefined;
+      const capExceeded = maxZoneNumber != null && zoneNum(o.zoneCode) > maxZoneNumber;
       const res = resolveOrGenerate(
         index,
         o.c.discipline_id,
@@ -1300,11 +1418,26 @@ export async function assignCatalogWorkouts(
         o.objectiveId,
         o.seed,
         usedWorkoutIdsThisWeek,
+        maxZoneNumber,
       );
       // Los contadores que ve el coach cuentan SOLO su alcance: recorrer las
       // semanas de fuera es un detalle interno de la escalera, no puede cambiar
       // el informe de "he generado N / no he podido resolver M".
-      if (!res) { if (inScopeWeek) unresolved += 1; continue; }
+      if (!res) {
+        if (inScopeWeek) {
+          // Hueco por RESTRICCIÓN (ni al tope de zona permitido había
+          // contenido) vs. hueco por CATÁLOGO POBRE (`unresolved`, ajeno a
+          // la ficha): causas distintas, contadores distintos — el coach
+          // necesita saber CUÁL es para saber qué arreglar.
+          if (capExceeded) restrictedZoneCapGapCount += 1;
+          else unresolved += 1;
+        }
+        continue;
+      }
+      // Contenido REAL servido por debajo del tope pedido: no es "generado"
+      // en el sentido de contenido_generado (el hueco no es del catálogo,
+      // es del tope de zona de la lesión) — se cuenta y marca aparte.
+      const restrictionCapped = capExceeded;
 
       // ── LA ESCALERA POR DUREZA ──────────────────────────────────────────
       // `resolveOrGenerate` ya decidió la COORDENADA (y con ella la familia,
@@ -1402,7 +1535,13 @@ export async function assignCatalogWorkouts(
         }
       }
 
-      if (res.generated && inScopeWeek) generated += 1;
+      // `restrictionCapped` implica `res.generated` (degradeToNeighbor
+      // SIEMPRE lo marca así), pero NUNCA debe sumar al contador
+      // compartido `generated`/`contenido_generado`: son causas distintas
+      // (tope de zona de una lesión vs. hueco real del catálogo) y
+      // conflarlas mentiría sobre CUÁL es el problema.
+      if (res.generated && !restrictionCapped && inScopeWeek) generated += 1;
+      if (restrictionCapped && inScopeWeek) restrictedZoneCappedCount += 1;
 
       // ── AVISO: BLOQUE SIN ESCALERA / ENTRENO REPETIDO ───────────────────
       // Dos síntomas de la MISMA raíz (poca profundidad de catálogo en esta
@@ -1450,6 +1589,7 @@ export async function assignCatalogWorkouts(
         workoutId: block.workoutId,
         estimatedTss: block.estimatedTss,
         generated: res.generated,
+        restrictionCapped,
         day: 0,
         isLong: o.isLong,
       });
@@ -1488,6 +1628,15 @@ export async function assignCatalogWorkouts(
       // objetivo (raíz del veredicto de realismo it13) sin tocar el contenido
       // compartido del catálogo (workout_blocks es multi-atleta).
       const plannedDurationS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
+      // F1 · LESIÓN: el tope de zona tiene su PROPIO marcador — el motivo es
+      // la ficha del atleta, no un hueco de catálogo, y el coach necesita
+      // distinguir los dos para saber qué acción tomar (ver
+      // RESTRICTION_ADAPTED_MARKER más arriba).
+      const customDescription = p.restrictionCapped
+        ? `${RESTRICTION_ADAPTED_MARKER} pedía ${p.zoneCode} y se sirvió ${p.deliveredZone} — tope de zona de la ficha del atleta, pendiente de validación del coach`
+        : p.generated
+          ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
+          : null;
       rows.push({
         microcycle_id: microId,
         workout_id: p.workoutId,
@@ -1495,9 +1644,7 @@ export async function assignCatalogWorkouts(
         status: "planned",
         planned_tss: perSessionTss,
         planned_duration_s: plannedDurationS,
-        custom_description: p.generated
-          ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
-          : null,
+        custom_description: customDescription,
         isGeneratedRow: p.generated,
       });
     }
@@ -1585,6 +1732,9 @@ export async function assignCatalogWorkouts(
     created,
     generated,
     unresolved,
+    restrictedExcludedCount,
+    restrictedZoneCappedCount,
+    restrictedZoneCapGapCount,
     schedWarningWeeks,
     deleted: engineOwned.length,
     preserved: survivors.length,

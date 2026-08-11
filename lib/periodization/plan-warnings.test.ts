@@ -11,6 +11,7 @@ import {
   generatedContentWarning,
   levelGapWarning,
   noLadderBlockWarning,
+  restrictionContentAdjustedWarning,
   CTL_UNKNOWN_WARNING_CODE,
   type CalendarCoverageWeek,
   type LevelGapCoord,
@@ -310,6 +311,61 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   it("singular vs plural", () => {
     expect(generatedContentWarning(1)?.message).toContain("1 sesión ");
     expect(generatedContentWarning(2)?.message).toContain("2 sesiones");
+  });
+});
+
+describe("restrictionContentAdjustedWarning (F1 · lesión — qué se adaptó DE VERDAD en el calendario)", () => {
+  it("las tres cuentas en 0 → sin aviso (atleta sin restricciones activas en este plan)", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 0, zoneCapGapCount: 0 }),
+    ).toBeNull();
+  });
+
+  it("cuentas negativas (defensivo) → sin aviso", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: -1, zoneCappedCount: -1, zoneCapGapCount: -1 }),
+    ).toBeNull();
+  });
+
+  it("solo excludedCount > 0 → menciona el hueco por disciplina excluida, no las otras dos causas", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 4, zoneCappedCount: 0, zoneCapGapCount: 0 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("4");
+    expect(w?.message).toContain("excluida por una lesión");
+    expect(w?.message).not.toContain("zona más baja");
+    expect(w?.message).not.toContain("se han quedado");
+  });
+
+  it("solo zoneCappedCount > 0 → menciona el contenido servido en zona más baja, marcado para validar", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 2, zoneCapGapCount: 0 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("2");
+    expect(w?.message).toContain("zona más baja");
+    expect(w?.message.toLowerCase()).toContain("validación");
+  });
+
+  it("solo zoneCapGapCount > 0 → menciona el hueco sin entreno ni al tope de zona", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 0, zoneCapGapCount: 3 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("3");
+    expect(w?.message).toContain("sin entreno");
+  });
+
+  it("las tres a la vez → un único aviso que combina las tres causas", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 1, zoneCappedCount: 2, zoneCapGapCount: 1 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("excluida por una lesión");
+    expect(w?.message).toContain("zona más baja");
+    expect(w?.message).toContain("sin entreno");
+  });
+
+  it("singular vs plural en cada causa", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 1, zoneCappedCount: 0, zoneCapGapCount: 0 })?.message,
+    ).toContain("1 sesión no se ha generado");
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 2, zoneCappedCount: 0, zoneCapGapCount: 0 })?.message,
+    ).toContain("2 sesiones no se han generado");
   });
 });
 

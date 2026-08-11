@@ -16,10 +16,17 @@
  * declarado. El coach nunca ve los códigos: la UI le ofrece ALIAS en su idioma
  * ("Sin series de carrera") que COMPILAN a primitivas.
  *
- * ALCANCE F0. Aquí vive el vocabulario, el compilador y el validador
- * plan-vs-restricciones. Lo que el motor determinista HACE con esto es F1
- * (`enforced: true` en `computeRestrictionWarnings`); en F0 el motor no impone
- * nada y los avisos lo dicen — un motor honesto dice lo que NO hace.
+ * ALCANCE. Aquí vive el vocabulario, el compilador y el validador
+ * plan-vs-restricciones — ESO no cambia entre F0 y F1: es doctrina del coach,
+ * no algo que este módulo decida. Lo que el motor determinista HACE con esto
+ * ha pasado a F1 de forma INCREMENTAL, kind a kind (ver
+ * `ENGINE_ENFORCED_RESTRICTION_KINDS` §7): `sin_disciplina`/`tope_zona` ya
+ * recortan la elección de contenido (`assignCatalogWorkouts`) y `sin_fuerza`
+ * ya vacía la fuerza (`assignStrengthSessions`); `tope_duracion` y
+ * `tope_bloque` siguen en F0 (solo aviso). Por eso `computeRestrictionWarnings`
+ * no se conforma con un `enforced: boolean` global: un motor honesto dice lo
+ * que NO hace, y con F1 a medias eso significa decirlo KIND A KIND, no solo
+ * plan a plan.
  */
 
 import type { StrengthEquipment } from "@/lib/strength/catalog";
@@ -819,6 +826,48 @@ export const RESTRICTION_WARNING_CODES = {
   conflicto: "restriccion_conflicto",
 } as const;
 
+/**
+ * Kinds de restricción DURA que el motor determinista YA impone
+ * mecánicamente (F1, enchufado de forma INCREMENTAL — no de golpe):
+ *
+ *  - `sin_disciplina` y `tope_zona`: `assignCatalogWorkouts`
+ *    (lib/periodization/assign-catalog-workouts.ts) filtra la elección de
+ *    contenido — las celdas de una disciplina excluida se quitan de la
+ *    rejilla ANTES del scheduler, y `resolveOrGenerate` recibe un
+ *    `maxZoneNumber` que impide servir por encima del tope (degrada a la
+ *    zona permitida más alta; si no hay contenido ni ahí, hueco marcado, no
+ *    inventado).
+ *  - `sin_fuerza`: `assignStrengthSessions`
+ *    (lib/periodization/assign-strength-sessions.ts) no crea sesiones de
+ *    fuerza nuevas mientras la lesión esté activa.
+ *
+ * Deliberadamente AUSENTES de este set (siguen siendo F0 · solo aviso):
+ *
+ *  - `tope_duracion`: el ÚNICO sitio donde el motor ya dimensiona una
+ *    sesión hoy es la LARGA de la semana (`resolveLongDurationOverride`);
+ *    imponer el tope en CADA sesión de la disciplina exige escribir un
+ *    `planned_duration_s` explícito en filas que hoy no lo llevan — una
+ *    decisión de alcance que este cambio deja explícitamente sin tomar en
+ *    vez de imponerla a medias y mentir sobre "ya la impongo".
+ *  - `tope_bloque`: filtrar candidatos por `workouts.longest_bout` no tiene
+ *    el eje de "zona vecina" del que sí dispone `tope_zona` — qué hacer
+ *    cuando NINGÚN candidato de la zona cumple el tope (¿degradar de zona
+ *    también? ¿servir el menos malo?) es una decisión de contenido, no de
+ *    fontanería, y se deja para que la tome el coach.
+ *
+ * `sin_cuestas`/`solo_rodillo`/`evitar` no están aquí porque nunca fueron
+ * "duras" (`hard: false` en el vocabulario, §4) — el catálogo no tiene
+ * terreno/indoor como dato, así que siguen siendo solo-aviso pase lo que
+ * pase con este set.
+ */
+export const ENGINE_ENFORCED_RESTRICTION_KINDS: ReadonlySet<RestrictionKind> = new Set([
+  "sin_disciplina",
+  "tope_zona",
+  "sin_fuerza",
+]);
+
+const EMPTY_RESTRICTION_KIND_SET: ReadonlySet<RestrictionKind> = new Set();
+
 export interface RestrictionWarningsInput {
   constraints: EngineConstraints;
   /** `athletes.available_days` (1=lunes…7=domingo). `null` = todos. */
@@ -833,6 +882,17 @@ export interface RestrictionWarningsInput {
    * las que el catálogo aún no permite imponer.
    */
   enforced: boolean;
+  /**
+   * Cuando `enforced=true`, qué KINDS de restricción DURA impone de verdad
+   * el motor. Ausente = `ENGINE_ENFORCED_RESTRICTION_KINDS` (el estado REAL
+   * del motor hoy). Existe porque F1 se ha enchufado de forma incremental:
+   * un kind AUSENTE de este set degrada a `restriccion_solo_aviso` aunque
+   * `enforced=true` — el flag global no basta por sí solo para no mentir
+   * sobre kinds que el motor todavía no aplica (`tope_duracion`,
+   * `tope_bloque`). Parámetro pensado sobre todo para tests: los callers de
+   * producción deben dejarlo en su default.
+   */
+  enforcedKinds?: ReadonlySet<RestrictionKind>;
 }
 
 /**
@@ -848,6 +908,13 @@ export function computeRestrictionWarnings(
 ): RestrictionWarning[] {
   const { constraints: c, enforced } = input;
   const out: RestrictionWarning[] = [];
+  // `enforced=false` ⇒ ningún kind se trata como impuesto (F0 completo). Con
+  // `enforced=true`, el default es "lo que el motor YA impone hoy" — nunca
+  // "todo lo que el vocabulario marca `hard`", que es justo la mentira que
+  // este parámetro existe para evitar.
+  const enforcedKinds = enforced
+    ? (input.enforcedKinds ?? ENGINE_ENFORCED_RESTRICTION_KINDS)
+    : EMPTY_RESTRICTION_KIND_SET;
 
   // ---- CONFLICTOS: se calculan igual en F0 y F1, porque no dependen de que
   // el motor imponga nada — son incoherencias de la propia ficha.
@@ -881,17 +948,26 @@ export function computeRestrictionWarnings(
     });
   }
 
-  // ---- RESTRICCIONES DURAS APLICADAS (solo cuando el motor las impone: F1).
+  // ---- RESTRICCIONES DURAS: cada una de cada lesión cae en un bando según
+  // `enforcedKinds.has(r.kind)` — `applied` es lo que el motor YA impone
+  // (F1, → restriccion_lesion); `notEnforced` sigue siendo solo-aviso (F0,
+  // → restriccion_solo_aviso), sea porque `enforced=false` del todo o porque
+  // ESE kind concreto (p.ej. tope_duracion) todavía no está enchufado.
   const hardByInjury = c.appliedInjuries
     .filter((i) => i.status === "activa")
-    .map((i) => ({ injury: i, hard: i.restrictions.filter((r) => r.hard) }))
-    .filter((x) => x.hard.length > 0);
+    .map((i) => ({
+      injury: i,
+      applied: i.restrictions.filter((r) => r.hard && enforcedKinds.has(r.kind)),
+      notEnforced: i.restrictions.filter((r) => r.hard && !enforcedKinds.has(r.kind)),
+    }))
+    .filter((x) => x.applied.length > 0 || x.notEnforced.length > 0);
 
-  if (enforced && hardByInjury.length > 0) {
-    const detalle = hardByInjury
+  const appliedByInjury = hardByInjury.filter((x) => x.applied.length > 0);
+  if (appliedByInjury.length > 0) {
+    const detalle = appliedByInjury
       .map(
-        ({ injury, hard }) =>
-          `${hard.map((r) => restrictionLabel(r.code)).join(" + ")} por: ${injury.label}`,
+        ({ injury, applied }) =>
+          `${applied.map((r) => restrictionLabel(r.code)).join(" + ")} por: ${injury.label}`,
       )
       .join("; ");
     out.push({
@@ -908,19 +984,19 @@ export function computeRestrictionWarnings(
   }
 
   // ---- SOLO AVISO: lo que el motor NO impone. En F0 es TODO; en F1, solo lo
-  // que el catálogo todavía no permite (terreno/indoor) y lo degradado por
-  // recuperación.
+  // que el catálogo todavía no permite (terreno/indoor), lo degradado por
+  // recuperación, y los kinds concretos que `enforcedKinds` deja fuera
+  // (hoy: tope_duracion, tope_bloque — ver ENGINE_ENFORCED_RESTRICTION_KINDS).
   const soloAviso: string[] = [];
 
-  if (!enforced) {
-    for (const { injury, hard } of hardByInjury) {
-      soloAviso.push(
-        `${hard.map((r) => restrictionLabel(r.code)).join(" + ")} (${injury.label})`,
-      );
-    }
-    if (c.poolDays) {
-      soloAviso.push(`nado solo ${formatDays(c.poolDays)} (días de piscina de la ficha)`);
-    }
+  for (const { injury, notEnforced } of hardByInjury) {
+    if (notEnforced.length === 0) continue;
+    soloAviso.push(
+      `${notEnforced.map((r) => restrictionLabel(r.code)).join(" + ")} (${injury.label})`,
+    );
+  }
+  if (!enforced && c.poolDays) {
+    soloAviso.push(`nado solo ${formatDays(c.poolDays)} (días de piscina de la ficha)`);
   }
 
   // Agrupadas por etiqueta para no repetir "Sin cuestas" cinco veces si el

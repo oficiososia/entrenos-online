@@ -99,8 +99,13 @@ function GeneratedItemCard({
       ? formatVolume(block.target_volume_meters)
       : formatDuration(block.target_duration_seconds)
     : null;
+  // F1 · LESIÓN: además del marcador histórico de contenido generado
+  // (hueco de catálogo), reconoce el de RESTRICCIÓN aplicada (tope de zona
+  // de la ficha del atleta) — ver RESTRICTION_ADAPTED_MARKER en
+  // assign-catalog-workouts.ts. Mismo tratamiento: se pinta el motivo sin
+  // el prefijo técnico.
   const note = (assignment.custom_description ?? "").replace(
-    /^⚙ GENERADO:\s*/,
+    /^⚙ (GENERADO|AJUSTADO \(ficha del atleta\)):\s*/,
     "",
   );
 
