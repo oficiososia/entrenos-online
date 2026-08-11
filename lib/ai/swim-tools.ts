@@ -902,7 +902,7 @@ export const transformSwimWorkoutTool = tool({
  */
 export const proposeSwimWarmupsTool = tool({
   description:
-    "Propone 2-3 CALENTAMIENTOS (o vueltas a la calma) VARIADOS entre sí y coherentes con un entreno de natación concreto, para que el coach los guarde y queden ASOCIADOS a ese bloque del catálogo. Pásale el entreno por workout_id (bloque del catálogo) o pegado en workout_text. REGLA DURA DE LOS METROS: si el coach ha dicho los metros, pásalos en meters_m y se respetan exactos; si NO los ha dicho, llama igualmente y la tool devolverá status='faltan_metros' con la pregunta — PREGÚNTASELA al coach y vuelve a llamar con su respuesta. NUNCA inventes tú los metros. NO persiste: el coach acepta en la card.",
+    "Propone 2-3 CALENTAMIENTOS (o vueltas a la calma) VARIADOS entre sí y coherentes con un entreno de natación concreto, para que el coach los guarde y queden ASOCIADOS a ese bloque del catálogo. Pásale el entreno por workout_id (bloque del catálogo) o pegado en workout_text. METROS (ver LEY: PROPÓN, NO INTERROGUES): si el coach ha dicho los metros, pásalos en meters_m y se respetan exactos; si NO los ha dicho pero SÍ tienes con qué proponerlos (el entreno principal, la celda abierta), PROPÓN un metraje razonable, pásalo en meters_m y DECLÁRALO en tu respuesta ('asumo 600 m; dime si prefieres otro'). Solo si no tienes ninguna base para proponer, omite meters_m y la tool devolverá status='faltan_metros'. Proponer declarándolo está bien; colar un número sin avisar de que es tuyo, no. NO persiste: el coach acepta en la card.",
   inputSchema: z.object({
     kind: z
       .enum(["warmup", "cooldown"])
@@ -929,7 +929,7 @@ export const proposeSwimWarmupsTool = tool({
       .max(3000)
       .optional()
       .describe(
-        "METROS que ha dicho el coach. Pásalos SOLO si los ha dicho: si no, omítelo y la tool pedirá que le preguntes. NUNCA los inventes.",
+        "METROS del calentamiento. Si el coach los ha dicho, los suyos exactos. Si no, un metraje que TÚ propones a partir del entreno principal — y entonces decláralo en tu respuesta ('asumo X m'). Omítelo solo si no tienes con qué proponer: la tool pedirá el dato. Nunca lo pases como si te lo hubiera dicho él.",
       ),
     instruction: z
       .string()
@@ -1096,7 +1096,7 @@ export const proposeSwimWarmupsTool = tool({
  */
 export const generateSwimTechniqueBlockTool = tool({
   description:
-    "Crea un BLOQUE DE TÉCNICA de natación para corregir una CARENCIA concreta que el entrenador ha detectado en un atleta ('se le cae el codo en el agarre', 'necesita respiración bilateral', 'patada floja', 'se le va la cadera'). Devuelve ejercicios NOMBRADOS con su foco, sus cues y su material — nunca '4x50 técnica' a secas. Pásale la carencia EN LAS PALABRAS DEL ENTRENADOR, sin reformularla. REGLA DURA DE LOS METROS: si el coach ha dicho los metros pásalos en meters_m; si ha dicho minutos, pásalos en duration_min; si no ha dicho ninguna de las dos cosas, llama igualmente y la tool devolverá status='faltan_metros' con la pregunta — PREGÚNTASELA y vuelve a llamar. NUNCA inventes tú los metros. NO persiste: el coach acepta en la card.",
+    "Crea un BLOQUE DE TÉCNICA de natación para corregir una CARENCIA concreta que el entrenador ha detectado en un atleta ('se le cae el codo en el agarre', 'necesita respiración bilateral', 'patada floja', 'se le va la cadera'). Devuelve ejercicios NOMBRADOS con su foco, sus cues y su material — nunca '4x50 técnica' a secas. Pásale la carencia EN LAS PALABRAS DEL ENTRENADOR, sin reformularla. METROS (ver LEY: PROPÓN, NO INTERROGUES): si el coach ha dicho los metros pásalos en meters_m; si ha dicho minutos, en duration_min. Si no ha dicho ninguna de las dos pero SÍ tienes contexto (la celda abierta, el entreno del que habláis), PROPÓN un tamaño razonable para un bloque de técnica y DECLÁRALO en tu respuesta ('asumo 600 m; dime si prefieres otro'). Omite ambos solo si no tienes con qué proponer: la tool devolverá status='faltan_metros'. Proponer declarándolo está bien; colar un número sin avisar de que es tuyo, no. NO persiste: el coach acepta en la card.",
   inputSchema: z.object({
     carencia: z
       .string()
@@ -1111,7 +1111,7 @@ export const generateSwimTechniqueBlockTool = tool({
       .min(100)
       .max(3000)
       .optional()
-      .describe("METROS del bloque, SOLO si el coach los ha dicho. Nunca los inventes."),
+      .describe("METROS del bloque: los del coach si los dijo, o los que TÚ propongas — y entonces decláralo en tu respuesta. Omítelo solo si no tienes con qué proponer. Nunca lo pases como si te lo hubiera dicho él."),
     duration_min: z
       .number()
       .int()

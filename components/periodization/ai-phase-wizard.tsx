@@ -111,7 +111,7 @@ function qualityColor(score: number | null): string {
 
 const SUB_SCORE_LABELS: Record<string, string> = {
   ramp_rate: "Progresión de carga",
-  taper_compliance: "Afinamiento",
+  taper_compliance: "Puesta a punto",
   loading_pattern: "Patrón de carga",
   zone_distribution: "Distribución de zonas",
   event_proximity: "Proximidad de eventos",

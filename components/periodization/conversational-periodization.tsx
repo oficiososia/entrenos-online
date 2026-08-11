@@ -232,6 +232,19 @@ interface MesoDraft {
  *     tier al final (antes: bloques rígidos de 4 semanas que ciclaban fases y
  *     se inventaban un segundo pico).
  *
+ * FIX (2026-08-10, "camino de creación que cayó en el fallback antiguo" —
+ * hermano del bug evs[0]/banda larga): esta función NO reenviaba
+ * `event_distance`/`event_tier` a `buildMesocycleStructure`, a pesar del
+ * comentario de arriba ("EXACTAMENTE la lógica... del diálogo clásico") — el
+ * diálogo clásico (`applyProposal`, new-periodization-dialog.tsx) SÍ los
+ * pasa. Sin metodología (`buildAnchoredDefaultMacro`), el taper se calibraba
+ * con `distance=null` (cae a "custom", 7 días) y `tier="A"` por defecto en
+ * vez de la distancia/prioridad REAL que el coach ya tenía en el lienzo —
+ * silencioso porque casi siempre hay metodología seleccionada y
+ * `proposeMesocycleStructure` no consume distancia (reparte por ratio fijo),
+ * así que el síntoma solo aparecía SIN metodología. Ahora replica el diálogo
+ * clásico de verdad.
+ *
  * Siempre devuelve al menos un mesociclo (createPeriodization lo exige).
  */
 function buildMesocycles(args: {
@@ -241,6 +254,10 @@ function buildMesocycles(args: {
   methodology_id: string | null;
   methodologies: MethodologyListItem[];
   trainingPhases: TrainingPhaseLite[];
+  /** Distancia del evento objetivo del borrador — calibra el taper (ver docblock). */
+  event_distance: string | null;
+  /** Prioridad del evento objetivo del borrador (A/B/C) — decide semanas de taper. */
+  event_tier: GoalPriority;
 }): MesoDraft[] {
   return buildMesocycleStructure({
     start_date: args.start_date,
@@ -249,13 +266,15 @@ function buildMesocycles(args: {
     methodology_id: args.methodology_id,
     methodologies: args.methodologies,
     trainingPhases: args.trainingPhases,
+    event_distance: args.event_distance,
+    event_tier: args.event_tier,
   });
 }
 
 /** Lo único del borrador de lo que depende la estructura de mesociclos. */
 type MesoInputs = Pick<
   ConversationalDraft,
-  "start_date" | "end_date" | "event_date" | "methodology_id"
+  "start_date" | "end_date" | "event_date" | "methodology_id" | "distance" | "priority"
 >;
 
 /** ¿La estructura sirve para crear? (al menos un mesociclo bien formado). */
@@ -407,6 +426,8 @@ export function ConversationalPeriodizationSurface({
           methodology_id: d.methodology_id || null,
           methodologies,
           trainingPhases,
+          event_distance: d.distance || null,
+          event_tier: d.priority,
         });
       } catch (err) {
         console.error("[ConversationalPeriodization] buildMesocycles", err);
@@ -847,6 +868,8 @@ export function ConversationalPeriodizationSurface({
         end_date: draft.end_date,
         event_date: draft.event_date,
         methodology_id: draft.methodology_id,
+        distance: draft.distance,
+        priority: draft.priority,
       }),
     [
       computeMesosFor,
@@ -854,6 +877,8 @@ export function ConversationalPeriodizationSurface({
       draft.end_date,
       draft.event_date,
       draft.methodology_id,
+      draft.distance,
+      draft.priority,
     ],
   );
 

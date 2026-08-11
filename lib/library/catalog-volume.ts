@@ -47,3 +47,39 @@ export function cellVolumeRange(
   if (!b || a === b) return a;
   return `${a} → ${b}`;
 }
+
+/**
+ * El volumen del PRINCIPAL de una celda, como NÚMERO crudo (no etiqueta) y en
+ * la unidad que pide la disciplina — el `mainAmount` que
+ * `lib/library/warmup-cooldown-resolver.ts` necesita para escalar el
+ * calentamiento/vuelta a la calma asociados al tamaño real de ESTE peldaño.
+ *
+ * MISMA precedencia que `cellVolumeLabel` (zona canónica del Excel del
+ * entrenador antes que el objetivo del bloque), pero sin la cascada
+ * cross-unidad de esa función (que prueba segundos y LUEGO metros sin mirar
+ * la disciplina — vale para "lo primero que haya" en una etiqueta, no para
+ * escalar: mezclar segundos de una fila y metros de otra daría un ratio sin
+ * sentido). Aquí se pide explícitamente la unidad (`measure`) y solo se mira
+ * el par de campos de esa unidad.
+ */
+export function mainAmountForScaling(
+  row: CellVolumeSource,
+  measure: "meters" | "seconds",
+): number | null {
+  if (measure === "meters") {
+    if (row.zone_volume_meters != null && row.zone_volume_meters > 0) {
+      return row.zone_volume_meters;
+    }
+    if (row.target_volume_meters != null && row.target_volume_meters > 0) {
+      return row.target_volume_meters;
+    }
+    return null;
+  }
+  if (row.zone_volume_seconds != null && row.zone_volume_seconds > 0) {
+    return row.zone_volume_seconds;
+  }
+  if (row.target_duration_seconds != null && row.target_duration_seconds > 0) {
+    return row.target_duration_seconds;
+  }
+  return null;
+}

@@ -1,10 +1,10 @@
-import { generateObject } from "ai";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { METHODOLOGY_CODES } from "@/lib/methodologies/queries";
 
 // ---------------------------------------------------------------------------
@@ -189,7 +189,11 @@ ${whenNotToUse
 Recomienda la metodología principal + hasta 2 alternativas para este atleta concreto. Sé específico, no genérico.`;
 
   // 6. Generate suggestion
-  const { object, usage } = await generateObject({
+  // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
+  // 2026-08-11): antes sin guarda — un cuelgue aquí dejaba la petición sin
+  // responder nunca; ahora el timeout produce un error (500) en vez de
+  // colgar el request indefinidamente.
+  const { object, usage } = await generateObjectGuarded({
     model: modelFor("methodology_suggestion"),
     schema: SuggestionSchema,
     system: systemPrompt,

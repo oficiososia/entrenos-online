@@ -514,3 +514,158 @@ describe("buildMesocycleStructure — catálogos de fases alternativos", () => {
     expect(draft[draft.length - 1].phase_code).toBe("descarga");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Taper por distancia — MANDA LA DISTANCIA sobre el ratio de la metodología.
+// Decisión del coach (auditoría audit/plan-olimpico-revision): el bloque
+// "race"/taper con metodología seleccionada dejó de salir SIEMPRE del ratio
+// (~7-10% de las semanas) y ahora sale de `taperWeeksForEvent` cuando se
+// conocen fecha Y distancia del evento. Caso real que lo destapó: un plan
+// OLÍMPICO de 38 semanas con metodología heredaba el taper de un IRONMAN
+// (~3 semanas) porque el ratio no distingue distancias.
+// ---------------------------------------------------------------------------
+
+describe("proposeMesocycleStructure — taper por distancia manda sobre el ratio", () => {
+  /**
+   * Ancla el evento en el ÚLTIMO día del plan generado por `makeInput`. Como
+   * ese fixture arranca en Lunes y dura N*7 días exactos, el fin de plan cae
+   * siempre en Domingo — el reparto hacia atrás (`raceStartMonday`) no sufre
+   * ningún ajuste de "siguiente lunes" y las semanas devueltas son EXACTAS,
+   * no aproximadas (ver comentario en `proposeMesocycleStructure` sobre el
+   * anclaje). Permite comparar cifras exactas de taperWeeksForEvent sin
+   * ruido de redondeo de fechas.
+   */
+  function raceBlockFor(
+    weeks: number,
+    distance: string | null,
+    opts?: {
+      methodology_code?: ProposeInput["methodology_code"];
+      event_tier?: ProposeInput["event_tier"];
+      withEvent?: boolean;
+    },
+  ) {
+    const input = makeInput({
+      weeks,
+      methodology_code: opts?.methodology_code ?? "polarized_80_20",
+    });
+    const result = proposeMesocycleStructure({
+      ...input,
+      event_date: opts?.withEvent === false ? null : input.end_date,
+      event_distance: distance,
+      event_tier: opts?.event_tier,
+    });
+    return result.find((m) => m.meta_phase === "race")!;
+  }
+
+  it("olímpico 38 semanas: taper de 1 semana (A_TAPER_DAYS.olympic = 7 días), no ~3 del ratio", () => {
+    expect(raceBlockFor(38, "olympic").weeks).toBe(1);
+  });
+
+  it("ironman 38 semanas: taper de 3 semanas (14 días + 3ª semana por ventana >=28 sem, doctrina ya existente en taperWeeksForEvent)", () => {
+    expect(raceBlockFor(38, "ironman").weeks).toBe(3);
+  });
+
+  it("misma duración de plan (38 semanas): olímpico e ironman YA NO comparten taper", () => {
+    const olympic = raceBlockFor(38, "olympic");
+    const ironman = raceBlockFor(38, "ironman");
+    expect(olympic.weeks).toBeLessThan(ironman.weeks);
+  });
+
+  it("plan corto (16 semanas), olímpico: taper de 1 semana", () => {
+    expect(raceBlockFor(16, "olympic").weeks).toBe(1);
+  });
+
+  it("plan corto (16 semanas), ironman: taper de 2 semanas (14 días, SIN bonus de 3ª — plan <28 semanas)", () => {
+    expect(raceBlockFor(16, "ironman").weeks).toBe(2);
+  });
+
+  it("el resto de fases absorbe la diferencia: la suma total sigue cuadrando y ninguna fase queda en 0", () => {
+    const cases: Array<[number, string]> = [
+      [38, "olympic"],
+      [38, "ironman"],
+      [16, "olympic"],
+      [16, "ironman"],
+    ];
+    for (const [weeks, distance] of cases) {
+      const input = makeInput({ weeks, methodology_code: "polarized_80_20" });
+      const result = proposeMesocycleStructure({
+        ...input,
+        event_date: input.end_date,
+        event_distance: distance,
+        event_tier: "A",
+      });
+      expect(totalProposedWeeks(result)).toBe(weeks);
+      for (const m of result) {
+        expect(m.weeks).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it("sin evento: se conserva el ratio de la metodología (comportamiento previo intacto)", () => {
+    // race = round(38 * ratios.polarized_80_20.race) = round(38*0.08) = 3
+    expect(raceBlockFor(38, "olympic", { withEvent: false }).weeks).toBe(3);
+  });
+
+  it("con evento pero SIN distancia conocida: también se conserva el ratio — no se inventa una distancia", () => {
+    const withoutDistance = raceBlockFor(38, null);
+    const withoutEvent = raceBlockFor(38, "olympic", { withEvent: false });
+    expect(withoutDistance.weeks).toBe(withoutEvent.weeks); // ambos caen al mismo ratio (3)
+  });
+
+  it("distancia 'custom'/desconocida en la tabla: taperWeeksForEvent la trata como genérica (7 días), no rompe", () => {
+    // 'no-existe' no está en A_TAPER_DAYS → normalizeDistance la mapea a 'custom' (7 días, igual que sprint/olympic)
+    expect(raceBlockFor(38, "no-existe-en-la-tabla").weeks).toBe(1);
+  });
+
+  it("tier B: taper más corto que tier A para la misma distancia larga", () => {
+    const tierA = raceBlockFor(38, "ironman", { event_tier: "A" });
+    const tierB = raceBlockFor(38, "ironman", { event_tier: "B" });
+    expect(tierB.weeks).toBeLessThan(tierA.weeks);
+  });
+
+  it("block_issurin también obedece a la distancia cuando se conoce (mismo mecanismo que RATIOS)", () => {
+    const olympic = raceBlockFor(38, "olympic", { methodology_code: "block_issurin" });
+    const ironman = raceBlockFor(38, "ironman", { methodology_code: "block_issurin" });
+    expect(olympic.weeks).toBe(1);
+    expect(ironman.weeks).toBe(3);
+  });
+});
+
+describe("buildMesocycleStructure — el taper con metodología ahora respeta la distancia (audit/plan-olimpico-revision)", () => {
+  // Reutiliza el mismo patrón lunes→domingo exacto que el resto del fichero
+  // (ver raceBlockFor) para que las fechas devueltas sean exactas.
+  const fixture38 = makeInput({ weeks: 38 });
+
+  function taperSpanDays(draft: ReturnType<typeof buildMesocycleStructure>): number {
+    const taper = draft.find((m) => m.phase_code === "descarga")!;
+    return (Date.parse(taper.end_date) - Date.parse(taper.start_date)) / 86_400_000 + 1;
+  }
+
+  it("plan olímpico de 38 semanas CON metodología: taper de 7 días (1 semana), ya no ~21 (3 semanas) del ratio", () => {
+    const draft = buildMesocycleStructure({
+      start_date: fixture38.start_date,
+      end_date: fixture38.end_date,
+      event_date: fixture38.end_date,
+      methodology_id: "m-cejuela",
+      methodologies: METHODOLOGIES,
+      trainingPhases: STANDARD_PHASES,
+      event_distance: "olympic",
+      event_tier: "A",
+    });
+    expect(taperSpanDays(draft)).toBe(7);
+  });
+
+  it("plan ironman de 38 semanas, MISMA metodología y duración: taper de 21 días (3 semanas) — ya no coincide con el olímpico", () => {
+    const draft = buildMesocycleStructure({
+      start_date: fixture38.start_date,
+      end_date: fixture38.end_date,
+      event_date: fixture38.end_date,
+      methodology_id: "m-cejuela",
+      methodologies: METHODOLOGIES,
+      trainingPhases: STANDARD_PHASES,
+      event_distance: "ironman",
+      event_tier: "A",
+    });
+    expect(taperSpanDays(draft)).toBe(21);
+  });
+});

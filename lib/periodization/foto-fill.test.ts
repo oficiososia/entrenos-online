@@ -1143,3 +1143,148 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     expect(hardTotalOf(cells)).toBeLessThanOrEqual(2);
   });
 });
+
+// ─── bugfix/taper-sin-intensidad — plaza escasa ya no es todo-o-nada ───────
+//
+// Reproduce, con los % REALES de dos planes del coach (auditoría
+// plan-olimpico-revision, engram #1599), el bug que `rotateScarceBand`
+// arregla: fuera de `HARD_FLOOR_PHASES` (build/peak) en calidad, y siempre en
+// el eje aeróbico Z1↔Z2, `allocateSessionsByZone` repartía la(s) plaza(s)
+// escasa(s) por PESO PURO — la MISMA zona ganaba TODAS las semanas del bloque
+// y las demás quedaban a CERO de forma permanente, no por doctrina sino por
+// ser la primera en una lista ordenada por peso. Cada caso de abajo documenta
+// el "ANTES" (el reparto que salía, verificado a mano contra el código previo
+// al fix) y afirma el "DESPUÉS" (el reparto real que sale hoy).
+describe("bugfix/taper-sin-intensidad — rotación de plaza escasa (3 casos reales)", () => {
+  function totalsByZone(cells: ReturnType<typeof computeZoneDistribution>, zones: string[]) {
+    const out: Record<string, number> = {};
+    for (const z of zones) out[z] = 0;
+    for (const c of cells) if (out[c.zone_code] !== undefined) out[c.zone_code] += c.sessions;
+    return out;
+  }
+  const TRI = ["natacion", "ciclismo", "carrera"];
+
+  it("CASO 1 (taper olímpico, 3 semanas, 2 sesiones/disciplina): Z1 deja de estar a cero", () => {
+    // % REALES del plan (Cejuela corta, taper): objetivo Z1 21,3 / Z2 48,3 /
+    // Z3 7,2 / Z4 10,3 / Z5 4,8 / Z6 6,4 / Z7 1,6.
+    const ZONES = [
+      { zone_code: "Z1", target_pct: 21.3 },
+      { zone_code: "Z2", target_pct: 48.3 },
+      { zone_code: "Z3", target_pct: 7.2 },
+      { zone_code: "Z4", target_pct: 10.3 },
+      { zone_code: "Z5", target_pct: 4.8 },
+      { zone_code: "Z6", target_pct: 6.4 },
+      { zone_code: "Z7", target_pct: 1.6 },
+    ];
+    const weeks: FotoFillWeekInput[] = [0, 1, 2].map((i) => ({
+      microcycle_id: `taper-${i}`,
+      microcycle_type: "AJUSTE",
+      phase: "taper",
+      zone_targets: ZONES,
+      planned_sessions_by_discipline: { natacion: 2, ciclismo: 2, carrera: 2 },
+    }));
+    const cells = computeZoneDistribution(weeks, { disciplines: TRI });
+    const totals = totalsByZone(cells, ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"]);
+
+    // ANTES (código previo a este fix, verificado a mano): con 2 sesiones/sem
+    // y disciplina, la plaza de calidad (1) SIEMPRE caía en Z4 (mayor peso
+    // post-AJUSTE entre Z3/Z4/Z5/Z6/Z7) y la aeróbica (1) SIEMPRE en Z2 (suelo
+    // fijo de `Z2_COVERAGE_MIN_WEIGHT`) — LAS TRES semanas, las tres
+    // disciplinas: Z1=0, Z2=100% del aeróbico, Z4=100% de la calidad,
+    // Z3=Z5=Z6=Z7=0. Exactamente lo que reportó la auditoría (real 50/50
+    // Z2+Z4, Z1 — el 21,3%, la mayor entre las que quedaban a cero — a cero).
+    //
+    // DESPUÉS (este test, valores reales de `computeZoneDistribution`):
+    //   Z1=6  Z2=3  Z3=3  Z4=4  Z5=0  Z6=2  Z7=0   (18 sesiones en total)
+    // Z1 pasa de 0 a 6 (33% del total, 67% del aeróbico) — deja de estar a
+    // cero sin dejar de reflejar que Z2 pesa más (48,3% vs 21,3%): dentro del
+    // aeróbico Z1 gana más turnos que Z2 porque `AEROBIC_SESSION_WEIGHT`
+    // (doctrina YA existente, no tocada por este fix) da a Z1 más peso de
+    // SESIONES — ver su docstring. La calidad deja de ser monocultivo de Z4:
+    // Z3 y Z6 (las zonas que de verdad compiten, peso ≥ mitad de Z4 tras el
+    // shift de AJUSTE) también aparecen. Z5 y Z7 — genuinamente marginales,
+    // por debajo del umbral — siguen en cero: el fix no es "todos algo", es
+    // "quien compite de verdad se turna".
+    expect(totals).toEqual({ Z1: 6, Z2: 3, Z3: 3, Z4: 4, Z5: 0, Z6: 2, Z7: 0 });
+    expect(totals.Z1).toBeGreaterThan(0); // el requisito explícito del encargo
+    // Y no es un accidente de 1 sola semana: Z1 aparece en 2 de las 3.
+    const weeksWithZ1 = new Set(cells.filter((c) => c.zone_code === "Z1").map((c) => c.microcycle_id));
+    expect(weeksWithZ1.size).toBe(2);
+  });
+
+  it("CASO 2 (taper Ironman, 3 semanas, 2 sesiones/disciplina): Z4 aparece", () => {
+    // % REALES del plan (Cejuela larga, taper): objetivo Z1 12,4 / Z2 39,7 /
+    // Z3 28,5 / Z4 19,4.
+    const ZONES = [
+      { zone_code: "Z1", target_pct: 12.4 },
+      { zone_code: "Z2", target_pct: 39.7 },
+      { zone_code: "Z3", target_pct: 28.5 },
+      { zone_code: "Z4", target_pct: 19.4 },
+    ];
+    const weeks: FotoFillWeekInput[] = [0, 1, 2].map((i) => ({
+      microcycle_id: `taper-${i}`,
+      microcycle_type: "AJUSTE",
+      phase: "taper",
+      zone_targets: ZONES,
+      planned_sessions_by_discipline: { natacion: 2, ciclismo: 2, carrera: 2 },
+    }));
+    const cells = computeZoneDistribution(weeks, { disciplines: TRI });
+    const totals = totalsByZone(cells, ["Z1", "Z2", "Z3", "Z4"]);
+
+    // ANTES: la plaza de calidad (1) SIEMPRE caía en Z3 (28,5% > 19,4%) —
+    // Z4 a CERO las tres semanas, las tres disciplinas. La aeróbica (1)
+    // SIEMPRE en Z2 (suelo fijo) — Z1 a cero. Coincide con lo reportado:
+    // "real = SOLO Z2+Z3, Z4 (el umbral que el taper debe ensayar) = 0".
+    //
+    // DESPUÉS: Z1=6  Z2=3  Z3=6  Z4=3   (18 sesiones en total). Z4 pasa de 0
+    // a 3 (1 de cada 3 semanas, en las tres disciplinas) — dentro de la
+    // calidad, Z3 sigue ganando más turnos que Z4 (28,5% > 19,4%, ratio 0,68
+    // por encima del umbral de disputa) pero YA NO se lleva el 100%.
+    expect(totals).toEqual({ Z1: 6, Z2: 3, Z3: 6, Z4: 3 });
+    expect(totals.Z4).toBeGreaterThan(0); // el requisito explícito del encargo
+    const weeksWithZ4 = new Set(cells.filter((c) => c.zone_code === "Z4").map((c) => c.microcycle_id));
+    expect(weeksWithZ4.size).toBe(1);
+  });
+
+  it("CASO 3 (base olímpico, 4 semanas, 4 sesiones/disciplina): Z3/Z4 dejan de ser 26%/4%", () => {
+    // % REALES del plan (Cejuela corta, base): objetivo Z1 26 / Z2 58 / Z3 8
+    // / Z4 6. El real reportado por la auditoría (agregado del bloque base)
+    // era Z3 26,2% / Z4 3,8% — Z3 más de 4x su objetivo, Z4 hundido por
+    // debajo del suyo — mismo mecanismo de peso-puro en la calidad.
+    const ZONES = [
+      { zone_code: "Z1", target_pct: 26 },
+      { zone_code: "Z2", target_pct: 58 },
+      { zone_code: "Z3", target_pct: 8 },
+      { zone_code: "Z4", target_pct: 6 },
+    ];
+    const weeks: FotoFillWeekInput[] = [0, 1, 2, 3].map((i) => ({
+      microcycle_id: `base-${i}`,
+      microcycle_type: "CARGA",
+      phase: "base",
+      zone_targets: ZONES,
+      planned_sessions_by_discipline: { natacion: 4, ciclismo: 4, carrera: 4 },
+    }));
+    const cells = computeZoneDistribution(weeks, { disciplines: TRI });
+    const totals = totalsByZone(cells, ["Z1", "Z2", "Z3", "Z4"]);
+
+    // ANTES: la plaza de calidad (1 de 4 sesiones/semana) SIEMPRE caía en Z3
+    // (8% > 6%) — Z4 a un mínimo casi nulo (solo aparecía si nQuality subía
+    // a 2 alguna semana atípica), Z3 con TODAS las semanas de calidad para
+    // sí. El eje Z1↔Z2 no cambia (aLeft=3 esta semana, nunca escaso: el
+    // suelo de Z2 sigue exactamente igual, este fix no lo toca ahí).
+    //
+    // DESPUÉS: Z1=12  Z2=24  Z3=6  Z4=6   (48 sesiones en total). Z3 y Z4 se
+    // turnan la plaza escasa 50/50 exacto a lo largo del bloque de 4 semanas
+    // (offset par/impar de `rotateScarceBand`) — muy lejos del ~87%/13% que
+    // salía antes (26,2 vs 3,8 sobre ~30% de sesiones de calidad).
+    expect(totals).toEqual({ Z1: 12, Z2: 24, Z3: 6, Z4: 6 });
+    expect(totals.Z4).toBeGreaterThan(0);
+    // El eje aeróbico (Z1 26% / Z2 58%, aLeft=3 cada semana → NUNCA escaso
+    // con este nº de sesiones) es idéntico semana a semana: este fix no lo
+    // toca cuando hay hueco de sobra, solo cuando la plaza es única.
+    const z1PerWeek = weeks.map((w) =>
+      cells.filter((c) => c.microcycle_id === w.microcycle_id && c.zone_code === "Z1").reduce((a, c) => a + c.sessions, 0),
+    );
+    expect(new Set(z1PerWeek).size).toBe(1); // el mismo valor las 4 semanas
+  });
+});

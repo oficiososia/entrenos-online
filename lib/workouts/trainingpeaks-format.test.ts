@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { WorkoutStructure } from "@/lib/workouts/structure"
+import type { ZoneDefinitionsByDiscipline } from "@/lib/export/trainingpeaks"
 import {
   composeTrainingPeaksSession,
   pieceToTrainingPeaks,
@@ -154,7 +155,7 @@ describe("structureToTrainingPeaksLaps — metric (potencia vs FC)", () => {
     expect(out).not.toContain("PZ4")
   })
 
-  it("una rampa de potencia conserva el prefijo P en ambos extremos", () => {
+  it("una rampa de potencia conserva el prefijo P en ambos extremos, con su % de FTP", () => {
     const structure: WorkoutStructure = {
       version: 1,
       steps: [
@@ -166,7 +167,8 @@ describe("structureToTrainingPeaksLaps — metric (potencia vs FC)", () => {
       ],
     }
     const out = structureToTrainingPeaksLaps(structure, "ciclismo")
-    expect(out).toContain("progresivo PZ5 → PZ6")
+    // Z5 ciclismo: 105-112% FTP. Z6 ciclismo: 112-120% FTP.
+    expect(out).toBe("progresivo PZ5 (105-112% FTP) → PZ6 (112-120% FTP)")
   })
 
   it("no ensucia natación/carrera sin metric explícito (regresión de los tests previos)", () => {
@@ -177,6 +179,149 @@ describe("structureToTrainingPeaksLaps — metric (potencia vs FC)", () => {
     const out = structureToTrainingPeaksLaps(structure, "natacion")
     expect(out).toContain("@ Z2")
     expect(out).not.toContain("P")
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* % del umbral al copiar (docs/specs/trainingpeaks-export/notacion-estilo-tp.md, opción 2) */
+/* -------------------------------------------------------------------------- */
+
+describe("structureToTrainingPeaksLaps — % del umbral (opción 2: solo al copiar)", () => {
+  // Los 3 fixtures de abajo son estructuras REALES del catálogo (Supabase
+  // nlxoxzvtykvjuzbwkubs, `workouts.structure`, solo lectura) — no inventadas.
+
+  it("natación (workout #2 del catálogo, \"3x(100Z6 r=100Z1 + 6x25 Z6 C/45\\\")R=200Z1\"): el umbral de piscina es CSS, no 'umbral' genérico", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 3,
+          children: [
+            { type: "interval", target: { zone: "Z6" }, distance_m: 100 },
+            { type: "rest", target: { zone: "Z1" }, distance_m: 100 },
+            {
+              type: "repeat",
+              reps: 6,
+              children: [
+                { type: "interval", target: { zone: "Z6" }, distance_m: 25, send_off_s: 45 },
+              ],
+            },
+            { type: "rest", target: { zone: "Z1" }, distance_m: 200 },
+          ],
+        },
+      ],
+    }
+    const out = structureToTrainingPeaksLaps(structure, "natacion")
+    expect(out).toBe(
+      '3x (100m @ Z6 (112-120% CSS) + descanso 100m @ Z1 (60-75% CSS) + 6x 25m @ Z6 (112-120% CSS) c/45" + descanso 200m @ Z1 (60-75% CSS))',
+    )
+  })
+
+  it("ciclismo con potencia (workout #661, \"2x4x30\\\" PZ6 cuesta 3-4% r'=1' PZ2 R'=3' Z1\"): PZ lleva % FTP, la Z1 final sin metric NO inventa uno", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 2,
+          children: [
+            {
+              type: "repeat",
+              reps: 4,
+              children: [
+                {
+                  type: "interval",
+                  target: { zone: "Z6", metric: "power", modifier: "cuesta 3-4%" },
+                  duration_s: 30,
+                },
+                { type: "rest", target: { zone: "Z2", metric: "power" }, duration_s: 60 },
+              ],
+            },
+          ],
+        },
+        { type: "rest", target: { zone: "Z1" }, duration_s: 180 },
+      ],
+    }
+    const out = structureToTrainingPeaksLaps(structure, "ciclismo")
+    expect(out).toBe(
+      "2x (4x 30\" @ PZ6 (112-120% FTP) cuesta 3-4% / descanso 1' @ PZ2 (75-85% FTP))\ndescanso 3' @ Z1",
+    )
+    // La Z1 de cierre no lleva metric "power": zona ambigua (FC/RPE), sin
+    // tabla — nunca se le inventa un % de FTP.
+    expect(out).not.toMatch(/Z1 \(/)
+  })
+
+  it("carrera con series por distancia (workout #1370, \"4x(1000Z4 r=2’ +2x500Z4 r=1’)R=2’Z1\"): usa 'umbral' (sin nombre propio equivalente a CSS)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", target: { zone: "Z4" }, distance_m: 1000 },
+            { type: "rest", duration_s: 120 },
+            {
+              type: "repeat",
+              reps: 2,
+              children: [
+                { type: "interval", target: { zone: "Z4" }, distance_m: 500 },
+                { type: "rest", duration_s: 60 },
+              ],
+            },
+            { type: "rest", target: { zone: "Z1" }, duration_s: 120 },
+          ],
+        },
+      ],
+    }
+    const out = structureToTrainingPeaksLaps(structure, "carrera")
+    expect(out).toBe(
+      "4x (1000m @ Z4 (94-105% umbral) + descanso 2' + 2x 500m @ Z4 (94-105% umbral) / descanso 1' + descanso 2' @ Z1 (60-75% umbral))",
+    )
+  })
+
+  it("metric 'hr' explícito nunca lleva %: no hay tabla de umbral de FC en este modelo", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [{ type: "interval", duration_s: 300, target: { zone: "Z4", metric: "hr" } }],
+    }
+    const out = structureToTrainingPeaksLaps(structure, "carrera")
+    expect(out).toBe("5' @ Z4")
+    expect(out).not.toContain("%")
+  })
+
+  it("zona sin definición en la tabla cae a la zona sola, nunca inventa un %", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [{ type: "interval", distance_m: 200, target: { zone: "Z4" } }],
+    }
+    const sinDefiniciones: ZoneDefinitionsByDiscipline = new Map()
+    const out = structureToTrainingPeaksLaps(structure, "natacion", sinDefiniciones)
+    expect(out).toBe("200m @ Z4")
+  })
+
+  it("acepta una tabla de definiciones custom por el 3er parámetro (misma fuente que lib/export/trainingpeaks.ts)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [{ type: "interval", duration_s: 60, target: { zone: "Z4" } }],
+    }
+    const custom: ZoneDefinitionsByDiscipline = new Map([
+      ["carrera", new Map([["Z4", { zoneCode: "Z4", pctLow: 0.9, pctHigh: 1.0 }]])],
+    ]);
+    const out = structureToTrainingPeaksLaps(structure, "carrera", custom)
+    expect(out).toBe("1' @ Z4 (90-100% umbral)")
+  })
+
+  it("una rampa sin metric explícito en ciclismo tampoco inventa % (zona ambigua FC/RPE)", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "ramp", ramp_from: { zone: "Z2" }, ramp_to: { zone: "Z5" } },
+      ],
+    }
+    const out = structureToTrainingPeaksLaps(structure, "ciclismo")
+    expect(out).toBe("progresivo Z2 → Z5")
   })
 })
 

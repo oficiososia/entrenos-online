@@ -52,7 +52,11 @@ import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/metho
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
 import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
 import { resolveDeclaredLimiter, resolveDisciplineLevels } from "@/lib/periodization/seed-plan-volume-core";
-import { selectPlanTargetEvent, type GoalEventForTargetSelection } from "@/lib/periodization/resolve-target-event";
+import {
+  describeTargetEventAmbiguity,
+  selectPlanTargetEvent,
+  type GoalEventForTargetSelection,
+} from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
 export interface ReseedPlanZoneTargetsResult {
@@ -153,12 +157,23 @@ export async function reseedPlanZoneTargets(
   //    (selectPlanTargetEvent, fuente única con el fix de 2026-07-26).
   const { data: evRows, error: evErr } = await supabase
     .from("athlete_goal_events")
-    .select("distance, periodization_id, sport, event_date")
+    .select("distance, periodization_id, sport, event_date, created_at")
     .eq("athlete_id", plan.athlete_id);
   if (evErr) return { ok: false, reseeded: 0, band: "all", error: `athlete_goal_events: ${evErr.message}` };
   const evs = (evRows ?? []) as Array<GoalEventForTargetSelection & { sport: string | null }>;
   const linked = selectPlanTargetEvent(evs, plan.id, plan.start_date, plan.end_date);
   const band = distanceToBand(linked?.distance ?? null);
+  // TRAZADO (no silencioso) — mismo criterio que createPeriodization (ver su
+  // comentario gemelo en app/(app)/periodization/actions.ts).
+  const ambiguity = describeTargetEventAmbiguity(evs, linked);
+  if (ambiguity) {
+    console.warn(
+      `[reseedPlanZoneTargets] selectPlanTargetEvent: ambiguedad real en athlete_id=${plan.athlete_id} — ` +
+        `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+        `event_date=${ambiguity.event_date}. Elegido por creado-más-reciente: ` +
+        `distance=${ambiguity.selected_distance ?? "custom"} (periodization_id=${periodizationId}).`,
+    );
+  }
 
   // 5. Limitador declarado del atleta + gap_normalizado (D-A) — mismo camino
   //    que createPeriodization (resolveDeclaredLimiter + resolveDisciplineLevels

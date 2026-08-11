@@ -40,7 +40,7 @@ import {
   strengthDoseForStep,
   type StrengthPlacementDay,
 } from "./strength-volume";
-import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
+import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
 import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile } from "../athletes/injuries";
@@ -126,7 +126,7 @@ export async function assignStrengthSessions(
   const mesoIds = mesos.map((m) => m.id);
   if (mesoIds.length === 0) return { ok: false, error: "El plan no tiene mesociclos." };
 
-  const strengthPhaseByMeso = await resolveStrengthPhases(supabase, mesos);
+  const { strengthPhaseByMeso, motorPhaseByMeso } = await resolveStrengthPhases(supabase, mesos);
 
   const { data: microRows } = await supabase
     .from("microcycles")
@@ -278,7 +278,19 @@ export async function assignStrengthSessions(
     const step = stepByMicro.get(micro.id) ?? 0;
     const dose = strengthDoseForStep(step);
     const phase = strengthPhaseByMeso.get(micro.mesocycle_id) ?? "aa";
-    const days = placeStrengthSessions(schedByMicro.get(micro.id) ?? [], nGym, availableDays);
+    // Tope compartido dia/sesiones (fix "fuerza apilada" — ver docblock de
+    // placeStrengthSessions): MISMO umbral que capSessionsByDays aplica a
+    // natacion/ciclismo/carrera al sembrar la foto (seed-plan-volume-core.ts:
+    // `phase === "taper" ? 1 : 2`) — en descarga, ningun dia (fuerza incluida)
+    // deberia superar 1 sesion; el resto de fases, 2.
+    const motorPhase = motorPhaseByMeso.get(micro.mesocycle_id) ?? "base";
+    const maxSessionsPerDay = motorPhase === "taper" ? 1 : 2;
+    const days = placeStrengthSessions(
+      schedByMicro.get(micro.id) ?? [],
+      nGym,
+      availableDays,
+      maxSessionsPerDay,
+    );
     let sessionIdx = 0;
     for (const day of days) {
       const scheduledDate = addDays(micro.week_start, day - 1);
@@ -337,7 +349,11 @@ export async function assignStrengthSessions(
 }
 
 /**
- * Fase de FUERZA de cada mesociclo.
+ * Fase de FUERZA de cada mesociclo — y, de paso, su meta-fase de motor CRUDA
+ * (`motorPhaseByMeso`): el llamante la necesita para el tope compartido de
+ * sesiones/dia (`descarga`/taper → 1, resto → 2, ver docblock de
+ * `placeStrengthSessions`), y recalcularla aparte duplicaria el mismo salto
+ * `phase_id` -> `training_phases.code` -> `motorPhaseFromTrainingPhaseCode`.
  *
  * Dos saltos: `mesocycles.phase_id` -> `training_phases.code` -> meta-fase del
  * motor -> fase de fuerza. El segundo salto necesita ademas el INDICE del
@@ -345,14 +361,16 @@ export async function assignStrengthSessions(
  * (inicio)" = adaptacion anatomica de "base tardia" = fuerza maxima, y eso no
  * es una fase distinta en nuestro modelo (ver `strengthPhaseForMotorPhase`).
  *
- * No-fatal: si `training_phases` no responde, todos caen a `aa`, que es la fase
- * mas conservadora (circuito ligero). Nunca prescribe pesado por error.
+ * No-fatal: si `training_phases` no responde, todos caen a `aa`/`base`, que
+ * son los valores mas conservadores. Nunca prescribe pesado ni recorta el
+ * tope de sesiones por error.
  */
 async function resolveStrengthPhases(
   supabase: SupabaseLike,
   mesos: ReadonlyArray<{ id: string; phase_id: number | null; order_index: number | null }>,
-): Promise<Map<string, StrengthPhase>> {
-  const out = new Map<string, StrengthPhase>();
+): Promise<{ strengthPhaseByMeso: Map<string, StrengthPhase>; motorPhaseByMeso: Map<string, MotorPhase> }> {
+  const strengthPhaseByMeso = new Map<string, StrengthPhase>();
+  const motorPhaseByMeso = new Map<string, MotorPhase>();
 
   const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
   const codeById = new Map(
@@ -379,10 +397,11 @@ async function resolveStrengthPhases(
     const motor = motorPhaseFromTrainingPhaseCode(
       m.phase_id != null ? codeById.get(m.phase_id) : null,
     );
-    out.set(m.id, strengthPhaseForMotorPhase(motor, runIndex));
+    motorPhaseByMeso.set(m.id, motor);
+    strengthPhaseByMeso.set(m.id, strengthPhaseForMotorPhase(motor, runIndex));
   }
 
-  return out;
+  return { strengthPhaseByMeso, motorPhaseByMeso };
 }
 
 /**

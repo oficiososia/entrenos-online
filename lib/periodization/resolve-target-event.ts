@@ -23,6 +23,39 @@
  * ventana del plan. La fecha fin del plan ≈ día de carrera (ahí ancla el
  * taper) → el evento más cercano a `endDate`, priorizando los que caen
  * dentro de `[startDate, endDate]`.
+ *
+ * ─────────────────────────────────────────────────────────────────────────
+ * SEGUNDO HERMANO DEL BUG (2026-08-10, caso real "Olimpico Vitoria Prueba
+ * 2"): la proximidad de fecha desempata entre distancias DISTINTAS, pero NO
+ * dice qué hacer cuando dos (o más) candidatos comparten la MISMA
+ * `event_date` — un atleta puede tener varias carreras de un mismo fin de
+ * semana probadas/registradas (p.ej. 3 "Ironman de Vitoria" duplicados +
+ * el "Olimpico de Vitoria" real, los 4 con idéntica `event_date`). Antes de
+ * este fix, `Array.prototype.sort` (estable) resolvía ese empate por el
+ * orden en que la consulta devolvía las filas — arbitrario en la práctica,
+ * y en el caso real cogió uno de los Ironman.
+ *
+ * DESEMPATE ELEGIDO: el candidato creado MÁS RECIENTEMENTE
+ * (`created_at` desc), cuando está disponible. Justificación: de los
+ * candidatos que ya perdieron el criterio de proximidad (misma fecha), el
+ * más recientemente creado es la señal más fuerte de "esto es lo que el
+ * coach acaba de asociar a ESTE plan" — mucho más fiable que un duplicado de
+ * prueba o la carrera de otro plan que resulta caer el mismo día. `evs[0]`
+ * vs "más reciente" NO es la misma pregunta que "draft manda": el borrador
+ * (cuando existe) se resuelve ANTES de llegar aquí — ver
+ * `app/(app)/periodization/actions.ts` — así que esta función solo entra en
+ * juego cuando NO hay borrador, y ahí "más reciente" es el único criterio
+ * disponible con algo de señal real.
+ *
+ * `created_at` es OPCIONAL en `GoalEventForTargetSelection` — retrocompatible
+ * a propósito: los llamantes que no lo seleccionen (algunos de solo lectura,
+ * p.ej. `lib/ai/season-brief.ts`) siguen compilando y se comportan EXACTAMENTE
+ * como antes (empate por orden estable de `events`). Solo los llamantes que
+ * SÍ lo aportan ganan el desempate por recencia.
+ *
+ * TRAZABILIDAD: esta función sigue siendo pura (sin console, sin DB) — usa
+ * `describeTargetEventAmbiguity` (más abajo) para detectar el caso ambiguo y
+ * loguearlo desde el llamante en vez de dejarlo pasar en silencio.
  */
 
 /** Forma mínima de una fila de `athlete_goal_events` que esta selección necesita. */
@@ -30,6 +63,13 @@ export interface GoalEventForTargetSelection {
   distance: string | null;
   periodization_id: string | null;
   event_date: string | null;
+  /**
+   * Cuándo se creó esta fila. Opcional: desempata candidatos con la MISMA
+   * `event_date` (ver docblock del módulo). Ausente = el llamante no lo
+   * seleccionó todavía → ese desempate concreto no se aplica y el resto del
+   * comportamiento es idéntico al de siempre.
+   */
+  created_at?: string | null;
 }
 
 /**
@@ -45,6 +85,11 @@ export interface GoalEventForTargetSelection {
  *      desempatando por cercanía a `endDate`.
  *   3. El evento con `event_date` más cercana a `endDate` aunque caiga fuera
  *      de la ventana del plan.
+ *   3b. Empate EXACTO de proximidad (típicamente, misma `event_date`): el
+ *       creado más recientemente (`created_at` desc) cuando el campo está
+ *       disponible — ver "SEGUNDO HERMANO DEL BUG" arriba. Sin `created_at`,
+ *       conserva el orden estable previo (idéntico al comportamiento previo
+ *       al fix).
  *   4. El primer evento del atleta (`events[0]`), sin ninguna señal de
  *      fecha — último recurso, igual que el comportamiento previo al fix.
  *   5. `null` si el atleta no tiene eventos.
@@ -65,7 +110,16 @@ export function selectPlanTargetEvent<T extends GoalEventForTargetSelection>(
     const aIn = da >= startMs && da <= endMs ? 0 : 1;
     const bIn = db >= startMs && db <= endMs ? 0 : 1;
     if (aIn !== bIn) return aIn - bIn;
-    return Math.abs(da - endMs) - Math.abs(db - endMs);
+    const proximityDiff = Math.abs(da - endMs) - Math.abs(db - endMs);
+    if (proximityDiff !== 0) return proximityDiff;
+    // 3b. Empate exacto (normalmente: misma event_date) — desempata por
+    // creado-mas-reciente cuando el dato está disponible. `Number.isFinite`
+    // en vez de un `??`/truthy check porque created_at inválido/ausente debe
+    // degradar al orden estable, nunca colarse como NaN en la resta.
+    const ca = a.created_at ? Date.parse(a.created_at) : NaN;
+    const cb = b.created_at ? Date.parse(b.created_at) : NaN;
+    if (Number.isFinite(ca) && Number.isFinite(cb) && ca !== cb) return cb - ca; // desc
+    return 0; // sin created_at (o empatados) — sort() es estable: conserva el orden de entrada
   });
   return (
     events.find((e) => e.periodization_id === periodizationId) ??
@@ -73,4 +127,43 @@ export function selectPlanTargetEvent<T extends GoalEventForTargetSelection>(
     events[0] ??
     null
   );
+}
+
+/** Ambigüedad real detectada por `describeTargetEventAmbiguity`. */
+export interface TargetEventAmbiguityWarning {
+  /** `event_date` compartida por los candidatos ambiguos. */
+  event_date: string;
+  /** Distancias distintas que compiten por esa misma fecha (incluida la elegida). */
+  distances: string[];
+  /** Distancia que finalmente ganó (la del evento seleccionado). */
+  selected_distance: string | null;
+}
+
+/**
+ * Detecta si la selección de `selectPlanTargetEvent` fue AMBIGUA: entre
+ * `events` hay ≥2 candidatos con la MISMA `event_date` que el elegido pero
+ * DISTINTA `distance` — la situación real que descubrió "Olimpico Vitoria
+ * Prueba 2" (3 "Ironman de Vitoria" + el "Olimpico de Vitoria", los 4 el
+ * mismo día). El desempate de `selectPlanTargetEvent` (created_at desc) ya
+ * resuelve el caso con un criterio defendible; esta función solo sirve para
+ * que el llamante lo TRACE (console.warn) en vez de dejarlo pasar en
+ * silencio — no cambia la selección.
+ *
+ * Pura: no vuelve a ordenar ni a elegir, solo inspecciona `events` y el
+ * resultado ya elegido. `null` cuando no hay ambigüedad (incluye: `selected`
+ * es `null`, o `selected.event_date` es `null`).
+ */
+export function describeTargetEventAmbiguity<T extends GoalEventForTargetSelection>(
+  events: readonly T[],
+  selected: T | null,
+): TargetEventAmbiguityWarning | null {
+  if (!selected?.event_date) return null;
+  const sameDate = events.filter((e) => e.event_date === selected.event_date);
+  const distances = [...new Set(sameDate.map((e) => e.distance ?? "custom"))];
+  if (distances.length <= 1) return null;
+  return {
+    event_date: selected.event_date,
+    distances,
+    selected_distance: selected.distance,
+  };
 }

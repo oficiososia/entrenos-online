@@ -127,8 +127,18 @@ export const SWIM_GEN_MAX_ATTEMPTS = 2;
  * esfuerzo de razonamiento de gpt-5. Centraliza el anti-cuelgue: ningún call
  * site debe volver a cablear su propio timeout a mano (evita divergencias como
  * el 90 s/120 s que había suelto). En timeout, lanza un error CLARO y rápido.
+ *
+ * EXPORTADA (audit/motores-duplicados, 2026-08-11): antes era privada de este
+ * fichero y `lib/ai/swim/technique-block.ts` no podía importarla — así que
+ * reimplementó su propia llamada a `generateObject`, copiando a mano los
+ * valores (`SWIM_MODEL_MAX_RETRIES`/`SWIM_REASONING_EFFORT`) pero SIN el catch
+ * de timeout de aquí abajo: un abort se colaba como error crudo del SDK en vez
+ * de este mensaje claro. Exportarla permite que technique-block.ts (y
+ * cualquier otro generador de natación futuro) delegue en el mismo sitio en
+ * vez de mantener una copia. Los 5 call sites internos de este fichero no
+ * cambian de comportamiento — siguen llamándola igual.
  */
-async function generateSwimObject<S extends z.ZodType>(args: {
+export async function generateSwimObject<S extends z.ZodType>(args: {
   model: LanguageModelArg;
   schema: S;
   system: string;

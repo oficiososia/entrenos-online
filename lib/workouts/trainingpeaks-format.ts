@@ -26,6 +26,16 @@
  * escribiría" — notación clara tipo `8x100 crol nado palas @ Z3 c/1'40"`. La
  * prioridad es la CLARIDAD y que la natación quede bien (estilo + material
  * visibles inline, porque TP no los modela).
+ *
+ * La intensidad también lleva el % del umbral entre paréntesis cuando hay
+ * tabla para la métrica del target (`Z4 (94-105% umbral)`, `PZ6 (112-120%
+ * FTP)`, `Z6 (112-120% CSS)` en natación) — el cálculo que el coach tenía que
+ * hacer A MANO para teclear el Structured Workout Builder de TP, que ya da la
+ * zona pero nunca el número (`docs/specs/trainingpeaks-export/
+ * notacion-estilo-tp.md`, opción 2). SOLO al copiar: el catálogo/escalera no
+ * cambian, la zona seca sigue siendo su notación de siempre. La tabla de %
+ * es `DEFAULT_ZONE_DEFINITIONS` de `lib/export/trainingpeaks.ts` — la MISMA
+ * que ya usan el CSV y `sessionToPlainText`, una sola fuente.
  */
 
 import type {
@@ -35,6 +45,10 @@ import type {
   SwimEquipment,
 } from "@/lib/workouts/structure"
 import { isValidStructure } from "@/lib/workouts/structure"
+import {
+  DEFAULT_ZONE_DEFINITIONS,
+  type ZoneDefinitionsByDiscipline,
+} from "@/lib/export/trainingpeaks"
 
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera"
 
@@ -60,25 +74,95 @@ function formatMeasure(step: Step): string {
 }
 
 /**
- * Etiqueta legible de intensidad: zona + modificador de texto libre.
+ * Palabra del umbral para el % de una zona, según disciplina + métrica — o
+ * `null` si no hay tabla para esa métrica (y por tanto no hay % que calcular,
+ * nunca se inventa uno).
+ *
+ * El % de `DEFAULT_ZONE_DEFINITIONS` es fracción de VELOCIDAD en natación/
+ * carrera y de FTP en ciclismo (`lib/zones.ts` — `computePaceZone`/
+ * `computePowerZone`, reflejo del seed de `zone_definitions`: "Definición
+ * estándar... velocidad para natación/carrera, FTP para ciclismo"). NO existe
+ * una tabla de % de FC umbral en este modelo (los umbrales guardados son
+ * ritmo/CSS y FTP, nunca pulso — ver columna `athlete_physiology`), así que
+ * `metric: "hr"` nunca produce %.
+ *
+ *  - `metric: "power"` (ciclismo) → "FTP". Fuera de ciclismo no hay tabla de
+ *    potencia → null.
+ *  - `metric: "hr"` → null siempre: no hay tabla de FC en este modelo.
+ *  - sin metric (implícito — el caso de hoy; el parser nunca emite "pace"
+ *    tampoco, ver `parseZoneSuffix`) → ritmo de natación/carrera. En
+ *    natación ese umbral es CSS (velocidad crítica): es el mismo concepto
+ *    que TP llama "Threshold Pace (CSS)" en su Structured Swim Workouts
+ *    Builder, no un "umbral" genérico. En carrera no hay nombre propio
+ *    equivalente, así que se queda "umbral" (mismo término que ya usa
+ *    `sessionToPlainText`/el CSV de `lib/export/trainingpeaks.ts`).
+ *  - en ciclismo SIN `metric: "power"` explícito, una zona a secas (`Z2`) es
+ *    ambigua (FC o RPE — nunca se sabe cuál) y no hay tabla para ninguna de
+ *    las dos. Repetir aquí "toda zona de bici es FTP" sería exactamente el
+ *    bug que motivó el prefijo `P` (ver comentario de `formatTarget`) — así
+ *    que tampoco lleva %.
+ */
+function thresholdSuffix(
+  discipline: DisciplineCode,
+  metric: Target["metric"],
+): string | null {
+  if (metric === "power") return discipline === "ciclismo" ? "FTP" : null
+  if (metric === "hr") return null
+  if (discipline === "natacion") return "CSS"
+  if (discipline === "carrera") return "umbral"
+  return null // ciclismo sin metric power: zona ambigua, sin tabla
+}
+
+/**
+ * Zona (+ prefijo `P` si potencia) con el % del umbral entre paréntesis,
+ * cuando hay tabla para la métrica: `Z4 (94-105% umbral)`, `PZ6 (112-120%
+ * FTP)`, `Z6 (112-120% CSS)`. Si no hay tabla (`thresholdSuffix` → null) o la
+ * zona no está en `definitions` (zona rara, o definiciones vacías en tests),
+ * cae a la zona sola — MISMO criterio de "no inventar" que `resolveZoneLabel`
+ * en `lib/export/trainingpeaks.ts`, del que esta función es la variante que
+ * sí conoce `metric` (el CSV no lo modela; el árbol de `Step` sí).
+ */
+function formatZoneWithThreshold(
+  zone: string,
+  metric: Target["metric"],
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
+  const token = metric === "power" ? `P${zone}` : zone
+  const suffix = thresholdSuffix(discipline, metric)
+  if (!suffix) return token
+
+  const def = definitions.get(discipline)?.get(zone)
+  if (!def) return token
+
+  const low = Math.round(def.pctLow * 100)
+  const high = Math.round(def.pctHigh * 100)
+  return `${token} (${low}-${high}% ${suffix})`
+}
+
+/**
+ * Etiqueta legible de intensidad: zona (+ % del umbral cuando hay tabla, ver
+ * `formatZoneWithThreshold`) + modificador de texto libre.
  *
  * La zona lleva prefijo `P` cuando `target.metric === "power"` (`PZ6`, no
  * `Z6`): es la MISMA convención que ya acepta el parser en la entrada
  * (`parseZoneSuffix`, `lib/workouts/parser.ts` — el coach escribe `PZ6` y eso
- * se guarda como `{ zone: "Z6", metric: "power" }`). Antes de este fix,
+ * se guarda como `{ zone: "Z6", metric: "power" }`). Antes de ese fix,
  * `formatTarget` ignoraba `metric` del todo: una serie de POTENCIA en
  * ciclismo se pegaba en TrainingPeaks como "Z5/Z6" a secas, indistinguible de
  * una zona de FC — se perdía justo la distinción que el coach había escrito.
- * `metric` sin especificar (el caso por defecto, "hr" implícito) y `"pace"`
- * NO llevan prefijo: no hay una notación de coach equivalente para ellos hoy
- * (el parser nunca emite `metric: "pace"`), así que añadir letras aquí solo
- * ensuciaría el texto de natación/carrera con ruido sin precedente.
  */
-function formatTarget(target: Target | undefined): string {
+function formatTarget(
+  target: Target | undefined,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
   if (!target) return ""
   const parts: string[] = []
   if (target.zone) {
-    parts.push(target.metric === "power" ? `P${target.zone}` : target.zone)
+    parts.push(
+      formatZoneWithThreshold(target.zone, target.metric, discipline, definitions),
+    )
   }
   if (target.modifier) parts.push(target.modifier)
   return parts.join(" ")
@@ -131,7 +215,11 @@ function formatSwimDescriptors(step: Step): string {
  *   - natación: `100m crol nado palas @ Z3 c/1'40"`
  *   - carrera/bici: `5' @ Z4`
  */
-function formatInterval(step: Step, discipline: DisciplineCode): string {
+function formatInterval(
+  step: Step,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
   // Paso degradado: solo una nota cruda, sin medida.
   if (
     step.note &&
@@ -150,7 +238,7 @@ function formatInterval(step: Step, discipline: DisciplineCode): string {
     if (desc) segs.push(desc)
   }
 
-  const target = formatTarget(step.target)
+  const target = formatTarget(step.target, discipline, definitions)
   if (target) segs.push(`@ ${target}`)
 
   if (step.send_off_s !== undefined) segs.push(`c/${formatSeconds(step.send_off_s)}`)
@@ -161,9 +249,13 @@ function formatInterval(step: Step, discipline: DisciplineCode): string {
 }
 
 /** Un `rest` como línea pegable: `descanso <medida> [@ zona]`. */
-function formatRest(step: Step): string {
+function formatRest(
+  step: Step,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
   const measure = formatMeasure(step)
-  const target = formatTarget(step.target)
+  const target = formatTarget(step.target, discipline, definitions)
   let out = "descanso"
   if (measure) out += ` ${measure}`
   if (target) out += ` @ ${target}`
@@ -172,9 +264,13 @@ function formatRest(step: Step): string {
 }
 
 /** Una `ramp` como línea pegable: `progresivo <from> → <to>`. */
-function formatRamp(step: Step): string {
-  const from = formatTarget(step.ramp_from) || "?"
-  const to = formatTarget(step.ramp_to) || "?"
+function formatRamp(
+  step: Step,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
+  const from = formatTarget(step.ramp_from, discipline, definitions) || "?"
+  const to = formatTarget(step.ramp_to, discipline, definitions) || "?"
   return `progresivo ${from} → ${to}`
 }
 
@@ -183,7 +279,11 @@ function formatRamp(step: Step): string {
  * rest acoplado), se colapsa a una línea `Nx<interval> / <rest>`; en otro caso
  * se expande como `Nx(<linea> + <linea> + …)`.
  */
-function formatRepeat(step: Step, discipline: DisciplineCode): string {
+function formatRepeat(
+  step: Step,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
   const reps = step.reps ?? 1
   const children = step.children ?? []
 
@@ -193,31 +293,35 @@ function formatRepeat(step: Step, discipline: DisciplineCode): string {
     children[0].type === "interval" &&
     children[1].type === "rest"
   ) {
-    const interval = formatInterval(children[0], discipline)
-    const rest = formatRest(children[1])
+    const interval = formatInterval(children[0], discipline, definitions)
+    const rest = formatRest(children[1], discipline, definitions)
     return `${reps}x ${interval} / ${rest}`
   }
 
   // único interval → `Nx<interval>`
   if (children.length === 1 && children[0].type === "interval") {
-    return `${reps}x ${formatInterval(children[0], discipline)}`
+    return `${reps}x ${formatInterval(children[0], discipline, definitions)}`
   }
 
   // general: agrupar entre paréntesis, unidos por ` + `.
-  const body = children.map((c) => formatStep(c, discipline)).join(" + ")
+  const body = children.map((c) => formatStep(c, discipline, definitions)).join(" + ")
   return `${reps}x (${body})`
 }
 
-function formatStep(step: Step, discipline: DisciplineCode): string {
+function formatStep(
+  step: Step,
+  discipline: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
   switch (step.type) {
     case "interval":
-      return formatInterval(step, discipline)
+      return formatInterval(step, discipline, definitions)
     case "rest":
-      return formatRest(step)
+      return formatRest(step, discipline, definitions)
     case "ramp":
-      return formatRamp(step)
+      return formatRamp(step, discipline, definitions)
     case "repeat":
-      return formatRepeat(step, discipline)
+      return formatRepeat(step, discipline, definitions)
     default:
       return ""
   }
@@ -230,8 +334,14 @@ function formatStep(step: Step, discipline: DisciplineCode): string {
 /**
  * Serializa la ESTRUCTURA (laps) de un entreno a texto pegable en TrainingPeaks.
  * Una línea por paso de primer nivel. Cada línea es la notación clara del coach
- * (`8x100 crol nado palas @ Z3 c/1'40"`). En natación incluye estilo/modo/
- * material inline (TP no los modela).
+ * (`8x100 crol nado palas @ Z3 (112-120% CSS) c/1'40"`). En natación incluye
+ * estilo/modo/material inline (TP no los modela). La intensidad lleva el %
+ * del umbral cuando hay tabla para la métrica del target (ver
+ * `formatZoneWithThreshold`); si no la hay, se queda solo la zona.
+ *
+ * `definitions` por defecto es `DEFAULT_ZONE_DEFINITIONS` (misma tabla que el
+ * CSV/`sessionToPlainText` de `lib/export/trainingpeaks.ts`) — parámetro
+ * opcional solo para tests; en producción nunca hace falta pasarlo.
  *
  * Tolera estructuras nulas / inválidas / sin pasos devolviendo "" (cadena
  * vacía) — el botón "Copiar bloques" debe deshabilitarse en ese caso.
@@ -239,6 +349,7 @@ function formatStep(step: Step, discipline: DisciplineCode): string {
 export function structureToTrainingPeaksLaps(
   structure: unknown,
   disciplineCode: DisciplineCode,
+  definitions: ZoneDefinitionsByDiscipline = DEFAULT_ZONE_DEFINITIONS,
 ): string {
   if (!isValidStructure(structure)) return ""
   const s = structure as WorkoutStructure
@@ -252,7 +363,7 @@ export function structureToTrainingPeaksLaps(
   }
 
   for (const step of s.steps) {
-    const line = formatStep(step, disciplineCode).trim()
+    const line = formatStep(step, disciplineCode, definitions).trim()
     if (line) lines.push(line)
   }
 

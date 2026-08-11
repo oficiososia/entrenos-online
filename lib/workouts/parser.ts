@@ -534,8 +534,14 @@ function extractAllRecoveries(fragment: string, ctx: Ctx): RecoverySplit {
 
 /** `100Z1`, `2'`, `1'30"`, `90"`, `2' PZ2` → `rest` step. */
 function parseRecoveryValue(value: string, ctx: Ctx): Step {
+  /* Puntuación colgante al final no es parte de la medida — mismo criterio
+     que `parseLeaf` con la coma/punto final de un leaf normal:
+     `R=100Z1. (95%RZ6)` capturaba "100Z1." con el punto pegado, que tapaba
+     la zona (el sufijo exige la zona AL FINAL) y tumbaba el descanso entero
+     a "sin medida" cuando en realidad estaba completo. */
+  const clean = value.replace(/[.,]+$/, "").trim()
   // separar zona pegada al final (FC `Z1` o potencia `PZ2`)
-  const { zone, metric, body: core } = parseZoneSuffix(value)
+  const { zone, metric, body: core } = parseZoneSuffix(clean)
   const rest: Step = { type: "rest" }
   const time = parseTimeToken(core)
   if (time !== undefined) {
@@ -559,8 +565,8 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
          entrenos y cambiaría lo que se fía de ellos aguas abajo, que es una
          decisión mucho más gorda que arreglar el fantasma del metro. */
       ctx.degraded = true
-      ctx.warnings.push(`Recuperación sin medida: "${value}" (descanso abierto)`)
-      rest.note = value
+      ctx.warnings.push(`Recuperación sin medida: "${clean}" (descanso abierto)`)
+      rest.note = clean
     }
   }
   if (zone) {
@@ -801,13 +807,40 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   // modificadores de ciclismo y rampa de progresión).
   const { sendOff, remainder: afterSendoff } = extractSendOff(text)
   const { intra, series, remainder: afterRec } = extractAllRecoveries(afterSendoff, ctx)
-  const { rest: slashRest, remainder: afterSlash } =
-    intra.length > 0
-      ? { rest: null, remainder: afterRec }
-      : extractSlashRest(afterRec, ctx)
 
   const intraRests: Step[] = [...intra]
-  if (slashRest) intraRests.push(slashRest)
+  /* Puede haber MÁS de un tramo `/REST` en el mismo leaf. Dos casos reales:
+     (a) natación `75/2' Z8/1'` son DOS recuperaciones seguidas del mismo
+     esfuerzo (75 con r=2', y detrás otra r=1'); (b) una sub-serie `;` con
+     `r'=` DENTRO del último paréntesis (`20"PZ6/20" r'=5'`) tiene su PROPIO
+     `/20"` además del `r'=5'` que ya sacó `extractAllRecoveries`. Antes esto
+     se saltaba en cuanto YA había una recuperación `r=` en el fragmento (para
+     no reprocesar el mismo token dos veces), y perdía el fragmento ENTERO
+     (parseLeaf ve el `/` colgando y se rinde) — que es justo lo que pasaba
+     con la lista `;` de bici con `r'=` antes del cierre.
+
+     Reactivarlo a ciegas siempre que YA hay un `r=` es peligroso: `1500/1000/
+     500 r=4'/3'` (carrera, SIN zona) tiene la misma forma superficial y ahí
+     el resultado correcto es rendirse (unparsed) — no hay señal para saber si
+     "1000"/"500" son más esfuerzos de una escalera o descansos encadenados,
+     la misma ambigüedad por la que `tryParseSlashSeries` exige zona pegada al
+     último término y aquí toca respetar la misma cautela. La señal que sí
+     distingue los casos reales (zona o marcador de tiempo YA presentes en lo
+     que queda) de la escalera desnuda es EXACTAMENTE esa: sin ninguna de las
+     dos, no se arriesga y se deja el comportamiento de siempre. */
+  const seguroReintentar =
+    intra.length === 0 || hasTimeMarker(afterRec) || /p?\s*z\s*[1-8]/i.test(afterRec)
+  let afterSlash = afterRec
+  if (seguroReintentar) {
+    // En BUCLE, como la cola de prosa de `extractModifiers`: cada vuelta
+    // quita como mucho un `/REST` y para en cuanto una vuelta no quita nada.
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      const { rest: slashRest, remainder: next } = extractSlashRest(afterSlash, ctx)
+      if (!slashRest) break
+      intraRests.push(slashRest)
+      afterSlash = next
+    }
+  }
 
   // Modificadores de ciclismo (cuesta / de pie / al % / en llano) y rampa.
   const mods = extractModifiers(afterSlash)
@@ -1164,7 +1197,106 @@ function tryParseSlashSeries(text: string, ctx: Ctx): Step[] | null {
   return out
 }
 
+/**
+ * `Puerto 4km sensación PZ4/Z5 últimos 300m PZ6`: el coach describe el puerto
+ * entero en prosa de sensaciones (no medible: "sensación PZ4/Z5" no es una
+ * medida, es contexto) pero el tramo REALMENTE prescrito es el explícito
+ * "últimos <DIST> <ZONA>" del final — ahí sí hay número y zona. Verificado
+ * contra las 3 celdas reales (últimos 300/600/1000m): la medida coincide
+ * exacta con `zone_amount` guardado, o sea que el resto ("Puerto 4km
+ * sensación PZ4/Z5") es contexto de ejecución, no parte del volumen.
+ * Devuelve null si no hay marcador "últimos" (no toca nada más).
+ */
+function tryParseUltimosTail(text: string, ctx: Ctx): Step[] | null {
+  const m = text.match(
+    /[uú]ltimos?\s+(\d+(?:[.,]\d+)?)\s*(m|metros?|km|kms?)?\s*(p?)\s*z\s*([1-8])/i,
+  )
+  if (!m) return null
+
+  const value = Number(m[1]!.replace(",", "."))
+  const isKm = /^k/i.test(m[2] ?? "")
+  const step: Step = { type: "interval" }
+  if (m[2]) {
+    step.distance_m = isKm ? value * 1000 : value
+  } else if (ctx.discipline === "ciclismo") {
+    step.duration_s = value * 60
+  } else {
+    step.distance_m = value
+  }
+  const target: Target = { zone: `Z${m[4]}` }
+  if (m[3]) target.metric = "power"
+  step.target = target
+
+  // Todo lo que rodea el tramo "últimos…" es prosa de sensaciones (axis 8):
+  // no se tira, va a executionNotes y marca `partial` — es contexto real
+  // ("Puerto 4km sensación PZ4/Z5"), no ruido.
+  const before = text.slice(0, m.index).trim()
+  const after = text.slice(m.index! + m[0].length).trim()
+  const prose = [before, after].filter(Boolean)
+  if (prose.length > 0) {
+    ctx.degraded = true
+    for (const p of prose) ctx.notes.push(p)
+  }
+  return [step]
+}
+
+/**
+ * Drill de pie/sentado de ciclismo Z7: `2x 40"Z7 - 10" de pie + 30" sentado
+ * r':2'`. El hueco que ni `parseZoneSuffix` ni `extractModifiers` cubren: la
+ * zona va EN MEDIO de la expresión (tras un guion), no como sufijo, y
+ * `parseLeaf` solo reconoce zona al final — el fragmento entero caía a
+ * prosa. Verificado contra las 30 celdas reales (variando `inner`, la pareja
+ * de pie/sentado y la duración del tramo principal): la cadencia alta
+ * ("40"Z7") se repite `inner` veces, pero "de pie" y "sentado" son UNA vez
+ * por serie EXTERIOR, no por cada repetición interior. Fórmula confirmada
+ * exactamente contra `zone_amount`:
+ *   outerReps × (mainSec × innerReps + standSec + sentadoSec)
+ * "de pie"/"sentado" son la intención del coach (P14, doctrina de ejecución):
+ * van al `note` del paso correspondiente, literal, sin tirarlos — y como
+ * SÍ quedan atados a un paso medible (no a prosa suelta), no fuerzan
+ * `partial`: el resto de la sesión puede llegar a `parsed` igual que
+ * `R':2' activo` ya lo hace hoy con la coletilla del descanso.
+ */
+function tryParseStandSeatedDrill(text: string, ctx: Ctx): Step[] | null {
+  const m = text.match(
+    /^(\d+)\s*[x×]\s*(\d+)\s*"\s*(p?)\s*z\s*([1-8])\s*-\s*(\d+)\s*"\s*(de\s+pie)\s*\+\s*(\d+)\s*"\s*(sentad[oa])\s*(?:[rR]['’]?\s*[=:]\s*([^\s()]+))?\s*$/i,
+  )
+  if (!m) return null
+
+  const innerReps = Number(m[1])
+  const mainSec = Number(m[2])
+  const target: Target = { zone: `Z${m[4]}` }
+  if (m[3]) target.metric = "power"
+  const standSec = Number(m[5])
+  const standNote = m[6]!.replace(/\s+/g, " ").trim()
+  const sentadoSec = Number(m[7])
+  const sentadoNote = m[8]!.toLowerCase()
+  const recValue = m[9]
+
+  const steps: Step[] = [
+    {
+      type: "repeat",
+      reps: innerReps,
+      children: [{ type: "interval", duration_s: mainSec, target: { ...target } }],
+    },
+    { type: "interval", duration_s: standSec, target: { ...target }, note: standNote },
+    { type: "interval", duration_s: sentadoSec, target: { ...target }, note: sentadoNote },
+  ]
+  if (recValue) steps.push(parseRecoveryValue(recValue, ctx))
+
+  return steps
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
+  // Drill de pie/sentado de bici Z7 (ver cabecera de la función): forma muy
+  // específica, se intenta ANTES que nada para no competir con el resto.
+  const drill = tryParseStandSeatedDrill(text, ctx)
+  if (drill) return drill
+
+  // "Puerto…últimos N ZONA": el tramo medible es el explícito del final.
+  const ultimos = tryParseUltimosTail(text, ctx)
+  if (ultimos) return ultimos
+
   // Intento de pirámide/secuencia (esfuerzos unidos por `+` con zona/recup al final).
   const plusSegs = splitTopLevel(text, ["+"])
   if (plusSegs.length >= 2) {

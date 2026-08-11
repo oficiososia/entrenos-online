@@ -13,12 +13,27 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
+import { formatDuration, formatVolume } from "@/lib/format";
 
 export interface WarmupCooldownOption {
   id: string;
   name: string;
   discipline_code: string;
   total_duration_estimate_s: number | null;
+}
+
+/**
+ * Metraje/duración que se SIRVE realmente para este bloque, tras el escalado
+ * al tamaño del principal (`lib/library/warmup-cooldown-resolver.ts`) — vs.
+ * `original`, el de la pieza tal cual vive en el catálogo (la misma para los
+ * 10 niveles de la familia). Solo lo pasa el caller cuando el escalado tuvo
+ * efecto real; `undefined`/`null` = no mostrar nota (sin cambio, o forma no
+ * soportada — p.ej. la pieza referencia un workout con su propia estructura).
+ */
+export interface ScaledWarmupPreview {
+  original: number;
+  scaled: number;
+  measure: "meters" | "seconds";
 }
 
 interface BlockWarmupCooldownPickerProps {
@@ -29,9 +44,15 @@ interface BlockWarmupCooldownPickerProps {
   initialCooldownId: string | null;
   /** When true the block is canonical (owner_user_id IS NULL) — pickers are read-only. */
   readOnly?: boolean;
+  /** Vista previa del calentamiento YA escalado a este bloque. Ver `ScaledWarmupPreview`. */
+  scaledWarmupPreview?: ScaledWarmupPreview | null;
 }
 
 const NONE_VALUE = "__none__";
+
+function formatScaledAmount(amount: number, measure: "meters" | "seconds"): string {
+  return measure === "meters" ? formatVolume(amount) : formatDuration(amount);
+}
 
 export function BlockWarmupCooldownPicker({
   blockId,
@@ -40,6 +61,7 @@ export function BlockWarmupCooldownPicker({
   initialWarmupId,
   initialCooldownId,
   readOnly = false,
+  scaledWarmupPreview = null,
 }: BlockWarmupCooldownPickerProps) {
   const [warmupId, setWarmupId] = React.useState<string | null>(initialWarmupId);
   const [cooldownId, setCooldownId] = React.useState<string | null>(initialCooldownId);
@@ -146,6 +168,23 @@ export function BlockWarmupCooldownPicker({
             ) : null}
           </div>
         )}
+        {/* Escalado al tamaño de ESTE bloque (§2.2, warmup-cooldown-resolver.ts):
+            la pieza asociada es la MISMA fila en los 10 niveles de la familia,
+            así que sin esta nota el metraje/duración real sólo se ve dentro del
+            texto que copian los botones — invisible hasta pegarlo. Solo
+            aparece cuando el escalado tuvo efecto (`scaledWarmupPreview` no
+            nulo); vuelta a la calma no lleva nota gemela porque no se escala
+            (ver comentario en la page: sin ratio propio calibrado). */}
+        {scaledWarmupPreview ? (
+          <p className="text-[11px] text-muted-foreground">
+            Se sirve como{" "}
+            <span className="font-mono tabular-nums text-foreground">
+              {formatScaledAmount(scaledWarmupPreview.scaled, scaledWarmupPreview.measure)}
+            </span>{" "}
+            para este nivel (pieza asociada:{" "}
+            {formatScaledAmount(scaledWarmupPreview.original, scaledWarmupPreview.measure)}).
+          </p>
+        ) : null}
       </div>
 
       {/* Cooldown */}

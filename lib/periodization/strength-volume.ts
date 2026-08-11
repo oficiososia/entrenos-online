@@ -17,6 +17,7 @@
 
 import { isHardZone } from "./session-scheduler";
 import type { MotorPhase } from "./phase-map";
+import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 
 /**
  * Sesiones de fuerza por defecto segun la meta-fase del motor.
@@ -52,6 +53,43 @@ const GYM_SESSIONS_BY_PHASE: Record<MotorPhase, number> = {
 };
 
 /**
+ * Sesiones de fuerza en semana de MANTENIMIENTO (bloque de sostenimiento
+ * fuera de temporada — training_phases.code = "mantenimiento").
+ *
+ * INCOHERENCIA CORREGIDA (audit motores-duplicados, 2026-08-11): `MotorPhase`
+ * (phase-map.ts, la fuente unica declarada del vocabulario espanol->ingles)
+ * colapsa "mantenimiento" -> "base" para TODOS sus consumidores. Eso es
+ * razonable para varios de ellos (p.ej. que patron semanal usar), pero aqui
+ * hacia que una semana de mantenimiento heredara GYM_SESSIONS_BY_PHASE.base=3
+ * -- el MAXIMO de toda la tabla -- mientras el motor de resistencia
+ * (discipline-volume.ts::PHASE_VOLUME_FACTOR.maintenance=0.6, muy por debajo
+ * de base=0.85) SI reduce sus horas correctamente para la misma semana. Dos
+ * diccionarios independientes del MISMO training_phases.code, en desacuerdo:
+ * mismo microciclo, resistencia bajaba y fuerza no.
+ *
+ * No se extiende `MotorPhase` con un valor "maintenance" (habria forzado
+ * ademas una decision de doctrina no pedida en
+ * lib/planning/workout-selector.ts::WEEK_PLANNER_PHASE_BY_MOTOR_PHASE, que
+ * SI depende de las 6 fases de MotorPhase para elegir patron semanal). En su
+ * lugar, `strengthSessionsForPhase` acepta la senal de mantenimiento como
+ * parametro explicito (`opts.isMaintenancePhase`) que el UNICO call site que
+ * decide el conteo de fuerza (seed-plan-volume-core.ts) ya tiene resuelta
+ * correctamente (su propio `PlanPhase`, calculado en el mismo bucle) --
+ * "un solo diccionario" para ESTE dato, sin tocar los otros 10 consumidores
+ * de MotorPhase.
+ *
+ * NUMERO: *cuanta* fuerza debe llevar una semana de mantenimiento es
+ * doctrina del entrenador y NO esta decidida (no hay tabla equivalente a
+ * GYM_SESSIONS_BY_PHASE para mantenimiento en ningun documento de doctrina
+ * existente). Hasta que la fije, se usa el valor MAS CONSERVADOR ya presente
+ * en esta misma tabla -- el suelo de 1 sesion/semana que comparten
+ * build/peak/race/taper/recovery -- en vez de inventar un numero nuevo o
+ * heredar el 3 de base (el peor de los dos posibles por ser justo el
+ * maximo). Ajustar aqui cuando el entrenador decida la dosis real.
+ */
+const MAINTENANCE_GYM_SESSIONS = 1;
+
+/**
  * Tipos de microciclo que aplican reduccion de -1 sesion de gym.
  *
  * REC / RECU son semanas de descarga clasica (50-40% de carga). AJUSTE es una
@@ -61,14 +99,26 @@ const GYM_SESSIONS_BY_PHASE: Record<MotorPhase, number> = {
  *
  * CARGA (factor 1.0) e IMPACTO (factor 1.1) no reducen: son semanas de carga
  * normal o elevada donde la sesion de fuerza es parte del estimulo buscado.
+ *
+ * Clasificacion delegada en `isDeloadMicrocycleType`
+ * (microcycle-type-factors.ts, FUENTE UNICA desde el audit
+ * motores-duplicados 2026-08-11) — este fichero tenia su propia copia
+ * (`DISCHARGE_MICRO_TYPES`) del mismo criterio que assign-catalog-workouts.ts
+ * y compose-mesocycle.ts.
  */
-const DISCHARGE_MICRO_TYPES = new Set(["REC", "RECU", "AJUSTE"]);
 
 /**
  * Devuelve el numero de sesiones de fuerza por semana dado:
  *   - la meta-fase del motor (base / build / peak / race / taper / recovery)
  *   - el tipo de microciclo (REC / RECU / AJUSTE → -1 sesion; CARGA / IMPACTO
  *     → sin cambio). null/undefined = semana normal (sin modificador).
+ *   - `opts.isMaintenancePhase`: true cuando el microciclo pertenece a un
+ *     mesociclo de MANTENIMIENTO (training_phases.code = "mantenimiento").
+ *     `metaPhase` por si solo NO puede distinguir esto (MotorPhase colapsa
+ *     mantenimiento -> base, ver MAINTENANCE_GYM_SESSIONS arriba) — el
+ *     caller debe pasar la senal explicitamente. Cuando es true, usa
+ *     MAINTENANCE_GYM_SESSIONS (1) en vez de GYM_SESSIONS_BY_PHASE[metaPhase]
+ *     como base ANTES de aplicar la reduccion de semana de descarga.
  *
  * Minimo siempre 0 (nunca devuelve negativo).
  *
@@ -78,13 +128,18 @@ const DISCHARGE_MICRO_TYPES = new Set(["REC", "RECU", "AJUSTE"]);
  * strengthSessionsForPhase("base", "REC")    // 2  (3 - 1)
  * strengthSessionsForPhase("build", "RECU")  // 1  (2 - 1)
  * strengthSessionsForPhase("peak", "REC")    // 0  (1 - 1, min 0)
+ * strengthSessionsForPhase("base", null, { isMaintenancePhase: true })       // 1 (no 3)
+ * strengthSessionsForPhase("base", "REC", { isMaintenancePhase: true })      // 0 (1 - 1)
  */
 export function strengthSessionsForPhase(
   metaPhase: MotorPhase,
   microcycleType?: string | null,
+  opts?: { isMaintenancePhase?: boolean },
 ): number {
-  const base = GYM_SESSIONS_BY_PHASE[metaPhase] ?? 1;
-  const reduction = microcycleType != null && DISCHARGE_MICRO_TYPES.has(microcycleType) ? 1 : 0;
+  const base = opts?.isMaintenancePhase
+    ? MAINTENANCE_GYM_SESSIONS
+    : (GYM_SESSIONS_BY_PHASE[metaPhase] ?? 1);
+  const reduction = isDeloadMicrocycleType(microcycleType) ? 1 : 0;
   return Math.max(0, base - reduction);
 }
 
@@ -287,7 +342,28 @@ function lexLess(a: readonly number[], b: readonly number[]): boolean {
  * contaminaria la semantica de la rejilla (y de `isHardZone`, y del reparto de
  * carga por zona). Entra un dia despues, no una zona mas.
  *
- * Criterios, en orden lexicografico estricto:
+ * TOPE COMPARTIDO POR DIA (`maxSessionsPerDay`, fix P1 it14 — "fuerza
+ * apilada"): `capSessionsByDays` (discipline-volume.ts) ya capa
+ * natacion/ciclismo/carrera a `dias_disponibles x maxPerDay` (2 normal, 1 en
+ * taper) al sembrar la foto, pero esta funcion colocaba la fuerza SIN
+ * conocer ese tope — en cuanto natacion/ciclismo/carrera saturaban un dia a
+ * `maxPerDay`, el criterio 3 (menos carga) ya no distinguia "dia con hueco"
+ * de "dia lleno" frente a un dia MAS LEJANO (criterio 2, separacion) que
+ * tambien estuviera lleno: la separacion podia ganarle a la carga y apilar
+ * una 3ª sesion en un dia que ya tenia 2 (67 de 271 dias en el caso medido).
+ * Con `maxSessionsPerDay`, los dias que ya alcanzaron el tope se EXCLUYEN del
+ * pool antes de aplicar los 4 criterios de siempre — igual que el "doblar
+ * solo si no queda dia libre" de mas abajo, un peldaño mas estricto: primero
+ * "dia sin tope", luego "dia libre (aunque este en el tope)", por ultimo
+ * "repetir dia". Nunca deja una sesion sin colocar: si TODOS los dias
+ * disponibles ya estan en el tope (la semana esta genuinamente completa), se
+ * apila igual que antes — el volumen total (nGym) jamas se reduce en
+ * silencio, ver `assignStrengthSessions`. `undefined`/`null` = SIN tope
+ * (comportamiento IDENTICO al de antes de este fix — todos los llamantes que
+ * no lo pasan, incluidos los tests existentes, no cambian).
+ *
+ * Criterios, en orden lexicografico estricto (dentro del pool ya filtrado
+ * por el tope):
  *   1. dia SIN sesion dura (Z4+)  — la regla con evidencia;
  *   2. lo mas lejos posible de las otras sesiones de fuerza ya colocadas;
  *   3. dia con menos carga de endurance (asi la fuerza rehuye sola el dia de la
@@ -301,6 +377,7 @@ export function placeStrengthSessions(
   scheduledDays: readonly StrengthPlacementDay[],
   nGym: number,
   availableDays: readonly number[],
+  maxSessionsPerDay?: number | null,
 ): number[] {
   const n = Number.isFinite(nGym) ? Math.max(0, Math.floor(nGym)) : 0;
   const days = [...new Set(availableDays.filter((d) => d >= 1 && d <= 7))].sort((a, b) => a - b);
@@ -313,12 +390,25 @@ export function placeStrengthSessions(
     if (d.sessions.some((s) => isHardZone(s.zone))) hardDays.add(d.day);
   }
 
+  const cap =
+    maxSessionsPerDay != null && Number.isFinite(maxSessionsPerDay) && maxSessionsPerDay > 0
+      ? Math.floor(maxSessionsPerDay)
+      : Infinity;
+
   const chosen: number[] = [];
   for (let i = 0; i < n; i++) {
     const taken = new Set(chosen);
+    // `pool` ya excluye los dias elegidos EN ESTE reparto (`taken`), asi que
+    // ningun `d` de `pool` puede aparecer en `chosen` — `loadByDay` solo
+    // cuenta el endurance ya sembrado, pero eso basta: una 2ª/3ª sesion de
+    // fuerza nunca reconsidera un dia que esta funcion ya eligio, salvo en el
+    // escape de "repetir dia" (pool vacio) de mas abajo, donde el tope deja
+    // de aplicar a proposito (ver docblock: nunca deja una sesion sin sitio).
     const pool = days.filter((d) => !taken.has(d));
-    // Solo cuando ya no queda dia libre se permite doblar (nGym > dias).
-    const candidates = pool.length > 0 ? pool : days;
+    // 1º intento: dias con hueco bajo el tope compartido. 2º (tope agotado en
+    // TODOS los dias libres): cualquier dia libre. 3º (nGym > dias): repetir.
+    const withRoom = pool.filter((d) => (loadByDay.get(d) ?? 0) < cap);
+    const candidates = withRoom.length > 0 ? withRoom : pool.length > 0 ? pool : days;
     let best = candidates[0]!;
     let bestKey: [number, number, number, number] | null = null;
     for (const d of candidates) {

@@ -1,10 +1,10 @@
 import "server-only";
 
-import { generateObject } from "ai";
 import { z } from "zod";
 
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import {
   PLANNING_ONLY_TOOLS,
   LIBRARY_ONLY_TOOLS,
@@ -300,8 +300,12 @@ export async function routeLibraryAgent(opts: {
 
   // Único caso ambiguo: menciona natación sin verbo claro de crear
   // ("una de natación", "algo de crol"). Clasificación rápida con gpt-5-nano.
+  // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
+  // 2026-08-11): sin guarda esta llamada podía colgarse para siempre y el
+  // catch de abajo (pensado para errores normales) nunca se disparaba. Ahora
+  // el timeout SÍ cae en este catch y usa el mismo fallback determinista.
   try {
-    const { object, usage } = await generateObject({
+    const { object, usage } = await generateObjectGuarded({
       model: modelFor("workout_parse"), // gpt-5-nano
       schema: z.object({ agent: z.enum(["natacion", "biblioteca"]) }),
       system:
@@ -311,7 +315,7 @@ export async function routeLibraryAgent(opts: {
     await recordAiUsage({ task: "workout_parse", usage });
     return object.agent;
   } catch {
-    // Fallback determinista si el LLM falla.
+    // Fallback determinista si el LLM falla (incluido timeout).
     return opts.discipline === "natacion" && wantsCreate ? "natacion" : "biblioteca";
   }
 }

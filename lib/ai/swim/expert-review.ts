@@ -27,11 +27,11 @@
  * docs/specs/copiloto-individualizacion/pre-implementacion-gate.md §2).
  */
 
-import { generateObject } from "ai";
 import { z } from "zod";
 
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import type { SwimSessionProposal, SwimSegmentMeta } from "@/lib/ai/swim-generator";
@@ -138,7 +138,10 @@ export interface ExpertReviewDeps {
 }
 
 async function defaultCritique(system: string, prompt: string): Promise<CriticOutput> {
-  const { object, usage } = await generateObject({
+  // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
+  // 2026-08-11): antes sin guarda — el crítico podía colgarse para siempre y
+  // dejar transform_swim_workout / la revisión de biblioteca sin respuesta.
+  const { object, usage } = await generateObjectGuarded({
     model: modelFor("workout_explain"),
     schema: CriticOutputSchema,
     system,

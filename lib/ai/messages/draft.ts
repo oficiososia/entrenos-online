@@ -19,10 +19,9 @@ import "server-only";
  * `season-brief.ts` y el resto de `lib/ai/`.
  */
 
-import { generateText } from "ai";
-
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { generateTextGuarded } from "@/lib/ai/generate-object-guarded";
 import type { CitedAssignment } from "@/lib/messages/citation";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { formatAthleteFeeling, formatAthleteRpe } from "@/lib/periodization/utils";
@@ -211,7 +210,10 @@ export async function draftCoachReply(
     load,
   });
 
-  const { text, usage } = await generateText({
+  // generateTextGuarded (no generateText crudo, audit motores-duplicados
+  // 2026-08-11): antes sin guarda — una llamada colgada dejaba el compositor
+  // mudo indefinidamente en vez de que la UI mostrara "no hemos podido".
+  const { text, usage } = await generateTextGuarded({
     model: modelFor("message_draft"),
     system: DRAFT_SYSTEM_PROMPT,
     prompt,

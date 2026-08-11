@@ -37,7 +37,6 @@
  * NO persiste nada: devuelve una propuesta para la card del copiloto.
  */
 
-import { generateObject } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -53,9 +52,8 @@ import {
   blockSignature,
   buildReferenceSection,
   equipmentNotAvailable,
+  generateSwimObject,
   SWIM_MODEL_TIMEOUT_MS,
-  SWIM_MODEL_MAX_RETRIES,
-  SWIM_REASONING_EFFORT,
   type SwimSegmentMeta,
   type SwimSegmentRole,
 } from "@/lib/ai/swim-generator";
@@ -607,26 +605,26 @@ export async function generateSwimTechniqueBlock(
   /* ── 5. Generar, verificar, reintentar con la violación concreta ───────── */
   const generate: GenerateTechniqueFn =
     deps.generate ??
-    (async ({ system, prompt, abortSignal }) => {
-      const { object, usage } = await generateObject({
+    (async ({ system, prompt }) => {
+      // UNIFICADO (audit/motores-duplicados): esto reimplementaba su propia
+      // llamada a `generateObject`, copiando a mano los valores de
+      // `generateSwimObject` (maxRetries/reasoningEffort) pero SIN su catch de
+      // timeout — un abort se colaba como error crudo del SDK en vez de un
+      // mensaje claro. Ahora delega en el envoltorio compartido (ya exportado
+      // para esto), que trae su PROPIO AbortController/timeout con el mismo
+      // presupuesto (`TECHNIQUE_TIMEOUT_MS` = `SWIM_MODEL_TIMEOUT_MS`) y su
+      // mensaje en español al abortar. El `abortSignal` que arma el bucle de
+      // reintentos de más abajo (controller/timer, uno por intento) se
+      // mantiene por compatibilidad con `GenerateTechniqueFn` — lo siguen
+      // usando los `deps.generate` inyectados en tests — pero ya no hace falta
+      // reenviarlo aquí: `generateSwimObject` no acepta una señal externa,
+      // gestiona la suya con el mismo presupuesto de tiempo.
+      const { object, usage } = await generateSwimObject({
         model: modelFor("swim_session"),
         schema: TechniqueOutputSchema,
         system,
         prompt,
-        abortSignal,
-        // Mismas guardas anti-cuelgue que `generateSwimObject` (swim-generator.ts):
-        // capar los reintentos del SDK evita que un 429 con backoff devore el
-        // presupuesto de tiempo bajo el mismo abortSignal, y bajar el esfuerzo de
-        // razonamiento de gpt-5 es lo que de verdad recorta la latencia (un
-        // timeout por sí solo solo decide CUÁNDO se corta, no CUÁNTO tarda).
-        maxRetries: SWIM_MODEL_MAX_RETRIES,
-        providerOptions: {
-          openai: {
-            reasoningEffort:
-              (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ??
-              SWIM_REASONING_EFFORT,
-          },
-        },
+        timeoutMs: deps.timeoutMs ?? TECHNIQUE_TIMEOUT_MS,
       });
       await recordAiUsage({
         task: "swim_session",

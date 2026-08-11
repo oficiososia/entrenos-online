@@ -27,7 +27,7 @@ import type {
   UserSessionSummary,
 } from "@/lib/periodization/queries";
 import { Badge } from "@/components/ui/badge";
-import type { BlockMode } from "@/lib/periodization/block-modes";
+import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import { MesocycleBar } from "./mesocycle-bar";
@@ -63,19 +63,6 @@ const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
  * él la memoización de todo el árbol del calendario).
  */
 const EMPTY_UNREAD: Record<string, number> = {};
-
-/**
- * Increment 2 (modos de bloque): etiquetas cortas SOLO LECTURA para el badge
- * del encabezado de cada mesociclo. La edicion vive en MesocycleModePanel
- * (panel de individualizacion) -- este badge es puramente informativo, para
- * que el modo de un bloque sea visible sin abrir el panel.
- */
-const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
-  base: "Base",
-  calidad: "Calidad",
-  descarga: "Descarga",
-  afinamiento: "Afinamiento",
-};
 
 /**
  * Store externo mínimo para sincronizar el estado abierto/cerrado del panel

@@ -116,6 +116,7 @@ interface Fx {
     periodization_id: string | null;
     sport: string | null;
     event_date: string | null;
+    created_at?: string | null;
   }>;
   /** true si la action llegó a consultar `athlete_goal_events`. */
   goalEventsQueried: boolean;
@@ -410,6 +411,37 @@ describe("createPeriodization — fallback sin borrador (llamantes antiguos, com
     expect(res.ok).toBe(true);
     expect(fx.goalEventsQueried).toBe(true);
     for (const z of HIGH_ZONES) expect(seededZonesOfMeso(PICO_IDX).has(z)).toBe(false);
+  });
+
+  it("BUG 'Olimpico Vitoria Prueba 2': varios candidatos comparten la MISMA event_date con DISTINTA distance — gana el creado más reciente, no el primero del array", async () => {
+    // Reproduce el dato real (Supabase, athlete_id f9c80290…): 3 "Ironman de
+    // Vitoria" duplicados (creados en fechas distintas, todos ANTES) + el
+    // "Olimpico de Vitoria" real (creado el último), los 4 con la MISMA
+    // event_date = fin del plan. La consulta los devuelve en orden de
+    // inserción (Ironman primero) — sin el desempate por created_at,
+    // `selectPlanTargetEvent` habría heredado ese orden y sembrado banda
+    // "long" para un plan OLÍMPICO (cero Z5+ en el pico, taper de otra
+    // distancia).
+    fx.goalEvents = [
+      { distance: "ironman", periodization_id: null, sport: "triathlon", event_date: PLAN_END, created_at: "2026-07-29T16:26:42.192Z" },
+      { distance: "ironman", periodization_id: null, sport: "triathlon", event_date: PLAN_END, created_at: "2026-08-03T14:51:51.760Z" },
+      { distance: "ironman", periodization_id: null, sport: "triathlon", event_date: PLAN_END, created_at: "2026-08-09T12:45:32.413Z" },
+      { distance: "olympic", periodization_id: null, sport: "triathlon", event_date: PLAN_END, created_at: "2026-08-10T16:29:48.217Z" },
+    ];
+
+    const res = await createPeriodization(
+      conversationalPayload({ name: "Olimpico Vitoria Prueba 2" }),
+    );
+    expect(res.ok).toBe(true);
+    expect(fx.goalEventsQueried).toBe(true);
+
+    // Banda SHORT (olímpico): el pico SÍ lleva Z5 — nunca la "long" del
+    // Ironman que habría ganado por orden arbitrario.
+    expect(seededZonesOfMeso(PICO_IDX).has("Z5")).toBe(true);
+    const endurance = insertedRows("mesocycle_discipline_intent").filter(
+      (r) => r.quality_band !== null,
+    );
+    expect(new Set(endurance.map((r) => r.quality_band))).toEqual(new Set(["high"]));
   });
 
   it("EL BUG que se arregla: sin borrador y sin eventos en BD, la banda cae a la genérica (pico con Z5+)", async () => {

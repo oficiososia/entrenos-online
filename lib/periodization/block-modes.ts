@@ -99,19 +99,31 @@ export type BlockMode = "base" | "calidad" | "descarga" | "afinamiento";
 export const BLOCK_MODES: readonly BlockMode[] = ["base", "calidad", "descarga", "afinamiento"];
 
 /**
- * Etiqueta legible de cada modo. Vive AQUI (y no en un componente) porque hoy
- * hay tres copias locales del mismo mapa —MODE_META (mesocycle-mode-panel),
- * MODE_BADGE_META (mesocycle-bar) y BLOCK_MODE_LABELS (periodization-timeline)—
- * y ninguna es importable sin arrastrar un modulo "use client" a un Server
- * Component. Este es el sitio que el propio comentario de mesocycle-bar señala
- * como destino ("candidato a extraer a block-modes.ts"); las copias existentes
- * se dejan intactas a proposito (fuera de alcance), pero lo nuevo consume esta.
+ * Etiqueta legible de cada modo — FUENTE UNICA. Vive AQUI (y no en un
+ * componente) porque un modulo "use client" no es importable sin arrastrarlo
+ * a un Server Component. plan-cockpit.tsx, season-brief-card.tsx y
+ * mesocycle-structure-menu.tsx ya consumian esta fuente unica; hasta el
+ * rename "afinamiento" -> "Puesta a punto" (vocabulario del coach — no usa
+ * "afinamiento" en su metodologia destilada, ver
+ * doctrina/vocabulario-de-fases en engram) quedaban ademas TRES copias
+ * locales del mismo mapa con el label hardcodeado — MODE_META
+ * (mesocycle-mode-panel), MODE_BADGE_META (mesocycle-bar) y un
+ * BLOCK_MODE_LABELS propio (periodization-timeline), la ultima señalada por
+ * el propio comentario de mesocycle-bar como "candidato a extraer a
+ * block-modes.ts". Ese rename las hubiera dejado desincronizadas de raiz, asi
+ * que las tres se consolidaron para leer el label de AQUI (className/hint
+ * siguen siendo locales — eso SI varia por componente).
+ *
+ * IMPORTANTE: este label es SOLO texto de UI. La clave `afinamiento` (valor
+ * de BlockMode, persistido en `mesocycles.coach_block_mode`) NO cambia — ver
+ * el resto de este fichero, donde "afinamiento" sigue siendo el identificador
+ * interno en todos los switch/case, tipos y tests.
  */
 export const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
   base: "Base",
   calidad: "Calidad",
   descarga: "Descarga",
-  afinamiento: "Afinamiento",
+  afinamiento: "Puesta a punto",
 };
 
 /** Banda de CALIDAD objetivo. En 'long' la calidad es Z3-Z4 (mid); en 'short'/'all' es Z5+ (high). */

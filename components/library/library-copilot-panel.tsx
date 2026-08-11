@@ -31,6 +31,7 @@ import type { ChatStoredMessage } from "@/components/chat/types";
 import type { LibraryThreadSummary } from "@/lib/ai/library-conversation";
 import type {
   LibraryAboutWorkout,
+  LibraryCellContext,
   LibraryChatContext,
 } from "@/lib/ai/library-context";
 import {
@@ -38,6 +39,7 @@ import {
   type CatalogSuggestion,
 } from "@/app/(app)/library/copilot-suggestions-actions";
 import { getWorkoutAbout } from "@/app/(app)/library/copilot-about-actions";
+import { getCellContext } from "@/app/(app)/library/copilot-cell-actions";
 import { cn } from "@/lib/utils";
 
 interface LibraryCopilotPanelProps {
@@ -165,7 +167,20 @@ export function LibraryCopilotPanel({
   // discipline`). El segmento SIEMPRE está presente en esta ruta, así que es
   // la fuente robusta; el query string queda como fallback para el resto de
   // vistas de la biblioteca, que no tienen segmento de disciplina.
-  const discFromRoute = pathname?.match(/^\/library\/celda\/([^/]+)/)?.[1] ?? null;
+  // Las TRES coordenadas de `/library/celda/[disc]/[zone]/[obj]` viven en el
+  // segmento de ruta — un solo match cubre la disciplina (ya explicado arriba)
+  // y además zona/objetivo, que es lo que necesita el auto-relleno de `cell`
+  // (contexto/design/copiloto-biblioteca-contexto-celda).
+  const cellRouteMatch = pathname?.match(
+    /^\/library\/celda\/([^/]+)\/([^/]+)\/([^/]+)/,
+  );
+  const discFromRoute = cellRouteMatch?.[1] ?? null;
+  const zoneFromRoute = cellRouteMatch?.[2] ?? null;
+  const objFromRoute = cellRouteMatch?.[3] ?? null;
+  const cellRouteKey =
+    discFromRoute && zoneFromRoute && objFromRoute
+      ? `${discFromRoute}/${zoneFromRoute}/${objFromRoute}`
+      : null;
   const improveWorkoutId = parseWorkoutIdParam(searchParams.get("improve"));
   const aboutWorkoutId = parseWorkoutIdParam(searchParams.get("about"));
 
@@ -204,16 +219,50 @@ export function LibraryCopilotPanel({
     };
   }, [aboutWorkoutId]);
 
+  // CELDA — igual patrón que `about` de arriba, pero para la coordenada
+  // ENTERA (los 10 niveles) en vez de un peldaño: se resuelve en SERVIDOR sin
+  // que el coach haga clic en nada, apenas entra en
+  // `/library/celda/[disc]/[zone]/[obj]`. Se guarda junto a la clave que la
+  // produjo para no enseñar la celda anterior mientras carga la nueva al
+  // cambiar de coordenada (mismo motivo que `resolvedAbout`).
+  const [resolvedCell, setResolvedCell] = React.useState<{
+    key: string;
+    data: LibraryCellContext | null;
+  } | null>(null);
+
+  const settledCell =
+    resolvedCell && resolvedCell.key === cellRouteKey ? resolvedCell : null;
+  const cell = settledCell?.data ?? null;
+
+  React.useEffect(() => {
+    if (!discFromRoute || !zoneFromRoute || !objFromRoute || !cellRouteKey) return;
+    let cancelled = false;
+    const key = cellRouteKey;
+    React.startTransition(() => {
+      getCellContext(discFromRoute, zoneFromRoute, objFromRoute)
+        .then((data) => {
+          if (!cancelled) setResolvedCell({ key, data });
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedCell({ key, data: null });
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [discFromRoute, zoneFromRoute, objFromRoute, cellRouteKey]);
+
   const context: LibraryChatContext = React.useMemo(
     () => ({
       view: asView(searchParams.get("type")),
       discipline: asDiscipline(discFromRoute ?? searchParams.get("disc")),
       query: searchParams.get("q")?.trim() || undefined,
       blockDetailId: blockMatch?.[1],
+      cell: cell ?? undefined,
       improveWorkoutId,
       about: about ?? undefined,
     }),
-    [searchParams, blockMatch, improveWorkoutId, about, discFromRoute],
+    [searchParams, blockMatch, improveWorkoutId, about, discFromRoute, cell],
   );
 
   /** Cierra la conversación sobre este entreno: quita `about` de la URL. */

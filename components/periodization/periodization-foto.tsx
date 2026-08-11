@@ -87,7 +87,7 @@ const MICROCYCLE_TYPE_META: Record<
   },
   AJUSTE: {
     label: "AJUSTE",
-    description: "Afinamiento (taper): el volumen baja hacia la competición.",
+    description: "Puesta a punto (taper): el volumen baja hacia la competición.",
     cls: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
   },
   REC: {

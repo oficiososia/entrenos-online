@@ -8,7 +8,7 @@ import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { TrainingPhaseRow } from "@/lib/periodization/queries";
-import type { BlockMode } from "@/lib/periodization/block-modes";
+import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import {
   phaseBorderFromHex,
   phaseSurfaceFromHex,
@@ -98,26 +98,25 @@ interface MesocycleBarProps {
   structureMenu?: React.ReactNode;
 }
 
-/** Etiqueta + acento de color por modo, para el badge de esta barra. Copia
- * local intencional: ni BLOCK_MODE_LABELS (periodization-timeline.tsx) ni
- * MODE_META (mesocycle-mode-panel.tsx) se exportan hoy, así que no hay una
- * fuente única reutilizable sin tocar esos ficheros (fuera de alcance aquí;
- * candidato a extraer a block-modes.ts en un futuro pase). */
+/** Acento de color por modo, para el badge de esta barra. El label YA NO es
+ * copia local: viene de BLOCK_MODE_LABELS (lib/periodization/block-modes.ts,
+ * fuente única — ver su docblock). Solo el className (específico de este
+ * badge) sigue viviendo aquí. */
 const MODE_BADGE_META: Record<BlockMode, { label: string; className: string }> = {
   base: {
-    label: "Base",
+    label: BLOCK_MODE_LABELS.base,
     className: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
   },
   calidad: {
-    label: "Calidad",
+    label: BLOCK_MODE_LABELS.calidad,
     className: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300",
   },
   descarga: {
-    label: "Descarga",
+    label: BLOCK_MODE_LABELS.descarga,
     className: "border-slate-500/40 bg-slate-500/10 text-slate-700 dark:text-slate-300",
   },
   afinamiento: {
-    label: "Afinamiento",
+    label: BLOCK_MODE_LABELS.afinamiento,
     className: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   },
 };

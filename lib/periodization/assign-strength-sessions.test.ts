@@ -303,6 +303,69 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
   });
 });
 
+describe("assignStrengthSessions — tope compartido de sesiones/dia (fix 'fuerza apilada')", () => {
+  /**
+   * Semana ADVERSARIAL (misma forma que el fixture equivalente de
+   * strength-volume.test.ts): los dias 1, 4 y 7 YA tienen 2 sesiones de
+   * endurance — el tope que `capSessionsByDays` aplico al sembrar la foto
+   * (`seed-plan-volume-core.ts`, fase != taper → maxPerDay=2); 2, 3, 5 y 6
+   * estan libres. El dia 7 es el mas alejado de la 1ª eleccion (dia 2), asi
+   * que sin el tope el criterio de "separacion" ganaba y apilaba ahi una 3ª
+   * sesion — el bug medido: 67 de 271 dias con "2 de catalogo + 1 de fuerza".
+   */
+  const DOS_DIAS_A_TOPE: WeekSchedule[] = [
+    {
+      microcycle_id: MICRO_1,
+      days: [
+        { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        { day: 2, sessions: [] },
+        { day: 3, sessions: [] },
+        { day: 4, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        { day: 5, sessions: [] },
+        { day: 6, sessions: [] },
+        { day: 7, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+      ],
+    },
+  ];
+
+  it("no apila una 3ª sesion en un dia ya a tope (2) si hay otro dia con hueco", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, DOS_DIAS_A_TOPE);
+
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
+    expect(w1).toHaveLength(2);
+    const yaATope = new Set([dateOf(WEEK_1, 1), dateOf(WEEK_1, 4), dateOf(WEEK_1, 7)]);
+    for (const row of w1) {
+      expect(yaATope.has(row.scheduled_date)).toBe(false);
+    }
+    // Y sigue sin apilarlas entre si (criterio de separacion de siempre).
+    expect(new Set(w1.map((r) => r.scheduled_date)).size).toBe(2);
+  });
+
+  it("cuando TODOS los dias entrenables ya estan a tope, la fuerza se coloca igual (nunca se pierde una sesion)", async () => {
+    const todosATope: WeekSchedule[] = [
+      {
+        microcycle_id: MICRO_1,
+        days: [
+          { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+          { day: 2, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        ],
+      },
+    ];
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+      availableDays: [1, 2],
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, todosATope);
+
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
+    // Semana genuinamente saturada: las 2 sesiones se crean de todos modos.
+    expect(w1).toHaveLength(2);
+  });
+});
+
 describe("assignStrengthSessions — idempotencia sin destruir nada ajeno", () => {
   it("no duplica: una semana que ya tiene su fuerza se salta entera", async () => {
     const existing: FakeExistingRow[] = [

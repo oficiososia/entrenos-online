@@ -95,7 +95,7 @@ import {
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import { computeGapNormalizado } from "@/lib/periodization/discipline-volume";
-import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import { levelGapWarning, clonedDayAvailabilityWarning, appendPlanWarning } from "@/lib/periodization/plan-warnings";
 
@@ -645,16 +645,27 @@ export async function clonePeriodizationToAthlete(
       if (microsNeedingZoneSeed.length > 0) {
         const { data: evRows } = await supabase
           .from("athlete_goal_events")
-          .select("distance, periodization_id, sport, event_date")
+          .select("distance, periodization_id, sport, event_date, created_at")
           .eq("athlete_id", targetAthleteId);
         const evs = (evRows ?? []) as Array<{
           distance: string | null;
           periodization_id: string | null;
           sport: string | null;
           event_date: string | null;
+          created_at?: string | null;
         }>;
         const linked = selectPlanTargetEvent(evs, newPeriodizationId, newStartDate, targetEndDate);
         const distanceBand = distanceToBand(linked?.distance ?? null);
+        // TRAZADO (no silencioso) — mismo criterio que createPeriodization.
+        const ambiguity = describeTargetEventAmbiguity(evs, linked);
+        if (ambiguity) {
+          console.warn(
+            `[clonePeriodizationToAthlete] selectPlanTargetEvent: ambiguedad real en athlete_id=${targetAthleteId} — ` +
+              `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+              `event_date=${ambiguity.event_date}. Elegido por creado-más-reciente: ` +
+              `distance=${ambiguity.selected_distance ?? "custom"} (periodization_id=${newPeriodizationId}).`,
+          );
+        }
 
         const declaredLimiter = await resolveDeclaredLimiter(supabase, targetAthleteId);
         const disciplineLevels = await resolveDisciplineLevels(supabase, targetAthleteId);

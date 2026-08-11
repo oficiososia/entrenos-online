@@ -194,7 +194,7 @@ function dominantQualityBandLabel(disciplines: readonly BlockDisciplineIntent[])
  * distinguir mayúsculas/minúsculas) con la etiqueta de la fase — fase Base +
  * modo `base` → las dos dicen "Base" — el segmento de modo se OMITE aquí para
  * no repetir la misma palabra dos veces seguidas ("Base…Base"). El resto de
- * combinaciones (Específico·Calidad, Pico·Calidad, Descarga·Afinamiento)
+ * combinaciones (Específico·Calidad, Pico·Calidad, Descarga·Puesta a punto)
  * tienen etiquetas DISTINTAS entre fase y modo, así que se siguen mostrando
  * igual que antes — la comparación es genérica, no una lista de casos.
  */

@@ -26,6 +26,10 @@ import {
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import {
+  resolveScaledWarmupPiece,
+  scalingConfigForDiscipline,
+} from "@/lib/library/warmup-cooldown-resolver";
+import {
   brickLabel,
   disciplinesPresent,
   isBrickSession,
@@ -139,6 +143,85 @@ function isZoneCode(s: string | undefined): s is ZoneCode {
     s === "Z7" ||
     s === "Z8"
   );
+}
+
+/**
+ * Versión "para mostrar" de los segmentos EFECTIVOS de una asignación: el
+ * calentamiento escalado al tamaño REAL del principal de ESTA sesión
+ * concreta (`lib/library/warmup-cooldown-resolver.ts`, cableado 2026-08-11 —
+ * antes tenía 27 tests y ningún caller). No toca `session_segments` en BD, solo
+ * lo que `SessionBody`/`SessionHeaderBadges` pintan — mismo principio que la
+ * propia librería ("se escala lo que se SIRVE, no lo que hay en BD").
+ *
+ * `mainAmount` sale de la SUMA de los segmentos `main` de ESTA sesión: su
+ * propio `duration_seconds`/`volume_meters` (ya resuelto, más preciso que el
+ * objetivo del bloque — una asignación ya sabe lo que REALMENTE va a nadar/
+ * rodar el atleta) y, si el segmento no lo trae (algunos segmentos que
+ * referencian un `workout` no duplican la dosis a nivel de fila — vive en
+ * `workout.structure`, sin resolver aquí), cae al objetivo del BLOQUE de ese
+ * workout (`target_duration_seconds`/`target_volume_meters`) — misma idea de
+ * "mide primero, declarado después" que `catalog-volume.ts` en la
+ * biblioteca, adaptada a los campos que hay disponibles en una asignación.
+ * Filtra por unidad (`segmentMeasure`) para no sumar segundos de un tramo de
+ * carrera con metros de uno de natación si algún día hay un brick mixto.
+ *
+ * Vuelta a la calma: NO se escala (mismo motivo que en la biblioteca — sin
+ * ratio propio calibrado para cooldown, ver comentario en
+ * `app/(app)/library/blocks/[blockId]/page.tsx`).
+ *
+ * Solo reescribe segmentos SIN `workout` (texto suelto en
+ * `custom_description` — el caso real de hoy para toda pieza de
+ * calentamiento sembrada); un segmento que referencia un `workout` con su
+ * propia `structure` queda intacto (el resolutor no reescribe árboles de
+ * pasos, solo notación de texto) — y su botón "Copiar para TrainingPeaks"
+ * (que lee `w.structure`/`w.description`) sigue mostrando exactamente lo
+ * mismo que el `<pre>` de al lado: nunca un número escalado con un texto que
+ * no lo describe.
+ */
+function segmentMeasure(disciplineCode: string | null | undefined): "meters" | "seconds" | null {
+  if (disciplineCode === "natacion") return "meters";
+  if (disciplineCode === "ciclismo" || disciplineCode === "carrera") return "seconds";
+  return null;
+}
+
+function scaleWarmupForDisplay(
+  segments: SessionSegmentSummary[],
+  disciplineCode: string,
+): SessionSegmentSummary[] {
+  if (!isDisciplineCode(disciplineCode)) return segments;
+  const { config, measure } = scalingConfigForDiscipline(disciplineCode);
+
+  const mainAmount = segments
+    .filter((s) => s.segment_kind === "main")
+    .filter((s) => segmentMeasure(s.discipline_code ?? disciplineCode) === measure)
+    .reduce((acc, s) => {
+      const own = measure === "meters" ? s.volume_meters : s.duration_seconds;
+      const blockTarget =
+        measure === "meters"
+          ? s.workout?.block?.target_volume_meters
+          : s.workout?.block?.target_duration_seconds;
+      return acc + (own ?? blockTarget ?? 0);
+    }, 0);
+  if (!(mainAmount > 0)) return segments;
+
+  return segments.map((seg) => {
+    if (seg.segment_kind !== "warmup" || seg.workout != null) return seg;
+    const originalAmount = measure === "meters" ? seg.volume_meters : seg.duration_seconds;
+    const result = resolveScaledWarmupPiece({
+      originalText: seg.custom_description ?? "",
+      originalAmount: originalAmount ?? 0,
+      mainAmount,
+      measure,
+      config,
+    });
+    if (!result.wasScaled) return seg;
+    return {
+      ...seg,
+      custom_description: result.text,
+      duration_seconds: measure === "seconds" ? result.amount : seg.duration_seconds,
+      volume_meters: measure === "meters" ? result.amount : seg.volume_meters,
+    };
+  });
 }
 
 function statusLabel(status: AssignmentRow["status"]): string {
@@ -769,7 +852,10 @@ function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
   // debajo. (`total_duration_estimate_s` es la estimación guardada de la
   // sesión de catálogo; cuando existe sigue mandando, como en el resto de la
   // app.)
-  const segments = assignmentEffectiveSegments(assignment);
+  const segments = scaleWarmupForDisplay(
+    assignmentEffectiveSegments(assignment),
+    session.discipline.code,
+  );
   const total =
     session.total_duration_estimate_s ??
     segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
@@ -1669,8 +1755,14 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   // Fuente ÚNICA (lib/workouts/assignment-segments.ts → effective-segments.ts):
   // lo que se PINTA es el calentamiento / la vuelta a la calma EFECTIVOS — el
   // override del coach cuando lo hay — exactamente los mismos que salen por el
-  // export y los mismos que suma la cabecera.
-  const ordered = assignmentEffectiveSegments(assignment);
+  // export y los mismos que suma la cabecera. `scaleWarmupForDisplay` además
+  // escala el calentamiento al tamaño REAL del principal de esta sesión (ver
+  // su docstring) — cubre tanto el flujo agrupado de debajo como
+  // `BrickSessionBody`, que pinta este mismo `ordered` en orden de posición.
+  const ordered = scaleWarmupForDisplay(
+    assignmentEffectiveSegments(assignment),
+    session.discipline.code,
+  );
 
   // Detección de brick: ≥2 disciplinas efectivas distintas entre los segmentos.
   const brickSegInputs = ordered.map((s) => ({

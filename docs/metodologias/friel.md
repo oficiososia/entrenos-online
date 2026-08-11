@@ -23,11 +23,11 @@ Estructura de una temporada típica:
 | **Prep** | Preparación general + adaptación | 8-12 % | 1-2 | 2 |
 | **Base** | Motor aeróbico + fuerza | 55-60 % | 9-10 | 12 |
 | **Construcción** | Trabajo específico + intensidad | 20-25 % | 3-4 | 5 |
-| **Afilamiento** | Forma pico + reducción | 6-8 % | 1-2 | 1-2 |
+| **Afinamiento** | Forma pico + reducción | 6-8 % | 1-2 | 1-2 |
 | **Taper** | Descarga precarrera | 5-7 % | 1 | 1 |
 | **Transición** | Recuperación pos-evento | 4-6 % | 1-2 | 2 |
 
-**Resumen proporciones:** Base 60% / Construcción 25% / Afilamiento 8% / Taper/Carrera 7% = 100%.
+**Resumen proporciones:** Base 60% / Construcción 25% / Afinamiento 8% / Taper/Carrera 7% = 100%.
 
 ---
 
@@ -40,7 +40,7 @@ Sistema Friel: 7 zonas de entrenamiento basadas en umbral de lactato.
 | **Prep** | 15 % | 60 % | 20 % | 5 % | 0 % | 0 % | 0 % | 100 % |
 | **Base** | 10 % | 55 % | 25 % | 8 % | 2 % | 0 % | 0 % | 100 % |
 | **Construcción** | 8 % | 40 % | 25 % | 15 % | 7 % | 3 % | 2 % | 100 % |
-| **Afilamiento** | 5 % | 30 % | 25 % | 20 % | 10 % | 6 % | 3 % | 100 % |
+| **Afinamiento** | 5 % | 30 % | 25 % | 20 % | 10 % | 6 % | 3 % | 100 % |
 | **Taper** | 5 % | 25 % | 20 % | 20 % | 15 % | 8 % | 5 % | 100 % |
 
 **Instrucciones por fase:**
@@ -51,7 +51,7 @@ Sistema Friel: 7 zonas de entrenamiento basadas en umbral de lactato.
 
 - **Construcción:** "Introduce Z4-Z5 de forma gradual (máximo 25 % del volumen total). Mantén 50-60 % en Z2. Sesión larga se acorta respecto a base pero sube intensidad (Z3-Z4 en subidas). 2-3 sesiones de calidad/semana desde semana 2-3."
 
-- **Afilamiento:** "Reduce volumen 20-30 % respecto a construcción, mantén intensidad y frecuencia de calidad. Añade trabajo específico de ritmo de carrera (Z4 sostenido, 20-40 min). Sin sesiones largas extenuantes."
+- **Afinamiento:** "Reduce volumen 20-30 % respecto a construcción, mantén intensidad y frecuencia de calidad. Añade trabajo específico de ritmo de carrera (Z4 sostenido, 20-40 min). Sin sesiones largas extenuantes."
 
 - **Taper:** "Baja volumen 50-70 % progresivamente. Mantén 1-2 sesiones cortas de calidad (Z5-Z6, 15-20 min) para preservar cadencia. Sin sesiones largas. Atleta debe llegar descansado y con ganas."
 
@@ -63,7 +63,7 @@ Friel usa **bloques de 3-4 semanas de carga + 1 semana de descarga** (patrón 3+
 
 - **Base:** 3+1 (volumen alto, recuperación prudente)
 - **Construcción:** 3+1 (cuerpo ya cansado, descansa bien)
-- **Afilamiento:** 2+1 (más agudo, menos acumulación)
+- **Afinamiento:** 2+1 (más agudo, menos acumulación)
 - **Taper:** 2+1 o 1+1 (últimas semanas, muy cortas)
 
 **Reducción en semana de descarga:** 30-40 % menos volumen. La intensidad de sesiones de calidad se mantiene, solo se acorta duración.
@@ -122,7 +122,7 @@ La reducción de volumen debe ser progresiva:
 
 ---
 
-### Semana Afilamiento (Peak)
+### Semana Afinamiento (Peak)
 
 Similar a construcción pero con volumen -20 % y más especificidad de ritmo de carrera (Z4 sostenido 20-40 min).
 

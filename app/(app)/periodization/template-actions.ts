@@ -58,7 +58,7 @@ import {
   type PlanTemplateCreateInput,
 } from "@/lib/schemas/plan-templates";
 import { isMissingRelationError } from "@/lib/periodization/validation-queue";
-import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
 import { createPeriodization } from "./actions";
@@ -458,7 +458,7 @@ export async function savePlanAsTemplate(
   {
     const { data: evRows, error: evErr } = await supabase
       .from("athlete_goal_events")
-      .select("distance, periodization_id, sport, event_date")
+      .select("distance, periodization_id, sport, event_date, created_at")
       .eq("athlete_id", plan.athlete_id);
     if (evErr) {
       console.error("[savePlanAsTemplate] fetch goal events (non-fatal)", evErr);
@@ -468,9 +468,18 @@ export async function savePlanAsTemplate(
       periodization_id: string | null;
       sport: string | null;
       event_date: string | null;
+      created_at?: string | null;
     }>;
     const linked = selectPlanTargetEvent(evs, plan.id, plan.start_date, plan.end_date);
     targetEventDistance = linked?.distance ?? null;
+    const ambiguity = describeTargetEventAmbiguity(evs, linked);
+    if (ambiguity) {
+      console.warn(
+        `[savePlanAsTemplate] selectPlanTargetEvent: ambiguedad real en athlete_id=${plan.athlete_id} — ` +
+          `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+          `event_date=${ambiguity.event_date}. Elegido por creado-más-reciente: distance=${ambiguity.selected_distance ?? "custom"}.`,
+      );
+    }
   }
 
   // 6. Conversión pura absoluto → relativo.

@@ -1,7 +1,8 @@
 import "server-only";
 
-import { generateObject } from "ai";
 import { z } from "zod";
+
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
 import { modelFor } from "@/lib/ai/model-config";
 import { requireUser } from "@/lib/auth";
@@ -512,7 +513,11 @@ Tags válidos (usa 2-4): ${tagCodes.join(", ")}
 La suma de duration_s de todos los bloques debe estar entre ${slot.duration_min.min * 60} y ${slot.duration_min.max * 60} segundos.
 Usa solo zonas válidas: ${VALID_ZONES.join(", ")}. Si la zona principal del slot es Z1 o Z2, genera un workout COMPLETO en esa zona — no lo escales a Z3.`;
 
-        const result = await generateObject({
+        // generateObjectGuarded (no generateObject crudo, audit
+        // motores-duplicados 2026-08-11): antes sin guarda — una llamada
+        // colgada aquí dejaba toda la generación de la semana (todos los
+        // slots restantes) sin responder, no solo este slot.
+        const result = await generateObjectGuarded({
           model: modelFor("week_generation"),
           schema: NewWorkoutSchema,
           system: `Eres un entrenador experto de triatlón. Genera la estructura de un entrenamiento específico.

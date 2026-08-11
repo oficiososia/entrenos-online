@@ -18,6 +18,7 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
@@ -35,6 +36,7 @@ import { strengthSessionsForPhase } from "./strength-volume";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { selectPlanTargetEvent } from "./resolve-target-event";
+import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -283,7 +285,19 @@ export async function seedPlanVolumeCore(
   const planEndDate = (perio as { end_date: string }).end_date;
 
   // 2. Resolve athlete context: level (weakest-link), event distance, modality, limiter.
-  const levelN = await resolveLevelNInline(supabase, athleteId);
+  // resolveLevelN (canonica, lib/orchestrator/resolve-athlete-context.ts) en vez
+  // de una reimplementacion propia (audit motores-duplicados, 2026-08-11): la
+  // copia local que vivia aqui (`resolveLevelNInline`) daba el MISMO resultado
+  // pero ignoraba `error` de ambas consultas por completo -- un fallo real de
+  // BD (RLS, columna movida, timeout) se leia igual que "atleta sin niveles" y
+  // caia en silencio al default N5, sin log ni rastro. La canonica SI hace
+  // `console.warn` en cada camino de fallback, para que el error se vea en vez
+  // de tragarse. Cast: esta funcion recibe `SupabaseLike` (duck-typed, para
+  // aceptar tanto el cliente SSR real como el mock de test/harness de
+  // service-role) y `resolveLevelN` pide el tipo concreto `SupabaseClient` --
+  // mismo patron de cast que ya usan sus propios tests
+  // (resolve-athlete-context.test.ts) para pasarle un mock.
+  const levelN = await resolveLevelN(supabase as unknown as SupabaseClient, athleteId);
 
   const { data: events } = await supabase
     .from("athlete_goal_events")
@@ -522,13 +536,22 @@ export async function seedPlanVolumeCore(
     // GYM: si el atleta tiene includes_gym=true, añadir sesiones de fuerza.
     // planned_duration_s = null en v1 (la fila solo muestra nº de sesiones).
     // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
-    // ortogonal a la PlanPhase que usan las disciplinas de resistencia.
+    // ortogonal a la PlanPhase que usan las disciplinas de resistencia — PERO
+    // MotorPhase colapsa "mantenimiento" -> "base" (phase-map.ts), así que sin
+    // más señal heredaría GYM_SESSIONS_BY_PHASE.base=3 (el máximo de la tabla)
+    // para una fase que debería llevar MENOS fuerza, no más (fix
+    // motores-duplicados 2026-08-11). `phase` (PlanPhase, ya resuelto arriba
+    // en este mismo bucle para las horas de resistencia) SÍ distingue
+    // "maintenance" — se la pasamos a strengthSessionsForPhase para que use
+    // MAINTENANCE_GYM_SESSIONS en vez del valor de "base".
     if (includesGym) {
       const gymDiscId = discIdByCode.get("gimnasio");
       if (gymDiscId != null) {
         const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
         const motorPhase = motorPhaseFromTrainingPhaseCode(phaseCode);
-        const gymSessions = strengthSessionsForPhase(motorPhase, mc.microcycle_type);
+        const gymSessions = strengthSessionsForPhase(motorPhase, mc.microcycle_type, {
+          isMaintenancePhase: phase === "maintenance",
+        });
         if (gymSessions > 0) {
           rows.push({
             microcycle_id: mc.id,
@@ -573,22 +596,4 @@ export async function seedPlanVolumeCore(
     limiterRationale,
     longSessionTargets,
   };
-}
-
-/** Inline weakest-link level resolver (avoids importing the server-only wrapper). */
-async function resolveLevelNInline(supabase: SupabaseLike, athleteId: string): Promise<number> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("level_id")
-    .eq("athlete_id", athleteId);
-  const rows = (adl ?? []) as Array<{ level_id: number }>;
-  if (rows.length === 0) return 5;
-  const { data: levels } = await supabase
-    .from("athlete_levels")
-    .select("id, n")
-    .in("id", rows.map((r) => r.level_id));
-  const ns = ((levels ?? []) as Array<{ id: number; n: number }>)
-    .map((l) => l.n)
-    .filter((n) => typeof n === "number" && Number.isFinite(n));
-  return ns.length > 0 ? Math.min(...ns) : 5;
 }

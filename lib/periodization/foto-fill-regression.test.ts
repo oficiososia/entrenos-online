@@ -190,29 +190,51 @@ function serialize(cells: FotoFillCell[]): string[] {
 /**
  * Salida CONGELADA del motor sin intención declarada (generada contra 89d71bf).
  * El orden también es contrato: es determinista (semana → disciplina → zona).
+ *
+ * ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): `allocateSessionsByZone`
+ * repartía la(s) plaza(s) de sesión escasa(s) por PESO PURO — fuera de
+ * `HARD_FLOOR_PHASES` (base/taper) en calidad, y siempre en el eje aeróbico
+ * Z1↔Z2 — así que la MISMA zona ganaba TODAS las semanas de un bloque y las
+ * demás se quedaban a cero de forma permanente (no por doctrina: por orden de
+ * lista). Confirmado con datos reales de dos planes del coach (auditoría
+ * plan-olimpico-revision): taper olímpico con Z1 (21,3% objetivo, el mayor
+ * entre las que se quedaban a cero) siempre a 0; taper Ironman con Z4 (19,4%)
+ * siempre a 0. `rotateScarceBand` (foto-fill.ts) hace que, entre las zonas que
+ * de verdad compiten (peso ≥ mitad de la líder), la plaza escasa ROTE por
+ * semana en vez de ir siempre a la misma — ver su docstring para el porqué y
+ * los 3 casos reales reproducidos en foto-fill.test.ts. Los cambios de abajo
+ * son TODOS de este tipo: una zona que antes quedaba en 0 en semanas 2ª/4ª/…
+ * de un bloque de ≥2 semanas ahora se turna la plaza con la que antes se lo
+ * llevaba todo. Ninguna celda de build/peak (fuera del eje Z1↔Z2) se movió.
  */
 const GOLDEN: Record<string, string[]> = {
   "IM larga · 3 disciplinas · base+build · 6 días": [
     "A1|natacion|Z1=1", "A1|natacion|Z2=1", "A1|natacion|Z3=1",
     "A1|ciclismo|Z1=1", "A1|ciclismo|Z2=1", "A1|ciclismo|Z3=1",
     "A1|carrera|Z1=1", "A1|carrera|Z2=2", "A1|carrera|Z3=1",
-    "A2|natacion|Z1=1", "A2|natacion|Z2=1", "A2|natacion|Z3=1",
-    "A2|ciclismo|Z1=1", "A2|ciclismo|Z2=1", "A2|ciclismo|Z3=1",
-    "A2|carrera|Z1=1", "A2|carrera|Z2=2", "A2|carrera|Z3=1",
+    // A2 (base, weekIndex 1): Z3 vs Z4 (10 vs 12% post-shift, ratio 0,83 ≥ 0,5)
+    // rota — antes Z3 (peso puro) TODAS las semanas, ahora le toca a Z4 aquí.
+    "A2|natacion|Z1=1", "A2|natacion|Z2=1", "A2|natacion|Z4=1",
+    "A2|ciclismo|Z1=1", "A2|ciclismo|Z2=1", "A2|ciclismo|Z4=1",
+    "A2|carrera|Z1=1", "A2|carrera|Z2=2", "A2|carrera|Z4=1",
     "A3|natacion|Z1=1", "A3|natacion|Z2=1", "A3|natacion|Z3=1",
     "A3|ciclismo|Z1=1", "A3|ciclismo|Z2=1", "A3|ciclismo|Z3=1",
     "A3|carrera|Z1=1", "A3|carrera|Z2=2", "A3|carrera|Z3=1",
-    "A4|natacion|Z2=1", "A4|natacion|Z3=1",
-    "A4|ciclismo|Z2=1", "A4|ciclismo|Z3=1",
-    "A4|carrera|Z1=1", "A4|carrera|Z2=1", "A4|carrera|Z3=1",
+    // A4 (base, weekIndex 3): mismo turno de Z4 que A2 (offset impar).
+    "A4|natacion|Z2=1", "A4|natacion|Z4=1",
+    "A4|ciclismo|Z2=1", "A4|ciclismo|Z4=1",
+    "A4|carrera|Z1=1", "A4|carrera|Z2=1", "A4|carrera|Z4=1",
     "A5|natacion|Z1=1", "A5|natacion|Z2=1", "A5|natacion|Z4=1",
     "A5|ciclismo|Z1=1", "A5|ciclismo|Z2=2", "A5|ciclismo|Z4=1",
     "A5|carrera|Z1=1", "A5|carrera|Z2=2", "A5|carrera|Z4=1",
     "A6|natacion|Z1=1", "A6|natacion|Z2=1", "A6|natacion|Z4=1",
     "A6|ciclismo|Z1=1", "A6|ciclismo|Z2=2", "A6|ciclismo|Z4=1", "A6|ciclismo|Z5=1",
     "A6|carrera|Z1=1", "A6|carrera|Z2=2", "A6|carrera|Z4=1",
-    "A7|natacion|Z2=1", "A7|natacion|Z4=1",
-    "A7|ciclismo|Z2=1", "A7|ciclismo|Z4=1",
+    // A7 (build, weekIndex 6, plaza aeróbica ÚNICA): el eje Z1↔Z2 NO está
+    // gateado a HARD_FLOOR_PHASES — Z1 (peso de sesión 1,6) turna con Z2 (1,0)
+    // igual que en base/taper. offset par → Z1 esta vez (antes SIEMPRE Z2).
+    "A7|natacion|Z1=1", "A7|natacion|Z4=1",
+    "A7|ciclismo|Z1=1", "A7|ciclismo|Z4=1",
     "A7|carrera|Z1=1", "A7|carrera|Z2=1", "A7|carrera|Z4=1",
   ],
   // ACTUALIZADO (guarda del suelo VO2 vs hardCap, 2026-07-27): en las semanas
@@ -220,53 +242,72 @@ const GOLDEN: Record<string, string[]> = {
   // natación pasa de Z4 a Z5 — con cap=2, las duras del pico/build corto son
   // 1×VO2 + 1×umbral (antes el recorte del cap se comía el Z5 del suelo y
   // quedaban 2×Z4). B3/B6 (REC) idénticas: el guard no toca recuperación.
+  //
+  // ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): B1/B3/B5 (weekIndex
+  // par) mueven la ÚNICA plaza aeróbica de natación/ciclismo de Z2 a Z1 — el
+  // suelo de Z2 (`Z2_COVERAGE_MIN_WEIGHT`) ya no gana SIEMPRE esa plaza única;
+  // rota con Z1 (ver `rotateScarceBand`). B2/B4/B6 (offset impar) no cambian:
+  // ahí la rotación cae del lado de Z2, igual que antes.
   "Sprint corta · 3 disciplinas · build+peak · 4 días (rotación del suelo)": [
-    "B1|natacion|Z2=1", "B1|natacion|Z5=1", "B1|natacion|Z3=1",
-    "B1|ciclismo|Z2=1", "B1|ciclismo|Z3=2",
+    "B1|natacion|Z1=1", "B1|natacion|Z5=1", "B1|natacion|Z3=1",
+    "B1|ciclismo|Z1=1", "B1|ciclismo|Z3=2",
     "B1|carrera|Z1=1", "B1|carrera|Z2=1", "B1|carrera|Z4=1", "B1|carrera|Z3=1",
     "B2|natacion|Z2=1", "B2|natacion|Z5=1", "B2|natacion|Z3=1",
     "B2|ciclismo|Z2=1", "B2|ciclismo|Z3=2",
     "B2|carrera|Z1=1", "B2|carrera|Z2=1", "B2|carrera|Z4=1", "B2|carrera|Z3=1",
-    "B3|natacion|Z2=1", "B3|natacion|Z3=1",
-    "B3|ciclismo|Z2=1", "B3|ciclismo|Z4=1",
+    "B3|natacion|Z1=1", "B3|natacion|Z3=1",
+    "B3|ciclismo|Z1=1", "B3|ciclismo|Z4=1",
     "B3|carrera|Z1=1", "B3|carrera|Z2=1", "B3|carrera|Z4=1",
     "B4|natacion|Z2=1", "B4|natacion|Z5=1", "B4|natacion|Z3=1",
     "B4|ciclismo|Z2=1", "B4|ciclismo|Z3=2",
     "B4|carrera|Z1=1", "B4|carrera|Z2=1", "B4|carrera|Z4=1", "B4|carrera|Z3=1",
-    "B5|natacion|Z2=1", "B5|natacion|Z5=1", "B5|natacion|Z3=1",
-    "B5|ciclismo|Z2=1", "B5|ciclismo|Z3=2",
+    "B5|natacion|Z1=1", "B5|natacion|Z5=1", "B5|natacion|Z3=1",
+    "B5|ciclismo|Z1=1", "B5|ciclismo|Z3=2",
     "B5|carrera|Z1=1", "B5|carrera|Z2=1", "B5|carrera|Z4=1", "B5|carrera|Z3=1",
     "B6|natacion|Z2=1", "B6|natacion|Z3=1",
     "B6|ciclismo|Z2=1", "B6|ciclismo|Z4=1",
     "B6|carrera|Z1=1", "B6|carrera|Z2=1", "B6|carrera|Z4=1",
   ],
+  // ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): C1 (taper,
+  // weekIndex 0) mueve la plaza aeróbica de Z2 a Z1 en natación/ciclismo — el
+  // MISMO caso real que motivó el fix (taper olímpico, Z1 21,3% a cero). C2
+  // (weekIndex 1) rota la plaza de CALIDAD de Z4 a Z3 (10 vs 15% post-AJUSTE,
+  // ratio 0,67). C3 (RECU, weekIndex 2, offset par de nuevo) rota Z2→Z1 en el
+  // eje aeróbico igual que C1. C4 (transición, ≥2 plazas aeróbicas) no cambia.
   "Taper · AJUSTE+RECU+transición · limitador carrera · 5 días": [
-    "C1|natacion|Z2=1", "C1|natacion|Z4=1",
-    "C1|ciclismo|Z2=1", "C1|ciclismo|Z4=1",
+    "C1|natacion|Z1=1", "C1|natacion|Z4=1",
+    "C1|ciclismo|Z1=1", "C1|ciclismo|Z4=1",
     "C1|carrera|Z1=1", "C1|carrera|Z2=1", "C1|carrera|Z4=1",
-    "C2|natacion|Z2=1", "C2|natacion|Z4=1",
-    "C2|ciclismo|Z2=1", "C2|ciclismo|Z4=1",
-    "C2|carrera|Z1=1", "C2|carrera|Z2=1", "C2|carrera|Z4=1",
-    "C3|natacion|Z2=1",
-    "C3|ciclismo|Z2=1",
+    "C2|natacion|Z2=1", "C2|natacion|Z3=1",
+    "C2|ciclismo|Z2=1", "C2|ciclismo|Z3=1",
+    "C2|carrera|Z1=1", "C2|carrera|Z2=1", "C2|carrera|Z3=1",
+    "C3|natacion|Z1=1",
+    "C3|ciclismo|Z1=1",
     "C3|carrera|Z1=1", "C3|carrera|Z2=1",
     "C4|natacion|Z1=1", "C4|natacion|Z2=2",
     "C4|ciclismo|Z1=1", "C4|ciclismo|Z2=2",
     "C4|carrera|Z1=2", "C4|carrera|Z2=2",
   ],
+  // ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): D4 (taper,
+  // weekIndex 3, offset impar) rota la plaza de calidad de Z3 a Z4 (10 vs 12%,
+  // ratio 0,83) — antes Z3 se la llevaba SIEMPRE por peso puro.
   "Solo ciclismo · base→taper · larga": [
     "D1|ciclismo|Z1=1", "D1|ciclismo|Z2=1", "D1|ciclismo|Z3=1",
     "D2|ciclismo|Z1=1", "D2|ciclismo|Z2=1", "D2|ciclismo|Z4=1",
     "D3|ciclismo|Z1=1", "D3|ciclismo|Z2=1", "D3|ciclismo|Z4=1",
-    "D4|ciclismo|Z2=1", "D4|ciclismo|Z3=1",
+    "D4|ciclismo|Z2=1", "D4|ciclismo|Z4=1",
   ],
+  // ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): E2 (sin fase,
+  // weekIndex 1) rota la ÚNICA plaza de calidad de la carrera (freqFactor 0,8
+  // → nQuality=1, a diferencia de natación/ciclismo que con 6 sesiones/semana
+  // llegan a nQuality=2 y cubren Z3 Y Z4 sin necesidad de rotar) de Z4 a Z3.
   "Sin fase ni tipo ni banda · 3 disciplinas · 7 días": [
     "E1|natacion|Z1=1", "E1|natacion|Z2=1", "E1|natacion|Z3=1",
     "E1|ciclismo|Z1=1", "E1|ciclismo|Z2=1", "E1|ciclismo|Z3=1",
     "E1|carrera|Z1=1", "E1|carrera|Z2=2", "E1|carrera|Z3=1",
     "E2|natacion|Z1=2", "E2|natacion|Z2=2", "E2|natacion|Z3=1", "E2|natacion|Z4=1",
     "E2|ciclismo|Z1=2", "E2|ciclismo|Z2=2", "E2|ciclismo|Z3=1", "E2|ciclismo|Z4=1",
-    "E2|carrera|Z1=2", "E2|carrera|Z2=3", "E2|carrera|Z4=1",
+    "E2|carrera|Z1=2", "E2|carrera|Z2=3", "E2|carrera|Z3=1",
   ],
 };
 
@@ -473,29 +514,38 @@ function serializeRows(rows: FakeRow[]): string[] {
 /**
  * Filas CONGELADAS que el motor escribía en `microcycle_zone_distribution`
  * antes del cableado, para este plan sin intención declarada.
+ *
+ * ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): mismo fix que en
+ * GOLDEN de arriba (`rotateScarceBand`, foto-fill.ts) — mc2..mc4 (base, un
+ * mesociclo de carga con tipos CARGA/IMPACTO/REC reales resueltos por
+ * `resolveWeekPlansByMicrocycle` antes de repartir zonas, no el `null` del
+ * fixture) rotan la plaza de calidad escasa entre Z3(103)/Z4(104)/Z5(105) en
+ * vez de dársela siempre a la misma; mc7 (específico) rota la plaza aeróbica
+ * única de natación/ciclismo entre Z1(101)/Z2(102). mc1/mc5/mc6 (offset par
+ * en su ronda) y toda la carrera quedan exactamente igual.
  */
 const GOLDEN_CORE_ROWS: string[] = [
   // zone_id = discipline_id*100 + índice de CORE_ZONES (…01=Z1 … …06=Z6).
   "mc1|1|101=1", "mc1|1|102=1", "mc1|1|104=1",
   "mc1|2|201=1", "mc1|2|202=1", "mc1|2|204=1",
   "mc1|3|301=1", "mc1|3|302=2", "mc1|3|304=1",
-  "mc2|1|101=1", "mc2|1|102=1", "mc2|1|104=1",
-  "mc2|2|201=1", "mc2|2|202=1", "mc2|2|204=1",
-  "mc2|3|301=1", "mc2|3|302=2", "mc2|3|304=1",
-  "mc3|1|101=1", "mc3|1|102=1", "mc3|1|104=1",
-  "mc3|2|201=1", "mc3|2|202=1", "mc3|2|204=1",
+  "mc2|1|101=1", "mc2|1|102=1", "mc2|1|103=1",
+  "mc2|2|201=1", "mc2|2|202=1", "mc2|2|203=1",
+  "mc2|3|301=1", "mc2|3|302=2", "mc2|3|303=1",
+  "mc3|1|101=1", "mc3|1|102=1", "mc3|1|105=1",
+  "mc3|2|201=1", "mc3|2|202=1", "mc3|2|205=1",
   "mc3|3|301=1", "mc3|3|302=2", "mc3|3|304=1",
-  "mc4|1|102=1", "mc4|1|104=1",
-  "mc4|2|202=1", "mc4|2|204=1",
-  "mc4|3|301=1", "mc4|3|302=1", "mc4|3|304=1",
+  "mc4|1|102=1", "mc4|1|103=1",
+  "mc4|2|202=1", "mc4|2|203=1",
+  "mc4|3|301=1", "mc4|3|302=1", "mc4|3|303=1",
   "mc5|1|101=1", "mc5|1|102=1", "mc5|1|104=1",
   "mc5|2|201=1", "mc5|2|202=1", "mc5|2|204=1",
   "mc5|3|301=1", "mc5|3|302=2", "mc5|3|304=1",
   "mc6|1|101=1", "mc6|1|102=1", "mc6|1|104=1",
   "mc6|2|201=1", "mc6|2|202=1", "mc6|2|204=1",
   "mc6|3|301=1", "mc6|3|302=2", "mc6|3|304=1",
-  "mc7|1|102=1", "mc7|1|104=1",
-  "mc7|2|202=1", "mc7|2|204=1",
+  "mc7|1|101=1", "mc7|1|104=1",
+  "mc7|2|201=1", "mc7|2|204=1",
   "mc7|3|301=1", "mc7|3|302=1", "mc7|3|304=1",
 ];
 

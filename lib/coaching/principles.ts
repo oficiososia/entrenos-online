@@ -62,6 +62,7 @@
 
 import { disciplineLabel } from "@/lib/format";
 import { addDays, formatDate, formatShortDate, parseDate } from "@/lib/periodization/utils";
+import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-factors";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                             */
@@ -403,30 +404,6 @@ const RECOVERY_SOURCE =
 const DELOAD_DROP_VS_PREVIOUS = 0.2;
 
 /**
- * TIPOS de microciclo que son DESCARGA (`microcycles.microcycle_type`). Mismo
- * criterio que `isDeloadWeekType` (lib/periodization/assign-catalog-workouts.ts)
- * y que `composeMesocycle`: REC/RECU son descarga real y AJUSTE es la semana
- * recortada del taper — las tres son "esta semana el volumen baja a propósito".
- *
- * Se aceptan además las etiquetas que el entrenador ve en pantalla
- * (`DESCARGA` = REC, `RECUPERA`/`RECUPERACION` = RECU, ver
- * `MICROCYCLE_TYPE_META` en components/periodization/periodization-foto.tsx),
- * para que un valor tecleado a mano o migrado no se lea como semana de carga.
- * NO se replica aquí `isDeloadWeekType` por import porque este módulo es PURO y
- * aquel arrastra Supabase; la lista se mantiene en sincronía por este comentario
- * y por los tests.
- */
-const DELOAD_WEEK_TYPES = new Set([
-  "rec",
-  "recu",
-  "ajuste",
-  "descarga",
-  "recupera",
-  "recuperacion",
-  "recuperación",
-]);
-
-/**
  * Semanas que la regla de recuperación mira HACIA ADELANTE antes de pedir una
  * descarga.
  *
@@ -536,10 +513,21 @@ function isRecoveryPhase(phaseCode: string | null): boolean {
   return RECOVERY_PHASES.has((phaseCode ?? "").trim().toLowerCase());
 }
 
-/** ¿Es `microcycleType` un tipo de semana de descarga PROGRAMADA? */
+/**
+ * ¿Es `microcycleType` un tipo de semana de descarga PROGRAMADA?
+ *
+ * Delega en `isDeloadMicrocycleType` (lib/periodization/microcycle-type-factors.ts,
+ * FUENTE ÚNICA desde el audit motores-duplicados 2026-08-11). Antes este
+ * módulo mantenía su PROPIA copia (`DELOAD_WEEK_TYPES`, 7 sinónimos en
+ * minúscula incl. las etiquetas "descarga"/"recupera"/"recuperacion" que la
+ * UI nunca escribe como `microcycle_type` — verificado muerto, ver el
+ * comentario de `isDeloadMicrocycleType`) porque este módulo es PURO y
+ * `assign-catalog-workouts.ts` (el otro dueño histórico del criterio)
+ * arrastra Supabase. `microcycle-type-factors.ts` también es puro (sin DB,
+ * sin "server-only"), así que puede importarse aquí sin ese problema.
+ */
 function isDeloadWeekType(microcycleType: string | null | undefined): boolean {
-  if (microcycleType == null) return false;
-  return DELOAD_WEEK_TYPES.has(microcycleType.trim().toLowerCase());
+  return isDeloadMicrocycleType(microcycleType);
 }
 
 /**

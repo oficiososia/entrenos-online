@@ -70,7 +70,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             {isSheet
               ? vista === "hoja"
                 ? "Las 400 celdas, zona × objetivo × nivel. Rellena cualquiera."
-                : "Zona × objetivo. Abre una celda para ver y editar su escalera."
+                : "Zona × objetivo. Cada celda es una escalera de 10 niveles — ábrela para editarla."
               : "Explora y gestiona tus recursos de entrenamiento."}
           </p>
         </div>

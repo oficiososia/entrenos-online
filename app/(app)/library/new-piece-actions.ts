@@ -11,6 +11,11 @@ import {
   type WorkoutStructure,
 } from "@/lib/library/piece-detection";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
+import { upsertCellCore, setLadderCore } from "@/lib/library/catalog-cell-core";
+import {
+  SCAFFOLD_ZONE_CODES,
+  SCAFFOLD_OBJECTIVES,
+} from "@/lib/library/catalog-scaffold";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -511,4 +516,315 @@ function buildStructureText(
   }
 
   return parts.join(" | ");
+}
+
+/* -------------------------------------------------------------------------- */
+/* createLadderPiece — creación "notación primero" para main_block             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ADITIVO a `createPiece`: NO se toca `createPiece` ni su rama `main_block`
+ * (la usan sin cambios `lib/ai/library-write-tools.ts` — el tool del copiloto
+ * — y su batería de tests). `createPiece` escribe `structure` directamente en
+ * `workout_blocks` y NUNCA crea filas en `workouts`: un bloque creado por esa
+ * vía tiene CERO peldaños reales, así que la propagación de familia
+ * (`propagateFamily`, que lee `workouts.variation_index`) no tendría nada que
+ * propagar. Esta función nueva es el camino que SÍ escribe peldaños de verdad,
+ * reutilizando el MISMO núcleo que ya usa la Hoja del catálogo
+ * (`lib/library/catalog-cell-core.ts` vía `app/(app)/library/catalog-cell-actions.ts`)
+ * — cero lógica de escritura nueva, solo una fachada para el formulario
+ * "notación primero" (`components/library/main-block-editor.tsx`).
+ *
+ * Deliberadamente NO dispara `propagateFamily` aquí (a diferencia de
+ * `upsertCatalogCell`/`setCatalogLadder`, que sí auto-propagan en silencio al
+ * guardar en el nivel-ancla): el punto de entrada a la propagación es el
+ * diálogo YA CONSTRUIDO "Adaptar a todos los niveles"
+ * (`components/library/adapt-to-levels-dialog.tsx`), que trae el aviso de
+ * borrado (`previewPropagationDeletions`) integrado. Disparar la propagación
+ * aquí la esquivaría.
+ */
+
+const NOTATION_DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
+const OBJECTIVE_CODE_VALUES = SCAFFOLD_OBJECTIVES.map((o) => o.code) as [
+  string,
+  ...string[],
+];
+
+const ladderLineSchema = z.object({
+  text: z.string().trim().min(1, "La línea no puede estar vacía").max(4000),
+  /** Obligatorio solo cuando `mode==="levels"` (cada línea cae en SU nivel). */
+  level_n: z.number().int().min(1).max(10).optional(),
+});
+
+const createLadderPieceInputSchema = z
+  .object({
+    discipline_code: z.enum(NOTATION_DISCIPLINE_CODES, {
+      message: "Disciplina no válida para la escalera.",
+    }),
+    zone_code: z.enum(SCAFFOLD_ZONE_CODES as unknown as [string, ...string[]], {
+      message: "Zona no válida.",
+    }),
+    objective_code: z.enum(OBJECTIVE_CODE_VALUES).optional(),
+    name: z.string().trim().max(120).optional(),
+    /**
+     * "variants": TODAS las líneas caen en el MISMO nivel, como peldaños
+     * 1..N de la escalera dentro de ese nivel (workouts.variation_index).
+     * "levels": cada línea va a SU PROPIO nivel N1..N10 (`level_n` por línea) —
+     * son bloques (niveles) distintos, no peldaños del mismo bloque.
+     * El coach elige explícitamente; el formulario nunca lo adivina.
+     */
+    mode: z.enum(["variants", "levels"]),
+    /** Solo para mode="variants": nivel único del lote. Si se omite, nivel-ancla del autor. */
+    level_n: z.number().int().min(1).max(10).optional(),
+    lines: z.array(ladderLineSchema).min(1).max(10),
+    progressionRules: progressionRulesSchema,
+    notes: z.string().max(4000).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode !== "levels") return;
+    const seen = new Set<number>();
+    val.lines.forEach((line, i) => {
+      if (line.level_n == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lines", i, "level_n"],
+          message: "Falta el nivel de esta línea.",
+        });
+        return;
+      }
+      if (seen.has(line.level_n)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lines", i, "level_n"],
+          message: "Dos líneas no pueden compartir el mismo nivel.",
+        });
+      }
+      seen.add(line.level_n);
+    });
+  });
+
+export type CreateLadderPieceInput = z.input<typeof createLadderPieceInputSchema>;
+
+export interface CreateLadderPieceSuccess {
+  /** Todos los bloques (niveles) escritos por esta llamada. */
+  block_ids: number[];
+  /** El bloque "principal": el del nivel-ancla del autor (o el primero si ninguno coincide). */
+  primary_block_id: number;
+  /** Nivel-ancla del autor en esta disciplina (mismo cálculo que "Adaptar a todos los niveles"). */
+  anchor_level: number;
+  /** Aviso NO fatal (p.ej. la IA no pudo proponer progresión). */
+  warning?: string;
+}
+
+/**
+ * Nivel ANCLA del autor en una disciplina — MISMO cálculo que
+ * `resolveAuthorAnchorLevel` (`catalog-cell-actions.ts`) y `resolveAnchorLevel`
+ * (`adapt-levels-actions.ts`). Tercera copia deliberada del mismo espejo (ver
+ * el comentario de ese último fichero: "mismo FALLBACK a 10 que
+ * resolveAuthorAnchorLevel...") — evita un import cruzado entre ficheros
+ * "use server" por una función privada, y sigue el patrón ya establecido dos
+ * veces en este código. Si esta clasificación cambia, revisar las 3 copias.
+ */
+async function resolveAuthorAnchorLevel(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ownerUserId: string,
+  disciplineCode: string,
+): Promise<number> {
+  try {
+    const { data: disc } = await supabase
+      .from("disciplines")
+      .select("id")
+      .eq("code", disciplineCode)
+      .maybeSingle();
+    if (!disc?.id) return 10;
+
+    const { data: selfAthletes } = await supabase
+      .from("athletes")
+      .select("id")
+      .eq("user_id", ownerUserId)
+      .limit(1);
+    const athleteId = selfAthletes?.[0]?.id;
+    if (!athleteId) return 10;
+
+    const { data: adl } = await supabase
+      .from("athlete_discipline_levels")
+      .select("level_id")
+      .eq("athlete_id", athleteId)
+      .eq("discipline_id", disc.id)
+      .maybeSingle();
+    if (!adl?.level_id) return 10;
+
+    const { data: lvl } = await supabase
+      .from("athlete_levels")
+      .select("n")
+      .eq("id", adl.level_id)
+      .maybeSingle();
+    const n = lvl?.n;
+    if (typeof n !== "number" || n < 1 || n > 10) return 10;
+    return n;
+  } catch (err) {
+    console.error("[createLadderPiece] resolveAuthorAnchorLevel:", err);
+    return 10;
+  }
+}
+
+/**
+ * Lectura previa (sin escribir nada): el nivel-ancla del autor en una
+ * disciplina, para que el formulario pueda mostrar "vas a escribir en tu
+ * nivel N8 de Natación" ANTES de guardar.
+ */
+const anchorLevelInputSchema = z.object({
+  discipline_code: z.enum(NOTATION_DISCIPLINE_CODES),
+});
+
+export async function getAuthorAnchorLevel(
+  input: z.input<typeof anchorLevelInputSchema>,
+): Promise<ActionResult<{ level_n: number }>> {
+  const user = await requireUser();
+  const parsed = anchorLevelInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Disciplina no válida." };
+  }
+  const supabase = await createClient();
+  const level_n = await resolveAuthorAnchorLevel(
+    supabase,
+    user.id,
+    parsed.data.discipline_code,
+  );
+  return { ok: true, level_n };
+}
+
+/**
+ * Crea (o actualiza, vía upsert por coordenada) uno o varios bloques a partir
+ * de notación escrita directamente por el coach — ver docstring de sección
+ * más arriba. Reutiliza `upsertCellCore`/`setLadderCore` tal cual las usa la
+ * Hoja del catálogo: mismo parseo, misma escritura en `workouts`, mismas
+ * métricas de dureza.
+ */
+export async function createLadderPiece(
+  input: CreateLadderPieceInput,
+): Promise<ActionResult<CreateLadderPieceSuccess>> {
+  const user = await requireUser();
+  const parsed = createLadderPieceInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Datos del formulario no válidos.",
+    };
+  }
+  const {
+    discipline_code,
+    zone_code,
+    objective_code,
+    name,
+    mode,
+    level_n,
+    lines,
+    progressionRules,
+    notes,
+  } = parsed.data;
+  const objectiveCode = objective_code ?? DEFAULT_OBJECTIVE_CODE;
+
+  const supabase = await createClient();
+  const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, discipline_code);
+
+  try {
+    const blockIds: number[] = [];
+    let primaryBlockId: number | null = null;
+    let primaryLevel = level_n ?? anchorLevel;
+
+    if (mode === "variants") {
+      const targetLevel = level_n ?? anchorLevel;
+      const peldanos = lines.map((l, i) => ({ peldano: i + 1, text: l.text }));
+      const out = await setLadderCore(
+        supabase,
+        user.id,
+        { discipline_code, zone_code, objective_code: objectiveCode, level_n: targetLevel },
+        peldanos,
+      );
+      if (!out.ok) return { ok: false, error: out.error };
+      blockIds.push(out.data.block_id);
+      primaryBlockId = out.data.block_id;
+      primaryLevel = targetLevel;
+    } else {
+      for (const line of lines) {
+        const lvl = line.level_n!;
+        const out = await upsertCellCore(
+          supabase,
+          user.id,
+          { discipline_code, zone_code, objective_code: objectiveCode, level_n: lvl },
+          line.text,
+        );
+        if (!out.ok) return { ok: false, error: out.error };
+        blockIds.push(out.data.block_id);
+        // El bloque "principal" (al que se engancha calent./vuelta y el botón
+        // de propagar) es el del nivel-ancla si está entre las líneas; si no,
+        // el primero escrito.
+        if (lvl === anchorLevel || primaryBlockId == null) {
+          primaryBlockId = out.data.block_id;
+          primaryLevel = lvl;
+        }
+      }
+    }
+
+    if (primaryBlockId == null) {
+      return { ok: false, error: "No se pudo guardar ningún nivel." };
+    }
+
+    // Nombre visible: `extractDisplayName` (lib/library/display-name.ts) lee
+    // `notes` (primera línea no vacía) — el cutover a la columna `name`
+    // dedicada (F2-T1) todavía no llegó a estos call sites, así que replicamos
+    // el mismo patrón que `createPiece`: título + notas libres en `notes`.
+    const displayTitle = name?.trim() || lines[0]?.text.slice(0, 80) || `Bloque N${primaryLevel}`;
+    const combinedNotes = [displayTitle, notes?.trim() || null]
+      .filter((v): v is string => Boolean(v))
+      .join("\n\n");
+    await supabase
+      .from("workout_blocks")
+      .update({ notes: combinedNotes || null })
+      .eq("id", primaryBlockId);
+
+    // Progresión semanal DENTRO del nivel (opcional, sobre el bloque
+    // principal) — mismo comportamiento que `createPiece`: reglas del coach →
+    // aceptadas directas; si no las trae, se pide la propuesta IA (best-effort,
+    // no fatal — el bloque ya existe si esto falla).
+    let warning: string | undefined;
+    if (progressionRules) {
+      await supabase
+        .from("workout_blocks")
+        .update({
+          progression_rules: progressionRules as unknown as Record<string, unknown>,
+          progression_proposal_source: "coach",
+          progression_rules_accepted_at: new Date().toISOString(),
+        })
+        .eq("id", primaryBlockId);
+    } else {
+      try {
+        const mod = await import("@/app/(app)/library/blocks/[blockId]/actions");
+        const proposal = await mod.requestAiProgressionProposal({ blockId: primaryBlockId });
+        if (!proposal.ok) {
+          warning =
+            "El bloque se creó, pero la IA no pudo proponer la progresión. Pídesela a mano desde la ficha del bloque.";
+        }
+      } catch (err) {
+        console.warn("[createLadderPiece] AI progression proposal (non-fatal):", err);
+        warning =
+          "El bloque se creó, pero la IA no pudo proponer la progresión. Pídesela a mano desde la ficha del bloque.";
+      }
+    }
+
+    updateTag(`library:blocks:${user.id}`);
+    revalidatePath("/library", "page");
+
+    return {
+      ok: true,
+      block_ids: blockIds,
+      primary_block_id: primaryBlockId,
+      anchor_level: anchorLevel,
+      ...(warning ? { warning } : {}),
+    };
+  } catch (err) {
+    console.error("[createLadderPiece]", err);
+    return { ok: false, error: "No se pudo guardar el bloque. Inténtalo de nuevo." };
+  }
 }

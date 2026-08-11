@@ -1075,6 +1075,26 @@ export function distributeMesocycles(
     // before the taper window; no additional anchoring is needed.
     event_date: useSeparateTaperMeso ? null : eventDateForAnchor,
     available_phases: availablePhases,
+    // FIX (audit/plan-olimpico-revision, taper de 1 semana): sin esto,
+    // resolveRaceWeeks (propose-structure.ts) no conocía la distancia del
+    // evento y sizaba el bloque "race" con el RATIO de la metodología
+    // (~8-10% de las semanas) en vez de con `taperWeeksForEvent` — la MISMA
+    // fuente que ya usa `taperWeeks` arriba. Con taper >= 2 semanas
+    // (useSeparateTaperMeso) esto no se notaba: el bloque "race" del ratio se
+    // descarta (se funde en la fase anterior, ver más abajo) y se inyecta un
+    // mesociclo de taper aparte ya del tamaño correcto. Pero con taper == 1
+    // semana (p.ej. olímpico prioridad A) no se inyecta mesociclo aparte: el
+    // código de abajo (rama `else`) solo RENOMBRA el último bloque de "race"
+    // a "taper" y le aplica el override de intensidad de su última semana —
+    // si ese bloque nace con 3 semanas (ratio) en vez de 1 (distancia), se
+    // queda con 3 semanas etiquetadas "taper" pero solo la última recortada.
+    // Reenviar distance/tier hace que propose-structure use taperWeeksForEvent
+    // también, así el bloque ya nace del tamaño correcto y no hace falta
+    // encogerlo aquí. Cuando useSeparateTaperMeso es true, event_date ya es
+    // null arriba, así que estos dos campos no tienen efecto (resolveRaceWeeks
+    // exige event_date) — no hace falta condicionarlos también.
+    event_distance: firstEventA?.distance ?? null,
+    event_tier: firstEventA?.priority ?? "A",
   });
 
   // Adapt ProposedMesocycle[] → MesocyclePlan[]

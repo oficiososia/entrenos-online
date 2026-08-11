@@ -70,24 +70,43 @@ import {
   type MesocycleModePreviewResult,
   type LimiterDisciplineOption,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
-import type { BlockMode } from "@/lib/periodization/block-modes";
+import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
 
+/**
+ * Etiqueta (label) + descripción corta (hint) de cada modo, para el selector
+ * de Individualización. El label SIEMPRE viene de BLOCK_MODE_LABELS
+ * (lib/periodization/block-modes.ts, fuente única — ver el docblock de ese
+ * fichero) para que no pueda volver a divergir entre componentes; el hint es
+ * copy propio de ESTE panel (más largo, explica el efecto en horas/calidad) y
+ * no tiene equivalente en los otros dos consumidores del label
+ * (mesocycle-bar.tsx, periodization-timeline.tsx).
+ *
+ * hint de "descarga" corregido 2026-08-11 (doctrina/vocabulario-de-fases):
+ * decía "distribución fácil (baja también la calidad)", que CONTRADECÍA
+ * P8 (metodologia-destilada.md, 1112 sesiones reales) y el propio motor
+ * (blockModeToEngineParams — descarga ya aplica qualityBias +1 desde el fix
+ * af65479). La descarga recorta SOLO volumen aeróbico; la calidad se
+ * conserva (sesiones de calidad ×0,94-1,04 en su histórico real). El
+ * recorte TOTAL (bajar también la calidad) existe pero es la EXCEPCIÓN
+ * contextual de una semana marcada RECU dentro de un bloque en descarga, no
+ * lo que este modo hace por defecto.
+ */
 export const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
   base: {
-    label: "Base",
+    label: BLOCK_MODE_LABELS.base,
     hint: "Más volumen (horas ↑), distribución hacia Z1/Z2 (base aeróbica).",
   },
   calidad: {
-    label: "Calidad",
+    label: BLOCK_MODE_LABELS.calidad,
     hint: "Volumen normal; sube la calidad DE SU DISTANCIA (Z3-Z4 en larga, Z5+ en corta/general).",
   },
   descarga: {
-    label: "Descarga",
-    hint: "Volumen bajo (horas ↓↓) y distribución fácil (baja también la calidad).",
+    label: BLOCK_MODE_LABELS.descarga,
+    hint: "Volumen bajo (horas ↓↓): recorta solo el volumen aeróbico y CONSERVA la calidad.",
   },
   afinamiento: {
-    label: "Afinamiento",
+    label: BLOCK_MODE_LABELS.afinamiento,
     hint: "Volumen bajo (horas ↓) pero MANTIENE la calidad de su distancia (taper clásico).",
   },
 };

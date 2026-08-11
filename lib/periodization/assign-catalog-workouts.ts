@@ -112,6 +112,7 @@
 import { deriveSessionObjective } from "./session-objective";
 import { resolveOrGenerate, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
@@ -489,9 +490,14 @@ export function resolveLongDurationOverride(
  * real y AJUSTE es la semana recortada del taper. Los tipos desconocidos y el
  * `null` NO son descarga — la derivación del tipo se hace aguas arriba (ver
  * `resolveDeloadByMicrocycle`), aquí solo se clasifica.
+ *
+ * Delega en `isDeloadMicrocycleType` (microcycle-type-factors.ts, FUENTE
+ * ÚNICA de este criterio desde el audit motores-duplicados 2026-08-11) — se
+ * conserva este nombre/export porque otros módulos ya lo importan de aquí
+ * (p.ej. lib/ai/tools.ts, app/api/ai/generate-week-v2/route.ts).
  */
 export function isDeloadWeekType(microcycleType: string | null | undefined): boolean {
-  return microcycleType === "REC" || microcycleType === "RECU" || microcycleType === "AJUSTE";
+  return isDeloadMicrocycleType(microcycleType);
 }
 
 /** Resultado de un paso de escalera: qué entreno se entrega y dónde queda la familia. */

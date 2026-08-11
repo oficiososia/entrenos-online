@@ -12,6 +12,8 @@ import {
   type EventTier,
   type MacroPhaseCode,
 } from "@/lib/periodization/build-default-macro";
+import { taperWeeksForEvent } from "@/lib/planning/event-windows";
+import { parseDate, formatDate, addDays, weeksBetween } from "@/lib/periodization/utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -33,6 +35,14 @@ export interface ProposeInput {
   methodology_code: MethodologyCode;
   event_date?: string | null; // optional — anchors peak/race
   available_phases: { id: number | string; code: string; name: string }[];
+  /**
+   * Distancia del evento objetivo (EventDistance de lib/planning/event-windows).
+   * Cuando se conoce (junto con `event_date`), MANDA sobre `RATIOS[...].race`
+   * para dimensionar el bloque de taper/descarga — ver `resolveRaceWeeks`.
+   */
+  event_distance?: string | null;
+  /** Prioridad del evento (A/B/C, default "A") — ver `resolveRaceWeeks`. */
+  event_tier?: EventTier;
 }
 
 type MetaPhase = "base" | "build" | "peak" | "race";
@@ -52,6 +62,13 @@ interface MethodologyRatios {
 // DB tiene metodologías que aún no tienen proporciones propias modeladas. Se
 // mapean a la modelada más cercana para no romper la generación; refinar con
 // proporciones reales es trabajo de metodologías.
+//
+// `race` (el bloque de taper/descarga) es ahora un FALLBACK, no la fuente de
+// verdad: solo se usa cuando no hay evento o no se conoce su distancia — ver
+// `resolveRaceWeeks` más abajo. Con evento+distancia conocidos manda
+// `taperWeeksForEvent` (lib/planning/event-windows.ts). `base`/`build`/`peak`
+// SÍ siguen siendo la fuente de verdad siempre: reparten lo que deja libre el
+// taper, sea cual sea su origen.
 const RATIOS: Record<string, MethodologyRatios> = {
   polarized_80_20: { base: 0.50, build: 0.33, peak: 0.09, race: 0.08 },
   threshold_sweet_spot: { base: 0.30, build: 0.45, peak: 0.17, race: 0.08 },
@@ -162,26 +179,35 @@ export function fromMetaPhase(
 }
 
 // ---------------------------------------------------------------------------
-// Date helpers (UTC-noon, no imports needed — kept local for purity)
+// Date helpers
 // ---------------------------------------------------------------------------
 
-function parseIso(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d, 12));
-}
-
-function formatIso(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(date.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function addDaysLocal(date: Date, n: number): Date {
-  const next = new Date(date.getTime());
-  next.setUTCDate(next.getUTCDate() + n);
-  return next;
-}
+/**
+ * `parseIso`/`formatIso`/`addDaysLocal`/`totalWeeks` delegan en
+ * `lib/periodization/utils.ts` (audit/motores-duplicados, 2026-08-11). Este
+ * fichero tenía su PROPIA copia de la misma aritmética (parsear ISO a un Date
+ * en UTC-mediodía, formatear de vuelta, sumar días, semanas completas
+ * redondeando hacia arriba de forma inclusiva) — verificada fórmula-a-fórmula
+ * IDÉNTICA a `parseDate`/`formatDate`/`addDays`/`weeksBetween` antes de
+ * unificar (mismo `Date.UTC(y, m-1, d, 12)`, mismo `+1` inclusivo, mismo
+ * `Math.max(1, Math.ceil(...))`): cero cambio de comportamiento, un solo sitio
+ * donde vive esta cuenta. `lib/periodization/utils.ts` no tiene imports (es
+ * pura), así que importarla no rompe el "No I/O" de este módulo.
+ *
+ * OJO — `lib/orchestrator/macro-pipeline.ts` tiene TAMBIÉN su propia copia de
+ * "días entre fechas", pero NO es la misma cuenta: cuenta EXCLUSIVO (sin el
+ * `+1`), así que da un resultado distinto (uno menos) para el mismo par de
+ * fechas. Esa NO se unifica aquí — son dos convenios distintos, no una
+ * duplicación segura de fusionar (ver mapa `arquitectura/motores-duplicados`
+ * en engram).
+ *
+ * `nextMonday`/`previousSunday` no tienen equivalente en utils.ts (son
+ * específicas de este módulo, para el anclaje a lunes ISO) y se quedan aquí.
+ */
+const parseIso = parseDate;
+const formatIso = formatDate;
+const addDaysLocal = addDays;
+const totalWeeks = weeksBetween;
 
 /** Returns the next Monday >= date (returns same day if it already is Monday). */
 function nextMonday(date: Date): Date {
@@ -198,13 +224,6 @@ function previousSunday(date: Date): Date {
   return addDaysLocal(date, -(day)); // go back to Sunday
 }
 
-/** Full weeks (rounded up) between two dates inclusive. */
-function totalWeeks(start: Date, end: Date): number {
-  const MS_PER_DAY = 86_400_000;
-  const days = Math.round((end.getTime() - start.getTime()) / MS_PER_DAY) + 1;
-  return Math.max(1, Math.ceil(days / 7));
-}
-
 // ---------------------------------------------------------------------------
 // Block Issurin special logic
 // ---------------------------------------------------------------------------
@@ -215,9 +234,10 @@ interface RawBlock {
   weeks: number;
 }
 
-function buildIssurínBlocks(totalW: number): RawBlock[] {
-  // race is always 1 week
-  const raceWeeks = Math.max(1, Math.round(totalW * 0.10));
+function buildIssurínBlocks(totalW: number, raceWeeksResolved: number): RawBlock[] {
+  // `raceWeeksResolved` ya viene decidido por `resolveRaceWeeks` (distancia si
+  // se conoce, si no el 10% de siempre) — ver esa función para el porqué.
+  const raceWeeks = Math.max(1, raceWeeksResolved);
   const remaining = totalW - raceWeeks;
 
   if (remaining < 3) {
@@ -267,17 +287,91 @@ function buildIssurínBlocks(totalW: number): RawBlock[] {
 }
 
 // ---------------------------------------------------------------------------
+// Taper/descarga: MANDA LA DISTANCIA sobre el ratio — decisión del coach
+// ---------------------------------------------------------------------------
+
+/**
+ * Decide cuántas semanas dura el bloque "race" (taper/descarga) que reparten
+ * `distributeWeeks` / el camino corto / `buildIssurínBlocks`.
+ *
+ * Hasta ahora ese bloque salía SIEMPRE de `ratios.race` (~7-10% de las
+ * semanas totales del plan): un Ironman y un Olímpico con la MISMA duración
+ * de plan sacaban el MISMO taper por pura aritmética de ratio, aunque
+ * `taperWeeksForEvent` (lib/planning/event-windows.ts) — fuente única de esta
+ * cifra para el resto del proyecto: el formulario sin metodología (vía
+ * `buildAnchoredDefaultMacro`/`taperWeeksFor`), el wizard «Plan IA — fases»
+ * (`macro-pipeline.ts`) y el juez de calidad — ya sabe distinguir 7 días de
+ * taper para olímpico y 14 para Ironman (`A_TAPER_DAYS`). Caso real que lo
+ * destapó: un plan olímpico de 38 semanas con metodología seleccionada
+ * heredaba ~3 semanas de descarga — el taper de un Ironman — porque el ratio
+ * no mira la distancia (auditoría en memoria del proyecto, topic_key
+ * `audit/plan-olimpico-revision`).
+ *
+ * DECISIÓN DEL COACH (2026-08-10): manda la distancia. Si se conocen fecha Y
+ * distancia del evento, el tamaño del taper sale de `taperWeeksForEvent` — NO
+ * del ratio de la metodología. El ratio sigue mandando en el REPARTO del
+ * resto de fases (base/build/peak, o accumulation/transmutation/realization
+ * en Block Issurin): se reparten proporcionalmente a como los pide la
+ * metodología sobre las semanas que deja libres el taper ya fijado por
+ * distancia — así ninguna fase se queda a cero ni la suma deja de cuadrar con
+ * la duración del plan (ver `distributeWeeks`, que hace esa redistribución
+ * tanto si `race` vino de aquí como si vino del ratio).
+ *
+ * Sin evento o sin distancia conocida se conserva el ratio de siempre — no
+ * hay dato con el que calibrar nada, y este no es el sitio para inventarle
+ * una distancia por defecto a un plan que no la tiene.
+ *
+ * NO "arreglar" esto en sentido contrario (volver a que el ratio decida el
+ * taper) sin releer esa auditoría: la tabla por distancia es la fuente de
+ * verdad correcta para esta cifra en TODO el proyecto; el ratio siempre fue
+ * el sustituto para cuando falta dato, nunca al revés.
+ */
+function resolveRaceWeeks(input: {
+  totalW: number;
+  raceRatio: number;
+  event_date: string | null | undefined;
+  event_distance: string | null | undefined;
+  event_tier: EventTier | undefined;
+}): number {
+  const { totalW, raceRatio, event_date, event_distance, event_tier } = input;
+
+  const knownDistance =
+    typeof event_distance === "string" && event_distance.trim().length > 0;
+
+  if (event_date && knownDistance) {
+    const weeksFromDistance = taperWeeksForEvent({
+      priority: event_tier ?? "A",
+      distance: event_distance,
+      plan_weeks: totalW,
+    });
+    // Mínimo 1 semana: invariante de todo este fichero (el bloque "race"
+    // siempre existe), aunque `taperWeeksForEvent` pueda devolver 0 en tier C
+    // (train-through) o por el suelo de carga en ventanas muy cortas.
+    return Math.max(1, weeksFromDistance);
+  }
+
+  // Sin evento o sin distancia conocida: comportamiento previo, intacto.
+  return Math.max(1, Math.round(totalW * raceRatio));
+}
+
+// ---------------------------------------------------------------------------
 // Core: distribute weeks by ratios into phases
 // ---------------------------------------------------------------------------
 
 function distributeWeeks(
   totalW: number,
   ratios: MethodologyRatios,
+  raceWeeks: number,
 ): { base: number; build: number; peak: number; race: number } {
-  // race is min 1
-  const race = Math.max(1, Math.round(totalW * ratios.race));
+  // race: resuelto por el caller vía `resolveRaceWeeks` (distancia si se
+  // conoce, si no el ratio de la metodología). Min 1 como siempre.
+  const race = Math.max(1, raceWeeks);
 
-  // remaining after race
+  // remaining after race — SIEMPRE se reparte proporcional al ratio de la
+  // metodología entre base/build/peak, tanto si `race` vino del ratio como si
+  // vino de la distancia: así absorbe el sobrante o el déficit que deja un
+  // taper de otro tamaño sin descuadrar la duración total ni las proporciones
+  // relativas entre las demás fases.
   const rest = totalW - race;
   const sumRestRatios = ratios.base + ratios.build + ratios.peak;
 
@@ -296,7 +390,15 @@ function distributeWeeks(
 export function proposeMesocycleStructure(
   input: ProposeInput,
 ): ProposedMesocycle[] {
-  const { start_date, end_date, methodology_code, event_date, available_phases } = input;
+  const {
+    start_date,
+    end_date,
+    methodology_code,
+    event_date,
+    available_phases,
+    event_distance,
+    event_tier,
+  } = input;
 
   // Compute effective start (next Monday)
   const rawStart = parseIso(start_date);
@@ -321,12 +423,21 @@ export function proposeMesocycleStructure(
   let rawBlocks: RawBlock[];
 
   if (methodology_code === "block_issurin") {
-    rawBlocks = buildIssurínBlocks(totalW);
+    const raceWeeks = resolveRaceWeeks({
+      totalW,
+      raceRatio: 0.10,
+      event_date,
+      event_distance,
+      event_tier,
+    });
+    rawBlocks = buildIssurínBlocks(totalW, raceWeeks);
   } else {
     const ratios = RATIOS[methodology_code] ?? RATIOS.pyramidal;
 
     if (totalW < 4) {
-      // Ultra-short: base + race only
+      // Ultra-short: base + race only. Ventana demasiado corta para que la
+      // distancia aporte nada (con o sin evento el taper aquí siempre es de
+      // 1 semana, todo lo que cabe) — no se enruta por resolveRaceWeeks.
       const raceW = Math.min(1, totalW);
       const baseW = Math.max(1, totalW - raceW);
       rawBlocks = [
@@ -335,7 +446,13 @@ export function proposeMesocycleStructure(
       ];
     } else if (totalW < 8) {
       // Short: base + build + race
-      const raceW = Math.max(1, Math.round(totalW * ratios.race));
+      const raceW = resolveRaceWeeks({
+        totalW,
+        raceRatio: ratios.race,
+        event_date,
+        event_distance,
+        event_tier,
+      });
       const remaining = totalW - raceW;
       const buildW = Math.max(1, Math.round(remaining * (ratios.build / (ratios.base + ratios.build))));
       const baseW = Math.max(1, remaining - buildW);
@@ -346,7 +463,14 @@ export function proposeMesocycleStructure(
       ];
     } else {
       // Full structure
-      const dist = distributeWeeks(totalW, ratios);
+      const raceWeeks = resolveRaceWeeks({
+        totalW,
+        raceRatio: ratios.race,
+        event_date,
+        event_distance,
+        event_tier,
+      });
+      const dist = distributeWeeks(totalW, ratios, raceWeeks);
       rawBlocks = [
         { meta: "base", weeks: dist.base },
         { meta: "build", weeks: dist.build },
@@ -551,6 +675,8 @@ export function buildMesocycleStructure(
     methodology_id,
     methodologies,
     trainingPhases,
+    event_distance,
+    event_tier,
   } = input;
 
   const selectedMethodology = methodology_id
@@ -564,6 +690,12 @@ export function buildMesocycleStructure(
       methodology_code: selectedMethodology.code as MethodologyCode,
       event_date: event_date || null,
       available_phases: trainingPhases,
+      // FIX (audit/plan-olimpico-revision): antes NO se reenviaban — el taper
+      // con metodología seleccionada salía SIEMPRE del ratio (~8-10% de las
+      // semanas), nunca de la distancia real del evento. Ver resolveRaceWeeks
+      // en propose-structure.ts para el porqué de la prioridad.
+      event_distance: event_distance ?? null,
+      event_tier: event_tier ?? "A",
     });
     if (proposed.length > 0) {
       // `notes: ""` A PROPÓSITO (fusión "Objetivo del bloque"): antes se

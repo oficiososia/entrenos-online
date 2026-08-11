@@ -14,11 +14,11 @@
  * contrato de tipos en lib/periodization/conversational-draft.ts (NO se toca).
  */
 
-import { generateObject } from "ai";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { formatDays } from "@/lib/format";
 import {
@@ -301,7 +301,11 @@ export async function extractDraftPatch(
       ? buildOpeningPrompt(input)
       : buildUserPrompt(input);
 
-    const { object } = await generateObject({
+    // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
+    // 2026-08-11): antes sin guarda — un cuelgue dejaba el alta conversacional
+    // sin responder en vez de caer en el catch de abajo (patch vacío + reply
+    // de fallback, que ya sabía manejar un error normal del modelo).
+    const { object } = await generateObjectGuarded({
       // gpt-5-mini: structured output con constraints (mismo criterio que el
       // resto del repo, ver lib/ai/model-config.ts). Resuelto vía modelFor
       // para que la elección de modelo/proveedor viva en un solo sitio.

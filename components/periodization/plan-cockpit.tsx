@@ -170,8 +170,8 @@ export interface CockpitMesocycle {
 
 /**
  * Modo del bloque, PERO sólo si aporta algo: la fase y el modo se llaman igual
- * muy a menudo ("Descarga · Descarga", "Base · Base", "Afinamiento ·
- * Afinamiento"), y repetir la palabra no informa — sólo roba el ancho que
+ * muy a menudo ("Descarga · Descarga", "Base · Base"), y repetir la palabra
+ * no informa — sólo roba el ancho que
  * necesita el nombre para no partirse en "Desc…".
  */
 function blockMode(m: CockpitMesocycle): string | null {

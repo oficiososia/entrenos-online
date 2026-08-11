@@ -23,7 +23,7 @@ import {
 } from "@/lib/periodization/utils";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
-import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import {
   computeGapNormalizado,
@@ -289,6 +289,7 @@ export async function createPeriodization(
           periodization_id: string | null;
           sport: string | null;
           event_date: string | null;
+          created_at?: string | null;
         }>;
       }
   > => {
@@ -302,15 +303,23 @@ export async function createPeriodization(
           modality: resolveModality(draftSport, (draftDistance ?? "custom") as EventDistance),
         };
       }
+      // Sin borrador (ni distancia ni deporte): camino FALLBACK — consulta
+      // `athlete_goal_events` porque este plan, en este instante, todavía no
+      // tiene NINGÚN evento propio (se enlaza DESPUÉS, ver el comentario
+      // grande más abajo). `created_at` viaja para que selectPlanTargetEvent
+      // pueda desempatar por recencia cuando varios candidatos comparten
+      // event_date con distinta distance — ver resolve-target-event.ts,
+      // "SEGUNDO HERMANO DEL BUG" (caso real "Olimpico Vitoria Prueba 2").
       const { data: evRows } = await supabase
         .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date")
+        .select("distance, periodization_id, sport, event_date, created_at")
         .eq("athlete_id", data.athlete_id);
       return { kind: "fallback", evs: (evRows ?? []) as Array<{
         distance: string | null;
         periodization_id: string | null;
         sport: string | null;
         event_date: string | null;
+        created_at?: string | null;
       }> };
     } catch (err) {
       console.error("[createPeriodization] resolve distance context (non-fatal)", err);
@@ -389,6 +398,20 @@ export async function createPeriodization(
     const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
     planDistanceBand = distanceToBand(linked?.distance ?? null);
     planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
+    // TRAZADO (no silencioso): varios eventos de este atleta comparten la
+    // MISMA event_date que el elegido pero con DISTINTA distance — ambigüedad
+    // real (ver resolve-target-event.ts). selectPlanTargetEvent ya desempató
+    // por creado-más-reciente; esto solo lo deja en el log en vez de que
+    // pase inadvertido, como pasó con "Olimpico Vitoria Prueba 2".
+    const ambiguity = describeTargetEventAmbiguity(evs, linked);
+    if (ambiguity) {
+      console.warn(
+        `[createPeriodization] selectPlanTargetEvent: ambiguedad real en athlete_id=${data.athlete_id} — ` +
+          `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+          `event_date=${ambiguity.event_date}. Sin borrador con el que resolverla, se eligió por creado-más-reciente: ` +
+          `distance=${ambiguity.selected_distance ?? "custom"} (periodization_id=${created.id}).`,
+      );
+    }
   }
 
   // Propuesta del copiloto por bloque (idempotente: al crear todo está vacío, así

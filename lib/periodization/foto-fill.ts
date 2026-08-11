@@ -546,6 +546,64 @@ const Z2_COVERAGE_MIN_WEIGHT = 20;
  */
 const HARD_FLOOR_PHASES = new Set<string>(["build", "peak"]);
 
+/**
+ * ROTACIÓN DE FRANJA ESCASA (bugfix/taper-sin-intensidad, auditoría
+ * plan-olimpico-revision) — fuera de `HARD_FLOOR_PHASES` (base y taper) y en
+ * el eje aeróbico Z1↔Z2 (todas las fases), la cobertura de la(s) plaza(s)
+ * escasa(s) ordenaba por PESO PURO (`b.w - a.w`) o por un suelo fijo (Z2). Con
+ * el mismo % objetivo semana tras semana, eso da SIEMPRE la misma ganadora —
+ * no por doctrina, sino porque el orden de un array no cambia solo. Confirmado
+ * con datos reales de dos planes del coach: taper olímpico, Z4 (10,3% objetivo)
+ * se quedaba con el 100% de la plaza de calidad cada semana y Z1 (21,3%, la
+ * mayor entre las que quedaban a cero), Z3 (7,2%) y Z5-7 (12,8%) a CERO; taper
+ * Ironman, Z3 (28,5%) igual sobre Z4 (19,4%, a cero); base olímpico, Z3 (8%)
+ * triplicado (26,2% real) sobre Z4 (6%, hundido a 3,8%).
+ *
+ * Regla — no reparte por igual, reparte por TURNOS entre quienes de verdad
+ * compiten: entre las zonas cuyo peso es al menos `ratio` del peso de la
+ * líder ("franja escasa"), la prioridad ROTA por `weekIndex` (el mismo índice
+ * GLOBAL de semana que ya usa la rotación de disciplinas protegidas más abajo
+ * — spec fase2-disciplinas-y-fuerza §2.2: NO se trocea por mesociclo/fase,
+ * para no romper esa garantía ya probada). Con 1 sola semana (weekIndex=0) la
+ * rotación no mueve nada (offset 0): reduce exactamente a "manda el peso",
+ * igual que antes — el cambio de comportamiento SOLO aparece en bloques de
+ * ≥2 semanas, que es donde el monocultivo permanente ocurre de verdad. Una
+ * zona muy por debajo de la líder (p.ej. un Z5 individual de un grupo Z5-7
+ * repartido, frente a un Z4 que se lleva el doble) se queda fuera, exactamente
+ * como hoy: esto NO es "que todos tengan algo", es "que quien compita de
+ * verdad tenga su turno".
+ */
+export function rotateScarceBand<T extends { w: number }>(
+  sortedByWeightDesc: readonly T[],
+  weekIndex: number,
+  ratio: number,
+): T[] {
+  const arr = [...sortedByWeightDesc];
+  if (arr.length <= 1) return arr;
+  const leaderW = arr[0]!.w;
+  if (!(leaderW > 0)) return arr;
+  let bandEnd = 1;
+  while (bandEnd < arr.length && arr[bandEnd]!.w >= leaderW * ratio) bandEnd += 1;
+  if (bandEnd <= 1) return arr; // nadie más disputa la plaza de verdad — sin cambios
+  const band = arr.slice(0, bandEnd);
+  const rest = arr.slice(bandEnd);
+  const offset = ((weekIndex % band.length) + band.length) % band.length; // guarda weekIndex<0
+  return [...band.slice(offset), ...band.slice(0, offset), ...rest];
+}
+
+/**
+ * Umbral de "disputa de verdad" para `rotateScarceBand`: una zona necesita
+ * pesar al menos la MITAD que la líder para contar como competidora (y por
+ * tanto turnarse la(s) plaza(s) escasa(s)) — por debajo, se trata como ruido
+ * y se queda fuera, igual que hoy. [heurística — magnitud de ingeniería, NO
+ * doctrina medida; el coach puede recalibrarla]. Verificado contra los 3
+ * casos reales de la auditoría (no ajustado a ellos): Z1/Z2 en aeróbico
+ * (ratio 0,57-0,80 según disciplina), Z3/Z4 en calidad taper Ironman (0,68) y
+ * base olímpico (0,75) — todos caen holgadamente por encima de 0,5, así que
+ * el umbral no es un fit fino a estos casos concretos.
+ */
+const ROTATE_SCARCE_BAND_RATIO = 0.5;
+
 function allocateSessionsByZone(
   totalSessions: number,
   zones: { zone_code: string; weight: number }[],
@@ -554,6 +612,7 @@ function allocateSessionsByZone(
   zoneBias: (zoneCode: string) => number = () => 1,
   qualityFreqFactor: number = 1,
   enforceVo2Floor: boolean = false,
+  weekIndex: number = 0,
 ): number[] {
   if (totalSessions <= 0 || zones.length === 0) return new Array(zones.length).fill(0);
   const isQuality = zones.map((z) => zoneBandFor(z.zone_code) !== "low");
@@ -654,11 +713,11 @@ function allocateSessionsByZone(
   // que con nQuality=2 salgan 1 Z4 + 1 Z5 (coincide con el orden ascendente
   // natural; explícito por robustez). Si la metodología NO abre ninguna dura, no
   // se inventa: la calidad va a Z3 por peso.
-  const qOrder = zones
+  const qCandidates = zones
     .map((z, i) => ({ i, code: z.zone_code, w: qWeights[i]! }))
-    .filter((x) => x.w > 0)
-    .sort((a, b) => {
-      if (wantsHardFloor) {
+    .filter((x) => x.w > 0);
+  const qOrder = wantsHardFloor
+    ? qCandidates.sort((a, b) => {
         const aHard = isHardZone(a.code) ? 0 : 1; // dura (Z4+) antes que Z3
         const bHard = isHardZone(b.code) ? 0 : 1;
         if (aHard !== bHard) return aHard - bHard;
@@ -673,9 +732,13 @@ function allocateSessionsByZone(
           // Dentro del mismo rango: ascendente (Z4 < Z5 < Z6 por código).
           if (a.code !== b.code) return a.code < b.code ? -1 : 1;
         }
-      }
-      return b.w - a.w; // resto (y todas las fases no-intensidad): por peso
-    });
+        return b.w - a.w;
+      })
+    : // Fases SIN intensidad (base/taper): no hay orden de dureza que aplicar
+      // — la metodología manda por peso, pero con pocas plazas el peso puro
+      // daba SIEMPRE la misma ganadora, semana tras semana (ver
+      // `rotateScarceBand`). Entre quienes compiten de verdad, rota por semana.
+      rotateScarceBand([...qCandidates].sort((a, b) => b.w - a.w), weekIndex, ROTATE_SCARCE_BAND_RATIO);
   for (const { i } of qOrder) {
     if (qLeft <= 0) break;
     qAlloc[i] += 1;
@@ -690,8 +753,24 @@ function allocateSessionsByZone(
   // relevante y hay hueco — la base aeróbica no puede desaparecer de la foto.
   const aAlloc = new Array<number>(zones.length).fill(0);
   let aLeft = totalSessions - nQuality;
+  const z1Idx = zones.findIndex((z, i) => !isQuality[i] && z.zone_code === "Z1");
   const z2Idx = zones.findIndex((z, i) => !isQuality[i] && z.zone_code === "Z2");
-  if (z2Idx >= 0 && aLeft > 0 && zones[z2Idx]!.weight >= Z2_COVERAGE_MIN_WEIGHT) {
+  const z2Eligible = z2Idx >= 0 && zones[z2Idx]!.weight >= Z2_COVERAGE_MIN_WEIGHT;
+  if (z2Eligible && aLeft === 1 && z1Idx >= 0 && aWeights[z1Idx]! > 0) {
+    // PLAZA ÚNICA disputada Z1↔Z2 (ver `rotateScarceBand` arriba): el suelo de
+    // Z2 de abajo, sin más, le ganaba a Z1 SIEMPRE que quedara 1 solo hueco —
+    // es justo lo que dejaba Z1 a CERO cada semana en el taper olímpico real
+    // (21,3% objetivo, la mayor entre las zonas que se quedaban a cero)
+    // mientras Z2 (48,3%) se lo llevaba TODO. Con ≥2 huecos (aLeft>1) el suelo
+    // de Z2 de abajo sigue exactamente igual — este bloque no lo toca.
+    const byAWeight = [
+      { i: z1Idx, w: aWeights[z1Idx]! },
+      { i: z2Idx, w: aWeights[z2Idx]! },
+    ].sort((a, b) => b.w - a.w);
+    const winner = rotateScarceBand(byAWeight, weekIndex, ROTATE_SCARCE_BAND_RATIO)[0]!;
+    aAlloc[winner.i] += 1;
+    aLeft -= 1;
+  } else if (z2Eligible && aLeft > 0) {
     aAlloc[z2Idx] += 1;
     aLeft -= 1;
   }
@@ -765,6 +844,7 @@ export function computeZoneDistribution(
         (zoneCode) => disciplineZoneBias(discipline, zoneCode, week.microcycle_id),
         disciplineQualityFreq(discipline, week.microcycle_id),
         enforceShortVo2Floor,
+        weekIndex,
       );
       const byZone = new Map<string, number>();
       for (let i = 0; i < activeZones.length; i += 1) {
