@@ -122,50 +122,20 @@ v1) · `Pieza` = tramo continuo más largo · `Dureza` = medida con
 `measureHardness`.
 
 
-#### N1 — 250 m de Z6 (bloque)
+#### N1 · N2 · N3 (escalera compartida) — 250 m de Z6 (bloque)
 
 | # | Peldaño | Z6 | Rec | Pieza | Piezas | Dureza |
 |---|---|---|---|---|---|---|
-| 1 | `8x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30` | 200 | 150 | 25 | 8 | 0.125 |
-| 2 | `2x(3x25Z6 C/45" + 1x50Z6 C/1’30)R=100Z1` | 250 | 200 | 50 | 8 | 0.200 |
+| 1 | `2x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30` | 200 | 250 | 50 | 6 | 0.250 |
+| 2 | `2x(1x50Z6 C/1’30 + 3x25Z6 C/45")R=100Z1` | 250 | 200 | 50 | 8 | 0.200 |
 | 3 | `2x(2x50Z6 C/1’30 + 1x25Z6 C/45")R=100Z1` | 250 | 200 | 50 | 6 | 0.200 |
 | 4 | `1x100Z6 C/2’15 R=100Z1 + 2x50Z6 C/1’30 R=100Z1 + 2x25Z6 C/45"` | 250 | 200 | 100 | 5 | 0.400 |
 | 5 | `2x50Z6 C/1’30 R=100Z1 + 1x100Z6 C/2’15 R=100Z1 + 2x25Z6 C/45"` | 250 | 200 | 100 | 5 | 0.400 |
 | 6 | `2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=100Z1` | 250 | 200 | 100 | 4 | 0.400 |
 | 7 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 + 2x25Z6 C/45" R=100Z1 + 1x50Z6 C/1’30` | 250 | 100 | 100 | 5 | 0.400 |
-| 8 | `1x100Z6 C/2’15 + 1x75Z6 C/2’ R=100Z1 + 1x50Z6 C/1’30 + 1x25Z6 C/45"` | 250 | 100 | 100 | 4 | 0.400 |
-| 9 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 1x100Z6 C/2’15` | 250 | 150 | 100 | 3 | 0.400 |
+| 8 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=100Z1 + 2x50Z6 C/1’30` | 250 | 100 | 100 | 4 | 0.400 |
+| 9 | `2x100Z6 C/2’15 R=150Z1 + 2x25Z6 C/45"` | 250 | 150 | 100 | 4 | 0.400 |
 | 10 | `2x100Z6 C/2’15 R=150Z1 + 1x50Z6 C/1’30` | 250 | 150 | 100 | 3 | 0.400 |
-
-#### N2 — 250 m de Z6 (bloque)
-
-| # | Peldaño | Z6 | Rec | Pieza | Piezas | Dureza |
-|---|---|---|---|---|---|---|
-| 1 | `1x50Z6 C/1’30 R=100Z1 + 6x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30` | 200 | 250 | 50 | 7 | 0.250 |
-| 2 | `2x(1x50Z6 C/1’30 + 3x25Z6 C/45")R=100Z1` | 250 | 200 | 50 | 8 | 0.200 |
-| 3 | `3x50Z6 C/1’30 R=100Z1 + 2x50Z6 C/1’30` | 250 | 100 | 50 | 5 | 0.200 |
-| 4 | `1x100Z6 C/2’15 R=100Z1 + 3x50Z6 C/1’30` | 250 | 100 | 100 | 4 | 0.400 |
-| 5 | `3x50Z6 C/1’30 R=100Z1 + 1x100Z6 C/2’15` | 250 | 100 | 100 | 4 | 0.400 |
-| 6 | `1x100Z6 C/2’15 + 2x25Z6 C/45" R=100Z1 + 1x100Z6 C/2’15` | 250 | 100 | 100 | 4 | 0.400 |
-| 7 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 + 1x25Z6 C/45" R=100Z1 + 1x75Z6 C/2’` | 250 | 100 | 100 | 4 | 0.400 |
-| 8 | `1x100Z6 C/2’15 R=150Z1 + 1x100Z6 C/2’15 + 2x25Z6 C/45"` | 250 | 150 | 100 | 4 | 0.400 |
-| 9 | `1x100Z6 C/2’15 + 1x75Z6 C/2’ R=150Z1 + 1x75Z6 C/2’` | 250 | 150 | 100 | 3 | 0.400 |
-| 10 | `2x100Z6 C/2’15 R=150Z1 + 2x25Z6 C/45"` | 250 | 150 | 100 | 4 | 0.400 |
-
-#### N3 — 250 m de Z6 (bloque)
-
-| # | Peldaño | Z6 | Rec | Pieza | Piezas | Dureza |
-|---|---|---|---|---|---|---|
-| 1 | `2x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30` | 200 | 250 | 50 | 6 | 0.250 |
-| 2 | `4x50Z6 C/1’30 R=100Z1 + 2x25Z6 C/45"` | 250 | 100 | 50 | 6 | 0.200 |
-| 3 | `3x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45"` | 250 | 100 | 50 | 7 | 0.200 |
-| 4 | `1x100Z6 C/2’15 R=150Z1 + 1x50Z6 C/1’30 + 4x25Z6 C/45"` | 250 | 150 | 100 | 6 | 0.400 |
-| 5 | `4x25Z6 C/45" + 1x50Z6 C/1’30 R=150Z1 + 1x100Z6 C/2’15` | 250 | 150 | 100 | 6 | 0.400 |
-| 6 | `2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=150Z1` | 250 | 300 | 100 | 4 | 0.400 |
-| 7 | `1x100Z6 C/2’15 + 2x50Z6 C/1’30 R=150Z1 + 2x25Z6 C/45"` | 250 | 150 | 100 | 5 | 0.400 |
-| 8 | `1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 2x50Z6 C/1’30` | 250 | 150 | 100 | 4 | 0.400 |
-| 9 | `2x100Z6 C/2’15 R=200Z1 + 2x25Z6 C/45"` | 250 | 200 | 100 | 4 | 0.400 |
-| 10 | `2x100Z6 C/2’15 R=200Z1 + 1x50Z6 C/1’30` | 250 | 200 | 100 | 3 | 0.400 |
 
 #### N4 — 350 m de Z6 (bloque)
 
@@ -235,9 +205,9 @@ del entrenador — no es un parecido de vista:
 
 | | N1 | N2 | N3 | N4 | N5 | N6 | N7 | **N8** | **N9** | **N10** |
 |---|---|---|---|---|---|---|---|---|---|---|
-| lin. dureza | 0,81 | 0,77 | 0,77 | 0,74 | 0,75 | 0,77 | 0,75 | **0,67** | **0,73** | **0,71** |
+| lin. dureza | 0,77 | 0,77 | 0,77 | 0,74 | 0,75 | 0,77 | 0,75 | **0,67** | **0,73** | **0,71** |
 | lin. volumen | 0,52 | 0,52 | 0,52 | 0,52 | 0,52 | 0,29 | 0,52 | **0,69** | **0,49** | **0,52** |
-| mecánica | consol. | mixta | mixta | mixta | mixta | mixta | **densidad** | **densidad** | **densidad** | **densidad** |
+| mecánica | mixta | mixta | mixta | mixta | mixta | mixta | **densidad** | **densidad** | **densidad** | **densidad** |
 
 ## 6. Decisiones al escalar (y dónde dudé)
 
@@ -251,12 +221,14 @@ del entrenador — no es un parecido de vista:
 3. **El v1 conserva su cola en Z5 en los siete niveles**, con el mismo número
    de 50 que su tramo de apertura (así el trabajo total del v1 = dosis, como
    en el molde). Lo que encoge con la dosis es el número de 25.
-4. **N1, N2 y N3 comparten dosis (250 m) pero no escalera.** Tres escaleras
-   entrelazadas, como se hizo en carrera Z3 con N2/N3
-   ([`cierre-columna-z3-mantenimiento.md`](cierre-columna-z3-mantenimiento.md)
-   §3.5): N1 arranca más fragmentada (`8x25`), N3 es la más parecida al N4, y
-   **ningún texto se repite** — ni dentro de un nivel ni entre niveles (el test
-   lo comprueba sobre los 70).
+4. **N1, N2 y N3 comparten la escalera LITERAL** (decisión del entrenador,
+   2026-08-10). Las tres celdas declaran la misma dosis y usan los mismos
+   ritmos de salida, así que no hay nada que distinga un nivel de otro: tres
+   escaleras distintas serían diferenciación fingida. Sus dos columnas
+   hermanas de nado Z6 hacen exactamente esto (activar repite serie en N1–N4,
+   progresión en N1–N3) y la semántica lo declara con el flag
+   `serie_identica_niveles`. La escalera superviviente toma de cada una de las
+   tres anteriores el peldaño que mejor calcaba su posición del molde.
 5. **La dureza absoluta sube al bajar de nivel, y es correcto.** A 250 m, una
    pieza de 100 es el 40 % del total; a 900 m es el 11 %. Por eso el escalón
    de N1 va de 0,20 a 0,40 y el de N10 de 0,08 a 0,11. La FORMA es la misma
@@ -352,3 +324,27 @@ adrede por debajo de la dosis y la cola en Z5 cuenta como recuperación.
 engaña porque el Z1 se nada mucho más lento), los peldaños caen entre 1:1,7 y
 1:2,1. Los `C/` por sí solos van entre 1:0,6 y 1:1,4 — son ritmo de salida,
 no recuperación.
+
+## 9. Unificación de N1–N3 (2026-08-10)
+
+El entrenador cierra la duda 2: los tres niveles de 250 m **comparten escalera
+literal**. Se sustituyen las tres escaleras entrelazadas por una sola,
+replicada en los bloques 135, 136 y 137, y las tres celdas ganan el flag
+`serie_identica_niveles`.
+
+La escalera que queda no es ninguna de las tres anteriores: es el peldaño que
+mejor calcaba su posición del molde en cada índice —v1 de la vieja N3 (tres
+tramos 50 → 25 → cola Z5, la forma del molde), v2 de la vieja N2 (bloques
+`2x(50s + 25s)`, con los 50 abriendo como en el molde), v3–v7 y v10 de la vieja
+N1 (son las que conservan el agrupado `Nx(…)R=` y el sándwich del v5), v8 el
+que sustituyó la revisión del §8, y v9 el remate `2x100 + cola de 25` que es
+literalmente el v9 del molde a escala de dos bloques.
+
+Efecto medido: el macro-descanso queda constante en 100 hasta el v8 y sube a
+150 en v9–v10 — la misma forma que el molde (constante en el medio, un escalón
+al final) — y ningún peldaño se pasa ya del techo de recuperación en estos tres
+niveles. La mecánica calculada de N1 deja de ser `consolidacion` y pasa a
+`mixta` como sus dos hermanas, así que el flag `mecanica_contradice` se retira.
+
+Quedan 50 textos distintos en la columna: 10 compartidos por N1–N3 y 10 por
+cada nivel de N4 a N7.

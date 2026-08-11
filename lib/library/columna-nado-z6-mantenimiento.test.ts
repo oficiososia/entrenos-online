@@ -32,15 +32,15 @@ describe("columna natación Z6 · mantenimiento — peldaños N1–N7", () => {
     },
   );
 
-  it("los 70 peldaños son textos distintos — ni uno repetido en toda la columna", () => {
-    const seen = new Map<string, string>();
-    for (const level of NADO_Z6_MANTENIMIENTO_LEVELS) {
-      level.rungs.forEach((text, i) => {
-        const clash = seen.get(text);
-        expect(clash, `N${level.level} v${i + 1} repite el texto de ${clash}`).toBeUndefined();
-        seen.set(text, `N${level.level} v${i + 1}`);
-      });
-    }
-    expect(seen.size).toBe(70);
+  it("N1, N2 y N3 comparten la escalera literal — decisión del entrenador", () => {
+    const [n1, n2, n3] = NADO_Z6_MANTENIMIENTO_LEVELS;
+    expect(n2!.rungs).toEqual(n1!.rungs);
+    expect(n3!.rungs).toEqual(n1!.rungs);
+  });
+
+  it("fuera de esa repetición deliberada, no hay ni un texto repetido", () => {
+    const distintos = new Set(NADO_Z6_MANTENIMIENTO_LEVELS.flatMap((l) => l.rungs));
+    // 10 de la escalera compartida (N1=N2=N3) + 10 por cada nivel de N4 a N7.
+    expect(distintos.size).toBe(50);
   });
 });

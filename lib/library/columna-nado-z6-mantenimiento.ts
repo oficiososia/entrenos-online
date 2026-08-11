@@ -62,60 +62,61 @@ export const MAX_REPS = 30;
  *   N5–N6  →  100 C/2’   · 50 C/1’15 · 25 C/40"   (75 C/1’40, interpolado)
  *   N7     →  100 C/1’50 · 50 C/1’   · 25 C/30"   (75 C/1’25, interpolado)
  */
+/**
+ * La escalera de los tres niveles de 250 m — N1, N2 y N3 la comparten LITERAL.
+ *
+ * Decisión del entrenador (2026-08-10). Las tres celdas declaran la misma dosis
+ * y usan los mismos ritmos de salida (el tramo N1–N4 de su columna hermana
+ * `desarrollo_activar`), así que no hay NADA que distinga un nivel de otro:
+ * tres escaleras distintas serían una diferenciación fingida. Sus dos columnas
+ * hermanas de nado Z6 hacen exactamente esto (activar repite serie en N1–N4,
+ * progresión en N1–N3), y el vocabulario de la semántica tiene flag para
+ * declararlo sin mentir: `serie_identica_niveles`.
+ *
+ * Cada peldaño es el que mejor calcaba su posición del molde entre las tres
+ * escaleras que hubo antes de unificar:
+ *   v1 · tres tramos 50 → 25 → cola Z5, como el molde   v2 · bloques 2x(50s + 25s)
+ *   v3 · bloques con los 50 mandando                     v4 · 100 → 50 → 25 en tres tramos
+ *   v5 · el sándwich invertido del v4                    v6 · Nx(100 + 25s)
+ *   v7 · el combo completo 100/50/25                     v8 · solo 100 y 50, sin 25
+ *   v9 · 2x100 + cola corta, ya con el descanso subido    v10 · 2x100 + cola de 50
+ * El macro-descanso se mantiene en 100 hasta el v8 y sube a 150 en v9–v10: la
+ * misma forma que el molde (constante en el medio, un escalón al final).
+ */
+const ESCALERA_250: readonly string[] = [
+  '2x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30',
+  '2x(1x50Z6 C/1’30 + 3x25Z6 C/45")R=100Z1',
+  '2x(2x50Z6 C/1’30 + 1x25Z6 C/45")R=100Z1',
+  '1x100Z6 C/2’15 R=100Z1 + 2x50Z6 C/1’30 R=100Z1 + 2x25Z6 C/45"',
+  '2x50Z6 C/1’30 R=100Z1 + 1x100Z6 C/2’15 R=100Z1 + 2x25Z6 C/45"',
+  '2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=100Z1',
+  '1x100Z6 C/2’15 + 1x50Z6 C/1’30 + 2x25Z6 C/45" R=100Z1 + 1x50Z6 C/1’30',
+  "1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=100Z1 + 2x50Z6 C/1’30",
+  '2x100Z6 C/2’15 R=150Z1 + 2x25Z6 C/45"',
+  "2x100Z6 C/2’15 R=150Z1 + 1x50Z6 C/1’30",
+];
+
 export const NADO_Z6_MANTENIMIENTO_LEVELS: readonly NadoZ6Level[] = [
   {
     level: 1,
     doseMeters: 250,
     declaredZoneSeconds: 180,
     flooredFromTwin: true,
-    rungs: [
-      '8x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30',
-      '2x(3x25Z6 C/45" + 1x50Z6 C/1’30)R=100Z1',
-      '2x(2x50Z6 C/1’30 + 1x25Z6 C/45")R=100Z1',
-      '1x100Z6 C/2’15 R=100Z1 + 2x50Z6 C/1’30 R=100Z1 + 2x25Z6 C/45"',
-      '2x50Z6 C/1’30 R=100Z1 + 1x100Z6 C/2’15 R=100Z1 + 2x25Z6 C/45"',
-      '2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=100Z1',
-      '1x100Z6 C/2’15 + 1x50Z6 C/1’30 + 2x25Z6 C/45" R=100Z1 + 1x50Z6 C/1’30',
-      '1x100Z6 C/2’15 + 1x75Z6 C/2’ R=100Z1 + 1x50Z6 C/1’30 + 1x25Z6 C/45"',
-      "1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 1x100Z6 C/2’15",
-      "2x100Z6 C/2’15 R=150Z1 + 1x50Z6 C/1’30",
-    ],
+    rungs: ESCALERA_250,
   },
   {
     level: 2,
     doseMeters: 250,
     declaredZoneSeconds: 180,
     flooredFromTwin: true,
-    rungs: [
-      '1x50Z6 C/1’30 R=100Z1 + 6x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30',
-      '2x(1x50Z6 C/1’30 + 3x25Z6 C/45")R=100Z1',
-      "3x50Z6 C/1’30 R=100Z1 + 2x50Z6 C/1’30",
-      "1x100Z6 C/2’15 R=100Z1 + 3x50Z6 C/1’30",
-      "3x50Z6 C/1’30 R=100Z1 + 1x100Z6 C/2’15",
-      '1x100Z6 C/2’15 + 2x25Z6 C/45" R=100Z1 + 1x100Z6 C/2’15',
-      '1x100Z6 C/2’15 + 1x50Z6 C/1’30 + 1x25Z6 C/45" R=100Z1 + 1x75Z6 C/2’',
-      '1x100Z6 C/2’15 R=150Z1 + 1x100Z6 C/2’15 + 2x25Z6 C/45"',
-      "1x100Z6 C/2’15 + 1x75Z6 C/2’ R=150Z1 + 1x75Z6 C/2’",
-      '2x100Z6 C/2’15 R=150Z1 + 2x25Z6 C/45"',
-    ],
+    rungs: ESCALERA_250,
   },
   {
     level: 3,
     doseMeters: 250,
     declaredZoneSeconds: 180,
     flooredFromTwin: false,
-    rungs: [
-      '2x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45" R=100Z1 + 1x50Z5 C/1’30',
-      '4x50Z6 C/1’30 R=100Z1 + 2x25Z6 C/45"',
-      '3x50Z6 C/1’30 R=100Z1 + 4x25Z6 C/45"',
-      '1x100Z6 C/2’15 R=150Z1 + 1x50Z6 C/1’30 + 4x25Z6 C/45"',
-      '4x25Z6 C/45" + 1x50Z6 C/1’30 R=150Z1 + 1x100Z6 C/2’15',
-      '2x(1x100Z6 C/2’15 + 1x25Z6 C/45")R=150Z1',
-      '1x100Z6 C/2’15 + 2x50Z6 C/1’30 R=150Z1 + 2x25Z6 C/45"',
-      "1x100Z6 C/2’15 + 1x50Z6 C/1’30 R=150Z1 + 2x50Z6 C/1’30",
-      '2x100Z6 C/2’15 R=200Z1 + 2x25Z6 C/45"',
-      "2x100Z6 C/2’15 R=200Z1 + 1x50Z6 C/1’30",
-    ],
+    rungs: ESCALERA_250,
   },
   {
     level: 4,
