@@ -173,7 +173,7 @@ sin tocar.
   activación. 39 sesiones.
 - El cubo `(a)` / `(b)` / `(c)` es la revisión a mano de §3.
 
-#### 2025-07-02 — 124' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-07-02 — 124' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2x14' Z4/Z5 en circuito
@@ -181,7 +181,7 @@ sin tocar.
 
 Fila 5 del CSV · trabajo escrito 28' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-07-08 — 126' planificados — main Z3 [con calentamiento escrito]
+#### 2025-07-08 — 126' planificados — main Z3 [con calentamiento escrito] · **[Z3+]** · carretera
 
 ```
 4 progresiones de 20" 3x4' Z3 controlado
@@ -189,7 +189,7 @@ Fila 5 del CSV · trabajo escrito 28' · lo que el extractor ve: 1 segmento (mai
 
 Fila 16 del CSV · trabajo escrito 12'20" · lo que el extractor ve: 2 segmentos (activation + main)
 
-#### 2025-07-29 — 88' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-07-29 — 88' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x(60"PZ6/20"; 40"PZ6/20"; 20"PZ6 r’=4’) *en subida
@@ -197,7 +197,7 @@ Fila 16 del CSV · trabajo escrito 12'20" · lo que el extractor ve: 2 segmentos
 
 Fila 37 del CSV · trabajo escrito 6' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-02 — 120' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-02 — 120' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 4x5'Z5/5' acompañando pedales
@@ -205,7 +205,7 @@ Fila 37 del CSV · trabajo escrito 6' · lo que el extractor ve: 1 segmento (mai
 
 Fila 49 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-05 — 96' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-05 — 96' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x(2x60"PZ6/20"+4x20"PZ6 r’=5’) *en subida
@@ -213,7 +213,7 @@ Fila 49 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (ma
 
 Fila 57 del CSV · trabajo escrito 10' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-12 — 98' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-12 — 98' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x(3x60"PZ6/20"+3x20"PZ6 r’=5’) *en subida
@@ -221,7 +221,7 @@ Fila 57 del CSV · trabajo escrito 10' · lo que el extractor ve: 1 segmento (ma
 
 Fila 73 del CSV · trabajo escrito 12' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-16 — 134' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-16 — 134' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x10'Z5/8' acompañando pedales
@@ -229,7 +229,7 @@ Fila 73 del CSV · trabajo escrito 12' · lo que el extractor ve: 1 segmento (ma
 
 Fila 84 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-24 — 116' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-24 — 116' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[sin zona]** · carretera · **HUECO**
 
 ```
 2x12' RP
@@ -237,7 +237,7 @@ Fila 84 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (ma
 
 Fila 102 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-08-31 — 87' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-08-31 — 87' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[sin zona]** · carretera · **HUECO**
 
 ```
 3x8' RP
@@ -245,7 +245,7 @@ Fila 102 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (m
 
 Fila 116 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-09-02 — 132' planificados — main Z4 [con calentamiento escrito]
+#### 2025-09-02 — 132' planificados — main Z4 [con calentamiento escrito] · **[Z3+]** · carretera
 
 ```
 4 progresiones de 20" 6x2' Z4 controlado
@@ -253,7 +253,7 @@ Fila 116 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (m
 
 Fila 121 del CSV · trabajo escrito 12'20" · lo que el extractor ve: 2 segmentos (activation + main)
 
-#### 2025-10-02 — 60' planificados — main Z2 [con calentamiento escrito]
+#### 2025-10-02 — 60' planificados — main Z2 [con calentamiento escrito] · **[Z2]** · rodillo
 
 ```
 3x 8'Z1 4'Z2 8'Z1
@@ -261,7 +261,7 @@ Fila 121 del CSV · trabajo escrito 12'20" · lo que el extractor ve: 2 segmento
 
 Fila 139 del CSV · trabajo escrito 4' · lo que el extractor ve: 3 segmentos (preparation + main + cooldown)
 
-#### 2025-11-13 — 94' planificados — main Z4 [con calentamiento escrito]
+#### 2025-11-13 — 94' planificados — main Z4 [con calentamiento escrito] · **[Z3+]** · carretera
 
 ```
 2x(5'Z2-2'suave) 10'Z1 5x(2'Z4-2'suave)
@@ -269,7 +269,7 @@ Fila 139 del CSV · trabajo escrito 4' · lo que el extractor ve: 3 segmentos (p
 
 Fila 188 del CSV · trabajo escrito 20' · lo que el extractor ve: 3 segmentos (preparation + preparation + main)
 
-#### 2025-11-19 — 60' planificados — main Z7 [con calentamiento escrito]
+#### 2025-11-19 — 60' planificados — main Z7 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 1º. 6'Z1 + 2x(5'z2+1'z1) 2º 6'Z1 + 3x(3'Z4+2'Z1) 3º 6'Z1 + 8x(15"Z7 + 45" suave) + 5' Z1
@@ -277,7 +277,7 @@ Fila 188 del CSV · trabajo escrito 20' · lo que el extractor ve: 3 segmentos (
 
 Fila 197 del CSV · trabajo escrito 21' · lo que el extractor ve: 7 segmentos (preparation + preparation + preparation + main + intermedio + main + cooldown)
 
-#### 2025-11-22 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (b)
+#### 2025-11-22 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (b) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2h30' metiendo 20' en sensacion de Z3
@@ -286,7 +286,7 @@ Fila 197 del CSV · trabajo escrito 21' · lo que el extractor ve: 7 segmentos (
 Fila 199 del CSV · trabajo escrito 20' · lo que el extractor ve: 2 segmentos (main + main)
 > Nota de conteo: duracion-sesion-en-texto:2h30'
 
-#### 2025-11-27 — 60' planificados — main Z7 [con calentamiento escrito]
+#### 2025-11-27 — 60' planificados — main Z7 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 1º. 6'Z1 + 2x(5'z2+1'z1) 2º 6'Z1 + 3x(3'Z4+2'Z1) 3º 6'Z1 + 8x(15"Z7 + 45" suave) + 5' Z1
@@ -294,7 +294,7 @@ Fila 199 del CSV · trabajo escrito 20' · lo que el extractor ve: 2 segmentos (
 
 Fila 208 del CSV · trabajo escrito 21' · lo que el extractor ve: 7 segmentos (preparation + preparation + preparation + main + intermedio + main + cooldown)
 
-#### 2025-11-29 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2025-11-29 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z3+]** · carretera · **HUECO**
 
 ```
 metiendo 2x15' en sensacion de Z3
@@ -302,7 +302,7 @@ metiendo 2x15' en sensacion de Z3
 
 Fila 211 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-12-04 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2025-12-04 — 150' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z3+]** · carretera · **HUECO**
 
 ```
 metiendo 2x15' en sensacion de Z3
@@ -310,7 +310,7 @@ metiendo 2x15' en sensacion de Z3
 
 Fila 219 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-12-06 — 60' planificados — main Z7 [con calentamiento escrito]
+#### 2025-12-06 — 60' planificados — main Z7 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 1º. 6'Z1 + 2x(5'z2+1'z1) 2º 6'Z1 + 3x(3'Z4+2'Z1) 3º 6'Z1 + 8x(15"Z7 + 45" suave) + 5' Z1
@@ -318,7 +318,7 @@ Fila 219 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (m
 
 Fila 221 del CSV · trabajo escrito 21' · lo que el extractor ve: 7 segmentos (preparation + preparation + preparation + main + intermedio + main + cooldown)
 
-#### 2025-12-13 — 112' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2025-12-13 — 112' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[sin zona]** · carretera · **HUECO**
 
 ```
 TEST 20'
@@ -326,7 +326,7 @@ TEST 20'
 
 Fila 231 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-12-18 — 60' planificados — main Z8 [con calentamiento escrito]
+#### 2025-12-18 — 60' planificados — main Z8 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 calentamiento 20' Z1 2x (10'Z1+6x20"Z8/1'20"Z1)
@@ -334,7 +334,7 @@ calentamiento 20' Z1 2x (10'Z1+6x20"Z8/1'20"Z1)
 
 Fila 237 del CSV · trabajo escrito 4' · lo que el extractor ve: 2 segmentos (preparation + main)
 
-#### 2025-12-20 — 120' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-12-20 — 120' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 4x7'en sensacion de Z4
@@ -342,7 +342,7 @@ Fila 237 del CSV · trabajo escrito 4' · lo que el extractor ve: 2 segmentos (p
 
 Fila 239 del CSV · trabajo escrito 28' · lo que el extractor ve: 1 segmento (main)
 
-#### 2025-12-26 — 67' planificados — main Z8 [con calentamiento escrito]
+#### 2025-12-26 — 67' planificados — main Z8 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 calentamiento 20' Z1 2x (10'Z1+8x20"Z8/1'20"Z1)
@@ -350,7 +350,7 @@ calentamiento 20' Z1 2x (10'Z1+8x20"Z8/1'20"Z1)
 
 Fila 248 del CSV · trabajo escrito 5'20" · lo que el extractor ve: 2 segmentos (preparation + main)
 
-#### 2025-12-28 — 194' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2025-12-28 — 194' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 4x8' haciendo relevos en sensacion de Z4
@@ -358,7 +358,7 @@ Fila 248 del CSV · trabajo escrito 5'20" · lo que el extractor ve: 2 segmentos
 
 Fila 254 del CSV · trabajo escrito 32' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-01-03 — 192' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-01-03 — 192' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x10' haciendo relevos en sensacion de Z4
@@ -366,7 +366,7 @@ Fila 254 del CSV · trabajo escrito 32' · lo que el extractor ve: 1 segmento (m
 
 Fila 265 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-01-19 — 42' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-01-19 — 42' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[sin zona]** · rodillo · **HUECO**
 
 ```
 3x(6x10"/10")2' suaves
@@ -374,7 +374,7 @@ Fila 265 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (m
 
 Fila 290 del CSV · trabajo escrito 3' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-01-26 — 42' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-01-26 — 42' planificados — main sin zona escrita **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[sin zona]** · rodillo · **HUECO**
 
 ```
 6x10"/10". 2' suaves 3x20"/20". 2' suaves 6x10"/10". 2' suaves
@@ -382,7 +382,7 @@ Fila 290 del CSV · trabajo escrito 3' · lo que el extractor ve: 1 segmento (ma
 
 Fila 297 del CSV · trabajo escrito 3' · lo que el extractor ve: 6 segmentos (main + intermedio + main + intermedio + main + cooldown)
 
-#### 2026-02-06 — 54' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-02-06 — 54' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 4x2'Z4/2'suaves 4x20"Z7/1'40"
@@ -390,7 +390,7 @@ Fila 297 del CSV · trabajo escrito 3' · lo que el extractor ve: 6 segmentos (m
 
 Fila 313 del CSV · trabajo escrito 10' · lo que el extractor ve: 2 segmentos (main + main)
 
-#### 2026-02-09 — 56' planificados — main Z7 [con calentamiento escrito]
+#### 2026-02-09 — 56' planificados — main Z7 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 calentamiento 12' Z1 6x2'Z4/2'Z1 + 6x20"Z7/1'40suave"
@@ -398,7 +398,7 @@ calentamiento 12' Z1 6x2'Z4/2'Z1 + 6x20"Z7/1'40suave"
 
 Fila 316 del CSV · trabajo escrito 14' · lo que el extractor ve: 3 segmentos (preparation + main + main)
 
-#### 2026-02-13 — 58' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-02-13 — 58' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 2x6' Z5
@@ -406,7 +406,7 @@ Fila 316 del CSV · trabajo escrito 14' · lo que el extractor ve: 3 segmentos (
 
 Fila 321 del CSV · trabajo escrito 12' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-02-16 — 60' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-02-16 — 60' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 2x7' Z5
@@ -414,7 +414,7 @@ Fila 321 del CSV · trabajo escrito 12' · lo que el extractor ve: 1 segmento (m
 
 Fila 326 del CSV · trabajo escrito 14' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-02-20 — 58' planificados — main Z4 [con calentamiento escrito]
+#### 2026-02-20 — 58' planificados — main Z4 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 20' Z1 2x 4x20"Z7/1'40suave" 4'Z4/2'Z1
@@ -422,7 +422,7 @@ Fila 326 del CSV · trabajo escrito 14' · lo que el extractor ve: 1 segmento (m
 
 Fila 329 del CSV · trabajo escrito 6'40" · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-02-24 — 69' planificados — main Z5 [con calentamiento escrito]
+#### 2026-02-24 — 69' planificados — main Z5 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 20' Z1 3x 4x20"Z7/1'40suave" 3'PROG Z3-Z5/2'Z1
@@ -430,7 +430,7 @@ Fila 329 del CSV · trabajo escrito 6'40" · lo que el extractor ve: 3 segmentos
 
 Fila 336 del CSV · trabajo escrito 7' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-02-27 — 82' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-02-27 — 82' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 7x3' Z5
@@ -438,7 +438,7 @@ Fila 336 del CSV · trabajo escrito 7' · lo que el extractor ve: 3 segmentos (p
 
 Fila 339 del CSV · trabajo escrito 21' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-03-03 — 68' planificados — main Z5 [con calentamiento escrito]
+#### 2026-03-03 — 68' planificados — main Z5 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 20' Z1 2x 6x20"Z7/1'40suave" 5'PROG Z3-Z5/2'Z1
@@ -446,7 +446,7 @@ Fila 339 del CSV · trabajo escrito 21' · lo que el extractor ve: 1 segmento (m
 
 Fila 347 del CSV · trabajo escrito 9' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-03-08 — 65' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-03-08 — 65' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 5x4' Z5
@@ -454,7 +454,7 @@ Fila 347 del CSV · trabajo escrito 9' · lo que el extractor ve: 3 segmentos (p
 
 Fila 352 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-03-10 — 66' planificados — main Z5 [con calentamiento escrito]
+#### 2026-03-10 — 66' planificados — main Z5 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 20' Z1 2x 6x20"Z7/1'40suave" 6'PROG Z3-Z5/5'Z1
@@ -462,7 +462,7 @@ Fila 352 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (m
 
 Fila 356 del CSV · trabajo escrito 10' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-03-15 — 70' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-03-15 — 70' planificados — main Z5 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 5x5' Z5
@@ -470,7 +470,7 @@ Fila 356 del CSV · trabajo escrito 10' · lo que el extractor ve: 3 segmentos (
 
 Fila 362 del CSV · trabajo escrito 25' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-03-17 — 66' planificados — main Z5 [con calentamiento escrito]
+#### 2026-03-17 — 66' planificados — main Z5 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 20' Z1 2x 6x20"Z7/1'40suave" 6'PROG Z3-Z5/5'Z1
@@ -478,7 +478,7 @@ Fila 362 del CSV · trabajo escrito 25' · lo que el extractor ve: 1 segmento (m
 
 Fila 366 del CSV · trabajo escrito 10' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-03-21 — 104' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-03-21 — 104' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2x9' Z3 3x6' Z3
@@ -486,7 +486,7 @@ Fila 366 del CSV · trabajo escrito 10' · lo que el extractor ve: 3 segmentos (
 
 Fila 371 del CSV · trabajo escrito 36' · lo que el extractor ve: 2 segmentos (main + main)
 
-#### 2026-03-26 — 55' planificados — main Z4 [con calentamiento escrito]
+#### 2026-03-26 — 55' planificados — main Z4 [con calentamiento escrito] · **[Z3+]** · rodillo
 
 ```
 15' Z1 6x20"Z7/1'40suave" 3x4'Z4/2'Z1
@@ -494,7 +494,7 @@ Fila 371 del CSV · trabajo escrito 36' · lo que el extractor ve: 2 segmentos (
 
 Fila 378 del CSV · trabajo escrito 14' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-03-28 — 106' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-03-28 — 106' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2x15' Z3
@@ -502,7 +502,7 @@ Fila 378 del CSV · trabajo escrito 14' · lo que el extractor ve: 3 segmentos (
 
 Fila 380 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-04-07 — 77' planificados — main Z4 [con calentamiento escrito]
+#### 2026-04-07 — 77' planificados — main Z4 [con calentamiento escrito] · **[Z3+]** · carretera
 
 ```
 30' Z1 6x20"Z7/1'40suave" 3x3'Z4/2'Z1
@@ -510,7 +510,7 @@ Fila 380 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (m
 
 Fila 395 del CSV · trabajo escrito 11' · lo que el extractor ve: 3 segmentos (preparation + activation + main)
 
-#### 2026-04-21 — 56' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2026-04-21 — 56' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 8x20"Z7 r=1’40
@@ -518,7 +518,7 @@ Fila 395 del CSV · trabajo escrito 11' · lo que el extractor ve: 3 segmentos (
 
 Fila 417 del CSV · trabajo escrito 2'40" · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-04-24 — 80' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-04-24 — 80' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2x12'Z3
@@ -526,7 +526,7 @@ Fila 417 del CSV · trabajo escrito 2'40" · lo que el extractor ve: 1 segmento 
 
 Fila 421 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-04-28 — 56' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2026-04-28 — 56' planificados — main Z7 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z3+]** · rodillo · **HUECO**
 
 ```
 8x20"Z7 r=1’40
@@ -534,7 +534,7 @@ Fila 421 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (m
 
 Fila 430 del CSV · trabajo escrito 2'40" · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-01 — 124' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-01 — 124' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 2x14'Z3
@@ -542,7 +542,7 @@ Fila 430 del CSV · trabajo escrito 2'40" · lo que el extractor ve: 1 segmento 
 
 Fila 434 del CSV · trabajo escrito 28' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-08 — 103' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-08 — 103' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 3x8'Z3
@@ -550,7 +550,7 @@ Fila 434 del CSV · trabajo escrito 28' · lo que el extractor ve: 1 segmento (m
 
 Fila 445 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-12 — 86' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-12 — 86' planificados — main Z3 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 6x3'Z3/3' suaves
@@ -558,7 +558,7 @@ Fila 445 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (m
 
 Fila 453 del CSV · trabajo escrito 18' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-14 — 85' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-14 — 85' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 5x1'Z6/2' suaves
@@ -566,7 +566,7 @@ Fila 453 del CSV · trabajo escrito 18' · lo que el extractor ve: 1 segmento (m
 
 Fila 456 del CSV · trabajo escrito 5' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-19 — 108' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-19 — 108' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 8x3'Z4/3' suaves
@@ -574,7 +574,7 @@ Fila 456 del CSV · trabajo escrito 5' · lo que el extractor ve: 1 segmento (ma
 
 Fila 461 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-21 — 88' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-21 — 88' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 6x1'Z6/2' suaves
@@ -582,7 +582,7 @@ Fila 461 del CSV · trabajo escrito 24' · lo que el extractor ve: 1 segmento (m
 
 Fila 463 del CSV · trabajo escrito 6' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-26 — 96' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-26 — 96' planificados — main Z4 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 6x3'Z4/3' suaves
@@ -590,7 +590,7 @@ Fila 463 del CSV · trabajo escrito 6' · lo que el extractor ve: 1 segmento (ma
 
 Fila 472 del CSV · trabajo escrito 18' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-05-28 — 82' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a)
+#### 2026-05-28 — 82' planificados — main Z6 **[SIN CALENTAMIENTO ESCRITO]** · cubo (a) · **[Z3+]** · carretera · **HUECO**
 
 ```
 4x1'Z6/2' suaves
@@ -598,7 +598,7 @@ Fila 472 del CSV · trabajo escrito 18' · lo que el extractor ve: 1 segmento (m
 
 Fila 476 del CSV · trabajo escrito 4' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-06-17 — 60' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2026-06-17 — 60' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z2]** · medio dudoso · **HUECO**
 
 ```
 20' Z2
@@ -606,7 +606,7 @@ Fila 476 del CSV · trabajo escrito 4' · lo que el extractor ve: 1 segmento (ma
 
 Fila 500 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-06-23 — 90' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2026-06-23 — 90' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z2]** · carretera · **HUECO**
 
 ```
 30' Z2
@@ -614,7 +614,7 @@ Fila 500 del CSV · trabajo escrito 20' · lo que el extractor ve: 1 segmento (m
 
 Fila 508 del CSV · trabajo escrito 30' · lo que el extractor ve: 1 segmento (main)
 
-#### 2026-06-30 — 85' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c)
+#### 2026-06-30 — 85' planificados — main Z2 **[SIN CALENTAMIENTO ESCRITO]** · cubo (c) · **[Z2]** · carretera · **HUECO**
 
 ```
 20' Z2
