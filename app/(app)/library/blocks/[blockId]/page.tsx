@@ -266,10 +266,17 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .from("workout_tag_assignments")
       .select("workout_tags(code, label, dimension)")
       .eq("block_id", blockId),
+    // El calentamiento se partió en preparación + activación (20260805190000),
+    // pero este selector seguía pidiendo solo `warmup` y por eso las 46 piezas
+    // sembradas del histórico (20260806100000) eran invisibles. Mientras el
+    // bloque tenga un ÚNICO hueco (`default_warmup_session_id`), los tres
+    // sabores comparten selector y se distinguen por etiqueta.
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
-      .eq("piece_kind", "warmup")
+      .select(
+        "id, name, piece_kind, total_duration_estimate_s, discipline_id, disciplines(code)",
+      )
+      .in("piece_kind", ["warmup", "preparation", "activation"])
       .order("name"),
     supabase
       .from("workout_sessions")
@@ -557,6 +564,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   type WcRaw = {
     id: string;
     name: string;
+    piece_kind?: string | null;
     total_duration_estimate_s: number | null;
     disciplines: { code: string } | Array<{ code: string }> | null;
   };
@@ -567,6 +575,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     return {
       id: row.id,
       name: row.name,
+      piece_kind: row.piece_kind ?? null,
       discipline_code: disc?.code ?? "",
       total_duration_estimate_s: row.total_duration_estimate_s,
     };

@@ -20,6 +20,12 @@ export interface WarmupCooldownOption {
   name: string;
   discipline_code: string;
   total_duration_estimate_s: number | null;
+  /**
+   * `preparation` | `activation` | `warmup` (legacy, pre-20260805190000) —
+   * los tres comparten el hueco `default_warmup_session_id` del bloque, así que
+   * la etiqueta es lo único que distingue los dos actos en la lista.
+   */
+  piece_kind?: string | null;
 }
 
 /**
@@ -35,6 +41,16 @@ export interface ScaledWarmupPreview {
   scaled: number;
   measure: "meters" | "seconds";
 }
+
+/**
+ * Los dos actos del calentamiento comparten el mismo hueco del bloque, así que
+ * esta etiqueta es lo único que los distingue en la lista. `warmup` es el valor
+ * legacy (pre-20260805190000) y se queda sin etiqueta a propósito.
+ */
+const PIECE_KIND_LABEL: Record<string, string> = {
+  preparation: "Preparación",
+  activation: "Activación",
+};
 
 interface BlockWarmupCooldownPickerProps {
   blockId: number;
@@ -142,6 +158,11 @@ export function BlockWarmupCooldownPicker({
                 </SelectItem>
                 {warmupOptions.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
+                    {o.piece_kind && PIECE_KIND_LABEL[o.piece_kind] ? (
+                      <span className="mr-1.5 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {PIECE_KIND_LABEL[o.piece_kind]}
+                      </span>
+                    ) : null}
                     {o.name}
                     {o.total_duration_estimate_s != null ? (
                       <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
