@@ -172,6 +172,14 @@ export interface StrengthAssignmentItem {
   note: string | null;
   /** `strength_exercises.note` — aviso genérico de ejecución. */
   catalog_note: string | null;
+  /**
+   * `strength_exercises.media_url` — foto o vídeo del ejercicio CANÓNICO
+   * (uno por movimiento, compartido en todas las prescripciones — no hay
+   * variante por nivel). `null` mientras el catálogo no tenga media para este
+   * ejercicio (hoy la mayoría). Bucket `strength-media`, público — la URL ya
+   * es servible tal cual, sin firmar.
+   */
+  media_url: string | null;
 }
 
 export interface AssignmentRow {
@@ -535,6 +543,7 @@ interface RawStrengthItem {
     pattern: string;
     regimen: string;
     note: string | null;
+    media_url: string | null;
   } | null;
 }
 
@@ -951,7 +960,7 @@ export async function fetchPeriodizationById(
       .select(
         `
         id, assignment_id, ord, exercise_id, sets, reps, duration_s, pct_1rm, rest_s, principal, note,
-        strength_exercises ( code, name, pattern, regimen, note )
+        strength_exercises ( code, name, pattern, regimen, note, media_url )
       `,
       )
       .in("assignment_id", allAssignmentIds)
@@ -985,6 +994,7 @@ export async function fetchPeriodizationById(
           principal: raw.principal,
           note: raw.note,
           catalog_note: ex?.note ?? null,
+          media_url: ex?.media_url ?? null,
         };
         const arr = strengthItemsByAssignment.get(raw.assignment_id);
         if (arr) arr.push(item);

@@ -62,22 +62,22 @@ import { buildLadderBars } from "@/lib/library/ladder-bars";
 import { cellVolumeLabel } from "@/lib/library/catalog-volume";
 import { SCAFFOLD_LEVELS, type ScaffoldObjective } from "@/lib/library/catalog-scaffold";
 import type { CatalogSheetRow } from "@/lib/library/queries";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 
-const DISC_LABELS: Record<SidebarDisc, string> = {
+const DISC_LABELS: Record<LadderDisc, string> = {
   natacion: "Natación",
   ciclismo: "Ciclismo",
   carrera: "Carrera",
 };
 
-const DISC_TO_NOTATION: Record<SidebarDisc, NotationDisciplineCode> = {
+const DISC_TO_NOTATION: Record<LadderDisc, NotationDisciplineCode> = {
   natacion: "natacion",
   ciclismo: "ciclismo",
   carrera: "carrera",
 };
 
 interface CellLevelsScreenProps {
-  disc: SidebarDisc;
+  disc: LadderDisc;
   zone: ZoneCode;
   objective: ScaffoldObjective;
   /** Las filas de ESTA coordenada, como mucho 10 (una por nivel). */
@@ -397,7 +397,7 @@ interface LevelRowProps {
   n: number;
   row: CatalogSheetRow | null;
   mode: LadderViewMode;
-  disc: SidebarDisc;
+  disc: LadderDisc;
   isEditing: boolean;
   draft: string;
   pending: boolean;

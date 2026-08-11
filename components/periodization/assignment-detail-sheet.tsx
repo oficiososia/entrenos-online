@@ -12,6 +12,7 @@ import {
   Flame,
   Loader2,
   Pencil,
+  Play,
   Plus,
   Snowflake,
   Target,
@@ -1257,7 +1258,11 @@ function StrengthItemLine({
   const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   return (
-    <li className="flex flex-col gap-0.5 rounded-md border border-border bg-card px-3 py-2">
+    <li className="flex gap-2 rounded-md border border-border bg-card px-3 py-2">
+      {item.media_url ? (
+        <StrengthMediaThumb url={item.media_url} name={item.name} />
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-sm font-medium text-foreground">{item.name}</span>
         {item.principal ? (
@@ -1348,7 +1353,44 @@ function StrengthItemLine({
           </Button>
         )}
       </div>
+      </div>
     </li>
+  );
+}
+
+/** Extensiones de vídeo reconocidas en `media_url` (mismos 3 mime types que
+ * acepta el bucket `strength-media`, ver la migración del bucket). Sin
+ * columna `media_type` propia: el catálogo es 39 filas, la extensión del
+ * path ya basta para distinguir foto de vídeo. */
+const STRENGTH_VIDEO_EXT_RE = /\.(mp4|webm|mov)(\?.*)?$/i;
+
+/**
+ * Miniatura clicable del ejercicio (spec de esta pantalla, ver
+ * `docs/specs/gym-fuerza`): foto → recorte cuadrado; vídeo → icono de play
+ * (sin reproductor inline, abre el fichero en pestaña nueva). Bucket público:
+ * la URL ya es servible tal cual, sin firmar.
+ */
+// Exportado SOLO para test (assignment-detail-sheet.strength-media.test.tsx):
+// el resto del fichero se consume vía <AssignmentDetailSheet>, esta es la
+// única pieza nueva que merece un render test aislado sin arrastrar el sheet
+// entero (Base UI Dialog, useRouter, copiloto...).
+export function StrengthMediaThumb({ url, name }: { url: string; name: string }) {
+  const isVideo = STRENGTH_VIDEO_EXT_RE.test(url);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted"
+      title={isVideo ? `Ver vídeo — ${name}` : `Ver foto — ${name}`}
+    >
+      {isVideo ? (
+        <Play className="size-4 text-muted-foreground" aria-hidden="true" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- bucket público de Storage, next/image no está configurado en este proyecto.
+        <img src={url} alt="" className="size-full object-cover" />
+      )}
+    </a>
   );
 }
 

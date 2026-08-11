@@ -11,9 +11,9 @@ import {
 } from "@/lib/library/catalog-scaffold";
 import { buildCatalogMap, catalogMapKey } from "@/lib/library/catalog-map";
 import type { ZoneCode } from "@/components/domain/zone-badge";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 
-const DISCIPLINES: readonly SidebarDisc[] = ["natacion", "ciclismo", "carrera"];
+const DISCIPLINES: readonly LadderDisc[] = ["natacion", "ciclismo", "carrera"];
 
 interface CellPageProps {
   params: Promise<{ disc: string; zone: string; obj: string }>;
@@ -31,7 +31,7 @@ interface CellPageProps {
 export default async function CatalogCellPage({ params }: CellPageProps) {
   const { disc, zone, obj } = await params;
 
-  if (!DISCIPLINES.includes(disc as SidebarDisc)) notFound();
+  if (!DISCIPLINES.includes(disc as LadderDisc)) notFound();
   if (!SCAFFOLD_ZONE_CODES.includes(zone as ZoneCode)) notFound();
   const objective = SCAFFOLD_OBJECTIVES.find((o) => o.code === obj);
   if (!objective) notFound();
@@ -40,7 +40,7 @@ export default async function CatalogCellPage({ params }: CellPageProps) {
   const cookieStore = await cookies();
   const { rows: allRows, readError } = await getCatalogSheet(
     user.id,
-    disc as SidebarDisc,
+    disc as LadderDisc,
     cookieStore.getAll(),
   );
 
@@ -58,7 +58,7 @@ export default async function CatalogCellPage({ params }: CellPageProps) {
     <div className="flex h-full w-full flex-col overflow-hidden px-4 py-4 sm:px-6">
       {readError ? <CatalogReadErrorBanner /> : null}
       <CellLevelsScreen
-        disc={disc as SidebarDisc}
+        disc={disc as LadderDisc}
         zone={zone as ZoneCode}
         objective={objective}
         rows={rows}

@@ -78,7 +78,7 @@ import {
   type LadderHealthVerdict,
 } from "@/lib/library/ladder-health";
 import { LADDER_HEALTH_TOKENS } from "@/components/library/ladder-health-tokens";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 import {
   buildScaffoldColumns,
   cellKey,
@@ -191,7 +191,7 @@ const SCAFFOLD_LEVELS_COLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 interface CatalogSheetProps {
   rows: CatalogSheetRow[];
-  activeDisc: SidebarDisc;
+  activeDisc: LadderDisc;
 }
 
 /* El modo de progresión (`useLadderMode`) vivía aquí como barra global de la
@@ -1195,7 +1195,7 @@ function ShortcutHint({
 
 interface CatalogCellProps {
   coord: CellCoord;
-  disc: SidebarDisc;
+  disc: LadderDisc;
   row: CatalogSheetRow | undefined;
   isEditing: boolean;
   isActive: boolean;
@@ -1493,7 +1493,7 @@ function CatalogCell({
 /* Cell editor                                                                 */
 /* -------------------------------------------------------------------------- */
 
-const DISC_TO_NOTATION: Record<SidebarDisc, NotationDisciplineCode> = {
+const DISC_TO_NOTATION: Record<LadderDisc, NotationDisciplineCode> = {
   natacion: "natacion",
   ciclismo: "ciclismo",
   carrera: "carrera",
@@ -1507,7 +1507,7 @@ type CellDerivationState = "canonical" | "locked" | "auto" | "standalone" | "emp
 
 interface CellEditorProps {
   coord: CellCoord;
-  disc: SidebarDisc;
+  disc: LadderDisc;
   initialText: string;
   /** Los peldaños guardados, CON sus métricas de dureza — las pinta LadderCurve. */
   initialPeldanos: CatalogPeldano[];

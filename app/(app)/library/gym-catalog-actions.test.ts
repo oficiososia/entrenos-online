@@ -1,0 +1,409 @@
+/**
+ * Tests de las server actions del catálogo de Gimnasio (gym-catalog-actions.ts).
+ *
+ * Mismo patrón de mocks que strength-actions.test.ts (vi.hoisted + cliente
+ * Supabase fake inyectable) y create-ladder-piece.test.ts (`@/lib/auth`
+ * mockeado). Lo que se fija aquí:
+ *
+ *  1. Validación de forma (zod): nombre vacío, nota demasiado larga, régimen
+ *     fuera del enum, campo desconocido (`.strict()`) — todo antes de tocar
+ *     Supabase.
+ *  2. El GUARD de integridad: cambiar `regimen` se bloquea si el ejercicio ya
+ *     tiene `strength_session_items` prescritos, y NO se bloquea si no los
+ *     tiene (ni si la tabla de items no está desplegada — fail-soft).
+ *  3. Sin sesión → mensaje de sesión expirada, sin llamar a Supabase.
+ *  4. Media: mime no soportado y límites de tamaño por tipo (5 MB foto / 80 MB
+ *     vídeo) se rechazan ANTES de subir nada.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+/* -------------------------------------------------------------------------- */
+/* Mocks                                                                       */
+/* -------------------------------------------------------------------------- */
+
+const userRef = vi.hoisted(() => ({
+  current: { id: "coach-1" } as { id: string } | null,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getCurrentUser: vi.fn(async () => userRef.current),
+}));
+
+const supabaseRef = vi.hoisted(() => ({ client: null as unknown }));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => supabaseRef.client),
+}));
+
+import {
+  listGymExercises,
+  updateGymExercise,
+  uploadGymExerciseMedia,
+  removeGymExerciseMedia,
+} from "./gym-catalog-actions";
+
+/* -------------------------------------------------------------------------- */
+/* Fake Supabase                                                               */
+/* -------------------------------------------------------------------------- */
+
+type TableResult = { data?: unknown; error?: unknown; count?: number | null };
+
+/**
+ * Cliente fake mínimo: cada tabla tiene una COLA de respuestas (FIFO) que las
+ * llamadas sucesivas a `.from(tabla)` van consumiendo. El builder que
+ * devuelve `.from()` es "thenable" (se puede `await` directo, como
+ * `listGymExercises`) y también soporta `.maybeSingle()` (como
+ * `updateGymExercise`/`resolveExerciseCode`).
+ */
+function makeFakeSupabase(opts: {
+  tableQueues?: Record<string, TableResult[]>;
+  storage?: {
+    list?: (folder: string) => Promise<{ data: Array<{ name: string }> | null; error: unknown }>;
+    remove?: (paths: string[]) => Promise<{ error: unknown }>;
+    upload?: (
+      path: string,
+      file: unknown,
+      options: unknown,
+    ) => Promise<{ error: unknown }>;
+    getPublicUrl?: (path: string) => { data: { publicUrl: string } };
+  };
+} = {}) {
+  const queues: Record<string, TableResult[]> = {};
+  for (const [table, rows] of Object.entries(opts.tableQueues ?? {})) {
+    queues[table] = [...rows];
+  }
+  const defaultResult: TableResult = { data: null, error: null, count: 0 };
+
+  const from = vi.fn((table: string) => {
+    const queue = queues[table];
+    const result = queue && queue.length > 0 ? queue.shift()! : defaultResult;
+
+    const builder: Record<string, unknown> = {};
+    const passthrough = ["select", "eq", "order", "insert", "update", "delete"];
+    for (const m of passthrough) {
+      builder[m] = vi.fn(() => builder);
+    }
+    builder.maybeSingle = vi.fn(async () => ({ data: result.data, error: result.error }));
+    builder.single = vi.fn(async () => ({ data: result.data, error: result.error }));
+    builder.then = (onFulfilled: (v: TableResult) => unknown, onRejected?: (e: unknown) => unknown) =>
+      Promise.resolve(result).then(onFulfilled, onRejected);
+    return builder;
+  });
+
+  const storage = {
+    from: vi.fn(() => ({
+      list: opts.storage?.list ?? vi.fn(async () => ({ data: [], error: null })),
+      remove: opts.storage?.remove ?? vi.fn(async () => ({ error: null })),
+      upload: opts.storage?.upload ?? vi.fn(async () => ({ error: null })),
+      getPublicUrl:
+        opts.storage?.getPublicUrl ??
+        vi.fn(() => ({ data: { publicUrl: "https://example.test/strength-media/x/media.jpg" } })),
+    })),
+  };
+
+  return { from, storage };
+}
+
+beforeEach(() => {
+  userRef.current = { id: "coach-1" };
+  supabaseRef.client = null;
+});
+
+/* -------------------------------------------------------------------------- */
+/* listGymExercises                                                            */
+/* -------------------------------------------------------------------------- */
+
+describe("listGymExercises", () => {
+  it("devuelve las filas del catálogo", async () => {
+    const rows = [
+      {
+        id: 1,
+        code: "sentadilla_trasera",
+        name: "Sentadilla trasera",
+        pattern: "rodilla_dominante",
+        priority: 1,
+        equipment: "barra",
+        regimen: "carga",
+        phases: ["aa", "mxs"],
+        note: null,
+        media_url: null,
+      },
+    ];
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: { strength_exercises: [{ data: rows, error: null }] },
+    });
+
+    const res = await listGymExercises();
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.data).toEqual(rows);
+  });
+
+  it("sin sesión, devuelve error de sesión expirada", async () => {
+    userRef.current = null;
+    supabaseRef.client = makeFakeSupabase();
+
+    const res = await listGymExercises();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/sesión expirada/i);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* updateGymExercise — validación de forma                                     */
+/* -------------------------------------------------------------------------- */
+
+describe("updateGymExercise — validación", () => {
+  it("rechaza nombre vacío sin tocar Supabase", async () => {
+    const client = makeFakeSupabase();
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(1, { name: "   " });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/nombre/i);
+    expect(client.from).not.toHaveBeenCalled();
+  });
+
+  it("rechaza una nota demasiado larga", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const res = await updateGymExercise(1, { note: "x".repeat(501) });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/nota/i);
+  });
+
+  it("rechaza un régimen fuera del vocabulario cerrado", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const res = await updateGymExercise(1, {
+      // @ts-expect-error — valor deliberadamente inválido para el test
+      regimen: "circuito",
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it("rechaza un campo desconocido (.strict(): pattern/equipment/phases/priority no son editables)", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const res = await updateGymExercise(1, {
+      // @ts-expect-error — pattern no es un campo editable a propósito
+      pattern: "core",
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it("patch vacío es un no-op que no llama a Supabase", async () => {
+    const client = makeFakeSupabase();
+    supabaseRef.client = client;
+    const res = await updateGymExercise(1, {});
+    expect(res.ok).toBe(true);
+    expect(client.from).not.toHaveBeenCalled();
+  });
+
+  it("sin sesión, devuelve error de sesión expirada", async () => {
+    userRef.current = null;
+    supabaseRef.client = makeFakeSupabase();
+    const res = await updateGymExercise(1, { name: "Nueva sentadilla" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/sesión expirada/i);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* updateGymExercise — guard de régimen                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("updateGymExercise — guard de régimen", () => {
+  it("bloquea el cambio de régimen si ya hay sesiones prescritas con ese ejercicio", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_session_items: [{ data: null, error: null, count: 3 }],
+      },
+    });
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(1, { regimen: "tiempo" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toMatch(/no se puede cambiar el régimen/i);
+      expect(res.error).toMatch(/3 sesiones/i);
+    }
+    // No debe llegar a intentar el UPDATE del catálogo.
+    expect(client.from).toHaveBeenCalledWith("strength_session_items");
+    expect(client.from).not.toHaveBeenCalledWith("strength_exercises");
+  });
+
+  it("permite el cambio de régimen si no hay sesiones prescritas", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_session_items: [{ data: null, error: null, count: 0 }],
+        strength_exercises: [{ data: { id: 1 }, error: null }],
+      },
+    });
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(1, { regimen: "tiempo" });
+    expect(res.ok).toBe(true);
+  });
+
+  it("fail-soft: si strength_session_items no está desplegada, no bloquea el cambio", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_session_items: [
+          { data: null, error: { code: "42P01", message: 'relation "x" does not exist' } },
+        ],
+        strength_exercises: [{ data: { id: 1 }, error: null }],
+      },
+    });
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(1, { regimen: "carga" });
+    expect(res.ok).toBe(true);
+  });
+
+  it("no consulta strength_session_items cuando el patch no toca el régimen", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: { id: 1 }, error: null }],
+      },
+    });
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(1, { name: "Sentadilla trasera (barra olímpica)" });
+    expect(res.ok).toBe(true);
+    expect(client.from).not.toHaveBeenCalledWith("strength_session_items");
+  });
+
+  it("ejercicio no encontrado o sin permiso (0 filas afectadas) da un mensaje claro", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: { strength_exercises: [{ data: null, error: null }] },
+    });
+    supabaseRef.client = client;
+
+    const res = await updateGymExercise(999, { name: "X" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/no encontrado|sin permiso/i);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* uploadGymExerciseMedia                                                      */
+/* -------------------------------------------------------------------------- */
+
+function fileOf(bytes: number, type: string, name = "archivo"): File {
+  return new File([new Uint8Array(bytes)], name, { type });
+}
+
+describe("uploadGymExerciseMedia", () => {
+  it("rechaza un mime type no soportado", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const fd = new FormData();
+    fd.append("media", fileOf(100, "application/pdf"));
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/formato no soportado/i);
+  });
+
+  it("rechaza una foto de más de 5 MB", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const fd = new FormData();
+    fd.append("media", fileOf(6 * 1024 * 1024, "image/jpeg"));
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/5 mb/i);
+  });
+
+  it("rechaza un vídeo de más de 80 MB", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const fd = new FormData();
+    fd.append("media", fileOf(81 * 1024 * 1024, "video/mp4"));
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/80 mb/i);
+  });
+
+  it("rechaza si no se selecciona ningún archivo", async () => {
+    supabaseRef.client = makeFakeSupabase();
+    const fd = new FormData();
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(false);
+  });
+
+  it("sube una foto válida y actualiza media_url", async () => {
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [
+          { data: { code: "sentadilla_trasera" }, error: null }, // resolveExerciseCode
+          { data: null, error: null }, // update media_url
+        ],
+      },
+      storage: {
+        getPublicUrl: vi.fn(() => ({
+          data: { publicUrl: "https://example.test/strength-media/sentadilla_trasera/media.jpg" },
+        })),
+      },
+    });
+    supabaseRef.client = client;
+
+    const fd = new FormData();
+    fd.append("media", fileOf(1024, "image/jpeg"));
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data?.media_url).toBe(
+        "https://example.test/strength-media/sentadilla_trasera/media.jpg",
+      );
+    }
+  });
+
+  it("sin sesión, devuelve error de sesión expirada sin tocar storage", async () => {
+    userRef.current = null;
+    const client = makeFakeSupabase();
+    supabaseRef.client = client;
+
+    const fd = new FormData();
+    fd.append("media", fileOf(1024, "image/jpeg"));
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/sesión expirada/i);
+    expect(client.storage.from).not.toHaveBeenCalled();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* removeGymExerciseMedia                                                      */
+/* -------------------------------------------------------------------------- */
+
+describe("removeGymExerciseMedia", () => {
+  it("limpia el storage y pone media_url a NULL", async () => {
+    const remove = vi.fn(async () => ({ error: null }));
+    const client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [
+          { data: { code: "sentadilla_trasera" }, error: null },
+          { data: null, error: null },
+        ],
+      },
+      storage: {
+        list: vi.fn(async () => ({ data: [{ name: "media.jpg" }], error: null })),
+        remove,
+      },
+    });
+    supabaseRef.client = client;
+
+    const res = await removeGymExerciseMedia(1);
+    expect(res.ok).toBe(true);
+    expect(remove).toHaveBeenCalledWith(["sentadilla_trasera/media.jpg"]);
+  });
+
+  it("ejercicio no encontrado da un mensaje claro", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: { strength_exercises: [{ data: null, error: null }] },
+    });
+    const res = await removeGymExerciseMedia(999);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/no encontrado/i);
+  });
+});

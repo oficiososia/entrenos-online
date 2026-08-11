@@ -27,6 +27,7 @@ import {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
   OBJECTIVE_LABELS,
+  LADDER_DISCS,
   type DisciplineCode,
   type ZoneCode,
   type LibraryCatalog,
@@ -36,6 +37,7 @@ import {
   type TemplatesByDiscipline,
   type SidebarTipo,
   type SidebarDisc,
+  type LadderDisc,
   type LibraryNav,
   type BlockAxisFilters,
   type ObjectiveCode,
@@ -53,6 +55,7 @@ export type {
   TemplatesByDiscipline,
   SidebarTipo,
   SidebarDisc,
+  LadderDisc,
   LibraryNav,
   BlockAxisFilters,
   ObjectiveCode,
@@ -63,6 +66,7 @@ export {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
   OBJECTIVE_LABELS,
+  LADDER_DISCS,
 };
 
 export const DEFAULT_TIPO: SidebarTipo = "block";
@@ -102,7 +106,7 @@ export function parseLibraryNav(
     "session",
     "transition",
   ];
-  const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera"];
+  const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera", "gimnasio"];
 
   const type = validTypes.includes(typeVal as SidebarTipo)
     ? (typeVal as SidebarTipo)
@@ -922,7 +926,7 @@ export interface CatalogSheetResult {
 
 export async function getCatalogSheetRaw(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
 ): Promise<CatalogSheetResult> {
   const client = createStaticClient(cookieList);
@@ -1054,7 +1058,7 @@ export async function getCatalogSheetRaw(
 
 async function getCatalogSheetCached(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
 ): Promise<CatalogSheetResult> {
   "use cache";
@@ -1078,7 +1082,7 @@ async function getCatalogSheetCached(
  */
 export async function getCatalogSheet(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
 ): Promise<CatalogSheetResult> {
   return getCatalogSheetCached(userId, disc, cookieList);

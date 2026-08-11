@@ -37,16 +37,29 @@
  *   DRY-RUN (imprime el plan, NO toca nada — Storage ni BD):
  *     npx dotenvx run -f .env.local -- npx tsx scripts/seed-strength-media.ts
  *
- *   APPLY (crea bucket, sube fotos, escribe media_url — NO lanzar sin OK del coach):
+ *   APPLY (crea bucket, sube SOLO los 30 directos + los 3 huecos a NULL — NO
+ *   toca los 6 análogos todavía, ver más abajo):
  *     npx dotenvx run -f .env.local -- npx tsx scripts/seed-strength-media.ts --apply
  *
+ *   APPLY + análogos (los 6 de arriba TAMBIÉN — solo tras el OK explícito del
+ *   coach viendo la comparación foto-propuesta ↔ nombre-de-su-ejercicio):
+ *     npx dotenvx run -f .env.local -- npx tsx scripts/seed-strength-media.ts --apply --include-analogs
+ *
  *   ⚠ NO lanzar --apply sin OK del coach: escribe en Storage y en `strength_exercises`.
+ *   ⚠ NO lanzar --include-analogs sin que haya MIRADO los 6 análogos: no son la
+ *     foto exacta del ejercicio, son el vecino más parecido del dataset.
  */
 import "dotenv/config";
 import { createClient } from "@supabase/supabase-js";
 
 /* ── Config ──────────────────────────────────────────────────────────────── */
 const APPLY = process.argv.includes("--apply");
+// Los 6 análogos (vecino más cercano, no la foto exacta) se quedan FUERA de
+// --apply por defecto: el coach los revisa primero (comparación foto ↔
+// nombre). Solo se escriben si además se pasa este flag — decisión del coach,
+// 2026-08-11: "las 30 exactas puedes aplicarlas, las 6 dudosas no hasta que
+// las vea".
+const INCLUDE_ANALOGS = process.argv.includes("--include-analogs");
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !serviceKey) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
@@ -131,6 +144,10 @@ async function main() {
   );
 
   const covered = Object.keys(CODE_TO_FED_ID);
+  const directs = covered.filter((c) => !ANALOGS.has(c));
+  // Lo que esta ejecución concreta va a ESCRIBIR: en dry-run, nada; en apply,
+  // los directos siempre + los análogos SOLO si se pidió --include-analogs.
+  const willWrite = new Set<string>(APPLY ? (INCLUDE_ANALOGS ? covered : directs) : []);
   const decided = new Set<string>([...covered, ...GAPS]);
   const undecided = dbCodes.filter((c) => !decided.has(c));
   const unknownMapped = covered.filter((c) => !dbCodes.includes(c));
@@ -144,7 +161,14 @@ async function main() {
   console.log(`Fuente: free-exercise-db (Unlicense/dominio público)`);
   console.log(`Bucket destino: ${BUCKET} (público) · ruta <code>/0.jpg`);
   console.log(`Filas en strength_exercises: ${dbCodes.length}`);
-  console.log(`Cobertura: ${covered.length}/${dbCodes.length} con foto · ${GAPS.size} huecos (NULL)`);
+  console.log(`Cobertura: ${covered.length}/${dbCodes.length} con foto (${directs.length} directos + ${ANALOGS.size} análogos) · ${GAPS.size} huecos (NULL)`);
+  if (APPLY) {
+    console.log(
+      INCLUDE_ANALOGS
+        ? `Esta ejecución escribe los ${willWrite.size} (directos + análogos).`
+        : `Esta ejecución escribe SOLO los ${willWrite.size} directos. Los ${ANALOGS.size} análogos quedan pendientes (--include-analogs tras el OK del coach).`,
+    );
+  }
   console.log("");
 
   console.log("① CON FOTO — se sube <ID>/0.jpg → strength-media/<code>/0.jpg y UPDATE media_url");
@@ -152,8 +176,9 @@ async function main() {
   for (const code of covered) {
     const id = CODE_TO_FED_ID[code];
     const tag = ANALOGS.has(code) ? " ⚠análogo (revisar)" : "";
+    const applyTag = APPLY ? (willWrite.has(code) ? " → SE ESCRIBE" : " → pendiente (no en esta ejecución)") : "";
     const dst = `${BUCKET}/${code}/0.jpg`;
-    console.log(`  ${code}${tag}`);
+    console.log(`  ${code}${tag}${applyTag}`);
     console.log(`      src: ${FED_BASE}/${id}/0.jpg`);
     console.log(`      dst: ${dst}`);
   }
@@ -182,15 +207,16 @@ async function main() {
   console.log(line);
   console.log("RESUMEN");
   console.log(line);
-  console.log(`  · ${covered.length} ejercicios con foto (24 directos + 6 análogos = ${covered.length})`);
+  console.log(`  · ${covered.length} ejercicios con foto (${directs.length} directos + ${ANALOGS.size} análogos = ${covered.length})`);
   console.log(`  · ${GAPS.size} huecos → media_url = NULL`);
   console.log(`  · ${undecided.length} codes en BD sin decisión (debe ser 0)`);
   console.log("");
 
   if (!APPLY) {
     console.log("DRY-RUN: no se ha tocado ni Storage ni la BD. Revisa el plan arriba.");
-    console.log("Para sembrar de verdad: añade --apply (requiere OK del coach).");
-    console.log("⚠ Revisa antes los 6 análogos, en especial tiron_gomas_nado (hueco, no se cubre bien).");
+    console.log(`Para sembrar los ${directs.length} directos: añade --apply (requiere OK del coach).`);
+    console.log("⚠ Los 6 análogos NO se aplican con --apply solo: hace falta --include-analogs, y eso");
+    console.log("  solo tras enseñarle al coach la comparación foto propuesta ↔ nombre de su ejercicio.");
     return;
   }
 
@@ -214,10 +240,18 @@ async function main() {
     console.log(`Bucket "${BUCKET}" ya existe — se reutiliza.`);
   }
 
-  // 2) Por cada code con foto: descarga → sube (upsert) → getPublicUrl → UPDATE.
+  // 2) Por cada code con foto QUE TOQUE ESCRIBIR ESTA VEZ (willWrite: directos
+  //    siempre, análogos solo con --include-analogs): descarga → sube (upsert)
+  //    → getPublicUrl → UPDATE.
   let ok = 0;
   let failed = 0;
+  let skippedAnalogs = 0;
   for (const code of covered) {
+    if (!willWrite.has(code)) {
+      skippedAnalogs++;
+      console.log(`  ⏭ ${code} — análogo, pendiente de OK del coach (usa --include-analogs)`);
+      continue;
+    }
     const id = CODE_TO_FED_ID[code];
     const srcUrl = `${FED_BASE}/${id}/0.jpg`;
     const path = `${code}/0.jpg`;
@@ -259,7 +293,10 @@ async function main() {
   }
 
   console.log("");
-  console.log(`APPLY completado: ${ok} con foto, ${failed} fallos, ${GAPS.size} huecos a NULL.`);
+  console.log(
+    `APPLY completado: ${ok} con foto, ${failed} fallos, ${GAPS.size} huecos a NULL` +
+      (skippedAnalogs ? `, ${skippedAnalogs} análogos pendientes (--include-analogs).` : "."),
+  );
   if (failed) throw new Error(`${failed} ejercicio(s) fallaron — revisa el log.`);
 }
 

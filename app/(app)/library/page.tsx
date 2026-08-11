@@ -17,11 +17,13 @@ import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
 import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
+import { GymCatalogView } from "@/components/library/gym-catalog-view";
+import { listGymExercises } from "@/app/(app)/library/gym-catalog-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Mic } from "lucide-react";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -45,6 +47,32 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
 
   const cookieStore = await cookies();
   const cookieList = cookieStore.getAll();
+
+  // Gimnasio (2026-08-11): superficie PROPIA, no un disc más dentro de
+  // bloques/calentamientos/cooldowns/sesiones/transiciones. No tiene zona ni
+  // objetivo ni escalera de niveles — forzarla por SheetPanel/
+  // LibraryContentPanel abajo mostraría una hoja/mapa/grilla vacía que
+  // parecería "sin contenido" en vez de "esto no es una escalera". Corta
+  // aquí, antes de que `nav.type` importe para nada.
+  if (nav.disc === "gimnasio") {
+    return (
+      <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
+        <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Gimnasio</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Catálogo de 39 ejercicios — edítalos y sube su foto o vídeo.
+            </p>
+          </div>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          <Suspense fallback={<LibraryGridSkeleton />}>
+            <GimnasioPanel />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
 
   const isSheet = nav.type === "block";
   // El MAPA (zona × objetivo) es la vista por defecto. La hoja de 400 celdas
@@ -152,13 +180,31 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Gimnasio                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Server Component: lee los 39 ejercicios (`listGymExercises`,
+ * gym-catalog-actions.ts) y se los pasa al panel de cliente. Un fallo de
+ * lectura muestra el mismo banner que el resto del catálogo — no una lista
+ * vacía indistinguible de "sin ejercicios" (ver CatalogReadErrorBanner).
+ */
+async function GimnasioPanel() {
+  const result = await listGymExercises();
+  if (!result.ok) {
+    return <CatalogReadErrorBanner />;
+  }
+  return <GymCatalogView initialExercises={result.data ?? []} />;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Panels                                                                      */
 /* -------------------------------------------------------------------------- */
 
 interface SheetPanelProps {
   userId: string;
   cookieList: Array<{ name: string; value: string }>;
-  activeDisc: SidebarDisc;
+  activeDisc: LadderDisc;
   vista: "mapa" | "hoja";
 }
 

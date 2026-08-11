@@ -30,14 +30,14 @@ import {
 } from "@/lib/library/catalog-map";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib/library/catalog-scaffold";
 import type { CatalogSheetRow } from "@/lib/library/queries";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 
 interface CatalogMapProps {
   rows: CatalogSheetRow[];
-  activeDisc: SidebarDisc;
+  activeDisc: LadderDisc;
 }
 
-export function cellHref(disc: SidebarDisc, zone: string, objCode: string): string {
+export function cellHref(disc: LadderDisc, zone: string, objCode: string): string {
   return `/library/celda/${disc}/${zone}/${objCode}`;
 }
 
@@ -163,7 +163,7 @@ function displayName(cell: CatalogMapCell): { text: string; isReal: boolean } {
   return { text: `${cell.zone} · ${cell.objective.name}`, isReal: false };
 }
 
-function MapCell({ cell, disc }: { cell: CatalogMapCell; disc: SidebarDisc }) {
+function MapCell({ cell, disc }: { cell: CatalogMapCell; disc: LadderDisc }) {
   const href = cellHref(disc, cell.zone, cell.objective.code);
   const isEmpty = cell.filledCount === 0;
 

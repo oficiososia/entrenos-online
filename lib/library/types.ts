@@ -19,7 +19,17 @@ import type { StructureStatus } from "@/lib/workouts/structure";
 import type { SessionSegmentSummary } from "@/lib/periodization/queries";
 
 export type { StructureStatus, SessionSegmentSummary };
-export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
+/**
+ * NOTA: este `DisciplineCode` es LOCAL a la biblioteca (grupos de
+ * calentamiento/cooldown/sesión, `TemplatesByDiscipline`/`SessionsByDiscipline`
+ * más abajo). NO es el mismo tipo que `lib/workouts/parser.ts` o
+ * `lib/workouts/trainingpeaks-format.ts` exportan bajo el mismo nombre — ese
+ * gobierna la notación de pasos y la exportación a TrainingPeaks/ZWO, y
+ * "gimnasio" NO entra ahí (no hay notación de pasos ni export de zonas para
+ * una sesión de fuerza). Ver `docs/ESTRUCTURA.md` y la nota de `LadderDisc`
+ * más abajo antes de propagar este tipo a un fichero nuevo.
+ */
+export type DisciplineCode = "natacion" | "ciclismo" | "carrera" | "gimnasio";
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 
 /** Card minimalista para una plantilla / segmento de warmup-cooldown. */
@@ -131,7 +141,31 @@ export type SidebarTipo =
   | "cooldown"
   | "session"
   | "transition";
-export type SidebarDisc = "natacion" | "ciclismo" | "carrera";
+/**
+ * Disciplinas de la barra lateral de Biblioteca. "gimnasio" se sumó
+ * 2026-08-11 (decisión del entrenador: "gimnasio es disciplina de verdad, le
+ * falta la superficie") — pero NO tiene escalera de niveles (zona × objetivo
+ * × 10 peldaños) como las otras tres: su "catálogo" son 39 ejercicios con
+ * patrón/material/fases/régimen (`lib/strength/catalog.ts`), no una escalera.
+ * Por eso casi nada que consuma `SidebarDisc` debería aceptar "gimnasio" tal
+ * cual — usa `LadderDisc` (justo debajo) en todo lo que sea hoja/mapa/celda/
+ * notación, y dejar `SidebarDisc` completo solo para el chrome genérico de
+ * navegación (topbar, parseLibraryNav, la página que decide qué panel pintar).
+ */
+export type SidebarDisc = "natacion" | "ciclismo" | "carrera" | "gimnasio";
+
+/**
+ * `SidebarDisc` MENOS "gimnasio" — las disciplinas con escalera de niveles.
+ * Úsalo en cualquier componente/función que hable de zona, objetivo, nivel o
+ * notación de pasos (CatalogMap, CatalogSheet, CellLevelsScreen, la ruta
+ * `/library/celda/...`, `getCatalogSheet`): esas piezas no tienen sentido
+ * para gimnasio y NO deben poder recibirlo ni en tiempo de compilación. Si
+ * necesitas las tres disciplinas de escalera como array, `LADDER_DISCS` de
+ * abajo ya las tiene tipadas.
+ */
+export type LadderDisc = Exclude<SidebarDisc, "gimnasio">;
+
+export const LADDER_DISCS: readonly LadderDisc[] = ["natacion", "ciclismo", "carrera"];
 
 export const VALID_ZONE_CODES: ReadonlyArray<ZoneCode> = [
   "Z1",
