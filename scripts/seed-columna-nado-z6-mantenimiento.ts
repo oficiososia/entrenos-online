@@ -1,7 +1,7 @@
 /**
  * scripts/seed-columna-nado-z6-mantenimiento.ts — cierre de la columna
- * `natación × Z6 × mantenimiento`: siembra los 10 peldaños de los niveles
- * N1–N7, que hoy son celdas VACÍAS (bloques 135–141, cero `workouts`).
+ * `natación × Z6 × mantenimiento`: pone los peldaños de los niveles N1–N7
+ * (bloques 135–141) a lo que diga `lib/library/columna-nado-z6-mantenimiento`.
  *
  * CONTEXTO — ver
  * `docs/specs/autoria-directa-entrenador/cierre-columna-nado-z6-mantenimiento.md`.
@@ -15,13 +15,27 @@
  * ABORTA sin escribir nada: material del entrenador no se pisa ni se mezcla a
  * ciegas — se mira primero.
  *
- * IDEMPOTENTE: los índices ya ocupados se saltan (respeta
- * UNIQUE(block_id, variation_index)); correr dos veces no duplica nada.
+ * CONVERGENTE, no solo idempotente: deja los siete bloques EXACTAMENTE como
+ * los describe el módulo. Los peldaños generados que ya coinciden se dejan
+ * quietos; los que cambiaron de texto y los que sobran —porque el nivel ahora
+ * tiene menos peldaños— se borran y se vuelven a insertar. Correr dos veces
+ * seguidas no escribe nada la segunda vez.
+ *
+ * Hace falta que converja, y no solo que no duplique, porque esta columna se
+ * ha corregido ya tres veces sobre lo sembrado (§8, §9 y §10 del doc) y cada
+ * corrección se aplicaba a mano en SQL: eso es exactamente lo que acaba
+ * desincronizando el repo de la BD.
  *
  * Las filas se insertan ya MEDIDAS (`computeWorkoutHardnessPatch`, la misma
- * función pura que usa producción) y al final se recalcula
- * `progression_mechanic` / `hardness_span` de cada bloque con
- * `computeLadderMechanic`. No hace falta pasar después el backfill.
+ * función pura que usa producción) y al final se recalculan, por bloque:
+ * `progression_mechanic` / `hardness_span` con `computeLadderMechanic`,
+ * `zone_volume_seconds` con la dosis DECLARADA del entrenador y
+ * `target_volume_meters` con el total del v1 (zona + recuperación), que es la
+ * convención de N8–N10. No hace falta pasar después el backfill.
+ *
+ * Lo que NO toca: `progression_semantics`. Es prosa con criterio —qué es esta
+ * escalera, de qué se duda— y no se deriva de ninguna medida; va a mano y
+ * queda registrada en el §7 del doc.
  *
  * USO (por defecto NO escribe — este contenido lo revisa el entrenador en la UI):
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/seed-columna-nado-z6-mantenimiento.ts
@@ -138,11 +152,12 @@ async function main() {
   }
   console.log(`Celdas verificadas: ${levelIds.length}/7 bloques sin material del entrenador.`);
 
-  /* ── Validación: la ley dura, re-medida en cada pasada ──────────────── */
+  /* ── Validación: la ley dura, re-medida en cada pasada ────────────────
+   * Y el DIFF contra lo que hay: qué sobra, qué falta, qué ya está bien. */
   const payload: Array<Record<string, unknown>> = [];
+  const toDelete: Array<{ id: number; blockId: number; index: number | null; description: string | null }> = [];
   const measuredByBlock = new Map<number, MeasuredRung[]>();
   let skippedSame = 0;
-  const conflicts: string[] = [];
 
   for (const level of NADO_Z6_MANTENIMIENTO_LEVELS) {
     const blockId = blockByLevel.get(level.level)!;
@@ -154,20 +169,29 @@ async function main() {
     measuredByBlock.set(blockId, measured);
 
     const rows = existing.filter((w) => w.block_id === blockId);
-    console.log(`\nN${level.level} · bloque ${blockId} · dosis ${level.doseMeters} m Z6`);
+    console.log(
+      `\nN${level.level} · bloque ${blockId} · dosis ${level.doseMeters} m Z6 · ` +
+        `${measured.length} peldaños (${level.shape})`,
+    );
+
+    /* Sobra todo lo generado que no case EXACTAMENTE con su peldaño del
+     * módulo: texto distinto en el mismo índice, o índice que el nivel ya no
+     * tiene (N1 pasó de 10 peldaños a 3 y hay que barrer los 7 de más). */
+    for (const w of rows) {
+      const quiere = measured.find((r) => r.variationIndex === w.variation_index);
+      if (quiere && quiere.description === w.description) continue;
+      toDelete.push({ id: w.id, blockId, index: w.variation_index, description: w.description });
+      console.log(
+        `  - v${String(w.variation_index ?? "?").padStart(2)} ${JSON.stringify(w.description)} ` +
+          `${quiere ? "cambia de texto" : "sobra (el nivel ya no llega a ese peldaño)"}`,
+      );
+    }
+
     for (const r of measured) {
       const taken = rows.find((w) => w.variation_index === r.variationIndex);
-      if (taken) {
-        if (taken.description === r.description) {
-          skippedSame++;
-          console.log(`  = v${r.variationIndex} ya sembrado (idempotente)`);
-        } else {
-          conflicts.push(
-            `bloque ${blockId} v${r.variationIndex}: existe ${JSON.stringify(taken.description)} (workout ${taken.id}) ` +
-              `y la propuesta era ${JSON.stringify(r.description)} — NO se pisa`,
-          );
-          console.log(`  ! v${r.variationIndex} OCUPADO con otro texto (no se pisa)`);
-        }
+      if (taken && taken.description === r.description) {
+        skippedSame++;
+        console.log(`  = v${r.variationIndex} ya sembrado, sin cambios`);
         continue;
       }
       console.log(
@@ -189,10 +213,7 @@ async function main() {
   }
 
   console.log("\n───────────────────────────────────────────────────────────────────────");
-  console.log(
-    `Peldaños a insertar: ${payload.length} · ya sembrados iguales: ${skippedSame} · conflictos: ${conflicts.length}`,
-  );
-  for (const c of conflicts) console.log(`  ! ${c}`);
+  console.log(`Peldaños a borrar: ${toDelete.length} · a insertar: ${payload.length} · sin tocar: ${skippedSame}`);
 
   if (!apply) {
     console.log("\nDRY RUN — nada se ha escrito. Relanza con --apply para aplicar.");
@@ -200,13 +221,23 @@ async function main() {
     return;
   }
 
-  if (payload.length === 0) {
-    console.log("\nNada que insertar (todo sembrado ya). No se escribe backup.");
-    return;
-  }
-
+  /* El backup se escribe SIEMPRE que haya algo que tocar, aunque solo sean
+   * las columnas del bloque: es lo único que permite deshacer a mano. */
   writeFileSync(backupPath, existing.map((w) => JSON.stringify(w)).join("\n") + "\n", "utf8");
   console.log(`\nBackup de ${existing.length} filas → ${backupPath}`);
+
+  /* ── Borrar primero, insertar después ──────────────────────────────────
+   * En este orden y no al revés: `workouts` lleva UNIQUE(block_id,
+   * variation_index), así que un v3 que cambia de texto tiene que irse antes
+   * de que entre el nuevo v3. */
+  if (toDelete.length > 0) {
+    const ids = toDelete.map((d) => d.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await db.from("workouts").delete().in("id", ids.slice(i, i + 100));
+      if (error) throw new Error(`borrando peldaños (lote ${i}): ${error.message}`);
+    }
+    console.log(`  borrados ${ids.length} peldaños`);
+  }
 
   let done = 0;
   for (let i = 0; i < payload.length; i += 100) {
@@ -216,21 +247,35 @@ async function main() {
     done += batch.length;
     process.stdout.write(`\r  insertados ${done}/${payload.length}`);
   }
-  process.stdout.write("\n");
+  if (payload.length > 0) process.stdout.write("\n");
 
-  /* ── Mecánica de la escalera, por bloque ───────────────────────────────
-   * Lo mismo que hace el backfill al final de su pasada, pero solo sobre los
-   * bloques que acabamos de llenar y con los peldaños ya medidos en memoria. */
-  for (const [blockId, measured] of measuredByBlock) {
+  /* ── Las columnas del bloque, por bloque ───────────────────────────────
+   * La mecánica es lo que hace el backfill al final de su pasada, pero solo
+   * sobre estos siete y con los peldaños ya medidos en memoria. La dosis y el
+   * volumen objetivo van aquí porque los dos SALEN del módulo: la dosis es la
+   * que declara el entrenador y el volumen es el total del v1 (zona +
+   * recuperación), la convención de N8–N10 (950/1050/1150). */
+  for (const level of NADO_Z6_MANTENIMIENTO_LEVELS) {
+    const blockId = blockByLevel.get(level.level)!;
+    const measured = measuredByBlock.get(blockId)!;
     const metrics = measured.map((r) => measureHardness(r.structure, { cellZone: CELL_ZONE }));
     const ladder = computeLadderMechanic(metrics);
-    if (!ladder) continue;
-    const { error } = await db
-      .from("workout_blocks")
-      .update({ progression_mechanic: ladder.mechanic, hardness_span: ladder.hardnessSpan })
-      .eq("id", blockId);
-    if (error) throw new Error(`actualizando la mecánica del bloque ${blockId}: ${error.message}`);
-    console.log(`  bloque ${blockId}: mecánica ${ladder.mechanic}, span ${ladder.hardnessSpan.toFixed(4)}`);
+    const opener = measured[0]!;
+    const patch: Record<string, unknown> = {
+      zone_volume_seconds: level.declaredZoneSeconds,
+      target_volume_meters: opener.zoneMeters + opener.recoveryMeters,
+    };
+    if (ladder) {
+      patch.progression_mechanic = ladder.mechanic;
+      patch.hardness_span = ladder.hardnessSpan;
+    }
+    const { error } = await db.from("workout_blocks").update(patch as never).eq("id", blockId);
+    if (error) throw new Error(`actualizando el bloque ${blockId}: ${error.message}`);
+    console.log(
+      `  bloque ${blockId} (N${level.level}): ${level.declaredZoneSeconds} s · ` +
+        `${patch.target_volume_meters} m objetivo · mecánica ${ladder?.mechanic ?? "—"} · ` +
+        `span ${ladder ? ladder.hardnessSpan.toFixed(4) : "—"}`,
+    );
   }
 
   console.log("\nHECHO.");

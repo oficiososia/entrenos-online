@@ -29,6 +29,40 @@ export const NADO_Z6_MAX_BOUT_M = 100;
 export const MAX_REPS = 30;
 /** Último peldaño en el que mandan los 25s/50s antes del escalón. */
 export const LAST_LOW_RUNG = 3;
+/** La pieza más corta del repertorio de nado: la piscina. */
+export const NADO_STEP_M = 25;
+
+/**
+ * QUÉ FORMA TIENE LA ESCALERA DE UN NIVEL. No es un gusto: sale de si la dosis
+ * de la celda deja sitio para la gramática del molde.
+ *
+ * - `molde` — diez peldaños con la firma de N8–N10: dos o tres bloques, combos
+ *   25/50/100, escalón en el v4, macro-descanso que sube al final. Necesita que
+ *   quepan un 100 Y una cola detrás, y varias formas distintas de repartirlo:
+ *   de 250 m para arriba.
+ * - `rampa_corta` — la escalera de los niveles cuya dosis entera cabe en dos o
+ *   tres piezas. NO es el molde encogido: es el calco del OTRO molde del
+ *   entrenador, `natación × Z8 × mantenimiento` (bloques 261–266), que a 150 y
+ *   200 m escribe TRES peldaños —`6x25 c/1’` · `3x50 c/2` · `3x75 c/3`— y los
+ *   ordena por longitud de pieza a volumen fijo, sin descansos entre medias.
+ *   Su eje es el de `direccion: 'hacia_continuo'` del contrato de la semántica:
+ *   se funden las piezas hasta el seguido. Diez peldaños aquí serían las «filas
+ *   degeneradas casi idénticas» contra las que avisa la ley del detector.
+ */
+export type LadderShape = "molde" | "rampa_corta";
+
+/**
+ * Las longitudes de pieza legales para una dosis: 25, 50, 75… hasta la menor
+ * entre el tope de la zona y la dosis entera. Es lo que decide CUÁNTOS
+ * peldaños distintos puede tener de verdad una `rampa_corta` — a 75 m hay tres
+ * (25/50/75) y a 150 m hay cuatro (25/50/75/100), y no hay más que inventar.
+ */
+export function legalBoutLengths(doseMeters: number): number[] {
+  const top = Math.min(NADO_Z6_MAX_BOUT_M, Math.floor(doseMeters / NADO_STEP_M) * NADO_STEP_M);
+  const out: number[] = [];
+  for (let m = NADO_STEP_M; m <= top; m += NADO_STEP_M) out.push(m);
+  return out;
+}
 
 export interface MeasuredRung {
   variationIndex: number;
@@ -47,12 +81,14 @@ export interface MeasuredRung {
 export interface LadderInput {
   level: number;
   doseMeters: number;
+  /** Qué ley se le aplica. Ver `LadderShape`. */
+  shape: LadderShape;
   rungs: readonly string[];
 }
 
 /**
- * Mide los diez peldaños de un nivel. Lanza en cuanto un texto no parsea
- * limpio o no es medible en metros: una escalera a medio medir no se propone.
+ * Mide los peldaños de un nivel. Lanza en cuanto un texto no parsea limpio o
+ * no es medible en metros: una escalera a medio medir no se propone.
  */
 export function measureLadder(input: LadderInput): MeasuredRung[] {
   return input.rungs.map((description, i) => {
@@ -95,13 +131,18 @@ export function checkLadderLaw(
   measured: readonly MeasuredRung[],
   volumeTolerance = 0.1,
 ): string[] {
+  return [
+    ...checkCommonLaw(input, measured),
+    ...(input.shape === "rampa_corta"
+      ? checkShortRampLaw(input, measured, volumeTolerance)
+      : checkMouldLaw(input, measured, volumeTolerance)),
+  ];
+}
+
+/** Lo que se le exige a CUALQUIER escalera de nado Z6, sea de la forma que sea. */
+function checkCommonLaw(input: LadderInput, measured: readonly MeasuredRung[]): string[] {
   const problems: string[] = [];
   const at = (r: MeasuredRung) => `N${input.level} v${r.variationIndex}`;
-
-  if (measured.length !== 10) {
-    problems.push(`N${input.level}: ${measured.length} peldaños, se esperaban 10`);
-    return problems;
-  }
 
   for (const r of measured) {
     if (r.longestBoutMeters > NADO_Z6_MAX_BOUT_M) {
@@ -112,7 +153,104 @@ export function checkLadderLaw(
         problems.push(`${at(r)}: ${rep[1]} repeticiones (tope ${MAX_REPS - 1})`);
       }
     }
-    // Ni un peldaño de una sola pieza: esta columna NO remata en continuo.
+  }
+
+  // Ningún texto repetido dentro del nivel.
+  const seen = new Map<string, number>();
+  for (const r of measured) {
+    const prev = seen.get(r.description);
+    if (prev) problems.push(`N${input.level}: v${r.variationIndex} repite el texto del v${prev}`);
+    else seen.set(r.description, r.variationIndex);
+  }
+
+  return problems;
+}
+
+/**
+ * La ley de la `rampa_corta` (N1 y N2), calcada del molde de Z8 · mantenimiento.
+ *
+ * Aquí NO se aplica la firma del molde grande —no hay escalón en el v4, ni
+ * macro-descanso que suba, ni peldaño de zona mixta— porque ninguna de las tres
+ * cabe en la dosis. Lo que sí se exige, y es lo que hace honesta a una escalera
+ * de tres peldaños en vez de una de diez con relleno:
+ *
+ *   1. **Volumen exacto en todos.** El eje es la LONGITUD de la pieza; si
+ *      además se moviera el volumen, el peldaño estaría subiendo por dos sitios
+ *      a la vez y ya no se sabría cuál manda.
+ *   2. **La pieza larga crece y no retrocede**, y la dureza con ella: es lo que
+ *      significa `direccion: 'hacia_continuo'` — se funden las piezas.
+ *   3. **La escalera está COMPLETA y no padeada**: usa exactamente las
+ *      longitudes legales de su dosis (`legalBoutLengths`), ni una menos —sería
+ *      dejarse un peldaño real— ni una más —no hay ninguna que inventar—.
+ */
+function checkShortRampLaw(
+  input: LadderInput,
+  measured: readonly MeasuredRung[],
+  volumeTolerance: number,
+): string[] {
+  const problems: string[] = [];
+  const at = (r: MeasuredRung) => `N${input.level} v${r.variationIndex}`;
+
+  for (const r of measured) {
+    const dev = Math.abs(r.zoneMeters - input.doseMeters) / input.doseMeters;
+    if (dev > volumeTolerance) {
+      problems.push(
+        `${at(r)}: ${r.zoneMeters} m de Z6, fuera de ±${Math.round(volumeTolerance * 100)} % de ${input.doseMeters}`,
+      );
+    }
+  }
+
+  for (let i = 1; i < measured.length; i++) {
+    const prev = measured[i - 1]!;
+    const cur = measured[i]!;
+    if (cur.longestBoutMeters < prev.longestBoutMeters) {
+      problems.push(
+        `${at(cur)}: la pieza baja de ${prev.longestBoutMeters} a ${cur.longestBoutMeters} m — ` +
+          `en una rampa corta la pieza solo crece`,
+      );
+    }
+    if (cur.hardness < prev.hardness) {
+      problems.push(
+        `${at(cur)}: la dureza baja de ${prev.hardness.toFixed(3)} a ${cur.hardness.toFixed(3)} — ` +
+          `en una rampa corta no hay rotación que lo justifique`,
+      );
+    }
+  }
+
+  const legales = legalBoutLengths(input.doseMeters);
+  const usadas = [...new Set(measured.map((r) => r.longestBoutMeters))].sort((a, b) => a - b);
+  const faltan = legales.filter((m) => !usadas.includes(m));
+  const sobran = usadas.filter((m) => !legales.includes(m));
+  if (faltan.length > 0) {
+    problems.push(
+      `N${input.level}: la rampa se deja las piezas de ${faltan.join(", ")} m, que caben en ${input.doseMeters} m`,
+    );
+  }
+  if (sobran.length > 0) {
+    problems.push(
+      `N${input.level}: la rampa usa piezas de ${sobran.join(", ")} m, que no son múltiplo de ${NADO_STEP_M} o no caben`,
+    );
+  }
+
+  return problems;
+}
+
+/** La ley del molde de N8–N10: diez peldaños con su firma entera. */
+function checkMouldLaw(
+  input: LadderInput,
+  measured: readonly MeasuredRung[],
+  volumeTolerance: number,
+): string[] {
+  const problems: string[] = [];
+  const at = (r: MeasuredRung) => `N${input.level} v${r.variationIndex}`;
+
+  if (measured.length !== 10) {
+    problems.push(`N${input.level}: ${measured.length} peldaños, se esperaban 10`);
+    return problems;
+  }
+
+  // Ni un peldaño de una sola pieza: a esta escala la columna NO remata en continuo.
+  for (const r of measured) {
     if (r.pieces < 3) {
       problems.push(`${at(r)}: solo ${r.pieces} piezas — la columna no consolida en continuo`);
     }
@@ -156,14 +294,6 @@ export function checkLadderLaw(
     problems.push(
       `N${input.level}: no hay escalón — la banda baja llega a ${low.toFixed(3)} y la alta arranca en ${high.toFixed(3)}`,
     );
-  }
-
-  // Ningún texto repetido dentro del nivel.
-  const seen = new Map<string, number>();
-  for (const r of measured) {
-    const prev = seen.get(r.description);
-    if (prev) problems.push(`N${input.level}: v${r.variationIndex} repite el texto del v${prev}`);
-    else seen.set(r.description, r.variationIndex);
   }
 
   return problems;
