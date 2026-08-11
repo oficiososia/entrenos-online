@@ -19,7 +19,7 @@ import {
   deriveContinuity,
   selectPeldano,
 } from "./peldano-selection"
-import type { PeldanoCandidate, SelectionCriteria, Continuity } from "./peldano-selection"
+import type { PeldanoCandidate, SelectionCriteria } from "./peldano-selection"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 // ---------------------------------------------------------------------------

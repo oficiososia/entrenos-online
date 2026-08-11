@@ -49,6 +49,10 @@ test-results/
 playwright-report/
 .playwright/
 
+# Capturas de verificacion QA ad-hoc (cientos de imagenes, no van al repo)
+.qa-shots/
+.qa-zone-override/
+
 # Playwright auth storageState (contiene cookies de sesión — NUNCA commitear)
 tests/.auth/
 

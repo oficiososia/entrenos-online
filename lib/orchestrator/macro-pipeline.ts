@@ -18,7 +18,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MacroInput, MacroOutput } from "./types";
+import type { MacroOutput } from "./types";
 import { OrchestrateError } from "./db-helpers";
 import { resolveAthleteCtl } from "./resolve-athlete-ctl";
 import { resolveLevelN } from "./resolve-athlete-context";
@@ -1546,7 +1546,7 @@ export async function runMacroPipeline(
   const levelN = await resolveLevelN(supabase, input.athlete_id);
 
   // Build flat weekSlots for prompt
-  const promptWeekSlots = allSlots.flatMap(({ meso, slots }, mesoIdx) =>
+  const promptWeekSlots = allSlots.flatMap(({ slots }, mesoIdx) =>
     slots.map((slot) => ({
       mesocycle_index: mesoIdx,
       week_number: slot.week_number,

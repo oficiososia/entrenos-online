@@ -10,7 +10,6 @@ import {
   ATHLETE_EDITABLE_FIELDS,
   ATHLETE_COACH_ONLY_FIELDS,
   isEditableByAthlete,
-  type AthleteEditableField,
 } from "./editable-fields"
 
 /* -------------------------------------------------------------------------- */

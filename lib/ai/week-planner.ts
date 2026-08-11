@@ -570,44 +570,6 @@ function effectiveDays(input: WeekPlanInput): number[] {
 }
 
 // ---------------------------------------------------------------------------
-// Helper: resolve day for a raw slot given availability
-// ---------------------------------------------------------------------------
-
-/**
- * Finds the best available day for a slot given:
- * - The preferred day
- * - The set of currently-used days (to avoid duplicates)
- * - The list of effective available days
- * Prefers the preferred day, then cycles forward, then backward.
- */
-function resolveDay(
-  preferredDay: number,
-  usedDays: Set<number>,
-  availDays: number[],
-): number | null {
-  if (availDays.length === 0) return null;
-
-  // Try preferred first
-  if (!usedDays.has(preferredDay) && availDays.includes(preferredDay)) {
-    return preferredDay;
-  }
-
-  // Try cycling forward from preferred
-  const sorted = [...availDays].sort((a, b) => a - b);
-  // Days from preferred+1 to 7, then 1 to preferred-1
-  const forwardFirst = [
-    ...sorted.filter((d) => d > preferredDay),
-    ...sorted.filter((d) => d < preferredDay),
-  ];
-
-  for (const d of forwardFirst) {
-    if (!usedDays.has(d)) return d;
-  }
-
-  return null;
-}
-
-// ---------------------------------------------------------------------------
 // Helper: check 48h recovery between quality sessions
 // ---------------------------------------------------------------------------
 

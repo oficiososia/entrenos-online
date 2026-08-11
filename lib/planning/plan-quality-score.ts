@@ -21,8 +21,6 @@ import { computePeakWeeks, type LoadingPattern, type WeekSlot } from "./peak-wee
 import {
   computeEventWindow,
   taperWeeksForEvent,
-  type EventDistance,
-  type EventPriority,
 } from "./event-windows";
 import {
   validateEventProximity,

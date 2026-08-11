@@ -86,10 +86,6 @@ describe("repairMesocycleWeeks — over-count: AI returned more weeks", () => {
 
 describe("repairMesocycleWeeks — error cases", () => {
   it("throws when adjustment leaves last phase with 0 weeks", () => {
-    const input = [
-      { phase_code: "base", weeks: 11 },
-      { phase_code: "build", weeks: 2 }, // sum=13, expected=12 → last -1 → 1 ok... use tighter case
-    ];
     // sum=13 expected=12 → last.weeks = 2-1 = 1 → still valid. Need last.weeks=1, expected=11
     const input2 = [
       { phase_code: "base", weeks: 10 },

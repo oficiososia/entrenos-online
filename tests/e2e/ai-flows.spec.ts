@@ -3,7 +3,6 @@ import { test, expect, type Page } from "@playwright/test";
 import {
   AI_REPLY_TIMEOUT,
   openNewChat,
-  starterPrompts,
   waitForAssistantReply,
 } from "../helpers/chat";
 import { TEST_DATA, TEST_IDS } from "../helpers/db";

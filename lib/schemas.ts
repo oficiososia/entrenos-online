@@ -719,25 +719,6 @@ const phaseCode = z.enum([
   "mantenimiento",
 ]);
 
-// Tipo de evento de la periodización.
-const eventTypeSchema = z
-  .preprocess(
-    (v) => {
-      if (v === "" || v === null || v === undefined) return null;
-      return v;
-    },
-    z.enum(["sprint", "olimpico", "medio", "iron", "otro"]).nullable().optional(),
-  );
-
-const optionalDateOnly = z.preprocess(
-  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha no válida (YYYY-MM-DD)")
-    .nullable()
-    .optional(),
-);
-
 /* --- Evento objetivo declarado EN EL BORRADOR de creación ------------------ */
 //
 // Códigos de `athlete_goal_events.sport` / `.distance`. El tipo canónico vive en
