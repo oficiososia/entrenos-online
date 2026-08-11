@@ -45,24 +45,18 @@ function disciplineAccentClass(code: string): string {
   }
 }
 
-function disciplineHoverRingClass(code: string): string {
-  switch (code) {
-    case "natacion":
-      return "hover:ring-discipline-natacion/40";
-    case "ciclismo":
-      return "hover:ring-discipline-ciclismo/40";
-    case "carrera":
-      return "hover:ring-discipline-carrera/40";
-    default:
-      return "hover:ring-border";
-  }
-}
-
 // TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
 // Adding these requires: a detail page at /library/templates/[sessionId], a
 // deleteTemplate server action in app/(app)/library/swim-warmup-actions.ts (and
 // analogous for generic warmup/cooldown), and a confirmation dialog. The card
 // would need to become interactive. Estimated: > 2h.
+//
+// Hasta que exista ese destino, la card es deliberadamente NO interactiva: no
+// lleva Link/onClick ni hover que sugiera lo contrario (antes tenía
+// hover:-translate-y-0.5 + hover:shadow-md + un ring por disciplina — un
+// "esto es clicable" falso, verificado en vivo, engram
+// `ux/arreglos-superficie-muerta`). Si se implementa el destino de arriba,
+// aquí es donde vuelve el hover.
 function TemplateCard({
   card,
   kind,
@@ -80,12 +74,9 @@ function TemplateCard({
   return (
     <div
       className={cn(
-        "group relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all",
+        "relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4",
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
-        "ring-1 ring-transparent",
-        disciplineHoverRingClass(card.disc_code),
-        "hover:-translate-y-0.5 hover:shadow-md",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">

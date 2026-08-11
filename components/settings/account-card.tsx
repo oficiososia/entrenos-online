@@ -4,6 +4,7 @@ import * as React from "react";
 import { LogOut } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { submitLogoutForm } from "@/lib/auth/logout-form";
 
 interface AccountCardProps {
   role: string;
@@ -19,16 +20,6 @@ const ROLE_LABELS: Record<string, string> = {
 export function AccountCard({ role, emailConfirmed }: AccountCardProps) {
   const roleLabel = ROLE_LABELS[role] ?? role;
 
-  // TODO(logout-dedup): duplicado en user-menu.tsx, sidebar-user.tsx y
-  // command-palette.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
-  function handleLogout() {
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/logout";
-    document.body.appendChild(form);
-    form.submit();
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -43,7 +34,7 @@ export function AccountCard({ role, emailConfirmed }: AccountCardProps) {
         <Button
           type="button"
           variant="destructive"
-          onClick={handleLogout}
+          onClick={submitLogoutForm}
           className="gap-1.5"
         >
           <LogOut aria-hidden="true" className="size-4" />

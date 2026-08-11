@@ -1,19 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ChevronsUpDown, LogOut, User as UserIcon } from "lucide-react";
+import { ChevronsUpDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AccountMenuContent } from "@/components/auth/account-menu-content";
 
 interface SidebarUserProps {
   displayName: string;
@@ -27,16 +19,6 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
     const second = parts[1]?.charAt(0) ?? "";
     return (first + second || first || "?").toUpperCase();
   }, [displayName]);
-
-  // TODO(logout-dedup): duplicado en user-menu.tsx, account-card.tsx y
-  // command-palette.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
-  function handleLogout() {
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/logout";
-    document.body.appendChild(form);
-    form.submit();
-  }
 
   return (
     <DropdownMenu>
@@ -66,30 +48,7 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
           aria-hidden="true"
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="min-w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-foreground">
-                {displayName}
-              </span>
-              <span className="truncate text-xs text-muted-foreground">
-                {email}
-              </span>
-            </div>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link href="/perfil" />}>
-          <UserIcon className="size-4" />
-          Mi perfil
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={handleLogout}>
-          <LogOut className="size-4" />
-          Cerrar sesión
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <AccountMenuContent displayName={displayName} email={email} side="top" />
     </DropdownMenu>
   );
 }

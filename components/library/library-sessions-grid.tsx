@@ -48,6 +48,10 @@ function disciplineAccentClass(code: string): string {
 // deleteSession server action in app/(app)/library/actions.ts, and a
 // confirmation dialog. The card component itself would need to become interactive
 // (clickable link + action menu). Estimated: > 2h.
+//
+// Hasta entonces: sin Link/onClick y sin hover que sugiera lo contrario
+// (verificado en vivo — engram `ux/arreglos-superficie-muerta`). Si se añade
+// hover aquí, que sea a la vez que el destino real, no antes.
 function SessionCard({ card }: { card: SessionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (

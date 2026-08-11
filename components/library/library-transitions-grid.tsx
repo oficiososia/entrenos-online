@@ -37,6 +37,18 @@ function isDisciplineCode(value: string): value is DisciplineCode {
   return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
 
+// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
+// y docs/specs/biblioteca-transiciones/design.md. Misma familia de cards que
+// LibraryTemplatesGrid/LibrarySessionsGrid: hoy no existe ninguna ruta ni
+// sheet de detalle para un `workout_sessions.id` de tipo transición (solo
+// /library/blocks/[blockId], que es otra tabla — workout_blocks — y
+// /library/celda/[disc]/[zone]/[obj], indexada por coordenada, no por id).
+// Adding a real destination requires: a detail page/sheet, a delete server
+// action, and a confirmation dialog. Estimated: > 2h.
+//
+// Hasta entonces: sin Link/onClick y sin hover que sugiera lo contrario
+// (verificado en vivo — engram `ux/arreglos-superficie-muerta`). Si se añade
+// hover aquí, que sea a la vez que el destino real, no antes.
 function TransitionCard({ card }: { card: TransitionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (
