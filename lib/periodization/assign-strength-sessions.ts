@@ -41,6 +41,11 @@ import {
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
+import {
+  countPlacementBreaches,
+  type PlacedSession,
+  type PlacementBreaches,
+} from "./session-scheduler";
 import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
@@ -78,6 +83,18 @@ export type StrengthAssignResult =
        * detalle. Ver `insertStrengthItems`.
        */
       items: number;
+      /**
+       * REGLAS DE SEPARACION rotas al meter la fuerza en la semana, agregadas
+       * del plan entero (ver `countPlacementBreaches`, session-scheduler.ts).
+       *
+       * La fuerza es el caso con EVIDENCIA de verdad (Robineau 2016: <6 h
+       * entre fuerza y resistencia degrada la adaptacion), y sin embargo su
+       * colocador solo PREFERIA esquivar el dia duro: cuando el tope de
+       * sesiones/dia dejaba libre unicamente dias con dura, aterrizaba ahi —
+       * y cuando todos los dias estaban al tope, apilaba una 3ª sesion. Las
+       * dos cosas, en silencio. Aqui se cuentan para que el coach las vea.
+       */
+      placementBreaches: PlacementBreaches;
     }
   | { ok: false; error: string };
 
@@ -110,7 +127,24 @@ export async function assignStrengthSessions(
   weekSchedules?: readonly WeekSchedule[],
   constraints?: Pick<EngineConstraints, "noStrength">,
 ): Promise<StrengthAssignResult> {
-  const empty = { ok: true as const, created: 0, skipped: 0, weeks: 0, items: 0 };
+  const noBreaches = (): PlacementBreaches => ({
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [],
+  });
+  const empty = {
+    ok: true as const,
+    created: 0,
+    skipped: 0,
+    weeks: 0,
+    items: 0,
+    placementBreaches: noBreaches(),
+  };
+  /** Auditoria del reparto CON la fuerza dentro, agregada del plan entero. */
+  const placementBreaches = noBreaches();
 
   // 0. F1 · LESIÓN: `sin_fuerza` (lesión ACTIVA) — no se crea fuerza nueva.
   if (constraints?.noStrength) return empty;
@@ -299,12 +333,57 @@ export async function assignStrengthSessions(
     // deberia superar 1 sesion; el resto de fases, 2.
     const motorPhase = motorPhaseByMeso.get(micro.mesocycle_id) ?? "base";
     const maxSessionsPerDay = motorPhase === "taper" ? 1 : 2;
+    const enduranceDays = schedByMicro.get(micro.id) ?? [];
     const days = placeStrengthSessions(
-      schedByMicro.get(micro.id) ?? [],
+      enduranceDays,
       nGym,
       availableDays,
       maxSessionsPerDay,
     );
+    // AUDITORIA: la semana COMPLETA (endurance + la fuerza que se acaba de
+    // colocar). `placeStrengthSessions` solo PREFIERE esquivar el dia duro y
+    // solo PREFIERE respetar el tope: cuando no puede, lo rompe — y hasta
+    // ahora lo hacia sin dejar rastro. Se mide sobre el resultado, no sobre
+    // la intencion (ver countPlacementBreaches).
+    {
+      const weekPlaced: PlacedSession[] = [];
+      for (const d of enduranceDays) {
+        for (const s of d.sessions) {
+          // `StrengthPlacementDay` solo declara la ZONA (es lo unico que esta
+          // funcion necesitaba); para lo que se mide aqui —fuerza junto a dura
+          // y tope por dia— la disciplina del endurance es indiferente.
+          weekPlaced.push({ discipline: "resistencia", zone: s.zone, day: d.day });
+        }
+      }
+      for (const d of days) {
+        weekPlaced.push({ discipline: "gimnasio", zone: "-", day: d, strength: true });
+      }
+      const wb = countPlacementBreaches(weekPlaced, { maxSessionsPerDay });
+      // Solo lo que la FUERZA aporta: lo del endurance ya lo contó su hermana
+      // (assignCatalogWorkouts) y sumarlo aqui lo duplicaria.
+      placementBreaches.strengthWithHard += wb.strengthWithHard;
+      for (const det of wb.details) {
+        if (!det.includes("fuerza")) continue;
+        if (placementBreaches.details.length < 6) {
+          placementBreaches.details.push(`semana del ${micro.week_start} — ${det}`);
+        }
+      }
+      // El tope por dia SOLO cuenta aqui si lo rompe la fuerza (el endurance
+      // solo llega a `maxSessionsPerDay`; el desborde por encima es la 3ª).
+      const overByStrength = [...new Set(days)].filter((d) => {
+        const endurance = enduranceDays.find((x) => x.day === d)?.sessions.length ?? 0;
+        const gym = days.filter((x) => x === d).length;
+        return endurance + gym > maxSessionsPerDay;
+      }).length;
+      if (overByStrength > 0) {
+        placementBreaches.overCapacity += overByStrength;
+        if (placementBreaches.details.length < 6) {
+          placementBreaches.details.push(
+            `semana del ${micro.week_start} — la fuerza no cabia bajo el tope de ${maxSessionsPerDay} sesiones/dia y se apilo en ${overByStrength} dia(s)`,
+          );
+        }
+      }
+    }
     let sessionIdx = 0;
     for (const day of days) {
       const scheduledDate = addDays(micro.week_start, day - 1);
@@ -338,7 +417,7 @@ export async function assignStrengthSessions(
     }
   }
 
-  if (rows.length === 0) return { ok: true, created: 0, skipped, weeks, items: 0 };
+  if (rows.length === 0) return { ok: true, created: 0, skipped, weeks, items: 0, placementBreaches };
 
   let created = 0;
   let items = 0;
@@ -359,7 +438,7 @@ export async function assignStrengthSessions(
       planByKey,
     );
   }
-  return { ok: true, created, skipped, weeks, items };
+  return { ok: true, created, skipped, weeks, items, placementBreaches };
 }
 
 /**

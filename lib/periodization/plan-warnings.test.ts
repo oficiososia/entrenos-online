@@ -6,10 +6,12 @@ import {
   catalogAssignmentFailedWarning,
   clonedDayAvailabilityWarning,
   computePlanWarnings,
+  dayAvailabilityChangedWarning,
   ctlUnknownWarning,
   findCalendarCoverageGapWeeks,
   generatedContentWarning,
   levelGapWarning,
+  schedulerAdjustedWarning,
   noLadderBlockWarning,
   restrictionContentAdjustedWarning,
   CTL_UNKNOWN_WARNING_CODE,
@@ -740,5 +742,69 @@ describe("appendPlanWarning (P2 auditoría: upsert por periodization_id+code, no
 
     expect(table).toHaveLength(1);
     expect(table[0].code).toBe("brecha_nivel");
+  });
+});
+
+
+describe("schedulerAdjustedWarning — el aviso dice QUÉ se rompió, no solo que costó", () => {
+  const zero = {
+    weeksWithWarnings: 0,
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [] as string[],
+  };
+
+  it("sin nada que avisar → null", () => {
+    expect(schedulerAdjustedWarning(zero)).toBeNull();
+    expect(schedulerAdjustedWarning(0)).toBeNull();
+  });
+
+  it("compat: el recuento pelado sigue dando el mensaje de siempre", () => {
+    const w = schedulerAdjustedWarning(3);
+    expect(w?.code).toBe("calendario_ajustado");
+    expect(w?.message).toContain("3 semanas");
+  });
+
+  it("nombra la fuerza junto a una dura y la separa de la heurística", () => {
+    const w = schedulerAdjustedWarning({ ...zero, strengthWithHard: 2 });
+    expect(w?.message).toMatch(/fuerza/i);
+    // La regla CON evidencia se afirma; no se la disfraza de criterio.
+    expect(w?.message).toMatch(/interferencia demostrada/i);
+  });
+
+  it("marca la regla de dos duras como criterio NO medido (honestidad de evidencia)", () => {
+    const w = schedulerAdjustedWarning({ ...zero, twoHardSameDay: 1 });
+    expect(w?.message).toMatch(/no medido en la literatura/i);
+  });
+
+  it("incluye ejemplos concretos cuando los hay", () => {
+    const w = schedulerAdjustedWarning({
+      ...zero,
+      overCapacity: 1,
+      details: ["semana del 2026-08-18 — martes: 3 sesiones en un día (tope 2)"],
+    });
+    expect(w?.message).toContain("2026-08-18");
+  });
+
+  it("dice que NO está resuelto (no se traga el problema)", () => {
+    const w = schedulerAdjustedWarning({ ...zero, overCapacity: 1 });
+    expect(w?.message).toMatch(/NO está resuelto/);
+  });
+});
+
+describe("dayAvailabilityChangedWarning", () => {
+  it("0 sesiones en conflicto → null", () => {
+    expect(dayAvailabilityChangedWarning(0, [1, 2, 3])).toBeNull();
+  });
+
+  it("avisa con el número y los días actuales, y deja la decisión al coach", () => {
+    const w = dayAvailabilityChangedWarning(4, [2, 4, 6]);
+    expect(w?.code).toBe("dias_disponibles_cambiados");
+    expect(w?.message).toContain("4 sesiones");
+    expect(w?.message).toContain("martes");
+    expect(w?.message).toMatch(/esa decisión es tuya/i);
   });
 });

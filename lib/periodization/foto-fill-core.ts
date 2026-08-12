@@ -37,7 +37,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, type CalendarCoverageWeek } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, dayAvailabilityChangedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 import { isStrengthDoseTitle } from "./strength-volume";
@@ -818,6 +818,12 @@ export async function fillFotoGridCore(
   // distinguir cuál de las dos llamadas lanzó.
   const capa3Failures: Array<{ step: "calendario" | "fuerza"; detail: string }> = [];
   let capa3Stage: "calendario" | "fuerza" = "calendario";
+  /**
+   * Reglas de separacion rotas en el reparto final: se llena con lo del
+   * endurance y luego con lo de la fuerza, y se emite UN aviso al cerrar la
+   * Capa 3 (ver schedulerAdjustedWarning).
+   */
+  let schedulerAdjustments: SchedulerAdjustments | null = null;
   try {
     // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
     // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
@@ -853,12 +859,19 @@ export async function fillFotoGridCore(
         if (wErr) console.error("[fillFotoGridCore] contenido_generado", wErr);
       }
       // Avisos del scheduler (semanas donde no cupieron todas las reglas): antes se
-      // descartaban; ahora llegan al panel del coach (P2 it12).
-      const schedWarn = schedulerAdjustedWarning(assigned.schedWarningWeeks);
-      if (schedWarn) {
-        const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
-        if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
-      }
+      // descartaban; ahora llegan al panel del coach (P2 it12). El aviso se
+      // EMITE más abajo, después de colocar la fuerza: la fuerza también puede
+      // romper reglas de separación (es la que tiene evidencia de verdad) y el
+      // coach debe leer UN solo aviso con todo, no dos a medias.
+      schedulerAdjustments = {
+        weeksWithWarnings: assigned.schedWarningWeeks,
+        twoHardSameDay: assigned.placementBreaches.twoHardSameDay,
+        overCapacity: assigned.placementBreaches.overCapacity,
+        strengthWithHard: assigned.placementBreaches.strengthWithHard,
+        sameSystemTooClose: assigned.placementBreaches.sameSystemTooClose,
+        outsideAllowedDays: assigned.placementBreaches.outsideAllowedDays,
+        details: [...assigned.placementBreaches.details],
+      };
       // BRECHA DE NIVEL: coordenadas servidas con un nivel que no es el del
       // atleta porque la biblioteca no lo tiene (el fallback de nivel de
       // resolveCatalogWorkout, hasta ahora mudo). Agregado por coordenada, con
@@ -916,9 +929,42 @@ export async function fillFotoGridCore(
     const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints);
     if (strength.ok) {
       strengthAssignmentsCreated = strength.created;
+      // La fuerza junto a una dura es la regla CON evidencia (Robineau 2016);
+      // hasta ahora su colocador la rompía en silencio cuando no le quedaba
+      // día libre. Se acumula en el MISMO aviso que el resto del reparto.
+      if (schedulerAdjustments) {
+        schedulerAdjustments.strengthWithHard += strength.placementBreaches.strengthWithHard;
+        schedulerAdjustments.overCapacity += strength.placementBreaches.overCapacity;
+        schedulerAdjustments.details = [
+          ...schedulerAdjustments.details,
+          ...strength.placementBreaches.details,
+        ];
+      } else if (
+        strength.placementBreaches.strengthWithHard > 0 ||
+        strength.placementBreaches.overCapacity > 0
+      ) {
+        schedulerAdjustments = {
+          weeksWithWarnings: 0,
+          twoHardSameDay: 0,
+          overCapacity: strength.placementBreaches.overCapacity,
+          strengthWithHard: strength.placementBreaches.strengthWithHard,
+          sameSystemTooClose: 0,
+          outsideAllowedDays: 0,
+          details: [...strength.placementBreaches.details],
+        };
+      }
     } else {
       console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
       capa3Failures.push({ step: "fuerza", detail: strength.error });
+    }
+
+    // UN SOLO aviso de calendario, con endurance + fuerza dentro.
+    if (schedulerAdjustments) {
+      const schedWarn = schedulerAdjustedWarning(schedulerAdjustments);
+      if (schedWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
+        if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
+      }
     }
   } catch (err) {
     // Antes esto era mudo del todo (ni console.error): un fallo aquí

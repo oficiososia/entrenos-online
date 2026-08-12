@@ -363,19 +363,152 @@ export function restrictionContentAdjustedWarning(
 }
 
 /**
- * Aviso de CALENDARIO AJUSTADO: en `count` semanas el scheduler no pudo cumplir
- * todas las reglas de recuperación (una dura sin hueco, una larga que no cabe en
- * los días disponibles…) y lo resolvió lo mejor posible. Antes estos avisos se
- * computaban y se DESCARTABAN en silencio (P2 it12); ahora llegan al coach. Puro.
- * null si no hubo ninguno.
+ * Aviso de CALENDARIO AJUSTADO: el reparto por días no pudo cumplir todas las
+ * reglas de separación y recuperación. Antes estos avisos se computaban y se
+ * DESCARTABAN en silencio (P2 it12); ahora llegan al coach. Puro.
+ *
+ * ── QUÉ CAMBIÓ, Y POR QUÉ EL RECUENTO SOLO NO BASTABA ───────────────────────
+ * Este aviso nació contando SEMANAS EN LAS QUE AL SCHEDULER LE COSTÓ
+ * (`schedWarningWeeks`), que no es lo mismo que "qué quedó roto". El scheduler
+ * podía negarse a colocar una sesión —y avisar— mientras la capa de abajo
+ * (`assignDays`) la colocaba igual con una rotación ciega: dos duras el mismo
+ * día, tres sesiones en un día, un nado sin piscina. El coach leía "en 3
+ * semanas el reparto no pudo cumplir todas las reglas" y no tenía forma de
+ * saber que la regla se había roto de verdad, ni dónde.
+ *
+ * Ahora el aviso lleva las DOS cosas: cuántas semanas le costaron, y qué
+ * quedó ROTO en el calendario final, medido sobre las asignaciones que se
+ * escriben (`countPlacementBreaches`, session-scheduler.ts) con el día y el
+ * motivo. `null` si no hubo ni lo uno ni lo otro.
+ *
+ * NIVEL DE EVIDENCIA de cada regla, para que el texto no mienta:
+ *  · fuerza junto a resistencia dura → EVIDENCIA (Hickson 1980; meta Wilson
+ *    2012; Robineau 2016 mide la separación: <6 h degrada, ≥6 h preserva).
+ *  · ≥48-72 h entre duras del MISMO sistema → EVIDENCIA (glucógeno/DOMS).
+ *  · dos duras de DISTINTA disciplina de resistencia el mismo día →
+ *    HEURÍSTICA declarada, no medida (ver cabecera de session-scheduler.ts).
+ *    Se avisa igual, pero se nombra como lo que es.
  */
-export function schedulerAdjustedWarning(count: number): PlanWarning | null {
-  if (count <= 0) return null;
+export interface SchedulerAdjustments {
+  /** Semanas en las que `scheduleWeek` no pudo cumplir todas las reglas. */
+  weeksWithWarnings: number;
+  /** Dos o más duras (Z4+) el mismo día, en el reparto FINAL. [heurística] */
+  twoHardSameDay: number;
+  /** Días por encima del tope de sesiones/día, en el reparto FINAL. */
+  overCapacity: number;
+  /** Fuerza el mismo día que una dura de resistencia. [evidencia] */
+  strengthWithHard: number;
+  /** Duras del MISMO sistema a <48 h. [evidencia] */
+  sameSystemTooClose: number;
+  /** Sesiones fuera de sus días permitidos (piscina/material de la ficha). */
+  outsideAllowedDays: number;
+  /** Ejemplos concretos («semana del 2026-08-18 — martes: …»). */
+  details: readonly string[];
+}
+
+export function schedulerAdjustedWarning(
+  input: number | SchedulerAdjustments,
+): PlanWarning | null {
+  // Compat: el recuento pelado sigue valiendo (tests y llamadas antiguas).
+  const a: SchedulerAdjustments =
+    typeof input === "number"
+      ? {
+          weeksWithWarnings: input,
+          twoHardSameDay: 0,
+          overCapacity: 0,
+          strengthWithHard: 0,
+          sameSystemTooClose: 0,
+          outsideAllowedDays: 0,
+          details: [],
+        }
+      : input;
+
+  const broken =
+    a.twoHardSameDay + a.overCapacity + a.strengthWithHard + a.sameSystemTooClose + a.outsideAllowedDays;
+  if (a.weeksWithWarnings <= 0 && broken <= 0) return null;
+
+  const parts: string[] = [];
+  if (a.strengthWithHard > 0) {
+    parts.push(
+      `${a.strengthWithHard} ${a.strengthWithHard === 1 ? "día junta" : "días juntan"} fuerza con una sesión dura de resistencia (interferencia demostrada: conviene separarlas ≥6 h o cambiarlas de día)`,
+    );
+  }
+  if (a.sameSystemTooClose > 0) {
+    parts.push(
+      `${a.sameSystemTooClose} ${a.sameSystemTooClose === 1 ? "par de sesiones duras de la misma disciplina queda" : "pares de sesiones duras de la misma disciplina quedan"} a menos de 48 h (recuperación del mismo sistema)`,
+    );
+  }
+  if (a.twoHardSameDay > 0) {
+    parts.push(
+      `${a.twoHardSameDay} ${a.twoHardSameDay === 1 ? "día lleva" : "días llevan"} dos sesiones duras (criterio del entrenador, no medido en la literatura para resistencia+resistencia)`,
+    );
+  }
+  if (a.overCapacity > 0) {
+    parts.push(
+      `${a.overCapacity} ${a.overCapacity === 1 ? "día supera" : "días superan"} el tope de sesiones por día`,
+    );
+  }
+  if (a.outsideAllowedDays > 0) {
+    parts.push(
+      `${a.outsideAllowedDays} ${a.outsideAllowedDays === 1 ? "sesión cae" : "sesiones caen"} fuera de los días permitidos en la ficha (p.ej. días con piscina)`,
+    );
+  }
+
+  if (parts.length === 0) {
+    // Al scheduler le costó, pero el reparto final cumple: el mensaje de siempre.
+    return {
+      code: "calendario_ajustado",
+      message: `En ${a.weeksWithWarnings} ${a.weeksWithWarnings === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+    };
+  }
+
+  const ejemplos = a.details.length > 0 ? ` Por ejemplo: ${a.details.slice(0, 4).join("; ")}.` : "";
   return {
     code: "calendario_ajustado",
-    message: `En ${count} ${count === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+    message: `Las sesiones de este plan NO caben en los días disponibles del atleta sin romper alguna regla de separación: ${parts.join("; ")}.${ejemplos} El motor las ha colocado lo mejor posible en vez de hacerlas desaparecer, pero esto NO está resuelto: añade un día de entrenamiento, reduce las sesiones duras de la semana, o mueve alguna a mano.`,
   };
 }
+
+/**
+ * Aviso de DÍAS DISPONIBLES CAMBIADOS: el plan se generó con unos días
+ * entrenables y la ficha del atleta ya tiene otros, así que `count` sesiones
+ * están programadas en días en los que el atleta ya NO puede entrenar.
+ *
+ * Por qué hace falta, y por qué NO se recoloca solo: cambiar
+ * `athletes.available_days` es hoy una escritura de columna y dos
+ * `revalidatePath` (`upsertAthleteField`, lib/athletes/field-actions.ts) — el
+ * plan ya generado conserva sus fechas indefinidamente, el banner de drift no
+ * lo ve (`loadCalendarDrift` solo compara la rejilla contra el calendario, y
+ * un cambio de días no toca ninguna de las dos tablas) y no había ningún
+ * aviso. El atleta puede además cambiarlos él mismo desde `/perfil`.
+ *
+ * Recolocar automáticamente NO se hace aquí a propósito: cuando las sesiones
+ * no caben en los días nuevos, la salida correcta es decidir entre romper una
+ * regla de separación o mover una sesión a otra semana, y eso es DOCTRINA del
+ * entrenador, no del motor. Se avisa y se deja la decisión — misma postura
+ * que `clonedDayAvailabilityWarning`, del que este aviso es el hermano para
+ * el MISMO atleta (aquel solo se calcula al clonar a otro).
+ */
+export function dayAvailabilityChangedWarning(
+  count: number,
+  availableDays?: readonly number[],
+): PlanWarning | null {
+  if (count <= 0) return null;
+  const plural = count !== 1;
+  const dias =
+    availableDays && availableDays.length > 0
+      ? ` Días entrenables actuales de la ficha: ${availableDays
+          .map((d) => DAY_NAMES_SHORT[d - 1] ?? String(d))
+          .join(", ")}.`
+      : "";
+  return {
+    code: "dias_disponibles_cambiados",
+    message: `${count} ${plural ? "sesiones de este plan están programadas" : "sesión de este plan está programada"} en días en los que el atleta ya NO puede entrenar (la ficha se ha cambiado después de generar el plan).${dias} El motor no las recoloca solo: recolocarlas puede obligar a juntar dos sesiones duras o a mover una sesión de semana, y esa decisión es tuya. Pulsa «Regenerar» para que el motor reparta con los días nuevos, o ${plural ? "muévelas" : "muévela"} a mano.`,
+  };
+}
+
+/** Nombres cortos de día para los avisos (índice 0 = lunes). */
+const DAY_NAMES_SHORT = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
 /**
  * Aviso de DÍA NO DISPONIBLE TRAS CLONAR: `clonePeriodizationToAthlete`
@@ -789,4 +922,107 @@ export async function appendPlanWarning(
       { onConflict: "periodization_id,code" },
     );
   return error ? (error.message as string) : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* DÍAS DISPONIBLES CAMBIADOS — recálculo del aviso para un atleta             */
+/* -------------------------------------------------------------------------- */
+
+/** ISO date → 1 (lunes) .. 7 (domingo), en UTC y sin dependencias. */
+function isoDayOfWeekFromDate(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wd = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).getUTCDay();
+  return wd === 0 ? 7 : wd;
+}
+
+/**
+ * Recalcula el aviso `dias_disponibles_cambiados` de TODOS los planes de un
+ * atleta: cuántas sesiones futuras siguen programadas en días en los que ya no
+ * puede entrenar.
+ *
+ * POR QUÉ EXISTE: cambiar `athletes.available_days` era hasta ahora una
+ * escritura de columna y dos `revalidatePath` — el plan ya generado conservaba
+ * sus fechas para siempre, el banner de desfase no podía verlo
+ * (`loadCalendarDrift` compara la rejilla contra el calendario, y un cambio de
+ * días no toca ninguna de las dos tablas) y NADIE se enteraba. El atleta puede
+ * además cambiarlos él mismo desde `/perfil`, así que el coach podía
+ * encontrarse el plan desalineado sin haber tocado nada.
+ *
+ * Detecta y AVISA; no recoloca. Recolocar puede obligar a juntar dos duras o a
+ * mover una sesión de semana, y esa es una decisión de doctrina del entrenador
+ * (ver `dayAvailabilityChangedWarning`). Cuando el conflicto desaparece —el
+ * coach regenera, mueve las sesiones o vuelve a ampliar los días— el aviso se
+ * BORRA solo, para que no quede un aviso fantasma de algo ya resuelto.
+ *
+ * No-fatal por contrato: un fallo aquí NUNCA debe impedir guardar el campo del
+ * atleta (es un aviso, no el dato). Devuelve el motivo para poder registrarlo.
+ */
+export async function syncDayAvailabilityWarning(
+  supabase: SupabaseLike,
+  athleteId: string,
+  today: string = new Date().toISOString().slice(0, 10),
+): Promise<{ ok: true; plansFlagged: number } | { ok: false; error: string }> {
+  const { data: athRow, error: athErr } = await supabase
+    .from("athletes")
+    .select("available_days")
+    .eq("id", athleteId)
+    .single();
+  if (athErr) return { ok: false, error: athErr.message as string };
+  const availableDays = (athRow as { available_days: number[] | null } | null)?.available_days;
+  // Sin días declarados = sin restricción: nada que avisar (y se limpia lo que
+  // hubiera de antes).
+  const allowed =
+    Array.isArray(availableDays) && availableDays.length > 0
+      ? availableDays.filter((d) => d >= 1 && d <= 7)
+      : [];
+
+  const { data: perRows, error: perErr } = await supabase
+    .from("periodizations")
+    .select("id")
+    .eq("athlete_id", athleteId);
+  if (perErr) return { ok: false, error: perErr.message as string };
+  const planIds = ((perRows ?? []) as Array<{ id: string }>).map((p) => p.id);
+  if (planIds.length === 0) return { ok: true, plansFlagged: 0 };
+
+  let plansFlagged = 0;
+  for (const planId of planIds) {
+    const { data: mesoRows } = await supabase
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", planId);
+    const mesoIds = ((mesoRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+    let count = 0;
+    if (allowed.length > 0 && mesoIds.length > 0) {
+      const { data: microRows } = await supabase
+        .from("microcycles")
+        .select("id")
+        .in("mesocycle_id", mesoIds);
+      const microIds = ((microRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+      if (microIds.length > 0) {
+        const { data: asgRows } = await supabase
+          .from("workout_assignments")
+          .select("scheduled_date")
+          .in("microcycle_id", microIds)
+          .eq("status", "planned")
+          .gte("scheduled_date", today);
+        for (const a of (asgRows ?? []) as Array<{ scheduled_date: string }>) {
+          if (!allowed.includes(isoDayOfWeekFromDate(a.scheduled_date))) count += 1;
+        }
+      }
+    }
+    const warning = dayAvailabilityChangedWarning(count, allowed);
+    if (warning) {
+      plansFlagged += 1;
+      const err = await appendPlanWarning(supabase, planId, warning);
+      if (err) return { ok: false, error: err };
+    } else {
+      // Ya no hay conflicto: retira el aviso si lo había (nunca toca otros códigos).
+      await supabase
+        .from("plan_warnings")
+        .delete()
+        .eq("periodization_id", planId)
+        .eq("code", "dias_disponibles_cambiados");
+    }
+  }
+  return { ok: true, plansFlagged };
 }

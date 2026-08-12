@@ -73,6 +73,88 @@ describe("assignDays (reparto de días del scheduler — donde vivía el P0 it11
     const s = [{ discipline: "ciclismo", zone: "Z4" }];
     expect(assignDays(schedule, s, ALL)).toEqual(assignDays(schedule, s, ALL));
   });
+
+  // ───────────────────────────────────────────────────────────────────────
+  // EL DESBORDE YA NO ROMPE LAS REGLAS EN SILENCIO
+  //
+  // Cuando `scheduleWeek` se NIEGA a colocar una sesión (dura sin hueco,
+  // nado sin día de piscina) la sesión llega aquí sin día. Antes el reparto
+  // era una rotación ciega que no miraba tope, ni días duros, ni días
+  // permitidos — la regla se declaraba arriba y se rompía abajo. Estos
+  // tests fijan que el desborde elige el mejor día LEGAL.
+  // ───────────────────────────────────────────────────────────────────────
+
+  it("el desborde NO junta dos duras el mismo día si queda un día libre", () => {
+    // El scheduler colocó UNA dura de carrera el martes y se negó con la
+    // segunda; hay días libres de sobra. Antes caía en el primer día de la
+    // rotación (lunes) sin mirar nada; ahora debe evitar el día que ya tiene
+    // una dura y separarse de ella.
+    const sched = [{ day: 2, sessions: [{ discipline: "carrera", zone: "Z4" }] }];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "carrera", zone: "Z4" },
+        { discipline: "ciclismo", zone: "Z5" },
+      ],
+      ALL,
+    );
+    // La primera consume el día del scheduler; la segunda (dura) NO puede
+    // caer en ese mismo día.
+    expect(days[0]).toBe(2);
+    expect(days[1]).not.toBe(2);
+  });
+
+  it("el desborde respeta el tope de sesiones por día mientras quede hueco", () => {
+    // Lunes y martes ya llenos (2 sesiones cada uno); miércoles libre.
+    const sched = [
+      { day: 1, sessions: [{ discipline: "natacion", zone: "Z1" }, { discipline: "ciclismo", zone: "Z1" }] },
+      { day: 2, sessions: [{ discipline: "carrera", zone: "Z1" }, { discipline: "natacion", zone: "Z2" }] },
+    ];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "natacion", zone: "Z1" },
+        { discipline: "ciclismo", zone: "Z1" },
+        { discipline: "carrera", zone: "Z1" },
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "carrera", zone: "Z3" }, // ← esta desborda
+      ],
+      [1, 2, 3],
+      { maxSessionsPerDay: 2 },
+    );
+    expect(days[4]).toBe(3); // al día con hueco, no encima de uno lleno
+  });
+
+  it("el desborde respeta los días permitidos de la sesión (días de piscina)", () => {
+    // Nado con piscina SOLO lunes y miércoles. El scheduler colocó dos y se
+    // negó con la tercera: el desborde no puede mandarla a un día sin
+    // piscina. Antes sí lo hacía, y sin decir nada.
+    const sched = [
+      { day: 1, sessions: [{ discipline: "natacion", zone: "Z2" }] },
+      { day: 3, sessions: [{ discipline: "natacion", zone: "Z2" }] },
+    ];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "natacion", zone: "Z2" },
+      ],
+      [1, 2, 3, 4, 5],
+      { allowedDaysBySession: [[1, 3], [1, 3], [1, 3]] },
+    );
+    expect([1, 3]).toContain(days[2]);
+  });
+
+  it("sigue sin dejar NINGUNA sesión sin día (una fila necesita fecha)", () => {
+    const days = assignDays(
+      [],
+      Array.from({ length: 5 }, () => ({ discipline: "carrera", zone: "Z4" })),
+      [1, 2],
+    );
+    expect(days).toHaveLength(5);
+    for (const d of days) expect([1, 2]).toContain(d);
+  });
 });
 
 describe("buildLongTargetIndex / resolveLongDurationOverride (helpers puros del wiring it13)", () => {
@@ -912,6 +994,17 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       restrictedZoneCappedCount: 0,
       restrictedZoneCapGapCount: 0,
       schedWarningWeeks: 0,
+      // Auditoría del reparto FINAL (dos duras el mismo día, tope por día,
+      // días de piscina): campo nuevo de AssignResult, en 0 en la salida
+      // temprana de alcance vacío — no se repartió ninguna sesión.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
       deleted: 0,
       preserved: 0,
       skippedOccupied: 0,

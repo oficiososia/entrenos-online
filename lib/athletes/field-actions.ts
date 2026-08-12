@@ -5,6 +5,7 @@ import { z } from "zod"
 
 import { getCurrentUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { syncDayAvailabilityWarning } from "@/lib/periodization/plan-warnings"
 
 import {
   ATHLETE_EDITABLE_FIELDS,
@@ -296,9 +297,34 @@ export async function upsertAthleteField(
     return { ok: false, error: "No hemos podido guardar el cambio." }
   }
 
+  // 6b. DÍAS DISPONIBLES: si han cambiado, los planes YA GENERADOS conservan
+  //     sus fechas — nadie los recoloca. Hasta ahora eso era una pérdida
+  //     silenciosa: el banner de desfase no puede verlo (compara la rejilla
+  //     contra el calendario, y esto no toca ninguna de las dos tablas) y el
+  //     atleta puede cambiarlos él mismo desde /perfil sin que el coach se
+  //     entere. Se recalcula el aviso `dias_disponibles_cambiados` de sus
+  //     planes (y se retira solo cuando el conflicto desaparece).
+  //
+  //     NO-FATAL a propósito: el campo ya está guardado y eso es lo que pidió
+  //     el usuario; un fallo calculando un AVISO no puede convertirse en un
+  //     "no hemos podido guardar el cambio".
+  if (field === "available_days") {
+    try {
+      const sync = await syncDayAvailabilityWarning(client, athleteId)
+      if (!sync.ok) {
+        console.error("[upsertAthleteField:diasDisponibles]", sync.error)
+      }
+    } catch (err) {
+      console.error("[upsertAthleteField:diasDisponibles] threw", err)
+    }
+  }
+
   // 7. Revalidate paths.
   revalidatePath(`/athletes/${athleteId}`, "page")
   revalidatePath("/perfil", "page")
+  // El aviso nuevo vive en la página del plan, no en la ficha: sin esto el
+  // coach no lo vería hasta el siguiente refresco natural.
+  revalidatePath("/periodization", "page")
 
   return { ok: true, updated_by_role: role }
 }

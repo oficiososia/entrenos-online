@@ -116,7 +116,14 @@ import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
-import type { ScheduledDay } from "./session-scheduler";
+import {
+  countPlacementBreaches,
+  isHardZone,
+  DEFAULT_MAX_SESSIONS_PER_DAY,
+  type PlacedSession,
+  type PlacementBreaches,
+  type ScheduledDay,
+} from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
@@ -321,6 +328,15 @@ export type AssignResult =
        */
       restrictedZoneCapGapCount: number;
       schedWarningWeeks: number;
+      /**
+       * REGLAS DE SEPARACIÓN ROTAS en el reparto FINAL (el que se escribe),
+       * agregadas del plan entero — ver `countPlacementBreaches`
+       * (session-scheduler.ts). `schedWarningWeeks` cuenta cuántas SEMANAS le
+       * costaron al scheduler; esto cuenta qué quedó ROTO de verdad al final,
+       * que no es lo mismo: el scheduler podía negarse a colocar una sesión y
+       * la capa de abajo colocarla igual, y el coach solo veía lo primero.
+       */
+      placementBreaches: PlacementBreaches;
       /** Filas del motor borradas para regenerarlas (0 = no había nada suyo). */
       deleted: number;
       /**
@@ -416,37 +432,135 @@ const ZONE_IF: Record<string, number> = {
   Z1: 0.55, Z2: 0.7, Z3: 0.8, Z4: 0.88, Z5: 0.95, Z6: 1.05, Z7: 1.15, Z8: 1.25,
 };
 
+/** Ajustes del reparto de días. Ausentes = los mismos que usa `scheduleWeek`. */
+export interface AssignDaysOptions {
+  /** Tope de sesiones por día. Por defecto 2 (el de `scheduleWeek`). */
+  maxSessionsPerDay?: number;
+  /**
+   * Días permitidos por sesión, alineado 1:1 con `sessions` (los días de
+   * piscina de la ficha para natación). `null`/ausente = cualquier día
+   * disponible.
+   */
+  allowedDaysBySession?: ReadonlyArray<readonly number[] | null | undefined>;
+}
+
 /**
  * Reparte los DÍAS que el scheduler (`buildWeekSchedule`) asignó a cada sesión
  * de la semana, en el MISMO orden en que se crean las asignaciones. Consume por
- * (disciplina|zona); si el scheduler no colocó alguna (dura sin hueco), cae a un
- * reparto rotatorio por los días disponibles (nunca apila). Puro y determinista
- * — es la lógica donde vivía el P0 it11, ahora aislada y testeable. Devuelve un
- * día (1..7) por cada `session`, alineado 1:1 con el array de entrada.
+ * (disciplina|zona). Puro y determinista — es la lógica donde vivía el P0 it11.
+ * Devuelve un día (1..7) por cada `session`, alineado 1:1 con la entrada.
+ *
+ * ── EL DESBORDE, QUE ANTES ROMPÍA TODAS LAS REGLAS EN SILENCIO ──────────────
+ * `scheduleWeek` puede NEGARSE a colocar una sesión (una dura sin hueco, una
+ * larga que no cabe, un nado sin día de piscina libre): la deja fuera de
+ * `days` y lo dice en `warnings`. Esas sesiones llegan aquí sin día.
+ *
+ * Hasta este fix el desborde era una ROTACIÓN CIEGA
+ * (`fallback[fbIdx++ % fallback.length]`) que no miraba NADA: ni cuántas
+ * sesiones tenía ya ese día, ni si ya había una dura, ni los días de piscina.
+ * Medido sobre las 5 semanas reales del plan en BD: con el atleta de L-V, el
+ * scheduler se negaba a colocar 6 sesiones y el calendario acababa con 14
+ * violaciones (13 días por encima del tope, 1 con dos duras); con 3 duras que
+ * no caben en 2 días, las 3 aterrizaban igualmente y dos de ellas el MISMO
+ * día. El comentario original decía "nunca apila" y apilaba.
+ *
+ * Ahora el desborde elige el MEJOR día legal disponible, en este orden:
+ *   1. día por debajo del tope de sesiones;
+ *   2. si la sesión es DURA, día que no tenga ya otra dura;
+ *   3. día con menos carga;
+ *   4. lo más lejos posible de la misma disciplina;
+ *   5. día más temprano (desempate determinista).
+ * y respeta `allowedDays` (piscina) siempre que la intersección no sea vacía.
+ *
+ * Sigue SIN dejar ninguna sesión sin día —una fila necesita fecha, y hacerla
+ * desaparecer sería una pérdida silenciosa peor que la que se arregla—, así
+ * que cuando la semana está genuinamente llena la regla se rompe igual. La
+ * diferencia es que ya no pasa desapercibido: `countPlacementBreaches`
+ * (session-scheduler.ts) audita el resultado y el coach lo recibe por
+ * `plan_warnings` con el día y el motivo.
  */
 export function assignDays(
   scheduleDays: Array<{ day: number; sessions: Array<{ discipline: string; zone: string }> }>,
   sessions: Array<{ discipline: string; zone: string }>,
   availableDays: number[],
+  options?: AssignDaysOptions,
 ): number[] {
+  const maxPerDay = Math.max(1, options?.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY);
   const queue = new Map<string, number[]>();
+  const load = new Map<number, number>();
+  const hardDays = new Set<number>();
+  const daysByDisc = new Map<string, number[]>();
   for (const d of scheduleDays) {
     for (const s of d.sessions) {
       const k = `${s.discipline}|${s.zone}`;
       const q = queue.get(k);
       if (q) q.push(d.day);
       else queue.set(k, [d.day]);
+      load.set(d.day, (load.get(d.day) ?? 0) + 1);
+      if (isHardZone(s.zone)) hardDays.add(d.day);
+      const dd = daysByDisc.get(s.discipline);
+      if (dd) dd.push(d.day);
+      else daysByDisc.set(s.discipline, [d.day]);
     }
   }
-  const fallback = availableDays.length > 0 ? availableDays : [1];
+  const pool =
+    availableDays.length > 0 ? [...new Set(availableDays)].sort((a, b) => a - b) : [1];
+
+  const minDistance = (day: number, disc: string): number => {
+    const ds = daysByDisc.get(disc);
+    if (!ds || ds.length === 0) return 99;
+    return Math.min(...ds.map((d) => Math.abs(d - day)));
+  };
+
   const out: number[] = [];
-  let fbIdx = 0;
-  for (const s of sessions) {
+  sessions.forEach((s, i) => {
     const q = queue.get(`${s.discipline}|${s.zone}`);
-    if (q && q.length > 0) out.push(q.shift()!);
-    else out.push(fallback[fbIdx++ % fallback.length]!);
-  }
+    if (q && q.length > 0) {
+      out.push(q.shift()!);
+      return;
+    }
+    // DESBORDE: el scheduler no colocó esta sesión. Elige el mejor día LEGAL
+    // en vez de rotar a ciegas (ver el § de arriba).
+    const allowed = options?.allowedDaysBySession?.[i];
+    const narrowed =
+      allowed != null && allowed.length > 0 ? pool.filter((d) => allowed.includes(d)) : pool;
+    // Intersección vacía (ningún día de piscina entre los disponibles): mejor
+    // el día menos malo de los disponibles que ninguno — se audita después.
+    const candidates = narrowed.length > 0 ? narrowed : pool;
+    const hard = isHardZone(s.zone);
+    let best = candidates[0]!;
+    let bestKey: [number, number, number, number, number] | null = null;
+    for (const d of candidates) {
+      const key: [number, number, number, number, number] = [
+        (load.get(d) ?? 0) < maxPerDay ? 0 : 1,
+        hard && hardDays.has(d) ? 1 : 0,
+        load.get(d) ?? 0,
+        -minDistance(d, s.discipline),
+        d,
+      ];
+      if (bestKey === null || lexLessThan(key, bestKey)) {
+        bestKey = key;
+        best = d;
+      }
+    }
+    out.push(best);
+    load.set(best, (load.get(best) ?? 0) + 1);
+    if (hard) hardDays.add(best);
+    const dd = daysByDisc.get(s.discipline);
+    if (dd) dd.push(best);
+    else daysByDisc.set(s.discipline, [best]);
+  });
   return out;
+}
+
+/** Comparación lexicográfica estricta de dos claves de ordenación. */
+function lexLessThan(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x < y;
+  }
+  return false;
 }
 
 /**
@@ -885,6 +999,18 @@ async function loadPlannedAssignments(
  * alcance vacío y el acumulador del bucle, que TIENEN que tener la misma forma
  * (hay un test que compara `AssignResult` completo a propósito).
  */
+/** Auditoría de separación a cero. Fuente ÚNICA, igual que `emptyHardnessLadder`. */
+function emptyPlacementBreaches(): PlacementBreaches {
+  return {
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [],
+  };
+}
+
 function emptyHardnessLadder(): (AssignResult & { ok: true })["hardnessLadder"] {
   return {
     byHardness: 0,
@@ -1064,7 +1190,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
+    return { ok: true, created: 0, generated: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -1201,6 +1327,15 @@ export async function assignCatalogWorkouts(
   let restrictedZoneCappedCount = 0;
   let restrictedZoneCapGapCount = 0;
   let schedWarningWeeks = 0;
+  /** Reglas de separación ROTAS en el reparto final, agregadas del plan entero. */
+  const placementBreaches: PlacementBreaches = {
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [],
+  };
   /** Ver AssignResult.noLadderCount / .repeatedCount. */
   let noLadderCount = 0;
   let repeatedCount = 0;
@@ -1611,8 +1746,60 @@ export async function assignCatalogWorkouts(
     // de la escalera). No se le reparten días ni se le crean filas.
     if (!inScopeWeek) continue;
     // Días del scheduler repartidos SOLO sobre las sesiones RESUELTAS (assignDays: puro/testeable).
-    const days = assignDays(built.days, placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode })), availableDays);
+    // `allowedDays` por sesión: los días de piscina de la ficha solo acotan la
+    // NATACIÓN (mismo criterio que buildWeekSchedule). Sin esto, el desborde
+    // podía mandar un nado a un día sin piscina.
+    const allowedDaysBySession = placed.map((p) =>
+      p.discCode === "natacion" && poolDaysForSwim && poolDaysForSwim.length > 0
+        ? poolDaysForSwim
+        : null,
+    );
+    const days = assignDays(
+      built.days,
+      placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode })),
+      availableDays,
+      { maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY, allowedDaysBySession },
+    );
     placed.forEach((p, k) => { p.day = days[k]!; });
+
+    // AUDITORÍA DEL RESULTADO (no de la intención): qué reglas quedan rotas en
+    // los días que de verdad se van a escribir. Sustituye al recuento mudo de
+    // "semanas con aviso": aquí ya se sabe el día y el motivo.
+    const weekPlaced: PlacedSession[] = placed.map((p, k) => ({
+      discipline: p.discCode,
+      zone: p.zoneCode,
+      day: p.day,
+      allowedDays: allowedDaysBySession[k],
+    }));
+    const weekBreaches = countPlacementBreaches(weekPlaced, {
+      maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY,
+    });
+    placementBreaches.twoHardSameDay += weekBreaches.twoHardSameDay;
+    placementBreaches.overCapacity += weekBreaches.overCapacity;
+    placementBreaches.strengthWithHard += weekBreaches.strengthWithHard;
+    placementBreaches.sameSystemTooClose += weekBreaches.sameSystemTooClose;
+    placementBreaches.outsideAllowedDays += weekBreaches.outsideAllowedDays;
+    for (const d of weekBreaches.details) {
+      if (placementBreaches.details.length < 6) {
+        placementBreaches.details.push(`semana del ${micro.week_start} — ${d}`);
+      }
+    }
+    // La semana REAL (después del desborde), no la que el scheduler propuso:
+    // es la que `assignStrengthSessions` usa para esquivar los días duros, y
+    // usar la propuesta hacía que la fuerza esquivara días que no eran.
+    if (inScopeWeek) {
+      const finalByDay = new Map<number, ScheduledDay>();
+      for (const p of placed) {
+        const entry = finalByDay.get(p.day);
+        const session = { discipline: p.discCode, zone: p.zoneCode };
+        if (entry) entry.sessions.push(session);
+        else finalByDay.set(p.day, { day: p.day, sessions: [session] });
+      }
+      const idx = weekSchedules.findIndex((w) => w.microcycle_id === microId);
+      const finalDays = [...finalByDay.values()].sort((a, b) => a.day - b.day);
+      if (idx >= 0) weekSchedules[idx] = { microcycle_id: microId, days: finalDays };
+      else weekSchedules.push({ microcycle_id: microId, days: finalDays });
+    }
 
     // (3) Carga por sesión ponderada por la zona ENTREGADA (un Z3 servido para un
     //     Z4 pesa como Z3, no como Z4 — el número no miente) sobre el target_tss.
@@ -1736,6 +1923,7 @@ export async function assignCatalogWorkouts(
     restrictedZoneCappedCount,
     restrictedZoneCapGapCount,
     schedWarningWeeks,
+    placementBreaches,
     deleted: engineOwned.length,
     preserved: survivors.length,
     skippedOccupied,

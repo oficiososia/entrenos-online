@@ -47,6 +47,7 @@ const WARNING_TITLES: Record<string, string> = {
   capa3_fallida: "Calendario de sesiones no generado",
   restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
   dia_no_disponible_clonado: "Día no disponible tras clonar",
+  dias_disponibles_cambiados: "Días disponibles cambiados",
 };
 
 /** A partir de cuántos avisos el bloque arranca plegado. */

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { scheduleWeek, isHardZone, type PrescribedSession } from "./session-scheduler";
+import {
+  scheduleWeek,
+  isHardZone,
+  countPlacementBreaches,
+  type PrescribedSession,
+} from "./session-scheduler";
 
 function sess(discipline: string, zone: string): PrescribedSession {
   return { discipline, zone };
@@ -559,5 +564,112 @@ describe("scheduleWeek — allowedDays (subconjunto de días permitido por sesi�
     const a = scheduleWeek([sinCampo], { availableDays: [1, 2, 3, 4, 5] });
     const b = scheduleWeek([conUndefined], { availableDays: [1, 2, 3, 4, 5] });
     expect(a).toEqual(b);
+  });
+});
+
+
+describe("pin del coach vs. días permitidos de la ficha (piscina)", () => {
+  // EL CONFLICTO QUE SE RESOLVÍA EN SILENCIO: un pin de calidad de natación
+  // en un día SIN piscina se colocaba igual. Los pines nunca pasaban por el
+  // filtro de `allowedDays` (fase 2), así que nadie —ni el motor ni el
+  // coach— se enteraba de que el plan mandaba nadar un día sin piscina.
+  const poolDays = [1, 3]; // lunes y miércoles
+  const swim = (zone: string): PrescribedSession => ({
+    discipline: "natacion",
+    zone,
+    allowedDays: poolDays,
+  });
+
+  it("un pin en un día SIN piscina CEDE a la heurística y se avisa", () => {
+    const res = scheduleWeek([swim("Z4")], {
+      availableDays: [1, 2, 3, 4, 5],
+      pinnedDays: [{ discipline: "natacion", kind: "hard", dayOfWeek: 2 }], // martes: sin piscina
+    });
+    const placed = res.days.flatMap((d) => d.sessions.map(() => d.day));
+    expect(placed).toHaveLength(1);
+    expect(poolDays).toContain(placed[0]); // NO el martes
+    expect(res.warnings.some((w) => /días permitidos/i.test(w))).toBe(true);
+  });
+
+  it("un pin en un día CON piscina se respeta y no avisa nada", () => {
+    const res = scheduleWeek([swim("Z4")], {
+      availableDays: [1, 2, 3, 4, 5],
+      pinnedDays: [{ discipline: "natacion", kind: "hard", dayOfWeek: 3 }], // miércoles: sí
+    });
+    const day = res.days.find((d) => d.sessions.length > 0)?.day;
+    expect(day).toBe(3);
+    expect(res.warnings).toEqual([]);
+  });
+});
+
+describe("countPlacementBreaches — auditar el reparto FINAL, no la intención", () => {
+  it("cuenta dos duras el mismo día", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "ciclismo", zone: "Z5", day: 2 },
+    ]);
+    expect(b.twoHardSameDay).toBe(1);
+  });
+
+  it("cuenta los días por encima del tope", () => {
+    const b = countPlacementBreaches(
+      [
+        { discipline: "natacion", zone: "Z1", day: 1 },
+        { discipline: "ciclismo", zone: "Z1", day: 1 },
+        { discipline: "carrera", zone: "Z1", day: 1 },
+      ],
+      { maxSessionsPerDay: 2 },
+    );
+    expect(b.overCapacity).toBe(1);
+  });
+
+  it("cuenta la fuerza junto a una dura de resistencia (la regla CON evidencia)", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 3 },
+      { discipline: "gimnasio", zone: "-", day: 3, strength: true },
+    ]);
+    expect(b.strengthWithHard).toBe(1);
+    // Una sesión de fuerza NO cuenta como "dura" a efectos de la otra regla.
+    expect(b.twoHardSameDay).toBe(0);
+  });
+
+  it("cuenta duras del MISMO sistema a menos de 48 h", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "carrera", zone: "Z5", day: 3 },
+    ]);
+    expect(b.sameSystemTooClose).toBe(1);
+  });
+
+  it("NO cuenta duras de DISTINTA disciplina en días contiguos (eso es legal)", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "ciclismo", zone: "Z5", day: 3 },
+    ]);
+    expect(b.sameSystemTooClose).toBe(0);
+    expect(b.twoHardSameDay).toBe(0);
+  });
+
+  it("cuenta las sesiones fuera de sus días permitidos", () => {
+    const b = countPlacementBreaches([
+      { discipline: "natacion", zone: "Z2", day: 2, allowedDays: [1, 3] },
+    ]);
+    expect(b.outsideAllowedDays).toBe(1);
+  });
+
+  it("un reparto limpio no rompe nada", () => {
+    const b = countPlacementBreaches([
+      { discipline: "natacion", zone: "Z2", day: 1 },
+      { discipline: "carrera", zone: "Z4", day: 3 },
+      { discipline: "ciclismo", zone: "Z4", day: 6 },
+    ]);
+    expect(b).toMatchObject({
+      twoHardSameDay: 0,
+      overCapacity: 0,
+      strengthWithHard: 0,
+      sameSystemTooClose: 0,
+      outsideAllowedDays: 0,
+    });
+    expect(b.details).toEqual([]);
   });
 });

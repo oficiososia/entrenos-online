@@ -107,6 +107,130 @@ export function isHardZone(zone: string): boolean {
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
+/** Tope de sesiones por día por defecto — el mismo que usa `scheduleWeek`. */
+export const DEFAULT_MAX_SESSIONS_PER_DAY = 2;
+/** Días mínimos entre duras del MISMO sistema por defecto — el mismo que `scheduleWeek`. */
+export const DEFAULT_MIN_REST_DAYS_BETWEEN_HARD = 2;
+
+/** Una sesión YA COLOCADA en un día, para auditar el resultado FINAL. */
+export interface PlacedSession {
+  discipline: string;
+  /** Zona de resistencia. Las de FUERZA no tienen: pasa `strength: true`. */
+  zone: string;
+  day: number;
+  /** Sesión de gimnasio (sin zona). */
+  strength?: boolean;
+  /** Días permitidos para ESTA sesión (p.ej. días de piscina). */
+  allowedDays?: readonly number[] | null;
+}
+
+/** Recuento de reglas ROTAS en un reparto ya cerrado. */
+export interface PlacementBreaches {
+  /** Dos o más sesiones DURAS (Z4+) el mismo día. [HEURÍSTICA, ver cabecera] */
+  twoHardSameDay: number;
+  /** Días que superan el tope de sesiones/día. */
+  overCapacity: number;
+  /** Fuerza el mismo día que una dura de resistencia. [evidencia: Robineau 2016] */
+  strengthWithHard: number;
+  /** Duras de la MISMA disciplina a menos de `minRest` días. [evidencia: 48-72 h] */
+  sameSystemTooClose: number;
+  /** Sesiones fuera de sus días permitidos (piscina/material de la ficha). */
+  outsideAllowedDays: number;
+  /** Frases cortas, listas para un aviso al coach (las más útiles primero). */
+  details: string[];
+}
+
+/**
+ * AUDITA UN REPARTO YA CERRADO: cuántas veces se rompe cada regla de separación
+ * en los días que de verdad se van a escribir en el calendario.
+ *
+ * Existe porque las reglas se DECIDÍAN en `scheduleWeek` pero se IMPONÍAN en
+ * otra capa: cuando el scheduler se negaba a colocar una sesión, el reparto de
+ * abajo (`assignDays`, assign-catalog-workouts.ts) la colocaba igual con una
+ * rotación ciega que no miraba tope, ni días duros, ni días de piscina — y el
+ * coach solo veía «en N semanas el reparto no pudo cumplir todas las reglas».
+ * Medir sobre el RESULTADO, y no sobre la intención, es lo que convierte esa
+ * frase en un hecho comprobable.
+ *
+ * Puro y determinista. No juzga: cuenta. Quien decide qué hacer con el
+ * recuento (avisar, recolocar, mover de semana) es el llamador.
+ */
+export function countPlacementBreaches(
+  placed: readonly PlacedSession[],
+  constraints: { maxSessionsPerDay?: number; minRestDaysBetweenHard?: number } = {},
+): PlacementBreaches {
+  const maxPerDay = constraints.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY;
+  const minRest = constraints.minRestDaysBetweenHard ?? DEFAULT_MIN_REST_DAYS_BETWEEN_HARD;
+  const out: PlacementBreaches = {
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [],
+  };
+  const isHard = (s: PlacedSession): boolean => s.strength !== true && isHardZone(s.zone);
+
+  const byDay = new Map<number, PlacedSession[]>();
+  for (const s of placed) {
+    const arr = byDay.get(s.day);
+    if (arr) arr.push(s);
+    else byDay.set(s.day, [s]);
+  }
+  for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
+    const its = byDay.get(day)!;
+    const hards = its.filter(isHard);
+    if (hards.length >= 2) {
+      out.twoHardSameDay += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: ${hards.map((h) => `${h.discipline} ${h.zone}`).join(" + ")} (dos sesiones duras el mismo día)`,
+      );
+    }
+    if (its.length > maxPerDay) {
+      out.overCapacity += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: ${its.length} sesiones en un día (tope ${maxPerDay})`,
+      );
+    }
+    if (hards.length > 0 && its.some((x) => x.strength === true)) {
+      out.strengthWithHard += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: fuerza junto a ${hards.map((h) => `${h.discipline} ${h.zone}`).join(", ")} (interferencia fuerza+resistencia)`,
+      );
+    }
+  }
+
+  const hardDaysByDisc = new Map<string, number[]>();
+  for (const s of placed) {
+    if (!isHard(s)) continue;
+    const arr = hardDaysByDisc.get(s.discipline);
+    if (arr) arr.push(s.day);
+    else hardDaysByDisc.set(s.discipline, [s.day]);
+  }
+  for (const disc of [...hardDaysByDisc.keys()].sort()) {
+    const days = [...new Set(hardDaysByDisc.get(disc)!)].sort((a, b) => a - b);
+    for (let i = 1; i < days.length; i++) {
+      if (days[i]! - days[i - 1]! < minRest) {
+        out.sameSystemTooClose += 1;
+        out.details.push(
+          `${disc}: duras en ${DAY_NAMES[days[i - 1]! - 1] ?? days[i - 1]} y ${DAY_NAMES[days[i]! - 1] ?? days[i]} (menos de ${minRest} días del mismo sistema)`,
+        );
+      }
+    }
+  }
+
+  for (const s of placed) {
+    if (s.allowedDays == null || s.allowedDays.length === 0) continue;
+    if (s.allowedDays.includes(s.day)) continue;
+    out.outsideAllowedDays += 1;
+    out.details.push(
+      `${s.discipline} ${s.zone} en ${DAY_NAMES[s.day - 1] ?? s.day}: fuera de los días permitidos en la ficha del atleta`,
+    );
+  }
+
+  return out;
+}
+
 function hasCloseGap(daysAsc: number[], minGap: number): boolean {
   for (let i = 1; i < daysAsc.length; i++) {
     if (daysAsc[i]! - daysAsc[i - 1]! < minGap) return true;
@@ -260,16 +384,27 @@ export function scheduleWeek(
     if (!target) continue; // Esta semana no tiene sesión de ese tipo/disciplina: nada que fijar.
     const day = pin.dayOfWeek;
     const dayInRange = Number.isInteger(day) && day >= 1 && day <= 7;
+    // El pin tampoco puede saltarse los días PERMITIDOS de ESA sesión
+    // (`allowedDays`: los días de piscina de la ficha para natación). Antes
+    // esta comprobación no existía y el pin GANABA EN SILENCIO: un día de
+    // calidad de nado clavado en un día sin piscina se colocaba igual, sin
+    // aviso, y ni el filtro de días de la fase 2 podía verlo (los pines nunca
+    // pasan por allí). Ahora el pin CEDE a la heurística —que sí respeta
+    // `allowedDays`— y el choque se reporta como cualquier otro.
+    const allowedForTarget = target.allowedDays == null || target.allowedDays.includes(day);
     const free =
       dayInRange &&
       availableDays.includes(day) &&
+      allowedForTarget &&
       !claimedByPin.has(day) &&
       (byDay.get(day)?.length ?? 0) < maxPerDay;
     if (!free) {
       const razon =
         !dayInRange || !availableDays.includes(day)
           ? "ese día no está entre los disponibles del atleta"
-          : "el día ya está reclamado por otra sesión fijada del patrón semanal";
+          : !allowedForTarget
+            ? "ese día no está entre los días permitidos para esa disciplina en la ficha del atleta (p.ej. días con piscina)"
+            : "el día ya está reclamado por otra sesión fijada del patrón semanal";
       const tipo = pin.kind === "long" ? "la sesión larga" : "la sesión de calidad";
       warnings.push(
         `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`,
@@ -359,12 +494,10 @@ export function scheduleWeek(
     // `allowedDays` (poolDays de la ficha) es uniforme dentro de una
     // disciplina — build-week-schedule.ts lo pone igual en TODAS las
     // sesiones de natación de la semana — así que basta mirar la primera.
-    // LÍMITE CONOCIDO: un pin del coach (fase 0, `pinnedHardAnchors`) puede
-    // caer fuera de este pool — los pines NUNCA pasan por aquí (se colocan
-    // antes y quedan en `pinnedSessions`), así que un pin de calidad de
-    // natación en un día sin piscina no se detecta como conflicto aquí. Es
-    // una interacción entre dos mecanismos (patrón semanal del coach vs.
-    // días de piscina de la lesión) que este cambio no resuelve a propósito.
+    // (El caso "un pin cae fuera de este pool" ya NO llega hasta aquí: la
+    // fase 0 comprueba `allowedDays` antes de honrar el pin y, si no encaja,
+    // el pin cede a esta heurística y se avisa. Antes ese pin ganaba en
+    // silencio.)
     const groupAllowedDays = discHard[0]?.allowedDays
       ? midweekDays.filter((d) => discHard[0]!.allowedDays!.includes(d))
       : midweekDays;

@@ -454,14 +454,48 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
   it("atleta sin gimnasio (sin filas de gym sembradas) → no crea nada", async () => {
     const { supabase, inserted } = makeFakeSupabase({ gymSessions: { [MICRO_1]: 0, [MICRO_2]: 0 } });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
+    expect(res).toEqual({
+      ok: true,
+      created: 0,
+      skipped: 0,
+      weeks: 0,
+      items: 0,
+      // Auditoria de separacion (fuerza junto a dura / tope por dia): el
+      // campo TIENE que estar aunque no se coloque nada — este test compara
+      // la forma COMPLETA del resultado a proposito.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
+    });
     expect(inserted).toHaveLength(0);
   });
 
   it("despliegue sin la disciplina gimnasio → no crea nada y no falla", async () => {
     const { supabase, inserted } = makeFakeSupabase({ withoutGymDiscipline: true });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
+    expect(res).toEqual({
+      ok: true,
+      created: 0,
+      skipped: 0,
+      weeks: 0,
+      items: 0,
+      // Auditoria de separacion (fuerza junto a dura / tope por dia): el
+      // campo TIENE que estar aunque no se coloque nada — este test compara
+      // la forma COMPLETA del resultado a proposito.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
+    });
     expect(inserted).toHaveLength(0);
   });
 
