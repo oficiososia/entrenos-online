@@ -27,6 +27,9 @@
 import {
   isValidStructure,
   type Step,
+  type SwimEquipment,
+  type SwimMode,
+  type SwimStroke,
   type Target,
   type WorkoutStructure,
 } from "@/lib/workouts/structure"
@@ -777,6 +780,344 @@ function extractSwimMidProse(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Vocabulario de natación (traducido por el entrenador, 2026-08-12)          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * SU diccionario, dictado por él. Hasta hoy `extractSwimMidProse` reconocía que
+ * estas palabras NO son una medida y las apartaba a `executionNotes` sin
+ * interpretarlas — se salvaban los metros, pero el CÓMO se nada acababa en un
+ * bolsón de texto. Ahora se traduce a los campos que el modelo YA tenía
+ * (`stroke`/`mode`/`equipment` en `structure.ts`), que estaban ahí para el
+ * generador de natación y vacíos para todo lo que venía de su histórico.
+ *
+ * NO cambia ni un metro: es metadato del trozo.
+ *
+ * Dos apuntes de la traducción, porque son contraintuitivos:
+ *  - `PN`/`PS` son PIES (patada), no pull. Él se corrigió en el dictado y el
+ *    corpus lo confirma (`PN TABLA`, `PN LAT C6 PAT`).
+ *  - `BR` son BRAZOS (el pull); `BR PA` = pull con palas.
+ *  - `CL` es CROL, una marca de "esto se nada normal", NUNCA una unidad de
+ *    medida: `5 CL PROG` no son 5 metros (por eso `parseSwimBreakdown` exige
+ *    que el desglose CUADRE antes de creerse ningún número).
+ */
+const SWIM_VOCAB: Record<
+  string,
+  { stroke?: SwimStroke; mode?: SwimMode; equipment?: SwimEquipment }
+> = {
+  // material
+  AL: { equipment: "aletas" },
+  ALETA: { equipment: "aletas" },
+  ALETAS: { equipment: "aletas" },
+  PA: { equipment: "palas" },
+  PALA: { equipment: "palas" },
+  PALAS: { equipment: "palas" },
+  TUBO: { equipment: "snorkel" },
+  TABLA: { equipment: "tabla" },
+  // modo
+  PN: { mode: "patada" },
+  PS: { mode: "patada" },
+  PIES: { mode: "patada" },
+  BR: { mode: "brazada" },
+  PULL: { mode: "brazada" },
+  N: { mode: "nado" },
+  NADO: { mode: "nado" },
+  TEC: { mode: "tecnica" },
+  TCA: { mode: "tecnica" },
+  // estilo
+  CL: { stroke: "crol" },
+  CR: { stroke: "crol" },
+  CROL: { stroke: "crol" },
+  M: { stroke: "mariposa" },
+  MARIPOSA: { stroke: "mariposa" },
+  ESP: { stroke: "espalda" },
+  ESPALDA: { stroke: "espalda" },
+  BZ: { stroke: "braza" },
+  BZA: { stroke: "braza" },
+  BRAZA: { stroke: "braza" },
+  EST: { stroke: "estilos" },
+  ESTILOS: { stroke: "estilos" },
+}
+
+/**
+ * Marcas suyas que SÍ están traducidas pero que el modelo no tiene dónde
+ * guardar (no hay campo para "respiración cada 5" ni para "virajes muy
+ * largos"). Se reconocen para que no cuenten como texto sin entender, y se
+ * conservan literales en el `note` del paso al que pertenecen — que es donde
+ * él puede leerlas — en vez de en el bolsón de `executionNotes` del entreno.
+ *
+ * Se aplican EN ORDEN: las de varias palabras primero, o `PAT` se comería el
+ * `C6 PAT` y `RESP` dejaría `C3-C5` suelto pareciendo dos medidas.
+ */
+const SWIM_MARK_PATTERNS: RegExp[] = [
+  /\bRESP\s*C\s*\d(?:\s*[-/]\s*C?\s*\d)*(?!\d)/i, // respiración cada 3 a cada 5
+  /\bC\s*\d+\s*PAT\b/i, // cada 6 patadas
+  /\b\d+\s*POS\b/i, // 4 POS = cuatro posiciones con tabla
+  /\bN1BZ\b/i, // nado a un brazo
+  /\bPU[ÑN]OS\b/i, // puños cerrados
+  /\bVML\b/i, // virajes muy largos
+  /\bTOPE\b/i,
+  /\bLAT(?:ERAL)?\b/i,
+  /\bPAT\b/i,
+  /\bSV\b/i,
+]
+
+/** `RT200` / `rt 400` = ritmo objetivo de esa distancia (no es una medida). */
+const SWIM_RT_RE = /\bRT\s*(\d{2,4})\b/i
+
+/**
+ * Las marcas suyas que LLEVAN NÚMERO. Van aparte porque hay que quitarlas del
+ * fragmento ANTES de medirlo: `extractSwimMidProse` se niega (con razón) a
+ * apartar nada que tenga dígitos, no vaya a ser una medida escondida, así que
+ * un `150 Z1 RESP C5` o un `4x50 RT200 c/1'` tumbaban el tramo entero. Aquí sí
+ * se sabe que ese número no es metros — es una cadencia de respiración, una
+ * cadencia de patada o una distancia de RITMO — y se puede sacar sin riesgo.
+ */
+const SWIM_NUMBERED_MARK_PATTERNS: RegExp[] = [
+  /* La cadencia de respiración es de UN dígito (`C3-C5`, `C5/C7/C9`). Sin el
+     `\d` corto y el `(?!\d)`, `RESP C3 - 50 RESP C5` se comía el `- 50`: un
+     tramo de 50 m desaparecido dentro de lo que parecía una cadencia. */
+  /\bRESP\s*C\s*\d(?:\s*[-/]\s*C?\s*\d)*(?!\d)/i,
+  /\bC\s*\d+\s*PAT\b/i,
+  /\b\d+\s*POS\b/i,
+  /\bRT\s*\d{2,4}\b/i,
+]
+
+/** Saca las marcas con número de un fragmento. Devuelve el texto sin ellas. */
+function stripSwimNumberedMarks(text: string): { text: string; marks: string[] } {
+  let rest = text
+  const marks: string[] = []
+  for (const re of SWIM_NUMBERED_MARK_PATTERNS) {
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      const m = rest.match(re)
+      if (!m) break
+      marks.push(m[0].replace(/\s+/g, " ").trim())
+      rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`
+    }
+  }
+  return { text: rest.replace(/\s+/g, " ").trim(), marks }
+}
+
+/**
+ * Las mismas marcas, tapadas con espacios en vez de borradas: los índices no se
+ * mueven. Sirve para BUSCAR tramos sin que el `200` de un `RT200` o el `5` de
+ * un `RESP C5` se cuelen como si fueran metros, pero pudiendo luego recortar
+ * los trozos del texto ORIGINAL, con su marca dentro y en su sitio.
+ */
+function maskSwimNumberedMarks(text: string): string {
+  let masked = text
+  for (const re of SWIM_NUMBERED_MARK_PATTERNS) {
+    for (let vuelta = 0; vuelta < 6; vuelta++) {
+      const m = masked.match(re)
+      if (!m) break
+      masked =
+        masked.slice(0, m.index) +
+        " ".repeat(m[0].length) +
+        masked.slice(m.index! + m[0].length)
+    }
+  }
+  return masked
+}
+
+/** Arranques de tramo: número de 2+ dígitos suelto (en piscina no hay tramos de <10 m). */
+function swimPieceStarts(masked: string): Array<{ index: number; num: number; end: number }> {
+  const out: Array<{ index: number; num: number; end: number }> = []
+  const re = /(?<![\d.,])(\d{2,})(?![\d.,])/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(masked)) !== null) {
+    out.push({ index: m.index, num: Number(m[1]), end: m.index + m[0].length })
+  }
+  return out
+}
+
+interface SwimVocab {
+  stroke?: SwimStroke
+  mode?: SwimMode
+  equipment: SwimEquipment[]
+  /** Marcas reconocidas sin sitio en el modelo, literales (`RESP C3-C5`). */
+  marks: string[]
+  /** Ritmo objetivo declarado (`RT200`). */
+  rt?: string
+  /** Zona suelta encontrada en el fragmento. */
+  zone?: string
+  /** ¿Lleva marca de progresión? */
+  prog: boolean
+  /** ¿Lleva `DESC`? (se nada, a ritmo de recuperación — ver `parseSwimBreakdown`) */
+  desc: boolean
+  /** Lo que NO se reconoció. Vacío = el vocabulario se entendió entero. */
+  remainder: string
+}
+
+/**
+ * Traduce un fragmento de prosa de natación. Devuelve lo estructurable en sus
+ * campos y lo que NO conoce en `remainder`, que es la señal para que el
+ * llamante siga marcando el entreno como `partial`: reconocer la mitad del
+ * vocabulario no autoriza a decir "lo entendí todo".
+ */
+function extractSwimVocab(text: string): SwimVocab {
+  const out: SwimVocab = { equipment: [], marks: [], prog: false, desc: false, remainder: "" }
+  let rest = ` ${text} `
+
+  const eat = (re: RegExp): string | undefined => {
+    const m = rest.match(re)
+    if (!m) return undefined
+    rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`
+    return m[0].trim()
+  }
+
+  const rtM = rest.match(SWIM_RT_RE)
+  if (rtM) {
+    out.rt = `RT${rtM[1]}`
+    eat(SWIM_RT_RE)
+  }
+  for (const re of SWIM_MARK_PATTERNS) {
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      const hit = eat(re)
+      if (!hit) break
+      out.marks.push(hit.replace(/\s+/g, " "))
+    }
+  }
+  if (eat(/\bDESC\b/i)) out.desc = true
+  while (eat(/\bPROG(?:RESIV\w*)?\b/i)) out.prog = true
+
+  const zoneM = rest.match(/\bp?\s*z\s*([1-8])\b/i)
+  if (zoneM) {
+    out.zone = `Z${zoneM[1]}`
+    eat(/\bp?\s*z\s*[1-8]\b/i)
+  }
+
+  /* CADENA DE ALTERNATIVAS — `remadas/técnica/nado`, `M-ESP-BZ-CR`, `M/ESP/CR`.
+     Son VARIOS estilos o modos turnándose dentro del mismo tramo, y un `Step`
+     solo admite uno. Quedarse con el primero sería inventar (y de hecho el
+     parser ya evitaba justo eso mandando el grupo a la nota del atleta), así
+     que la cadena entera se declara no representable: el texto se conserva y
+     el entreno sigue diciendo `partial`. */
+  const desconocidos: string[] = []
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const cadena = eat(
+      /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,10}(?:\s*[/-]\s*[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,10})+/,
+    )
+    if (!cadena) break
+    desconocidos.push(cadena.replace(/\s+/g, ""))
+  }
+
+  /* Tokens sueltos. `M` en MAYÚSCULA es mariposa (así lo escribe él, siempre
+     junto a ESP/BZ/CR); en minúscula pegada a un número es la unidad metros y
+     no debe inventar un estilo. */
+  const tokens = rest.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g) ?? []
+  for (const tok of tokens) {
+    if (tok === "m") continue // unidad, ya la consumió quien midió
+    const hit = SWIM_VOCAB[tok.toUpperCase()]
+    if (!hit) {
+      desconocidos.push(tok)
+      continue
+    }
+    if (tok === "m") continue
+    if (hit.stroke && !out.stroke) out.stroke = hit.stroke
+    if (hit.mode && !out.mode) out.mode = hit.mode
+    if (hit.equipment && !out.equipment.includes(hit.equipment)) {
+      out.equipment.push(hit.equipment)
+    }
+    rest = rest.replace(new RegExp(`\\b${tok}\\b`), " ")
+  }
+  // Lo que queda: palabras desconocidas + cualquier número/símbolo sin traducir.
+  const sobrante = rest.replace(/[\s.,;:·/\-–—+()"']+/g, " ").trim()
+  out.remainder = sobrante ? [...desconocidos, ...(sobrante.match(/\d+/g) ?? [])].join(" ").trim() : ""
+  if (desconocidos.length > 0 && !out.remainder) out.remainder = desconocidos.join(" ")
+  return out
+}
+
+/** Vuelca el vocabulario traducido sobre un paso. NO toca la medida. */
+function applySwimVocab(step: Step, v: SwimVocab, extraNote?: string): void {
+  if (v.stroke && !step.stroke) step.stroke = v.stroke
+  if (v.mode && !step.mode) step.mode = v.mode
+  if (v.equipment.length > 0) {
+    step.equipment = [...new Set([...(step.equipment ?? []), ...v.equipment])]
+  }
+  const notas = [...v.marks, extraNote].filter((x): x is string => Boolean(x))
+  if (notas.length > 0) {
+    step.note = [step.note, notas.join(" ")].filter(Boolean).join(" ")
+  }
+  if (v.zone || v.rt || v.prog) {
+    const target: Target = { ...(step.target ?? {}) }
+    if (v.zone && !target.zone) target.zone = v.zone
+    const mods = [target.modifier, v.prog ? "PROG" : undefined, v.rt]
+      .filter((x): x is string => Boolean(x))
+    if (mods.length > 0) target.modifier = mods.join(" ")
+    // `RT200` es un ritmo objetivo, no una zona de pulso: si no hay zona, la
+    // métrica del objetivo es el ritmo.
+    if (v.rt && !target.zone) target.metric = "pace"
+    if (Object.keys(target).length > 0) step.target = target
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Desglose de una repetición de natación (solo si CUADRA)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Trocea el desglose que él escribe DENTRO de una repetición
+ * (`50Z1-25 DESC-50Z1-25ESP` dentro de un `4x150`) y lo devuelve como pasos.
+ *
+ * EL CANDADO, y es el que hace esto seguro: **solo se acepta si los trozos
+ * suman EXACTAMENTE la distancia de la repetición**. Su notación no siempre
+ * cuadra (`12x100 … 4/ 25 PN 25 Z1` son 50 escritos donde hay 100) y hay
+ * números que no son metros (`5 CL PROG` son largos, `C6 PAT` es una cadencia).
+ * Con la suma exigida, el desglose o describe la repetición entera o no se usa
+ * — y el volumen del bloque sigue siendo, exactamente, reps × distancia. Ni un
+ * metro de más ni de menos, que es la regla de la pasada anterior.
+ *
+ * Los trozos arrancan en un número de DOS O MÁS dígitos: en una piscina no hay
+ * tramos de menos de 10 m, así que ese umbral (el mismo que ya usa
+ * `extractSwimMidProse`) separa tramo de cualificador sin ambigüedad.
+ *
+ * `DESC` es un trozo que SE NADA, a ritmo de recuperación — no es parar en la
+ * pared. Confirmado en tres sitios distintos de su corpus, donde la suma solo
+ * cuadra si el `DESC` cuenta: `50Z1-25 DESC-50Z1-25ESP` = 150 (rep de 150),
+ * `25 DESC - 25 respirando alante` = 50 (rep de 50), `25Z1 25DESC 50Z1` = 100
+ * (rep de 100). Si fuera una parada, las tres irían 25 m cortas. Se modela como
+ * `rest` CON distancia, que en este modelo es justo eso: metros nadados de
+ * recuperación (los mismos que `r=100Z1`), que suman al volumen y no cuentan
+ * como esfuerzo. La zona no se inventa.
+ */
+function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | null {
+  const texto = content.trim()
+  if (!texto) return null
+
+  const arranques = swimPieceStarts(maskSwimNumberedMarks(texto))
+  if (arranques.length < 2) return null
+
+  // Todo lo anterior al primer trozo es vocabulario común de la repetición.
+  const cabecera = texto.slice(0, arranques[0]!.index).trim()
+  const comun = extractSwimVocab(cabecera)
+
+  const pasos: Step[] = []
+  let suma = 0
+  for (let i = 0; i < arranques.length; i++) {
+    const a = arranques[i]!
+    const hasta = i + 1 < arranques.length ? arranques[i + 1]!.index : texto.length
+    const cola = texto.slice(a.end, hasta)
+    const v = extractSwimVocab(cola)
+    suma += a.num
+    const paso: Step = v.desc
+      ? { type: "rest", distance_m: a.num }
+      : { type: "interval", distance_m: a.num }
+    applySwimVocab(paso, comun)
+    applySwimVocab(paso, v, v.desc ? "DESC" : undefined)
+    if (v.remainder) {
+      // Palabra suya que aún no está traducida: el trozo conserva su medida y
+      // el texto, pero el entreno sigue diciendo la verdad (`partial`).
+      ctx.degraded = true
+      paso.note = [paso.note, v.remainder].filter(Boolean).join(" ")
+    }
+    pasos.push(paso)
+  }
+
+  if (suma !== distM) return null
+  return pasos
+}
+
+/* -------------------------------------------------------------------------- */
 /* Parseo de un leaf "interval": DIST/TIEMPO + ZONA pegada                    */
 /* -------------------------------------------------------------------------- */
 
@@ -861,6 +1202,13 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     repsChain.push(Number(m[1]))
     text = text.slice(m[0].length).trim()
     if (text.startsWith("(")) break // el resto es un grupo → su última rep lo envuelve
+  }
+
+  /* `800 LOCOMOTOR Z4-Z1` genera su pirámide (ver `tryParseLocomotor`). Va
+     detrás de la cadena de reps para que `2x 800 LOCOMOTOR Z4-Z1` la envuelva. */
+  if (ctx.discipline === "natacion") {
+    const loco = tryParseLocomotor(text, ctx)
+    if (loco) return wrapReps(repsChain, loco)
   }
 
   // ¿empieza por grupo "(...)"?
@@ -971,16 +1319,43 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   /* Prosa de natación entre la medida y la zona (ver `extractSwimMidProse`).
      Solo natación: en bici un número desnudo es tiempo y el vocabulario suelto
      ya lo cubre `extractModifiers`; tocarlo ahí cambiaría lo que hoy mide bien. */
+  const swimProse: string[] = []
   if (ctx.discipline === "natacion") {
+    // Marcas suyas con número (`RESP C5`, `C6 PAT`, `RT200`, `4 POS`): fuera
+    // antes de medir, o el candado anti-sobre-medida las toma por metros.
+    const sinMarcas = stripSwimNumberedMarks(leafText)
+    if (sinMarcas.marks.length > 0) {
+      leafText = sinMarcas.text
+      swimProse.push(...sinMarcas.marks)
+    }
+    /* DESGLOSE SIN MARCA: `8x100/20" 25 RESP C5 - 25 ESP - 50Z1`. No hay `4/`
+       ni `1-`, simplemente escribe lo que lleva DENTRO una repetición. Es la
+       misma pieza que los grupos de la alternancia y lleva el mismo candado:
+       solo se expande si los trozos suman EXACTAMENTE la distancia de la
+       repetición, así que el bloque mide reps × distancia — ni un metro más ni
+       menos, esté el desglose completo o no. Cuando no cuadra (`4x150 … 50 Z1
+       - 25 PN` son 75 escritos de 150) no se toca nada y sigue el camino de
+       siempre, que ya medía bien la dosis. */
+    const sinDescansosEnMetros = intraRests.every((r) => r.distance_m === undefined)
+    if (repsChain.length > 0 && sinDescansosEnMetros) {
+      const cab = leafText.match(/^(\d{2,})\s+(.+)$/)
+      if (cab) {
+        const desglose = parseSwimBreakdown(cab[2]!, Number(cab[1]), ctx)
+        if (desglose) {
+          if (sendOff !== undefined) desglose[0]!.send_off_s = sendOff
+          return attachRecoveryInsideRepeat(repsChain, [...desglose, ...intraRests], series)
+        }
+      }
+    }
+
     const swim = extractSwimMidProse(
       leafText,
       repsChain.length > 0,
-      intraRests.every((r) => r.distance_m === undefined),
+      sinDescansosEnMetros,
     )
     if (swim.prose) {
       leafText = swim.text
-      ctx.degraded = true
-      ctx.notes.push(swim.prose)
+      swimProse.push(swim.prose)
     }
   }
 
@@ -989,8 +1364,28 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
      entendí TODO lo que el entrenador escribió, y no es verdad — "alcanzando
      95%fcmax en el último minuto" es entrenamiento, no adorno. */
   if (mods.prose) {
-    ctx.degraded = true
-    for (const p of mods.prose) ctx.notes.push(p)
+    if (ctx.discipline === "natacion") {
+      swimProse.push(...mods.prose)
+    } else {
+      ctx.degraded = true
+      for (const p of mods.prose) ctx.notes.push(p)
+    }
+  }
+
+  /* NATACIÓN: la prosa apartada ya no se tira a un bolsón de texto, se TRADUCE
+     (ver `SWIM_VOCAB`). `800/20" AL PA Z1` deja de ser "800 m Z1 + la nota
+     'AL PA'" y pasa a ser 800 m Z1 con `equipment:[aletas,palas]`, que es lo
+     que él escribió. Los metros no cambian — esto es metadato del trozo.
+     Si queda algo SIN traducir, el comportamiento es el de siempre: la prosa
+     entera a `executionNotes` y el entreno a `partial`. Reconocer la mitad del
+     vocabulario no autoriza a decir "lo entendí todo". */
+  let swimVocab: SwimVocab | undefined
+  if (swimProse.length > 0) {
+    swimVocab = extractSwimVocab(swimProse.join(" "))
+    if (swimVocab.remainder) {
+      ctx.degraded = true
+      for (const p of swimProse) ctx.notes.push(p)
+    }
   }
 
   // Segmento que es SOLO recuperación (ej. "R=200Z1"): sin medida, sin reps.
@@ -1079,6 +1474,8 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       })
     }
   }
+
+  if (swimVocab) applySwimVocab(main, swimVocab)
 
   // Sin grupo, la recuperación de serie (`R=`) se queda FUERA del repeat: la
   // "serie" es el `Nx…` entero y ese descanso va detrás de ella, una vez
@@ -1511,6 +1908,282 @@ function splitSwimSeries(text: string): string[] {
   return out
 }
 
+/* -------------------------------------------------------------------------- */
+/* Alternancia "una de cada": `4/ … 4/ …` y `1- … 1- …`                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Las dos marcas con las que él reparte las repeticiones de una serie en
+ * grupos de contenido distinto. Dictadas por él (2026-08-12):
+ *
+ *   `12x100/10"  4/ 25Z1 25DESC 50Z1   4/ 25 PN 25 Z1   4/ 25M - 25 ESP - 50 Z1`
+ *      → doce cien en GRUPOS DE CUATRO, cada grupo con contenido distinto.
+ *   `8x100/15"  1- resp C3-C5  1- 5 CL PROG - 5 CL Z1  1- PROG Z3  1- M-ESP-BZ-CR`
+ *      → lo mismo DE UNO EN UNO: ocho repes rotando entre cuatro contenidos.
+ *
+ * Es la alternancia que el modelo llevaba aguantando sin que nadie la
+ * escribiera: `repeat.children` es un array sin restricción de homogeneidad y
+ * `summarizeWorkload` lo recorre bien (verificado 2026-08-11). El hueco estaba
+ * aquí, en leerla.
+ *
+ * `1-` exige que detrás vaya un espacio o una letra: sin eso, `prog 1-4`
+ * (progresivo de la 1 a la 4, otra notación suya distinta) se leería como una
+ * marca de alternancia. Y `N/` solo con UN dígito pegado al `/`, para no
+ * confundirla nunca con el descanso de `4x25/10"` ni con la salida `c/1'30`.
+ */
+const SWIM_ALT_MARKER_RE =
+  /(?:^|\s)(?:([1-9])\s*\/|(1)\s*-(?:\s+|(?=[a-záéíóúñü])))/gi
+
+/** Cualquier cabecera de repeticiones (`8x100`, `2x `): cierra una región. */
+const SWIM_REPS_TOKEN_RE = /(?:^|\s)\d+\s*[x×]/g
+
+/** Cabecera de la que cuelga una alternancia: `12x100/10"`, `8x75`. */
+const SWIM_ALT_HEADER_RE = /^(\d+)\s*[x×]\s*(\d{2,})\s*(?:\/\s*(\d+\s*(?:'\s*\d*)?\s*"?))?/
+
+/**
+ * Construye el contenido de UN grupo de la alternancia: o el desglose que
+ * cuadra, o una sola repetición de la distancia de la cabecera con todo lo que
+ * se entienda encima. En los dos casos el grupo mide EXACTAMENTE la distancia
+ * de una repetición, así que el bloque entero sigue midiendo reps × distancia.
+ */
+function buildSwimAltGroup(
+  content: string,
+  distM: number,
+  comun: SwimVocab,
+  ctx: Ctx,
+): Step[] {
+  const desglose = parseSwimBreakdown(content, distM, ctx)
+  if (desglose) {
+    for (const paso of desglose) applySwimVocab(paso, comun)
+    return desglose
+  }
+  const v = extractSwimVocab(content)
+  const paso: Step = { type: "interval", distance_m: distM }
+  applySwimVocab(paso, comun)
+  applySwimVocab(paso, v, v.desc ? "DESC" : undefined)
+  if (v.remainder) {
+    /* El desglose no cuadraba (su notación no siempre suma: `4/ 25 PN 25 Z1`
+       son 50 escritos donde la repetición es de 100). La repetición conserva su
+       medida y en la nota va SU TEXTO tal cual, que es lo que él lee — no los
+       restos sueltos de haberlo troceado. */
+    ctx.degraded = true
+    paso.note = [paso.note, content.trim().replace(/\s+/g, " ")]
+      .filter(Boolean)
+      .join(" ")
+  }
+  return [paso]
+}
+
+/**
+ * Parsea una región de alternancia completa (cabecera + marcas + contenidos).
+ * Devuelve null ante la menor duda: entonces la región sigue el camino normal
+ * y se comporta exactamente como antes de este cambio.
+ */
+function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
+  const h = region.match(SWIM_ALT_HEADER_RE)
+  if (!h) return null
+  const reps = Number(h[1])
+  const distM = Number(h[2])
+  const restRaw = h[3]?.trim()
+  const body = region.slice(h[0].length)
+
+  SWIM_ALT_MARKER_RE.lastIndex = 0
+  const marcas: Array<{ size: number; at: number; end: number }> = []
+  let m: RegExpExecArray | null
+  while ((m = SWIM_ALT_MARKER_RE.exec(body)) !== null) {
+    const size = Number(m[1] ?? m[2])
+    // el `\s` inicial forma parte del match: la marca empieza en el dígito
+    const at = m.index + m[0].length - m[0].trimStart().length
+    marcas.push({ size, at, end: m.index + m[0].length })
+  }
+  if (marcas.length < 2) return null
+
+  /* El ciclo es la suma de los tamaños y tiene que caber un número ENTERO de
+     veces en las repeticiones. Es el candado que distingue la alternancia de
+     verdad de una coincidencia: `8x100/10" 1/ … 2/ …` suma 3, que no divide a
+     8, y se rechaza (ahí `2/` parece un ordinal, no un tamaño de grupo). */
+  const ciclo = marcas.reduce((a, b) => a + b.size, 0)
+  if (ciclo <= 0 || reps % ciclo !== 0) return null
+  const vueltas = reps / ciclo
+
+  // Lo que va entre la cabecera y la primera marca es vocabulario común a
+  // todos los grupos (`8x75/10" AL pa 1- … 1- …`, `12x50/10" TCA 1- … 1- …`).
+  const comun = extractSwimVocab(body.slice(0, marcas[0]!.at))
+  if (comun.remainder) ctx.degraded = true
+
+  /* El descanso de la cabecera (`/10"`) va DENTRO del grupo, una vez por
+     repetición — la misma colocación que `attachRecoveryInsideRepeat`. Solo se
+     admite si es de TIEMPO: un número desnudo se convertiría en metros de
+     descanso y multiplicaría metros fantasma por las repeticiones, que es
+     exactamente la sobre-medida que costó descartar el rescate anterior. */
+  const descanso =
+    restRaw && hasTimeMarker(restRaw) ? parseRecoveryValue(restRaw, ctx) : null
+
+  const hijos: Step[] = []
+  for (let i = 0; i < marcas.length; i++) {
+    const desde = marcas[i]!.end
+    const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : body.length
+    const cuerpo = buildSwimAltGroup(body.slice(desde, hasta), distM, comun, ctx)
+    if (descanso) cuerpo.push(cloneRest(descanso))
+    const size = marcas[i]!.size
+    if (size > 1) hijos.push({ type: "repeat", reps: size, children: cuerpo })
+    else hijos.push(...cuerpo)
+  }
+
+  return vueltas > 1 ? [{ type: "repeat", reps: vueltas, children: hijos }] : hijos
+}
+
+/**
+ * Aparta las regiones de alternancia del resto del texto SIN tocar nada más:
+ * los trozos que no son alternancia salen enteros y siguen el camino de
+ * siempre. Una región va de su cabecera `Nx…` hasta la siguiente cabecera de
+ * repeticiones (incluido un `2x ` suelto, que en su notación abre un grupo
+ * anidado y no puede quedarse dentro de la región anterior).
+ */
+/**
+ * Un `800 LOCOMOTOR Z4-Z1` casi nunca viene solo: va en medio de la sesión
+ * (`…100 prog Z3 800 LOCOMOTOR Z1-Z3 200Z1`) y `splitSpaceGluedBlocks` no lo
+ * separa, porque `800 L…` no abre bloque para sus reglas. Se recorta aquí, con
+ * su cadena de reps delante si la lleva (`2x 800 LOCOMOTOR Z4-Z1`).
+ *
+ * Entre el número y la palabra solo se admiten letras, puntos y espacios (el
+ * material: `500/40" AL PA. LOCOMOTOR Z1-Z2`). Así el `2º LOCOMOTOR` que va
+ * dentro de un `3x800/30"` con ordinales NO se captura: ahí el tamaño lo da la
+ * cabecera y los ordinales aún no tienen regla dictada.
+ */
+const SWIM_LOCOMOTOR_REGION_RE =
+  /(?:\d+\s*[x×]\s*)?\d{3,4}\s*(?:\/\s*\d+\s*(?:'\s*\d*)?\s*"?)?\s*[A-Za-zÁÉÍÓÚÑÜáéíóúñü. ]{0,20}?\bLOCOMOTOR\b\s*p?\s*z\s*[1-8]\s*[-–—/]\s*p?\s*z\s*[1-8]/gi
+
+function splitSwimLocomotorRegions(
+  text: string,
+): Array<{ loco: boolean; text: string }> {
+  SWIM_LOCOMOTOR_REGION_RE.lastIndex = 0
+  const out: Array<{ loco: boolean; text: string }> = []
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = SWIM_LOCOMOTOR_REGION_RE.exec(text)) !== null) {
+    const antes = text.slice(last, m.index).trim()
+    if (antes) out.push({ loco: false, text: antes })
+    out.push({ loco: true, text: m[0].trim() })
+    last = m.index + m[0].length
+  }
+  const cola = text.slice(last).trim()
+  if (cola) out.push({ loco: false, text: cola })
+  return out.length > 0 ? out : [{ loco: false, text }]
+}
+
+function splitSwimAlternationRegions(
+  text: string,
+): Array<{ alt: boolean; text: string }> {
+  SWIM_REPS_TOKEN_RE.lastIndex = 0
+  const cabeceras: number[] = []
+  let m: RegExpExecArray | null
+  while ((m = SWIM_REPS_TOKEN_RE.exec(text)) !== null) {
+    cabeceras.push(m.index + m[0].length - m[0].trimStart().length)
+  }
+  if (cabeceras.length === 0) return [{ alt: false, text }]
+
+  const out: Array<{ alt: boolean; text: string }> = []
+  let plano = 0
+  for (let i = 0; i < cabeceras.length; i++) {
+    const desde = cabeceras[i]!
+    const hasta = i + 1 < cabeceras.length ? cabeceras[i + 1]! : text.length
+    const region = text.slice(desde, hasta)
+    SWIM_ALT_MARKER_RE.lastIndex = 0
+    const nMarcas = (region.match(SWIM_ALT_MARKER_RE) ?? []).length
+    if (nMarcas < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
+    const antes = text.slice(plano, desde).trim()
+    if (antes) out.push({ alt: false, text: antes })
+    out.push({ alt: true, text: region.trim() })
+    plano = hasta
+  }
+  const cola = text.slice(plano).trim()
+  if (cola) out.push({ alt: false, text: cola })
+  return out.length > 0 ? out : [{ alt: false, text }]
+}
+
+/* -------------------------------------------------------------------------- */
+/* LOCOMOTOR: una estructura, no una etiqueta                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `800 LOCOMOTOR Z4-Z1` no es un continuo de 800 con una palabra encima: es una
+ * PIRÁMIDE de distancias con las dos zonas alternando trozo a trozo. Regla
+ * dictada por él (2026-08-12), literal:
+ *
+ *   500 → 25 25 50 50 75 75 100 100
+ *   800 → 25 25 50 50 75 75 100 100 75 75 50 50 25 25
+ *
+ * Las dos suman exactamente su número (comprobado abajo en cada uso, no de
+ * palabra). La primera zona la lleva el trozo impar, la segunda el par.
+ *
+ * SOLO estos dos tamaños. Él dio esos dos y en su histórico no hay otro
+ * (verificado: 500 y 800, más una aparición sin número dentro de un `3x800`).
+ * Un `600 LOCOMOTOR` no se inventa — se avisa y cae al camino de siempre, para
+ * que la regla la dé él.
+ */
+const LOCOMOTOR_PIRAMIDES: Record<number, number[]> = {
+  500: [25, 25, 50, 50, 75, 75, 100, 100],
+  800: [25, 25, 50, 50, 75, 75, 100, 100, 75, 75, 50, 50, 25, 25],
+}
+
+const LOCOMOTOR_RE =
+  /^(\d{3,4})\s*(?:\/\s*(\d+\s*(?:'\s*\d*)?\s*"?))?\s*(.*?)\bLOCOMOTOR\b\s*(p?)\s*z\s*([1-8])\s*[-–—/]\s*(p?)\s*z\s*([1-8])\s*$/i
+
+function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
+  const m = text.trim().match(LOCOMOTOR_RE)
+  if (!m) return null
+  const total = Number(m[1])
+  const piramide = LOCOMOTOR_PIRAMIDES[total]
+  if (!piramide) {
+    // Tamaño que él no ha dictado: no se extrapola la forma.
+    ctx.degraded = true
+    ctx.warnings.push(
+      `LOCOMOTOR de ${total} m: solo están dictadas las pirámides de 500 y 800. Sin regla, no se genera.`,
+    )
+    return null
+  }
+  // La comprobación es gratis y evita justo el fallo que se viene cazando.
+  if (piramide.reduce((a, b) => a + b, 0) !== total) return null
+
+  const metric = m[4] || m[6] ? ("power" as const) : undefined
+  const zonas = [`Z${m[5]}`, `Z${m[7]}`]
+  const comun = extractSwimVocab(m[3] ?? "")
+  if (comun.remainder) ctx.degraded = true
+
+  const pasos: Step[] = piramide.map((d, i) => {
+    const target: Target = { zone: zonas[i % 2]! }
+    if (metric) target.metric = metric
+    const paso: Step = { type: "interval", distance_m: d, target }
+    applySwimVocab(paso, comun)
+    return paso
+  })
+
+  const restRaw = m[2]?.trim()
+  if (restRaw && hasTimeMarker(restRaw)) pasos.push(parseRecoveryValue(restRaw, ctx))
+  return pasos
+}
+
+/**
+ * ¿Estos dos bloques pegados son una cabecera de repeticiones y SU desglose?
+ *
+ * `splitSpaceGluedBlocks` parte `4x150/10" 50Z1-25 DESC-50Z1-25ESP` en dos
+ * (el `50Z1` de la derecha parece abrir bloque), y entonces la cabecera mide su
+ * dosis pero el desglose se pierde entero. Volver a pegarlos solo se autoriza
+ * cuando los tramos suman EXACTAMENTE la distancia de la repetición: con esa
+ * condición el resultado es el mismo volumen que ya medía la cabecera sola
+ * (reps × distancia), nunca más, y encima con las zonas y el material dentro.
+ */
+function swimRepBreakdownFits(text: string): boolean {
+  const m = text
+    .trim()
+    .match(/^(\d+)\s*[x×]\s*(\d{2,})\s*(?:\/\s*\d+\s*(?:'\s*\d*)?\s*"?)?\s+(.+)$/)
+  if (!m) return false
+  const cola = m[3]!
+  const nums = swimPieceStarts(maskSwimNumberedMarks(cola)).map((p) => p.num)
+  return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === Number(m[2])
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
   // Drill de pie/sentado de bici Z7 (ver cabecera de la función): forma muy
   // específica, se intenta ANTES que nada para no competir con el resto.
@@ -1540,9 +2213,44 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
     // Natación: varias series del mismo bloque encadenadas con ` / `.
     const series = ctx.discipline === "natacion" ? splitSwimSeries(seg) : [seg]
     for (const serie of series) {
-      // Un segmento puede traer varios bloques pegados solo con espacios.
-      for (const block of splitSpaceGluedBlocks(serie)) {
-        steps.push(...parseSegment(block, ctx))
+      /* Natación: las regiones con alternancia (`4/…4/…`, `1-…1-…`) se leen
+         enteras y no pasan por `splitSpaceGluedBlocks`, que las partiría por
+         el primer `25Z1` del desglose y perdería la cabecera de repeticiones.
+         Todo lo demás sale intacto y sigue el camino de siempre. */
+      const trozos =
+        ctx.discipline === "natacion"
+          ? splitSwimLocomotorRegions(serie)
+          : [{ loco: false, text: serie }]
+      const regiones = trozos.flatMap((t) =>
+        t.loco
+          ? [{ alt: false, text: t.text }]
+          : ctx.discipline === "natacion"
+            ? splitSwimAlternationRegions(t.text)
+            : [{ alt: false, text: t.text }],
+      )
+      for (const region of regiones) {
+        if (region.alt) {
+          const alt = tryParseSwimAlternation(region.text, ctx)
+          if (alt) {
+            steps.push(...alt)
+            continue
+          }
+        }
+        // Un segmento puede traer varios bloques pegados solo con espacios.
+        const bloques = splitSpaceGluedBlocks(region.text)
+        for (let i = 0; i < bloques.length; i++) {
+          // Natación: si el bloque siguiente es el DESGLOSE de éste y cuadra
+          // exacto, se vuelven a pegar (ver `swimRepBreakdownFits`).
+          if (ctx.discipline === "natacion" && i + 1 < bloques.length) {
+            const fusion = `${bloques[i]} ${bloques[i + 1]}`
+            if (swimRepBreakdownFits(fusion)) {
+              steps.push(...parseSegment(fusion, ctx))
+              i++
+              continue
+            }
+          }
+          steps.push(...parseSegment(bloques[i]!, ctx))
+        }
       }
     }
   }
@@ -1609,7 +2317,11 @@ export function parseWorkoutDescription(
         unparsedRemainder: raw,
         executionNotes,
         flattened,
-        warnings: ["No se reconoció ningún paso"],
+        /* Los avisos de por qué se fue rindiendo cada trozo SOBREVIVEN. Antes
+           se tiraban y quedaba solo "no reconocí nada", que no dice nada:
+           el motivo concreto ("LOCOMOTOR de 600 m: sin regla dictada") es
+           justo lo que hace falta para saber qué preguntarle al entrenador. */
+        warnings: [...ctx.warnings, "No se reconoció ningún paso"],
       }
     }
 

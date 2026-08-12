@@ -1009,14 +1009,19 @@ describe("NATACIÓN — la palabra ya no se lleva por delante los metros", () =>
     expect(totalMetros(r.structure!.steps)).toBe(2400) // PlannedDistanceInMeters = 2400
   })
 
-  it('`800/20" AL PA Z1` (serie 2 del calentamiento del 23-12-2025): 800 m en Z1, antes `unparsed`', () => {
+  it('`800/20" AL PA Z1` (serie 2 del calentamiento del 23-12-2025): 800 m en Z1 con aletas y palas', () => {
     const r = parseWorkoutDescription('800/20" AL PA Z1', "natacion")
     const work = r.structure!.steps[0]
     expect(work.type).toBe("interval")
     expect(work.distance_m).toBe(800)
     expect(work.target?.zone).toBe("Z1")
-    // El vocabulario NO se interpreta: sale íntegro a la nota del atleta.
-    expect(r.executionNotes).toContain("AL PA")
+    /* El 2026-08-12 el entrenador TRADUJO su vocabulario (`AL`=aletas,
+       `PA`=palas). Hasta entonces esto salía íntegro a la nota del atleta sin
+       interpretar, que era lo honesto mientras nadie supiera qué significaba.
+       Ahora va donde tiene que ir: el material, en el campo de material. Los
+       metros no se mueven — esto es metadato del trozo. */
+    expect(work.equipment).toEqual(["aletas", "palas"])
+    expect(r.status).toBe("parsed") // se midió todo Y se entendió todo
   })
 
   it("NO se inventa una medida donde hay varios tramos: `50Z1-25 DESC-50Z1-25ESP` sigue en prosa", () => {
@@ -1049,7 +1054,12 @@ describe("VARIAS SERIES — un calentamiento es un bloque con series dentro", ()
   it("la notación sin traducir NO se adivina: sale a la nota, no a la estructura", () => {
     const r = parseWorkoutDescription(CAL_23_12, "natacion")
     expect(r.status).toBe("partial")
-    for (const t of ["5CLPROG", "PROG 1-4", "AL PA"]) expect(r.executionNotes).toContain(t)
+    // `5CL…` (largos, no metros) y `PROG 1-4` siguen SIN traducir: a la nota.
+    for (const t of ["5CLPROG", "PROG 1-4"]) expect(r.executionNotes).toContain(t)
+    // `AL PA` sí está traducido desde el 2026-08-12: ya no es nota, es material.
+    expect(r.executionNotes).not.toContain("AL PA")
+    const serie2 = r.structure!.steps.find((s) => s.distance_m === 800)
+    expect(serie2?.equipment).toEqual(["aletas", "palas"])
   })
 
   it("la barra SIN espacios sigue siendo descanso, no separador de serie", () => {
@@ -1073,5 +1083,152 @@ describe("VARIAS SERIES — un calentamiento es un bloque con series dentro", ()
     const rep = r.structure!.steps[0]
     expect(rep.type).toBe("repeat")
     expect(rep.reps).toBe(6)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Vocabulario de natación traducido por el entrenador (2026-08-12)           */
+/* -------------------------------------------------------------------------- */
+
+describe("VOCABULARIO DE NATACIÓN — su diccionario, traducido por él", () => {
+  it("material y modo van a sus campos, no a un bolsón de texto", () => {
+    const r = parseWorkoutDescription('4x200/10" TUBO BR pa 75Z1-25 MAX DESL.', "natacion")
+    const rep = r.structure!.steps[0]!
+    const trabajo = rep.children!.find((s) => s.type === "interval")!
+    expect(trabajo.mode).toBe("brazada") // BR = brazos (el pull), NO pull-buoy
+    expect(trabajo.equipment).toEqual(["snorkel", "palas"]) // TUBO frontal + PA
+    expect(totalMetros(r.structure!.steps)).toBe(800) // los metros no se mueven
+  })
+
+  it("`PN` es PIES (patada), no pull — él se corrigió en el dictado", () => {
+    const r = parseWorkoutDescription('8x50/10" PN AL', "natacion")
+    const trabajo = r.structure!.steps[0]!.children!.find((s) => s.type === "interval")!
+    expect(trabajo.mode).toBe("patada")
+    expect(trabajo.equipment).toEqual(["aletas"])
+  })
+
+  it("`RT200` es un ritmo objetivo, no una medida: antes tumbaba el tramo entero", () => {
+    const r = parseWorkoutDescription("4x50 RT200 c/1'", "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(200) // antes: 0
+    const trabajo = r.structure!.steps[0]!.children!.find((s) => s.type === "interval")!
+    expect(trabajo.target?.modifier).toContain("RT200")
+    expect(trabajo.target?.metric).toBe("pace")
+  })
+
+  it("`RESP C3-C5` es cadencia de respiración: se aparta sin comerse el tramo de al lado", () => {
+    // Sin el candado, `RESP C3 - 50 RESP C5` se tragaba el `- 50`: un tramo de
+    // 50 m desaparecido dentro de lo que parecía una cadencia.
+    const r = parseWorkoutDescription('8x100/10" AL 50 RESP C3 - 50 RESP C5', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(800) // antes: 0
+  })
+
+  it("varios modos turnándose NO eligen uno: `remadas/técnica/nado` no es 'nado'", () => {
+    // Un `Step` solo admite un `mode`; quedarse con el primero sería inventar.
+    const r = parseWorkoutDescription(
+      "2x(2x(75/2' Z8/1')) + 400 remadas/técnica/nado Z1",
+      "natacion",
+    )
+    const bloque = r.structure!.steps.find((s) => s.distance_m === 400)!
+    expect(bloque.mode).toBeUndefined()
+    expect(r.executionNotes).toContain("remadas/técnica/nado")
+  })
+})
+
+describe("ALTERNANCIA — `4/` y `1-`: una de cada", () => {
+  it('`12x100/10" 4/ … 4/ … 4/ …`: tres grupos de cuatro, 1.200 m exactos', () => {
+    const r = parseWorkoutDescription(
+      '12x100/10" 4/ 25Z1 25DESC 50Z1 4/ 25 PN 25 Z1 4/ 25M - 25 ESP- 50 Z1',
+      "natacion",
+    )
+    expect(totalMetros(r.structure!.steps)).toBe(1200) // antes: 0 (caía a prosa)
+    const grupos = r.structure!.steps.filter((s) => s.type === "repeat")
+    expect(grupos).toHaveLength(3)
+    expect(grupos.every((g) => g.reps === 4)).toBe(true)
+    // Los tres grupos tienen contenido DISTINTO: eso es la alternancia.
+    const g3 = grupos[2]!.children!
+    expect(g3[0]!.stroke).toBe("mariposa")
+    expect(g3[1]!.stroke).toBe("espalda")
+  })
+
+  it('`8x100/15" 1- … 1- … 1- … 1- …`: ocho repes rotando entre cuatro contenidos', () => {
+    const r = parseWorkoutDescription(
+      '8x100/15" 1-resp C3-C5 1- 5 CL PROG -5 CL Z1 1- PROG Z3 1- M-ESP-BZ-CR',
+      "natacion",
+    )
+    expect(totalMetros(r.structure!.steps)).toBe(800) // antes: 0
+    const ciclo = r.structure!.steps[0]!
+    expect(ciclo.type).toBe("repeat")
+    expect(ciclo.reps).toBe(2) // 8 repes / 4 contenidos = 2 vueltas
+    expect(ciclo.children!.filter((s) => s.type === "interval")).toHaveLength(4)
+  })
+
+  it("si el ciclo no cabe entero en las repeticiones, NO se fuerza", () => {
+    // `1/ … 2/ …` suma 3, que no divide a 8: ahí `2/` parece un ordinal, no un
+    // tamaño de grupo. Ante la duda, el camino de siempre.
+    const r = parseWorkoutDescription(
+      '8x100/10" 1/ 25 recobro subacuatico - 25 Z1 2/ 25 máximo empuje - 25 Z1',
+      "natacion",
+    )
+    expect(totalMetros(r.structure?.steps ?? [])).toBe(0)
+  })
+
+  it("`prog 1-4` NO es alternancia: es progresivo de la 1 a la 4", () => {
+    const r = parseWorkoutDescription('8x50/10" prog 1-4', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(400)
+    expect(r.structure!.steps.filter((s) => s.type === "repeat")).toHaveLength(1)
+  })
+
+  it("el desglose solo se expande si CUADRA: `50Z1-25 DESC-50Z1-25ESP` son 150 exactos", () => {
+    const r = parseWorkoutDescription('4x150/10" 50Z1-25 DESC-50Z1-25ESP', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(600)
+    const hijos = r.structure!.steps[0]!.children!
+    expect(
+      hijos.filter((s) => s.distance_m !== undefined).map((s) => s.distance_m),
+    ).toEqual([50, 25, 50, 25])
+  })
+
+  it("cuando el desglose NO cuadra, la repetición conserva su dosis entera", () => {
+    // `50 Z1 - 25 PN` son 75 escritos donde la repetición es de 150. Quedarse
+    // con los 75 sería medir de menos EN SILENCIO.
+    const r = parseWorkoutDescription('4x150/10" TUBO 50 Z1 - 25 PN', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(600)
+  })
+
+  it("`DESC` se NADA (a ritmo de recuperación), no es parar en la pared", () => {
+    // Si fuera una parada, la repetición de 150 mediría 125.
+    const r = parseWorkoutDescription('4x150/10" 50Z1-25 DESC-50Z1-25ESP', "natacion")
+    const desc = r.structure!.steps[0]!.children!.find((s) => s.note === "DESC")!
+    expect(desc.type).toBe("rest") // recuperación…
+    expect(desc.distance_m).toBe(25) // …pero nadada: suma al volumen
+  })
+})
+
+describe("LOCOMOTOR — una estructura generable, no una etiqueta", () => {
+  it("`800 LOCOMOTOR Z4-Z1` genera los 14 trozos con las zonas alternando", () => {
+    const r = parseWorkoutDescription("800 LOCOMOTOR Z4-Z1", "natacion")
+    const pasos = r.structure!.steps
+    expect(pasos.map((s) => s.distance_m)).toEqual([
+      25, 25, 50, 50, 75, 75, 100, 100, 75, 75, 50, 50, 25, 25,
+    ])
+    expect(totalMetros(pasos)).toBe(800) // la suma cuadra con lo declarado
+    expect(pasos.map((s) => s.target?.zone)).toEqual([
+      "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1",
+    ])
+  })
+
+  it('`500/40" AL PA. LOCOMOTOR Z1-Z2`: ocho trozos, 500 exactos, con su material', () => {
+    const r = parseWorkoutDescription('500/40" AL PA. LOCOMOTOR Z1-Z2', "natacion")
+    const trabajo = r.structure!.steps.filter((s) => s.type === "interval")
+    expect(trabajo.map((s) => s.distance_m)).toEqual([25, 25, 50, 50, 75, 75, 100, 100])
+    expect(totalMetros(r.structure!.steps)).toBe(500)
+    expect(trabajo[0]!.equipment).toEqual(["aletas", "palas"])
+  })
+
+  it("un tamaño que él NO ha dictado no se extrapola", () => {
+    // Solo dio la regla para 500 y 800. Inventar la pirámide de 600 sería
+    // exactamente el tipo de suposición que este trabajo viene a evitar.
+    const r = parseWorkoutDescription("600 LOCOMOTOR Z1-Z2", "natacion")
+    expect(totalMetros(r.structure?.steps ?? [])).toBe(0)
+    expect(r.warnings.join(" ")).toContain("LOCOMOTOR de 600 m")
   })
 })
