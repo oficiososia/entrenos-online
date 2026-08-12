@@ -215,16 +215,17 @@ Notas de dosificación:
 - **Send-off (c/):** debe dejar ese resto corto → siempre **mayor que el tiempo de nado**.
   Regla de seguridad del parser/motor: un 50 nunca sale `c/0'20`. Para descansos fijos
   cortos es más limpio usar `r=` que `c/`.
-- **Descanso por zona más allá de Z4 (Z5-Z8) — nuevo, añadido 2026-07-17 vía
-  `estructura-sesion-validez.md` §3.1-§3.3.** F1a (`lib/ai/swim/main-patterns.ts`) dejó
-  Z5-Z8 como heurística plana anclada solo en Z4 (multiplicadores 1.35/1.7/2.1/2.5); su
-  propio resultado para un `4x100 Z5` (20" de descanso) salía DEMASIADO CORTO para esa
-  banda. El descanso debe escalar con el SISTEMA ENERGÉTICO, no solo "más rápido = algo
-  más de descanso". Tabla consolidada (fuente de verdad en código:
-  `ZONE_REST_MULTIPLIER`, `lib/ai/swim/session-validity.ts`):
+- **Descanso por zona (Z3-Z8) — Z5-Z8 añadido 2026-07-17 vía `estructura-sesion-validez.md`
+  §3.1-§3.3; Z3 cerrado 2026-08-11 vía memoria `research/descanso-por-zonas-y-salida-en-
+  nado`.** F1a (`lib/ai/swim/main-patterns.ts`) dejó Z5-Z8 como heurística plana anclada
+  solo en Z4 (multiplicadores 1.35/1.7/2.1/2.5); su propio resultado para un `4x100 Z5`
+  (20" de descanso) salía DEMASIADO CORTO para esa banda. El descanso debe escalar con el
+  SISTEMA ENERGÉTICO, no solo "más rápido = algo más de descanso". Tabla consolidada
+  (fuente de verdad en código: `ZONE_REST_MULTIPLIER`, `lib/ai/swim/session-validity.ts`):
 
   | Zona | Sistema | Descanso 100m (aprox.) | Fuente |
   |---|---|---|---|
+  | Z3 | Tempo (entre VT1 y VT2) | 10-20", piso DURO 10" | Maglischo 2012 "Training Zones Revisited" (En-1) |
   | Z4 | Umbral (MLSS) | 15" | Nikitakis 2019, Dekerle 2005 (doctrina §4 arriba) |
   | Z5 | Sobre-umbral / VO2 bajo | 35" | Buchheit & Laursen 2013 Parte I |
   | Z6 | VO2max | 40" | Buchheit & Laursen 2013 Parte I |
@@ -240,6 +241,49 @@ Notas de dosificación:
   1:4 a 1:10 (Buchheit & Laursen 2013, Parte II, 43(10):927-954) están mejor fundamentados
   que formatos densos. `[evidencia, certeza MODERADA — dirección alta, magnitud exacta
   moderada; Bogdanis es extrapolación cross-modalidad, ciclismo no natación]`.
+
+  **Z3 — la banda que quedaba sin cubrir, y por qué se prescribe RATIO, no salida fija.**
+  `[evidencia, certeza baja-moderada]`. Dos hallazgos controlados en natación anclan la
+  DIRECCIÓN (nunca prescribir por salida absoluta, siempre por ratio trabajo:descanso
+  proporcional a la duración de la repe): **Toubekis AG, et al. (2011)**, *J Sci Med Sport*
+  14(4):363-368, DOI: 10.1016/j.jsams.2011.03.002 — n=10 nadadores, `5x400`/`10x200`/`20x100`
+  TODOS a velocidad crítica con ratio de descanso 1:8 sostuvieron el mismo ritmo pese a
+  distancias de repe muy distintas; **Funai K, et al. (2025)**, *J Sports Med Phys Fitness*
+  65(2):163-170, DOI: 10.23736/S0022-4707.24.15931-2 — n=11, mismo diseño con descanso
+  verbatim 60/30/15 s para 400/200/100 (ratio constante ≈4,6:1). Para la banda **Z3
+  concreta** (tempo, entre VT1 y VT2), la fuente más específica encontrada es **Maglischo EW
+  (2012)**, "Training Zones Revisited", *J Swimming Research* 19(2) — su zona **En-1**
+  mapea a Z3 de este motor y recomienda salidas que dejen **10-30"** de descanso (rango
+  operativo recomendado 10-20"); certeza **baja-moderada** por ser doctrina de entrenador
+  publicada en revista de nado, no un experimento controlado — es, aun así, la fuente MÁS
+  ESPECÍFICA que existe para esta banda (nadie más la ha medido). Por qué el PISO importa:
+  **Stewart AM, Hopkins WG (1997)**, *Med Sci Sports Exerc* 29(10):1389-1392, DOI:
+  10.1097/00005768-199710000-00018 — 96 nadadores observados en 166 series: cumplen
+  fielmente la distancia y el descanso prescritos (Spearman r=0,99 en distancia) pero
+  **juzgan mal la intensidad** (kappa=0,39) — el descanso es la variable que el nadador SÍ
+  ejecuta con fidelidad, así que un piso mal calculado se traduce directo en una serie
+  inejecutable, no en una desviación menor. **Bossi AH, et al. (2023)**, *Eur J Appl
+  Physiol* 124(4):1201-1216, DOI: 10.1007/s00421-023-05340-y — en ciclismo, anclar la
+  intensidad a un referente individual no redujo la variabilidad de la ADAPTACIÓN, pero SÍ
+  redujo los FALLOS de ejecución (44,2 % de agotamiento prematuro con %Wmax fijo vs 100 % de
+  cumplimiento con el anclaje individual) — la individualización del descanso compra
+  ejecutabilidad, no necesariamente un estímulo más igualado, que es justo lo que este piso
+  busca garantizar. Confirma la dirección general (el descanso, no la intensidad, cambia el
+  estímulo real) **Raimundo A, et al. (2022)**, ya citado en §4 arriba (`docs/metodologias/
+  cuantificacion-dureza.md` §3 lo desarrolla completo): a la MISMA velocidad de repetición,
+  18" vs 9" de descanso dieron 2,8× más tiempo hasta el agotamiento.
+
+  **Discrepancia código vs. histórico — documentada, NO resuelta aquí.** El código
+  (`ZONE_REST_MULTIPLIER.Z3`, `lib/ai/swim/session-validity.ts`) usa hoy **1.0** (mismo
+  multiplicador que Z4 → ~15" a 100 m), igualado explícitamente al resto de zonas bajas
+  tras revisar que la tabla previa estaba invertida (natación suave pedía MÁS descanso que
+  el umbral). El histórico del propio entrenador mide **0.67** (≈10" a 100 m, n=14
+  repeticiones) — un tercio menos. Las dos cifras caen dentro del rango operativo 10-20" que
+  da Maglischo (§ arriba), así que ninguna de las dos es "incorrecta" frente a la literatura;
+  la diferencia es de calibración fina, no de dirección. El código además impone un **piso
+  duro** (`ZONE_REST_FLOOR_S.Z3 = 10"`, `isRestBelowZoneFloor`) que ninguna de las dos
+  cifras viola. Cuál de las dos (1.0 o 0.67) debe ser el multiplicador de referencia es una
+  decisión del coach, no de este documento.
 - **Calentamiento:** **≥400–700 m** progresivos (Z1→Z2), con algo de técnica/drill; sin
   material de carga. **TECHO (nuevo, añadido 2026-07-17):** no debe superar el **25 % del
   volumen TOTAL de la sesión** en ningún nivel — calentar de MÁS también perjudica, no solo
@@ -312,6 +356,31 @@ Los objetivos válidos de natación son `desarrollo_progresion`, `desarrollo_hab
 - **Martin L, Whyte GP (2000).** Comparison of critical swimming velocity and velocity at lactate threshold in elite triathletes. *Int J Sports Med* 21(5):366–368. DOI 10.1055/s-2000-3786. — en TRIATLETAS CSS ~7 % > V-LT (ancla del recorte de volumen triatleta de §4).
 - **Toubekis AG, Tokmakidis SP (2013).** Metabolic responses at various intensities relative to critical swimming velocity. *J Strength Cond Res* 27(6):1731–1741. DOI 10.1519/JSC.0b013e31828dde1e.
 - **Nikitakis IS, Paradisis GP, Bogdanis GC, Toubekis AG (2019).** Physiological responses of continuous and intermittent swimming at critical speed and MLSS. *Sports* 7(1):25. DOI 10.3390/sports7010025. — fraccionado mantiene estado estable ≈ MLSS; 30–40 % no completa 30 min continuos a CS (base del tope de continuo).
+
+**Evidencia peer-reviewed (descanso Z3 y por qué se prescribe ratio, no salida fija; añadida
+2026-08-11 vía memoria `research/descanso-por-zonas-y-salida-en-nado`, ver §5 arriba para el
+desarrollo completo con certeza por cita).**
+- Toubekis AG, Douda H, Tokmakidis SP (2011). Influence of different rest intervals during
+  active or passive recovery on repeated sprint swimming performance... *J Sci Med Sport*
+  14(4):363-368. DOI: 10.1016/j.jsams.2011.03.002. — ratio 1:8 sostiene el ritmo en 400/200/100.
+- Funai K, et al. (2025). Effect of rest interval on physiological response during repeated
+  swimming at critical velocity. *J Sports Med Phys Fitness* 65(2):163-170. DOI:
+  10.23736/S0022-4707.24.15931-2. — descanso verbatim 60/30/15 s, ratio constante ≈4,6:1.
+- Maglischo EW (2012). Training Zones Revisited. *Journal of Swimming Research* 19(2). — zona
+  En-1 (mapea a Z3), rango de descanso 10-30 s, recomendado 10-20 s; fuente MÁS ESPECÍFICA de
+  esta banda, certeza baja-moderada (doctrina de entrenador publicada, no experimento).
+- Stewart AM, Hopkins WG (1997). Seasonal training and performance of competitive swimmers.
+  *Med Sci Sports Exerc* 29(10):1389-1392. DOI: 10.1097/00005768-199710000-00018. — 96
+  nadadores cumplen fielmente distancia/descanso prescritos (r=0,99) pero juzgan mal la
+  intensidad (kappa=0,39): el descanso es la variable que el nadador SÍ ejecuta con fidelidad.
+- Bossi AH, Naumann U, Passfield L, Hopker J (2023). Effects of individualising a fixed
+  percentage... *Eur J Appl Physiol* 124(4):1201-1216. DOI: 10.1007/s00421-023-05340-y. — en
+  ciclismo, anclar la intensidad a un referente individual redujo los FALLOS de ejecución
+  (44,2 %→0 %) aunque no la variabilidad de la adaptación: la individualización compra
+  ejecutabilidad.
+- Raimundo A, et al. (2022). Ya citado en `docs/metodologias/cuantificacion-dureza.md` §3 (Front
+  Physiol 13:952818, DOI: 10.3389/fphys.2022.952818) — reutilizado aquí sin re-verificar: 2,8×
+  más tiempo hasta el agotamiento cambiando SOLO el descanso (18" vs 9"), misma velocidad de repe.
 
 **Evidencia peer-reviewed (estructura de sesión — descansos Z5-Z8, techo de calentamiento,
 honestidad de la vuelta a la calma, foco técnico del triatleta; añadida 2026-07-17 vía
