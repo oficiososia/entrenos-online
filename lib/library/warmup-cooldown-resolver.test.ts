@@ -5,6 +5,7 @@ import {
   rescaleSwimNotation,
   rescaleDurationNotation,
   resolveScaledWarmupPiece,
+  resolveScaledWarmupSegments,
   scalingConfigForDiscipline,
   SWIM_WARMUP_SCALING,
   BIKE_RUN_WARMUP_SCALING,
@@ -350,6 +351,109 @@ describe("resolveScaledWarmupPiece — integración: nunca sirve un número sin 
     expect(res.notationRewritten).toBe(false);
     expect(res.text).toBe("600 AL PA VML resp C3");
     expect(res.amount).toBe(600); // NO el target teórico (760) — coherencia > precisión numérica
+  });
+});
+
+describe("resolveScaledWarmupSegments — una PIEZA de N series, no N piezas", () => {
+  /** Pieza compuesta de 3 series (1.000 m) en la gramática que el reescritor SÍ entiende. */
+  const TRES_SERIES = [
+    { text: "400Z1", amount: 400 },
+    { text: "4x50Z2 r=15\"", amount: 200 },
+    { text: "4x(50Z2+50Z3) r=10\"", amount: 400 },
+  ];
+
+  it("EL BUG: el ratio se aplica UNA vez al total, no una vez por serie", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: TRES_SERIES,
+      mainAmount: 2000, // 40% = 800 m para la pieza ENTERA
+      measure: "meters",
+      config: SWIM_WARMUP_SCALING,
+    });
+    expect(res.notationRewritten).toBe(true);
+    expect(res.totalOriginal).toBe(1000);
+    // Escalando serie a serie contra el MISMO principal (el bug), cada una
+    // pedía su propio 40% de 2.000 → 2.400 m para una pieza de 1.000.
+    // Repartido: 925 m (el target bruto es 800; sube a 925 porque `roundToUnit`
+    // no deja encoger los tramos que ya están en su unidad mínima de 25 m —
+    // los de activación. Es la cantidad REALMENTE servida, no el target).
+    expect(res.totalAmount).toBe(925);
+    expect(res.totalAmount).toBeLessThan(res.totalOriginal); // encoge, no crece
+    expect(res.segments).toHaveLength(3);
+  });
+
+  it("reparte en PROPORCIÓN a lo que pesa cada serie y conserva el orden", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: TRES_SERIES,
+      mainAmount: 5000, // target bruto 2.000, techo absoluto 1.200 → factor 1,2
+      measure: "meters",
+      config: SWIM_WARMUP_SCALING,
+    });
+    expect(res.notationRewritten).toBe(true);
+    // La serie que pesaba el doble sigue pesando el doble.
+    expect(res.segments[0]!.amount).toBeGreaterThan(res.segments[1]!.amount);
+    expect(res.segments[0]!.text.startsWith("4")).toBe(true); // sigue siendo el tramo continuo
+    expect(res.segments[1]!.text).toContain("4x"); // sigue siendo un 4x…
+    expect(res.segments[2]!.text).toContain("+"); // sigue siendo el compuesto
+    expect(res.totalAmount).toBe(
+      res.segments.reduce((acc, s) => acc + s.amount, 0),
+    );
+  });
+
+  it("TODO O NADA: si una sola serie no se puede reescribir, se sirven TODAS las originales", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: [
+        { text: "400Z1", amount: 400 },
+        { text: "600 AL PA VML resp C3", amount: 600 }, // notación real suya, fuera de la gramática
+      ],
+      mainAmount: 2000,
+      measure: "meters",
+      config: SWIM_WARMUP_SCALING,
+    });
+    expect(res.notationRewritten).toBe(false);
+    expect(res.wasScaled).toBe(false);
+    expect(res.segments.map((s) => s.text)).toEqual(["400Z1", "600 AL PA VML resp C3"]);
+    expect(res.totalAmount).toBe(1000); // el total de partida, no un target a medias
+  });
+
+  it("sin volumen de principal: se sirven las originales enteras", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: TRES_SERIES,
+      mainAmount: null,
+      measure: "meters",
+      config: SWIM_WARMUP_SCALING,
+    });
+    expect(res.wasScaled).toBe(false);
+    expect(res.segments).toEqual(TRES_SERIES.map((s) => ({ text: s.text, amount: s.amount })));
+  });
+
+  it("una serie con cantidad 0 invalida la pieza (no se puede repartir un total que no cuadra)", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: [
+        { text: "400Z1", amount: 400 },
+        { text: "4x50Z2 r=15\"", amount: 0 },
+      ],
+      mainAmount: 2000,
+      measure: "meters",
+      config: SWIM_WARMUP_SCALING,
+    });
+    expect(res.notationRewritten).toBe(false);
+    expect(res.segments[0]!.amount).toBe(400);
+  });
+
+  it("bici/carrera: mismo reparto sobre tramos en minutos", () => {
+    const res = resolveScaledWarmupSegments({
+      segments: [
+        { text: "10' Z1", amount: 600 },
+        { text: "5' Z2", amount: 300 },
+      ],
+      mainAmount: 3600, // 20% = 720 s sobre 900 s de partida
+      measure: "seconds",
+      config: BIKE_RUN_WARMUP_SCALING,
+    });
+    expect(res.notationRewritten).toBe(true);
+    expect(res.totalOriginal).toBe(900);
+    expect(res.totalAmount).toBeLessThan(900);
+    expect(res.segments[0]!.text).toMatch(/^\d+' Z1$/);
   });
 });
 

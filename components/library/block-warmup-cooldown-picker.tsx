@@ -52,6 +52,21 @@ const PIECE_KIND_LABEL: Record<string, string> = {
   activation: "Activación",
 };
 
+/**
+ * Una SERIE del calentamiento por defecto, tal como se sirve para este bloque.
+ * Un calentamiento del entrenador puede tener varias (su 23-12-2025 son cuatro
+ * series, 2.000 m); hasta 2026-08-12 el panel solo enseñaba el nombre de la
+ * pieza y el contenido no se veía en ninguna parte de esta pantalla.
+ */
+export interface WarmupSeriesPreview {
+  position: number;
+  text: string | null;
+  /** Metros (natación) o segundos (bici/carrera). */
+  amount: number | null;
+  /** `preset` = activación (la serie que empalma con el principal). */
+  swimRole: string | null;
+}
+
 interface BlockWarmupCooldownPickerProps {
   blockId: number;
   warmupOptions: WarmupCooldownOption[];
@@ -62,6 +77,8 @@ interface BlockWarmupCooldownPickerProps {
   readOnly?: boolean;
   /** Vista previa del calentamiento YA escalado a este bloque. Ver `ScaledWarmupPreview`. */
   scaledWarmupPreview?: ScaledWarmupPreview | null;
+  /** Series del calentamiento por defecto, en orden. Vacío = no mostrar nada. */
+  warmupSegments?: WarmupSeriesPreview[];
 }
 
 const NONE_VALUE = "__none__";
@@ -70,8 +87,47 @@ function formatScaledAmount(amount: number, measure: "meters" | "seconds"): stri
   return measure === "meters" ? formatVolume(amount) : formatDuration(amount);
 }
 
+function WarmupSeriesList({
+  segments,
+  measure,
+}: {
+  segments?: WarmupSeriesPreview[];
+  measure?: "meters" | "seconds";
+}) {
+  if (!segments || segments.length === 0) return null;
+  const unidad = measure ?? "meters";
+  return (
+    <ol className="mt-1 flex flex-col gap-1">
+      {segments.map((s) => (
+        <li
+          key={s.position}
+          className="flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5"
+        >
+          <span className="mt-px shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+            {s.position}
+          </span>
+          <span className="min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-foreground">
+            {s.text ?? "—"}
+          </span>
+          {s.swimRole === "preset" ? (
+            <span className="shrink-0 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+              Activación
+            </span>
+          ) : null}
+          {s.amount != null ? (
+            <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+              {formatScaledAmount(s.amount, unidad)}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function BlockWarmupCooldownPicker({
   blockId,
+  warmupSegments,
   warmupOptions,
   cooldownOptions,
   initialWarmupId,
@@ -206,6 +262,13 @@ export function BlockWarmupCooldownPicker({
             {formatScaledAmount(scaledWarmupPreview.original, scaledWarmupPreview.measure)}).
           </p>
         ) : null}
+        {/* EL CONTENIDO, no solo el nombre (2026-08-12). Hasta hoy este panel
+            enseñaba el NOMBRE de la pieza y nada más: con las piezas de una
+            sola serie eso casi bastaba, pero un calentamiento suyo real son
+            2.000 m en cuatro series y aquí no se veía ni una. Se listan las
+            series SERVIDAS (ya escaladas si el escalado tuvo efecto), en
+            orden, con la de activación marcada. */}
+        <WarmupSeriesList segments={warmupSegments} measure={scaledWarmupPreview?.measure} />
       </div>
 
       {/* Cooldown */}

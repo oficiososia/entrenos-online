@@ -322,7 +322,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
   let segQuery = supabase
     .from("session_segments")
     .select(
-      "session_id, segment_kind, custom_description, duration_seconds, volume_meters",
+      "session_id, position, segment_kind, custom_description, duration_seconds, volume_meters",
     )
     .eq("segment_kind", args.segmentKind);
 
@@ -388,11 +388,33 @@ export async function getWarmupOrCooldownTemplatesRaw(
   }
 
   // 4. Join + pivot por disciplina.
-  const segBySession = new Map<string, (typeof segRows)[number]>();
+  //
+  // UNA PIEZA PUEDE TENER N SERIES (arreglado 2026-08-12). Antes este Map
+  // guardaba UN segmento por sesión, así que de una pieza compuesta la lista
+  // enseñaba solo la ÚLTIMA serie y su volumen — el calentamiento de 2.000 m
+  // en cuatro series se veía como uno de 200 m. Ahora se agregan todas, en
+  // orden de `position`: el texto se une con " · " (el mismo separador que ya
+  // usan las piezas del catálogo y que entiende el tokenizador de
+  // `warmup-cooldown-resolver.ts`) y el volumen se SUMA.
+  type SegRow = (typeof segRows)[number];
+  const segsBySession = new Map<string, SegRow[]>();
   for (const s of segRows) {
-    // Cada plantilla tiene exactamente 1 segmento del kind; sesiones del coach
-    // también: el dialog crea sesiones de 1 segmento.
-    segBySession.set(s.session_id, s);
+    const list = segsBySession.get(s.session_id);
+    if (list) list.push(s);
+    else segsBySession.set(s.session_id, [s]);
+  }
+  const segBySession = new Map<
+    string,
+    { custom_description: string | null; volume_meters: number | null }
+  >();
+  for (const [sessionId, list] of segsBySession) {
+    const sorted = list.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const texts = sorted.map((s) => s.custom_description?.trim()).filter(Boolean) as string[];
+    const volumes = sorted.map((s) => s.volume_meters).filter((v): v is number => v != null);
+    segBySession.set(sessionId, {
+      custom_description: texts.length > 0 ? texts.join(" · ") : null,
+      volume_meters: volumes.length > 0 ? volumes.reduce((a, b) => a + b, 0) : null,
+    });
   }
 
   // Bucket sintético para las piezas MULTIDISCIPLINA (discipline_id IS NULL).

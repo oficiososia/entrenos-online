@@ -71,7 +71,7 @@ import {
   type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
 import {
-  resolveScaledWarmupPiece,
+  resolveScaledWarmupSegments,
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-cooldown-resolver";
@@ -86,6 +86,7 @@ import type { StructureStatus } from "@/lib/workouts/structure";
 import {
   BlockWarmupCooldownPicker,
   type WarmupCooldownOption,
+  type WarmupSeriesPreview,
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
@@ -292,7 +293,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       ? supabase
           .from("session_segments")
           .select(
-            "position, custom_description, duration_seconds, volume_meters, workouts(structure, description)",
+            "position, custom_description, duration_seconds, volume_meters, swim_role, workouts(structure, description)",
           )
           .eq("session_id", warmupSessionId)
           .order("position", { ascending: true })
@@ -301,7 +302,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       ? supabase
           .from("session_segments")
           .select(
-            "position, custom_description, duration_seconds, volume_meters, workouts(structure, description)",
+            "position, custom_description, duration_seconds, volume_meters, swim_role, workouts(structure, description)",
           )
           .eq("session_id", cooldownSessionId)
           .order("position", { ascending: true })
@@ -367,53 +368,65 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
    * pondría en boca del coach un número que él no ha fijado. Se sirve el
    * original tal cual, sin fingir precisión que no hay.
    *
-   * Escala la ÚNICA fila del calentamiento (el caso real de hoy: un
-   * segmento, sin `workout_id`, texto suelto en `custom_description`) UNA
-   * sola vez — el resultado alimenta TANTO el texto que compone
-   * `pieceToTrainingPeaks` como la nota numérica del panel "Calent./Vuelta"
-   * (más abajo), para que nunca puedan mostrar cifras distintas entre sí.
-   * `result.amount` es la cantidad REALMENTE alcanzada tras reescribir la
-   * notación (redondeo a 25m/1' por tramo, con suelo — `roundToUnit` en el
-   * resolutor): puede ser MAYOR que el target bruto de `scaleWarmupAmountToMain`
-   * cuando los tramos de activación ya están en su unidad mínima y no pueden
-   * encoger más — mostrar el target bruto en vez de esto sería, precisamente,
-   * el número que no coincide con lo que se sirve.
+   * Escala la pieza de calentamiento ENTERA (sus N series) UNA sola vez — el
+   * resultado alimenta TANTO el texto que compone `pieceToTrainingPeaks` como
+   * la nota numérica del panel "Calent./Vuelta" (más abajo), para que nunca
+   * puedan mostrar cifras distintas entre sí. `totalAmount` es la cantidad
+   * REALMENTE alcanzada tras reescribir la notación (redondeo a 25m/1' por
+   * tramo, con suelo — `roundToUnit` en el resolutor): puede ser MAYOR que el
+   * target bruto de `scaleWarmupAmountToMain` cuando los tramos de activación
+   * ya están en su unidad mínima y no pueden encoger más — mostrar el target
+   * bruto en vez de esto sería, precisamente, el número que no coincide con lo
+   * que se sirve.
    *
-   * Con >1 segmento no se escala: cada uno contra el mismo `mainAmount`
-   * sobre-inflaría el total, y no hay hoy ninguna pieza real con más de un
-   * segmento contra la que verificar otro criterio. Si el segmento
-   * referencia un `workout` con su propia `structure` (árbol de pasos), ese
-   * árbol también queda fuera de alcance — el resolutor solo reescribe
-   * notación de texto.
+   * N SERIES (2026-08-12): antes se rendía en cuanto la pieza tenía más de un
+   * segmento, porque escalar cada uno contra el mismo `mainAmount` inflaba el
+   * total tantas veces como series. `resolveScaledWarmupSegments` aplica el
+   * ratio UNA vez al total de la pieza y lo reparte entre las series en
+   * proporción — que es como el entrenador escribe de verdad sus
+   * calentamientos grandes (añadir series, nunca alargar una).
+   *
+   * Si CUALQUIER segmento referencia un `workout` con su propia `structure`
+   * (árbol de pasos), la pieza entera queda fuera de alcance: el resolutor solo
+   * reescribe notación de texto.
    */
-  function scaleSingleWarmupRow(
+  function scaleWarmupRows(
     rows: SegRow[] | null,
-  ): { original: number; result: ReturnType<typeof resolveScaledWarmupPiece> } | null {
+  ): { original: number; result: ReturnType<typeof resolveScaledWarmupSegments> } | null {
     if (!scaling || mainAmount == null) return null;
-    const sorted = rows ?? [];
-    if (sorted.length !== 1) return null;
-    const row = sorted[0]!;
-    const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
-    if (w) return null;
-    const originalAmount = scaling.measure === "meters" ? row.volume_meters : row.duration_seconds;
-    if (originalAmount == null || !(originalAmount > 0)) return null;
-    const result = resolveScaledWarmupPiece({
-      originalText: row.custom_description ?? "",
-      originalAmount,
+    const sorted = (rows ?? []).slice().sort((a, b) => a.position - b.position);
+    if (sorted.length === 0) return null;
+    const inputs: Array<{ text: string; amount: number }> = [];
+    for (const row of sorted) {
+      const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
+      if (w) return null;
+      const amount = scaling.measure === "meters" ? row.volume_meters : row.duration_seconds;
+      if (amount == null || !(amount > 0)) return null;
+      inputs.push({ text: row.custom_description ?? "", amount });
+    }
+    const result = resolveScaledWarmupSegments({
+      segments: inputs,
       mainAmount,
       measure: scaling.measure,
       config: scaling.config,
     });
-    return { original: originalAmount, result };
+    return { original: result.totalOriginal, result };
   }
-  const warmupScaled = scaleSingleWarmupRow(warmupPieceRes.data as SegRow[] | null);
+  const warmupScaled = scaleWarmupRows(warmupPieceRes.data as SegRow[] | null);
 
-  function toPieceSegments(rows: SegRow[] | null, singleRowOverrideText?: string): PieceSegment[] {
+  /**
+   * `overrideTexts` sustituye el texto de CADA serie, en el mismo orden por
+   * `position`. Solo se aplica cuando el escalado cubrió la pieza entera (es
+   * todo-o-nada en el resolutor), así que no puede mezclar series escaladas
+   * con series originales.
+   */
+  function toPieceSegments(rows: SegRow[] | null, overrideTexts?: string[]): PieceSegment[] {
     const sorted = (rows ?? []).slice().sort((a, b) => a.position - b.position);
-    return sorted.map((row) => {
+    const useOverride = overrideTexts != null && overrideTexts.length === sorted.length;
+    return sorted.map((row, i) => {
       const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
-      if (singleRowOverrideText !== undefined && !w && sorted.length === 1) {
-        return { structure: undefined, text: singleRowOverrideText };
+      if (useOverride && !w) {
+        return { structure: undefined, text: overrideTexts[i]! };
       }
       return {
         structure: w?.structure,
@@ -424,7 +437,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const warmupPiece: TrainingPeaksDual | null =
     pieceDiscipline && warmupSessionId
       ? pieceToTrainingPeaks(
-          toPieceSegments(warmupPieceRes.data as SegRow[] | null, warmupScaled?.result.text),
+          toPieceSegments(
+            warmupPieceRes.data as SegRow[] | null,
+            warmupScaled?.result.wasScaled
+              ? warmupScaled.result.segments.map((s) => s.text)
+              : undefined,
+          ),
           pieceDiscipline,
         )
       : null;
@@ -449,8 +467,38 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   }
   const warmupScalePreview: WarmupScalePreview | null =
     warmupScaled && warmupScaled.result.wasScaled && scaling
-      ? { original: warmupScaled.original, scaled: warmupScaled.result.amount, measure: scaling.measure }
+      ? {
+          original: warmupScaled.original,
+          scaled: warmupScaled.result.totalAmount,
+          measure: scaling.measure,
+        }
       : null;
+
+  /**
+   * LAS SERIES DEL CALENTAMIENTO, para que se VEAN en el panel (2026-08-12).
+   * Hasta hoy este panel solo pintaba el NOMBRE de la pieza asociada — con
+   * piezas de una sola serie casi bastaba, pero sus calentamientos reales son
+   * de varias (el del 23-12-2025 son 2.000 m en cuatro) y el contenido no
+   * aparecía en ninguna parte de esta pantalla, solo dentro del texto que
+   * copian los botones. Se listan las series SERVIDAS: si el escalado tuvo
+   * efecto, los textos y cantidades ya escalados; si no (su notación real casi
+   * nunca entra en la gramática del reescritor), los originales.
+   */
+  const warmupSeriesPreview: WarmupSeriesPreview[] = (() => {
+    const rows = ((warmupPieceRes.data ?? []) as Array<SegRow & { swim_role?: string | null }>)
+      .slice()
+      .sort((a, b) => a.position - b.position);
+    if (rows.length === 0) return [];
+    const escaladas = warmupScaled?.result.wasScaled ? warmupScaled.result.segments : null;
+    return rows.map((row, i) => ({
+      position: row.position,
+      text: escaladas?.[i]?.text ?? row.custom_description,
+      amount:
+        escaladas?.[i]?.amount ??
+        (scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters),
+      swimRole: row.swim_role ?? null,
+    }));
+  })();
 
   // Ladder rungs — all workouts ordered by variation_index.
   const ladderRungs: LadderRung[] = (workoutsRes.data ?? []).map((w) => ({
@@ -714,6 +762,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           initialCooldownId={b.default_cooldown_session_id}
           readOnly={isCanonical}
           scaledWarmupPreview={warmupScalePreview}
+          warmupSegments={warmupSeriesPreview}
         />
       </>
     ),

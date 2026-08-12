@@ -110,11 +110,18 @@ async function disciplineIdFromCode(code: string): Promise<number | null> {
 
 interface TemplatePick {
   session_id: string;
-  segment: {
+  /**
+   * TODAS las series de la pieza, en orden de `position`. Una pieza de
+   * calentamiento del entrenador puede tener VARIAS (su calentamiento del
+   * 23-12-2025 son 2.000 m en cuatro series). Antes esto era UN solo segmento
+   * y las demás series se perdían en silencio al construir la sesión.
+   */
+  segments: Array<{
     custom_description: string | null;
     duration_seconds: number | null;
     volume_meters: number | null;
-  };
+    swim_role: string | null;
+  }>;
 }
 
 /** Banda de tamaño que le toca a la PREPARACIÓN de una sesión de N segundos. */
@@ -196,7 +203,9 @@ async function pickTemplateForSegment(
   const sessionIds = candidatas.map((s) => s.id);
   const { data: segs } = await supabase
     .from("session_segments")
-    .select("session_id, segment_kind, custom_description, duration_seconds, volume_meters")
+    .select(
+      "session_id, position, segment_kind, custom_description, duration_seconds, volume_meters, swim_role",
+    )
     .in("session_id", sessionIds);
 
   const segments = segs ?? [];
@@ -210,33 +219,50 @@ async function pickTemplateForSegment(
     usosById.set(s.id, s.historical_uses ?? 0);
   }
 
-  // Ordenar por |total - target|, fallback a duration_seconds del segmento.
+  // LA UNIDAD DE ELECCIÓN ES LA PIEZA, NO EL SEGMENTO (arreglado 2026-08-12).
+  // Antes se puntuaba segmento a segmento y se devolvía el mejor: de una pieza
+  // compuesta entraba UNA serie en la sesión y las otras se perdían sin log.
+  // Ahora se agrupa primero por pieza, se puntúa la pieza entera, y la ganadora
+  // entra COMPLETA con sus N series en orden.
+  const byPiece = new Map<string, typeof segments>();
+  for (const seg of segments) {
+    const list = byPiece.get(seg.session_id);
+    if (list) list.push(seg);
+    else byPiece.set(seg.session_id, [seg]);
+  }
+
+  // Ordenar por |total - target|, fallback a la SUMA de duration_seconds de sus
+  // series (antes era la de un segmento suelto: con varias series se quedaba corta).
   type Scored = {
     pick: TemplatePick;
     score: number;
   };
-  const scored: Scored[] = segments.map((seg) => {
-    const total = totalById.get(seg.session_id);
-    const reference = total ?? seg.duration_seconds ?? 0;
+  const scored: Scored[] = [];
+  for (const [sessionId, list] of byPiece) {
+    const sorted = list.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const total = totalById.get(sessionId);
+    const ownSum = sorted.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
+    const reference = total ?? ownSum;
     // En la activación la duración no discrimina (la mayoría no la tiene
     // escrita: el entrenador no prescribe el descanso entre progresivos), así
     // que manda la frecuencia — negada para que ordene igual, de menor a mayor.
     const score =
       pieceKind === "activation"
-        ? -(usosById.get(seg.session_id) ?? 0)
+        ? -(usosById.get(sessionId) ?? 0)
         : Math.abs(reference - targetSeconds);
-    return {
+    scored.push({
       pick: {
-        session_id: seg.session_id,
-        segment: {
+        session_id: sessionId,
+        segments: sorted.map((seg) => ({
           custom_description: seg.custom_description,
           duration_seconds: seg.duration_seconds,
           volume_meters: seg.volume_meters,
-        },
+          swim_role: (seg as { swim_role?: string | null }).swim_role ?? null,
+        })),
       },
       score,
-    };
-  });
+    });
+  }
   scored.sort((a, b) => a.score - b.score);
   return scored[0]?.pick ?? null;
 }
@@ -335,11 +361,15 @@ export async function createSessionFromMain(
     sessionName ??
     `Sesión ${disciplineCode} · ${new Date().toISOString().slice(0, 10)}`;
 
+  // Suma de TODAS las series de cada pieza (una pieza puede traer varias).
+  const pieceSeconds = (pick: TemplatePick | null) =>
+    (pick?.segments ?? []).reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
+
   const totalEstimate =
-    (preparationPick?.segment.duration_seconds ?? 0) +
-    (activationPick?.segment.duration_seconds ?? 0) +
+    pieceSeconds(preparationPick) +
+    pieceSeconds(activationPick) +
     (main.duration_seconds ?? 0) +
-    (cooldownPick?.segment.duration_seconds ?? 0);
+    pieceSeconds(cooldownPick);
 
   const { data: inserted, error: insertSessErr } = await supabase
     .from("workout_sessions")
@@ -369,24 +399,44 @@ export async function createSessionFromMain(
     custom_description: string | null;
     duration_seconds: number | null;
     volume_meters: number | null;
+    swim_role?: string | null;
   }> = [];
 
+  // POSICIÓN CORRELATIVA (antes cableada 1/2/3/4). Una pieza de calentamiento
+  // puede traer N series — su calentamiento del 23-12-2025 son cuatro — y con
+  // las posiciones fijas la segunda serie pisaba a la activación. El contador
+  // recorre todo lo que se inserte, venga de una pieza de una serie o de diez.
+  let position = 0;
+  const nextPosition = () => ++position;
+
+  /** Vuelca TODAS las series de una pieza elegida, en su orden. */
+  const pushPiece = (pick: TemplatePick, segmentKind: SegmentKind) => {
+    for (const seg of pick.segments) {
+      segmentsToInsert.push({
+        session_id: sessionId,
+        position: nextPosition(),
+        segment_kind: segmentKind,
+        workout_id: null,
+        custom_description: seg.custom_description,
+        duration_seconds: seg.duration_seconds,
+        volume_meters: seg.volume_meters,
+        // El rol fino (preparación/activación por SERIE) viaja con la serie:
+        // sin esto, una pieza compuesta llega a la sesión sin saber cuál de sus
+        // series es la que empalma con el principal.
+        swim_role: seg.swim_role,
+      });
+    }
+  };
+
   // Preparación — soltar. `segment_kind` va como "warmup" porque es el único
-  // valor que admite el check; el rol fino vive en la pieza (`piece_kind`).
+  // valor que admite el check; el rol fino vive en la pieza (`piece_kind`) y,
+  // por serie, en `session_segments.swim_role`.
   if (preparationPick) {
-    segmentsToInsert.push({
-      session_id: sessionId,
-      position: 1,
-      segment_kind: "warmup",
-      workout_id: null,
-      custom_description: preparationPick.segment.custom_description,
-      duration_seconds: preparationPick.segment.duration_seconds,
-      volume_meters: preparationPick.segment.volume_meters,
-    });
+    pushPiece(preparationPick, "warmup");
   } else {
     segmentsToInsert.push({
       session_id: sessionId,
-      position: 1,
+      position: nextPosition(),
       segment_kind: "free",
       workout_id: null,
       custom_description: FALLBACK_WARMUP[disciplineCode],
@@ -398,21 +448,13 @@ export async function createSessionFromMain(
   // Activación — los toques que preparan el trabajo. Puede no existir: en
   // Z1-Z2 no se pone, y en bici el 73% de sus sesiones no la lleva escrita.
   if (activationPick) {
-    segmentsToInsert.push({
-      session_id: sessionId,
-      position: 2,
-      segment_kind: "warmup",
-      workout_id: null,
-      custom_description: activationPick.segment.custom_description,
-      duration_seconds: activationPick.segment.duration_seconds,
-      volume_meters: activationPick.segment.volume_meters,
-    });
+    pushPiece(activationPick, "warmup");
   }
 
   // Main
   segmentsToInsert.push({
     session_id: sessionId,
-    position: activationPick ? 3 : 2,
+    position: nextPosition(),
     segment_kind: "main",
     workout_id: main.workout_id,
     custom_description: null,
@@ -422,19 +464,11 @@ export async function createSessionFromMain(
 
   // Cooldown
   if (cooldownPick) {
-    segmentsToInsert.push({
-      session_id: sessionId,
-      position: activationPick ? 4 : 3,
-      segment_kind: "cooldown",
-      workout_id: null,
-      custom_description: cooldownPick.segment.custom_description,
-      duration_seconds: cooldownPick.segment.duration_seconds,
-      volume_meters: cooldownPick.segment.volume_meters,
-    });
+    pushPiece(cooldownPick, "cooldown");
   } else {
     segmentsToInsert.push({
       session_id: sessionId,
-      position: activationPick ? 4 : 3,
+      position: nextPosition(),
       segment_kind: "free",
       workout_id: null,
       custom_description: FALLBACK_COOLDOWN[disciplineCode],

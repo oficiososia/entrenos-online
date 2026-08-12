@@ -424,6 +424,11 @@ export interface ScaledWarmupPiece {
  * el principal no tiene volumen válido, o la notación no se puede reescribir
  * con fidelidad, sirve el original COMPLETO (texto y cantidad juntos) — nunca
  * una cantidad escalada acompañada de un texto que describe otra cosa.
+ *
+ * Caso de UNA serie. Para una pieza COMPUESTA (varias `session_segments`, que
+ * es como el entrenador escribe de verdad sus calentamientos grandes) usa
+ * `resolveScaledWarmupSegments` — escalar cada serie por separado contra el
+ * MISMO principal multiplicaría el calentamiento por el número de series.
  */
 export function resolveScaledWarmupPiece(params: {
   originalText: string;
@@ -433,24 +438,106 @@ export function resolveScaledWarmupPiece(params: {
   config: WarmupScalingConfig;
 }): ScaledWarmupPiece {
   const { originalText, originalAmount, mainAmount, measure, config } = params;
-  const target = scaleWarmupAmountToMain(originalAmount, mainAmount, config);
-  if (!target.scaled) {
-    return { text: originalText, amount: originalAmount, wasScaled: false, notationRewritten: false };
-  }
-
-  const notation =
-    measure === "meters"
-      ? rescaleSwimNotation(originalText, originalAmount, target.amount)
-      : rescaleDurationNotation(originalText, originalAmount, target.amount);
-
-  if (!notation.rewritten) {
-    return { text: originalText, amount: originalAmount, wasScaled: false, notationRewritten: false };
-  }
-
+  const multi = resolveScaledWarmupSegments({
+    segments: [{ text: originalText, amount: originalAmount }],
+    mainAmount,
+    measure,
+    config,
+  });
+  const only = multi.segments[0]!;
   return {
-    text: notation.text,
-    amount: notation.amount,
-    wasScaled: notation.amount !== originalAmount,
+    text: only.text,
+    amount: only.amount,
+    wasScaled: multi.wasScaled,
+    notationRewritten: multi.notationRewritten,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Piezas COMPUESTAS: una pieza, N series                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Una serie de la pieza: su texto y su cantidad (metros o segundos). */
+export interface WarmupSegmentInput {
+  text: string;
+  amount: number;
+}
+
+export interface ScaledWarmupSegments {
+  /** Una entrada por serie, en el MISMO orden de entrada. */
+  segments: Array<{ text: string; amount: number }>;
+  /** Suma de las cantidades de partida. */
+  totalOriginal: number;
+  /** Suma de las cantidades servidas (== `totalOriginal` si no se escaló). */
+  totalAmount: number;
+  /** true si el total servido acabó siendo distinto del de partida. */
+  wasScaled: boolean;
+  /** true solo si TODAS las series se reescribieron con fidelidad. */
+  notationRewritten: boolean;
+}
+
+/**
+ * Escala una pieza de calentamiento de N series al tamaño del principal.
+ *
+ * POR QUÉ EXISTE (2026-08-12): sus calentamientos reales son de varias series
+ * — el del 23-12-2025 son 2.000 m en cuatro — y el catálogo los tenía
+ * trinchados en piezas de una sola serie. Al recomponerlos, los dos únicos
+ * llamantes del escalado escalaban CADA segmento `warmup` contra el volumen
+ * ENTERO del principal: cuatro series salían a 4 × 40% = 160% del principal.
+ * Aquí el ratio se aplica UNA vez, al TOTAL de la pieza, y se reparte entre
+ * las series en proporción a lo que cada una pesa.
+ *
+ * TODO O NADA, como la versión de una serie: si CUALQUIER serie no se puede
+ * reescribir con fidelidad (o la pieza no tiene cantidades válidas), se
+ * devuelven TODAS las series originales, con sus textos y sus cantidades. Una
+ * pieza medio escalada mentiría sobre su propio total.
+ *
+ * NO clasifica ni protege la activación de forma explícita: la protección
+ * emerge del redondeo por tramo (`roundToUnit`, 25 m / 1'), igual que en la
+ * versión de una serie. Si el entrenador quiere que la activación NO encoja
+ * nunca, eso es un parámetro de doctrina que fija él, no el agente.
+ */
+export function resolveScaledWarmupSegments(params: {
+  segments: readonly WarmupSegmentInput[];
+  mainAmount: number | null | undefined;
+  measure: WarmupMeasureUnit;
+  config: WarmupScalingConfig;
+}): ScaledWarmupSegments {
+  const { segments, mainAmount, measure, config } = params;
+
+  const originals = segments.map((s) => ({ text: s.text, amount: s.amount }));
+  const totalOriginal = originals.reduce((acc, s) => acc + (s.amount > 0 ? s.amount : 0), 0);
+  const bail = (): ScaledWarmupSegments => ({
+    segments: originals,
+    totalOriginal,
+    totalAmount: totalOriginal,
+    wasScaled: false,
+    notationRewritten: false,
+  });
+
+  if (originals.length === 0) return bail();
+  if (originals.some((s) => !(s.amount > 0))) return bail();
+
+  const target = scaleWarmupAmountToMain(totalOriginal, mainAmount, config);
+  if (!target.scaled) return bail();
+
+  const factor = target.amount / totalOriginal;
+  const rescale = measure === "meters" ? rescaleSwimNotation : rescaleDurationNotation;
+
+  const out: Array<{ text: string; amount: number }> = [];
+  for (const seg of originals) {
+    const segTarget = Math.round(seg.amount * factor);
+    const notation = rescale(seg.text, seg.amount, segTarget);
+    if (!notation.rewritten) return bail(); // una sola serie infiel invalida la pieza entera
+    out.push({ text: notation.text, amount: notation.amount });
+  }
+
+  const totalAmount = out.reduce((acc, s) => acc + s.amount, 0);
+  return {
+    segments: out,
+    totalOriginal,
+    totalAmount,
+    wasScaled: totalAmount !== totalOriginal,
     notationRewritten: true,
   };
 }

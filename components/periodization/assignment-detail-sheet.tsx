@@ -26,8 +26,9 @@ import {
 } from "@/lib/export/trainingpeaks";
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { AUTO_RAMP_SOURCE } from "@/lib/workouts/warmup-ramp";
 import {
-  resolveScaledWarmupPiece,
+  resolveScaledWarmupSegments,
   scalingConfigForDiscipline,
 } from "@/lib/library/warmup-cooldown-resolver";
 import {
@@ -205,24 +206,51 @@ function scaleWarmupForDisplay(
     }, 0);
   if (!(mainAmount > 0)) return segments;
 
-  return segments.map((seg) => {
-    if (seg.segment_kind !== "warmup" || seg.workout != null) return seg;
-    const originalAmount = measure === "meters" ? seg.volume_meters : seg.duration_seconds;
-    const result = resolveScaledWarmupPiece({
-      originalText: seg.custom_description ?? "",
-      originalAmount: originalAmount ?? 0,
-      mainAmount,
-      measure,
-      config,
-    });
-    if (!result.wasScaled) return seg;
-    return {
+  // EL CALENTAMIENTO ES UNA PIEZA, NO N PIEZAS (arreglado 2026-08-12). Una
+  // sesión ya trae HOY dos segmentos `warmup` (preparación + activación, ver
+  // `createSessionFromMain`), y al recomponer sus calentamientos reales desde
+  // el histórico serán tres o cuatro. Escalando segmento a segmento, cada uno
+  // pedía el 40% del principal por su cuenta: cuatro series = 160%. El ratio
+  // se aplica UNA vez al TOTAL y se reparte (`resolveScaledWarmupSegments`).
+  //
+  // Fuera del reparto quedan (y se sirven intactos):
+  //  - los segmentos con `workout` (árbol de pasos: el resolutor solo reescribe
+  //    notación de texto),
+  //  - los tramos SINTÉTICOS de la rampa (`AUTO_RAMP_SOURCE`), que no son
+  //    contenido del entrenador sino puente/piso añadidos por el motor.
+  const idxs: number[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    if (seg.segment_kind !== "warmup") continue;
+    if (seg.workout != null || seg.source === AUTO_RAMP_SOURCE) return segments;
+    idxs.push(i);
+  }
+  if (idxs.length === 0) return segments;
+
+  const scaled = resolveScaledWarmupSegments({
+    segments: idxs.map((i) => {
+      const seg = segments[i]!;
+      const own = measure === "meters" ? seg.volume_meters : seg.duration_seconds;
+      return { text: seg.custom_description ?? "", amount: own ?? 0 };
+    }),
+    mainAmount,
+    measure,
+    config,
+  });
+  if (!scaled.wasScaled) return segments;
+
+  const out = segments.slice();
+  idxs.forEach((segIdx, k) => {
+    const seg = out[segIdx]!;
+    const s = scaled.segments[k]!;
+    out[segIdx] = {
       ...seg,
-      custom_description: result.text,
-      duration_seconds: measure === "seconds" ? result.amount : seg.duration_seconds,
-      volume_meters: measure === "meters" ? result.amount : seg.volume_meters,
+      custom_description: s.text,
+      duration_seconds: measure === "seconds" ? s.amount : seg.duration_seconds,
+      volume_meters: measure === "meters" ? s.amount : seg.volume_meters,
     };
   });
+  return out;
 }
 
 function statusLabel(status: AssignmentRow["status"]): string {
