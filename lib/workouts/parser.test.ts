@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
+import { measureHardness } from "@/lib/workouts/hardness"
 import { isValidStructure, type Step } from "@/lib/workouts/structure"
 
 /* -------------------------------------------------------------------------- */
@@ -1051,15 +1052,36 @@ describe("VARIAS SERIES — un calentamiento es un bloque con series dentro", ()
     expect(totalMetros(r.structure!.steps)).toBe(2000)
   })
 
-  it("la notación sin traducir NO se adivina: sale a la nota, no a la estructura", () => {
+  it("con el vocabulario cerrado, este calentamiento se entiende ENTERO", () => {
+    // Fue el ejemplo que quedaba a medias: `AL PA` se tradujo el 2026-08-12,
+    // y con `CL` = ciclos y `PROG 1-4` = progresión autorregulada ya no queda
+    // ni una palabra suya sin sitio en la estructura.
     const r = parseWorkoutDescription(CAL_23_12, "natacion")
-    expect(r.status).toBe("partial")
-    // `5CL…` (largos, no metros) y `PROG 1-4` siguen SIN traducir: a la nota.
-    for (const t of ["5CLPROG", "PROG 1-4"]) expect(r.executionNotes).toContain(t)
-    // `AL PA` sí está traducido desde el 2026-08-12: ya no es nota, es material.
-    expect(r.executionNotes).not.toContain("AL PA")
+    expect(r.status).toBe("parsed")
+    expect(r.executionNotes).toBeUndefined()
     const serie2 = r.structure!.steps.find((s) => s.distance_m === 800)
     expect(serie2?.equipment).toEqual(["aletas", "palas"])
+    const serie4 = r.structure!.steps.at(-1)!
+    expect(serie4.progression).toEqual({ kind: "autorregulada", over_reps: 4 })
+  })
+
+  it("`2x200 5CLPROG-5CLZ1` reparte cada 200 en dos mitades, sin tocar la dosis", () => {
+    // `CL` son CICLOS (corrección suya del 2026-08-12). Cinco ciclos de una
+    // cosa y cinco de otra dentro del 200 = mitad y mitad, sin saber cuánto
+    // avanza un ciclo ni cuánto mide la piscina.
+    const r = parseWorkoutDescription(CAL_23_12, "natacion")
+    const serie3 = r.structure!.steps.find(
+      (s) => s.type === "repeat" && s.reps === 2 && s.children?.length === 2,
+    )!
+    const [prog, suave] = serie3.children!
+    expect(prog!.distance_m).toBe(100)
+    expect(suave!.distance_m).toBe(100)
+    expect(prog!.target?.modifier).toContain("PROG")
+    expect(suave!.target?.zone).toBe("Z1")
+    // El conteo de ciclos es la información que no cabe en la medida.
+    expect(prog!.note).toContain("5 ciclos")
+    // Y NO es crol: `CL` estuvo unas horas traducido como estilo, y era falso.
+    expect(prog!.stroke).toBeUndefined()
   })
 
   it("la barra SIN espacios sigue siendo descanso, no separador de serie", () => {
@@ -1159,7 +1181,11 @@ describe("ALTERNANCIA — `4/` y `1-`: una de cada", () => {
     const ciclo = r.structure!.steps[0]!
     expect(ciclo.type).toBe("repeat")
     expect(ciclo.reps).toBe(2) // 8 repes / 4 contenidos = 2 vueltas
-    expect(ciclo.children!.filter((s) => s.type === "interval")).toHaveLength(4)
+    // CINCO tramos, no cuatro: el contenido `5 CL PROG - 5 CL Z1` es a su vez
+    // una alternancia POR CICLOS y reparte esa repetición de 100 en 50 y 50.
+    const tramos = ciclo.children!.filter((s) => s.type === "interval")
+    expect(tramos).toHaveLength(5)
+    expect(tramos.map((s) => s.distance_m)).toEqual([100, 50, 50, 100, 100])
   })
 
   it("si el ciclo no cabe entero en las repeticiones, NO se fuerza", () => {
@@ -1230,5 +1256,222 @@ describe("LOCOMOTOR — una estructura generable, no una etiqueta", () => {
     const r = parseWorkoutDescription("600 LOCOMOTOR Z1-Z2", "natacion")
     expect(totalMetros(r.structure?.steps ?? [])).toBe(0)
     expect(r.warnings.join(" ")).toContain("LOCOMOTOR de 600 m")
+  })
+})
+
+describe("CICLOS — `CL` son ciclos, no crol (corrección del entrenador 2026-08-12)", () => {
+  it("`CL` NO marca el estilo: un `5CL` ya no dice que el tramo se nada a crol", () => {
+    // Estuvo unas horas traducido como `stroke: crol` y era falso: el mismo
+    // texto lo escribe él con palabras — `5 ciclos Z1 - 5 ciclos prog Z3`.
+    const r = parseWorkoutDescription("200 5CL PROG - 5CL Z1", "natacion")
+    for (const s of r.structure!.steps) expect(s.stroke).toBeUndefined()
+  })
+
+  it("`CR` sí sigue siendo crol: la corrección es solo de `CL`", () => {
+    const r = parseWorkoutDescription('4x100/10" CR Z1', "natacion")
+    expect(r.structure!.steps[0]!.children![0]!.stroke).toBe("crol")
+  })
+
+  it("`200 10 CL PROG - 10 CL Z1`: mitad y mitad, y la dosis sigue siendo 200", () => {
+    const r = parseWorkoutDescription("200 10 CL PROG -10 CL Z1", "natacion")
+    const pasos = r.structure!.steps
+    expect(totalMetros(pasos)).toBe(200) // la cabecera cierra la dosis
+    expect(pasos.map((s) => s.distance_m)).toEqual([100, 100])
+    expect(pasos[0]!.target?.modifier).toContain("PROG")
+    expect(pasos[1]!.target?.zone).toBe("Z1")
+    expect(pasos.every((s) => s.note?.includes("ciclos"))).toBe(true)
+  })
+
+  it("una pieza de TIEMPO se reparte igual: `6' 10 CL Z1 - 10CL PROG` son 180 s y 180 s", () => {
+    const r = parseWorkoutDescription("6' 10 CL Z1 - 10CL PROG", "natacion")
+    expect(r.structure!.steps.map((s) => s.duration_s)).toEqual([180, 180])
+  })
+
+  it("los ciclos NUNCA se leen como metros: un `10 CL` no es un tramo de 10 m", () => {
+    // Sin tapar el contador, `swimPieceStarts` veía dos tramos de 10 m dentro
+    // de la pieza — diez metros inventados donde hay un contador.
+    const r = parseWorkoutDescription("200 10 CL PROG -10 CL Z1", "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(200)
+    expect(r.structure!.steps.some((s) => s.distance_m === 10)).toBe(false)
+  })
+
+  it("si el reparto no cae en largos, NO se fuerza: la pieza conserva su dosis", () => {
+    // `400` entre 5 y 10 ciclos serían 133,33 m. Sin regla suya, no se inventa.
+    const r = parseWorkoutDescription('400/20" 5CL PROG - 10CL Z1', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(400)
+    expect(r.structure!.steps.filter((s) => s.type === "interval")).toHaveLength(1)
+    expect(r.status).toBe("partial")
+    expect(r.warnings.join(" ")).toContain("ciclos")
+  })
+
+  it("con una pieza DELANTE, la que alterna es la última: `2x 200 resp C3-C5 200 10CL…`", () => {
+    // El `200` escondido delante no puede colarse como vocabulario de la pieza
+    // que alterna: si se cuela, el bloque mide 2×200 donde son 2×400.
+    const r = parseWorkoutDescription(
+      '2x 200 resp C3-C5 200 10 CL PROG -10 CL Z1',
+      "natacion",
+    )
+    expect(totalMetros(r.structure!.steps)).toBe(800)
+    const hijos = r.structure!.steps[0]!.children!
+    expect(hijos.map((s) => s.distance_m)).toEqual([200, 100, 100])
+  })
+
+  it("`5 ciclos` escrito con palabras es lo mismo que `5CL`", () => {
+    const r = parseWorkoutDescription("200 5 ciclos Z1 - 5 ciclos PROG", "natacion")
+    expect(r.structure!.steps.map((s) => s.distance_m)).toEqual([100, 100])
+  })
+})
+
+describe("ORDINALES — `1º 2º 3º` es la misma alternancia que `1-`", () => {
+  // Confirmado por el entrenador el 2026-08-12, sin matices. Formas suyas
+  // barridas sobre el corpus entero: `1º`, `1º.`, `1ª`, `1.`, y ninguna más.
+  it("`4x300/20" + '" 1º … 2º … 3º … 4º …`: cuatro repes distintas, 1.200 m exactos', () => {
+    const r = parseWorkoutDescription(
+      '4x300/20" 1º Z1 2º 25 DESC - 75 Z1 3º 25 PN ESP - 75 Z1 4º 100 EST - 200 PROG Z2',
+      "natacion",
+    )
+    expect(totalMetros(r.structure!.steps)).toBe(1200) // 4 × 300, ni un metro más
+    // La 1ª es un Z1 liso; la 4ª sí desglosa y cuadra (100 + 200 = 300).
+    expect(r.structure!.steps[0]!.target?.zone).toBe("Z1")
+  })
+
+  it("`1º.` con punto y `1ª` femenino son la misma marca", () => {
+    for (const txt of [
+      '6x100/10" 1º RESP C3 / 2º Z1',
+      '6x100/10" 1º. RESP C3 2º. Z1',
+      '6x100/10" 1ª RESP C3 2ª Z1',
+      '6x100/10" 1. RESP C3 1. Z1',
+    ]) {
+      const r = parseWorkoutDescription(txt, "natacion")
+      expect(totalMetros(r.structure!.steps)).toBe(600)
+      expect(r.structure!.steps[0]!.reps).toBe(3) // 6 repes / 2 contenidos
+    }
+  })
+
+  it("`1ª fase / 2ª fase` NO es alternancia: son las fases de la brazada", () => {
+    const r = parseWorkoutDescription(
+      '4x50/10" remadas. 1ªfase / 2ª fase / 3ªfase',
+      "natacion",
+    )
+    expect(totalMetros(r.structure!.steps)).toBe(200) // 4 × 50, sin repartir
+    expect(r.structure!.steps[0]!.reps).toBe(4)
+  })
+
+  it("CUATRO ordinales para TRES repeticiones se rechaza", () => {
+    // Su propia inconsistencia: `3x800/30" 1º … 2º … 3º … 4º …`. 4 no divide
+    // a 3, así que el candado del ciclo tumba la región entera.
+    const r = parseWorkoutDescription(
+      '3x800/30" 1º 150Z1 150Z2 2º LOCOMOTOR Z1-Z2 3º 100Z1-100Z2 4º 200Z1-200Z2',
+      "natacion",
+    )
+    expect(totalMetros(r.structure?.steps ?? [])).not.toBe(2400)
+  })
+
+  it("un decimal no es un ordinal: `1.` exige que detrás NO vaya un dígito", () => {
+    const r = parseWorkoutDescription("2.5 km Z2", "carrera")
+    expect(r.structure!.steps[0]!.distance_m).toBe(2500)
+  })
+})
+
+describe("PROG 1-N — progresión AUTORREGULADA, no una rampa prescrita", () => {
+  // Doctrina suya: el destino es SU ritmo de entrenamiento, y el `1-4` dice
+  // sobre cuántas repeticiones se reparte la subida.
+  it("`8x50/10\" prog 1-4` va al campo del repeat, no a un modificador de texto", () => {
+    const r = parseWorkoutDescription('8x50/10" prog 1-4', "natacion")
+    const rep = r.structure!.steps[0]!
+    expect(rep.progression).toEqual({ kind: "autorregulada", over_reps: 4 })
+    // Ya no está aplanada a texto: eso era lo que la hacía invisible.
+    expect(rep.children![0]!.target?.modifier).toBeUndefined()
+    expect(totalMetros(r.structure!.steps)).toBe(400)
+  })
+
+  it("`over_reps` NO es el nº de repeticiones: en `6x50 prog 1-3` son seis y tres", () => {
+    const r = parseWorkoutDescription('6x50/10" prog 1-3', "natacion")
+    expect(r.structure!.steps[0]!.reps).toBe(6)
+    expect(r.structure!.steps[0]!.progression?.over_reps).toBe(3)
+  })
+
+  it("su progresión DE la progresión se ve sola: `1-3` en la semana 1, `1-4` en la 3", () => {
+    const s1 = parseWorkoutDescription('6x50/10" prog 1-3', "natacion")
+    const s3 = parseWorkoutDescription('8x50/10" prog 1-4', "natacion")
+    expect(s1.structure!.steps[0]!.progression?.over_reps).toBe(3)
+    expect(s3.structure!.steps[0]!.progression?.over_reps).toBe(4)
+  })
+
+  it("con reps anidadas cuelga de la serie INTERNA: `2x 4x100 prog 1-4`", () => {
+    const r = parseWorkoutDescription('2x 4x100/20" prog 1-4', "natacion")
+    const fuera = r.structure!.steps[0]!
+    expect(fuera.progression).toBeUndefined() // no progresa ENTRE las dos series
+    expect(fuera.children![0]!.progression?.over_reps).toBe(4)
+  })
+
+  it("la dureza NO sube por una progresión autorregulada", () => {
+    // Es preparación, no estímulo dosificado. Si contara como trabajo extra,
+    // sobreestimaría todos sus calentamientos.
+    const con = parseWorkoutDescription('8x50/10" prog 1-4', "natacion")
+    const sin = parseWorkoutDescription('8x50/10"', "natacion")
+    expect(measureHardness(con.structure!)).toEqual(measureHardness(sin.structure!))
+    // Y con una zona objetivo declarada, que es como se mide en el catálogo.
+    expect(measureHardness(con.structure!, { targetZone: "Z2" })).toEqual(
+      measureHardness(sin.structure!, { targetZone: "Z2" }),
+    )
+  })
+
+  it("`prog 1-4 Z3-Z7` NO es autorregulada: ahí SÍ declaró destino", () => {
+    // Esa es progresión PRESCRITA (la que cabe en un `ramp`). Marcarla como
+    // autorregulada borraría las zonas que él escribió.
+    const r = parseWorkoutDescription('8x50/20" prog 1-4 Z3-Z7', "natacion")
+    expect(r.structure!.steps[0]!.progression).toBeUndefined()
+  })
+
+  it("`prog 0-100` NO son repeticiones: es del 0 al 100%", () => {
+    const r = parseWorkoutDescription('200/20" prog 0-100', "natacion")
+    const conProg = (r.structure?.steps ?? []).some((s) => s.progression)
+    expect(conProg).toBe(false)
+  })
+
+  it("`PROG 2-25` es un PROG y la marca `2-`, no `prog 2 a 25`", () => {
+    // `8x75/10" 2-25 PUÑOS-25 OK-25 PROG 2-25 REC SUB…`: el segundo número
+    // tiene dos dígitos, así que no puede ser una repetición.
+    const r = parseWorkoutDescription('8x75/10" 25 PROG 2-25 REC SUB', "natacion")
+    const conProg = (r.structure?.steps ?? []).some((s) => s.progression)
+    expect(conProg).toBe(false)
+  })
+
+  it("ordinales y `prog 1-N` en la misma frase: ninguno se come al otro", () => {
+    const r = parseWorkoutDescription(
+      '6x100/10" 1. Z1 1. puños-ok-manos-prog 6x50/10" prog 1-3',
+      "natacion",
+    )
+    const [alternancia, progresiva] = r.structure!.steps
+    expect(alternancia!.reps).toBe(3) // 6 repes / 2 contenidos
+    expect(alternancia!.progression).toBeUndefined()
+    expect(progresiva!.progression?.over_reps).toBe(3)
+    expect(totalMetros(r.structure!.steps)).toBe(900) // 600 + 300
+  })
+})
+
+describe("VOCABULARIO NUEVO — dictado el 2026-08-12", () => {
+  it("`MAT CRUZ` es una pala y una aleta: material sí, pero el 'cruzado' a la nota", () => {
+    const r = parseWorkoutDescription('2x400/20" MAT CRUZ', "natacion")
+    const paso = r.structure!.steps[0]!.children![0]!
+    expect(paso.equipment).toEqual(["palas", "aletas"])
+    expect(paso.note).toContain("MAT CRUZ")
+  })
+
+  it("`material cruzado` (en palabras) se lee igual", () => {
+    const r = parseWorkoutDescription("400 material cruzado Z1", "natacion")
+    expect(r.structure!.steps[0]!.equipment).toEqual(["palas", "aletas"])
+  })
+
+  it("`PMD`, `PM` y `GAMBRILL` son ejercicios suyos: reconocidos, literales en la nota", () => {
+    // No tienen campo en el modelo (no hay "foco técnico"), así que el nombre
+    // se conserva tal cual — que es lo que él lee.
+    for (const marca of ["PMD", "PM", "GAMBRILL"]) {
+      const r = parseWorkoutDescription(`4x100/10" ${marca} Z1`, "natacion")
+      const paso = r.structure!.steps[0]!.children![0]!
+      expect(totalMetros(r.structure!.steps)).toBe(400)
+      expect(paso.note).toContain(marca)
+    }
   })
 })

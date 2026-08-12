@@ -797,9 +797,10 @@ function extractSwimMidProse(
  *  - `PN`/`PS` son PIES (patada), no pull. Él se corrigió en el dictado y el
  *    corpus lo confirma (`PN TABLA`, `PN LAT C6 PAT`).
  *  - `BR` son BRAZOS (el pull); `BR PA` = pull con palas.
- *  - `CL` es CROL, una marca de "esto se nada normal", NUNCA una unidad de
- *    medida: `5 CL PROG` no son 5 metros (por eso `parseSwimBreakdown` exige
- *    que el desglose CUADRE antes de creerse ningún número).
+ *  - `CL` NO ESTÁ AQUÍ, y es una corrección suya: son CICLOS, no crol. Ver
+ *    `SWIM_CYCLE_RE`. Estuvo unas horas traducido como estilo `crol` y era
+ *    falso — un `5 CL` marcaba el paso como "nadado a crol" cuando lo que dice
+ *    es cada cuántos ciclos cambia el contenido. `CR`/`CROL` sí son crol.
  */
 const SWIM_VOCAB: Record<
   string,
@@ -824,8 +825,7 @@ const SWIM_VOCAB: Record<
   NADO: { mode: "nado" },
   TEC: { mode: "tecnica" },
   TCA: { mode: "tecnica" },
-  // estilo
-  CL: { stroke: "crol" },
+  // estilo (`CL` NO: son ciclos, ver `SWIM_CYCLE_RE`)
   CR: { stroke: "crol" },
   CROL: { stroke: "crol" },
   M: { stroke: "mariposa" },
@@ -856,14 +856,143 @@ const SWIM_MARK_PATTERNS: RegExp[] = [
   /\bN1BZ\b/i, // nado a un brazo
   /\bPU[ÑN]OS\b/i, // puños cerrados
   /\bVML\b/i, // virajes muy largos
+  /\bGAMBRILL?\b/i, // gambrill: ejercicio de técnica (dictado 2026-08-12; no
+  //                   dijo de qué aspecto, así que NO se le asigna foco)
+  /\bPMD\b/i, // punto muerto doble (va antes que PM, aunque `\bPM\b` no muerde
+  //             en `PMD`: el orden deja la intención escrita)
+  /\bPM\b/i, // punto muerto
   /\bTOPE\b/i,
   /\bLAT(?:ERAL)?\b/i,
   /\bPAT\b/i,
   /\bSV\b/i,
 ]
 
+/**
+ * Marcas de VARIAS PALABRAS que sí caben en el modelo. Van antes que los tokens
+ * sueltos porque un token no puede ver a su vecino.
+ *
+ * `MAT CRUZ` / `material cruzado` es **una pala y una aleta, en lados
+ * contrarios** (dictado 2026-08-12). El material sí es representable — palas y
+ * aletas, las dos en uso —; lo que el modelo no tiene es el "cruzado" (uno de
+ * cada, en lados opuestos), así que la marca literal se conserva en el `note`.
+ * Quedarse solo con el equipamiento diría que lleva par de palas y par de
+ * aletas, que es justo lo contrario de lo que él escribe.
+ */
+const SWIM_PHRASES: Array<{ re: RegExp; equipment: SwimEquipment[] }> = [
+  { re: /\bMAT(?:ERIAL)?\.?\s*CRUZ(?:ADO|ADA)?\b/i, equipment: ["palas", "aletas"] },
+]
+
 /** `RT200` / `rt 400` = ritmo objetivo de esa distancia (no es una medida). */
 const SWIM_RT_RE = /\bRT\s*(\d{2,4})\b/i
+
+/**
+ * `PROG 1-4`, `prog 1-3`, `prog de la 1 a la 4` — PROGRESIÓN AUTORREGULADA
+ * repartida sobre N repeticiones. Doctrina suya (2026-08-11, confirmada
+ * 2026-08-12): el destino NO es una zona, es *su ritmo de entrenamiento*, y el
+ * `1-4` dice **sobre cuántas repeticiones se reparte la subida**. Ver
+ * `progressionSchema` en `structure.ts` — va a un campo del `repeat`, no a un
+ * `modifier` de texto, y NO sube la dureza.
+ *
+ * TRES CANDADOS, los tres sacados de su corpus, y los tres necesarios:
+ *
+ *  1. **Los dos números son de UN dígito.** `200/20" prog 0-100 100PN` (3
+ *     sesiones) es "progresivo del 0 al 100%", no repeticiones: el `0` no es
+ *     una repetición y el `100` no es un dígito. Fuera por los dos lados.
+ *  2. **Nada de dígito detrás del segundo.** `8x75/10" … -25 PROG 2-25 REC SUB`
+ *     NO es `prog 2-25`: es un `PROG` que cierra el tramo anterior y detrás la
+ *     marca de alternancia `2-` con su `25 REC SUB`. Sin el `(?!\d)`, la
+ *     alternancia se la comía la progresión.
+ *  3. **Si detrás va un RANGO DE ZONAS, no es autorregulada.** `8x50/20" prog
+ *     1-4 Z3-Z7` y `progresivo 1-3 Z1-Z2` (3 sesiones) sí declaran destino:
+ *     ésas son progresión PRESCRITA, la que ya cabe en un `ramp`, y decir que
+ *     son autorreguladas sería borrarles la zona que él escribió.
+ */
+const SWIM_PROG_REPS_RE =
+  /\bPROG(?:RESIV[OA]?)?\.?\s*(?:DE\s+LA\s+)?([1-9])\s*(?:[-–—]|\s+A\s+)\s*(?:LA\s+)?([1-9])(?![\d%])/i
+
+/**
+ * El candado 3 de arriba, y va aparte por un motivo concreto: cuando
+ * `extractSwimVocab` recibe la prosa, el rango de zonas YA NO ESTÁ — el `Z7` de
+ * `prog 1-4 Z3-Z7` se lo ha llevado `parseZoneSuffix` como zona del esfuerzo.
+ * Un lookahead dentro de `SWIM_PROG_REPS_RE` no puede verlo. Así que la
+ * comprobación se hace sobre el TEXTO CRUDO del segmento, antes de que nadie lo
+ * despiece.
+ */
+const SWIM_PROG_CON_ZONAS_RE =
+  /\bPROG(?:RESIV[OA]?)?\.?\s*(?:DE\s+LA\s+)?[1-9]\s*(?:[-–—]|\s+A\s+)\s*(?:LA\s+)?[1-9]\s*p?\s*z\s*[1-8]\s*[-–—/]\s*p?\s*z\s*[1-8]/i
+
+/* -------------------------------------------------------------------------- */
+/* CICLOS: la tercera forma de alternancia (`5CL PROG - 5CL Z1`)              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `CL` son **CICLOS**. Corrección suya (2026-08-12) sobre su propia traducción
+ * de esa misma mañana, literal: *"CL son ciclos, no crol. Son cinco ciclos, que
+ * son 10 brazadas."* → **1 ciclo = 2 brazadas**.
+ *
+ * Su corpus lo firma sin ambigüedad: la misma frase, escrita de las dos formas.
+ *   `2x200/20"  1º 5 ciclos Z1 - 5 ciclos prog Z3`   ← con palabras
+ *   `2x200      5CLPROG - 5CLZ1`                     ← con la abreviatura
+ *
+ * QUÉ ES. La tercera forma de alternancia de su notación. Las tres son la
+ * misma idea y solo cambian de CONTADOR:
+ *   `4/` y `1-`  → alternan por REPETICIÓN (`8x100/15" 1- A 1- B`)
+ *   `LOCOMOTOR`  → alterna  por DISTANCIA  (25·25·50·50·75·75·100·100)
+ *   `N CL`       → alterna  por CICLOS, DENTRO DE UNA PIEZA CONTINUA
+ *
+ * LO QUE NO ES: una medida. Y de ahí sale lo mejor de la corrección —
+ * **desaparece la pregunta de la longitud de piscina**. No hay que convertir
+ * ciclos a metros: el volumen ya lo cierra la cabecera (el `200`, el `6'`), y
+ * el ciclo solo dice CADA CUÁNTO CAMBIA dentro de esa pieza.
+ *
+ * CÓMO SE REPARTE. Si `5CL A - 5CL Z1` se repite hasta agotar el `200`,
+ * exactamente la MITAD va en A y la otra mitad en Z1 — sin saber cuántas
+ * vueltas son ni cuánto avanza un ciclo. Con `5CL A - 10CL B`, un tercio y dos
+ * tercios. La proporción es lo ÚNICO que se deriva, y las partes suman la pieza
+ * entera por construcción: esto no puede sobre-medir.
+ *
+ * EL CANDADO. Cada parte tiene que salir un número redondo de metros y múltiplo
+ * de 25 (el largo de una piscina), o de segundos. `400` repartido `5CL - 10CL`
+ * daría 133,33 m: ahí no hay reparto posible, se rechaza, la pieza conserva su
+ * dosis entera y el entreno queda `partial`. Dos sesiones suyas caen justo ahí;
+ * sin regla dictada, no se inventa.
+ *
+ * FORMAS QUE ESCRIBE (todas en su histórico): `5 CL PROG`, `5CL PROG`,
+ * `5CLPROG`, `10CL Z1`, `5 ciclos Z1`. De ahí el lookahead: tras `CL` puede
+ * venir directamente `PROG` o `Z1`, sin separador.
+ */
+const SWIM_CYCLE_RE =
+  /(?<![\d.,])(\d{1,2})\s*(?:CICLOS?|CL)(?=\s|$|[-–—.,;/)]|PROG|Z\s*[1-8])/gi
+
+/** La misma, sin `g`: `String.match` con `g` devuelve strings, no grupos. */
+const SWIM_CYCLE_ONE_RE = new RegExp(SWIM_CYCLE_RE.source, "i")
+
+interface CycleMark {
+  count: number
+  at: number
+  end: number
+}
+
+/** Todas las marcas de ciclo de un fragmento, en orden. */
+function findSwimCycleMarks(text: string): CycleMark[] {
+  SWIM_CYCLE_RE.lastIndex = 0
+  const out: CycleMark[] = []
+  let m: RegExpExecArray | null
+  while ((m = SWIM_CYCLE_RE.exec(text)) !== null) {
+    out.push({ count: Number(m[1]), at: m.index, end: m.index + m[0].length })
+  }
+  return out
+}
+
+/**
+ * Tapa las marcas de ciclo con espacios, sin mover los índices. Imprescindible
+ * antes de BUSCAR tramos: el `10` de `10 CL Z1` tiene dos dígitos y
+ * `swimPieceStarts` lo tomaría por un tramo de 10 metros — un tramo inventado
+ * dentro de lo que es un contador.
+ */
+function maskSwimCycles(text: string): string {
+  return text.replace(SWIM_CYCLE_RE, (s) => " ".repeat(s.length))
+}
 
 /**
  * Las marcas suyas que LLEVAN NÚMERO. Van aparte porque hay que quitarlas del
@@ -881,6 +1010,13 @@ const SWIM_NUMBERED_MARK_PATTERNS: RegExp[] = [
   /\bC\s*\d+\s*PAT\b/i,
   /\b\d+\s*POS\b/i,
   /\bRT\s*\d{2,4}\b/i,
+  /* CONTADOR DE CICLOS (`5CL`, `10 ciclos`). Llegar aquí significa que el
+     reparto por ciclos ya se intentó y se rechazó (`tryParseSwimCyclePiece` va
+     antes que `extractModifiers`, y esto va después). Quitarlo del fragmento es
+     lo que permite que la pieza CONSERVE SU DOSIS en ese caso: sin esto,
+     `400/20" 5CL PROG - 10CL Z1` no medía 400 sino nada — el candado
+     anti-sobre-medida ve el `10` y tumba el bloque entero. */
+  SWIM_CYCLE_ONE_RE,
 ]
 
 /** Saca las marcas con número de un fragmento. Devuelve el texto sin ellas. */
@@ -900,12 +1036,13 @@ function stripSwimNumberedMarks(text: string): { text: string; marks: string[] }
 
 /**
  * Las mismas marcas, tapadas con espacios en vez de borradas: los índices no se
- * mueven. Sirve para BUSCAR tramos sin que el `200` de un `RT200` o el `5` de
- * un `RESP C5` se cuelen como si fueran metros, pero pudiendo luego recortar
- * los trozos del texto ORIGINAL, con su marca dentro y en su sitio.
+ * mueven. Sirve para BUSCAR tramos sin que el `200` de un `RT200`, el `5` de
+ * un `RESP C5` o el `10` de un `10 CL` se cuelen como si fueran metros, pero
+ * pudiendo luego recortar los trozos del texto ORIGINAL, con su marca dentro y
+ * en su sitio.
  */
 function maskSwimNumberedMarks(text: string): string {
-  let masked = text
+  let masked = maskSwimCycles(text)
   for (const re of SWIM_NUMBERED_MARK_PATTERNS) {
     for (let vuelta = 0; vuelta < 6; vuelta++) {
       const m = masked.match(re)
@@ -942,6 +1079,8 @@ interface SwimVocab {
   zone?: string
   /** ¿Lleva marca de progresión? */
   prog: boolean
+  /** `prog 1-4`: sobre cuántas repeticiones se reparte la subida. */
+  progOverReps?: number
   /** ¿Lleva `DESC`? (se nada, a ritmo de recuperación — ver `parseSwimBreakdown`) */
   desc: boolean
   /** Lo que NO se reconoció. Vacío = el vocabulario se entendió entero. */
@@ -970,6 +1109,26 @@ function extractSwimVocab(text: string): SwimVocab {
     out.rt = `RT${rtM[1]}`
     eat(SWIM_RT_RE)
   }
+  /* Marcas de varias palabras (`MAT CRUZ`): antes que los tokens sueltos, o
+     `CRUZ` sale por desconocido y `MAT` con él. */
+  for (const frase of SWIM_PHRASES) {
+    const hit = eat(frase.re)
+    if (!hit) continue
+    out.marks.push(hit.replace(/\s+/g, " "))
+    for (const eq of frase.equipment) {
+      if (!out.equipment.includes(eq)) out.equipment.push(eq)
+    }
+  }
+  /* CICLOS sueltos. Llegar aquí significa que el reparto por ciclos NO se pudo
+     hacer (ver `buildSwimCycleSplit`): la pieza conserva su dosis entera y el
+     conteo se guarda literal, que es lo que él lee. Reconocerlo evita, además,
+     que el número acabe en `remainder` pareciendo una medida sin traducir. */
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    const m = rest.match(SWIM_CYCLE_ONE_RE)
+    if (!m) break
+    out.marks.push(`${m[1]} ciclos`)
+    rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`
+  }
   for (const re of SWIM_MARK_PATTERNS) {
     for (let vuelta = 0; vuelta < 4; vuelta++) {
       const hit = eat(re)
@@ -978,6 +1137,14 @@ function extractSwimVocab(text: string): SwimVocab {
     }
   }
   if (eat(/\bDESC\b/i)) out.desc = true
+  /* `prog 1-4` ENTERO antes que el `PROG` suelto: si no, el `PROG` se va solo y
+     deja `1-4` suelto pareciendo dos medidas — o, peor, una alternancia. */
+  const progReps = rest.match(SWIM_PROG_REPS_RE)
+  if (progReps && Number(progReps[2]) > Number(progReps[1])) {
+    out.progOverReps = Number(progReps[2])
+    out.prog = true
+    eat(SWIM_PROG_REPS_RE)
+  }
   while (eat(/\bPROG(?:RESIV\w*)?\b/i)) out.prog = true
 
   const zoneM = rest.match(/\bp?\s*z\s*([1-8])\b/i)
@@ -1027,6 +1194,25 @@ function extractSwimVocab(text: string): SwimVocab {
   return out
 }
 
+/**
+ * Cuelga la progresión autorregulada del `repeat` MÁS INTERNO de la cadena.
+ * En `2x 4x100/20" prog 1-4` la subida se reparte dentro de las CUATRO, no
+ * entre las dos series. Devuelve si encontró dónde colgarla: sin `repeat` no
+ * hay repeticiones sobre las que repartir nada, y entonces el `prog` se queda
+ * como estaba (texto en el modificador), que es la verdad de ese caso.
+ */
+function attachAutoProgression(steps: Step[], overReps: number): boolean {
+  let nodo: Step | undefined
+  let actual = steps.find((s) => s.type === "repeat")
+  while (actual) {
+    nodo = actual
+    actual = actual.children?.find((s) => s.type === "repeat")
+  }
+  if (!nodo) return false
+  nodo.progression = { kind: "autorregulada", over_reps: overReps }
+  return true
+}
+
 /** Vuelca el vocabulario traducido sobre un paso. NO toca la medida. */
 function applySwimVocab(step: Step, v: SwimVocab, extraNote?: string): void {
   if (v.stroke && !step.stroke) step.stroke = v.stroke
@@ -1049,6 +1235,140 @@ function applySwimVocab(step: Step, v: SwimVocab, extraNote?: string): void {
     if (v.rt && !target.zone) target.metric = "pace"
     if (Object.keys(target).length > 0) step.target = target
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reparto de una pieza continua por CICLOS                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Reparte la dosis de UNA pieza continua entre los contenidos que él alterna
+ * por ciclos (ver `SWIM_CYCLE_RE` para el porqué del modelo).
+ *
+ * `dosis` es lo que YA cerró la cabecera — el `200`, el `6'` — y sale intacta:
+ * las partes son fracciones exactas de ella y suman el total. Esta pieza no
+ * puede sobre-medir por construcción, igual que la alternancia por repetición.
+ *
+ * Devuelve null ante la menor duda. Cuando hay marcas de ciclo pero el reparto
+ * NO sale redondo, además de rendirse deja el entreno en `partial`: hay una
+ * alternancia escrita que no se está representando, y callarlo sería decir que
+ * la pieza es un continuo liso cuando no lo es.
+ */
+function buildSwimCycleSplit(
+  body: string,
+  medida: { distance_m?: number; duration_s?: number },
+  comun: SwimVocab | undefined,
+  ctx: Ctx,
+): Step[] | null {
+  const marcas = findSwimCycleMarks(body)
+  if (marcas.length < 2) return null
+
+  const totalCiclos = marcas.reduce((a, b) => a + b.count, 0)
+  const dosis = medida.distance_m ?? medida.duration_s
+  const esDistancia = medida.distance_m !== undefined
+  if (totalCiclos <= 0 || dosis === undefined || dosis <= 0) return null
+
+  const partes = marcas.map((mk) => (dosis * mk.count) / totalCiclos)
+  const repartoRedondo = partes.every(
+    (p) => p > 0 && Number.isInteger(p) && (!esDistancia || p % 25 === 0),
+  )
+  if (!repartoRedondo) {
+    /* `400` entre `5CL` y `10CL` son 133,33 m: no hay reparto. La pieza se
+       queda entera (su dosis es correcta) y el entreno lo dice. */
+    ctx.degraded = true
+    ctx.warnings.push(
+      `Alternancia por ciclos que no reparte en largos (${marcas.map((m) => m.count).join("/")} ciclos sobre ${dosis}${esDistancia ? " m" : " s"}): la pieza conserva su dosis entera.`,
+    )
+    return null
+  }
+
+  // Lo anterior a la primera marca es vocabulario de TODA la pieza.
+  const cabecera = extractSwimVocab(body.slice(0, marcas[0]!.at))
+  if (cabecera.remainder) ctx.degraded = true
+
+  const pasos: Step[] = []
+  for (let i = 0; i < marcas.length; i++) {
+    const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : body.length
+    const v = extractSwimVocab(body.slice(marcas[i]!.end, hasta))
+    const paso: Step = { type: v.desc ? "rest" : "interval" }
+    if (esDistancia) paso.distance_m = partes[i]!
+    else paso.duration_s = partes[i]!
+    if (comun) applySwimVocab(paso, comun)
+    applySwimVocab(paso, cabecera)
+    /* El conteo de ciclos ES la información que no cabe en la medida: dice cada
+       cuánto cambia. Va al `note` para que no se pierda al repartir. */
+    const nota = [`${marcas[i]!.count} ciclos`, v.desc ? "DESC" : undefined]
+      .filter(Boolean)
+      .join(" ")
+    applySwimVocab(paso, v, nota)
+    if (v.remainder) {
+      ctx.degraded = true
+      paso.note = [paso.note, v.remainder].filter(Boolean).join(" ")
+    }
+    pasos.push(paso)
+  }
+  return pasos
+}
+
+/**
+ * Una PIEZA CONTINUA con su alternancia de ciclos detrás. Las formas suyas:
+ *   `200 10 CL PROG - 10 CL Z1`   → 100 PROG + 100 Z1
+ *   `6' 10 CL Z1 - 10CL PROG`     → pieza de TIEMPO: 180 s y 180 s
+ *   `2x 200 5CLPROG-5CLZ1`        → la cadena de reps la envuelve `parseSegment`
+ *
+ * Y la forma con PIEZAS DELANTE, que es como la escribe dentro de un grupo:
+ *   `2x 200 resp C3-C5 200 10 CL PROG -10 CL Z1`
+ * Ahí la pieza que alterna es la ÚLTIMA medida antes de la primera marca, y lo
+ * de delante se parsea aparte por el camino de siempre. Sin separarlo, ese
+ * `200` escondido se colaría como vocabulario de la pieza que alterna y el
+ * bloque mediría la mitad — 2×200 donde son 2×400. Entre la medida y la primera
+ * marca no puede quedar NINGÚN dígito por lo mismo.
+ */
+function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
+  const t = text.trim()
+  const marcas = findSwimCycleMarks(t)
+  if (marcas.length < 2) return null
+
+  /* Candidatas a medida, sobre el texto con las marcas numeradas tapadas: sin
+     eso el `3` de un `RESP C3-C5` pasaría por medida de la pieza. Tapar
+     conserva los índices, así que siguen valiendo sobre el texto original. */
+  const cabeza = maskSwimNumberedMarks(t.slice(0, marcas[0]!.at))
+  const candidatas: Array<{ at: number; end: number; raw: string }> = []
+  const re = /(?<![\d.,])(\d+)(\s*'\s*\d*\s*"?|\s*"|\s*m\b)?/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(cabeza)) !== null) {
+    candidatas.push({ at: m.index, end: m.index + m[0].length, raw: m[0].trim() })
+  }
+  const pieza = candidatas[candidatas.length - 1]
+  if (!pieza) return null
+  if (/\d/.test(cabeza.slice(pieza.end))) return null
+
+  const medida = parseLeaf(pieza.raw, ctx)
+  if (!medida) return null
+  if (medida.distance_m === undefined && medida.duration_s === undefined) return null
+
+  /* Lo de DELANTE se parsea en un `Ctx` aparte: si al final el reparto se
+     rechaza, esta pasada especulativa no puede haber dejado avisos ni notas
+     sueltas de un camino que no se tomó. */
+  const antes = t.slice(0, pieza.at).trim()
+  let previos: Step[] = []
+  let ctxPrevios: Ctx | undefined
+  if (antes) {
+    ctxPrevios = { discipline: ctx.discipline, warnings: [], degraded: false, notes: [], flattened: [] }
+    previos = parseSequence(antes, ctxPrevios)
+    if (previos.length === 0) return null
+  }
+
+  const partes = buildSwimCycleSplit(t.slice(pieza.end), medida, undefined, ctx)
+  if (!partes) return null
+
+  if (ctxPrevios) {
+    ctx.warnings.push(...ctxPrevios.warnings)
+    ctx.notes.push(...ctxPrevios.notes)
+    ctx.flattened.push(...ctxPrevios.flattened)
+    if (ctxPrevios.degraded) ctx.degraded = true
+  }
+  return [...previos, ...partes]
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1097,8 +1417,17 @@ function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | 
     const a = arranques[i]!
     const hasta = i + 1 < arranques.length ? arranques[i + 1]!.index : texto.length
     const cola = texto.slice(a.end, hasta)
-    const v = extractSwimVocab(cola)
     suma += a.num
+    /* El trozo puede traer DENTRO su propia alternancia por ciclos:
+       `2x200/20" 100Z1 100. 5CL PROG-5CL Z1` son dos tramos de 100, y el
+       segundo se reparte 50/50. El reparto no cambia la suma del desglose, así
+       que el candado de arriba sigue valiendo igual. */
+    const porCiclos = buildSwimCycleSplit(cola, { distance_m: a.num }, comun, ctx)
+    if (porCiclos) {
+      pasos.push(...porCiclos)
+      continue
+    }
+    const v = extractSwimVocab(cola)
     const paso: Step = v.desc
       ? { type: "rest", distance_m: a.num }
       : { type: "interval", distance_m: a.num }
@@ -1312,6 +1641,20 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     }
   }
 
+  /* ALTERNANCIA POR CICLOS (`200 10 CL PROG -10 CL Z1`). Va ANTES que
+     `extractModifiers`: el `PROG` del último tramo es de ESE tramo, y si lo
+     recoge primero el extractor de modificadores se lo queda para la pieza
+     entera y el reparto pierde justo la mitad que lo hacía interesante. Sus
+     números no son metros, así que ninguna de las piezas de abajo debe verlos
+     antes; el reparto no toca la dosis (ver `buildSwimCycleSplit`). */
+  if (ctx.discipline === "natacion") {
+    const porCiclos = tryParseSwimCyclePiece(afterSlash, ctx)
+    if (porCiclos) {
+      if (sendOff !== undefined) porCiclos[0]!.send_off_s = sendOff
+      return attachRecoveryInsideRepeat(repsChain, [...porCiclos, ...intraRests], series)
+    }
+  }
+
   // Modificadores de ciclismo (cuesta / de pie / al % / en llano) y rampa.
   const mods = extractModifiers(afterSlash)
   let leafText = mods.remainder
@@ -1380,8 +1723,21 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
      entera a `executionNotes` y el entreno a `partial`. Reconocer la mitad del
      vocabulario no autoriza a decir "lo entendí todo". */
   let swimVocab: SwimVocab | undefined
+  /* `prog 1-4`: se reparte sobre las repeticiones, así que va al `repeat`, no
+     al esfuerzo. Con un `repeat` donde colgarla, el `PROG` de texto SOBRA — y
+     quitarlo es lo que hace que deje de contar como "progresión aplanada":
+     ya no está aplanada, está en su campo. */
+  let autoProg: number | undefined
   if (swimProse.length > 0) {
     swimVocab = extractSwimVocab(swimProse.join(" "))
+    if (
+      swimVocab.progOverReps !== undefined &&
+      repsChain.length > 0 &&
+      !SWIM_PROG_CON_ZONAS_RE.test(segment)
+    ) {
+      autoProg = swimVocab.progOverReps
+      swimVocab.prog = false
+    }
     if (swimVocab.remainder) {
       ctx.degraded = true
       for (const p of swimProse) ctx.notes.push(p)
@@ -1489,9 +1845,17 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   const repsWouldFuse =
     repsChain.length > 0 && intraRests.length === 0 && sendOff === undefined
   const body: Step[] = [main, ...intraRests]
-  return repsWouldFuse
+  const salida = repsWouldFuse
     ? attachRecoveryInsideRepeat(repsChain, body, series)
     : [...wrapReps(repsChain, body), ...series]
+  if (autoProg !== undefined && !attachAutoProgression(salida, autoProg)) {
+    // No había `repeat`: se devuelve el `PROG` al modificador, que es donde
+    // estaba antes. Nada se pierde en silencio.
+    if (main.type !== "repeat") {
+      main.target = { ...(main.target ?? {}), modifier: [main.target?.modifier, "PROG"].filter(Boolean).join(" ") }
+    }
+  }
+  return salida
 }
 
 /** Índice del `)` que cierra el `(` en `open`. -1 si no hay. */
@@ -1934,6 +2298,65 @@ function splitSwimSeries(text: string): string[] {
 const SWIM_ALT_MARKER_RE =
   /(?:^|\s)(?:([1-9])\s*\/|(1)\s*-(?:\s+|(?=[a-záéíóúñü])))/gi
 
+/**
+ * ORDINALES — LA MISMA ALTERNANCIA, ESCRITA `1º 2º 3º`. **CONFIRMADO POR ÉL**
+ * (2026-08-12, sin matices: "significan lo mismo que `1-`").
+ *
+ *   `4x300/20"  1º Z1  2º 25 DESC-75 Z1  3º 25 PN ESP-75 Z1  4º 100 EST-200 PROG Z2`
+ *
+ * Es palabra por palabra lo que hace `1- … 1- … 1- …`: repartir las
+ * repeticiones de una serie en contenidos distintos, de una en una. Solo cambia
+ * el signo.
+ *
+ * FORMAS SUYAS, barridas sobre el corpus entero antes de fijar el reconocedor:
+ * `1º`, `1º.`, `1ª`, `1.` — y ninguna más. (`primera`/`segunda` en palabra solo
+ * aparece una vez, y es prosa sobre lo que YA hizo, no una prescripción.) El
+ * `1.-Z7/40" 1.-25 Z8` es esta misma marca con el punto delante del guion.
+ *
+ * DOS EXCLUSIONES, las dos sacadas de su corpus:
+ *  1. `1ª fase / 2ª fase / 3ª fase` NO es alternancia: son las FASES de la
+ *     brazada dentro de un ejercicio de remadas (`4x50/10" remadas. 1ªfase /
+ *     2ª fase`). Mismo signo, otra cosa. Fuera por el nombre.
+ *  2. `1.` no puede morder un decimal (`2.5 km`) ni su separador de sub-tramo
+ *     (`100. 25DESC-25Z1`): de ahí el `(?!\d)` y que el ordinal sea de UN dígito.
+ *
+ * El candado de siempre sigue aplicando y aquí ya hace trabajo: en
+ * `3x800/30" 1º … 2º … 3º … 4º …` hay CUATRO ordinales para TRES repeticiones,
+ * y como 4 no divide a 3 la región se rechaza entera.
+ */
+const SWIM_ORDINAL_MARKER_RE =
+  /(?:^|\s)([1-9])\s*(?:[ºª°]\s*\.?|\.(?!\d))(?!\s*fase)/gi
+
+/** Una marca de alternancia: cuántas repeticiones cubre y dónde está. */
+interface AltMark {
+  size: number
+  at: number
+  end: number
+}
+
+/**
+ * Todas las marcas de alternancia de un fragmento, ordenadas. Un ordinal cubre
+ * SIEMPRE una repetición (`1º` es "la primera", no "un grupo de uno"); las de
+ * `N/` traen su tamaño en el número.
+ */
+function findSwimAltMarkers(text: string): AltMark[] {
+  const out: AltMark[] = []
+  const empujar = (m: RegExpExecArray, size: number) => {
+    out.push({
+      size,
+      // el `\s` inicial forma parte del match: la marca empieza en el dígito
+      at: m.index + m[0].length - m[0].trimStart().length,
+      end: m.index + m[0].length,
+    })
+  }
+  SWIM_ALT_MARKER_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = SWIM_ALT_MARKER_RE.exec(text)) !== null) empujar(m, Number(m[1] ?? m[2]))
+  SWIM_ORDINAL_MARKER_RE.lastIndex = 0
+  while ((m = SWIM_ORDINAL_MARKER_RE.exec(text)) !== null) empujar(m, 1)
+  return out.sort((a, b) => a.at - b.at)
+}
+
 /** Cualquier cabecera de repeticiones (`8x100`, `2x `): cierra una región. */
 const SWIM_REPS_TOKEN_RE = /(?:^|\s)\d+\s*[x×]/g
 
@@ -1952,6 +2375,13 @@ function buildSwimAltGroup(
   comun: SwimVocab,
   ctx: Ctx,
 ): Step[] {
+  /* Alternancia por CICLOS dentro del grupo: `1- 5 CL PROG - 5 CL Z1` sobre una
+     repetición de 100 son 50 y 50. Va ANTES del desglose por distancia porque
+     los números de un ciclo NO son metros y `parseSwimBreakdown` no debe verlos
+     como tramos (por eso `maskSwimNumberedMarks` también los tapa). */
+  const porCiclos = buildSwimCycleSplit(content, { distance_m: distM }, comun, ctx)
+  if (porCiclos) return porCiclos
+
   const desglose = parseSwimBreakdown(content, distM, ctx)
   if (desglose) {
     for (const paso of desglose) applySwimVocab(paso, comun)
@@ -1987,15 +2417,7 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
   const restRaw = h[3]?.trim()
   const body = region.slice(h[0].length)
 
-  SWIM_ALT_MARKER_RE.lastIndex = 0
-  const marcas: Array<{ size: number; at: number; end: number }> = []
-  let m: RegExpExecArray | null
-  while ((m = SWIM_ALT_MARKER_RE.exec(body)) !== null) {
-    const size = Number(m[1] ?? m[2])
-    // el `\s` inicial forma parte del match: la marca empieza en el dígito
-    const at = m.index + m[0].length - m[0].trimStart().length
-    marcas.push({ size, at, end: m.index + m[0].length })
-  }
+  const marcas = findSwimAltMarkers(body)
   if (marcas.length < 2) return null
 
   /* El ciclo es la suma de los tamaños y tiene que caber un número ENTERO de
@@ -2089,9 +2511,7 @@ function splitSwimAlternationRegions(
     const desde = cabeceras[i]!
     const hasta = i + 1 < cabeceras.length ? cabeceras[i + 1]! : text.length
     const region = text.slice(desde, hasta)
-    SWIM_ALT_MARKER_RE.lastIndex = 0
-    const nMarcas = (region.match(SWIM_ALT_MARKER_RE) ?? []).length
-    if (nMarcas < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
+    if (findSwimAltMarkers(region).length < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
     const antes = text.slice(plano, desde).trim()
     if (antes) out.push({ alt: false, text: antes })
     out.push({ alt: true, text: region.trim() })

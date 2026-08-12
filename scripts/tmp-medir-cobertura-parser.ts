@@ -108,10 +108,10 @@ function detectSilence(st: WorkoutStructure, raw: string): Silence {
 /** Patrones de vocabulario del entrenador. Cada uno cuenta SESIONES afectadas. */
 const PATRONES: Array<{ id: string; desc: string; re: RegExp }> = [
   { id: "swim-material", desc: "Material de nado (AL/PA/PN/BR/TUBO/palas/aletas)", re: /\b(AL|PA|PN|BR|TUBO)\b|\bpalas?\b|\baletas?\b|\bpull\b|\btubo\b/i },
-  { id: "swim-estilo", desc: "Estilo de nado (ESP/M/EST/CL/crol/espalda/braza)", re: /\b(ESP|EST|CL)\b|\bcrol\b|\bespalda\b|\bbraza\b|\bmariposa\b|\bestilos\b/i },
+  { id: "swim-estilo", desc: "Estilo de nado (ESP/M/EST/CR/crol/espalda/braza)", re: /\b(ESP|EST|CR)\b|\bcrol\b|\bespalda\b|\bbraza\b|\bmariposa\b|\bestilos\b/i },
   { id: "prog-1-n", desc: "PROG 1-N (progresivo de la rep 1 a la N)", re: /\bprog\w*\s*\d\s*[-a]\s*\d\b/i },
   { id: "prog-sin-origen", desc: "prog a Zx (destino sin origen) → se aplana", re: /prog(?:resiv\w*)?\s*a\s*p?\s*z\s*[1-8]/i },
-  { id: "cl-prog", desc: "NCLPROG / CL PROG (largos progresivos de nado)", re: /\d*\s*CL\s*PROG|CLPROG/i },
+  { id: "cl-ciclos", desc: "N CL / N ciclos (alternancia por ciclos dentro de una pieza)", re: /(?<![\d.,])\d{1,2}\s*(?:CICLOS?|CL)(?=\s|$|[-–—.,;/)]|PROG|Z\s*[1-8])/i },
   { id: "puerto", desc: "puerto / subiendo puerto (vocabulario de bici)", re: /\bpuerto\b/i },
   { id: "resp", desc: "RESP Cn (respiración cada n)", re: /\bRESP\b/i },
   { id: "rt", desc: "RT<dist> (ritmo de X metros)", re: /\bRT\s*\d+/i },
