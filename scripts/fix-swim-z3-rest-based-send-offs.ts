@@ -44,6 +44,26 @@
  *    qué. Ambos valores (15 s y ~10 s) caen dentro del rango Maglischo En-1
  *    (10-30 s) y por encima del PISO investigado (10 s, `ZONE_REST_FLOOR_S.Z3`).
  *
+ * ## Actualización 2026-08-12 — el bloque 512 deja de ser intocable
+ *
+ * Cuando este script se escribió (29-jul→11-ago), el bloque 512 (N3, el
+ * "ancla" histórica de la familia) se calculaba solo para PRESENTAR su
+ * descanso implícito, nunca para corregirlo: estaba marcado `source IS NULL`
+ * (= "del entrenador" en este catálogo) y el coach no había confirmado si esa
+ * prescripción era su literal. Esa confirmación ya llegó (memoria del
+ * proyecto entrenos-online, topic_key `catalogo/bloque-512-y-bloques-sin-
+ * familia`): la coordenada natación×Z3×desarrollo_activar NO existe en
+ * `Biblioteca de entrenamientos.xlsx` (0 celdas, diff MD5-verificado,
+ * `docs/specs/autoria-directa-entrenador/diff-excel-vs-bd.md`), y su
+ * `description` original ("crol", sin un solo número) no pudo producir la
+ * estructura real (8×100 Z3, salida 105 s) por la única vía manual de
+ * creación (`upsertCellCore` deriva `structure` DEL MISMO texto). No es
+ * autoría directa del entrenador. Desde esta revisión, el bloque 512 se
+ * calcula con la MISMA fórmula que los otros 9 — ya no hay caso especial: el
+ * concepto `isAnchor` de versiones previas de este fichero pasa a ser una
+ * etiqueta de presentación (qué bloque era el ancla histórica), no una
+ * puerta que salta el cálculo, el guardarraíl o el round-trip.
+ *
  * ## Guardarraíl duro (nuevo, reutilizable — NO vive solo en este script)
  *
  * `isRestBelowZoneFloor` (`session-validity.ts`): si el descanso implícito
@@ -63,10 +83,7 @@
  *   send_offs.sql`), con sus propias guardas de conteo/contenido antes de
  *   tocar una fila — los valores de esa migración se derivaron de correr
  *   ESTE script y se pueden re-auditar volviendo a correrlo.
- * - NO toca el bloque 512 (el ancla, `source IS NULL` = del entrenador en
- *   este catálogo). Se calcula su descanso implícito solo para PRESENTARLO
- *   — el entrenador no ha confirmado todavía si ese dato es suyo tal cual.
- * - NO cambia la dosis (nº de repeticiones 6→14 por nivel): esa progresión
+ * - NO cambia la dosis (nº de repeticiones 6→14 por nivel, 8 para N3): esa progresión
  *   ya estaba bien derivada por `backfill-swim-z3-levels.ts` y no es el bug.
  *
  * ## Uso
@@ -267,7 +284,8 @@ async function main() {
   interface Computed {
     levelN: number;
     blockId: number;
-    isAnchor: boolean;
+    /** ¿Era el ancla histórica (bloque 512)? Solo etiqueta de presentación — ya no gatea el cálculo (ver "Actualización 2026-08-12" en la cabecera). */
+    wasHistoricAnchor: boolean;
     reps: number;
     z4Pace: number;
     z3Pace: number;
@@ -303,9 +321,9 @@ async function main() {
     const oldSendOff = leaf?.send_off_s;
     if (typeof oldSendOff !== "number") throw new Error(`Bloque ${block.blockId}: sin send_off_s en el peldaño principal.`);
 
-    const isAnchor = block.blockId === ANCHOR_BLOCK_ID;
+    const wasHistoricAnchor = block.blockId === ANCHOR_BLOCK_ID;
     const rawNew = z3Pace + targetRestS;
-    const newSendOff = isAnchor ? oldSendOff : Math.max(5, Math.round(rawNew / 5) * 5);
+    const newSendOff = Math.max(5, Math.round(rawNew / 5) * 5);
 
     const duplicateTwins =
       secondary != null &&
@@ -325,18 +343,18 @@ async function main() {
       reparsed.status === "parsed" &&
       !!reparsed.structure &&
       canonicalJson(reparsed.structure.steps) === canonicalJson(newStructure.steps);
-    if (!isAnchor && !roundTripOk) {
+    if (!roundTripOk) {
       throw new Error(`Bloque ${block.blockId}: la notación nueva "${newNotation}" no re-parsea limpia — ABORTA, no se usa.`);
     }
 
     const newRestZ3 = newSendOff - z3Pace;
     const newRestZ4 = newSendOff - z4Pace;
-    const guardFail = !isAnchor && isRestBelowZoneFloor(newRestZ3, ZONE_CODE);
+    const guardFail = isRestBelowZoneFloor(newRestZ3, ZONE_CODE);
 
     results.push({
       levelN: block.levelN,
       blockId: block.blockId,
-      isAnchor,
+      wasHistoricAnchor,
       reps,
       z4Pace,
       z3Pace,
@@ -366,10 +384,10 @@ async function main() {
     "──────┼──────┼──────────────┼──────────────┼────────────────────────────┼────────────────────────────┼────────",
   );
   for (const r of results) {
-    const estado = r.isAnchor
-      ? "ANCLA — no se toca, solo se presenta"
-      : r.guardFail
-        ? "DESCARTADA (bajo el piso)"
+    const estado = r.guardFail
+      ? "DESCARTADA (bajo el piso)"
+      : r.oldSendOff === r.newSendOff
+        ? "ya corregido (sin cambio)"
         : "corregir";
     console.log(
       `N${String(r.levelN).padEnd(3)} │ ${String(r.reps).padStart(4)} │ ${fmtSendOff(r.oldSendOff).padStart(12)} │ ` +
@@ -384,24 +402,29 @@ async function main() {
   /* ── 8. Notación vieja → nueva, por bloque ───────────────────────────── */
   console.log("\nNOTACIÓN (vieja → nueva) por bloque:");
   for (const r of results) {
-    if (r.isAnchor) {
-      console.log(`  #${r.blockId} N${r.levelN} (ANCLA, sin tocar): "${r.oldNotation}"`);
+    const tag = r.wasHistoricAnchor ? " (ex-ancla histórica)" : "";
+    if (r.oldNotation === r.newNotation) {
+      console.log(`  #${r.blockId} N${r.levelN}${tag}: "${r.oldNotation}" (sin cambio, ya corregido)`);
       continue;
     }
-    console.log(`  #${r.blockId} N${r.levelN}: "${r.oldNotation}" -> "${r.newNotation}"`);
+    console.log(`  #${r.blockId} N${r.levelN}${tag}: "${r.oldNotation}" -> "${r.newNotation}"`);
   }
 
   /* ── 9. Duplicación de peldaños ──────────────────────────────────────── */
-  console.log("\nDUPLICACIÓN DE PELDAÑOS (2 workouts idénticos por bloque generado):");
-  for (const r of results.filter((x) => !x.isAnchor)) {
+  console.log("\nDUPLICACIÓN DE PELDAÑOS (colapso a un solo peldaño donde había 2 idénticos):");
+  for (const r of results) {
+    if (r.workoutIdDrop == null) {
+      console.log(`  #${r.blockId} N${r.levelN}: sin 2º peldaño (ya colapsado) · workout #${r.workoutIdKeep}`);
+      continue;
+    }
     console.log(
       `  #${r.blockId} N${r.levelN}: gemelos=${r.duplicateTwins} · conservar workout #${r.workoutIdKeep} (vi=1) · ` +
-        `retirar #${r.workoutIdDrop ?? "—"} (vi=2)`,
+        `retirar #${r.workoutIdDrop} (vi=2)`,
     );
   }
 
   /* ── 10. Guardarraíl ─────────────────────────────────────────────────── */
-  const failed = results.filter((r) => !r.isAnchor && r.guardFail);
+  const failed = results.filter((r) => r.guardFail);
   console.log(
     `\nGUARDARRAÍL (piso Z3 = ${ZONE_REST_FLOOR_S.Z3}s): ${
       failed.length === 0 ? "TODAS las filas generadas pasan" : `${failed.length} filas por DEBAJO del piso — no se escribirían`
