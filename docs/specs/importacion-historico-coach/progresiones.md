@@ -101,9 +101,16 @@ Notación del entrenador que hace falta para leerlos: `NxT'` = N repeticiones de
 T minutos; `NxDIST` = N repeticiones de DIST metros; `/1'` o `r=30"` =
 recuperación; `R'=5'` o `R:5'` = recuperación **entre series** (macro-descanso);
 `Nx( … )` = N series del bloque; `PROG` = progresivo; `TOPE` = a tope;
-`--------` = separador de bloques. Nado: `AL` aletas, `PA` palas, `PN` pies,
-`BR` brazos, `TUBO` pull, `ESP` espalda, `M` mariposa, `CL` ciclos,
-`RESP C3/C5` respiración cada 3/5, `DESC` deslizamiento.
+`--------` = separador de bloques. Nado (traducido por el entrenador el
+2026-08-12): `AL` aletas, `PA` palas, `PN`/`PS` patada (pies), `BR` brazada
+(brazos, el pull), `TUBO` snorkel, `ESP` espalda, `M` mariposa, `BZ` braza,
+`EST` estilos, `CR` crol, `CL` **ciclos** (1 ciclo = 2 brazadas; `5 CL` dice
+cada cuánto cambia el contenido dentro de la pieza, NO son metros),
+`RESP C3/C5` respiración cada 3/5, `DESC` descanso **nadado** (suma al
+volumen), `MAT CRUZ` una pala y una aleta en lados contrarios,
+`PM`/`PMD` punto muerto / punto muerto doble, `GAMBRILL` ejercicio de técnica.
+`prog 1-4` = progresión **autorregulada** repartida sobre 4 repeticiones (el
+destino es su ritmo de entrenamiento, no una zona).
 
 ### 2.1 Carrera
 
