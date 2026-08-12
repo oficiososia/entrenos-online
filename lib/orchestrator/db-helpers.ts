@@ -18,6 +18,9 @@ import type { SupabaseClient } from "@supabase/supabase-js"
  * Typed error for the orchestrator pipeline. Each pipeline function throws
  * this; the route handler maps httpStatus to the HTTP response status code.
  */
+// Error mapping (updated 2026-08-12, supabase/migrations/20260812150000_
+// guard_orchestrate_meso_commit_protected_data.sql):
+//   P0006 → OrchestrateError(409, "ProtectedDataExists")
 export class OrchestrateError extends Error {
   constructor(
     public readonly httpStatus: number,
@@ -43,6 +46,24 @@ function mapRpcError(error: { code?: string; message?: string }): OrchestrateErr
       409,
       "AssignmentsExist",
       "Microcycle already has assignments",
+    )
+  }
+  if (error.code === "P0006") {
+    // Raised by orchestrate_meso_commit / orchestrate_macro_materialize
+    // (20260812150000_guard_orchestrate_meso_commit_protected_data.sql) when
+    // the replace-and-recreate would destroy microcycles that already have
+    // athlete data (status/RPE/feeling/feedback/actual TSS/completed_at) or a
+    // coach's manual edits (is_manual_override). Unlike P0001/P0002 above,
+    // error.message IS surfaced here (not replaced by a canned string): the
+    // Postgres RAISE EXCEPTION text is a deliberately coach-legible sentence
+    // (in Spanish, matching the rest of the product) that names how many
+    // microcycles are blocking the operation — losing it would leave the
+    // coach stuck without knowing why, the exact risk the migration's header
+    // calls out for choosing "abort" over "preserve-and-merge".
+    return new OrchestrateError(
+      409,
+      "ProtectedDataExists",
+      error.message ?? "Este mesociclo tiene datos del atleta o del entrenador que se perderían",
     )
   }
   return new OrchestrateError(

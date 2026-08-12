@@ -13,17 +13,22 @@
  *  5. rpc success → microcycle_ids  [meso]
  *  6. rpc success → assignment_ids  [micro]
  *  7. Unexpected DB error → OrchestrateError(500, "DbError")
+ *  8. rpc P0006 error → OrchestrateError(409, "ProtectedDataExists")
+ *     [meso, macro] — guarda anti-borrado de datos con rastro humano
+ *     (20260812150000_guard_orchestrate_meso_commit_protected_data.sql)
  */
 
 import { describe, it, expect } from "vitest"
 import {
   callMacroCommit,
+  callMacroMaterialize,
   callMesoCommit,
   callMicroCommit,
   OrchestrateError,
 } from "./db-helpers"
 import type {
   MacroCommitParams,
+  MacroMaterializeParams,
   MesoCommitParams,
   MicroCommitParams,
 } from "./db-helpers"
@@ -85,6 +90,13 @@ const baseMesoParams: MesoCommitParams = {
     { week_start: "2026-01-15", microcycle_type: "CARGA", target_tss: 420 },
     { week_start: "2026-01-22", microcycle_type: "REC", target_tss: 200 },
   ],
+}
+
+const PROPOSAL_ID = "22222222-2222-4222-8222-222222222222"
+
+const baseMacroMaterializeParams: MacroMaterializeParams = {
+  p_proposal_id: PROPOSAL_ID,
+  p_coach_id: COACH_ID,
 }
 
 const baseMicroParams: MicroCommitParams = {
@@ -209,6 +221,111 @@ describe("callMesoCommit", () => {
       const e = err as OrchestrateError
       expect(e.httpStatus).toBe(500)
       expect(e.detail).toBe("connection timeout")
+    }
+  })
+
+  // P0006: raised by the guard added in 20260812150000_guard_orchestrate_
+  // meso_commit_protected_data.sql — the mesocycle's microcycles have
+  // athlete/coach data that the replace-and-recreate would destroy.
+  it("P0006 error → throws OrchestrateError(409, 'ProtectedDataExists')", async () => {
+    const supabase = makeFakeSupabase({
+      data: null,
+      error: {
+        code: "P0006",
+        message:
+          "No se puede recomprometer: 1 microciclo(s) de este mesociclo tienen datos del atleta (estado, RPE, sensación, TSS real, completado) o ediciones manuales del entrenador que se perderían. Revísalos o bórralos a mano antes de recomprometer este mesociclo.",
+      },
+    })
+
+    try {
+      await callMesoCommit(supabase, baseMesoParams)
+      throw new Error("should have thrown")
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(409)
+      expect(e.code).toBe("ProtectedDataExists")
+      // A diferencia de P0002 (canned string), aquí SÍ se propaga el mensaje
+      // real: es el que le dice al coach CUÁNTOS microciclos bloquean y por
+      // qué — perderlo lo dejaría "atascado sin saber por qué".
+      expect(e.detail).toContain("1 microciclo")
+    }
+  })
+
+  it("P0006 error with no protected microcycles found falls back to a clear default", async () => {
+    const supabase = makeFakeSupabase({
+      data: null,
+      error: { code: "P0006" },
+    })
+
+    try {
+      await callMesoCommit(supabase, baseMesoParams)
+      throw new Error("should have thrown")
+    } catch (err) {
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(409)
+      expect(e.code).toBe("ProtectedDataExists")
+      expect(e.detail).toBe("Este mesociclo tiene datos del atleta o del entrenador que se perderían")
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// callMacroMaterialize tests
+// ---------------------------------------------------------------------------
+
+describe("callMacroMaterialize", () => {
+  it("success → returns mesocycle_ids", async () => {
+    const supabase = makeFakeSupabase({
+      data: { mesocycle_ids: [MESO_ID_1, MESO_ID_2] },
+      error: null,
+    })
+
+    const result = await callMacroMaterialize(supabase, baseMacroMaterializeParams)
+
+    expect(result.mesocycle_ids).toEqual([MESO_ID_1, MESO_ID_2])
+  })
+
+  it("P0001 error → throws OrchestrateError(403, 'Forbidden')", async () => {
+    const supabase = makeFakeSupabase({
+      data: null,
+      error: { code: "P0001", message: "forbidden" },
+    })
+
+    try {
+      await callMacroMaterialize(supabase, baseMacroMaterializeParams)
+      throw new Error("should have thrown")
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(403)
+      expect(e.code).toBe("Forbidden")
+    }
+  })
+
+  // Blast radius mayor que callMesoCommit: este DELETE se lleva TODOS los
+  // mesociclos de la periodización, no solo uno — mismo P0006, misma guarda
+  // (fn_protected_microcycle_ids), ver 20260812150000_guard_orchestrate_
+  // meso_commit_protected_data.sql.
+  it("P0006 error → throws OrchestrateError(409, 'ProtectedDataExists')", async () => {
+    const supabase = makeFakeSupabase({
+      data: null,
+      error: {
+        code: "P0006",
+        message:
+          "No se puede materializar: 2 microciclo(s) de esta periodización tienen datos del atleta (estado, RPE, sensación, TSS real, completado) o ediciones manuales del entrenador que se perderían. Revísalos o bórralos a mano antes de aceptar esta propuesta de macrociclo.",
+      },
+    })
+
+    try {
+      await callMacroMaterialize(supabase, baseMacroMaterializeParams)
+      throw new Error("should have thrown")
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(409)
+      expect(e.code).toBe("ProtectedDataExists")
+      expect(e.detail).toContain("2 microciclo")
     }
   })
 })
