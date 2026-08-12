@@ -33,6 +33,33 @@ import {
 
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera"
 
+/**
+ * Una FORMA que el parser no supo representar y guardó como algo más simple.
+ *
+ * No es lo mismo que `partial`/`unparsed`. Aquélla es la declaración de "me
+ * dejé texto sin medir"; ésta es la de "medí, pero la FORMA que devuelvo no es
+ * la que él escribió". El caso de libro es `2x60" prog a Z8`: sale medido y
+ * con `status:"parsed"`, pero lo que era una progresión se guarda como un
+ * intervalo plano con la zona de llegada. Aguas arriba eso se lee como verdad
+ * completa, y no lo es.
+ *
+ * Se declara aquí en vez de degradar el `status` porque el `status` de esos
+ * casos está FIJADO por decisión previa (P0-1, revisión 2026-08-05: subirlos a
+ * `parsed` arregló que la BD midiera las repes soldadas). Cambiarlo ahora
+ * volvería a romper eso. Y `structure_status` no tiene un valor para "aplané":
+ * sus cuatro valores (`parsed|partial|manual|unparsed`) hablan de CUÁNTO se
+ * midió, no de si la forma es fiel. Añadir un quinto es una decisión de
+ * esquema (constraint en BD + consumidores) que no se toma desde aquí.
+ */
+export interface FlattenedNote {
+  /** Identificador estable de la forma aplanada (para agrupar y medir). */
+  kind: "progresion-sin-origen" | "rampa-sin-medida"
+  /** El texto del entrenador que provocó el aplanado. */
+  text: string
+  /** Qué se perdió, en una frase. */
+  reason: string
+}
+
 export interface ParseResult {
   ok: boolean
   structure: WorkoutStructure | null
@@ -52,6 +79,14 @@ export interface ParseResult {
    * guardarse en `workouts.execution_notes`.
    */
   executionNotes?: string
+  /**
+   * Formas que se APLANARON (ver `FlattenedNote`). Vacío/ausente = lo que se
+   * devuelve tiene la misma forma que él escribió. Presente con
+   * `status:"parsed"` = se midió todo, pero la forma NO es fiel: quien se fíe
+   * de esta estructura para razonar sobre la INTENCIÓN (progresión, rampa)
+   * está leyendo algo que el entrenador no escribió.
+   */
+  flattened?: FlattenedNote[]
   warnings: string[]
 }
 
@@ -469,6 +504,8 @@ interface Ctx {
    * Salen en `ParseResult.executionNotes` y de ahí a `execution_notes`.
    */
   notes: string[]
+  /** Formas aplanadas (ver `FlattenedNote`). Salen en `ParseResult.flattened`. */
+  flattened: FlattenedNote[]
 }
 
 /* -------------------------------------------------------------------------- */
@@ -652,6 +689,91 @@ function extractSlashRest(
   const end = m.index! + m[0].length - (zoneBelongsToRest ? 0 : trailingZone.length)
   const remainder = (fragment.slice(0, cut) + fragment.slice(end)).trim()
   return { rest, remainder }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Prosa de natación INTERMEDIA (entre la medida y la zona)                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Aparta las palabras que el entrenador mete ENTRE la medida y la zona en
+ * natación: `800/20" AL PA Z1`, `4x100 tubo pa Z1`, `200 AL ESP`, `100 Z1 BR`.
+ *
+ * `extractModifiers` ya aparta la prosa que va al FINAL (`COLA_PALABRAS`) y el
+ * vocabulario de ciclismo, pero no la que queda EN MEDIO: ahí `parseLeaf` exige
+ * que el cuerpo sea `^\d+$` tras quitar la zona, y cualquier palabra sobrante
+ * tumba el fragmento entero. El resultado medido sobre su corpus real: de los
+ * 670.768 m que él declara en natación, el parser solo recuperaba 207.543 (31%).
+ * La palabra no cuesta metros — cuesta el bloque entero.
+ *
+ * NO SE INTERPRETA NADA. No se mapea `AL`→aletas ni `PN`→patada: eso es
+ * vocabulario suyo que nadie ha traducido aún, y adivinarlo sería peor que no
+ * entenderlo (se guardaría como si fuera correcto). Aquí solo se reconoce que
+ * ESO NO ES UNA MEDIDA, se salva el esqueleto medible y el texto sale íntegro
+ * por `executionNotes`. El entreno queda `partial`, que es la verdad: medí los
+ * metros, no entendí las palabras.
+ *
+ * DOS CANDADOS, para no cambiar un cero declarado por un número inventado:
+ *  1. Lo apartado no puede contener NI UN DÍGITO. Si hay dígitos son casi
+ *     siempre más medidas (`50Z1-25 DESC-50Z1-25ESP`) y quedarse solo con la
+ *     primera sería medir de menos EN SILENCIO — el fallo exacto que este
+ *     trabajo viene a cerrar. Esos siguen cayendo a prosa.
+ *
+ *     EXCEPCIÓN, y es la que más metros recupera: cuando el fragmento venía con
+ *     CADENA DE REPS (`conReps`), la dosis ya está completa antes de la prosa.
+ *     `4x50 PROG 1-4` son 4×50 = 200 m diga lo que diga `PROG 1-4`; `2x200
+ *     5CLPROG-5CLZ1` son 2×200 = 400 m, y los "5 largos" de la coletilla son el
+ *     DESGLOSE de esos 200, no metros de más.
+ *
+ *     Pero la excepción tiene su propio tope, y el motivo es concreto. Cuando la
+ *     coletilla trae un tramo con barra (`1- 25 SUB/50Z1`), `extractSlashRest`
+ *     ya ha convertido ese `/50Z1` en un DESCANSO DE 50 METROS antes de llegar
+ *     aquí, y `summarizeWorkload` multiplica los descansos por las reps: 8 repes
+ *     × 50 m = 400 m que nadie nada. Hoy eso no se ve porque `parseLeaf` falla y
+ *     el segmento entero se descarta —descansos fantasma incluidos—; en cuanto
+ *     se rescata la medida, el fantasma sobrevive con ella. Medido: 9 sesiones
+ *     de nado pasaban a medir POR ENCIMA de lo que él declara (una, 4.800 sobre
+ *     3.600). Medir de más es tan mentira como medir de menos, así que el
+ *     rescate con dígitos exige que no haya ningún descanso en metros colgando
+ *     (`sinDescansosEnMetros`): los descansos de verdad de sus series de nado
+ *     son de TIEMPO (`/10"`, `/20"`).
+ *  2. La medida que sobrevive debe ser de dos dígitos o llevar marcador de
+ *     tiempo: en una piscina no hay tramos de 4 m, y así un `4 POS tabla` nunca
+ *     se convierte en "4 metros".
+ */
+function extractSwimMidProse(
+  text: string,
+  conReps: boolean,
+  sinDescansosEnMetros: boolean,
+): { text: string; prose?: string } {
+  const { zone, metric, body } = parseZoneSuffix(text)
+  const m = body.match(/^(\d+(?:[.,]\d+)?\s*(?:'\s*\d*\s*"?|"|m|km)?)\s+(.+)$/i)
+  if (!m) return { text }
+  const medida = m[1]!.trim()
+  const resto = m[2]!.trim()
+  // Candado 1: ni un dígito en lo que se aparta (salvo que la dosis ya venga
+  // cerrada por una cadena de reps — ver nota de cabecera).
+  if (conReps && sinDescansosEnMetros) {
+    /* Dosis ya cerrada por las reps y sin descansos fantasma en metros. Aun así
+       los dígitos que queden deben ser de CUALIFICADOR (`PROG 1-4`, `C3-C5`,
+       `4 POS`, `5CL`), nunca de tramo: un número de 10 o más ahí dentro es una
+       medida, y una medida en la coletilla acaba contándose dos veces por
+       alguna de las vías de arriba. En una piscina no hay tramos de menos de
+       10 m, así que el umbral separa cualificador de tramo sin ambigüedad. Los
+       dos candados juntos dejan la sobre-medida EXACTAMENTE donde ya estaba
+       antes de este cambio: 5 sesiones, ninguna nueva. */
+    const sinZonas = resto.replace(/p?\s*z\s*[1-8]/gi, " ")
+    const numeros = sinZonas.match(/\d+/g) ?? []
+    if (numeros.some((n) => Number(n) >= 10)) return { text }
+  } else if (/\d/.test(resto)) {
+    return { text }
+  }
+  // …y que sea de verdad prosa (al menos una letra), no puntuación suelta.
+  if (!/[a-záéíóúñü]/i.test(resto)) return { text }
+  // Candado 2: medida de 2+ dígitos o con marcador de tiempo.
+  if (!/\d{2}/.test(medida) && !hasTimeMarker(medida)) return { text }
+  const zoneSuffix = zone ? ` ${metric === "power" ? "P" : ""}${zone}` : ""
+  return { text: `${medida}${zoneSuffix}`, prose: resto }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -844,7 +966,23 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
 
   // Modificadores de ciclismo (cuesta / de pie / al % / en llano) y rampa.
   const mods = extractModifiers(afterSlash)
-  const leafText = mods.remainder
+  let leafText = mods.remainder
+
+  /* Prosa de natación entre la medida y la zona (ver `extractSwimMidProse`).
+     Solo natación: en bici un número desnudo es tiempo y el vocabulario suelto
+     ya lo cubre `extractModifiers`; tocarlo ahí cambiaría lo que hoy mide bien. */
+  if (ctx.discipline === "natacion") {
+    const swim = extractSwimMidProse(
+      leafText,
+      repsChain.length > 0,
+      intraRests.every((r) => r.distance_m === undefined),
+    )
+    if (swim.prose) {
+      leafText = swim.text
+      ctx.degraded = true
+      ctx.notes.push(swim.prose)
+    }
+  }
 
   /* La prosa apartada no es gratis: el entreno queda `partial`. La medida es
      correcta (ése era el fallo gordo), pero decir `parsed` sería afirmar que
@@ -880,6 +1018,24 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     if (measure?.duration_s) main.duration_s = measure.duration_s
     else if (measure?.distance_m && measure.distance_m > 1) main.distance_m = measure.distance_m
     if (mods.modifier) main.note = mods.modifier
+    /* Una rampa SIN medida es una rampa que pesa CERO: `summarizeWorkload` la
+       suma por `duration_s`/`distance_m` y, si no tiene ninguna de las dos,
+       el tramo desaparece del volumen y de la dureza. La rama de abajo (la de
+       los esfuerzos normales) marca `degraded` cuando `parseLeaf` falla; ésta
+       no lo hacía, así que el entreno salía `parsed` — declarando fidelidad
+       total — con un tramo que no medía nada. Medido en producción: 10 celdas
+       de "N' puerto progresivos PZ3 a PZ6" (workouts 691…1324) guardadas con
+       `structure_status='parsed'` y `duration_s` nulo. Esa asimetría es el
+       fallo: aquí se cierra. */
+    if (main.duration_s === undefined && main.distance_m === undefined) {
+      ctx.degraded = true
+      ctx.warnings.push(`Rampa sin medida (pesa 0 en el volumen): "${segment.trim()}"`)
+      ctx.flattened.push({
+        kind: "rampa-sin-medida",
+        text: segment.trim(),
+        reason: "La rampa no trae duración ni distancia: no suma nada al volumen ni a la dureza.",
+      })
+    }
   } else {
     main = parseLeaf(leafText, ctx)
     if (!main) {
@@ -906,6 +1062,21 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
         if (mods.toMetric) target.metric = mods.toMetric
       }
       main.target = target
+    }
+    /* APLANADO DECLARADO (ver `FlattenedNote`). `prog a Zx` sin origen sale
+       como un intervalo PLANO en la zona de llegada: la medida es correcta y
+       por eso el status sigue siendo `parsed` (P0-1), pero la progresión —que
+       es la intención del entrenador— ya no está en la estructura, solo en el
+       texto de `target.modifier`. Es el 60% de sus progresiones en BD. Quien
+       lea esta estructura para razonar sobre progresión interna debe mirar
+       este campo antes de creerse el `parsed`. */
+    if (mods.toZone) {
+      ctx.flattened.push({
+        kind: "progresion-sin-origen",
+        text: segment.trim(),
+        reason:
+          "Progresión sin zona de origen: se guarda como intervalo plano en la zona de llegada; la forma de progresión se pierde.",
+      })
     }
   }
 
@@ -1287,6 +1458,59 @@ function tryParseStandSeatedDrill(text: string, ctx: Ctx): Step[] | null {
   return steps
 }
 
+/**
+ * Arranque de una SERIE de natación detrás de una barra separadora. SOLO dos
+ * formas, y las dos son inequívocas: cadena de reps (`2x200`, `4x50`) o
+ * distancia con su descanso pegado (`800/20"`).
+ *
+ * Deliberadamente NO admite una distancia con zona suelta (`25 Z1`, `75Z1`).
+ * Esa forma es ambigua y en su histórico casi siempre es un TRAMO DENTRO del
+ * esfuerzo anterior, no una serie nueva: en `100. 25 PN LAT C6 PAT / 25 Z1` los
+ * dos 25 son el desglose de ese 100. Contarlos como serie aparte medía 2.524 m
+ * donde él declara 2.500 — de más, y en silencio. Medir de más es tan mentira
+ * como medir de menos, así que la frontera se queda solo con lo que no admite
+ * otra lectura.
+ */
+const SWIM_SERIES_START_RE = /^\d+\s*(?:[x×]\s*\d|\/\s*\d)/i
+
+/**
+ * Parte una sesión de natación por la barra CON ESPACIOS a los dos lados
+ * (` / `), que es como él encadena las series de un mismo bloque:
+ *
+ *   `4x150/10" 50Z1-25 DESC… / 800/20" AL PA Z1 / 2x200 5CLPROG-5CLZ1 / 4x50 PROG 1-4`
+ *
+ * Son CUATRO series de un calentamiento de 2000 m, y hasta ahora solo
+ * sobrevivía la primera: las otras tres caían enteras a la nota (1.400 m de
+ * 2.000). Doctrina del entrenador (2026-08-11): *"los calentamientos son una
+ * pieza que tiene más cosas dentro; al final es un bloque, igual que el intenso
+ * de después, que puede tener varias series."* El contenedor ya lo aguanta —
+ * `Step[]` es una lista y hay sesiones con 9 segmentos —, faltaba leerlo.
+ *
+ * La barra está SOBRECARGADA (`50/10"` es descanso, `M/ESP/BR` son modos), así
+ * que la frontera pide las tres cosas a la vez y solo en natación:
+ *   1. espacios a AMBOS lados — `50/10"` (descanso) va pegada, nunca separada;
+ *   2. lo de la derecha ARRANCA una serie (`SWIM_SERIES_START_RE`), lo que deja
+ *      fuera las continuaciones en prosa (`/ 2ª fase`, `/ R:Bajada suave`);
+ *   3. lo de la izquierda ya trae alguna medida.
+ * Fuera de natación no se toca nada: en carrera `6x30"Z8 / 30"andando` esa
+ * misma barra separada ES el descanso, y partirla ahí rompería lo que hoy mide
+ * bien.
+ */
+function splitSwimSeries(text: string): string[] {
+  const partes = text.split(/\s+\/\s+/)
+  if (partes.length < 2) return [text]
+  const out: string[] = [partes[0]!]
+  for (let i = 1; i < partes.length; i++) {
+    const p = partes[i]!
+    const izq = out[out.length - 1]!
+    if (SWIM_SERIES_START_RE.test(p.trim()) && /\d/.test(izq)) out.push(p.trim())
+    // No arranca serie: la barra era interna (prosa, modos, un descanso raro).
+    // Se vuelve a pegar tal cual para no cambiar lo que el resto del parser ve.
+    else out[out.length - 1] = `${izq} / ${p}`
+  }
+  return out
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
   // Drill de pie/sentado de bici Z7 (ver cabecera de la función): forma muy
   // específica, se intenta ANTES que nada para no competir con el resto.
@@ -1313,9 +1537,13 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
   const segments = splitTopLevel(text, ["+", ";"])
   const steps: Step[] = []
   for (const seg of segments) {
-    // Un segmento puede traer varios bloques pegados solo con espacios.
-    for (const block of splitSpaceGluedBlocks(seg)) {
-      steps.push(...parseSegment(block, ctx))
+    // Natación: varias series del mismo bloque encadenadas con ` / `.
+    const series = ctx.discipline === "natacion" ? splitSwimSeries(seg) : [seg]
+    for (const serie of series) {
+      // Un segmento puede traer varios bloques pegados solo con espacios.
+      for (const block of splitSpaceGluedBlocks(serie)) {
+        steps.push(...parseSegment(block, ctx))
+      }
     }
   }
   return steps
@@ -1363,9 +1591,10 @@ export function parseWorkoutDescription(
   }
 
   try {
-    const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false, notes: [] }
+    const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false, notes: [], flattened: [] }
     const steps = parseSequence(main, ctx)
     const executionNotes = ctx.notes.length > 0 ? ctx.notes.join(" · ") : undefined
+    const flattened = ctx.flattened.length > 0 ? ctx.flattened : undefined
 
     if (alternativeNote && steps.length > 0) {
       const last = steps[steps.length - 1]
@@ -1379,6 +1608,7 @@ export function parseWorkoutDescription(
         status: "unparsed",
         unparsedRemainder: raw,
         executionNotes,
+        flattened,
         warnings: ["No se reconoció ningún paso"],
       }
     }
@@ -1402,6 +1632,7 @@ export function parseWorkoutDescription(
         status: "partial",
         unparsedRemainder: raw,
         executionNotes,
+        flattened,
         warnings: ctx.warnings,
       }
     }
@@ -1411,6 +1642,7 @@ export function parseWorkoutDescription(
       structure,
       status: "parsed",
       executionNotes,
+      flattened,
       warnings: ctx.warnings,
     }
   } catch (err) {

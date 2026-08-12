@@ -944,3 +944,134 @@ describe("textos rotos que deben SEGUIR cayendo a partial (no se inventa)", () =
     expect(r.status).toBe("partial")
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Cobertura sobre el corpus REAL (2 exports de TrainingPeaks, 2 temporadas)   */
+/*                                                                            */
+/* Todos los textos de este bloque son SUYOS, copiados literalmente del        */
+/* histórico (`historico-tp/y2425|y2526/workouts.csv`) o de la BD. Donde el    */
+/* CSV trae `PlannedDistanceInMeters`, se comprueba contra ESE número: no      */
+/* contra lo que al parser le parezca razonable, sino contra los metros que él */
+/* escribió que iba a nadar.                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Suma metros y segundos del árbol, multiplicando por las reps (como `summarizeWorkload`). */
+function totalMetros(steps: Step[], mult = 1): number {
+  let m = 0
+  for (const s of steps) {
+    if (s.type === "repeat") m += totalMetros(s.children ?? [], mult * (s.reps ?? 1))
+    else if (s.distance_m !== undefined) m += s.distance_m * mult
+  }
+  return m
+}
+
+describe("APLANADO DECLARADO — el parser dice cuándo la forma no es fiel", () => {
+  it("`30' z1 + 8x20\" prog a z5 + 5' z1` (corpus, carrera): sigue `parsed` y midiendo, pero DECLARA el aplanado", () => {
+    // Antes: salía `parsed` a secas. La progresión desaparecía de la estructura
+    // (queda solo como texto en `target.modifier`) sin que nada lo dijera.
+    const r = parseWorkoutDescription(`30' z1 + 8x20" prog a z5 + 5' z1`, "carrera")
+    // Lo de siempre NO cambia (decisión P0-1, revisión 2026-08-05):
+    expect(r.status).toBe("parsed")
+    // …pero ahora lo declara:
+    expect(r.flattened).toBeDefined()
+    expect(r.flattened!.some((f) => f.kind === "progresion-sin-origen")).toBe(true)
+  })
+
+  it("la rampa COMPLETA (`Zx a Zy`) NO se declara aplanada: esa sí es fiel", () => {
+    const r = parseWorkoutDescription("5x3' progresivo PZ5 a PZ6 cuesta 5-7%", "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.flattened).toBeUndefined()
+  })
+
+  it("`8' puerto progresivos PZ3 a PZ6` (BD, workouts 691/759): la rampa MIDE, no pesa cero", () => {
+    // Las 10 filas de esta familia están guardadas en BD con
+    // `structure_status='parsed'` y la rampa SIN `duration_s` — 0 minutos de
+    // carga. Con el apóstrofo tipográfico que trae la BD, tal cual.
+    const r = parseWorkoutDescription("8\u2019 puerto progresivos PZ3 a PZ6", "ciclismo")
+    const ramp = r.structure!.steps[0]
+    expect(ramp.type).toBe("ramp")
+    expect(ramp.duration_s).toBe(480)
+    // Y no se declara aplanada, porque con medida la rampa es fiel.
+    expect(r.flattened).toBeUndefined()
+  })
+})
+
+describe("NATACIÓN — la palabra ya no se lleva por delante los metros", () => {
+  it("`10x300 variando material en Z1` (corpus): 3.000 m, los que él declara", () => {
+    const r = parseWorkoutDescription("10x300 variando material en Z1", "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(3000) // PlannedDistanceInMeters = 3000
+    expect(r.status).toBe("partial") // medí los metros, no entendí "variando material"
+    expect(r.executionNotes).toContain("variando material")
+  })
+
+  it('`12x200/20" variados Z1` (corpus): 2.400 m, los que él declara', () => {
+    const r = parseWorkoutDescription('12x200/20" variados Z1', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(2400) // PlannedDistanceInMeters = 2400
+  })
+
+  it('`800/20" AL PA Z1` (serie 2 del calentamiento del 23-12-2025): 800 m en Z1, antes `unparsed`', () => {
+    const r = parseWorkoutDescription('800/20" AL PA Z1', "natacion")
+    const work = r.structure!.steps[0]
+    expect(work.type).toBe("interval")
+    expect(work.distance_m).toBe(800)
+    expect(work.target?.zone).toBe("Z1")
+    // El vocabulario NO se interpreta: sale íntegro a la nota del atleta.
+    expect(r.executionNotes).toContain("AL PA")
+  })
+
+  it("NO se inventa una medida donde hay varios tramos: `50Z1-25 DESC-50Z1-25ESP` sigue en prosa", () => {
+    // Quedarse con el primer 50 sería medir 50 donde hay 150: medir de menos EN
+    // SILENCIO. Sin cadena de reps que cierre la dosis, no se rescata.
+    const r = parseWorkoutDescription("50Z1-25 DESC-50Z1-25ESP", "natacion")
+    expect(totalMetros(r.structure?.steps ?? [])).toBe(0)
+    expect(r.status).toBe("unparsed")
+  })
+})
+
+describe("VARIAS SERIES — un calentamiento es un bloque con series dentro", () => {
+  // Doctrina del entrenador (2026-08-11): "los calentamientos son una pieza que
+  // tiene más cosas dentro; al final es un bloque, igual que el intenso de
+  // después, que puede tener varias series." Texto real del 23-12-2025.
+  const CAL_23_12 =
+    '4x150/10" 50Z1-25 DESC-50Z1-25ESP / 800/20" AL PA Z1 / 2x200 5CLPROG-5CLZ1 / 4x50 PROG 1-4'
+
+  it("devuelve las CUATRO series, no la primera", () => {
+    const r = parseWorkoutDescription(CAL_23_12, "natacion")
+    const series = r.structure!.steps.filter((s) => s.type !== "rest")
+    expect(series).toHaveLength(4)
+  })
+
+  it("mide los 2.000 m enteros del calentamiento (antes 600: se perdían 1.400)", () => {
+    const r = parseWorkoutDescription(CAL_23_12, "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(2000)
+  })
+
+  it("la notación sin traducir NO se adivina: sale a la nota, no a la estructura", () => {
+    const r = parseWorkoutDescription(CAL_23_12, "natacion")
+    expect(r.status).toBe("partial")
+    for (const t of ["5CLPROG", "PROG 1-4", "AL PA"]) expect(r.executionNotes).toContain(t)
+  })
+
+  it("la barra SIN espacios sigue siendo descanso, no separador de serie", () => {
+    const r = parseWorkoutDescription('8x50/10" Z6', "natacion")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.children!.find((s) => s.type === "rest")?.duration_s).toBe(10)
+  })
+
+  it("una barra seguida de un tramo suelto NO abre serie: `100. 25 PN LAT C6 PAT / 25 Z1` no suma de más", () => {
+    // Los dos 25 son el desglose del 100 anterior. Contarlos aparte medía 2.524
+    // donde él declara 2.500.
+    const r = parseWorkoutDescription('3x200/20" AL TUBO 100. 25 PN LAT C6 PAT / 25 Z1', "natacion")
+    expect(totalMetros(r.structure?.steps ?? [])).toBeLessThanOrEqual(600)
+  })
+
+  it("en CARRERA la barra separada sigue siendo descanso: `6x30\"Z8 / 30\"andando`", () => {
+    // El separador de series es SOLO de natación. Aquí partir rompería lo que
+    // hoy mide bien.
+    const r = parseWorkoutDescription(`6x30"Z8 / 30"andando`, "carrera")
+    const rep = r.structure!.steps[0]
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(6)
+  })
+})
