@@ -22,6 +22,7 @@ import {
   type IntentDisciplineCode,
   type QualityBand,
 } from "./discipline-intent";
+import { getAllPhaseDirectives } from "./phase-directive";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import {
   seedPlanVolumeCore,
@@ -267,10 +268,11 @@ export async function fillFotoGridCore(
   //     Used to restrict the zone grid to relevant disciplines (e.g. cycling-only → no swim/run).
   const { data: perioRow } = await supabase
     .from("periodizations")
-    .select("athlete_id")
+    .select("athlete_id, methodology_id")
     .eq("id", periodizationId)
     .maybeSingle();
   const athleteId = (perioRow as { athlete_id: string } | null)?.athlete_id ?? null;
+  const methodologyId = (perioRow as { methodology_id: string | null } | null)?.methodology_id ?? null;
   let sportCode: string | null = null;
   let linkedDistance: string | null = null;
   let hasEvent = false;
@@ -694,6 +696,33 @@ export async function fillFotoGridCore(
   const microcycleToMesocycle = new Map(microRows.map((m) => [m.id, m.mesocycle_id] as const));
   const intentHooks = composeDisciplineIntentHooks({ intentsByMesocycle, microcycleToMesocycle });
 
+  // 5c. `quality_sessions_per_week` DE LA METODOLOGÍA, por fase (Fase 3, paso 3
+  //     de docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md).
+  //
+  //     Estaba sembrado para las 9 metodologías × sus fases, con valores
+  //     realmente distintos (pirámide build 3, polarizado 2, cejuela base 1) —
+  //     doctrina escrita, diferenciada y persistida— y el ÚNICO consumidor en
+  //     todo el motor lo pedía solo para la fase "descarga" y solo para sacar el
+  //     taper. Nadie leía este campo. Éste es su punto de llamada.
+  //
+  //     `getAllPhaseDirectives` ya hace fetch por lotes: la lectura es una sola
+  //     consulta. Sin metodología (plan sin doctrina) el mapa queda vacío y el
+  //     reparto lo decide la cuota de calidad del % sembrado — que es el
+  //     comportamiento correcto de "sin juez, no sin números".
+  const qspwByMeso = new Map<string, number | null>();
+  if (methodologyId) {
+    try {
+      const directives = await getAllPhaseDirectives(supabase as never, methodologyId);
+      for (const m of mesoRows) {
+        const phaseCode = m.phase_id != null ? phaseCodeById.get(m.phase_id) : undefined;
+        const directive = phaseCode ? directives.get(phaseCode) : undefined;
+        qspwByMeso.set(m.id, directive?.qualitySessionsPerWeek ?? null);
+      }
+    } catch (err) {
+      console.error("[fillFotoGridCore] getAllPhaseDirectives", err);
+    }
+  }
+
   // 6. Compute the deterministic grid.
   const weeks: FotoFillWeekInput[] = microRows
     .filter((m) => fillSet.has(m.id))
@@ -702,6 +731,7 @@ export async function fillFotoGridCore(
       microcycle_type: m.microcycle_type,
       phase: planPhaseByMeso.get(m.mesocycle_id) ?? "base",
       zone_targets: zoneTargetsByMicro.get(m.id) ?? [],
+      methodology_quality_sessions_per_week: qspwByMeso.get(m.mesocycle_id) ?? null,
       planned_sessions_by_discipline: plannedByMicro.get(m.id),
     }));
   // Reservas de día para largas = nº de disciplinas con larga real (bici+carrera

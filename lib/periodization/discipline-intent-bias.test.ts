@@ -207,18 +207,41 @@ function withIntent(rows: BlockDisciplineIntent[], sessions: number) {
 }
 
 describe("La intención MUEVE el reparto (Fase 2c — el efecto que faltaba)", () => {
-  it("4 sesiones/sem en build: la carrera pasa de 1 a 2 duras con +2 (calibración de §2.4)", () => {
+  // ── RE-BASE FASE 3 — el PUNTO de partida se movió, el efecto no ───────────
+  // Los enteros de estos dos tests estaban calibrados contra el redondeo de
+  // `qualitySessionCount` CUANDO el reparto declarado entraba como un booleano.
+  // Ahora entra como cantidad, y este fixture declara un 35 % de calidad en
+  // build — el doble de lo que declara el reparto de referencia (17 %) — así que
+  // la línea base sube de 1 dura a 2. Las magnitudes de
+  // `QUALITY_EMPHASIS_FREQ_FACTOR` NO se han tocado: son doctrina del entrenador
+  // y recalibrarlas es suyo, no de este cambio. Lo que estos tests garantizan —
+  // que el énfasis MUEVE, y en la dirección declarada— sigue exactamente igual.
+  // `quality_emphasis` gobierna `nQuality`, que es la bolsa de CALIDAD (Z3+).
+  // Se mide sobre Z3+ y no sobre Z4+ porque desde Fase 3 el % declarado decide
+  // en qué zona cae la sesión que se añade: aquí el fixture da a Z3 un 10 % y la
+  // tercera plaza aterriza en tempo, no en umbral. El lever hizo su trabajo —
+  // una sesión de calidad más— y en qué zona cae lo dice el reparto, que es
+  // exactamente el reparto de responsabilidades que persigue esta fase.
+  const qualitySessions = (
+    cells: ReturnType<typeof computeZoneDistribution>,
+    discipline: string,
+  ): number =>
+    cells
+      .filter((c) => c.discipline_code === discipline && /^Z[3-8]$/.test(c.zone_code))
+      .reduce((a, c) => a + c.sessions, 0);
+
+  it("4 sesiones/sem en build: la carrera sube una sesión de calidad con +2 (calibración de §2.4)", () => {
     const base = computeZoneDistribution([buildWeek(4)], WIDE_OPTIONS);
     const boosted = withIntent([intent("carrera", 2)], 4);
-    expect(hardSessions(base, "carrera")).toBe(1);
-    expect(hardSessions(boosted, "carrera")).toBe(2);
+    expect(qualitySessions(base, "carrera")).toBe(2);
+    expect(qualitySessions(boosted, "carrera")).toBe(3);
   });
 
-  it("4 sesiones/sem en build: el ciclismo baja a 0 duras con −2 (calibración de §2.4)", () => {
+  it("4 sesiones/sem en build: el ciclismo baja una dura con −2 (calibración de §2.4)", () => {
     const base = computeZoneDistribution([buildWeek(4)], WIDE_OPTIONS);
     const cut = withIntent([intent("ciclismo", -2)], 4);
-    expect(hardSessions(base, "ciclismo")).toBe(1);
-    expect(hardSessions(cut, "ciclismo")).toBe(0);
+    expect(hardSessions(base, "ciclismo")).toBe(2);
+    expect(hardSessions(cut, "ciclismo")).toBe(1);
   });
 
   it("con 6 sesiones/sem el −2 NO llega a cero — y la UI no debe decir 'sin calidad'", () => {

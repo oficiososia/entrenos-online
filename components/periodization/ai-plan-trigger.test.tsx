@@ -69,7 +69,14 @@ describe("AiPlanTrigger", () => {
     expect(screen.getByText("Generar semana")).toBeDefined();
   });
 
-  it("disables the button and explains why when there is no methodology assigned", () => {
+  /**
+   * Este test afirmaba lo contrario ("disables the button … when there is no
+   * methodology"): congelaba la mitad de UI de la prohibición que la ruta
+   * devolvía como 400 `methodology_required`. Sin metodología SE GENERA IGUAL
+   * (spec fase3 §5(d)); lo que desaparece es el juez, y eso se cuenta en el
+   * tooltip en vez de negarle el botón al coach.
+   */
+  it("sin metodología deja el botón USABLE y avisa de que nadie medirá la semana", () => {
     render(
       <AiPlanTrigger
         microcycleId="mc-1"
@@ -80,8 +87,8 @@ describe("AiPlanTrigger", () => {
     const btn = screen.getByRole("button", {
       name: /Generar semana con IA/i,
     });
-    expect(btn).toHaveProperty("disabled", true);
-    expect(screen.getByText(/Asigna una metodología primero/i)).toBeDefined();
+    expect(btn).toHaveProperty("disabled", false);
+    expect(screen.getByText(/nada la comparará con una doctrina/i)).toBeDefined();
   });
 
   it(`disables the button once assignmentsCount reaches FULL_WEEK_THRESHOLD (${FULL_WEEK_THRESHOLD})`, () => {

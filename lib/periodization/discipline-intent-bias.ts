@@ -18,10 +18,27 @@
  *   - `quality_band` (`mid`|`high`) → **DE QUÉ TIPO** es esa calidad. Multiplica
  *     `disciplineZoneBiasFactor` reutilizando `qualityFactorForZone` de
  *     block-modes.ts (misma mecánica que el modo de bloque, sin inventar otra).
- *     AVISO honesto: en `build`/`peak` con 1-2 sesiones duras este eje queda
- *     casi mudo, porque la pasada de COBERTURA de `allocateSessionsByZone`
- *     (Z4 primero) agota el presupuesto antes de que los pesos intervengan.
- *     Muerde en `base`/`taper`, con ≥3 duras, y siempre en el eje Z1↔Z2.
+ *
+ *     CORRECCIÓN (2026-08-13, Fase 3 §0.1). Aquí ponía que este eje "muerde …
+ *     **siempre en el eje Z1↔Z2**". **Era falso, y de la peor manera: no es que
+ *     mordiera poco, es que no podía morder.** `zoneBand("Z1") = "low"`,
+ *     `zoneBand("Z2") = "low"`, y la banda declarable solo valía `mid|high`, así
+ *     que `qualityFactorForZone` devolvía 1 para Z1/Z2 SIEMPRE. Sobre el ~69 %
+ *     aeróbico del plan, este control tenía exactamente cero influencia.
+ *
+ *     Lo que es CIERTO hoy, y por qué:
+ *       · **Dentro de la bolsa de calidad SÍ muerde**, y ahora de verdad: la
+ *         pasada de cobertura que agotaba el presupuesto antes de que corrieran
+ *         los pesos ya no existe (los pesos reparten; la cobertura solo repara —
+ *         ver `allocateSessionsByZone`). Ese era el motivo real de que el eje
+ *         quedara mudo en `build`/`peak`.
+ *       · **Sobre el eje Z1↔Z2 NO muerde, y no debe.** Un factor uniforme sobre
+ *         la banda baja no puede cambiar el reparto aeróbico —`allocateByWeights`
+ *         es invariante a escala— y hacerlo asimétrico sería inventar doctrina
+ *         que el coach no ha declarado. Quien mueve aeróbico↔calidad es el
+ *         TAMAÑO de la bolsa de calidad: `quality_emphasis` (abajo) y, desde
+ *         Fase 3, el % de zona declarado. El eje Z1↔Z2 en sí lo mueven el %
+ *         declarado y el factor base por disciplina, no la banda.
  *
  * LO QUE ESTE MÓDULO **NO** HACE, a propósito:
  *   - No toca `microcycle_zone_targets` (el % de TIEMPO de la metodología). Ese

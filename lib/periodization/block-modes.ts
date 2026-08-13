@@ -130,6 +130,26 @@ export const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
 export type QualityBand = "mid" | "high";
 
 /**
+ * Banda que `qualityFactorForZone` sabe apuntar. Es `QualityBand` MÁS `"low"`
+ * (Z1/Z2) — y esa tercera opción no es decorativa: sin ella la función era
+ * ESTRUCTURALMENTE incapaz de tocar el eje aeróbico, porque `zoneBand("Z1")`
+ * devuelve `"low"` y ninguna banda declarable valía `"low"`, así que el guard
+ * `zoneBand(zoneCode) !== bias.band` devolvía 1 SIEMPRE para Z1/Z2.
+ *
+ * Hoy ningún llamador de producción declara `"low"` (los modos de bloque apuntan
+ * a la calidad de su distancia y la intención por disciplina a `mid|high`, que es
+ * además lo que restringe el CHECK de `mesocycle_discipline_intent.quality_band`).
+ * Se admite para que el tipo no mienta y para que un control futuro de "más
+ * recuperación / más base" tenga dónde entrar sin reescribir la mecánica.
+ *
+ * LO QUE NO ARREGLA, y conviene tenerlo escrito: un factor UNIFORME sobre Z1 y Z2
+ * no puede cambiar el REPARTO DE SESIONES aeróbico, porque `allocateByWeights` es
+ * invariante a escala. El eje aeróbico↔calidad en sesiones lo mueve el TAMAÑO de
+ * la bolsa de calidad (`qualitySessionCount`), no un pre-multiplicador por zona.
+ */
+export type ZoneBandTarget = QualityBand | "low";
+
+/**
  * Multiplicadores de HORAS por modo. Misma familia que el ±12% del dial de
  * volumen (seed-plan-volume-core.ts): +12% base, -12% afinamiento (taper suave).
  * [heuristica] base y afinamiento.
@@ -153,7 +173,7 @@ export const DELOAD_HOURS_MULTIPLIER = 0.67;
  * tope DIAL_HARD_CAP. +1 sube la calidad de su distancia, -1 la baja.
  */
 export interface QualityBias {
-  band: QualityBand | null;
+  band: ZoneBandTarget | null;
   strength: number;
 }
 
@@ -343,11 +363,15 @@ function clampUnit(value: number): number {
 
 /**
  * Factor multiplicativo para una zona segun el qualityBias del modo. Solo afecta
- * a las zonas de la banda objetivo (mid o high); el resto queda x1. Reutiliza el
- * contrato del dial: `1 + strength*DIAL_SCALE`, con el swing acotado a
- * ±DIAL_HARD_CAP. La banda objetivo es SIEMPRE mid o high (nunca low), asi que
- * este pre-multiplicador jamas toca Z1/Z2 y no interfiere con el floor aerobico
- * de applyZoneEmphasis.
+ * a las zonas de la banda objetivo; el resto queda x1. Reutiliza el contrato del
+ * dial: `1 + strength*DIAL_SCALE`, con el swing acotado a ±DIAL_HARD_CAP.
+ *
+ * La banda objetivo puede ser `mid`, `high` o `low` (ver `ZoneBandTarget`). Los
+ * llamadores de HOY solo declaran mid/high, asi que en la practica sigue sin
+ * tocar Z1/Z2 y no interfiere con el floor aerobico de applyZoneEmphasis — pero
+ * ya no es IMPOSIBLE que lo haga, que es distinto: la version anterior tipaba la
+ * banda como `mid|high` y por tanto el eje aerobico quedaba fuera de alcance por
+ * construccion, no por decision.
  */
 export function qualityFactorForZone(zoneCode: string, bias: QualityBias): number {
   if (!bias.band) return 1;

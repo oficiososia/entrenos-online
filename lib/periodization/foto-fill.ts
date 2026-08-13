@@ -80,6 +80,19 @@ export interface FotoFillWeekInput {
   /** Per-zone % targets for this week (the coach's methodology). 0..100. */
   zone_targets: Array<{ zone_code: string; target_pct: number }>;
   /**
+   * `methodology_phase_guidance.quality_sessions_per_week` de la FASE de esta
+   * semana — el nº de sesiones de calidad que la METODOLOGÍA declara (spec §0.3:
+   * sembrado para las 9 metodologías, realmente diferenciado —pirámide build 3,
+   * polarizado 2, cejuela base 1— y hasta ahora leído por NADIE).
+   *
+   * Es un total SEMANAL del atleta: `computeZoneDistribution` lo reparte entre
+   * las disciplinas de la rejilla antes de pasarlo al motor. Ausente/null (plan
+   * sin metodología, o metodología sin guía para esa fase) → el reparto de la
+   * semana lo decide la cuota de calidad del % declarado. Nunca vuelve a ser un
+   * booleano.
+   */
+  methodology_quality_sessions_per_week?: number | null;
+  /**
    * Coach-entered planned sessions per discipline for this week, if any
    * (microcycle_plan_volume.planned_sessions_count). When present for a
    * discipline, it overrides the baseline.
@@ -492,19 +505,187 @@ const QUALITY_FRACTION_BY_TYPE: Record<string, number> = {
 const MAX_QUALITY_SESSIONS = 3;
 const DEFAULT_QUALITY_FRACTION = 0.25;
 
+/**
+ * ── PUNTO DE CALIBRACIÓN ────────────────────────────────────────────────────
+ * El reparto contra el que están calibradas las DOS constantes de este módulo
+ * que traducen % de TIEMPO a nº de SESIONES (`AEROBIC_SESSION_WEIGHT` y
+ * `QUALITY_FRACTION_BY_PHASE`).
+ *
+ * [medido] Es el reparto REAL de la metodología por defecto del entrenador
+ * (`cejuela`, `methodology_zone_templates`, `distance_band = 'all'`), leído de la
+ * BD el 2026-08-13:
+ *
+ *     fase   Z1   Z2   calidad (Σ Z3+)   quality_sessions_per_week
+ *     base   18   70        12                    1
+ *     build  15   68        17                    2
+ *     peak   15   63        22                    2
+ *     race   15   63        22                    1  (descarga)
+ *
+ * El `Z1 ~18 / Z2 ~70` que YA citaba el docstring de `AEROBIC_SESSION_WEIGHT` es
+ * exactamente la fila `base`: no es un número nuevo, es el que estaba implícito
+ * y ahora está escrito.
+ *
+ * PARA QUÉ SIRVE (docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md
+ * §1.2, "las tres muertes"): las constantes de conversión dejan de **sustituir**
+ * al % declarado y pasan a ser un **divisor** suyo. En este reparto de
+ * referencia el resultado es IDÉNTICO al de antes (identidad, no recalibración);
+ * cualquier otro reparto —otra metodología, o el que declare el coach para un
+ * bloque— se separa de él en la MISMA proporción en que su % se separa de esta
+ * referencia. Antes, una metodología con 45 % de calidad y otra con 5 %
+ * producían el MISMO número de sesiones duras.
+ *
+ * NO ES DOCTRINA NUEVA, y es recalibrable: si el entrenador cambia su
+ * metodología por defecto, esta tabla se vuelve a medir con la misma consulta.
+ * Lo que no puede volver a pasar es que el % declarado no entre en el cálculo.
+ */
+export const REFERENCE_AEROBIC_PCT: Readonly<Record<string, number>> = { Z1: 18, Z2: 70 };
+
+/** Cuota de calidad (Σ % de Z3+) del reparto de referencia, por fase del PLAN. */
+export const REFERENCE_QUALITY_SHARE_PCT: Readonly<Record<string, number>> = {
+  base: 12,
+  build: 17,
+  peak: 22,
+  taper: 22,
+  race: 22,
+  // `mantenimiento`/`transición` no tienen plantilla de zona propia: heredan la
+  // referencia de base. Su MENOR cantidad de calidad ya la expresa
+  // QUALITY_FRACTION_BY_PHASE — no hace falta contarla dos veces.
+  // (`recovery` es la meta-fase que produce `transicion`; `maintenance`/
+  // `transition` son las claves que usa QUALITY_FRACTION_BY_PHASE. Se cubren las
+  // dos familias porque el vocabulario no está unificado — desajuste
+  // preexistente, ver phase-map.ts.)
+  recovery: 12,
+  maintenance: 12,
+  transition: 12,
+};
+/**
+ * Referencia para una semana SIN fase conocida. Media de las cuatro fases del
+ * reparto de referencia ((12+17+22+22)/4 ≈ 18) — el punto neutro, igual que
+ * `DEFAULT_QUALITY_FRACTION` es el punto neutro de la fracción por fase. Derivada
+ * de la tabla de arriba, no un número aparte.
+ */
+const DEFAULT_REFERENCE_QUALITY_SHARE_PCT = 18;
+
+/**
+ * `quality_sessions_per_week` del reparto de referencia, por fase del PLAN
+ * (misma fila `cejuela` de arriba). Es el DENOMINADOR que convierte el número
+ * declarado por una metodología en un factor relativo, de modo que la
+ * metodología de referencia sale ×1 (identidad) y las demás se separan de ella
+ * en la proporción en que su doctrina se separa.
+ */
+export const REFERENCE_QUALITY_SESSIONS_PER_WEEK: Readonly<Record<string, number>> = {
+  base: 1,
+  build: 2,
+  peak: 2,
+  taper: 1,
+  race: 1,
+  recovery: 1,
+  maintenance: 1,
+  transition: 1,
+};
+const DEFAULT_REFERENCE_QUALITY_SESSIONS_PER_WEEK = 1;
+
+/**
+ * CUOTA DE CALIDAD de una semana — lo que antes entraba como
+ * `hasQualityZones: boolean` (muerte 1 de la spec §1.2).
+ *
+ * Con un booleano, el reparto declarado solo decidía "¿hay alguna zona de
+ * calidad activa?": `threshold_sweet_spot` (55 % de calidad en específico) y
+ * `polarized_80_20` (17 %) producían EL MISMO número de sesiones duras. Ése es
+ * el motivo de que 5 de las 9 metodologías sembradas dieran repartos
+ * byte-idénticos.
+ */
+export interface QualityQuota {
+  /**
+   * Σ del % de tiempo de las zonas Z3+ de la semana (0..100), tomado del
+   * reparto declarado (`microcycle_zone_targets`, ya desplazado por el tipo de
+   * microciclo). 0 → la metodología/el coach no abre calidad → 0 duras.
+   *
+   * Se calcula sobre el % CRUDO, sin el sesgo por disciplina: `DISCIPLINE_ZONE_BIAS`
+   * documenta explícitamente que redistribuye DENTRO de cada banda y "NO cambia
+   * cuántas sesiones son de calidad — eso es DISCIPLINE_QUALITY_FREQ". Ese
+   * contrato se mantiene.
+   */
+  sharePct: number;
+  /**
+   * `methodology_phase_guidance.quality_sessions_per_week` de la fase de esta
+   * semana, TAL CUAL está en la BD. No hace falta convertirlo a "por
+   * disciplina": aquí se usa como RAZÓN contra el mismo número del reparto de
+   * referencia, así que las unidades se cancelan. Cuando la metodología lo
+   * declara ES el canal principal —doctrina explícita, escrita y diferenciada
+   * por el entrenador— y sustituye al canal derivado del %.
+   *
+   * `null`/ausente (metodología sin guía para esa fase, o plan SIN metodología)
+   * → se usa `sharePct` contra la referencia. Uno de los dos canales siempre
+   * corre: el reparto declarado NUNCA vuelve a entrar como booleano.
+   *
+   * DECISIÓN ABIERTA DEL ENTRENADOR (spec §6, paso 0): hoy se aplica como
+   * OBJETIVO (ancla relativa). Si decide que es un TOPE, el cambio es acotar
+   * `n` con él en vez de anclarlo — una línea, aquí.
+   */
+  sessionsPerWeek?: number | null;
+}
+
 /** Nº de sesiones de calidad (objetivo Z3+) para una disciplina en una semana. */
 export function qualitySessionCount(
   totalSessions: number,
   phase: string | null | undefined,
   microcycleType: string | null | undefined,
-  hasQualityZones: boolean,
+  quality: QualityQuota,
   disciplineFreqFactor: number = 1,
 ): number {
-  if (!hasQualityZones || totalSessions <= 1) return 0;
+  if (!(quality.sharePct > 0) || totalSessions <= 1) return 0;
   const fracPhase =
     (phase != null ? QUALITY_FRACTION_BY_PHASE[phase] : undefined) ?? DEFAULT_QUALITY_FRACTION;
   const mult = (microcycleType != null ? QUALITY_FRACTION_BY_TYPE[microcycleType] : undefined) ?? 1.0;
-  const n = Math.round(totalSessions * fracPhase * mult * Math.max(0, disciplineFreqFactor));
+
+  // ── EL CANAL DEL REPARTO DECLARADO (la muerte 1) ──────────────────────────
+  // `fracPhase` sigue gobernando la FORMA de la temporada (Casado 2022 / Sandbakk
+  // 2025: el nº de sesiones de calidad es ~estable; lo que se periodiza es la
+  // distribución). Lo que se añade es CUÁNTO se desvía esta metodología/bloque
+  // del reparto de referencia — que es justo lo que antes se perdía.
+  // Canal 1 — el % declarado (siempre corre). Cuánto TIEMPO de la semana es
+  // calidad, contra el mismo dato del reparto de referencia.
+  const refShare =
+    (phase != null ? REFERENCE_QUALITY_SHARE_PCT[phase] : undefined) ??
+    DEFAULT_REFERENCE_QUALITY_SHARE_PCT;
+  const shareDrive = refShare > 0 ? quality.sharePct / refShare : 1;
+
+  // Canal 2 — el nº declarado por la metodología para esta fase, si lo hay.
+  // Contra el mismo dato de la referencia, así que es una RAZÓN sin unidades:
+  // da igual si el entrenador lo lee como total semanal o por disciplina.
+  const declared = quality.sessionsPerWeek;
+  const refDeclared =
+    (phase != null ? REFERENCE_QUALITY_SESSIONS_PER_WEEK[phase] : undefined) ??
+    DEFAULT_REFERENCE_QUALITY_SESSIONS_PER_WEEK;
+  const declaredDrive =
+    declared != null && Number.isFinite(declared) && declared >= 0 && refDeclared > 0
+      ? declared / refDeclared
+      : 1;
+
+  // Los dos canales COMPONEN. Ambos valen 1 en el reparto de referencia, así que
+  // la metodología de referencia sale byte-idéntica a antes y las demás se
+  // separan por las dos vías en que su doctrina se separa de ella. Los topes
+  // estructurales de abajo (MAX_QUALITY_SESSIONS y `totalSessions − 1`) acotan
+  // el producto.
+  // DECISIÓN ABIERTA DEL ENTRENADOR: si prefiere que uno de los dos MANDE sobre
+  // el otro en vez de componer, es cambiar este `*` por un `??`.
+  const drive = shareDrive * declaredDrive;
+
+  // El `drive` escala la fracción de calidad SOBRE SUS ODDS, no linealmente.
+  // Motivo: `fracPhase` es una PROPORCIÓN (bolsa de calidad / semana), y una
+  // proporción no se puede multiplicar por 3,75 — se saldría de 1. Escalando las
+  // odds (`f/(1−f)`), el resultado siempre cae dentro de (0,1) y satura suave en
+  // vez de estamparse contra `MAX_QUALITY_SESSIONS`, que es lo que aplanaba de
+  // nuevo las diferencias justo entre las metodologías más extremas — es decir,
+  // justo donde este trabajo tiene que notarse.
+  // Con `drive = 1` (el reparto de referencia) devuelve `fracPhase` EXACTO:
+  // identidad, no recalibración.
+  const odds = fracPhase / Math.max(1e-9, 1 - fracPhase);
+  const driven = odds * drive;
+  const fracEffective = driven / (1 + driven);
+
+  const n = Math.round(totalSessions * fracEffective * mult * Math.max(0, disciplineFreqFactor));
   // Siempre ≥1 sesión aeróbica; tope realista de calidad.
   return Math.max(0, Math.min(n, MAX_QUALITY_SESSIONS, totalSessions - 1));
 }
@@ -519,6 +700,49 @@ export function qualitySessionCount(
  * (Cejuela). Otras zonas (no-low) usan su peso normal.
  */
 const AEROBIC_SESSION_WEIGHT: Record<string, number> = { Z1: 1.6, Z2: 1.0 };
+
+/**
+ * DURACIÓN TÍPICA RELATIVA de una sesión de cada zona aeróbica — lo que el
+ * 1,6/1,0 de arriba codifica DE VERDAD (spec §1.2, muerte 2).
+ *
+ * DERIVADA, no literal: `duración = % del reparto de referencia / peso de
+ * sesiones de referencia`. Con la fila `base` de `REFERENCE_AEROBIC_PCT`
+ * (Z1 18 · Z2 70) sale Z1 = 18/1,6 = 11,25 y Z2 = 70/1,0 = 70 — es decir, una
+ * sesión de Z2 (base, salida larga) dura ~6,2× lo que una de Z1 (recuperación,
+ * corta). Esa es exactamente la doctrina que el docstring de arriba enuncia; el
+ * 1,6/1,0 era su forma comprimida, válida SOLO en el reparto de referencia.
+ *
+ * POR QUÉ IMPORTA: aplicado como CONSTANTE, el 1,6/1,0 **sustituía** al % de la
+ * metodología en la bolsa aeróbica — que es el 69 % de las sesiones del plan.
+ * Resultado medido (scripts/tmp-simulacion-metodologias.ts, 2026-08-13): las 9
+ * metodologías daban Z1 = 35 y Z2 = 44 sesiones, byte-idénticas, con repartos
+ * declarados tan distintos como 15/40 (threshold) y 35/60 (daniels). Como
+ * DIVISOR, el % vuelve a entrar y la identidad se conserva en la referencia.
+ *
+ * `?? 1` es el mismo guard neutro de antes (inalcanzable: la banda "low" solo la
+ * producen Z1/Z2). Si se añadiera una tercera zona aeróbica, su duración típica
+ * es doctrina y la pone el entrenador.
+ */
+const AEROBIC_SESSION_DURATION: Record<string, number> = Object.fromEntries(
+  Object.entries(AEROBIC_SESSION_WEIGHT).map(([zone, w]) => [
+    zone,
+    (REFERENCE_AEROBIC_PCT[zone] ?? w) / w,
+  ]),
+);
+
+/**
+ * Peso de SESIONES de una zona aeróbica a partir de su % de TIEMPO declarado.
+ * `sesiones ∝ tiempo / duración típica de la sesión de esa zona`.
+ *
+ * Con `pct` igual al reparto de referencia devuelve exactamente
+ * `AEROBIC_SESSION_WEIGHT` (identidad). `allocateByWeights` es invariante a
+ * escala, así que solo importa la RAZÓN entre zonas.
+ */
+export function aerobicSessionWeightFor(zoneCode: string, timePct: number): number {
+  const duration = AEROBIC_SESSION_DURATION[zoneCode];
+  if (duration == null || !(duration > 0)) return Math.max(0, timePct);
+  return Math.max(0, timePct) / duration;
+}
 
 /**
  * Reparte `totalSessions` por OBJETIVO de zona: `nQuality` sesiones en zonas Z3+
@@ -613,11 +837,38 @@ function allocateSessionsByZone(
   qualityFreqFactor: number = 1,
   enforceVo2Floor: boolean = false,
   weekIndex: number = 0,
+  qualitySessionsPerWeek: number | null = null,
 ): number[] {
   if (totalSessions <= 0 || zones.length === 0) return new Array(zones.length).fill(0);
   const isQuality = zones.map((z) => zoneBandFor(z.zone_code) !== "low");
-  const hasQuality = zones.some((z, i) => isQuality[i] && z.weight > 0);
-  let nQuality = qualitySessionCount(totalSessions, phase, microcycleType, hasQuality, qualityFreqFactor);
+  // CUOTA de calidad de la semana (muerte 1): el reparto declarado entra como
+  // CANTIDAD (Σ % de Z3+), no como booleano.
+  //
+  // Sobre el % CRUDO, y por DOS razones:
+  //   - el sesgo por disciplina redistribuye DENTRO de cada banda y tiene
+  //     prohibido cambiar CUÁNTAS sesiones son de calidad (ver DISCIPLINE_ZONE_BIAS);
+  //   - `z.weight` YA trae aplicado `microcycleTypeZoneWeightFactor`, y el sesgo
+  //     aeróbico↔calidad de esa tabla es la MISMA medición de la que se deriva
+  //     `QUALITY_FRACTION_BY_TYPE` (ver su docstring: REC = mid/low de
+  //     ZONE_TYPE_SHIFT). Contarlo aquí Y allí sería contar dos veces la misma
+  //     descarga. Se deshace dividiendo por el mismo factor.
+  let totalPct = 0;
+  let qualityPct = 0;
+  for (let i = 0; i < zones.length; i += 1) {
+    const zone = zones[i]!;
+    const typeFactor = microcycleTypeZoneWeightFactor(microcycleType, zone.zone_code);
+    const w = Math.max(0, zone.weight) / (typeFactor > 0 ? typeFactor : 1);
+    totalPct += w;
+    if (isQuality[i]) qualityPct += w;
+  }
+  const qualitySharePct = totalPct > 0 ? (100 * qualityPct) / totalPct : 0;
+  let nQuality = qualitySessionCount(
+    totalSessions,
+    phase,
+    microcycleType,
+    { sharePct: qualitySharePct, sessionsPerWeek: qualitySessionsPerWeek },
+    qualityFreqFactor,
+  );
   // SUELO DE OPENER en el TAPER: ≥1 sesión de calidad (corta, a ritmo de
   // competición) en la semana de afilamiento — no se llega al evento A sin
   // tocar ritmo (P2 it02: el 10k competía tras 2 semanas todo Z1/Z2). Con pocas
@@ -625,31 +876,38 @@ function allocateSessionsByZone(
   // (no ≥2): si el cap del taper dejó una disciplina en 1 sola sesión, ESA
   // sesión es el opener corto — antes quedaba Z2 y la disciplina no ensayaba
   // ritmo (regresión de H4 it04: natación/bici del sprint sin Z4). No RECU.
-  if (phase === "taper" && hasQuality && totalSessions >= 1 && microcycleType !== "RECU" && nQuality < 1) {
+  if (phase === "taper" && qualitySharePct > 0 && totalSessions >= 1 && microcycleType !== "RECU" && nQuality < 1) {
     nQuality = 1;
   }
   // El sesgo por disciplina redistribuye DENTRO de cada banda (no cambia nQuality).
   const qWeights = zones.map((z, i) =>
     isQuality[i] ? Math.max(0, z.weight) * zoneBias(z.zone_code) : 0,
   );
-  // Aeróbico (Z1/Z2): peso de SESIONES (Z1 suelo), no % de tiempo.
+  // Aeróbico (Z1/Z2): peso de SESIONES, DERIVADO del % de tiempo (muerte 2).
   //
-  // El `?? 1` es un guard NEUTRO, inalcanzable por construcción: `isQuality[i]`
-  // solo es false cuando `zoneBandFor` devuelve "low", y eso pasa ÚNICAMENTE en
-  // Z1/Z2 (cualquier código desconocido cae en "high") — las dos que
-  // `AEROBIC_SESSION_WEIGHT` tiene. Aquí ponía `?? Math.max(0, z.weight)`, que
-  // anunciaba un camino de vuelta al % de TIEMPO (y con él al factor de tipo de
-  // semana, ya incorporado en `z.weight`) que NUNCA se ejecutaba: código muerto
-  // que hacía creer que el sesgo "low" de `ZONE_TYPE_SHIFT` movía el reparto
-  // aeróbico. No lo mueve — y no PUEDE moverlo: es uniforme en Z1 y Z2, así que
-  // se cancelaría igual (`allocateByWeights` es invariante a escala). Ese sesgo
-  // se traduce a sesiones en `QUALITY_FRACTION_BY_TYPE` (cuántas van a la bolsa
-  // de calidad y cuántas a esta), que es su camino REAL de efecto.
-  // NO lo multipliques por `z.weight` para "revivirlo": invertiría la doctrina
-  // de arriba (Z2, ~40% del tiempo, aplastaría al Z1-suelo, que es el que debe
-  // ir más poblado en sesiones).
+  // Antes: `AEROBIC_SESSION_WEIGHT[z.zone_code] * zoneBias(...)` — una CONSTANTE
+  // que SUSTITUÍA al % declarado en el 69 % de las sesiones del plan. El
+  // comentario que vivía aquí prohibía explícitamente multiplicar por `z.weight`
+  // "para revivirlo", y tenía razón en el motivo (multiplicar invierte la
+  // doctrina: Z2, con ~70 % del tiempo, aplastaría al Z1-suelo) pero la
+  // conclusión era la equivocada. La doctrina "Z1 = muchas cortas, Z2 = pocas
+  // largas" NO es un reparto: es una CONVERSIÓN de tiempo a sesiones. Aplicada
+  // como constante sustituye al input; aplicada como DIVISOR lo transforma —
+  // que es lo que hace `aerobicSessionWeightFor` (sesiones ∝ tiempo / duración
+  // típica de la sesión de esa zona).
+  //
+  // En el reparto de referencia (Z1 18 / Z2 70) devuelve exactamente 1,6 y 1,0:
+  // identidad, no recalibración. Con cualquier otro reparto —otra metodología, o
+  // el que declare el coach para ese bloque— el % vuelve a decidir.
+  //
+  // El sesgo "low" de `ZONE_TYPE_SHIFT` sigue sin mover NADA aquí (es uniforme
+  // en Z1 y Z2 y `allocateByWeights` es invariante a escala); su camino real de
+  // efecto sigue siendo `QUALITY_FRACTION_BY_TYPE`. Lo mismo vale para un
+  // `zoneBias` uniforme sobre la banda baja.
   const aWeights = zones.map((z, i) =>
-    isQuality[i] ? 0 : (AEROBIC_SESSION_WEIGHT[z.zone_code] ?? 1) * zoneBias(z.zone_code),
+    isQuality[i]
+      ? 0
+      : aerobicSessionWeightFor(z.zone_code, Math.max(0, z.weight)) * zoneBias(z.zone_code),
   );
 
   // Fases de INTENSIDAD (build/peak): la calidad aterriza en una zona DURA (Z4+)
@@ -700,10 +958,25 @@ function allocateSessionsByZone(
     }
   }
 
-  // COBERTURA de calidad (anti-monocultivo, P1 it01): antes de repartir por
-  // pesos, 1 sesión a cada zona de calidad activa en orden de PRIORIDAD hasta
-  // agotar nQuality — así "3×Z6 y 0×Z4" no puede ocurrir; el remanente sí va por
-  // pesos (allocateByWeights).
+  // ── LOS PESOS REPARTEN; LA COBERTURA SOLO REPARA (muerte 3) ───────────────
+  // Antes, una pasada de COBERTURA daba 1 sesión a CADA zona de calidad activa,
+  // en orden de prioridad, hasta agotar `nQuality`. Con `nQuality ∈ {1,2}` —el
+  // caso normal— `allocateByWeights` NO llegaba a ejecutarse nunca: el % de la
+  // metodología solo decidía un remanente que casi siempre estaba vacío. Por eso
+  // `threshold_sweet_spot` (35 % de su tiempo en Z3) y `polarized_80_20` (2 %)
+  // servían el mismo reparto de duras.
+  //
+  // Orden nuevo, y las dos garantías previas siguen en pie:
+  //   1. SUELOS de doctrina — son garantías, no pesos. En build/peak la primera
+  //      plaza es de la zona DURA más baja (umbral, P1 it13: la calidad de la
+  //      fase específica no se queda en tempo); con suelo de VO2 activo (corta),
+  //      la segunda es de la zona VO2.
+  //   2. Los PESOS reparten el resto — aquí es donde el % declarado decide.
+  //   3. REPARACIÓN anti-monocultivo (P1 it01: "3×Z6 y 0×Z4" no puede ocurrir),
+  //      restringida a las zonas que COMPITEN de verdad (mismo umbral
+  //      ROTATE_SCARCE_BAND_RATIO que ya usaba este módulo) y con la misma
+  //      rotación por semana, para que con el mismo % semana tras semana no gane
+  //      siempre la misma.
   const qAlloc = new Array<number>(zones.length).fill(0);
   let qLeft = nQuality;
   // Orden de cobertura DURA (P1 it13): Z4 (umbral) es el SUELO y va primero; el
@@ -716,37 +989,70 @@ function allocateSessionsByZone(
   const qCandidates = zones
     .map((z, i) => ({ i, code: z.zone_code, w: qWeights[i]! }))
     .filter((x) => x.w > 0);
-  const qOrder = wantsHardFloor
-    ? qCandidates.sort((a, b) => {
-        const aHard = isHardZone(a.code) ? 0 : 1; // dura (Z4+) antes que Z3
-        const bHard = isHardZone(b.code) ? 0 : 1;
-        if (aHard !== bHard) return aHard - bHard;
-        if (aHard === 0) {
-          if (wantsVo2Floor && vo2Code != null) {
-            // Umbral (Z4, más baja) 1º, VO2 (Z5, la Z5+ más baja) 2º, resto después.
-            const rank = (c: string) => (c === lowestHardCode ? 0 : c === vo2Code ? 1 : 2);
-            const ra = rank(a.code);
-            const rb = rank(b.code);
-            if (ra !== rb) return ra - rb;
-          }
-          // Dentro del mismo rango: ascendente (Z4 < Z5 < Z6 por código).
-          if (a.code !== b.code) return a.code < b.code ? -1 : 1;
-        }
-        return b.w - a.w;
-      })
-    : // Fases SIN intensidad (base/taper): no hay orden de dureza que aplicar
-      // — la metodología manda por peso, pero con pocas plazas el peso puro
-      // daba SIEMPRE la misma ganadora, semana tras semana (ver
-      // `rotateScarceBand`). Entre quienes compiten de verdad, rota por semana.
-      rotateScarceBand([...qCandidates].sort((a, b) => b.w - a.w), weekIndex, ROTATE_SCARCE_BAND_RATIO);
-  for (const { i } of qOrder) {
+  // (1) SUELOS de doctrina. Fuera de HARD_FLOOR_PHASES (base/taper) no hay
+  //     ninguno: ahí manda el peso desde la primera plaza.
+  const qFloors: number[] = [];
+  if (wantsHardFloor) {
+    // Umbral: la zona DURA (Z4+) activa más baja. Si la metodología no abre
+    // ninguna dura, no se inventa — la calidad va a Z3 por peso.
+    const lowestHard = qCandidates
+      .filter((x) => isHardZone(x.code))
+      .reduce<{ i: number; code: string } | null>(
+        (best, x) => (best == null || x.code < best.code ? { i: x.i, code: x.code } : best),
+        null,
+      );
+    if (lowestHard) qFloors.push(lowestHard.i);
+    if (wantsVo2Floor && vo2Code != null) {
+      const vo2 = qCandidates.find((x) => x.code === vo2Code);
+      if (vo2 && !qFloors.includes(vo2.i)) qFloors.push(vo2.i);
+    }
+  }
+  for (const i of qFloors) {
     if (qLeft <= 0) break;
     qAlloc[i] += 1;
     qLeft -= 1;
   }
+
+  // (2) El RESTO por pesos — el % declarado (metodología o coach) decide.
   if (qLeft > 0) {
     const rest = allocateByWeights(qLeft, qWeights);
     for (let i = 0; i < zones.length; i++) qAlloc[i] += rest[i] ?? 0;
+  }
+
+  // (3) ROTACIÓN DE FRANJA ESCASA (anti-monocultivo, P1 it01 +
+  //     bugfix/taper-sin-intensidad). El reparto por pesos es correcto cuando
+  //     hay plazas para todos, pero cuando NO las hay da SIEMPRE la misma
+  //     ganadora, semana tras semana — no por doctrina, sino porque con el mismo
+  //     % el argmax no cambia solo. Ése era el caso real de los dos taper del
+  //     coach (Z4 al 19,4 % a CERO las 3 semanas frente a un Z3 al 28,5 %).
+  //
+  //     Regla, la misma de siempre y con el mismo umbral: entre las zonas que
+  //     DISPUTAN de verdad (peso ≥ ROTATE_SCARCE_BAND_RATIO × líder), si las
+  //     plazas no llegan para todas, rotan por `weekIndex`. Una zona muy por
+  //     debajo de la líder se queda fuera, exactamente como antes: esto no es
+  //     "que todos tengan algo", es "que quien compita de verdad tenga su turno".
+  //     Los SUELOS de doctrina no entran en el sorteo: su plaza está garantizada
+  //     y se les descuenta antes de repartir el resto.
+  if (nQuality > 0 && qCandidates.length > 1) {
+    const leaderW = qCandidates.reduce((m, x) => Math.max(m, x.w), 0);
+    const contenders = [...qCandidates]
+      .filter((x) => x.w >= leaderW * ROTATE_SCARCE_BAND_RATIO)
+      .sort((a, b) => b.w - a.w);
+    if (contenders.length > 1) {
+      const floorSet = new Set(qFloors);
+      const floorSeats = contenders.filter((x) => floorSet.has(x.i)).length;
+      const seats = contenders.reduce((s, x) => s + (qAlloc[x.i] ?? 0), 0);
+      // Escasez = no alcanza para 1 a cada contendiente. Con holgura no se toca
+      // nada: manda el peso, que es lo que declara la metodología/el coach.
+      if (seats > floorSeats && seats < contenders.length) {
+        for (const x of contenders) qAlloc[x.i] = floorSet.has(x.i) ? 1 : 0;
+        const rotating = contenders.filter((x) => !floorSet.has(x.i));
+        const order = rotateScarceBand(rotating, weekIndex, ROTATE_SCARCE_BAND_RATIO);
+        for (let k = 0; k < seats - floorSeats && k < order.length; k += 1) {
+          qAlloc[order[k]!.i] += 1;
+        }
+      }
+    }
   }
 
   // COBERTURA aeróbica: ≥1 sesión Z2 (base/salida larga) cuando su peso es
@@ -763,9 +1069,18 @@ function allocateSessionsByZone(
     // (21,3% objetivo, la mayor entre las zonas que se quedaban a cero)
     // mientras Z2 (48,3%) se lo llevaba TODO. Con ≥2 huecos (aLeft>1) el suelo
     // de Z2 de abajo sigue exactamente igual — este bloque no lo toca.
+    // QUIÉN DISPUTA la plaza se decide con los pesos de SESIÓN DE REFERENCIA
+    // (la constante), no con los derivados del % de esta semana. No es un
+    // descuido: el % ya decide el reparto en cuanto hay ≥2 huecos. Con UN solo
+    // hueco, hacer que dispute solo quien tenga más % reproduce el monocultivo
+    // por el otro lado — un taper con Z2 al 48 % y Z1 al 21 % dejaría Z1 a CERO
+    // las tres semanas, que es exactamente el bug real que esta rotación arregló
+    // (y con Z1 al 35 % dejaría a Z2 a cero). Lo que dice la doctrina es que las
+    // DOS son estructuralmente relevantes en la vista de sesiones: Z1 el suelo
+    // poblado, Z2 la salida larga. Por eso aquí se turnan.
     const byAWeight = [
-      { i: z1Idx, w: aWeights[z1Idx]! },
-      { i: z2Idx, w: aWeights[z2Idx]! },
+      { i: z1Idx, w: (AEROBIC_SESSION_WEIGHT.Z1 ?? 1) * zoneBias("Z1") },
+      { i: z2Idx, w: (AEROBIC_SESSION_WEIGHT.Z2 ?? 1) * zoneBias("Z2") },
     ].sort((a, b) => b.w - a.w);
     const winner = rotateScarceBand(byAWeight, weekIndex, ROTATE_SCARCE_BAND_RATIO)[0]!;
     aAlloc[winner.i] += 1;
@@ -829,6 +1144,15 @@ export function computeZoneDistribution(
     // Reparto por disciplina de esta semana (en memoria antes de emitir, para
     // poder aplicar el cap de duras CRUZADO entre disciplinas).
     const weekAlloc = new Map<string, Map<string, number>>(); // discipline → zone → sessions
+    // `quality_sessions_per_week` entra al motor TAL CUAL, sin repartir entre
+    // disciplinas: `qualitySessionCount` lo usa como RAZÓN contra el mismo
+    // número del reparto de referencia (`REFERENCE_QUALITY_SESSIONS_PER_WEEK`),
+    // así que las unidades se cancelan y da igual si el entrenador lo lee como
+    // total semanal o por disciplina — lo que mide es CUÁNTO se separa esta
+    // metodología de la de referencia en esa fase.
+    const qspwWeek = week.methodology_quality_sessions_per_week;
+    const qspwDeclared =
+      qspwWeek != null && Number.isFinite(qspwWeek) ? Math.max(0, qspwWeek) : null;
     for (const discipline of disciplines) {
       const sessions = weeklySessionsFor(week, discipline, baseline, typeFactors);
       if (sessions <= 0) continue;
@@ -845,6 +1169,7 @@ export function computeZoneDistribution(
         disciplineQualityFreq(discipline, week.microcycle_id),
         enforceShortVo2Floor,
         weekIndex,
+        qspwDeclared,
       );
       const byZone = new Map<string, number>();
       for (let i = 0; i < activeZones.length; i += 1) {

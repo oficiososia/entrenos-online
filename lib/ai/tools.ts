@@ -1428,9 +1428,20 @@ const proposeMicrocyclePlan = tool({
     }
     for (const id of exclude_workout_ids ?? []) recentWorkoutIds.add(id);
 
-    // Obtener methodologyCode para el motor compartido
+    // Obtener methodologyCode para el motor compartido.
+    //
+    // SIN METODOLOGÍA = SIN METODOLOGÍA. Aquí había un fallback a
+    // "polarized_80_20" (un código REAL, no un centinela): un plan al que el
+    // coach no le puso escuela se planificaba como polarizado y nadie se
+    // enteraba — ni el plan, ni la telemetría, ni él. Era la mentira que la
+    // spec fase3 §5.1 señala como la peor de las dos, porque el otro camino
+    // (el 400 de generate-week-v2) al menos se veía.
+    //
+    // Ahora se propaga `null` hasta planWeekStructure, que arma la semana sobre
+    // un andamio DECLARADO y devuelve el aviso en `warnings`/`notes`. Lo que se
+    // pierde sin metodología no es la semana: es el juez.
     const methodologyId: string | null = meso.periodizations.methodology_id ?? null
-    let methodologyCode = "polarized_80_20" // fallback (código REAL) si no hay metodología
+    let methodologyCode: string | null = null
     if (methodologyId) {
       const methodCtx = await fetchMethodologyAiContextByPeriodizationId(meso.periodizations.id)
       if (methodCtx) methodologyCode = methodCtx.methodology_code
@@ -1460,7 +1471,9 @@ const proposeMicrocyclePlan = tool({
         athleteId: athlete.id,
         microcycleId: microcycle_id,
         phase: normalizedPhase,
-        methodologyId: methodologyId ?? "none",
+        // `null`, no el centinela "none": el motor ya acepta la ausencia y
+        // fingir un id que no existe solo servía para callar al compilador.
+        methodologyId,
         methodologyCode,
         availableDays: days,
         weeklyHours: hours,

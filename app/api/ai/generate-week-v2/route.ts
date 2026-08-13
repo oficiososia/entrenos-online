@@ -238,24 +238,32 @@ export async function POST(req: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
-  if (!periodization.methodology_id) {
-    return Response.json(
-      {
-        error: "methodology_required",
-        message:
-          "La periodización debe tener una metodología asignada para generar la semana con IA.",
-      },
-      { status: 400 },
-    );
-  }
-
   /* ── Stage 1: context, zone targets, week plan ──────────────────────────── */
 
-  const methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
-    periodization.id,
-  );
-  if (!methodologyCtx) {
-    return new Response("Methodology not found", { status: 404 });
+  // SIN METODOLOGÍA NO ES UN ERROR: es un modo (spec
+  // docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md §5(d)). Aquí
+  // había un 400 `methodology_required` que le quitaba al coach la generación
+  // de semanas entera por no haber elegido escuela — justo la opción que él
+  // pide ("la de mi entrenador, que se basa en todo un poco"). Lo que
+  // desaparece sin metodología no es la semana: es el JUEZ. No se compara
+  // contra ninguna plantilla, no se pinta cumplimiento y no se avisa de
+  // divergencia, porque no hay de qué divergir.
+  const methodologyCtx = periodization.methodology_id
+    ? await fetchMethodologyAiContextByPeriodizationId(periodization.id)
+    : null;
+
+  // Caso distinto y feo: el plan SÍ declara metodología pero no hay fila que
+  // la respalde (FK huérfana o guidance sin sembrar). Eso no es "sin
+  // metodología", es configuración rota — antes era un 404 que abortaba la
+  // petición. Ahora la semana sale igual (con andamio), pero se dice: en la
+  // respuesta y en el log, no en silencio.
+  const methodologyRowMissing = Boolean(periodization.methodology_id) && !methodologyCtx;
+
+  const degradedNotes: string[] = [];
+  if (methodologyRowMissing) {
+    degradedNotes.push(
+      "La periodización declara una metodología que no existe en la base de datos: la semana se ha generado sin doctrina (sin cumplimiento ni aviso de divergencia). Revisa la metodología del plan.",
+    );
   }
 
   // training_phases.code viene en ESPANOL (base/especifico/pico/descarga/
@@ -269,9 +277,11 @@ export async function POST(req: Request) {
   // phases is now a partial record — fall back to base guidance if the mapped
   // phase code has no row yet (e.g. during migration when legacy rows exist but
   // especifico/pico rows haven't been backfilled for this methodology).
+  // Sin metodología no hay guidance ninguna: se cae al mismo objeto vacío, que
+  // ya existía para ese hueco (los TSS min/max caen a sus defaults más abajo).
   const phaseGuidance =
-    methodologyCtx.phases[phaseCode] ??
-    methodologyCtx.phases["base"] ?? {
+    methodologyCtx?.phases[phaseCode] ??
+    methodologyCtx?.phases["base"] ?? {
       phase_focus: "",
       ai_guidance: "",
       weekly_pattern: "",
@@ -326,7 +336,9 @@ export async function POST(req: Request) {
   const tssMax = phaseGuidance.tss_weekly_max ?? 400;
 
   const weekPlanInput: WeekPlanInput = {
-    methodology_code: methodologyCtx.methodology_code as MethodologyCode,
+    // `null` cuando no hay metodología — el planner lo trata como andamio
+    // declarado, no como una escuela más (ver week-planner.ts).
+    methodology_code: (methodologyCtx?.methodology_code ?? null) as MethodologyCode | null,
     phase_code: phaseCode,
     target_tss: microcycle.target_tss ? Number(microcycle.target_tss) : null,
     tss_min: tssMin,
@@ -401,7 +413,7 @@ export async function POST(req: Request) {
       microcycleId: microcycle_id,
       phase: motorPhase,
       methodologyId: periodization.methodology_id,
-      methodologyCode: methodologyCtx.methodology_code,
+      methodologyCode: methodologyCtx?.methodology_code ?? null,
       availableDays: (athlete.available_days ?? []) as number[],
       weeklyHours: athlete.weekly_hours_target ? Number(athlete.weekly_hours_target) : 10,
       zoneTargets,
@@ -485,21 +497,30 @@ export async function POST(req: Request) {
       const slotLevelNForAI = getAthleteLevel(slot.discipline);
 
       try {
+        // Sin metodología la búsqueda RAG se hace transversal (sin anclar a
+        // ninguna escuela) en vez de saltarse: el conocimiento agnóstico de la
+        // disciplina y la zona sigue siendo válido. `searchKnowledge` ya
+        // interpreta `undefined` como "no filtres por metodología".
         const ragResults = await searchKnowledge(
-          `entrenamiento ${slot.discipline} en ${slot.primary_zone} metodologia ${methodologyCtx.methodology_name}`,
+          methodologyCtx
+            ? `entrenamiento ${slot.discipline} en ${slot.primary_zone} metodologia ${methodologyCtx.methodology_name}`
+            : `entrenamiento ${slot.discipline} en ${slot.primary_zone}`,
           {
             matchCount: 3,
             sport: sportCodeForCatalogDiscipline(catalogDisc),
-            methodology: methodologyCtx.methodology_code,
+            methodology: methodologyCtx?.methodology_code,
           }
         );
+        // La línea de metodología DESAPARECE del prompt si no la hay. Escribir
+        // "Metodología: ninguna" invitaría al modelo a inventarse una; no
+        // mencionarla deja que decida por zona, duración y nivel, que es lo
+        // único que este plan declara.
         let prompt = `Genera un workout para este slot:
 - Disciplina: ${catalogDisc}
 - Zona principal: ${catalogZone}
 - Duración objetivo: ${slot.duration_min.min}-${slot.duration_min.max} minutos
 - Tipo de sesión: ${slot.session_type}
-- Metodología: ${methodologyCtx.methodology_name}
-- Nivel atleta (1-10): ${slotLevelNForAI}
+${methodologyCtx ? `- Metodología: ${methodologyCtx.methodology_name}\n` : ""}- Nivel atleta (1-10): ${slotLevelNForAI}
 
 Tags válidos (usa 2-4): ${tagCodes.join(", ")}
 `;
@@ -676,6 +697,11 @@ REGLAS CRÍTICAS — NUNCA violar:
     count: insertRows.length,
     existing_count: existingCount,
     new_count: newCount,
+    // Qué doctrina midió esta semana: su código, "none" cuando el plan no tiene
+    // metodología (modo legítimo), o "missing_row" cuando la declara pero no
+    // existe (configuración rota). Sin este campo, "sin metodología" y "plan
+    // roto" se veían igual en el log: como nada.
+    methodology: methodologyCtx?.methodology_code ?? (methodologyRowMissing ? "missing_row" : "none"),
     status: "ok",
     duration_ms: Date.now() - startedAt,
   });
@@ -686,7 +712,11 @@ REGLAS CRÍTICAS — NUNCA violar:
     existing_count: existingCount,
     new_count: newCount,
     methodology_summary: weekPlan.methodology_summary,
-    notes: weekPlan.notes,
+    // Sin metodología, el planner ya mete su aviso en `notes`; los de aquí son
+    // los que el planner no puede saber (la metodología declarada que no existe).
+    notes: [...degradedNotes, ...weekPlan.notes],
     total_tss_estimate: weekPlan.total_tss_estimate,
+    /** false = esta semana no se ha comparado contra ninguna plantilla. */
+    has_methodology: Boolean(methodologyCtx),
   });
 }

@@ -62,7 +62,15 @@ export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 export type DisciplineCode = "natacion" | "ciclismo" | "carrera";
 
 export interface WeekPlanInput {
-  methodology_code: MethodologyCode;
+  /**
+   * `null` = el plan NO tiene metodología, y eso es un modo, no un error
+   * (spec `docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md` §5(d)).
+   * El planner sigue necesitando UNA forma semanal para colocar los días, así
+   * que usa un andamio genérico — pero lo dice en `notes` y `methodology_summary`
+   * deja de afirmar una doctrina que el plan no tiene. Lo que desaparece sin
+   * metodología no es la semana: es el JUEZ.
+   */
+  methodology_code: MethodologyCode | null;
   phase_code: PhaseCode;
   /** Si null, se usa tss_max de la fase */
   target_tss: number | null;
@@ -506,6 +514,15 @@ const RATIONALE: Record<SlotType, string> = {
 // ---------------------------------------------------------------------------
 // Methodology summaries
 // ---------------------------------------------------------------------------
+
+/**
+ * Resumen que se muestra cuando el plan NO tiene metodología. No nombra ninguna
+ * escuela a propósito: el andamio que da forma a la semana es fontanería, no
+ * doctrina, y presentarlo como "Piramidal Base: …" sería exactamente la mentira
+ * que este modo existe para evitar.
+ */
+const SIN_METODOLOGIA_SUMMARY =
+  "Sin metodología: la semana se arma sobre un andamio genérico. Nada la compara contra una doctrina — no hay cumplimiento que pintar ni divergencia que avisar.";
 
 const METHODOLOGY_SUMMARIES: Record<MethodologyCode, Record<PhaseCode, string>> = {
   polarized_80_20: {
@@ -1146,12 +1163,23 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   //    methodology_code puede llegar como cualquier string desde la DB (cast en el
   //    caller). Si no hay patrón para esa metodología o fase, degradamos a un
   //    patrón por defecto en vez de crashear con un TypeError.
-  const FALLBACK_METHODOLOGY: MethodologyCode = "pyramidal";
-  const hasMethodologyPattern = (PATTERNS as Record<string, unknown>)[methodology_code] != null;
-  const effectiveMethodology = (hasMethodologyPattern ? methodology_code : FALLBACK_METHODOLOGY) as MethodologyCode;
-  if (!hasMethodologyPattern) {
+  //
+  //    `null` NO es lo mismo que "código desconocido": es el modo SIN METODOLOGÍA
+  //    del coach. Un plan sin escuela sigue necesitando que alguien decida qué
+  //    día cae qué sesión, así que la forma sale de este andamio — pero se dice
+  //    en voz alta, no se le cuelga al plan una doctrina que nadie eligió.
+  const SCAFFOLD_METHODOLOGY: MethodologyCode = "pyramidal";
+  const noMethodology = methodology_code == null;
+  const hasMethodologyPattern =
+    !noMethodology && (PATTERNS as Record<string, unknown>)[methodology_code] != null;
+  const effectiveMethodology = (hasMethodologyPattern ? methodology_code : SCAFFOLD_METHODOLOGY) as MethodologyCode;
+  if (noMethodology) {
     notes.push(
-      `Metodología '${methodology_code}' sin patrón en el planner; se usa '${FALLBACK_METHODOLOGY}' como fallback.`,
+      `Sin metodología: la forma de la semana sale del andamio genérico '${SCAFFOLD_METHODOLOGY}'. No hay doctrina contra la que medir — ni cumplimiento ni aviso de divergencia.`,
+    );
+  } else if (!hasMethodologyPattern) {
+    notes.push(
+      `Metodología '${methodology_code}' sin patrón en el planner; se usa '${SCAFFOLD_METHODOLOGY}' como fallback.`,
     );
   }
   const phasePatterns = PATTERNS[effectiveMethodology];
@@ -1172,7 +1200,9 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
       slots: [],
       total_tss_estimate: 0,
       notes,
-      methodology_summary: (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? ""),
+      methodology_summary: noMethodology
+        ? SIN_METODOLOGIA_SUMMARY
+        : (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? ""),
     };
   }
 
@@ -1342,7 +1372,9 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
     duration_min: scaledDurations.get(slot.day_of_week) ?? slot.duration_min,
     estimated_tss: tssMap.get(slot.day_of_week) ?? 0,
     discipline: disciplineMap.get(slot.day_of_week) ?? null,
-    rationale: generateRationale(slot, slot.day_of_week, methodology_code, phase_code),
+    // La metodología EFECTIVA (no la declarada): sin metodología el rationale
+    // habla del andamio, que es lo que de verdad decidió esta forma de semana.
+    rationale: generateRationale(slot, slot.day_of_week, effectiveMethodology, phase_code),
   }));
 
   // 10.4 Dobles por metodología: si el volumen objetivo no entra en sesiones
@@ -1388,7 +1420,9 @@ export function planWeekStructure(input: WeekPlanInput): WeekPlanOutput {
   }
 
   // 12. Summary
-  const methodology_summary = (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? "");
+  const methodology_summary = noMethodology
+    ? SIN_METODOLOGIA_SUMMARY
+    : (METHODOLOGY_SUMMARIES[effectiveMethodology]?.[phase_code] ?? METHODOLOGY_SUMMARIES[effectiveMethodology]?.base ?? "");
 
   return {
     slots,

@@ -9,6 +9,7 @@ import {
   modulateZoneTargetsByType,
   disciplineZoneBiasFactor,
   disciplineQualityFreqFactor,
+  aerobicSessionWeightFor,
   type FotoFillWeekInput,
 } from "./foto-fill";
 
@@ -446,10 +447,34 @@ describe("computeZoneDistribution - diferenciación por disciplina", () => {
     const cells = computeZoneDistribution([wk()], {
       disciplines: ["ciclismo", "carrera"],
       baselineWeeklySessions: { ciclismo: 12, carrera: 12 },
+      // `longDayReservations: 1` NO es cosmética: con el reparto por % (Fase 3)
+      // esta semana pide 20 % de calidad y sube a 3 duras por disciplina, así
+      // que el cap (7 días − 2 largas = 5) empezaría a morder y el recorte
+      // —que aterriza en Z2 y ataca la CARRERA primero (DEMOTE_ORDER)— metería
+      // sesiones de Z2 en la carrera por la puerta de atrás, tapando justo el
+      // efecto que este test mide. Con 1 reserva el cap es 6 y no interviene.
+      longDayReservations: 1,
     });
     const ratio = (d: string) =>
       sessOf(cells, d, "Z2") / Math.max(1, sessOf(cells, d, "Z1"));
-    expect(ratio("ciclismo")).toBeGreaterThan(ratio("carrera"));
+    // FASE 3 — CAMBIO DE ORDEN, y conviene decirlo en voz alta: el sesgo por
+    // disciplina pasa a ser un efecto de SEGUNDO orden frente al % declarado.
+    // Antes el eje aeróbico se repartía con una constante (1,6/1,0), así que un
+    // ±15 % de sesgo movía enteros con facilidad. Ahora el peso sale del % de la
+    // metodología dividido por la duración típica de la sesión: con este reparto
+    // (Z1 40 / Z2 40) eso da 6,2:1 a favor de Z1, y sobre esa base el sesgo ya
+    // no llega a mover un entero. Es la jerarquía correcta —lo que declara el
+    // entrenador manda sobre un ajuste de doctrina por deporte— pero significa
+    // que el efecto ya no se puede afirmar como desigualdad estricta en enteros.
+    expect(ratio("ciclismo")).toBeGreaterThanOrEqual(ratio("carrera"));
+    // La DIRECCIÓN sí es exacta y se comprueba donde vive, en los pesos: el
+    // ciclismo pone más peso de sesiones en Z2 (endurance) que la carrera.
+    const z2Share = (d: string) => {
+      const z1 = aerobicSessionWeightFor("Z1", 40) * disciplineZoneBiasFactor(d, "Z1");
+      const z2 = aerobicSessionWeightFor("Z2", 40) * disciplineZoneBiasFactor(d, "Z2");
+      return z2 / (z1 + z2);
+    };
+    expect(z2Share("ciclismo")).toBeGreaterThan(z2Share("carrera"));
   });
 
   it("se puede desactivar (ambos levers a () => 1) → misma forma por disciplina", () => {
@@ -679,9 +704,18 @@ describe("computeZoneDistribution - suelo de calidad DURA (P1 it13)", () => {
 
   it("en BASE la calidad se queda en Z3 (tempo): el suelo es SOLO de intensidad", () => {
     // El suelo NO aplica en base ni fuerza Z4 donde la fase pide tempo.
+    //
+    // FASE 3: 2 sesiones/semana, no 4. Este reparto declara un 30 % de calidad,
+    // más del doble de lo que declara la referencia en base (12 %), así que con
+    // 4 sesiones el presupuesto de calidad ya es 2 y las DOS zonas se sirven —
+    // que es correcto y es justo el punto del cambio (el % declarado decide),
+    // pero deja de aislar lo que este test mide. Con UNA sola plaza de calidad
+    // se ve lo que importa: en base se la lleva Z3 por PESO, sin que ningún
+    // suelo empuje a Z4. El test hermano de arriba comprueba lo contrario en
+    // build/peak, donde el suelo sí manda.
     const cells = computeZoneDistribution([{ ...peakWeek(), phase: "base" }], {
       disciplines: ["carrera"],
-      baselineWeeklySessions: { carrera: 4 },
+      baselineWeeklySessions: { carrera: 2 },
     });
     const z3 = cells.find((c) => c.zone_code === "Z3")?.sessions ?? 0;
     expect(z3).toBeGreaterThanOrEqual(1); // la calidad de base es Z3...
@@ -1069,14 +1103,33 @@ describe("computeZoneDistribution - suelo de VO2 en pico corto (olímpico, P0)",
     expect(zone(cells, "Z5", "natacion")).toBeGreaterThanOrEqual(1);
   });
 
-  it("LONG no cambia: el MISMO input en larga sigue SIN Z5+ (pico sin VO2 es correcto)", () => {
-    const cells = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "long" });
-    expect(z5plus(cells)).toBe(0);
+  // ── FASE 3: qué mide de verdad este par de tests ──────────────────────────
+  // El fixture es la plantilla de Cejuela CORTA (Z5+ = 29 % del tiempo) usada a
+  // propósito con `distanceBand: "long"`/sin banda para comprobar el GATING del
+  // suelo de VO2. Antes bastaba con `z5plus === 0`, porque el reparto de
+  // sesiones ignoraba el % declarado: 29 % del tiempo por encima del segundo
+  // umbral se traducía en CERO sesiones. Eso es exactamente la enfermedad que
+  // Fase 3 arregla — un plan que dice 29 % y entrega 0.
+  //
+  // Lo que estos tests deben seguir garantizando es lo que siempre quisieron
+  // garantizar: que el SUELO no se dispara fuera de corta. Se comprueba contra
+  // la banda `short`, no contra un cero absoluto — porque el cero absoluto era
+  // el bug, no la doctrina. (Si en larga NO debe haber Z5+, eso lo decide la
+  // plantilla de larga, que es donde vive la doctrina de distancia:
+  // PHASE_SEQUENCE_FACTOR_LONG, aguas arriba de esta función.)
+  it("LONG no cambia: el suelo de VO2 no se dispara en larga", () => {
+    const long = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "long" });
+    const short = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
+    // En corta el suelo GARANTIZA Z5 (VO2max) específicamente; en larga no.
+    expect(zone(short, "Z5")).toBeGreaterThanOrEqual(1);
+    expect(zone(long, "Z5")).toBe(0);
   });
 
-  it("sin banda (default): comportamiento previo, sin Z5+ forzado", () => {
-    const cells = computeZoneDistribution([peakWk()], triOpts);
-    expect(z5plus(cells)).toBe(0);
+  it("sin banda (default): el suelo tampoco se dispara", () => {
+    const plain = computeZoneDistribution([peakWk()], triOpts);
+    const short = computeZoneDistribution([peakWk()], { ...triOpts, distanceBand: "short" });
+    expect(zone(short, "Z5")).toBeGreaterThanOrEqual(1);
+    expect(zone(plain, "Z5")).toBe(0);
   });
 
   it("NO fuerza en semanas de recuperación (REC): short == long (el suelo no activa)", () => {
@@ -1273,11 +1326,17 @@ describe("bugfix/taper-sin-intensidad — rotación de plaza escasa (3 casos rea
     // sí. El eje Z1↔Z2 no cambia (aLeft=3 esta semana, nunca escaso: el
     // suelo de Z2 sigue exactamente igual, este fix no lo toca ahí).
     //
-    // DESPUÉS: Z1=12  Z2=24  Z3=6  Z4=6   (48 sesiones en total). Z3 y Z4 se
+    // DESPUÉS: Z1=12  Z2=20  Z3=8  Z4=8   (48 sesiones en total). Z3 y Z4 se
     // turnan la plaza escasa 50/50 exacto a lo largo del bloque de 4 semanas
     // (offset par/impar de `rotateScarceBand`) — muy lejos del ~87%/13% que
     // salía antes (26,2 vs 3,8 sobre ~30% de sesiones de calidad).
-    expect(totals).toEqual({ Z1: 12, Z2: 24, Z3: 6, Z4: 6 });
+    //
+    // RE-BASE FASE 3 (6/6 → 8/8, y Z2 24 → 20): el reparto declara un 14 % de
+    // calidad frente al 12 % de la referencia en base, así que el presupuesto de
+    // calidad sube y esas 4 sesiones salen del aeróbico. Lo que este test
+    // garantiza —el 50/50 exacto entre Z3 y Z4, y que Z1 sea idéntico las 4
+    // semanas— se conserva intacto.
+    expect(totals).toEqual({ Z1: 12, Z2: 20, Z3: 8, Z4: 8 });
     expect(totals.Z4).toBeGreaterThan(0);
     // El eje aeróbico (Z1 26% / Z2 58%, aLeft=3 cada semana → NUNCA escaso
     // con este nº de sesiones) es idéntico semana a semana: este fix no lo

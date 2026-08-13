@@ -554,8 +554,8 @@ export async function createPlanTemplate(
  *     los no-null: un null de plantilla significa "sin declarar" y conserva
  *     lo que el copiloto acaba de proponer (doctrina propone-no-pisa).
  *  3. Si algún modo de bloque cambió, re-siembra de %zona
- *     (`reseedPlanZoneTargets` — seguro aquí: el plan es recién nacido, sin
- *     overrides manuales que preservar).
+ *     (`reseedPlanZoneTargets` — seguro aquí: el plan es recién nacido y
+ *     además la re-siembra ya devuelve intactos los overrides manuales).
  *  4. Semana tipo de la plantilla → `periodization_day_preferences` del plan
  *     nuevo: borra-e-inserta la LISTA completa (la plantilla manda sobre el
  *     default del coach que createPeriodization pudo sembrar; y sin asumir un
@@ -730,7 +730,8 @@ export async function applyTemplateToAthlete(
   // 7. Si la plantilla impuso modos de bloque, el seed de %zona que corrió
   // dentro de createPeriodization usó los modos PROPUESTOS, no estos:
   // re-siembra determinista leyendo los modos ya actualizados. Seguro en un
-  // plan recién nacido (aún sin overrides manuales que el reseed no preserva).
+  // plan recién nacido, y desde 2026-08-13 seguro en general: la re-siembra
+  // preserva las filas is_manual_override del entrenador.
   if (anyModeApplied && draft.methodology_id) {
     try {
       const reseed = await reseedPlanZoneTargets(supabase, newPeriodizationId);
