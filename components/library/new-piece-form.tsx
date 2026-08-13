@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  Download,
   Flame,
   Loader2,
   Minus,
@@ -43,6 +44,7 @@ import {
   type MainBlockCreatedInfo,
 } from "@/components/library/main-block-editor";
 import { MainBlockPostCreate } from "@/components/library/main-block-post-create";
+import { ImportTpGrid } from "@/components/library/import-tp-grid";
 import { NotationInput, type NotationDisciplineCode } from "@/components/library/notation-input";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 
@@ -54,7 +56,7 @@ export interface NewPieceCatalog {
   disciplines: Array<{ id: number; code: string; name: string }>;
 }
 
-export type PieceTab = "warmup" | "main_block" | "cooldown";
+export type PieceTab = "warmup" | "main_block" | "cooldown" | "import_tp";
 
 const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
   "natacion",
@@ -108,6 +110,12 @@ const TAB_META: Record<PieceTab, TabMeta> = {
     description:
       "Pieza de recuperación reutilizable, para elegir desde cualquier bloque principal.",
   },
+  import_tp: {
+    label: "Importar de TrainingPeaks",
+    icon: Download,
+    description:
+      "Pega entrenos de TrainingPeaks, elige en qué cuadrícula van y el motor propone el resto de peldaños. Nada se guarda hasta que apruebas casilla a casilla.",
+  },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -158,7 +166,7 @@ export function NewPieceForm({
       <div
         role="tablist"
         aria-label="Tipo de pieza"
-        className="grid grid-cols-3 gap-2"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {(Object.entries(TAB_META) as [PieceTab, TabMeta][]).map(
           ([tab, tabMeta]) => {
@@ -283,6 +291,9 @@ export function NewPieceForm({
           }}
         />
       ) : null}
+
+      {/* ── Importar de TrainingPeaks + autocompletar la cuadrícula ── */}
+      {activeTab === "import_tp" ? <ImportTpGrid disciplineCode={disciplineCode} /> : null}
     </div>
   );
 }

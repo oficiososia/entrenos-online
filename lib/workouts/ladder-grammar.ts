@@ -595,11 +595,19 @@ export function buildLadder(
  * El "salto natural" de una palanca: cuánto vale UN movimiento suyo. `null`
  * significa que la palanca no se incrementa, se redefine de golpe (1 solo
  * movimiento sea cual sea la diferencia) — el caso de `salida` y `descanso`.
+ *
+ * Exportada porque es doctrina compartida: `lib/workouts/grid-autofill.ts` la
+ * necesita para medir una rampa en saltos naturales (y no en unidades brutas)
+ * antes de transferirla a otra columna. Duplicarla allí las haría divergir.
  */
-function notch(slot: Slot, doc: LadderDoctrine): number | null {
+export function leverNotch(slot: Slot, doc: LadderDoctrine = LADDER_DOCTRINE): number | null {
   const n = doc.notchByLever[slot.lever];
   if (n === "single") return null;
   return slot.isTime ? n.seconds : n.meters;
+}
+
+function notch(slot: Slot, doc: LadderDoctrine): number | null {
+  return leverNotch(slot, doc);
 }
 
 /** Cuántos movimientos hacen falta para ir de `from` a `to` en esta palanca. */
