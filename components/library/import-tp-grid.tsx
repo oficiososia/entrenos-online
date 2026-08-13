@@ -1,0 +1,655 @@
+"use client";
+
+/**
+ * IMPORTAR DE TRAININGPEAKS Y AUTOCOMPLETAR LA CUADRÍCULA.
+ *
+ * Cuatro pasos, en la misma pantalla: pegar → colocar → ver la propuesta →
+ * aprobar casilla a casilla.
+ *
+ * ## Las dos reglas que gobiernan esta pantalla
+ *
+ * 1. **Nada se guarda sin su clic.** Ninguna casilla viene marcada de antemano,
+ *    ni siquiera las de más confianza. El botón de guardar dice cuántas va a
+ *    escribir.
+ * 2. **Una cuadrícula llena y bonita estaría mintiendo.** Las casillas salen en
+ *    tres estados visibles —suya, propuesta, dudosa— y las que el motor no sabe
+ *    hacer salen EN BLANCO con el motivo escrito. El 29% de sus transiciones
+ *    cambian la forma y ninguna gramática de números las produce.
+ */
+
+import * as React from "react";
+import { AlertTriangle, Check, ClipboardPaste, Info, Loader2, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SCAFFOLD_ZONE_CODES, SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib/library/catalog-scaffold";
+import type { CellConfidence, GridCell, GridProposal } from "@/lib/workouts/grid-autofill";
+import { MEASURED_ACCURACY } from "@/lib/workouts/grid-autofill";
+import type { ImportedWorkout, TPImportResult } from "@/lib/workouts/import-trainingpeaks";
+import {
+  readTrainingPeaksPaste,
+  previewImportedGrid,
+  saveApprovedCells,
+  type ImportPreviewData,
+} from "@/app/(app)/library/import-tp-actions";
+
+type Discipline = "natacion" | "ciclismo" | "carrera";
+
+/** Un entreno leído del pegado, ya colocado en una coordenada por él. */
+interface Placement {
+  workout: ImportedWorkout;
+  level: number;
+  variation: number;
+  include: boolean;
+}
+
+const CONFIDENCE_STYLE: Record<CellConfidence, { ring: string; chip: string; label: string }> = {
+  ancla: {
+    ring: "border-accent bg-accent/10",
+    chip: "bg-accent/20 text-accent-foreground",
+    label: "Suyo",
+  },
+  propuesta: {
+    ring: "border-emerald-600/40 bg-emerald-500/5",
+    chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+    label: "Propuesta",
+  },
+  dudosa: {
+    ring: "border-amber-600/40 bg-amber-500/5",
+    chip: "bg-amber-500/15 text-amber-700 dark:text-amber-500",
+    label: "Dudosa",
+  },
+  vacia: {
+    ring: "border-dashed border-border bg-transparent",
+    chip: "bg-muted text-muted-foreground",
+    label: "En blanco",
+  },
+};
+
+export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
+  const discipline = (["natacion", "ciclismo", "carrera"] as const).includes(disciplineCode as Discipline)
+    ? (disciplineCode as Discipline)
+    : null;
+
+  const [text, setText] = React.useState("");
+  const [reading, setReading] = React.useState(false);
+  const [read, setRead] = React.useState<TPImportResult | null>(null);
+  const [placements, setPlacements] = React.useState<Placement[]>([]);
+
+  const [zone, setZone] = React.useState<string>("");
+  const [objective, setObjective] = React.useState<string>("");
+
+  const [building, setBuilding] = React.useState(false);
+  const [preview, setPreview] = React.useState<ImportPreviewData | null>(null);
+  const [approved, setApproved] = React.useState<Set<string>>(new Set());
+  const [saving, setSaving] = React.useState(false);
+  const [savedCount, setSavedCount] = React.useState<number | null>(null);
+
+  /* ---- Paso 1: leer el pegado ----------------------------------------- */
+  async function onRead() {
+    if (!text.trim()) return;
+    setReading(true);
+    setPreview(null);
+    setApproved(new Set());
+    setSavedCount(null);
+    const res = await readTrainingPeaksPaste({
+      text,
+      discipline_code: discipline ?? undefined,
+    });
+    setReading(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setRead(res.data!);
+    const ws = res.data!.workouts;
+    // Colocación PROPUESTA, no impuesta: niveles repartidos, no seguidos —
+    // tres peldaños seguidos aciertan el 4%, repartidos el 32%.
+    const spread = spreadLevels(ws.length);
+    setPlacements(
+      ws.map((w, i) => ({ workout: w, level: spread[i], variation: 1, include: w.status !== "unparsed" })),
+    );
+    const z = ws.find((w) => w.zone)?.zone;
+    if (z && (SCAFFOLD_ZONE_CODES as readonly string[]).includes(z)) setZone(z);
+  }
+
+  /* ---- Paso 3: construir la propuesta ---------------------------------- */
+  async function onBuild() {
+    if (!discipline || !zone || !objective) return;
+    const anchors = placements
+      .filter((p) => p.include)
+      .map((p) => ({ level: p.level, variation: p.variation, description: p.workout.notation }));
+    if (anchors.length === 0) {
+      toast.error("Marca al menos un entreno para colocarlo en la cuadrícula.");
+      return;
+    }
+    setBuilding(true);
+    setApproved(new Set());
+    setSavedCount(null);
+    const res = await previewImportedGrid({
+      discipline_code: discipline,
+      zone_code: zone,
+      objective_code: objective,
+      anchors,
+    });
+    setBuilding(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setPreview(res.data!);
+  }
+
+  /* ---- Paso 4: guardar SOLO lo aprobado -------------------------------- */
+  async function onSave() {
+    if (!preview || !discipline) return;
+    const cells = preview.proposal.cells
+      .filter((c) => approved.has(keyOf(c)) && c.description)
+      .map((c) => ({ level: c.level, variation: c.variation, text: c.description! }));
+    if (cells.length === 0) return;
+    setSaving(true);
+    const res = await saveApprovedCells({
+      discipline_code: discipline,
+      zone_code: zone,
+      objective_code: objective,
+      cells,
+    });
+    setSaving(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setSavedCount(res.data!.written);
+    toast.success(`${res.data!.written} casillas guardadas en el catálogo.`);
+    if (res.data!.failed.length > 0)
+      toast.error(`${res.data!.failed.length} no se pudieron guardar: ${res.data!.failed[0].error}`);
+  }
+
+  const counts = preview?.proposal.counts;
+  const approvable = preview?.proposal.cells.filter((c) => c.confidence !== "ancla" && c.description) ?? [];
+
+  if (!discipline) {
+    return (
+      <p className="rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+        Elige antes la disciplina: nado, bici o carrera. La cuadrícula es de una disciplina concreta.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* ── Aviso de lo que esto NO es ─────────────────────────────────── */}
+      <div className="flex gap-2.5 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p>
+          No hay conexión directa con TrainingPeaks: su API de socios exige acuerdo comercial y sus
+          términos prohíben usarla para un producto que compita. Lo que sí funciona hoy, y sin pedir
+          permiso a nadie: <strong className="text-foreground">copiar la descripción</strong> de un entreno,
+          o pegar el CSV de su botón <em>Export Data</em>. Del CSV solo se leen título, tipo, descripción,
+          día y duración/distancia previstas — ninguna métrica de ejecución ni de salud.
+        </p>
+      </div>
+
+      {/* ── Paso 1: pegar ──────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="tp-paste" className="text-xs uppercase tracking-wider text-muted-foreground">
+          1 · Pega aquí sus entrenos
+        </Label>
+        <Textarea
+          id="tp-paste"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={6}
+          spellCheck={false}
+          placeholder={`3x(100Z6 r=100Z1 + 6x25 Z6 C/45")R=200Z1\n3x(150Z6 r=100Z1 + 6x25 Z6 C/30")R=200Z1\n3x(200Z6 r=100Z1 + 8x50 Z6 C/1')R=200Z1`}
+          className="font-mono text-sm"
+        />
+        <div className="flex items-center gap-3">
+          <Button type="button" onClick={onRead} disabled={reading || !text.trim()}>
+            {reading ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : (
+              <ClipboardPaste aria-hidden="true" className="size-4" />
+            )}
+            Leer lo pegado
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Dale <strong>tres repartidos</strong> (N1, N4, N7, N10), no tres seguidos: medido sobre 269
+            escaleras suyas, tres seguidos aciertan el 4% y repartidos el 32%.
+          </p>
+        </div>
+      </div>
+
+      {/* ── Paso 2: colocar ────────────────────────────────────────────── */}
+      {read && (
+        <div className="flex flex-col gap-3">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            2 · Dónde va cada uno
+          </Label>
+
+          {read.notes.map((n) => (
+            <p key={n} className="text-xs text-muted-foreground">
+              {n}
+            </p>
+          ))}
+
+          {read.workouts.length === 0 && (
+            <p className="rounded-md border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">
+              No se ha reconocido ningún entreno en lo pegado.
+            </p>
+          )}
+
+          {read.skipped.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {read.skipped.length} descartados:{" "}
+              {read.skipped.slice(0, 3).map((s) => s.reason).join("; ")}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Zona</Label>
+              <Select value={zone} onValueChange={(v) => setZone(v ?? "")}>
+                <SelectTrigger className="w-28" aria-label="Zona">
+                  <SelectValue placeholder="Zona" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SCAFFOLD_ZONE_CODES.map((z) => (
+                    <SelectItem key={z} value={z}>
+                      {z}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Objetivo</Label>
+              <Select value={objective} onValueChange={(v) => setObjective(v ?? "")}>
+                <SelectTrigger className="w-64" aria-label="Objetivo">
+                  {/* Sin children explícitos, <SelectValue> pinta el `value` —
+                      y aquí el value es el código (`desarrollo_habilidad`), no
+                      el nombre que él lee. */}
+                  <SelectValue>
+                    {SCAFFOLD_OBJECTIVES.find((o) => o.code === objective)?.name ?? "Elige el objetivo"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {SCAFFOLD_OBJECTIVES.map((o) => (
+                    <SelectItem key={o.code} value={o.code}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <ul className="flex flex-col gap-2">
+            {placements.map((p, i) => (
+              <li
+                key={i}
+                className={cn(
+                  "flex flex-wrap items-center gap-3 rounded-md border px-3 py-2",
+                  p.include ? "border-border" : "border-dashed border-border opacity-55",
+                )}
+              >
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={p.include}
+                  aria-label={`Incluir el entreno ${i + 1}`}
+                  onClick={() =>
+                    setPlacements((prev) =>
+                      prev.map((x, j) => (j === i ? { ...x, include: !x.include } : x)),
+                    )
+                  }
+                  className={cn(
+                    "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+                    p.include ? "border-accent bg-accent text-accent-foreground" : "border-border",
+                  )}
+                >
+                  {p.include && <Check aria-hidden="true" className="size-3.5" />}
+                </button>
+
+                <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
+                  {p.workout.notation}
+                </code>
+
+                <StatusChip status={p.workout.status} />
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Nivel</span>
+                  <Select
+                    value={String(p.level)}
+                    onValueChange={(v) =>
+                      setPlacements((prev) =>
+                        prev.map((x, j) => (j === i ? { ...x, level: Number(v) } : x)),
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-8 w-20" aria-label={`Nivel del entreno ${i + 1}`}>
+                      <SelectValue>N{p.level}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SCAFFOLD_LEVELS.map((l) => (
+                        <SelectItem key={l} value={String(l)}>
+                          N{l}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Peldaño</span>
+                  <Select
+                    value={String(p.variation)}
+                    onValueChange={(v) =>
+                      setPlacements((prev) =>
+                        prev.map((x, j) => (j === i ? { ...x, variation: Number(v) } : x)),
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-8 w-20" aria-label={`Peldaño del entreno ${i + 1}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
+                        <SelectItem key={v} value={String(v)}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {placements.some((p) => p.workout.warnings.length > 0 && p.include) && (
+            <ul className="flex flex-col gap-1">
+              {placements
+                .filter((p) => p.include)
+                .flatMap((p) => p.workout.warnings)
+                .map((w, i) => (
+                  <li key={i} className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                    {w}
+                  </li>
+                ))}
+            </ul>
+          )}
+
+          <div>
+            <Button type="button" onClick={onBuild} disabled={building || !zone || !objective}>
+              {building ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <Sparkles aria-hidden="true" className="size-4" />
+              )}
+              Autocompletar la cuadrícula
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Paso 3 y 4: la propuesta, y aprobarla casilla a casilla ────── */}
+      {preview && (
+        <div className="flex flex-col gap-3">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            3 · La propuesta — aprueba casilla a casilla
+          </Label>
+
+          {counts && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Legend confidence="ancla" n={counts.ancla} />
+              <Legend confidence="propuesta" n={counts.propuesta} />
+              <Legend confidence="dudosa" n={counts.dudosa} />
+              <Legend confidence="vacia" n={counts.vacia} />
+              {preview.siblingColumns > 0 && (
+                <span className="text-muted-foreground">
+                  · {preview.siblingColumns} columnas suyas ya guardadas han servido de referencia
+                </span>
+              )}
+            </div>
+          )}
+
+          {preview.proposal.notes.map((n) => (
+            <p
+              key={n}
+              className="flex gap-1.5 rounded-md border border-amber-600/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-400"
+            >
+              <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              {n}
+            </p>
+          ))}
+
+          <GridTable
+            proposal={preview.proposal}
+            approved={approved}
+            onToggle={(c) =>
+              setApproved((prev) => {
+                const next = new Set(prev);
+                const k = keyOf(c);
+                if (next.has(k)) next.delete(k);
+                else next.add(k);
+                return next;
+              })
+            }
+          />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={onSave} disabled={saving || approved.size === 0}>
+              {saving ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <Check aria-hidden="true" className="size-4" />
+              )}
+              Guardar las {approved.size} marcadas
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() =>
+                setApproved(
+                  new Set(
+                    approvable.filter((c) => c.confidence === "propuesta").map((c) => keyOf(c)),
+                  ),
+                )
+              }
+              disabled={approvable.every((c) => c.confidence !== "propuesta")}
+            >
+              Marcar solo las de más confianza
+            </Button>
+            {approved.size === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No hay nada marcado. Nada se guarda hasta que lo marques tú.
+              </p>
+            )}
+            {savedCount !== null && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                {savedCount} casillas escritas en el catálogo.
+              </p>
+            )}
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Acierto medido a ciegas sobre su catálogo: lo verde sale idéntico a lo que él escribiría el{" "}
+            {pct(MEASURED_ACCURACY.interpolacion.exact)} de las veces ({pct(MEASURED_ACCURACY.interpolacion.volume10)}{" "}
+            con el volumen a ±10%). Lo ámbar, el {pct(MEASURED_ACCURACY["rampa-hermana"].exact)}. Todo lo demás
+            sale en blanco a propósito.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Piezas                                                                      */
+/* -------------------------------------------------------------------------- */
+
+function keyOf(c: { level: number; variation: number }): string {
+  return `${c.level}|${c.variation}`;
+}
+
+function pct(x: number): string {
+  return `${Math.round(x * 100)}%`;
+}
+
+/** Niveles repartidos, no seguidos: N1/N5/N10 para 3, N1/N4/N7/N10 para 4. */
+function spreadLevels(n: number): number[] {
+  if (n <= 1) return [1];
+  if (n === 2) return [1, 10];
+  if (n === 3) return [1, 5, 10];
+  if (n === 4) return [1, 4, 7, 10];
+  return Array.from({ length: n }, (_, i) => Math.min(10, 1 + Math.round((i * 9) / (n - 1))));
+}
+
+function StatusChip({ status }: { status: "parsed" | "partial" | "unparsed" }) {
+  const map = {
+    parsed: { label: "leído", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
+    partial: { label: "a medias", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-500" },
+    unparsed: { label: "no se entiende", cls: "bg-destructive/15 text-destructive" },
+  } as const;
+  const m = map[status];
+  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", m.cls)}>{m.label}</span>;
+}
+
+function Legend({ confidence, n }: { confidence: CellConfidence; n: number }) {
+  const s = CONFIDENCE_STYLE[confidence];
+  return (
+    <span className={cn("rounded-full px-2 py-0.5 font-medium", s.chip)}>
+      {s.label}: {n}
+    </span>
+  );
+}
+
+function GridTable({
+  proposal,
+  approved,
+  onToggle,
+}: {
+  proposal: GridProposal;
+  approved: Set<string>;
+  onToggle: (c: GridCell) => void;
+}) {
+  const variations = [...new Set(proposal.cells.map((c) => c.variation))].sort((a, b) => a - b);
+  const levels = [...new Set(proposal.cells.map((c) => c.level))].sort((a, b) => a - b);
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[36rem] border-separate border-spacing-1 text-sm">
+        <caption className="sr-only">
+          Cuadrícula propuesta: filas por nivel, columnas por peldaño. Cada casilla se aprueba por
+          separado.
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" className="w-12 text-left text-xs font-normal text-muted-foreground">
+              Nivel
+            </th>
+            {variations.map((v) => (
+              <th key={v} scope="col" className="text-left text-xs font-normal text-muted-foreground">
+                Peldaño {v}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {levels.map((l) => (
+            <tr key={l}>
+              <th scope="row" className="text-left align-top text-xs font-medium text-muted-foreground">
+                N{l}
+              </th>
+              {variations.map((v) => {
+                const c = proposal.cells.find((x) => x.level === l && x.variation === v);
+                if (!c) return <td key={v} />;
+                return (
+                  <td key={v} className="align-top">
+                    <Cell cell={c} approved={approved.has(keyOf(c))} onToggle={() => onToggle(c)} />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Cell({
+  cell,
+  approved,
+  onToggle,
+}: {
+  cell: GridCell;
+  approved: boolean;
+  onToggle: () => void;
+}) {
+  const s = CONFIDENCE_STYLE[cell.confidence];
+  const isAnchor = cell.confidence === "ancla";
+  const isEmpty = cell.confidence === "vacia";
+
+  const body = (
+    <>
+      <div className="flex items-center gap-1.5">
+        <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", s.chip)}>{s.label}</span>
+        {cell.isPlateau && (
+          <span className="text-[10px] text-muted-foreground">repite el anterior</span>
+        )}
+        {approved && !isAnchor && !isEmpty && (
+          <Check aria-hidden="true" className="ml-auto size-3.5 text-accent" />
+        )}
+      </div>
+      {cell.description ? (
+        <code className="block whitespace-pre-wrap break-words font-mono text-[11px] leading-snug text-foreground">
+          {cell.description}
+        </code>
+      ) : (
+        <span className="block text-[11px] italic leading-snug text-muted-foreground">
+          {cell.reason}
+        </span>
+      )}
+      {cell.description && cell.reason && (
+        <span className="block text-[10px] leading-snug text-muted-foreground">{cell.reason}</span>
+      )}
+      {cell.warnings.map((w) => (
+        <span
+          key={w}
+          className="flex gap-1 text-[10px] leading-snug text-amber-700 dark:text-amber-500"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-2.5 shrink-0" />
+          {w}
+        </span>
+      ))}
+    </>
+  );
+
+  if (isAnchor || isEmpty) {
+    return (
+      <div className={cn("flex min-h-16 flex-col gap-1 rounded-md border px-2 py-1.5", s.ring)}>{body}</div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={approved}
+      onClick={onToggle}
+      className={cn(
+        "flex min-h-16 w-full flex-col gap-1 rounded-md border px-2 py-1.5 text-left transition-all",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+        s.ring,
+        approved ? "ring-2 ring-accent" : "hover:bg-muted/40",
+      )}
+    >
+      {body}
+    </button>
+  );
+}
