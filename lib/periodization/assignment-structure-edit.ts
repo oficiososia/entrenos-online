@@ -62,8 +62,17 @@ import {
  */
 export const ASSIGNMENT_EDIT_PROTECTION_STATUS = "accepted" as const;
 
-/** `workouts.source` de una copia editada por el coach (version-lineage.ts). */
-export const COACH_COPY_SOURCE = "coach" as const;
+/**
+ * `workouts.source` de una copia editada por el coach (version-lineage.ts).
+ *
+ * `coach_authored`: aquí el entrenador ha abierto la estructura de una sesión
+ * planificada y la ha reescrito él. Era el ÚNICO camino de la aplicación que
+ * escribía el valor viejo `'coach'`, y hoy no hay ni una fila suya en BD: las
+ * 37 filas que llevan `'coach'` las puso una migración de siembra (10) y dos
+ * scripts de eval (27). Que este camino escriba ya el valor nuevo es lo que
+ * permite traducir sin ambigüedad ese `'coach'` heredado a `coach_imported`.
+ */
+export const COACH_COPY_SOURCE = "coach_authored" as const;
 
 /* -------------------------------------------------------------------------- */
 /* Decisión de vehículo                                                       */
@@ -87,10 +96,26 @@ export interface EditableWorkoutFields {
  * También lo usa la UI (assignment-detail-sheet.tsx) para la señal discreta
  * "Editada por ti".
  */
+/**
+ * OJO — acepta el valor HEREDADO `'coach'` además de `coach_authored`.
+ *
+ * Este reconocedor es lo que decide entre "editar en sitio" y "forkear". Si
+ * dejara de reconocer las copias escritas ANTES del cambio de vocabulario
+ * (2026-08-13), cada edición de una de ellas crearía OTRA copia: filas
+ * duplicadas, silenciosamente, en cada guardado. Mientras el backfill no se
+ * aplique hay filas con `'coach'` vivas, y aunque se aplique, esta tolerancia
+ * cuesta una comparación y evita una clase entera de corrupción.
+ */
+const COACH_COPY_SOURCES: readonly string[] = [COACH_COPY_SOURCE, "coach"];
+
 export function isCoachEditedCopy(
   w: Pick<EditableWorkoutFields, "source" | "parent_workout_id">,
 ): boolean {
-  return w.source === COACH_COPY_SOURCE && w.parent_workout_id != null;
+  return (
+    w.source != null &&
+    COACH_COPY_SOURCES.includes(w.source) &&
+    w.parent_workout_id != null
+  );
 }
 
 export type EditVehicle =

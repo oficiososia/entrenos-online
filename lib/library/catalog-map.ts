@@ -22,6 +22,7 @@
 import type { ZoneCode } from "@/components/domain/zone-badge";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
+import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
 import {
   SCAFFOLD_LEVELS,
   SCAFFOLD_OBJECTIVES,
@@ -71,6 +72,26 @@ export interface CatalogMapCell {
    * peldaño − primero. null cuando no hay dos peldaños medibles.
    */
   hardnessSpan: number | null;
+
+  /**
+   * PROCEDENCIA agregada de la celda: cuántos de sus peldaños NO los escribió
+   * el entrenador, y cuántos no se sabe de dónde salieron.
+   *
+   * Existe para que la pregunta «¿qué de este catálogo es mío?» se conteste
+   * MIRANDO el mapa, sin abrir 40 celdas. Sin esto, `workouts.source` es una
+   * columna que nadie ve — y una columna que nadie ve vuelve a llenarse de
+   * mentiras en cuanto alguien tenga prisa.
+   */
+  provenance: CellProvenance;
+}
+
+export interface CellProvenance {
+  /** Peldaños con texto de la celda (denominador de los dos siguientes). */
+  total: number;
+  /** Peldaños que el entrenador NO escribió: máquina, o aprobados por él. */
+  notCoach: number;
+  /** Peldaños cuya procedencia no se pudo determinar (`unknown`/NULL). */
+  unknown: number;
 }
 
 export interface CatalogMapCoverage {
@@ -132,6 +153,7 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
       let peldanos = 0;
       let flatLevels = 0;
       let colgadas = 0;
+      const provenance: CellProvenance = { total: 0, notCoach: 0, unknown: 0 };
 
       for (const row of levelRows) {
         const i = levelIndex(row.level_n);
@@ -141,6 +163,13 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
         peldanos += summary.count;
         if (summary.isDegenerate) flatLevels += 1;
         colgadas += row.colgadas?.length ?? 0;
+
+        for (const p of row.peldanos ?? []) {
+          provenance.total += 1;
+          const s = asWorkoutSource(p.source);
+          if (s === "unknown") provenance.unknown += 1;
+          if (!isCoachOwn(p.source)) provenance.notCoach += 1;
+        }
       }
 
       const present = levelRows.filter((r) => levelIndex(r.level_n) >= 0);
@@ -174,6 +203,7 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
         flatLevels,
         colgadas,
         hardnessSpan,
+        provenance,
       });
     }
   }

@@ -12,15 +12,40 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import {
+  perdidaAlGuardar,
+  type PerdidaEstructura,
+} from "@/lib/workouts/structure-loss";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
+import type { WorkoutSource } from "@/lib/library/version-lineage";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
 
 export type CoreResult<T = void> =
   | { ok: true; data: T }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * Presente SOLO cuando el guardado se ha parado porque destruiría
+       * contenido ya guardado (ver "Guardar no destruye" más abajo). El
+       * llamante puede reintentar con `confirmarPerdida: true`. Los que no lo
+       * miren siguen viendo un `error` legible con el número dentro: nadie se
+       * queda sin enterarse por no haber actualizado su código.
+       */
+      perdida?: PerdidaEstructura;
+    };
+
+/** Opciones comunes de los caminos de escritura del catálogo. */
+export interface OpcionesEscritura {
+  /**
+   * El entrenador ya ha visto CUÁNTO se perdería y ha dicho que sí. Sin esto,
+   * un guardado que reduzca la estructura guardada se para.
+   */
+  confirmarPerdida?: boolean;
+}
 
 export interface CellCoord {
   discipline_code: DisciplineCode;
@@ -163,46 +188,101 @@ async function fetchCellZoneOfBlock(supabase: Db, blockId: number): Promise<stri
 }
 
 /* -------------------------------------------------------------------------- */
-/* Guardarraíl: no pisar un dato bueno con un re-parseo peor                    */
+/* GUARDAR NO DESTRUYE: la comprobación, en el camino común                     */
 /* -------------------------------------------------------------------------- */
 
-/** Normaliza para comparar textos: espacios colapsados, sin extremos. */
-function mismoTexto(a: string | null | undefined, b: string | null | undefined): boolean {
-  const n = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
-  const na = n(a);
-  return na.length > 0 && na === n(b);
+/**
+ * LA REGLA: guardar no puede reducir lo que hay guardado sin decirlo.
+ *
+ * Todo lo que escribe una `structure` encima de otra pasa por aquí. Está en el
+ * camino común —`writeBaseVariation` y los pre-chequeos de cada core— y NO en
+ * cada llamante, a propósito: si se puede olvidar, se olvidará.
+ *
+ * Contexto (2026-08-14): siete filas de nado tenían la estructura guardada
+ * entera —10.950 m— y el parser solo leía 4.350. Abrir cualquiera de las siete
+ * y pulsar Guardar habría borrado 6.600 metros sin un aviso. El parser se
+ * arregló ese día, pero la mina no vivía en el parser: vive en el camino de
+ * escritura, que da por hecho que re-parsear nunca empeora. Con el 53,1% de
+ * cobertura del parser sobre su nado, esa asunción es falsa por construcción.
+ * La medición del 2026-08-14 sobre las 3.416 filas encontró 19 todavía
+ * armadas: 16.200 m y 19 pasos que un guardado se llevaría por delante.
+ *
+ * El guardarraíl anterior (`reparseoDestruyeMedida`) solo miraba `zone_amount`
+ * y SOLO cuando el texto era idéntico; de esas 19 atrapaba 2. La condición del
+ * texto idéntico era el agujero: lo que colapsa no es la edición del
+ * entrenador, es lo que el parser sabe leer — así que tocar una coma bastaba
+ * para desarmar el guardarraíl y perder el entreno igual. Ahora se compara
+ * SIEMPRE. Y además no se decide en silencio: se para y se devuelve el número.
+ */
+async function perdidaSiSeEscribe(
+  supabase: Db,
+  blockId: number,
+  variationIndex: number,
+  nueva: WorkoutStructure | null,
+): Promise<PerdidaEstructura | null> {
+  const { data } = await supabase
+    .from("workouts")
+    .select("structure")
+    .eq("block_id", blockId)
+    .eq("variation_index", variationIndex)
+    .maybeSingle();
+  if (!data) return null; // fila nueva: no hay nada que perder
+  return perdidaAlGuardar(data.structure as WorkoutStructure | null, nueva);
+}
+
+/** El block que ya ocupa esta coordenada, o `null` si la celda está vacía. */
+async function findBlockIdByCoord(supabase: Db, ids: CellIds): Promise<number | null> {
+  const { data } = await supabase
+    .from("workout_blocks")
+    .select("id")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id)
+    .maybeSingle();
+  return data?.id ?? null;
+}
+
+/** Una celda de un lote que se ha omitido porque escribirla habría destruido. */
+export interface PerdidaCelda {
+  zone_code: string;
+  objective_code: string;
+  level_n: number;
+  perdida: PerdidaEstructura;
+}
+
+/** "Z6 · MANT · N4, Z8 · ACT · N2" — para nombrar las celdas omitidas. */
+export function etiquetarCeldasOmitidas(omitidas: readonly PerdidaCelda[]): string {
+  return omitidas
+    .map((o) => `${o.zone_code} · ${o.objective_code} · N${o.level_n}`)
+    .join(", ");
 }
 
 /**
- * ¿Volver a escribir esta variación DESTRUIRÍA la medida que ya había?
+ * El `{ ok:false }` que se devuelve cuando el guardado se para por pérdida.
  *
- * El upsert del catálogo re-parsea el texto en cada guardado. Eso está bien
- * cuando el entrenador cambia algo, pero es una mina cuando NO cambia nada: hay
- * 54 celdas cuyo texto el parser todavía no mide bien (`9x300/100Z1 (95%RZ6)`
- * mide 1 m en vez de 2700), y otras 90 vivían con una estructura hecha a mano
- * (`structure_status='manual'`). Abrir esa celda y pulsar Guardar sin tocar una
- * coma cambiaba 2700 por 1 — en silencio, y con la pantalla de celda nueva a un
- * solo clic.
- *
- * La regla es deliberadamente estrecha: solo protege cuando el texto es el
- * MISMO. Si el entrenador reescribe la celda, manda él y su parseo, aunque mida
- * menos. El umbral (la mitad) busca el placeholder de 1 m y los ceros, no
- * discrepancias de redondeo.
+ * El mensaje LLEVA EL NÚMERO ("Se perderían 6.600 m de entreno"), porque "puede
+ * perderse información" no le sirve a nadie: no se puede decidir sobre eso.
  */
-export function reparseoDestruyeMedida(args: {
-  textoNuevo: string;
-  textoGuardado: string | null | undefined;
-  medidaGuardada: number | null | undefined;
-  medidaNueva: number | null | undefined;
-}): boolean {
-  const { textoNuevo, textoGuardado, medidaGuardada, medidaNueva } = args;
-  if (!mismoTexto(textoNuevo, textoGuardado)) return false;
-  if (medidaGuardada == null || medidaGuardada <= 0) return false;
-  if (medidaNueva == null) return true;
-  return medidaNueva < medidaGuardada * 0.5;
+function bloqueoPorPerdida(perdida: PerdidaEstructura, donde?: string): CoreResult<never> {
+  const lugar = donde ? ` en ${donde}` : "";
+  return {
+    ok: false,
+    error: `${perdida.resumen} No se ha guardado${lugar}: revisa el texto, o vuelve a guardar confirmando que quieres perderlo.`,
+    perdida,
+  };
 }
 
-/** Upsert de la variación base (variation_index=1) por block. */
+/**
+ * Upsert de la variación base (variation_index=1) por block.
+ *
+ * `source` es OBLIGATORIO y no tiene valor por defecto A PROPÓSITO. Hasta
+ * 2026-08-13 esta función no escribía la columna, así que TODA la cuadrícula
+ * del catálogo —la pantalla donde el entrenador teclea— dejaba `source` en
+ * NULL. La procedencia se marcaba en pantalla y se perdía al guardar. Al no
+ * haber valor por defecto, TypeScript obliga a cada llamante a declarar de
+ * dónde viene el texto: si se puede olvidar, se olvida.
+ */
 async function writeBaseVariation(
   supabase: Db,
   blockId: number,
@@ -211,11 +291,13 @@ async function writeBaseVariation(
   status: string,
   structure: WorkoutStructure | null,
   cellZone: string | null,
+  source: WorkoutSource,
   executionNotes?: string | null,
-): Promise<string | null> {
+  opts?: OpcionesEscritura,
+): Promise<{ error: string | null; perdida?: PerdidaEstructura }> {
   const { data: existing } = await supabase
     .from("workouts")
-    .select("id, description, zone_amount")
+    .select("id, description, zone_amount, structure")
     .eq("block_id", blockId)
     .eq("variation_index", variationIndex)
     .maybeSingle();
@@ -226,6 +308,11 @@ async function writeBaseVariation(
     description,
     structure_status: status,
     structure: structure as never,
+    // PROCEDENCIA: viaja con el texto, también en el UPDATE. Si el entrenador
+    // reescribe una celda que había puesto la máquina, la celda pasa a ser
+    // suya — y al revés. Dejarla fuera del UPDATE congelaría la etiqueta
+    // original y volvería a mentir en cuanto alguien tocase la celda.
+    source,
     // Segunda capa: la prosa para el atleta, separada de lo que ejecuta el
     // reloj. `undefined` deja la columna como esté; `null` la limpia.
     ...(executionNotes !== undefined ? { execution_notes: executionNotes } : {}),
@@ -236,37 +323,39 @@ async function writeBaseVariation(
     ...hardness,
   };
   if (existing) {
-    // Guardado sin cambios sobre un texto que el parser aún no sabe medir: se
-    // conserva lo que había. Ver `reparseoDestruyeMedida`.
-    if (
-      reparseoDestruyeMedida({
-        textoNuevo: description,
-        textoGuardado: existing.description,
-        medidaGuardada:
-          existing.zone_amount == null ? null : Number(existing.zone_amount),
-        medidaNueva: hardness.zone_amount,
-      })
-    ) {
-      return null;
+    // GUARDAR NO DESTRUYE — el sitio donde se comprueba, para todos los
+    // caminos que pasan por aquí (celda, lote, escalera). Ver
+    // `perdidaSiSeEscribe` para el porqué.
+    if (!opts?.confirmarPerdida) {
+      const perdida = perdidaAlGuardar(
+        existing.structure as WorkoutStructure | null,
+        structure,
+      );
+      if (perdida) return { error: perdida.resumen, perdida };
     }
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
-    return error ? readableSupabaseError(error.message) : null;
+    return { error: error ? readableSupabaseError(error.message) : null };
   }
   const { error } = await supabase
     .from("workouts")
     .insert({ block_id: blockId, variation_index: variationIndex, ...payload });
-  return error ? readableSupabaseError(error.message) : null;
+  return { error: error ? readableSupabaseError(error.message) : null };
 }
 
 /**
- * Linaje opcional de una variación insertada: enlaza la nueva fila con el
- * entreno de origen (`parent_workout_id`) y registra su procedencia (`source`:
- * 'coach' | 'llm_variation' | 'voice'). Se usa al APLICAR una variación
- * referenciada generada por el copiloto (REFERENCIA→MODIFICACIÓN).
+ * Linaje de una variación insertada: enlaza la nueva fila con el entreno de
+ * origen (`parent_workout_id`) cuando deriva de otro.
+ *
+ * OJO — antes esta interfaz llevaba también `source?: string | null`, y ese
+ * `?` era el agujero: `insertNextVariation` solo escribía la procedencia «si
+ * el llamante pasa linaje», así que la ruta del dictado por voz
+ * (`saveDictatedWorkoutToCatalog`), que no pasaba ninguno, guardaba NULL —
+ * pese a que el CHECK de la BD llevaba un valor `'voice'` reservado desde la
+ * migración 20260627190100 que NADIE escribió nunca. Ahora `source` es un
+ * parámetro propio y obligatorio, fuera de esta interfaz opcional.
  */
 export interface VariationLineage {
   parent_workout_id?: number | null;
-  source?: string | null;
 }
 
 /**
@@ -284,6 +373,7 @@ async function insertNextVariation(
   status: string,
   structure: WorkoutStructure | null,
   cellZone: string | null,
+  source: WorkoutSource,
   lineage?: VariationLineage,
 ): Promise<
   { ok: true; variation_index: number; workout_id: number } | { ok: false; error: string }
@@ -314,11 +404,13 @@ async function insertNextVariation(
       structure: structure as never,
       // D4.3: métricas de dureza DERIVADAS — ver writeBaseVariation más arriba.
       ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
-      // Solo se incluyen si el llamante pasa linaje (REFERENCIA→MODIFICACIÓN).
+      // PROCEDENCIA: siempre, sin condicional. Es lo que la separa del
+      // `parent_workout_id`, que sí es opcional porque no toda variación
+      // deriva de otra.
+      source,
       ...(lineage?.parent_workout_id != null
         ? { parent_workout_id: lineage.parent_workout_id }
         : {}),
-      ...(lineage?.source != null ? { source: lineage.source } : {}),
     })
     .select("id")
     .single();
@@ -335,7 +427,9 @@ export async function upsertCellCore(
   userId: string,
   coord: CellCoord,
   text: string,
+  source: WorkoutSource,
   name?: string,
+  opts?: OpcionesEscritura,
 ): Promise<CoreResult<{ block_id: number }>> {
   const resolved = await resolveCellIds(supabase, coord);
   if (!resolved.ok) return resolved;
@@ -345,6 +439,18 @@ export async function upsertCellCore(
   const p = parseCell(description, coord.discipline_code);
   const blockName =
     name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
+
+  // GUARDAR NO DESTRUYE — ANTES de tocar nada. El upsert de `workout_blocks`
+  // de aquí abajo también pisa `structure` y los `target_*` de la celda, así
+  // que dejar la comprobación solo en `writeBaseVariation` llegaría tarde: el
+  // block ya habría perdido su medida aunque el peldaño se salvara.
+  if (!opts?.confirmarPerdida) {
+    const existingBlockId = await findBlockIdByCoord(supabase, ids);
+    if (existingBlockId != null) {
+      const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
+      if (perdida) return bloqueoPorPerdida(perdida);
+    }
+  }
 
   const { data: blockRow, error: blockErr } = await supabase
     .from("workout_blocks")
@@ -363,8 +469,9 @@ export async function upsertCellCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, p.executionNotes);
-  if (wErr) return { ok: false, error: wErr };
+  const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, source, p.executionNotes, opts);
+  if (w.perdida) return bloqueoPorPerdida(w.perdida);
+  if (w.error) return { ok: false, error: w.error };
 
   // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
   // ya sembrados por setLadderCore/propagateFamily; este peldaño-1 pudo
@@ -400,6 +507,7 @@ export async function upsertCellWithStructureCore(
   description: string,
   structure: WorkoutStructure,
   status: string,
+  source: WorkoutSource,
   name?: string,
 ): Promise<CoreResult<{ block_id: number; variation_index: number }>> {
   const resolved = await resolveCellIds(supabase, coord);
@@ -410,6 +518,19 @@ export async function upsertCellWithStructureCore(
   const { targetVolumeMeters, targetDurationSeconds } = deriveTargets(
     summarizeWorkload(structure),
   );
+
+  // GUARDAR NO DESTRUYE — aquí NO se comprueba, y es una decisión, no un
+  // olvido. Esta ruta INSERTA una variación nueva (`variation_index = max+1`):
+  // el peldaño 1 y todos los demás siguen intactos, así que no hay entreno que
+  // se pierda. Lo único que encoge si la pieza del copiloto mide menos es la
+  // cabecera del block (`structure` + `target_*`), que es un resumen derivado y
+  // recalculable, no la fuente. Poner el freno en un INSERT enseñaría al
+  // entrenador a pasar por encima del aviso — y entonces tampoco lo leería el
+  // día que sí destruye. El freno está donde se PISA: `writeBaseVariation`,
+  // `upsertCellCore`, `setLadderCore` y el modo "replace" de
+  // `applySwimVariationCore`. Por eso esta función NO acepta
+  // `OpcionesEscritura`: un parámetro que no hace nada haría creer al que lo
+  // pase que aquí hay una protección que levantar.
   const blockName =
     name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
 
@@ -430,7 +551,7 @@ export async function upsertCellWithStructureCore(
     .single();
   if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
 
-  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code);
+  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code, source);
   if (!inserted.ok) return inserted;
 
   // D4.3: la nueva variación puede alargar (o crear) la escalera del block.
@@ -468,13 +589,14 @@ export async function applySwimVariationCore(
   mode: ApplyVariationMode,
   description: string,
   structure: WorkoutStructure,
+  opts?: OpcionesEscritura,
 ): Promise<CoreResult<{ workout_id: number; block_id: number; mode: ApplyVariationMode }>> {
   const desc = description.trim();
 
   // Localiza el entreno de origen (y su block para el modo variación).
   const { data: target, error: targetErr } = await supabase
     .from("workouts")
-    .select("id, block_id")
+    .select("id, block_id, structure")
     .eq("id", targetWorkoutId)
     .maybeSingle();
   if (targetErr) return { ok: false, error: readableSupabaseError(targetErr.message) };
@@ -484,6 +606,17 @@ export async function applySwimVariationCore(
   const cellZone = await fetchCellZoneOfBlock(supabase, target.block_id);
 
   if (mode === "replace") {
+    // GUARDAR NO DESTRUYE. El modo "variación" INSERTA y no puede destruir
+    // nada; "replace" PISA el entreno original. Que la estructura venga
+    // ensamblada por el copiloto (y no de un re-parseo) no la hace inocua: una
+    // propuesta que se deja media sesión por el camino borra la otra media.
+    if (!opts?.confirmarPerdida) {
+      const perdida = perdidaAlGuardar(
+        target.structure as WorkoutStructure | null,
+        structure,
+      );
+      if (perdida) return bloqueoPorPerdida(perdida);
+    }
     const { error } = await supabase
       .from("workouts")
       .update({
@@ -500,6 +633,12 @@ export async function applySwimVariationCore(
   }
 
   // mode === "variation": inserta una variación nueva ligada al original.
+  //
+  // PROCEDENCIA `coach_approved`, no `machine_generated`: aquí el copiloto ya
+  // propuso y el entrenador PULSÓ APLICAR. El contenido es de la máquina, pero
+  // ha pasado por sus ojos — y esa es exactamente la distinción que el
+  // vocabulario nuevo existe para no perder. Lo que el copiloto genera y nadie
+  // acepta se cuelga por otra vía (`hangProposal`) y sí es `machine_generated`.
   const inserted = await insertNextVariation(
     supabase,
     target.block_id,
@@ -507,7 +646,8 @@ export async function applySwimVariationCore(
     "manual",
     structure,
     cellZone,
-    { parent_workout_id: target.id, source: "llm_variation" },
+    "coach_approved",
+    { parent_workout_id: target.id },
   );
   if (!inserted.ok) return inserted;
   await syncBlockLadderMechanic(supabase, target.block_id);
@@ -565,12 +705,22 @@ export async function upsertCellsBatchCore(
   userId: string,
   disciplineCode: DisciplineCode,
   cells: BatchCell[],
-): Promise<CoreResult<{ count: number }>> {
+  source: WorkoutSource,
+  opts?: OpcionesEscritura,
+): Promise<CoreResult<{ count: number; omitidas?: PerdidaCelda[] }>> {
   const maps = await resolveIdMaps(supabase, disciplineCode);
   if (!maps) return { ok: false, error: "Disciplina no válida." };
 
   let count = 0;
   let firstError: string | null = null;
+  /**
+   * GUARDAR NO DESTRUYE, en lote. Aquí NO se aborta el pegado entero por una
+   * celda: un fill-down puede tocar 400 y parar las 399 buenas por la que
+   * pierde sería peor que el problema. Se OMITE la que perdería, se sigue, y
+   * al final se dicen cuáles y cuánto. Lo que no se hace nunca es escribirla
+   * callando.
+   */
+  const omitidas: PerdidaCelda[] = [];
   for (const cell of cells) {
     const zid = maps.zoneId.get(cell.zone_code);
     const oid = maps.objId.get(cell.objective_code);
@@ -581,6 +731,26 @@ export async function upsertCellsBatchCore(
     }
     const description = cell.text.trim();
     const p = parseCell(description, disciplineCode);
+    if (!opts?.confirmarPerdida) {
+      const existingBlockId = await findBlockIdByCoord(supabase, {
+        discipline_id: maps.discId,
+        zone_id: zid,
+        objective_id: oid,
+        level_id: lid,
+      });
+      if (existingBlockId != null) {
+        const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
+        if (perdida) {
+          omitidas.push({
+            zone_code: cell.zone_code,
+            objective_code: cell.objective_code,
+            level_n: cell.level_n,
+            perdida,
+          });
+          continue;
+        }
+      }
+    }
     const { data: blockRow, error: blockErr } = await supabase
       .from("workout_blocks")
       .upsert(
@@ -603,15 +773,32 @@ export async function upsertCellsBatchCore(
       firstError ??= readableSupabaseError(blockErr?.message);
       continue;
     }
-    const wErr = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code, p.executionNotes);
-    if (wErr) {
-      firstError ??= wErr;
+    const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code, source, p.executionNotes, opts);
+    if (w.perdida) {
+      omitidas.push({
+        zone_code: cell.zone_code,
+        objective_code: cell.objective_code,
+        level_n: cell.level_n,
+        perdida: w.perdida,
+      });
+      continue;
+    }
+    if (w.error) {
+      firstError ??= w.error;
       continue;
     }
     count++;
   }
+  if (count === 0 && omitidas.length > 0) {
+    // Todo lo que se pedía habría destruido: eso no es un guardado, es un aviso.
+    return {
+      ok: false,
+      error: `No se ha guardado nada: ${omitidas.length === 1 ? "la celda" : `las ${omitidas.length} celdas`} ${etiquetarCeldasOmitidas(omitidas)} ${omitidas.length === 1 ? "perdería" : "perderían"} contenido. ${omitidas[0]!.perdida.resumen}`,
+      perdida: omitidas[0]!.perdida,
+    };
+  }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar ninguna celda." };
-  return { ok: true, data: { count } };
+  return { ok: true, data: { count, omitidas: omitidas.length > 0 ? omitidas : undefined } };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -740,6 +927,8 @@ export async function setLadderCore(
   userId: string,
   coord: CellCoord,
   peldanos: PeldanoInput[],
+  source: WorkoutSource,
+  opts?: OpcionesEscritura,
 ): Promise<CoreResult<{ block_id: number; count: number }>> {
   const resolved = await resolveCellIds(supabase, coord);
   if (!resolved.ok) return resolved;
@@ -747,6 +936,26 @@ export async function setLadderCore(
 
   const base = peldanos.find((p) => p.peldano === 1) ?? peldanos[0];
   const baseParsed = parseCell(base.text, coord.discipline_code);
+
+  // GUARDAR NO DESTRUYE — la escalera ENTERA, antes de escribir el primer
+  // peldaño. A diferencia del lote (celdas independientes), una escalera es una
+  // sola cosa: dejarla escrita a medias porque el peldaño 6 perdía contenido la
+  // rompería como escalera. O entra entera o no entra, y se dice por cuál.
+  if (!opts?.confirmarPerdida) {
+    const existingBlockId = await findBlockIdByCoord(supabase, ids);
+    if (existingBlockId != null) {
+      for (const p of peldanos) {
+        const pp = parseCell(p.text, coord.discipline_code);
+        const perdida = await perdidaSiSeEscribe(
+          supabase,
+          existingBlockId,
+          p.peldano,
+          pp.structure,
+        );
+        if (perdida) return bloqueoPorPerdida(perdida, `el peldaño ${p.peldano}`);
+      }
+    }
+  }
 
   const { data: blockRow, error: blockErr } = await supabase
     .from("workout_blocks")
@@ -769,7 +978,7 @@ export async function setLadderCore(
   let firstError: string | null = null;
   for (const p of peldanos) {
     const pp = parseCell(p.text, coord.discipline_code);
-    const wErr = await writeBaseVariation(
+    const w = await writeBaseVariation(
       supabase,
       blockRow.id,
       p.peldano,
@@ -777,9 +986,15 @@ export async function setLadderCore(
       pp.status,
       pp.structure,
       coord.zone_code,
+      source,
       pp.executionNotes,
+      opts,
     );
-    if (wErr) firstError ??= wErr;
+    // El pre-chequeo de arriba ya ha cortado la escalera entera si algún
+    // peldaño perdía; esto solo puede saltar en una carrera contra otra
+    // escritura simultánea, y entonces también hay que decirlo.
+    if (w.perdida) return bloqueoPorPerdida(w.perdida, `el peldaño ${p.peldano}`);
+    if (w.error) firstError ??= w.error;
     else count++;
   }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar la escalera." };

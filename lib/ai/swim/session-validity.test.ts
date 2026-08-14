@@ -9,6 +9,8 @@ import {
   restSecondsForRep,
   zoneRestFloorSeconds,
   isRestBelowZoneFloor,
+  zonePaceSecondsPer100,
+  checkSendOffRestFloor,
   WARMUP_VOLUME_FLOOR_M,
   WARMUP_VOLUME_SHARE_CEILING,
   isWarmupVolumeInsufficient,
@@ -255,6 +257,145 @@ describe("ZONE_REST_FLOOR_S / isRestBelowZoneFloor", () => {
     for (const r of [12.98, 13.85, 14.44, 15.39, 15.99, 16.59, 17.19, 15.58, 16.78]) {
       expect(isRestBelowZoneFloor(r, "Z3")).toBe(false)
     }
+  })
+
+  it("LA TRAMPA: si se le pasa una SALIDA en vez de un descanso, aprueba SIEMPRE", () => {
+    // Esto no es un fallo de esta función: es su contrato. Se deja escrito
+    // porque es el fallo que tuvo el guardarraíl durante toda su primera vida —
+    // `measureLevelVolume().avgRestSeconds` devuelve la salida ENTERA para un
+    // send-off, y compararla con un piso de 10s no puede cazar nada.
+    for (const salida of [150, 140, 135, 125, 120, 115, 105, 100, 95, 90]) {
+      expect(isRestBelowZoneFloor(salida, "Z3")).toBe(false)
+    }
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* El mismo piso, partiendo de una SALIDA (send-off)                          */
+/* -------------------------------------------------------------------------- */
+
+describe("zonePaceSecondsPer100 — el ritmo de la zona, por computePaceZone", () => {
+  it("punto medio de la banda: Z3 (0.850-0.940) sobre un umbral de 100s/100m", () => {
+    // computePaceZone: pace = umbral / pct. slow = 100/0.85 = 117.65,
+    // fast = 100/0.94 = 106.38. Punto medio = 112.01.
+    const p = zonePaceSecondsPer100({ thresholdPaceSeconds: 100, pctLow: 0.85, pctHigh: 0.94 })
+    expect(p).toBeCloseTo(112.01, 1)
+  })
+
+  it("los bordes de la banda: `slow` es más lento (más segundos) que `fast`", () => {
+    const slow = zonePaceSecondsPer100({ thresholdPaceSeconds: 100, pctLow: 0.85, pctHigh: 0.94, bandPoint: "slow" })
+    const fast = zonePaceSecondsPer100({ thresholdPaceSeconds: 100, pctLow: 0.85, pctHigh: 0.94, bandPoint: "fast" })
+    expect(slow).toBeCloseTo(117.65, 1)
+    expect(fast).toBeCloseTo(106.38, 1)
+    expect(slow!).toBeGreaterThan(fast!)
+  })
+
+  it("sin umbral o sin banda devuelve null — NO un número inventado", () => {
+    expect(zonePaceSecondsPer100({ thresholdPaceSeconds: null, pctLow: 0.85, pctHigh: 0.94 })).toBeNull()
+    expect(zonePaceSecondsPer100({ thresholdPaceSeconds: 100, pctLow: null, pctHigh: 0.94 })).toBeNull()
+    expect(zonePaceSecondsPer100({ thresholdPaceSeconds: 100, pctLow: 0.85, pctHigh: undefined })).toBeNull()
+    expect(zonePaceSecondsPer100({ thresholdPaceSeconds: 0, pctLow: 0.85, pctHigh: 0.94 })).toBeNull()
+  })
+})
+
+describe("checkSendOffRestFloor — una salida NO es un descanso", () => {
+  /** Ritmo Z3 real de cada nivel: level_thresholds.z4_pace_seconds + banda Z3. */
+  const Z4_PACE_BY_N: Record<number, number> = {
+    1: 120, 2: 110, 3: 105, 4: 100, 5: 95, 6: 90, 7: 80, 8: 75, 9: 70, 10: 65,
+  }
+  const z3Pace = (n: number, bandPoint: "mid" | "slow" | "fast" = "mid") =>
+    zonePaceSecondsPer100({ thresholdPaceSeconds: Z4_PACE_BY_N[n], pctLow: 0.85, pctHigh: 0.94, bandPoint })
+
+  it("EL BUG REAL: las salidas VIEJAS de natación·Z3·desarrollo_activar quedan MARCADAS en los 10 niveles", () => {
+    // Salidas de antes de la migración 20260812 (snapshot del rollback): eran
+    // EXACTAMENTE el ritmo de umbral Z4 del nivel, así que a ritmo Z3 (más
+    // lento) el descanso sale NEGATIVO. `isRestBelowZoneFloor` mirando la
+    // salida entera aprobaba las diez; esto las marca todas.
+    const VIEJAS: Record<number, number> = {
+      1: 120, 2: 110, 3: 105, 4: 100, 5: 95, 6: 90, 7: 80, 8: 75, 9: 70, 10: 65,
+    }
+    for (const n of Object.keys(VIEJAS).map(Number)) {
+      const salida = VIEJAS[n]!
+      // Lo que decía el guardarraíl viejo mirando la salida: "ok".
+      expect(isRestBelowZoneFloor(salida, "Z3")).toBe(false)
+      // Lo que dice el nuevo:
+      const c = checkSendOffRestFloor({
+        sendOffS: salida,
+        repDistanceM: 100,
+        zone: "Z3",
+        zonePaceSecondsPer100: z3Pace(n),
+      })
+      expect(c.verdict).toBe("below_floor")
+      expect(c.restS!).toBeLessThan(0)
+    }
+  })
+
+  it("las salidas YA CORREGIDAS de esa familia pasan (descanso real 13-17s sobre un piso de 10s)", () => {
+    const HOY: Record<number, number> = {
+      1: 150, 2: 140, 3: 135, 4: 125, 5: 120, 6: 115, 7: 105, 8: 100, 9: 95, 10: 90,
+    }
+    for (const n of Object.keys(HOY).map(Number)) {
+      const c = checkSendOffRestFloor({
+        sendOffS: HOY[n]!,
+        repDistanceM: 100,
+        zone: "Z3",
+        zonePaceSecondsPer100: z3Pace(n),
+      })
+      expect(c.verdict).toBe("ok")
+      expect(c.restS!).toBeGreaterThanOrEqual(10)
+      expect(c.restS!).toBeLessThanOrEqual(18)
+    }
+  })
+
+  it("HONESTIDAD: sin ritmo dice `unknown`, NUNCA `ok`", () => {
+    for (const pace of [null, undefined, 0, -1, NaN]) {
+      const c = checkSendOffRestFloor({
+        sendOffS: 90,
+        repDistanceM: 100,
+        zone: "Z3",
+        zonePaceSecondsPer100: pace,
+      })
+      expect(c.verdict).toBe("unknown")
+      expect(c.restS).toBeNull()
+    }
+  })
+
+  it("HONESTIDAD: sin distancia de repe o sin salida, también `unknown`", () => {
+    expect(
+      checkSendOffRestFloor({ sendOffS: 90, repDistanceM: null, zone: "Z3", zonePaceSecondsPer100: 100 }).verdict,
+    ).toBe("unknown")
+    expect(
+      checkSendOffRestFloor({ sendOffS: null, repDistanceM: 100, zone: "Z3", zonePaceSecondsPer100: 100 }).verdict,
+    ).toBe("unknown")
+  })
+
+  it("la distancia escala el tiempo de nado: la misma salida vale para 100m y no para 200m", () => {
+    const cien = checkSendOffRestFloor({ sendOffS: 130, repDistanceM: 100, zone: "Z3", zonePaceSecondsPer100: 112 })
+    const dos = checkSendOffRestFloor({ sendOffS: 130, repDistanceM: 200, zone: "Z3", zonePaceSecondsPer100: 112 })
+    expect(cien.verdict).toBe("ok")
+    expect(cien.repSecondsEstimate).toBeCloseTo(112, 1)
+    expect(dos.verdict).toBe("below_floor")
+    expect(dos.repSecondsEstimate).toBeCloseTo(224, 1)
+  })
+
+  it("usa el piso de SU zona: 7s de descanso pasa en Z1 (piso genérico 5s) y no en Z3 (piso 10s)", () => {
+    const z1 = checkSendOffRestFloor({ sendOffS: 107, repDistanceM: 100, zone: "Z1", zonePaceSecondsPer100: 100 })
+    const z3 = checkSendOffRestFloor({ sendOffS: 107, repDistanceM: 100, zone: "Z3", zonePaceSecondsPer100: 100 })
+    expect(z1.verdict).toBe("ok")
+    expect(z3.verdict).toBe("below_floor")
+  })
+
+  it("el punto de la BANDA cambia el veredicto — y por eso es una decisión, no un hecho", () => {
+    // N4 de la familia: salida 125s. Con el punto medio pasa; anclado al borde
+    // LENTO de Z3 (la repe cuesta más), no.
+    const mid = checkSendOffRestFloor({
+      sendOffS: 125, repDistanceM: 100, zone: "Z3", zonePaceSecondsPer100: z3Pace(4, "mid"),
+    })
+    const slow = checkSendOffRestFloor({
+      sendOffS: 125, repDistanceM: 100, zone: "Z3", zonePaceSecondsPer100: z3Pace(4, "slow"),
+    })
+    expect(mid.verdict).toBe("ok")
+    expect(slow.verdict).toBe("below_floor")
   })
 })
 

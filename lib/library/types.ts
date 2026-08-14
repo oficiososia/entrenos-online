@@ -47,10 +47,20 @@ export interface TemplateCardData {
   disc_name: string;
   /** Duración total estimada de la sesión (s). */
   total_duration_estimate_s: number | null;
-  /** Descripción libre del único segmento (preview en la card). */
+  /**
+   * Notación de la pieza para la vista previa de la card: las N series unidas
+   * por " · " en orden de `position`. NO es "la descripción del único
+   * segmento" — una pieza puede tener varias (sus 46 calentamientos
+   * recompuestos tienen de 2 a 5).
+   */
   custom_description: string | null;
-  /** Volumen del segmento (m). */
+  /** Volumen de la pieza (m): la SUMA de sus series. */
   volume_meters: number | null;
+  /**
+   * Cuántas series tiene la pieza. La card lo enseña para que se sepa que hay
+   * más dentro antes de abrirla (`/library/piezas/[sessionId]`).
+   */
+  segment_count: number;
 }
 
 /** Card para una sesión compuesta del usuario. */

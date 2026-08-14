@@ -405,7 +405,11 @@ export async function getWarmupOrCooldownTemplatesRaw(
   }
   const segBySession = new Map<
     string,
-    { custom_description: string | null; volume_meters: number | null }
+    {
+      custom_description: string | null;
+      volume_meters: number | null;
+      segment_count: number;
+    }
   >();
   for (const [sessionId, list] of segsBySession) {
     const sorted = list.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
@@ -414,6 +418,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
     segBySession.set(sessionId, {
       custom_description: texts.length > 0 ? texts.join(" · ") : null,
       volume_meters: volumes.length > 0 ? volumes.reduce((a, b) => a + b, 0) : null,
+      segment_count: sorted.length,
     });
   }
 
@@ -445,6 +450,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
       total_duration_estimate_s: s.total_duration_estimate_s,
       custom_description: seg.custom_description,
       volume_meters: seg.volume_meters,
+      segment_count: seg.segment_count,
     };
     let bucket = byDiscMap.get(disc.code);
     if (!bucket) {
@@ -792,6 +798,12 @@ export interface CatalogPeldano {
   /** variation_index. */
   idx: number;
   text: string;
+  /**
+   * PROCEDENCIA cruda de `workouts.source`. Se normaliza con
+   * `asWorkoutSource` en el punto de pintado — aquí viaja tal cual porque en BD
+   * conviven todavía los valores heredados y los NULL de antes del backfill.
+   */
+  source: string | null;
   peldano_locked: boolean;
   hardness: number | null;
   density: number | null;
@@ -1005,6 +1017,7 @@ export async function getCatalogSheetRaw(
         id: w.id as number,
         idx: w.variation_index as number,
         text: ((w.description as string | null) ?? "").trim(),
+        source: (w.source as string | null) ?? null,
         peldano_locked: (w.peldano_locked as boolean | null) ?? false,
         hardness: (w.hardness as number | null) ?? null,
         density: (w.density as number | null) ?? null,

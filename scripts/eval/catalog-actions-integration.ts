@@ -87,7 +87,7 @@ async function main() {
   try {
     // 1) upsert celda
     console.log("1) upsertCellCore (crear)");
-    const u1 = await upsertCellCore(sb, userId, A, "4x400Z4 r=1'");
+    const u1 = await upsertCellCore(sb, userId, A, "4x400Z4 r=1'", "coach_authored");
     check("ok", u1.ok);
     const a1 = await getCell(sb, A);
     check("bloque creado", !!a1);
@@ -96,7 +96,7 @@ async function main() {
 
     // 2) upsert misma celda (editar) → no duplica, actualiza
     console.log("2) upsertCellCore (editar)");
-    await upsertCellCore(sb, userId, A, "6x400Z4 r=1'");
+    await upsertCellCore(sb, userId, A, "6x400Z4 r=1'", "coach_authored");
     const a2 = await getCell(sb, A);
     check("descripción actualizada", a2?.workouts[0]?.description === "6x400Z4 r=1'");
     check("sigue 1 sola variación", a2?.workouts.length === 1);
@@ -107,7 +107,7 @@ async function main() {
     const ub = await upsertCellsBatchCore(sb, userId, "carrera", [
       { zone_code: "Z1", objective_code: "desarrollo_activar", level_n: 2, text: "5x400Z4 r=1'" },
       { zone_code: "Z1", objective_code: "desarrollo_habilidad", level_n: 1, text: "8x200Z4 r=30\"" },
-    ]);
+    ], "coach_authored");
     check("ok", ub.ok && ub.data.count === 2);
     check("celda B creada", !!(await getCell(sb, B)));
     check("celda C creada", !!(await getCell(sb, C)));
@@ -118,7 +118,7 @@ async function main() {
       { peldano: 1, text: "8x200Z4 r=30\"" },
       { peldano: 2, text: "4x400Z4 r=1'" },
       { peldano: 3, text: "1600Z4" },
-    ]);
+    ], "coach_authored");
     check("ok", sl.ok && sl.data.count === 3);
     const lcell = await getCell(sb, L);
     check("3 peldaños escritos", lcell?.workouts.length === 3);

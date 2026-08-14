@@ -56,6 +56,7 @@ import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure"
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
+import { medirEstructura } from "@/lib/workouts/structure-loss"
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync"
 
 type Db = SupabaseClient<Database>
@@ -204,7 +205,18 @@ export interface DefaultRuleProposalParams {
 }
 
 export type PropagateFamilyResult =
-  | { ok: true; levelsWritten: number; levelsSkipped: number }
+  | {
+      ok: true
+      levelsWritten: number
+      levelsSkipped: number
+      /**
+       * Peldaños derivados que NO se han tocado porque el escalado no producía
+       * estructura y escribirla habría vaciado la que ya tenían. Cero en el
+       * caso normal; si sube, la regla de escalado no está resolviendo y hay
+       * algo que mirar — pero nunca a costa de perder el peldaño.
+       */
+      peldanosPreservados?: number
+    }
   | {
       ok: false
       error: string
@@ -670,6 +682,8 @@ export async function propagateFamily(
 
   let levelsWritten = 0
   let levelsSkipped = 0
+  /** Ver `PropagateFamilyResult.peldanosPreservados`. */
+  let peldanosPreservados = 0
   let canonicalLinked = false
   const now = new Date().toISOString()
 
@@ -713,7 +727,7 @@ export async function propagateFamily(
     // peldaños — ni se pisan ni se borran por la sincronización de la espina.
     const { data: derivedPeldanos } = await supabase
       .from("workouts")
-      .select("id, variation_index, peldano_locked")
+      .select("id, variation_index, peldano_locked, structure")
       .eq("block_id", blockInfo.block_id)
       .not("variation_index", "is", null)
 
@@ -757,6 +771,26 @@ export async function propagateFamily(
         }
       }
 
+      // GUARDAR NO DESTRUYE (ver lib/workouts/structure-loss.ts). El `??
+      // { version: 1, steps: [] }` de aquí abajo es un relleno: cuando el
+      // escalado no produce estructura, escribía una VACÍA encima de la que el
+      // peldaño derivado ya tenía. Eso no es propagar, es borrar — y sin decir
+      // nada. Que un nivel derivado mida MENOS que otro es normal (para eso
+      // está la regla de escalado), así que aquí no se compara volumen: se
+      // corta el único caso que nunca es intencionado, el vacío sobre lo lleno.
+      const escaladoVacio =
+        !resolved.structure ||
+        !isValidStructure(resolved.structure as unknown) ||
+        medirEstructura(resolved.structure as unknown as WorkoutStructure).pasos === 0
+      if (
+        existing &&
+        escaladoVacio &&
+        medirEstructura(existing.structure as unknown as WorkoutStructure).pasos > 0
+      ) {
+        peldanosPreservados++
+        continue
+      }
+
       const peldanoPayload = {
         block_id: blockInfo.block_id,
         variation_index: cp.variation_index,
@@ -775,18 +809,27 @@ export async function propagateFamily(
         { cellZone: familyZoneCode },
       )
 
+      // PROCEDENCIA `machine_generated`: la propagación ESCALA el canónico del
+      // entrenador por una regla (factores por nivel) — es decir, se inventa
+      // números que él no ha escrito. No es `machine_composed`: componer es
+      // pegar piezas suyas LITERALES, sin estirar ni encoger nada. Esta ruta
+      // dejaba `source` en NULL, que es como la familia natación·Z3 acabó
+      // pareciendo suya (bloques 524-532, corregidos a mano el 2026-08-12 por
+      // la migración 20260812120000 catorce días después de sembrarse).
       if (existing) {
         await supabase.from("workouts").update({
           description: peldanoPayload.description,
           structure: peldanoPayload.structure as never,
           structure_status: peldanoPayload.structure_status,
           peldano_locked: false,
+          source: "machine_generated",
           ...hardnessPatch,
         }).eq("id", existing.id)
       } else {
         await supabase.from("workouts").insert({
           ...peldanoPayload,
           structure: peldanoPayload.structure as never,
+          source: "machine_generated",
           ...hardnessPatch,
         })
       }
@@ -857,5 +900,10 @@ export async function propagateFamily(
     }
   }
 
-  return { ok: true, levelsWritten, levelsSkipped }
+  return {
+    ok: true,
+    levelsWritten,
+    levelsSkipped,
+    ...(peldanosPreservados > 0 ? { peldanosPreservados } : {}),
+  }
 }

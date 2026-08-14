@@ -3,92 +3,138 @@ import { describe, it, expect } from "vitest";
 import {
   asWorkoutSource,
   badgeForSource,
+  isCoachOwn,
   resolveLineages,
   hasVersionLineage,
+  WORKOUT_SOURCES,
+  SOURCE_FAMILY,
   type LineageInput,
 } from "@/lib/library/version-lineage";
 
 describe("asWorkoutSource", () => {
-  it("acepta los 3 orígenes conocidos", () => {
-    expect(asWorkoutSource("coach")).toBe("coach");
-    expect(asWorkoutSource("llm_variation")).toBe("llm_variation");
-    expect(asWorkoutSource("voice")).toBe("voice");
+  it("acepta los 7 orígenes del vocabulario", () => {
+    for (const s of WORKOUT_SOURCES) expect(asWorkoutSource(s)).toBe(s);
   });
 
-  it("devuelve null para null/desconocido", () => {
-    expect(asWorkoutSource(null)).toBeNull();
-    expect(asWorkoutSource(undefined)).toBeNull();
-    expect(asWorkoutSource("otro")).toBeNull();
+  it("traduce el vocabulario heredado que sigue vivo en BD", () => {
+    // Las 37 filas con 'coach' NO se teclearon en la app: 10 las puso una
+    // migración de siembra y 27 dos scripts de eval. Por eso `coach_imported`.
+    expect(asWorkoutSource("coach")).toBe("coach_imported");
+    expect(asWorkoutSource("voice")).toBe("coach_dictated");
+    expect(asWorkoutSource("llm_variation")).toBe("machine_generated");
+  });
+
+  it("NULL ya no es 'del entrenador': es 'unknown'", () => {
+    // La regresión que este test existe para impedir. Mientras NULL significó
+    // «suyo», 90 filas sembradas por dos migraciones pasaron por suyas.
+    expect(asWorkoutSource(null)).toBe("unknown");
+    expect(asWorkoutSource(undefined)).toBe("unknown");
+    expect(asWorkoutSource("cualquier_cosa")).toBe("unknown");
+  });
+});
+
+describe("isCoachOwn", () => {
+  it("es true solo para lo que salió de su cabeza", () => {
+    expect(isCoachOwn("coach_authored")).toBe(true);
+    expect(isCoachOwn("coach_dictated")).toBe(true);
+    expect(isCoachOwn("coach_imported")).toBe(true);
+  });
+
+  it("aprobar NO es escribir", () => {
+    // La distinción entera del vocabulario, en una línea.
+    expect(isCoachOwn("coach_approved")).toBe(false);
+  });
+
+  it("es false para máquina y para lo desconocido", () => {
+    expect(isCoachOwn("machine_generated")).toBe(false);
+    expect(isCoachOwn("machine_composed")).toBe(false);
+    expect(isCoachOwn("unknown")).toBe(false);
+    expect(isCoachOwn(null)).toBe(false);
   });
 });
 
 describe("badgeForSource", () => {
-  it("mapea coach → Coach", () => {
-    expect(badgeForSource("coach")?.label).toBe("Coach");
+  it("SIEMPRE devuelve un badge: ninguna fila se pinta sin procedencia", () => {
+    for (const s of WORKOUT_SOURCES) {
+      expect(badgeForSource(s).label.length).toBeGreaterThan(0);
+    }
+    expect(badgeForSource(null).label).toBe("Sin determinar");
+    expect(badgeForSource("histórico").label).toBe("Sin determinar");
   });
-  it("mapea llm_variation → IA", () => {
-    expect(badgeForSource("llm_variation")?.label).toBe("IA");
+
+  it("lo desconocido se pinta como problema, no como neutro", () => {
+    // Si `unknown` se pintara gris, volvería a leerse como "base = suyo".
+    expect(badgeForSource(null).variant).toBe("destructive");
   });
-  it("mapea voice → Voz", () => {
-    expect(badgeForSource("voice")?.label).toBe("Voz");
+
+  it("distingue en pantalla escrito de aprobado", () => {
+    expect(badgeForSource("coach_authored").label).not.toBe(
+      badgeForSource("coach_approved").label,
+    );
   });
-  it("base/catálogo (null) → sin badge", () => {
-    expect(badgeForSource(null)).toBeNull();
-    expect(badgeForSource("histórico")).toBeNull();
+
+  it("cada origen del vocabulario tiene familia", () => {
+    for (const s of WORKOUT_SOURCES) expect(SOURCE_FAMILY[s]).toBeTruthy();
   });
 });
 
 describe("resolveLineages", () => {
   it("resuelve el variation_index del padre vía parent_workout_id", () => {
     const workouts: LineageInput[] = [
-      { id: 10, variation_index: 1, parent_workout_id: null, source: null },
-      { id: 11, variation_index: 2, parent_workout_id: 10, source: "llm_variation" },
-      { id: 12, variation_index: 3, parent_workout_id: 11, source: "voice" },
+      { id: 10, variation_index: 1, parent_workout_id: null, source: "coach_authored" },
+      { id: 11, variation_index: 2, parent_workout_id: 10, source: "machine_generated" },
+      { id: 12, variation_index: 3, parent_workout_id: 11, source: "coach_dictated" },
     ];
     const map = resolveLineages(workouts);
 
-    expect(map.get(10)).toEqual({
-      badge: null,
-      parentVariationIndex: null,
-      parentWorkoutId: null,
-    });
+    expect(map.get(10)?.badge.label).toBe("Suyo");
+    expect(map.get(10)?.parentVariationIndex).toBeNull();
     expect(map.get(11)?.parentVariationIndex).toBe(1);
-    expect(map.get(11)?.badge?.label).toBe("IA");
+    expect(map.get(11)?.badge.label).toBe("Máquina");
     expect(map.get(12)?.parentVariationIndex).toBe(2);
-    expect(map.get(12)?.badge?.label).toBe("Voz");
+    expect(map.get(12)?.badge.label).toBe("Suyo · dictado");
   });
 
   it("padre inexistente → parentVariationIndex null pero conserva el id", () => {
     const workouts: LineageInput[] = [
-      { id: 20, variation_index: 1, parent_workout_id: 999, source: "coach" },
+      { id: 20, variation_index: 1, parent_workout_id: 999, source: "coach_approved" },
     ];
     const map = resolveLineages(workouts);
     expect(map.get(20)?.parentVariationIndex).toBeNull();
     expect(map.get(20)?.parentWorkoutId).toBe(999);
-    expect(map.get(20)?.badge?.label).toBe("Coach");
+    expect(map.get(20)?.badge.label).toBe("Aprobado");
   });
 });
 
 describe("hasVersionLineage", () => {
-  it("false cuando todo es base/catálogo", () => {
+  it("false cuando TODO lo escribió el entrenador y nada deriva de nada", () => {
     const workouts: LineageInput[] = [
-      { id: 1, variation_index: 1, parent_workout_id: null, source: null },
-      { id: 2, variation_index: 2, parent_workout_id: null, source: null },
+      { id: 1, variation_index: 1, parent_workout_id: null, source: "coach_authored" },
+      { id: 2, variation_index: 2, parent_workout_id: null, source: "coach_imported" },
     ];
     expect(hasVersionLineage(workouts)).toBe(false);
   });
 
-  it("true cuando hay source no nulo", () => {
+  it("true cuando hay filas con `source` NULL — antes daba false", () => {
+    // El cambio de criterio: NULL dejó de ser "base tranquila". Una pieza
+    // entera sin procedencia es exactamente lo que hay que enseñar.
     const workouts: LineageInput[] = [
-      { id: 1, variation_index: 1, parent_workout_id: null, source: "llm_variation" },
+      { id: 1, variation_index: 1, parent_workout_id: null, source: null },
+    ];
+    expect(hasVersionLineage(workouts)).toBe(true);
+  });
+
+  it("true cuando hay algo de máquina", () => {
+    const workouts: LineageInput[] = [
+      { id: 1, variation_index: 1, parent_workout_id: null, source: "machine_composed" },
     ];
     expect(hasVersionLineage(workouts)).toBe(true);
   });
 
   it("true cuando hay parent_workout_id", () => {
     const workouts: LineageInput[] = [
-      { id: 1, variation_index: 1, parent_workout_id: null, source: null },
-      { id: 2, variation_index: 2, parent_workout_id: 1, source: null },
+      { id: 1, variation_index: 1, parent_workout_id: null, source: "coach_authored" },
+      { id: 2, variation_index: 2, parent_workout_id: 1, source: "coach_authored" },
     ];
     expect(hasVersionLineage(workouts)).toBe(true);
   });

@@ -1475,3 +1475,52 @@ describe("VOCABULARIO NUEVO — dictado el 2026-08-12", () => {
     }
   })
 })
+
+describe("SEPARADOR DE BLOQUE — `-----` y ` · ` parten la sesión en actos", () => {
+  it("`-----` (su puño, 41 sesiones del corpus): cada acto se mide entero, no solo el último", () => {
+    // Antes: la región entera caía a notas y la sesión medía 0 m / 1500 s.
+    const r = parseWorkoutDescription(
+      `20'Z1 4x40" progresivos -------- 2x2000/2' Z5 5'Z1 6x400/1' Z6 -------- 5'Z1`,
+      "carrera",
+    )
+    // 2×2000 + 6×400 = 6400 m. Ni un metro más: los tramos de tiempo no aportan.
+    expect(totalMetros(r.structure!.steps)).toBe(6400)
+  })
+
+  it("`·` (pegamento de la app, 7 filas del catálogo): recupera TODOS los tramos", () => {
+    const r = parseWorkoutDescription(
+      `6x100Z4 r=10" · R=100Z1 · 3x200Z4 r=20" · R=100Z1 · 3x50Z4 r=10"`,
+      "natacion",
+    )
+    expect(r.status).toBe("parsed")
+    // 600 + 600 + 150 de trabajo + 2×100 de recuperación = 1550 m, que es
+    // EXACTAMENTE lo que guarda la estructura de esa fila en BD (#3564).
+    expect(totalMetros(r.structure!.steps)).toBe(1550)
+  })
+
+  it("el separador NO se traga un `R=` que va pegado sin él", () => {
+    // `3x200Z4 r=15" R=100Z1 · 4x200Z4 r=15"` (#3575): el primer acto trae su
+    // recuperación de serie SIN separador delante. 600 + 100 + 800 = 1500.
+    const r = parseWorkoutDescription(`3x200Z4 r=15" R=100Z1 · 4x200Z4 r=15"`, "natacion")
+    expect(r.status).toBe("parsed")
+    expect(totalMetros(r.structure!.steps)).toBe(1500)
+  })
+
+  it("UN guion NO es separador: los rangos y la alternancia siguen intactos", () => {
+    // `Z3-Z7`, `600-500-400`, `1-` … el reconocedor exige TRES o más.
+    const rango = parseWorkoutDescription(`8x50/10" prog 1-4 Z3-Z7`, "natacion")
+    expect(totalMetros(rango.structure!.steps)).toBe(400)
+    // La rampa de bici va con UN guion (`prog PZ4-PZ5`): si el guion partiera,
+    // la rampa se quedaría sin destino.
+    const rampa = parseWorkoutDescription(`20' prog PZ4-PZ5`, "ciclismo")
+    expect(rampa.structure!.steps[0]!.type).toBe("ramp")
+    // Y la alternancia `1-` sigue leyéndose entera.
+    const alt = parseWorkoutDescription(`6x100/10" 1- Z1 1- PROG`, "natacion")
+    expect(totalMetros(alt.structure!.steps)).toBe(600)
+  })
+
+  it("no parte dentro de paréntesis (mismo criterio que `+` y `;`)", () => {
+    const r = parseWorkoutDescription(`2x(200Z4 · 100Z1)`, "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(600)
+  })
+})

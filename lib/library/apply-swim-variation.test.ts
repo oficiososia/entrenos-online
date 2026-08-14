@@ -149,7 +149,9 @@ describe("applySwimVariationCore", () => {
     expect(ins.block_id).toBe(555);
     expect(ins.variation_index).toBe(4); // max+1, no pisa el canónico
     expect(ins.parent_workout_id).toBe(42); // ligado al original
-    expect(ins.source).toBe("llm_variation");
+    // El coach PULSÓ aplicar: es contenido de máquina APROBADO por él, no
+    // máquina a secas. Ver lib/library/version-lineage.ts.
+    expect(ins.source).toBe("coach_approved");
     expect(ins.structure_status).toBe("manual");
     expect(ins.structure).toBe(STRUCTURE); // sin re-parsear
     expect(ins.description).toBe("8x100Z3");

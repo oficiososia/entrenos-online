@@ -42,6 +42,7 @@ import {
 } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/components/sessions/session-builder-types";
 import { editAssignmentStructure } from "@/app/(app)/periodization/edit-assignment-actions";
+import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 
 interface AssignmentStructureEditorProps {
   assignmentId: string;
@@ -83,10 +84,15 @@ export function AssignmentStructureEditor({
     if (!draftValid || saving) return;
     setSaving(true);
     try {
-      const res = await editAssignmentStructure({
-        assignmentId,
-        structure: draft,
-      });
+      // GUARDAR NO DESTRUYE: este editor ARRANCA VACÍO cuando el workout no
+      // trae un árbol válido (ver la cabecera), así que abrirlo y darle a
+      // Guardar bastaba para borrar la sesión. Ahora la action para y devuelve
+      // cuánto se perdería; aquí se le enseña el número y solo se insiste si
+      // él lo dice.
+      const res = await guardarAunquePierda((confirmarPerdida) =>
+        editAssignmentStructure({ assignmentId, structure: draft, confirmarPerdida }),
+      );
+      if (!res) return; // ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;

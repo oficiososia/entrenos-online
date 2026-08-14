@@ -154,6 +154,9 @@ export async function createWorkout(
       block_id: blockId,
       description: parsed.data.description,
       variation_index: nextVariation,
+      // `coach_authored`: formulario de "nuevo entreno" de la biblioteca — el
+      // texto sale de su teclado.
+      source: "coach_authored",
       ...computeWorkoutHardnessPatch(null),
     })
     .select("id")

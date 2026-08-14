@@ -143,6 +143,38 @@ export const ECO_DISCIPLINE_FACTOR: Record<string, number> = {
 /**
  * Valor por zona del modelo ECO. La tabla exacta 1–50 de Cejuela es propietaria;
  * esta es una APROXIMACIÓN exponencial monótona (documentada como tal).
+ *
+ * ⚠️ **PARÁMETRO DE DOCTRINA — PENDIENTE DE FIJAR POR EL ENTRENADOR.**
+ *
+ * Estos 8 números son la ÚNICA tabla de pesos por zona que existe en el
+ * proyecto (no hay ninguna en BD: `zone_definitions` guarda `pct_low`/
+ * `pct_high`/`label`/`order_index`, y `methodology_zone_templates` guarda
+ * `target_pct`, que es reparto de la distribución, no peso de carga).
+ * Nadie los ha validado contra la tabla real de Cejuela — el propio informe de
+ * literatura (`docs/metodologias/cuantificacion-dureza.md` §6) dice que la
+ * tabla completa NO se pudo extraer del paper original.
+ *
+ * Hasta 2026-08-13 solo alimentaban el ECO (una métrica de DOSIS, informativa).
+ * Desde que el entrenador decidió que la ZONA TITULAR de un entreno mixto sea
+ * la dominante por **dosis ponderada**, estos valores pasan a decidir EN QUÉ
+ * CELDA se archiva cada entreno. Eso los convierte en doctrina, no en detalle.
+ *
+ * LO QUE DEPENDE DEL VALOR (medido, `scripts/tmp-zona-titular-ponderada.ts`):
+ *  - Con estos pesos, 33 de los 123 peldaños multi-zona del catálogo cambian
+ *    de celda; con peso plano (dosis cruda) serían 73.
+ *  - El diente de sierra de las celdas mixtas (p. ej. block 224) solo se
+ *    resuelve si `peso(Z7)/peso(Z6) < 1,20`. Aquí ese cociente es **1,50**
+ *    (30/20) → NO se resuelve.
+ *
+ * DE DÓNDE SACAR LA TABLA REAL (por orden de coste):
+ *  1. Su libro *Manual para Entrenar Deportes de Resistencia* (Cejuela) o su
+ *     app *All In Your Mind* — el entrenador tiene acceso; ahí está la tabla.
+ *  2. Preguntar directamente al autor / a alguien de su escuela.
+ *  3. Si prefiere fijarla él: la forma «exponencial» reduce la tabla a UN
+ *     número, el multiplicador entre zonas vecinas `peso(Zn) = r^(n−1)`.
+ *     Basta con que él elija `r`.
+ *
+ * NO recalibrar estos valores sin él. Ver `docs/metodologias/cejuela.md`.
  */
 export const ECO_ZONE_VALUE: Record<string, number> = {
   Z1: 1,

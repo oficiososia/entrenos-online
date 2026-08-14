@@ -47,6 +47,12 @@ import { MainBlockPostCreate } from "@/components/library/main-block-post-create
 import { ImportTpGrid } from "@/components/library/import-tp-grid";
 import { NotationInput, type NotationDisciplineCode } from "@/components/library/notation-input";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
+import {
+  checkSeriesOrder,
+  SWIM_ROLES,
+  SWIM_ROLE_LABELS,
+  type SwimRole,
+} from "@/lib/library/piece-series-order";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -299,8 +305,23 @@ export function NewPieceForm({
 }
 
 /* -------------------------------------------------------------------------- */
-/* SimplePieceForm — calentamiento / vuelta a la calma (un solo campo)        */
+/* SimplePieceForm — calentamiento / vuelta a la calma                        */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * UNA SERIE EXTRA. La primera serie sigue siendo el campo "Qué se hace" de
+ * siempre: quien escribe una vuelta a la calma de una línea no ve nada nuevo.
+ * Las series 2..N solo aparecen cuando se pulsa "Añadir serie" — que es como
+ * él construye un calentamiento grande (r(nSeries, volumen)=0,53: AÑADE series,
+ * no alarga la que hay).
+ */
+interface ExtraSeries {
+  key: string;
+  text: string;
+  volume: string;
+  durationMin: string;
+  swimRole: SwimRole | null;
+}
 
 function SimplePieceForm({
   kind,
@@ -321,9 +342,14 @@ function SimplePieceForm({
   const [notes, setNotes] = React.useState("");
   const [notesOpen, setNotesOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  /** Rol de la PRIMERA serie. Solo cuenta cuando hay más de una. */
+  const [firstRole, setFirstRole] = React.useState<SwimRole | null>(null);
+  const [extra, setExtra] = React.useState<ExtraSeries[]>([]);
 
   const meta = TAB_META[kind];
   const MetaIcon = meta.icon;
+
+  const multi = extra.length > 0;
 
   const structure = React.useMemo<WorkoutStructure>(() => {
     const durMin = Number.parseFloat(durationMin);
@@ -341,6 +367,28 @@ function SimplePieceForm({
     [structure, kind],
   );
 
+  // Aviso de orden (activación la última). Solo tiene sentido con varias
+  // series; con una no hay orden que romper.
+  const orderWarnings = React.useMemo(
+    () =>
+      multi
+        ? checkSeriesOrder([
+            { swimRole: firstRole },
+            ...extra.map((s) => ({ swimRole: s.swimRole })),
+          ])
+        : [],
+    [multi, firstRole, extra],
+  );
+
+  function toInt(v: string): number | null {
+    const n = Number.parseInt(v, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function toSeconds(v: string): number | null {
+    const n = Number.parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 60) : null;
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (submitting) return;
@@ -356,6 +404,11 @@ function SimplePieceForm({
       toast.error("La descripción no puede estar vacía.");
       return;
     }
+    const emptyExtra = extra.findIndex((s) => !s.text.trim());
+    if (emptyExtra >= 0) {
+      toast.error(`La serie ${emptyExtra + 2} está vacía.`);
+      return;
+    }
 
     const durMin = Number.parseFloat(durationMin);
     const duration_seconds = Number.isFinite(durMin) && durMin > 0 ? Math.round(durMin * 60) : null;
@@ -369,6 +422,25 @@ function SimplePieceForm({
         structure,
         notes: notes.trim() || undefined,
         duration_seconds,
+        // Con UNA sola serie no se manda `series`: la acción conserva el
+        // camino de siempre y la pieza sale idéntica a como salía antes.
+        ...(multi
+          ? {
+              series: [
+                {
+                  text: description.trim(),
+                  duration_seconds,
+                  swim_role: firstRole,
+                },
+                ...extra.map((s) => ({
+                  text: s.text.trim(),
+                  volume_meters: toInt(s.volume),
+                  duration_seconds: toSeconds(s.durationMin),
+                  swim_role: s.swimRole,
+                })),
+              ],
+            }
+          : {}),
       });
       if (result.ok) {
         onDone();
@@ -416,7 +488,26 @@ function SimplePieceForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="piece-description">Qué se hace</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="piece-description">
+            {multi ? "Serie 1" : "Qué se hace"}
+          </Label>
+          {multi ? (
+            <select
+              aria-label="Rol de la serie 1"
+              value={firstRole ?? ""}
+              onChange={(e) => setFirstRole((e.target.value || null) as SwimRole | null)}
+              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+            >
+              <option value="">Sin rol</option>
+              {SWIM_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {SWIM_ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
         {isNotationDisciplineCode(disciplineCode) ? (
           <NotationInput
             value={description}
@@ -440,6 +531,141 @@ function SimplePieceForm({
           />
         )}
       </div>
+
+      {/* ── Series 2..N ─────────────────────────────────────────────────── */}
+      {extra.map((s, i) => (
+        <div key={s.key} className="flex flex-col gap-1.5 rounded-md border border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="text-sm">Serie {i + 2}</Label>
+            <select
+              aria-label={`Rol de la serie ${i + 2}`}
+              value={s.swimRole ?? ""}
+              onChange={(e) =>
+                setExtra((prev) =>
+                  prev.map((x) =>
+                    x.key === s.key
+                      ? { ...x, swimRole: (e.target.value || null) as SwimRole | null }
+                      : x,
+                  ),
+                )
+              }
+              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+            >
+              <option value="">Sin rol</option>
+              {SWIM_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {SWIM_ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+            <div className="ml-auto flex items-center gap-1.5">
+              <Input
+                aria-label={`Metros de la serie ${i + 2}`}
+                type="number"
+                min="0"
+                inputMode="numeric"
+                value={s.volume}
+                onChange={(e) =>
+                  setExtra((prev) =>
+                    prev.map((x) => (x.key === s.key ? { ...x, volume: e.target.value } : x)),
+                  )
+                }
+                placeholder="m"
+                className="h-7 w-[4.5rem] text-xs"
+              />
+              <Input
+                aria-label={`Minutos de la serie ${i + 2}`}
+                type="number"
+                min="0"
+                step="0.5"
+                inputMode="decimal"
+                value={s.durationMin}
+                onChange={(e) =>
+                  setExtra((prev) =>
+                    prev.map((x) => (x.key === s.key ? { ...x, durationMin: e.target.value } : x)),
+                  )
+                }
+                placeholder="min"
+                className="h-7 w-[4.5rem] text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setExtra((prev) => prev.filter((x) => x.key !== s.key))}
+                aria-label={`Quitar la serie ${i + 2}`}
+                className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Minus aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          </div>
+          {isNotationDisciplineCode(disciplineCode) ? (
+            <NotationInput
+              value={s.text}
+              onChange={(text) =>
+                setExtra((prev) => prev.map((x) => (x.key === s.key ? { ...x, text } : x)))
+              }
+              disciplineCode={disciplineCode}
+              rows={2}
+              ariaLabel={`Notación de la serie ${i + 2}`}
+            />
+          ) : (
+            <Textarea
+              aria-label={`Notación de la serie ${i + 2}`}
+              value={s.text}
+              onChange={(e) =>
+                setExtra((prev) =>
+                  prev.map((x) => (x.key === s.key ? { ...x, text: e.target.value } : x)),
+                )
+              }
+              rows={2}
+              className="font-mono text-[13px] leading-relaxed"
+            />
+          )}
+        </div>
+      ))}
+
+      {/* Su forma de hacer un calentamiento grande es AÑADIR SERIES, nunca
+          alargar una sola (r(nSeries, volumen)=0,53 en dos temporadas). */}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={() =>
+          setExtra((prev) => [
+            ...prev,
+            {
+              key: crypto.randomUUID(),
+              text: "",
+              volume: "",
+              durationMin: "",
+              swimRole: null,
+            },
+          ])
+        }
+      >
+        <Plus aria-hidden="true" />
+        Añadir serie
+      </Button>
+
+      {orderWarnings.length > 0 ? (
+        <div
+          role="status"
+          className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2"
+        >
+          {orderWarnings.map((w) => (
+            <p
+              key={w.code}
+              className="text-[12px] leading-snug text-amber-700 dark:text-amber-400"
+            >
+              {w.message}
+            </p>
+          ))}
+          <p className="text-[11px] text-muted-foreground">
+            Es un aviso, no un bloqueo: puedes crearla así.
+          </p>
+        </div>
+      ) : null}
 
       {inferredTags.length > 0 ? (
         <div className="flex flex-col gap-1.5">

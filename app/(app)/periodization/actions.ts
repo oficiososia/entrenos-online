@@ -77,6 +77,13 @@ export type ActionResult<T = void> =
        * reintentar).
        */
       code?: "missing_column";
+      /**
+       * GUARDAR NO DESTRUYE (lib/workouts/structure-loss.ts): el guardado se ha
+       * parado porque habría reducido lo que ya estaba guardado. `error` ya
+       * lleva el número dentro; esto deja a la UI ofrecer "guardar igualmente"
+       * sin parsear el mensaje. Aditivo y opcional, como `code`.
+       */
+      perdida?: { resumen: string };
     };
 
 function firstZodMessage(err: { issues: { message: string }[] }): string {

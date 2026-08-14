@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChevronDown, Clock, Layers } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -43,27 +44,27 @@ function disciplineAccentClass(code: string): string {
   }
 }
 
-// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
-// Adding these requires: a detail page at /library/sessions/[sessionId], a
-// deleteSession server action in app/(app)/library/actions.ts, and a
-// confirmation dialog. The card component itself would need to become interactive
-// (clickable link + action menu). Estimated: > 2h.
-//
-// Hasta entonces: sin Link/onClick y sin hover que sugiera lo contrario
-// (verificado en vivo — engram `ux/arreglos-superficie-muerta`). Si se añade
-// hover aquí, que sea a la vez que el destino real, no antes.
+// EL DESTINO YA EXISTE (2026-08-14): `/library/piezas/[sessionId]` — una sesión
+// compuesta es una fila de `workout_sessions` con N `session_segments`, la
+// misma forma que una pieza de calentamiento, así que comparte ficha. Se
+// recupera a la vez el `Link` y el hover que se habían quitado por no tener
+// adónde ir (engram `ux/arreglos-superficie-muerta`).
 function SessionCard({ card }: { card: SessionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (
     // `id` = destino del ancla `#session-<id>` con el que las confirmaciones de
-    // guardado enlazan a ESTA tarjeta (no existe ficha por sesión todavía):
-    // ver `savedSessionHref` en components/chat/swim-session-card.tsx.
-    <div
+    // guardado enlazan a ESTA tarjeta: ver `savedSessionHref` en
+    // components/chat/swim-session-card.tsx. Se conserva aunque ahora exista
+    // ficha propia — ese enlace apunta a la lista, no al detalle.
+    <Link
       id={`session-${card.session_id}`}
+      href={`/library/piezas/${card.session_id}`}
       className={cn(
         "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
+        "hover:-translate-y-0.5 hover:border-accent hover:shadow-md",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -93,7 +94,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
           <span className="font-mono text-muted-foreground">Sin duración</span>
         )}
       </div>
-    </div>
+    </Link>
   );
 }
 

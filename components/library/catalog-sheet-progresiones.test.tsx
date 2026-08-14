@@ -49,7 +49,7 @@ function peldano(idx: number, text: string, hardness: number | null, zone_amount
     id: idx,
     idx,
     text,
-    peldano_locked: false,
+    source: null, peldano_locked: false,
     hardness,
     density: hardness,
     continuity: hardness,

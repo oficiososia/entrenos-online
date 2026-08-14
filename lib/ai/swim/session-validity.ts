@@ -31,6 +31,14 @@
  *    `scripts/fix-swim-z3-rest-based-send-offs.ts`): un backfill ancló la
  *    salida al ritmo de umbral Z4 y dejó descanso 0 o negativo en los 10
  *    niveles de la familia.
+ * 1c. El mismo piso, pero partiendo de una SALIDA — `zonePaceSecondsPer100`,
+ *    `checkSendOffRestFloor`. Una salida (`c/2'30"`) es tiempo de CICLO, no
+ *    descanso: hay que restarle el tiempo de nado ANTES de compararla con el
+ *    piso. Sin esa conversión, `isRestBelowZoneFloor` recibía la salida
+ *    entera (150 s contra un piso de 10 s) y aprobaba SIEMPRE — el
+ *    guardarraíl de 1b no veía el fallo para el que se construyó. Y cuando no
+ *    hay ritmo con el que estimar, el veredicto es `"unknown"`, nunca `"ok"`:
+ *    un guardarraíl que aprueba por defecto es peor que ninguno.
  * 2. Techo (y piso) de calentamiento — `WARMUP_VOLUME_FLOOR_M`,
  *    `WARMUP_VOLUME_SHARE_CEILING`, `isWarmupVolumeInsufficient`,
  *    `isWarmupShareExcessive`. Antes solo había piso.
@@ -48,7 +56,13 @@
  *    `mentionsAlternativeVariant`, `stripAlternativeVariantMentions`.
  *    Detección del texto con el que el LLM ofrece DOS variantes de la misma
  *    serie ("elige UNA de las dos") dentro de UNA sola pieza.
+ *
+ * Dependencias: `computePaceZone` de `lib/zones.ts` (§1c). Es la ÚNICA, y no
+ * crea ciclo — `lib/zones.ts` solo depende de `lib/format.ts`, que no importa
+ * nada. El módulo sigue sin conocer ni el LLM ni la BD.
  */
+
+import { computePaceZone } from "@/lib/zones";
 
 /* ========================================================================== */
 /* 1. Descansos por zona / sistema energético                                  */
@@ -234,15 +248,146 @@ export function zoneRestFloorSeconds(zone: string): number {
 }
 
 /**
- * GUARDARRAÍL DURO: ¿`restS` (el descanso que deja una salida calculada) cae
- * por debajo del piso de `zone`? `true` ⇒ la fila es INVÁLIDA — abortar y
- * avisar, NUNCA escribir un entreno inejecutable (ni "arreglarlo" en
- * silencio subiendo el descanso por debajo cuerda). Cualquier script o RPC
- * que DERIVE una salida a partir de ritmo + descanso objetivo debe llamar a
- * esto antes de persistir la fila.
+ * GUARDARRAÍL DURO: ¿`restS` — un DESCANSO, en segundos — cae por debajo del
+ * piso de `zone`? `true` ⇒ la fila es INVÁLIDA: abortar y avisar, NUNCA
+ * escribir un entreno inejecutable (ni "arreglarlo" en silencio subiendo el
+ * descanso por debajo cuerda).
+ *
+ * ⚠️ `restS` TIENE QUE SER UN DESCANSO. Una **salida** (`c/2'30"`, send-off)
+ * NO lo es: es el tiempo de CICLO — nadar + descansar. Pasarle una salida a
+ * esta función la hace decir "ok" SIEMPRE (150 s contra un piso de 10 s), y
+ * eso es exactamente lo que pasó: la familia natación·Z3·desarrollo_activar
+ * se escribía con salidas y este guardarraíl, mirándolas, aprobaba las diez.
+ * Para una SALIDA hay que usar `checkSendOffRestFloor` (justo debajo), que
+ * primero la convierte en descanso con el ritmo de la zona.
+ *
+ * Un valor válido aquí es una recuperación EXPLÍCITA: el `10` de `6x100Z3
+ * r=10"`, o el descanso objetivo que un script deriva antes de componer la
+ * salida (`fix-swim-z3-rest-based-send-offs.ts`).
  */
 export function isRestBelowZoneFloor(restS: number, zone: string): boolean {
   return restS < zoneRestFloorSeconds(zone);
+}
+
+/**
+ * Ritmo (s/100 m) de una zona para un nivel, derivado del umbral y de la banda
+ * de la zona. Envoltorio FINO de `computePaceZone` (`lib/zones.ts`) — la misma
+ * función que usa `getAthleteZones` para las 8 zonas de un atleta real y la
+ * que ya usó `scripts/fix-swim-z3-rest-based-send-offs.ts` para reconstruir
+ * esta misma familia: no se reimplementa el cálculo en ningún sitio.
+ *
+ * `thresholdPaceSeconds` es el umbral de nado en s/100 m
+ * (`level_thresholds.z4_pace_seconds` para un nivel del catálogo, o el umbral
+ * propio del atleta). `pctLow`/`pctHigh` son la banda de la zona en
+ * `zone_definitions` (fracción de VELOCIDAD, no de tiempo).
+ *
+ * Una zona es una BANDA, no un punto. `bandPoint` elige qué punto de la banda
+ * representa "el" ritmo de la zona: `"mid"` (por defecto, el punto medio —
+ * misma decisión que tomó el arreglo de la familia Z3), `"fast"` (pct_high, el
+ * borde exigente: el descanso sale MAYOR, guardarraíl más permisivo) o
+ * `"slow"` (pct_low, el borde suave: descanso MENOR, guardarraíl más estricto).
+ *
+ * Devuelve `null` si falta cualquiera de las tres entradas o no son
+ * utilizables — y quien lo llama debe tratar ese `null` como "no lo sé", nunca
+ * como "está bien".
+ */
+export function zonePaceSecondsPer100(input: {
+  thresholdPaceSeconds: number | null | undefined;
+  pctLow: number | null | undefined;
+  pctHigh: number | null | undefined;
+  bandPoint?: "mid" | "fast" | "slow";
+}): number | null {
+  const { thresholdPaceSeconds: th, pctLow, pctHigh } = input;
+  if (typeof th !== "number" || !Number.isFinite(th) || th <= 0) return null;
+  if (typeof pctLow !== "number" || !Number.isFinite(pctLow) || pctLow <= 0) return null;
+  if (typeof pctHigh !== "number" || !Number.isFinite(pctHigh) || pctHigh <= 0) return null;
+  const { slowest, fastest } = computePaceZone(th, pctLow, pctHigh);
+  const point = input.bandPoint ?? "mid";
+  const pace = point === "fast" ? fastest : point === "slow" ? slowest : (slowest + fastest) / 2;
+  return Number.isFinite(pace) && pace > 0 ? pace : null;
+}
+
+/**
+ * Veredicto del guardarraíl de la salida. TRES estados a propósito: un
+ * guardarraíl que no puede saberlo tiene que DECIRLO, no aprobar. "Aprueba por
+ * defecto" es peor que no tener guardarraíl — parece que alguien mira.
+ */
+export type SendOffRestVerdict = "ok" | "below_floor" | "unknown";
+
+export interface SendOffRestCheck {
+  verdict: SendOffRestVerdict;
+  /** Descanso REAL estimado (s) = salida − tiempo de nado. `null` si `unknown`. */
+  restS: number | null;
+  /** Tiempo estimado de la repetición (s) al ritmo de la zona. `null` si `unknown`. */
+  repSecondsEstimate: number | null;
+  /** El piso de la zona contra el que se comparó. */
+  floorS: number;
+  /** Por qué este veredicto, en una frase, para poder enseñárselo al coach. */
+  reason: string;
+}
+
+/**
+ * GUARDARRAÍL DE LA SALIDA — el que faltaba.
+ *
+ * Una **salida** (send-off, `c/2'30"`) es el tiempo de CICLO: el nadador sale
+ * cada 2'30" tanto si la repe le cuesta 2'00" como 2'28". El descanso REAL es
+ * lo que sobra:
+ *
+ *     descanso = salida − tiempo_estimado_de_la_repe
+ *     tiempo_estimado_de_la_repe = (distancia / 100) × ritmo_de_la_zona
+ *
+ * y ESO es lo que se compara contra `zoneRestFloorSeconds`. Sin la conversión,
+ * comparar la salida entera contra el piso da "ok" siempre (150 s > 10 s) y el
+ * guardarraíl no ve el fallo para el que se construyó: la familia
+ * natación·Z3·desarrollo_activar, cuyas salidas VIEJAS eran exactamente el
+ * ritmo de UMBRAL (Z4) del nivel y dejaban descanso 0 a Z4 y NEGATIVO a Z3.
+ *
+ * `zonePaceSecondsPer100` sale de `zonePaceSecondsPer100(...)` (o del ritmo
+ * real del atleta si se tiene). Si NO se tiene, el veredicto es `"unknown"`:
+ * no hay con qué estimar el tiempo de la repe, así que no se puede afirmar ni
+ * que está bien ni que está mal. Igual con una salida o una distancia que no
+ * vienen: `"unknown"`, nunca `"ok"`.
+ */
+export function checkSendOffRestFloor(input: {
+  sendOffS: number | null | undefined;
+  repDistanceM: number | null | undefined;
+  zone: string;
+  zonePaceSecondsPer100: number | null | undefined;
+}): SendOffRestCheck {
+  const floorS = zoneRestFloorSeconds(input.zone);
+  const base = { restS: null, repSecondsEstimate: null, floorS } as const;
+
+  const { sendOffS, repDistanceM, zonePaceSecondsPer100: pace } = input;
+  if (typeof sendOffS !== "number" || !Number.isFinite(sendOffS) || sendOffS <= 0) {
+    return { ...base, verdict: "unknown", reason: "sin salida: no hay tiempo de ciclo que repartir" };
+  }
+  if (typeof repDistanceM !== "number" || !Number.isFinite(repDistanceM) || repDistanceM <= 0) {
+    return {
+      ...base,
+      verdict: "unknown",
+      reason: "sin distancia de repetición: no se puede estimar cuánto se tarda en nadarla",
+    };
+  }
+  if (typeof pace !== "number" || !Number.isFinite(pace) || pace <= 0) {
+    return {
+      ...base,
+      verdict: "unknown",
+      reason: `sin ritmo de ${input.zone} para este nivel: no se puede saber qué descanso deja la salida`,
+    };
+  }
+
+  const repSecondsEstimate = (repDistanceM / 100) * pace;
+  const restS = sendOffS - repSecondsEstimate;
+  const below = isRestBelowZoneFloor(restS, input.zone);
+  return {
+    verdict: below ? "below_floor" : "ok",
+    restS,
+    repSecondsEstimate,
+    floorS,
+    reason: below
+      ? `la salida de ${Math.round(sendOffS)}s deja ${Math.round(restS)}s de descanso real sobre ${Math.round(repSecondsEstimate)}s de nado: por debajo del piso de ${input.zone} (${floorS}s), no se puede nadar en esa zona`
+      : `la salida de ${Math.round(sendOffS)}s deja ${Math.round(restS)}s de descanso real sobre ${Math.round(repSecondsEstimate)}s de nado (piso de ${input.zone}: ${floorS}s)`,
+  };
 }
 
 /* ========================================================================== */

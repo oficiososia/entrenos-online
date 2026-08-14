@@ -193,6 +193,12 @@ export async function saveApprovedCells(
       user.id,
       { discipline_code, zone_code, objective_code, level_n },
       peldanos,
+      // `coach_approved`, NO `coach_authored`: esto es la importación de
+      // TrainingPeaks. El texto lo trajo la máquina de su histórico y él ha
+      // pulsado "aprobar" sobre una cuadrícula ya rellena. Lo revisó; no lo
+      // escribió aquí. Colapsar las dos cosas en 'coach' es justo lo que hacía
+      // que, un mes después, «lo aprobé con prisa» se leyera como «lo escribí yo».
+      "coach_approved",
     );
     if (res.ok) written += res.data.count;
     else for (const p of peldanos) failed.push({ level: level_n, variation: p.peldano, error: res.error });

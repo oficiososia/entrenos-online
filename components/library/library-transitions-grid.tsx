@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Shuffle, Clock, Layers } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -37,26 +38,22 @@ function isDisciplineCode(value: string): value is DisciplineCode {
   return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
 
-// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
-// y docs/specs/biblioteca-transiciones/design.md. Misma familia de cards que
-// LibraryTemplatesGrid/LibrarySessionsGrid: hoy no existe ninguna ruta ni
-// sheet de detalle para un `workout_sessions.id` de tipo transición (solo
-// /library/blocks/[blockId], que es otra tabla — workout_blocks — y
-// /library/celda/[disc]/[zone]/[obj], indexada por coordenada, no por id).
-// Adding a real destination requires: a detail page/sheet, a delete server
-// action, and a confirmation dialog. Estimated: > 2h.
-//
-// Hasta entonces: sin Link/onClick y sin hover que sugiera lo contrario
-// (verificado en vivo — engram `ux/arreglos-superficie-muerta`). Si se añade
-// hover aquí, que sea a la vez que el destino real, no antes.
+// EL DESTINO YA EXISTE (2026-08-14): `/library/piezas/[sessionId]`. Lo que
+// faltaba era exactamente lo que decía el TODO anterior — "no existe ninguna
+// ruta de detalle para un `workout_sessions.id`" —, y esa ruta cubre las cuatro
+// pestañas de golpe porque las cuatro son filas de esa misma tabla. Vuelven a
+// la vez el `Link` y el hover (engram `ux/arreglos-superficie-muerta`).
 function TransitionCard({ card }: { card: TransitionCardData }) {
   const duration = formatDuration(card.total_duration_estimate_s);
   return (
-    <div
+    <Link
       id={`transition-${card.session_id}`}
+      href={`/library/piezas/${card.session_id}`}
       className={cn(
         "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
         "border-l-[3px] border-l-violet-500 dark:border-l-violet-400",
+        "hover:-translate-y-0.5 hover:border-violet-500/70 hover:shadow-md",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -110,7 +107,7 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
           {card.segment_count === 1 ? "segmento" : "segmentos"}
         </span>
       </div>
-    </div>
+    </Link>
   );
 }
 

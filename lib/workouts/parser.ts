@@ -494,6 +494,74 @@ function splitTopLevel(text: string, separators: string[]): string[] {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Separador de BLOQUE (`-----`, ` · `) — la sesión partida en actos          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Marca con la que la sesión viene partida en ACTOS. Es el mismo papel que ya
+ * hacía `;` en `splitTopLevel` — un corte de primer nivel — pero escrito con
+ * más de un carácter, que es justo lo que aquel tokenizador (char a char) no
+ * podía ver.
+ *
+ * DOS FORMAS, las dos MEDIDAS, ninguna inventada:
+ *
+ * 1. **`-{3,}` (`-----`, `--------`)** — la que escribe ÉL a mano en
+ *    TrainingPeaks. Barrido del corpus entero (700 sesiones de los dos
+ *    exports): **41 sesiones** la llevan (26 de carrera, 15 de nado). Es el
+ *    3er hueco del ranking de vocabulario. Sin ella, `20'Z1 4x40"
+ *    progresivos -------- 7x600/1' Z5 -------- 5'Z1` se lee como UN bloque
+ *    pegado y la mayor parte se va a notas.
+ * 2. **`·` (U+00B7)** — la que produce LA APP al ensamblar una descripción a
+ *    partir de tramos: `scripts/eval/seed-z4-swim-decomposed.ts` une los
+ *    segmentos del main con `.join(" · ")`. En el corpus del entrenador
+ *    aparece **CERO veces** (inventario completo de caracteres no-ASCII: solo
+ *    `’ º á ñ ª ” í ó Ñ é ×`) — no es su puño, es nuestro pegamento; pero está
+ *    en 7 filas del catálogo y ahí sí perdía contenido.
+ *
+ * LAS DEMÁS FORMAS NO EXISTEN — no se reconocen a propósito. Barrido explícito
+ * de `•` `∙` `‧` `・` `|` `___` `***` `===` `//` `→` `->` `>>` `»` `…` y del
+ * salto de línea sobre las 700 sesiones del corpus **y** sobre las 3.416 filas
+ * del catálogo: **0 apariciones de cada una**. Añadir un reconocedor sin caso
+ * real es inventarse notación (`scripts/tmp-recon-separador-medio.ts` re-corre
+ * el barrido sin cambios).
+ *
+ * El `y` (sticky) es lo que permite probar el patrón EN una posición concreta
+ * mientras se recorre el texto contando paréntesis, igual que `splitTopLevel`.
+ */
+const BLOCK_SEPARATOR_RE = /·|-{3,}/y
+
+/**
+ * Parte `text` por los separadores de bloque sin romper grupos entre
+ * paréntesis. Hermano de `splitTopLevel` para separadores de MÁS DE UN
+ * carácter (ver `BLOCK_SEPARATOR_RE`).
+ */
+function splitBlockSeparators(text: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let buf = ""
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]!
+    if (ch === "(") depth++
+    else if (ch === ")") depth = Math.max(0, depth - 1)
+    if (depth === 0) {
+      BLOCK_SEPARATOR_RE.lastIndex = i
+      const m = BLOCK_SEPARATOR_RE.exec(text)
+      if (m) {
+        if (buf.trim()) out.push(buf.trim())
+        buf = ""
+        i += m[0].length
+        continue
+      }
+    }
+    buf += ch
+    i++
+  }
+  if (buf.trim()) out.push(buf.trim())
+  return out
+}
+
+/* -------------------------------------------------------------------------- */
 /* Estado del parser (acumula warnings y "se rindió" para marcar partial)     */
 /* -------------------------------------------------------------------------- */
 
@@ -2605,6 +2673,20 @@ function swimRepBreakdownFits(text: string): boolean {
 }
 
 function parseSequence(text: string, ctx: Ctx): Step[] {
+  /* Separador de BLOQUE (`-----`, ` · `): la sesión viene partida en actos y
+     cada acto se lee ENTERO por su cuenta. Va lo PRIMERO de todo, antes que
+     cualquier reconocedor de forma (pirámide, serie con `/`, alternancia de
+     nado): si no, esos reconocedores intentan leer a caballo de dos bloques y
+     lo que sale es un bloque medido y el resto en notas — que es exactamente
+     el fallo que se está arreglando. Recursivo y sin riesgo de bucle: los
+     trozos ya no llevan separador. */
+  const bloques = splitBlockSeparators(text)
+  if (bloques.length > 1) {
+    const out: Step[] = []
+    for (const b of bloques) out.push(...parseSequence(b, ctx))
+    return out
+  }
+
   // Drill de pie/sentado de bici Z7 (ver cabecera de la función): forma muy
   // específica, se intenta ANTES que nada para no competir con el resto.
   const drill = tryParseStandSeatedDrill(text, ctx)

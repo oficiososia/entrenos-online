@@ -251,7 +251,7 @@ describe("editAssignmentStructure — fork (workout de catálogo)", () => {
       block_id: 42,
       variation_index: 11,
       parent_workout_id: 501,
-      source: "coach",
+      source: "coach_authored",
       peldano_locked: true,
       structure_status: "manual",
     });

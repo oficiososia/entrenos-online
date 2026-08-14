@@ -22,6 +22,7 @@ import {
   unlockBlockLevel,
   unlockPeldano,
   readableSupabaseError,
+  etiquetarCeldasOmitidas,
   type CellCoord,
   type CoreResult,
 } from "@/lib/library/catalog-cell-core";
@@ -30,7 +31,17 @@ import { propagateFamily } from "@/lib/library/propagate-family";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * GUARDAR NO DESTRUYE (lib/workouts/structure-loss.ts): el guardado se ha
+       * parado porque habría reducido lo que ya estaba guardado. `error` ya
+       * lleva el número; esto deja a la UI ofrecer "guardar igualmente"
+       * (`confirmar_perdida: true`) sin tener que parsear el mensaje.
+       */
+      perdida?: { resumen: string; metros: number; series: number; pasos: number };
+    };
 
 /* -------------------------------------------------------------------------- */
 /* Schemas                                                                     */
@@ -52,9 +63,20 @@ const cellCoordSchema = z.object({
     }),
 });
 
+/**
+ * GUARDAR NO DESTRUYE — el "sí, quiero perderlo" del entrenador.
+ *
+ * Vive en el esquema de cada acción de guardado (celda, lote, escalera) y NO
+ * en el núcleo: el núcleo mide y para; QUIÉN puede levantar el freno es una
+ * decisión de esta frontera. Sin el flag, un guardado que reduzca la
+ * estructura guardada se para y devuelve cuánto se perdería.
+ */
+const confirmarPerdidaSchema = z.boolean().optional();
+
 const upsertCellSchema = cellCoordSchema.extend({
   text: z.string().trim().min(1, "Escribe el contenido de la celda").max(4000),
   name: z.string().trim().max(120).optional(),
+  confirmar_perdida: confirmarPerdidaSchema,
 });
 
 const batchCellSchema = z.object({
@@ -73,6 +95,7 @@ const batchCellSchema = z.object({
     )
     .min(1, "No hay celdas que guardar")
     .max(400, "Demasiadas celdas en una sola operación"),
+  confirmar_perdida: confirmarPerdidaSchema,
 });
 
 const batchClearSchema = z.object({
@@ -99,6 +122,7 @@ const setLadderSchema = cellCoordSchema.extend({
     )
     .min(1)
     .max(12),
+  confirmar_perdida: confirmarPerdidaSchema,
 });
 
 export type UpsertCatalogCellInput = z.input<typeof upsertCellSchema>;
@@ -303,7 +327,7 @@ export async function upsertCatalogCell(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
-  const { text, name, ...coord } = parsed.data;
+  const { text, name, confirmar_perdida, ...coord } = parsed.data;
   const supabase = await createClient();
 
   // try/catch: cualquier excepción (red, propagación, locks) se traduce a
@@ -312,7 +336,12 @@ export async function upsertCatalogCell(
   // queda colgado (P1-11).
   try {
     // 1. Escritura del bloque (núcleo sin cambios).
-    const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, name);
+    // `coach_authored`: esta acción es la celda de la cuadrícula del catálogo —
+    // el entrenador la ha tecleado. Ojo con el orden de los argumentos: `source`
+    // va ANTES de `name`.
+    const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, "coach_authored", name, {
+      confirmarPerdida: confirmar_perdida,
+    });
     if (!out.ok) return out;
 
     const blockId = out.data.block_id;
@@ -350,7 +379,7 @@ export async function upsertCatalogCell(
 
 export async function upsertCatalogCellsBatch(
   input: UpsertCatalogCellsBatchInput,
-): Promise<ActionResult<{ count: number }>> {
+): Promise<ActionResult<{ count: number; omitidas?: number; aviso?: string }>> {
   const user = await requireUser();
   const parsed = batchCellSchema.safeParse(input);
   if (!parsed.success) {
@@ -362,6 +391,10 @@ export async function upsertCatalogCellsBatch(
     user.id,
     parsed.data.discipline_code,
     parsed.data.cells,
+    // `coach_authored`: fill-down / pegado. El texto salió de su teclado aunque
+    // lo replique en 400 celdas — replicar no es generar.
+    "coach_authored",
+    { confirmarPerdida: parsed.data.confirmar_perdida },
   );
   if (!out.ok) return out;
 
@@ -374,7 +407,24 @@ export async function upsertCatalogCellsBatch(
   // TODO F5: la migración retroactiva agrupará estos bloques en familias.
 
   bustCache(user.id);
-  return out;
+
+  // GUARDAR NO DESTRUYE, en lote: las celdas que habrían perdido contenido se
+  // han OMITIDO (no abortan el pegado entero). Se devuelven con nombre y
+  // número para que la pantalla lo diga; guardarlas y callar no es una opción,
+  // pero omitirlas y callar tampoco.
+  const omitidas = out.data.omitidas ?? [];
+  return {
+    ok: true,
+    data: {
+      count: out.data.count,
+      ...(omitidas.length > 0
+        ? {
+            omitidas: omitidas.length,
+            aviso: `${omitidas.length === 1 ? "1 celda no se ha guardado" : `${omitidas.length} celdas no se han guardado`} (${etiquetarCeldasOmitidas(omitidas)}): ${omitidas[0]!.perdida.resumen}`,
+          }
+        : {}),
+    },
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -425,7 +475,7 @@ export async function setCatalogLadder(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
-  const { peldanos, ...coord } = parsed.data;
+  const { peldanos, confirmar_perdida, ...coord } = parsed.data;
   const supabase = await createClient();
 
   // try/catch: cualquier excepción (red, propagación, locks) → { ok:false,
@@ -434,7 +484,10 @@ export async function setCatalogLadder(
   // sin toast de error (P1-11).
   try {
     // 1. Escritura del bloque y sus peldaños (núcleo sin cambios).
-    const out = await setLadderCore(supabase, user.id, coord as CellCoord, peldanos);
+    // `coach_authored`: el editor de peldaños, escrito por él a mano.
+    const out = await setLadderCore(supabase, user.id, coord as CellCoord, peldanos, "coach_authored", {
+      confirmarPerdida: confirmar_perdida,
+    });
     if (!out.ok) return out;
 
     const blockId = out.data.block_id;

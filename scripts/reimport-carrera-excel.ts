@@ -798,8 +798,12 @@ async function phaseImport(
       description: w.text,
       structure,
       structure_status: res.status,
-      // NULL a propósito: en este catálogo `source` no-nulo significa GENERADO.
-      source: null,
+      // `coach_imported`: transcripción LITERAL de su Excel (MD5 verificado,
+      // docs/specs/autoria-directa-entrenador/reimportacion-carrera.md §7.4).
+      // Antes iba NULL "a propósito", bajo el invariante «source no-nulo =
+      // generado». Ese invariante era falso: NULL no distinguía su Excel de
+      // los 90 rellenos que sembraron dos migraciones el 2026-06-25.
+      source: "coach_imported",
       peldano_locked: false,
     });
     audit.push({ ...w, blockId, status: res.status });

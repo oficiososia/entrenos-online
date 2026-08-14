@@ -61,6 +61,7 @@ import {
   isCoachEditedCopy,
   type EditableWorkoutFields,
 } from "@/lib/periodization/assignment-structure-edit";
+import { perdidaAlGuardar } from "@/lib/workouts/structure-loss";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { ActionResult } from "./actions";
@@ -82,6 +83,15 @@ const editAssignmentStructureSchema = z.object({
   structure: workoutStructureSchema.refine((s) => s.steps.length > 0, {
     message: "La estructura editada no puede quedar vacía.",
   }),
+  /**
+   * GUARDAR NO DESTRUYE (lib/workouts/structure-loss.ts). El editor ARRANCA
+   * VACÍO cuando el workout no trae un árbol válido —structure null, o el
+   * formato plano de propuestas— y eso convierte "abrir y guardar" en un
+   * borrado silencioso de la sesión que había. Sin este flag, un guardado que
+   * mida menos que lo guardado se para y devuelve CUÁNTO se perdería; el
+   * entrenador lo ve y decide.
+   */
+  confirmarPerdida: z.boolean().optional(),
 });
 
 export type EditAssignmentStructureInput = z.input<typeof editAssignmentStructureSchema>;
@@ -162,7 +172,7 @@ export async function editAssignmentStructure(
   const { data: workout, error: workoutErr } = await supabase
     .from("workouts")
     .select(
-      "id, block_id, source, parent_workout_id, description, workout_blocks ( disciplines ( code ), zones ( code ) )",
+      "id, block_id, source, parent_workout_id, description, structure, workout_blocks ( disciplines ( code ), zones ( code ) )",
     )
     .eq("id", assignment.workout_id)
     .maybeSingle();
@@ -216,6 +226,23 @@ export async function editAssignmentStructure(
   let finalWorkoutId: number;
 
   if (vehicle.kind === "update-in-place") {
+    // GUARDAR NO DESTRUYE — el fork INSERTA una copia nueva y no puede
+    // destruir nada; este brazo PISA la copia que ya existe. Y el editor
+    // arranca vacío cuando el árbol guardado no es válido (ver el schema), así
+    // que abrir el diálogo y darle a Guardar bastaba para borrar la sesión.
+    if (!parsed.data.confirmarPerdida) {
+      const perdida = perdidaAlGuardar(
+        workout.structure as WorkoutStructure | null,
+        structure,
+      );
+      if (perdida) {
+        return {
+          ok: false,
+          error: `${perdida.resumen} No se ha guardado: revisa la sesión, o vuelve a guardar confirmando que quieres perderlo.`,
+          perdida: { resumen: perdida.resumen },
+        };
+      }
+    }
     const { error: updErr } = await supabase
       .from("workouts")
       .update(

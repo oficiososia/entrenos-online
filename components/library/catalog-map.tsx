@@ -340,6 +340,33 @@ function CellFlags({ cell }: { cell: CatalogMapCell }) {
     });
   }
 
+  // PROCEDENCIA. Se pinta solo cuando hay algo que NO escribió el entrenador:
+  // si toda la celda es suya, no hay aviso y no hay ruido. El silencio aquí
+  // significa "esto es tuyo", y ahora esa afirmación está respaldada por un
+  // dato en vez de por la ausencia de uno.
+  const { total, notCoach, unknown } = cell.provenance;
+  if (unknown > 0) {
+    flags.push({
+      key: "sin-procedencia",
+      text: unknown === total ? "sin procedencia" : `${unknown} sin procedencia`,
+      tone: "problem",
+      title:
+        unknown === total
+          ? "De ningún peldaño de esta celda se sabe quién lo escribió. No asumas que es tuyo."
+          : `${unknown} de ${total} peldaños no declaran de dónde salieron. No asumas que son tuyos.`,
+    });
+  } else if (notCoach > 0) {
+    flags.push({
+      key: "procedencia",
+      text: notCoach === total ? "no es tuyo" : `${notCoach} no es tuyo`,
+      tone: "warn",
+      title:
+        notCoach === total
+          ? "Ningún peldaño de esta celda lo escribiste tú: lo puso la máquina, o lo aprobaste sobre una propuesta suya."
+          : `${notCoach} de ${total} peldaños no los escribiste tú: los puso la máquina, o los aprobaste sobre una propuesta suya.`,
+    });
+  }
+
   if (flags.length === 0) return null;
 
   return (

@@ -66,6 +66,30 @@ const progressionRulesSchema = z
   .nullable()
   .optional();
 
+/**
+ * UNA SERIE de una pieza de calentamiento/vuelta a la calma. Es lo que acaba
+ * en una fila de `session_segments`.
+ *
+ * Existe porque el modelo SIEMPRE aguantó N series (`session_segments.position`,
+ * y las piezas de sesión completa llegan a 9) pero esta acción cableaba
+ * `position: 1` y solo escribía una. Sus 46 calentamientos recompuestos tienen
+ * de 2 a 5 series: se podían servir y no se podían escribir desde la app.
+ */
+const pieceSeriesSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, "Una serie no puede estar vacía")
+    .max(4000, "Esa serie es demasiado larga"),
+  volume_meters: z.number().int().positive().nullable().optional(),
+  duration_seconds: z.number().int().positive().nullable().optional(),
+  /** Rol de la serie (`preset` = activación). CHECK `session_segments_swim_role_check`. */
+  swim_role: z
+    .enum(["warmup", "drill", "preset", "main", "pull", "kick", "cooldown"])
+    .nullable()
+    .optional(),
+});
+
 const createPieceInputSchema = z.object({
   kind: z.enum(["warmup", "main_block", "cooldown"] as const, {
     message: "Tipo de pieza no válido",
@@ -94,7 +118,20 @@ const createPieceInputSchema = z.object({
     .nullable(),
   /** Progression rules for main_block kind (optional). */
   progressionRules: progressionRulesSchema,
+  /**
+   * Series de la pieza (`warmup`/`cooldown`), en orden. OPCIONAL a propósito:
+   * si no viene, se conserva el camino de siempre — una única serie sacada de
+   * `structure.description`. La mayoría de vueltas a la calma son de una sola
+   * serie y no deben costar más de escribir que antes.
+   * Ignorado en `main_block` (ese vive en `workout_blocks`, no en segmentos).
+   */
+  series: z
+    .array(pieceSeriesSchema)
+    .max(20, "Veinte series es el techo: eso ya es una sesión, no una pieza")
+    .optional(),
 });
+
+export type PieceSeriesInput = z.input<typeof pieceSeriesSchema>;
 
 export type CreatePieceInput = {
   kind: "warmup" | "main_block" | "cooldown";
@@ -104,6 +141,7 @@ export type CreatePieceInput = {
   notes?: string;
   duration_seconds?: number | null;
   progressionRules?: ProgressionRules | null;
+  series?: PieceSeriesInput[];
 };
 
 /* -------------------------------------------------------------------------- */
@@ -199,8 +237,16 @@ export async function createPiece(
     };
   }
 
-  const { kind, name, discipline_code, structure, notes, duration_seconds, progressionRules } =
-    parsed.data;
+  const {
+    kind,
+    name,
+    discipline_code,
+    structure,
+    notes,
+    duration_seconds,
+    progressionRules,
+    series,
+  } = parsed.data;
 
   const supabase = await createClient();
 
@@ -413,6 +459,59 @@ export async function createPiece(
   const structureText = buildStructureText(normalisedStructure, kind);
   const combinedNotes = [notes, structureText].filter(Boolean).join("\n\n");
 
+  /* ── LAS SERIES ────────────────────────────────────────────────────────
+     Antes aquí había UN insert con `position: 1` cableado: una pieza no podía
+     nacer con más de una serie desde la aplicación, aunque el esquema
+     (`session_segments.position`, UNIQUE por sesión) lo aguantara desde
+     siempre y sus 46 calentamientos recompuestos tuvieran de 2 a 5.
+
+     `series` manda cuando viene. Si no viene, se conserva EXACTAMENTE el
+     camino de antes — una serie con el texto de la estructura y las métricas
+     totales — para que escribir una vuelta a la calma de una línea siga siendo
+     igual de barato. */
+  const segmentRows =
+    series && series.length > 0
+      ? series.map((s, i) => ({
+          session_id: "", // se rellena tras conocer el id de la sesión
+          position: i + 1,
+          segment_kind: kind as "warmup" | "cooldown",
+          workout_id: null as number | null,
+          custom_description: s.text,
+          duration_seconds: s.duration_seconds ?? null,
+          volume_meters: s.volume_meters ?? null,
+          notes: null as string | null,
+          swim_role: s.swim_role ?? null,
+        }))
+      : [
+          {
+            session_id: "",
+            position: 1,
+            segment_kind: kind as "warmup" | "cooldown",
+            workout_id: null as number | null,
+            custom_description:
+              normalisedStructure.description?.trim() ||
+              buildStructureText(normalisedStructure, kind) ||
+              null,
+            duration_seconds: totalDurEstimate,
+            volume_meters: totalVolMeters,
+            notes: null as string | null,
+            swim_role: null as string | null,
+          },
+        ];
+
+  // Con series explícitas, las métricas de la CABECERA son la suma de las
+  // series — si no, una pieza de 4 series diría la duración de una.
+  const seriesDuration = segmentRows
+    .map((r) => r.duration_seconds)
+    .filter((v): v is number => v != null);
+  const headerDuration =
+    series && series.length > 0
+      ? (duration_seconds ??
+        (seriesDuration.length > 0
+          ? seriesDuration.reduce((a, b) => a + b, 0)
+          : null))
+      : totalDurEstimate;
+
   // Insert into workout_sessions with piece_kind.
   const { data: sessionRow, error: sessErr } = await supabase
     .from("workout_sessions")
@@ -422,7 +521,7 @@ export async function createPiece(
       owner_user_id: user.id,
       discipline_id: discRow.id,
       name: name.trim(),
-      total_duration_estimate_s: totalDurEstimate,
+      total_duration_estimate_s: headerDuration,
       notes: combinedNotes || null,
     })
     .select("id")
@@ -433,22 +532,9 @@ export async function createPiece(
     return { ok: false, error: readableSupabaseError(sessErr?.message) };
   }
 
-  // Single session_segment for warmup/cooldown templates.
-  const segDesc =
-    normalisedStructure.description?.trim() ||
-    buildStructureText(normalisedStructure, kind) ||
-    null;
-
-  const { error: segErr } = await supabase.from("session_segments").insert({
-    session_id: sessionRow.id,
-    position: 1,
-    segment_kind: kind, // "warmup" | "cooldown"
-    workout_id: null,
-    custom_description: segDesc,
-    duration_seconds: totalDurEstimate,
-    volume_meters: totalVolMeters,
-    notes: null,
-  });
+  const { error: segErr } = await supabase.from("session_segments").insert(
+    segmentRows.map((r) => ({ ...r, session_id: sessionRow.id })),
+  );
 
   if (segErr) {
     console.error("[createPiece] segment insert:", segErr);
@@ -741,6 +827,8 @@ export async function createLadderPiece(
         user.id,
         { discipline_code, zone_code, objective_code: objectiveCode, level_n: targetLevel },
         peldanos,
+        // `coach_authored`: pieza nueva escrita por él en el formulario.
+        "coach_authored",
       );
       if (!out.ok) return { ok: false, error: out.error };
       blockIds.push(out.data.block_id);
@@ -754,6 +842,8 @@ export async function createLadderPiece(
           user.id,
           { discipline_code, zone_code, objective_code: objectiveCode, level_n: lvl },
           line.text,
+          // `coach_authored`: misma pantalla, modo "una línea por nivel".
+          "coach_authored",
         );
         if (!out.ok) return { ok: false, error: out.error };
         blockIds.push(out.data.block_id);

@@ -96,6 +96,8 @@ import {
   toggleLevelLock,
   togglePeldanoLock,
 } from "@/app/(app)/library/catalog-cell-actions";
+// GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
+import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 import {
   proposeCatalogColumn,
   proposeCatalogLadder,
@@ -413,6 +415,10 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           return;
         }
         toast.success(successMsg);
+        // GUARDAR NO DESTRUYE: el lote no aborta por una celda, la OMITE — y
+        // aquí se dice cuál y cuánto, con el aviso separado del éxito para que
+        // no se lea como parte de él.
+        if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
         router.refresh();
       });
     },
@@ -508,6 +514,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           return;
         }
         toast.success(`Columna ${colFill.zone} rellenada · ${cells.length} niveles`);
+        if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
         setColFill(null);
         router.refresh();
       });
@@ -558,13 +565,17 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     (peldanos: Array<{ peldano: number; text: string }>) => {
       if (!ladderFill) return;
       startBatch(async () => {
-        const res = await setCatalogLadder({
-          discipline_code: activeDisc,
-          zone_code: ladderFill.zone,
-          objective_code: ladderFill.objCode,
-          level_n: ladderFill.level,
-          peldanos,
-        });
+        const res = await guardarAunquePierda((confirmar_perdida) =>
+          setCatalogLadder({
+            discipline_code: activeDisc,
+            zone_code: ladderFill.zone,
+            objective_code: ladderFill.objCode,
+            level_n: ladderFill.level,
+            peldanos,
+            confirmar_perdida,
+          }),
+        );
+        if (!res) return; // el entrenador ha dicho que no quiere perderlo
         if (!res.ok) {
           toast.error(res.error);
           return;
@@ -1661,13 +1672,17 @@ function SingleCellEditor({
       return;
     }
     startTransition(async () => {
-      const res = await upsertCatalogCell({
-        discipline_code: disc,
-        zone_code: coord.zone,
-        objective_code: coord.objCode,
-        level_n: coord.level,
-        text: trimmed,
-      });
+      const res = await guardarAunquePierda((confirmar_perdida) =>
+        upsertCatalogCell({
+          discipline_code: disc,
+          zone_code: coord.zone,
+          objective_code: coord.objCode,
+          level_n: coord.level,
+          text: trimmed,
+          confirmar_perdida,
+        }),
+      );
+      if (!res) return; // el entrenador ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;
@@ -2010,13 +2025,17 @@ function PeldanosEditor({
       return;
     }
     startTransition(async () => {
-      const res = await setCatalogLadder({
-        discipline_code: disc,
-        zone_code: coord.zone,
-        objective_code: coord.objCode,
-        level_n: coord.level,
-        peldanos,
-      });
+      const res = await guardarAunquePierda((confirmar_perdida) =>
+        setCatalogLadder({
+          discipline_code: disc,
+          zone_code: coord.zone,
+          objective_code: coord.objCode,
+          level_n: coord.level,
+          peldanos,
+          confirmar_perdida,
+        }),
+      );
+      if (!res) return; // el entrenador ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;

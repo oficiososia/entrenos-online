@@ -613,6 +613,12 @@ async function main() {
       structure: p.structure as unknown as Json,
       structure_status: "parsed",
       peldano_locked: false,
+      // `machine_generated`: estos peldaños se DERIVAN del ancla escalándola
+      // por nivel. Este script los insertó el 2026-07-29 sin `source`, y por
+      // la convención de entonces (NULL = del entrenador) la familia entera
+      // pasó por suya hasta que la migración 20260812120000 los reetiquetó a
+      // mano, catorce días después. Declararlo aquí es lo que evita repetirlo.
+      source: "machine_generated",
     }));
     const { error: wErr } = await supabase.from("workouts").insert(rows);
     if (wErr) {

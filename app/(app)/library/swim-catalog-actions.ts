@@ -110,6 +110,10 @@ export async function saveSwimBlockToCatalog(
     parsed.data.structure,
     // La pieza viene íntegramente estructurada por el copiloto → 'parsed'.
     "parsed",
+    // `coach_approved`: la pieza la generó el copiloto de natación entera; el
+    // entrenador pulsa "guardar en catálogo". Contenido de máquina, visto por
+    // él. Ojo: `source` va ANTES de `name`.
+    "coach_approved",
     parsed.data.name,
   );
   // El core ya devuelve mensajes legibles (resolveCellIds o readableSupabaseError),
@@ -149,6 +153,12 @@ const applySwimVariationSchema = z.object({
    * pasan (p. ej. el chat del copiloto) no cambian de comportamiento.
    */
   expectedBaseHash: z.string().optional(),
+  /**
+   * Ver `confirmar_perdida` en catalog-cell-actions.ts (guardar no destruye).
+   * Es OTRA cosa que `expectedBaseHash`: aquel protege de pisar la edición de
+   * OTRO; éste, de pisar contenido con una propuesta que mide menos.
+   */
+  confirmar_perdida: z.boolean().optional(),
 });
 
 export type ApplySwimVariationInput = z.input<typeof applySwimVariationSchema>;
@@ -214,6 +224,7 @@ export async function applySwimVariation(
     parsed.data.mode,
     parsed.data.description,
     parsed.data.structure as WorkoutStructure,
+    { confirmarPerdida: parsed.data.confirmar_perdida },
   );
   if (!out.ok) return out;
 
@@ -490,6 +501,11 @@ export async function saveDictatedWorkoutToCatalog(
     description,
     parsed.data.structure,
     parsed.data.structure_status,
+    // `coach_dictated`: lo dictó él por voz. Esta ruta guardaba NULL desde
+    // siempre, aunque el CHECK de la BD reservaba un valor `'voice'` desde la
+    // migración 20260627190100 que ningún camino escribió jamás: una etiqueta
+    // muerta sobre un camino vivo.
+    "coach_dictated",
   );
   if (!out.ok) return out;
 

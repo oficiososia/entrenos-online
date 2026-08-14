@@ -86,7 +86,22 @@ function buildFake(opts: FakeOpts) {
     }
 
     if (table === "workout_blocks") {
+      // `select().eq()…maybeSingle()` = `findBlockIdByCoord`, el pre-chequeo de
+      // "guardar no destruye" (lib/workouts/structure-loss.ts). Devuelve null:
+      // la coordenada está libre, así que no hay nada que se pueda perder y el
+      // guardarraíl no se mete.
+      const selectChain = {
+        eq() {
+          return selectChain;
+        },
+        maybeSingle() {
+          return Promise.resolve({ data: null, error: null });
+        },
+      };
       return {
+        select() {
+          return selectChain;
+        },
         upsert() {
           return {
             select() {
@@ -170,6 +185,7 @@ describe("upsertCellWithStructureCore", () => {
       "8x100Z3",
       STRUCTURE,
       "parsed",
+      "coach_approved",
     );
 
     expect(res.ok).toBe(true);
@@ -190,6 +206,7 @@ describe("upsertCellWithStructureCore", () => {
       "8x100Z3",
       STRUCTURE,
       "parsed",
+      "coach_approved",
     );
 
     expect(res.ok).toBe(true);
@@ -206,6 +223,7 @@ describe("upsertCellWithStructureCore", () => {
       "8x100Z3",
       STRUCTURE,
       "parsed",
+      "coach_approved",
     );
 
     // La structure escrita es exactamente la pasada (mismo objeto), conservando

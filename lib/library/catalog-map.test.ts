@@ -19,6 +19,8 @@ interface RowOverrides {
   level: number;
   name?: string | null;
   peldanos?: string[];
+  /** `workouts.source` de cada peldaño, en el mismo orden que `peldanos`. */
+  sources?: Array<string | null>;
   colgadas?: number;
   meters?: number | null;
   hardness?: number | null;
@@ -42,6 +44,7 @@ function row(o: RowOverrides): CatalogSheetRow {
       id: i + 1,
       idx: i + 1,
       text,
+      source: o.sources ? (o.sources[i] ?? null) : "coach_authored",
       peldano_locked: false,
     })),
     colgadas: Array.from({ length: o.colgadas ?? 0 }, (_, i) => ({
@@ -222,5 +225,56 @@ describe("missingLevelRanges — dónde está el hueco", () => {
   it("lo dice en lenguaje del coach", () => {
     expect(formatMissingLevels([[1, 3], [7, 7]])).toBe("N1–N3 · N7");
     expect(formatMissingLevels([])).toBe("");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Procedencia agregada                                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("buildCatalogMap — procedencia de la celda", () => {
+  it("una celda enteramente suya no levanta ninguna bandera", () => {
+    const cells = buildCatalogMap([
+      row({ level: 5, sources: ["coach_authored", "coach_imported", "coach_dictated"], peldanos: ["a", "b", "c"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
+    expect(cell.provenance).toEqual({ total: 3, notCoach: 0, unknown: 0 });
+  });
+
+  it("cuenta como NO suyo lo generado Y lo que él solo aprobó", () => {
+    // Aprobar no es escribir: `coach_approved` suma en notCoach a propósito.
+    const cells = buildCatalogMap([
+      row({ level: 5, peldanos: ["a", "b", "c"], sources: ["coach_authored", "machine_generated", "coach_approved"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
+    expect(cell.provenance).toEqual({ total: 3, notCoach: 2, unknown: 0 });
+  });
+
+  it("`source` NULL cuenta como desconocido, no como suyo", () => {
+    // La regresión de fondo: 90 filas sembradas por una migración pasaban por
+    // del entrenador solo porque su `source` era NULL.
+    const cells = buildCatalogMap([
+      row({ level: 5, peldanos: ["a", "b"], sources: [null, "coach_authored"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
+    expect(cell.provenance).toEqual({ total: 2, notCoach: 1, unknown: 1 });
+  });
+
+  it("traduce el vocabulario heredado al agregar", () => {
+    const cells = buildCatalogMap([
+      row({ level: 5, peldanos: ["a", "b"], sources: ["llm_variation", "coach"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
+    // 'coach' heredado = coach_imported (suyo); 'llm_variation' = máquina.
+    expect(cell.provenance).toEqual({ total: 2, notCoach: 1, unknown: 0 });
+  });
+
+  it("suma los peldaños de TODOS los niveles de la coordenada", () => {
+    const cells = buildCatalogMap([
+      row({ level: 3, peldanos: ["a"], sources: ["machine_generated"] }),
+      row({ level: 8, peldanos: ["b", "c"], sources: ["coach_authored", null] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
+    expect(cell.provenance).toEqual({ total: 3, notCoach: 2, unknown: 1 });
   });
 });

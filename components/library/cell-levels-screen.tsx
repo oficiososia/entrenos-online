@@ -48,6 +48,8 @@ import {
   upsertCatalogCellsBatch,
   clearCatalogCell,
 } from "@/app/(app)/library/catalog-cell-actions";
+// GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
+import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 import { cn } from "@/lib/utils";
 import {
   LadderPreview,
@@ -185,7 +187,10 @@ export function CellLevelsScreen({
       return;
     }
     startTransition(async () => {
-      const res = await upsertCatalogCell({ ...coordOf(n), text });
+      const res = await guardarAunquePierda((confirmar_perdida) =>
+        upsertCatalogCell({ ...coordOf(n), text, confirmar_perdida }),
+      );
+      if (!res) return; // el entrenador ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;
@@ -248,6 +253,9 @@ export function CellLevelsScreen({
         return;
       }
       toast.success(`Rellenados N${n} → N1 (${cells.length} niveles)`);
+      // GUARDAR NO DESTRUYE: el lote omite las celdas que perderían contenido
+      // en vez de abortar; aquí se dice cuáles y cuánto.
+      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
       router.refresh();
       cancelEdit();
     });

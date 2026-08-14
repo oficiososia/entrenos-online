@@ -289,6 +289,62 @@ describe("buildGrid — guardarraíles: no escribe lo inejecutable", () => {
     expect(suyo.warnings.join(" ")).toContain("piso de Z3");
   });
 
+  it("SALIDA sin ritmo: no aprueba en silencio — avisa de que no puede saberlo", () => {
+    // Una salida (`c/2'`) es tiempo de CICLO, no descanso: sin el ritmo de la
+    // zona para ese nivel no hay forma de saber qué descanso deja. Antes esto
+    // pasaba mudo (el guardarraíl solo miraba el `descanso` explícito) y por ahí
+    // se coló la familia de nado Z3 con descansos negativos.
+    const out = buildGrid(at(NADO_Z7_V2, 2, [1, 5, 10]), {
+      discipline: "natacion",
+      cellZone: "Z7",
+      variations: { from: 2, to: 2 },
+    });
+    const conSalida = out.cells.filter((c) => c.description?.includes("c/"));
+    expect(conSalida.length).toBeGreaterThan(0);
+    for (const c of conSalida) {
+      expect(c.warnings.join(" ")).toContain("salida sin verificar");
+    }
+  });
+
+  it("SALIDA con ritmo: descarta la que deja el descanso por debajo del piso", () => {
+    // Las salidas VIEJAS de natación·Z3·desarrollo_activar: eran exactamente el
+    // ritmo de umbral Z4 del nivel, así que a ritmo Z3 dejan descanso negativo.
+    // Con el ritmo Z3 a mano (level_thresholds + zone_definitions) el
+    // guardarraíl las ve; sin él, no.
+    const ritmoZ3 = new Map<number, number>([
+      [1, 134], [2, 123], [3, 118], [4, 112], [5, 106],
+    ]);
+    const anchors: GridAnchor[] = [
+      { level: 1, variation: 1, description: `6x100Z3 c/2'00"`, origin: "importado" },
+      { level: 5, variation: 1, description: `10x100Z3 c/1'35"`, origin: "importado" },
+    ];
+    const opts = {
+      discipline: "natacion" as const,
+      cellZone: "Z3",
+      levels: { from: 1, to: 5 },
+      variations: { from: 1, to: 1 },
+    };
+    const conRitmo = buildGrid(anchors, { ...opts, zonePaceSecondsPer100ByLevel: ritmoZ3 });
+    // Su propio texto NO se toca, pero queda avisado con el número.
+    const suyo = cellAt(conRitmo, 1, 1);
+    expect(suyo.confidence).toBe("ancla");
+    expect(suyo.description).toContain(`6x100Z3`);
+    expect(suyo.warnings.join(" ")).toContain("-14s de descanso real");
+    // Y lo derivado se DESCARTA en vez de propagar la salida inejecutable.
+    const descartadas = conRitmo.cells.filter((c) => c.reason?.includes("guardarraíl"));
+    expect(descartadas.length).toBe(3); // N2, N3, N4
+    expect(descartadas[0].description).toBeNull();
+
+    // Sin el ritmo, esas mismas 3 casillas SÍ se proponen — pero ninguna se da
+    // por buena en silencio: todas llevan el aviso de que no se pudo verificar.
+    const sinRitmo = buildGrid(anchors, opts);
+    const propuestas = sinRitmo.cells.filter((c) => c.description !== null);
+    expect(propuestas.length).toBe(5);
+    for (const c of propuestas) {
+      expect(c.warnings.join(" ")).toContain("salida sin verificar");
+    }
+  });
+
   it("la salida y el descanso no se extrapolan: se congelan en el valor del ancla", () => {
     // Medido: no se incrementan, se REDEFINEN de golpe (45"→30"). Extrapolarlos
     // linealmente produce basura, así que la gramática no lo hace.

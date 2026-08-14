@@ -48,7 +48,7 @@ function peldano(idx: number, hardness: number | null) {
     id: idx,
     idx,
     text: `peldaño ${idx}`,
-    peldano_locked: false,
+    source: null, peldano_locked: false,
     hardness,
     density: hardness,
     continuity: hardness,

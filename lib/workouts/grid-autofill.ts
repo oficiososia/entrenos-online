@@ -54,7 +54,11 @@ import {
 } from "@/lib/workouts/ladder-grammar";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
-import { isRestBelowZoneFloor, zoneRestFloorSeconds } from "@/lib/ai/swim/session-validity";
+import {
+  checkSendOffRestFloor,
+  isRestBelowZoneFloor,
+  zoneRestFloorSeconds,
+} from "@/lib/ai/swim/session-validity";
 
 /* ========================================================================== */
 /* Doctrina propia de la cuadrícula                                            */
@@ -217,6 +221,18 @@ export interface BuildGridOptions {
   siblings?: readonly GridAnchor[];
   doctrine?: Partial<LadderDoctrine>;
   gridDoctrine?: Partial<GridDoctrine>;
+  /**
+   * Ritmo (s/100 m) de la zona de la celda POR NIVEL — lo que hace falta para
+   * traducir una SALIDA (`c/2'30"`) en descanso real y compararla con el piso
+   * de la zona. Se construye con `zonePaceSecondsPer100`
+   * (`lib/ai/swim/session-validity.ts`) a partir de
+   * `level_thresholds.z4_pace_seconds` y la banda de `zone_definitions` — el
+   * mismo camino que usó el arreglo de la familia de nado Z3.
+   *
+   * Si NO se pasa, el guardarraíl de la salida no aprueba en silencio: deja un
+   * aviso en la casilla diciendo que no puede saberlo.
+   */
+  zonePaceSecondsPer100ByLevel?: ReadonlyMap<number, number>;
 }
 
 /* ========================================================================== */
@@ -429,6 +445,14 @@ function applyRamp(
  *    El peldaño es inválido — se descarta, no se "arregla" en silencio. Es el
  *    guardarraíl que existe justo porque una familia real de nado Z3 llegó a
  *    tener descansos negativos.
+ * 1b. **El mismo piso, pero para una SALIDA** (`checkSendOffRestFloor`). Una
+ *    salida (`c/2'30"`) NO es un descanso: es tiempo de ciclo. Comparar la
+ *    salida entera contra el piso da "ok" siempre — que es justo por lo que la
+ *    familia de nado Z3 pasó el guardarraíl del punto 1 con descansos
+ *    negativos. Hace falta el RITMO de la zona para ese nivel
+ *    (`zonePaceSecondsPer100ByLevel`); sin él, este chequeo NO aprueba: avisa
+ *    de que no puede saberlo. Un guardarraíl que aprueba por defecto es peor
+ *    que ninguno.
  * 2. **Números imposibles**: ninguna palanca puede quedar en cero o negativa.
  * 3. **Deriva de volumen**: contraste contra `volumeStepRatio` — avisa, no
  *    corrige (`docs/metodologias/cuantificacion-dureza.md`: el volumen es
@@ -437,7 +461,8 @@ function applyRamp(
  */
 function checkRung(
   text: string,
-  opts: { discipline: DisciplineCode; cellZone?: string },
+  opts: BuildGridOptions,
+  level: number,
 ): { fatal: string | null; warnings: string[] } {
   const warnings: string[] = [];
   const shape = readShape(text);
@@ -458,6 +483,30 @@ function checkRung(
           warnings,
         };
       }
+    }
+
+    /* Salidas. La distancia de la repe es el último tamaño escrito ANTES de la
+       salida (`10x100Z3 c/2'` → `100`): las ranuras salen en orden de texto. */
+    const pace = opts.zonePaceSecondsPer100ByLevel?.get(level) ?? null;
+    for (let i = 0; i < shape.slots.length; i++) {
+      const s = shape.slots[i]!;
+      if (s.lever !== "salida" || !s.isTime) continue;
+      let repDistanceM: number | null = null;
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = shape.slots[j]!;
+        if (!prev.isTime && (prev.lever === "repSize" || prev.lever === "continuo")) {
+          repDistanceM = prev.value;
+          break;
+        }
+      }
+      const verdict = checkSendOffRestFloor({
+        sendOffS: s.value,
+        repDistanceM,
+        zone,
+        zonePaceSecondsPer100: pace,
+      });
+      if (verdict.verdict === "below_floor") return { fatal: verdict.reason, warnings };
+      if (verdict.verdict === "unknown") warnings.push(`salida sin verificar: ${verdict.reason}`);
     }
   }
 
@@ -604,7 +653,7 @@ export function buildGrid(anchors: readonly GridAnchor[], opts: BuildGridOptions
          * pasó con la familia de nado Z3 (bloques 512/524-532), que acabó con
          * descansos negativos en los 10 niveles.
          */
-        const own = checkRung(anchor.description, opts);
+        const own = checkRung(anchor.description, opts, l);
         cells.push({
           level: l,
           variation: v,
@@ -650,7 +699,7 @@ export function buildGrid(anchors: readonly GridAnchor[], opts: BuildGridOptions
       }
 
       /* ---- Guardarraíles ------------------------------------------------- */
-      const check = checkRung(b.text, opts);
+      const check = checkRung(b.text, opts, l);
       if (check.fatal) {
         cells.push({
           level: l,

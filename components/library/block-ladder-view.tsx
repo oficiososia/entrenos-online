@@ -11,7 +11,7 @@
  *
  * Columnas (una fila por peldaño, ordenados por `variation_index` ASC):
  *   Nº · notación (truncada, con `title` completo) · volumen · duración ·
- *   continuidad · origen · acciones
+ *   ZONAS · continuidad · origen · acciones
  *
  * Todo lo que había en las tarjetas sigue estando:
  * - Índice circular ①②③… y ancla `#peldano-N` (los enlaces "derivado de #N" y
@@ -24,6 +24,13 @@
  * - Marca "Pico" en el último peldaño.
  * - Copiar para TrainingPeaks por peldaño — en versión icono
  *   (`LadderCopyActions`), que conserva el nombre accesible de los botones.
+ *
+ * Y una columna NUEVA (2026-08-13): **Zonas**, el reparto de dosis por zona
+ * dentro del peldaño (`ZoneSplitBar` → `sessionZoneSplit`). Hasta ahora el
+ * reparto se calculaba y no lo veía nadie: un peldaño `2x20' Z4 + 6x15" Z7`
+ * se mostraba con la sola coordenada de su celda. Con la zona titular
+ * decidiéndose por dosis ponderada, la celda es un RESUMEN — y el resumen no
+ * puede borrar su fuente.
  *
  * Modelo de continuidad (heurística barata, sin red):
  *   intervals_totales (reps expandidas) >= THRESHOLD_FRAGMENTED → "fragmentado"
@@ -41,6 +48,7 @@ import type {
   TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
 import {
   resolveLineages,
   type ResolvedLineage,
@@ -521,6 +529,12 @@ function LadderRungRow({
         {totalDur ?? "—"}
       </td>
 
+      {/* Zonas — el reparto de dosis DENTRO del peldaño. La celda dice UNA
+          zona; esto dice de qué está hecha. Ver `ZoneSplitBar`. */}
+      <td className={cn(CELL, "overflow-hidden")}>
+        <ZoneSplitBar structure={structure} className="max-w-full" />
+      </td>
+
       {/* Continuidad */}
       <td className={cn(CELL, "whitespace-nowrap")}>
         <ContinuityMeter continuity={continuity} />
@@ -612,10 +626,10 @@ export function BlockLadderView({
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-md border">
         <table
-          className="w-full min-w-[680px] table-fixed border-separate border-spacing-0 text-xs"
+          className="w-full min-w-[768px] table-fixed border-separate border-spacing-0 text-xs"
           aria-label="Escalera de progresión"
         >
-          {/* `min-w` + `overflow-x-auto` en el envoltorio: por debajo de ~680px
+          {/* `min-w` + `overflow-x-auto` en el envoltorio: por debajo de ~768px
               la tabla desplaza en horizontal en vez de aplastar la notación
               (en móvil se lee desplazando, no truncando). */}
           <colgroup>
@@ -623,6 +637,7 @@ export function BlockLadderView({
             <col />
             <col style={{ width: "70px" }} />
             <col style={{ width: "70px" }} />
+            <col style={{ width: "88px" }} />
             <col style={{ width: "100px" }} />
             <col style={{ width: "112px" }} />
             <col style={{ width: "64px" }} />
@@ -641,6 +656,9 @@ export function BlockLadderView({
               </th>
               <th scope="col" className={cn(HEAD_CELL, "text-right")}>
                 Duración
+              </th>
+              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
+                Zonas
               </th>
               <th scope="col" className={cn(HEAD_CELL, "text-left")}>
                 Continuidad

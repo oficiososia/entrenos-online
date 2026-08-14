@@ -67,6 +67,23 @@ export const ZONE_SESSION_TINT: Record<ZoneCode, string> = {
   Z8: "bg-zone-z8/20 text-foreground dark:bg-zone-z8/30",
 };
 
+/**
+ * Color PLENO por zona, sin transparencia. Para superficies pequeñas donde el
+ * color ES el dato y no el fondo de un texto: los tramos de la barra apilada
+ * del reparto por zona (`ZoneSplitBar`). Los tintes de arriba (/15, /20) se
+ * lavan y dejan de distinguirse cuando el tramo mide 4px.
+ */
+export const ZONE_SOLID: Record<ZoneCode, string> = {
+  Z1: "bg-zone-z1",
+  Z2: "bg-zone-z2",
+  Z3: "bg-zone-z3",
+  Z4: "bg-zone-z4",
+  Z5: "bg-zone-z5",
+  Z6: "bg-zone-z6",
+  Z7: "bg-zone-z7",
+  Z8: "bg-zone-z8",
+};
+
 /** `zones.code` llega de BD como `string`; esto evita un cast ciego. */
 export function isZoneCode(code: string): code is ZoneCode {
   return Object.prototype.hasOwnProperty.call(ZONE_ROW_TINT, code);

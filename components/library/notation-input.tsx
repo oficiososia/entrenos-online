@@ -37,6 +37,14 @@ export interface NotationInputProps {
   disciplineCode: NotationDisciplineCode;
   placeholder?: string;
   rows?: number;
+  /**
+   * Nombre accesible del campo. Por defecto "Descripción en notación de coach",
+   * que basta cuando hay UNO en la pantalla. Cuando se pintan varios (las N
+   * series de una pieza, `piece-series-editor.tsx`) hay que distinguirlos:
+   * cinco campos llamados igual son cinco campos sin nombre para quien navega
+   * con lector de pantalla.
+   */
+  ariaLabel?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -49,7 +57,14 @@ export function NotationInput({
   disciplineCode,
   placeholder = "Ej: 4×8' Z4 r=2' o 2x(3x200Z6 r=100Z1)",
   rows = 4,
+  ariaLabel = "Descripción en notación de coach",
 }: NotationInputProps) {
+  // `id` propio por instancia: el de la vista previa estaba CABLEADO a
+  // "notation-parse-preview", así que dos NotationInput en la misma pantalla
+  // (las N series de una pieza) producían ids duplicados y el
+  // `aria-describedby` de todos apuntaba al primero.
+  const previewId = React.useId();
+
   const parseResult = React.useMemo<ParseResult | null>(() => {
     const trimmed = value.trim();
     if (!trimmed) return null;
@@ -72,15 +87,12 @@ export function NotationInput({
             ? "border-destructive ring-1 ring-destructive"
             : "",
         )}
-        aria-label="Descripción en notación de coach"
-        aria-describedby={parseResult ? "notation-parse-preview" : undefined}
+        aria-label={ariaLabel}
+        aria-describedby={parseResult ? previewId : undefined}
       />
 
       {parseResult != null ? (
-        <NotationParsePreview
-          id="notation-parse-preview"
-          parseResult={parseResult}
-        />
+        <NotationParsePreview id={previewId} parseResult={parseResult} />
       ) : null}
     </div>
   );

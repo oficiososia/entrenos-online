@@ -13,6 +13,7 @@ function row(o: {
   level: number;
   name?: string | null;
   peldanos?: string[];
+  sources?: Array<string | null>;
   meters?: number | null;
 }): CatalogSheetRow {
   const texts = o.peldanos ?? ["4×100 Z2"];
@@ -31,6 +32,7 @@ function row(o: {
       id: i + 1,
       idx: i + 1,
       text,
+      source: o.sources ? (o.sources[i] ?? null) : "coach_authored",
       peldano_locked: false,
     })),
     colgadas: [],
@@ -144,5 +146,54 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
     expect(screen.getByText("peldaños repetidos")).toBeTruthy();
     expect(screen.getByText("20 peldaños")).toBeTruthy();
     expect(screen.queryByText("sin variantes")).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Procedencia — lo que el entrenador VE                                       */
+/* -------------------------------------------------------------------------- */
+
+describe("CatalogMap — la procedencia se pinta", () => {
+  it("una celda con source NULL avisa «sin procedencia», en rojo", () => {
+    // El estado REAL de la BD hoy: 3.064 filas con `source` NULL. Antes del
+    // cambio, esas celdas se pintaban idénticas a las suyas.
+    render(
+      <CatalogMap
+        rows={[row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: [null, null] })]}
+        activeDisc="natacion"
+      />,
+    );
+    const aviso = screen.getByText("sin procedencia");
+    expect(aviso).toBeTruthy();
+    expect(aviso.className).toContain("text-red-700");
+  });
+
+  it("una celda enteramente suya NO pinta ningún aviso de procedencia", () => {
+    render(
+      <CatalogMap
+        rows={[row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: ["coach_authored", "coach_imported"] })]}
+        activeDisc="natacion"
+      />,
+    );
+    expect(screen.queryByText(/sin procedencia/)).toBeNull();
+    expect(screen.queryByText(/no es tuyo/)).toBeNull();
+  });
+
+  it("lo generado y lo aprobado avisan «no es tuyo», en ámbar", () => {
+    render(
+      <CatalogMap
+        rows={[
+          row({
+            level: 5,
+            peldanos: ["a", "b", "c"],
+            sources: ["coach_authored", "machine_generated", "coach_approved"],
+          }),
+        ]}
+        activeDisc="natacion"
+      />,
+    );
+    const aviso = screen.getByText("2 no es tuyo");
+    expect(aviso).toBeTruthy();
+    expect(aviso.className).toContain("text-amber-700");
   });
 });

@@ -171,7 +171,11 @@ async function hangProposal(
       block_id: seed.blockId,
       variation_index: null,
       parent_workout_id: seed.id,
-      source: "llm_variation",
+      // `machine_generated`: alternativa COLGADA. La generó el copiloto y nadie
+      // la ha aceptado todavía — por eso va con `variation_index: null`, fuera
+      // de la espina. Si el entrenador la acepta, la ruta que la aplica
+      // (`applySwimVariationCore`) escribe `coach_approved`.
+      source: "machine_generated",
       description: proposal.texto,
       structure: proposal.structure as unknown as Json,
       structure_status: "parsed",
