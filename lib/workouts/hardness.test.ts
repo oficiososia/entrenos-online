@@ -4,6 +4,8 @@ import {
   measureHardness,
   inferTargetZone,
   hardnessToRung,
+  effectivePieces,
+  shapeContinuity,
   MUTE_RECOVERY_SCALE_RATIO,
 } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
@@ -754,5 +756,131 @@ describe("measureHardness — el paso mudo grande es recuperación (refinamiento
     expect(aSecas.zoneSeconds).toBe(300);
     expect(conCelda.zoneSeconds).toBe(aSecas.zoneSeconds);
     expect(conCelda.recoverySeconds).toBe(aSecas.recoverySeconds);
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* LA COORDENADA DE FILA DE LA MATRIZ — piezas efectivas                      */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+describe("effectivePieces / shapeContinuity — la aritmética", () => {
+  it("con n piezas IGUALES da n, y la continuidad de forma da 1/n", () => {
+    expect(effectivePieces([100, 100, 100, 100])).toBeCloseTo(4, 9);
+    expect(shapeContinuity([100, 100, 100, 100])).toBeCloseTo(0.25, 9);
+    expect(effectivePieces(new Array(15).fill(50))).toBeCloseTo(15, 9);
+  });
+
+  it("con UNA pieza continua da 1 y continuidad 1 — el otro extremo", () => {
+    expect(effectivePieces([1800])).toBeCloseTo(1, 9);
+    expect(shapeContinuity([1800])).toBeCloseTo(1, 9);
+  });
+
+  it("no depende de la ESCALA: 4x100 y 4x400 son la misma fila", () => {
+    expect(shapeContinuity([100, 100, 100, 100])).toBeCloseTo(
+      shapeContinuity([400, 400, 400, 400]),
+      9,
+    );
+  });
+
+  it("NUNCA supera a la medida vieja (pieza más larga / volumen), y coincide con ella solo si las piezas son iguales", () => {
+    const casos = [
+      [100, 100, 100, 100],
+      [100, 100, 100, 25, 25, 25, 25],
+      [800, 50, 50, 50, 50],
+      [300, 200, 100],
+    ];
+    for (const trozos of casos) {
+      const vol = trozos.reduce((a, b) => a + b, 0);
+      const vieja = Math.max(...trozos) / vol;
+      const nueva = shapeContinuity(trozos);
+      expect(nueva).toBeLessThanOrEqual(vieja + 1e-12);
+      const iguales = new Set(trozos).size === 1;
+      expect(Math.abs(nueva - vieja) < 1e-12).toBe(iguales);
+    }
+  });
+
+  it("y NUNCA baja de 1/nº de trozos: queda encajada entre las dos candidatas previas", () => {
+    const trozos = [800, 50, 50, 50, 50];
+    expect(shapeContinuity(trozos)).toBeGreaterThanOrEqual(1 / trozos.length - 1e-12);
+  });
+
+  it("una lista vacía o de ceros no revienta: devuelve 0, no NaN", () => {
+    expect(effectivePieces([])).toBe(0);
+    expect(shapeContinuity([])).toBe(0);
+    expect(shapeContinuity([0, 0])).toBe(0);
+  });
+});
+
+/**
+ * LA ESCALERA REAL, la que motivó el cambio. Son los diez peldaños que él
+ * escribió para natación · Z6 · desarrollo_activar (bloques 105 y 106 de la
+ * base, `variation_index` 1..10, textos copiados literales). Nueve de los diez
+ * miden 600 m en zona: es la definición de celda —mismo volumen, distinta
+ * forma— y por tanto el caso donde la coordenada de fila TIENE que distinguir.
+ */
+const ESCALERA_Z6 = [
+  `3x(5x50Z6 C/1’30) R=100Z1`,
+  `3x100Z6 C/2’15  + 12x25Z6 C/45"`,
+  `3x100Z6 C/2’15 r=100Z1 + 6x50Z6 C/1’30`,
+  `2x100Z6 C/2’15 + 4x50Z6 C/1’30 + 8x25 Z6 C/45")200Z1`,
+  `2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1`,
+  `3x(100Z6 C/2’15 + 4x25Z6 C/45")R=100Z1`,
+  `3x(100Z6 C/2’15 + 2x50 Z6 C/1’30)R=200Z1`,
+  `3x(100Z6 C/2’15 + 4x25 C/45") R=200Z1`,
+  `2x(2x100Z6 C/2’15 r=100Z1 + 2x50Z6 C/1’30)R=100Z1`,
+  `3x(2x100Z6 C/2’15)R=100Z1`,
+];
+
+describe("la matriz tiene que poder representar SU escalera (bloques 105/106)", () => {
+  const medidos = ESCALERA_Z6.map((t) => measureDescCell(t, "natacion", "Z6"));
+
+  it("los diez peldaños se miden", () => {
+    expect(medidos.every((m) => m.measurable)).toBe(true);
+  });
+
+  it("AVISO: el peldaño 4 no re-parsea desde su texto (defecto vivo, ajeno a esto)", () => {
+    // Su `structure` guardada está bien y mide 600 m; el TEXTO lleva un
+    // paréntesis descuadrado (`C/45")200Z1`) y al re-parsearlo se queda en 400.
+    // Se fija aquí para que se vea, no para bendecirlo: contra la base los diez
+    // peldaños miden 600 salvo el primero (750). Medido el 2026-08-15 con
+    // `scripts/tmp-medir-coordenada-fila.ts`.
+    expect(medidos.filter((m) => m.zoneSeconds === 600)).toHaveLength(8);
+    expect(medidos[3]!.zoneSeconds).toBe(400);
+  });
+
+  it("la medida VIEJA los aplasta: 3 coordenadas para diez peldaños (2 contra la base)", () => {
+    // Esto no es una aspiración, es el diagnóstico: `continuity` sigue siendo
+    // el máximo y sigue sin separarlos. Si algún día este número sube, es que
+    // alguien cambió `continuity` — y eso reordena escaleras en producción.
+    // De las tres, dos son los nueve peldaños de 600 m colapsados en 0,1667; la
+    // tercera es el peldaño 4 mal parseado. Contra las `structure` guardadas
+    // son DOS coordenadas para diez peldaños.
+    const viejas = new Set(medidos.map((m) => m.continuity.toFixed(4)));
+    expect(viejas.size).toBe(3);
+    const seiscientos = medidos.filter((m) => m.zoneSeconds === 600);
+    expect(new Set(seiscientos.map((m) => m.continuity.toFixed(4))).size).toBe(1);
+  });
+
+  it("la coordenada de FILA da SEIS, incluidos los dos extremos de su escalera", () => {
+    const nuevas = new Set(medidos.map((m) => m.shapeContinuity.toFixed(4)));
+    expect(nuevas.size).toBe(6);
+
+    // El caso que lo resume: su peldaño 2 (`3x100 + 12x25`, el extremo
+    // fraccionado) y su peldaño 10 (`6x100`, el continuo) son 600 m con un
+    // trozo máximo de 100 — la medida vieja los ponía en la MISMA fila.
+    const p2 = medidos[1]!;
+    const p10 = medidos[9]!;
+    expect(p2.zoneSeconds).toBe(p10.zoneSeconds);
+    expect(p2.continuity).toBeCloseTo(p10.continuity, 9); // la vieja: iguales
+    expect(p2.shapeContinuity).toBeLessThan(p10.shapeContinuity); // la nueva: no
+    expect(p2.effectivePieces).toBeCloseTo(9.6, 3);
+    expect(p10.effectivePieces).toBeCloseTo(6, 9);
+  });
+
+  it("el límite honesto: es una medida de REPARTO, no de ORDEN", () => {
+    // Sus peldaños 2 (`3x100 + 12x25`) y 6 (`3x(100 + 4x25)`) tienen los mismos
+    // trozos intercalados de otra manera. Esta coordenada NO los separa, y eso
+    // se documenta en vez de fingir que la matriz ya representa los diez.
+    expect(medidos[5]!.shapeContinuity).toBeCloseTo(medidos[1]!.shapeContinuity, 9);
   });
 });

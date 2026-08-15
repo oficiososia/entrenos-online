@@ -232,11 +232,44 @@ const MAX_REPS = 30;
  * observados). `sClimb` es el tope alternativo en contexto de puerto/cuesta
  * (solo bici Z4: "60' en puerto / 2' en llano — el contexto manda"),
  * detectado vía `hasClimbContext` sobre el `target.modifier` del paso.
- * Z4 nado y Z3 no tienen tope: "muestra corta"/sin escalera de catálogo
- * (doctrina §2.1, §6) — confianza insuficiente para un validador de código.
+ *
+ * ── Z4 NADO: la fila que faltaba (añadida 2026-08-15) ───────────────────────
+ * `doctrina-escalera.md` §2.1 dejaba Z4 nado en "muestra corta", y este
+ * comprobador leyó ese hueco como "sin tope": `continuousCapFor` devolvía
+ * `null` y `checkHardLaw` callaba ante un `1x1700Z4` de natación. Pero el hueco
+ * era de ESE documento, no del sistema: `docs/metodologias/umbral-natacion-z4.md`
+ * §4 («Máximo CONTINUO en umbral — constraint DURA del sistema») sí lo mide, y
+ * su regla (a) es literal: *un tramo continuo de Z4 en un main repetible ≤ ~800
+ * m* (Nikitakis 2019 sobre `10x200` a CS; el continuo a CS acumula más lactato
+ * y 30-40% no completa 30 min). Un «—» en una tabla de doctrina significa NO
+ * MEDIDO, no SIN LÍMITE.
+ *
+ * Lo que ese documento dice y aquí NO se codifica, a propósito: su regla (b),
+ * «por encima de ~600 m continuos → fraccionar». Prescribe una ACCIÓN, no un
+ * rechazo, y `checkHardLaw` solo tiene canal de rechazo — meterla como
+ * violación contradiría el límite duro de 800 del propio documento y dejaría
+ * fuera de la ley un tramo que el documento admite. Si hace falta que se vea,
+ * lo que falta es un canal de AVISO, y esa es una decisión del entrenador.
+ * Medido el 2026-08-15 sobre los 22 peldaños de natación·Z4 del catálogo
+ * medibles en metros: **0** caen entre 600 y 800 m, así que hoy codificar la
+ * regla (b) no cambiaría ni una fila.
+ *
+ * Lo que sí hay: **10 de esos 22** llevan un tramo continuo POR ENCIMA de 800 m
+ * (`975m continuo Z4` … `1900m continuo Z4`, workouts 3563/3566/3568/3569/3570
+ * y 3574/3576/3579/3580/3581). Este comprobador solo mira texto GENERADO, así
+ * que no los invalida — pero son justo la forma que la regla (a) prohíbe como
+ * *main repetible*, y la regla (c) del mismo documento sí admite como
+ * TEST/referencia (`T30`, `1x1500`). Cuál de las dos cosas son es una lectura
+ * suya, no del validador.
+ *
+ * Z3 nado sigue sin tope: ningún documento lo mide todavía.
  */
-const CONTINUOUS_CAP: Record<DisciplineCode, Partial<Record<string, { s?: number; sClimb?: number; m?: number }>>> = {
+const CONTINUOUS_CAP: Record<
+  DisciplineCode,
+  Partial<Record<string, { s?: number; sClimb?: number; m?: number; fuente?: string }>>
+> = {
   natacion: {
+    Z4: { m: 800, fuente: "umbral-natacion-z4.md §4, regla (a)" },
     Z5: { m: 400 },
     Z6: { m: 100 },
     Z7: { m: 100 },
@@ -276,16 +309,29 @@ function hasClimbContext(structure: WorkoutStructure): boolean {
   return found;
 }
 
+/**
+ * El tope y DE DÓNDE SALE. La fuente viaja con el número porque no todas las
+ * filas vienen del mismo sitio: la de Z4 nado es de `umbral-natacion-z4.md` §4
+ * y el resto de `doctrina-escalera.md` §2.1. El mensaje de violación citaba
+ * §2.1 para todas — una cita falsa en la mitad de los casos en cuanto se añadió
+ * la primera fila de otra procedencia.
+ */
 function continuousCapFor(
   disc: DisciplineCode,
   zone: string,
   unit: Unit,
   structure: WorkoutStructure,
-): number | null {
-  const cap = CONTINUOUS_CAP[disc]?.[zone.toUpperCase()];
-  if (!cap) return null;
-  if (unit === "s") return cap.sClimb && hasClimbContext(structure) ? cap.sClimb : (cap.s ?? null);
-  return cap.m ?? null;
+): { cap: number; fuente: string } | null {
+  const entry = CONTINUOUS_CAP[disc]?.[zone.toUpperCase()];
+  if (!entry) return null;
+  const cap =
+    unit === "s"
+      ? entry.sClimb && hasClimbContext(structure)
+        ? entry.sClimb
+        : (entry.s ?? null)
+      : (entry.m ?? null);
+  if (cap == null) return null;
+  return { cap, fuente: entry.fuente ?? "doctrina §2.1" };
 }
 
 /**
@@ -312,11 +358,11 @@ export function checkHardLaw(
   }
 
   if (metrics.unit) {
-    const cap = continuousCapFor(coord.discipline_code, coord.zone_code, metrics.unit, structure);
-    if (cap != null && metrics.longestBoutSeconds > cap) {
+    const tope = continuousCapFor(coord.discipline_code, coord.zone_code, metrics.unit, structure);
+    if (tope != null && metrics.longestBoutSeconds > tope.cap) {
       violations.push(
-        `tramo continuo de ${metrics.longestBoutSeconds}${metrics.unit} supera el tope de ${cap}${metrics.unit} ` +
-          `para ${coord.discipline_code}/${coord.zone_code} (doctrina §2.1)`,
+        `tramo continuo de ${metrics.longestBoutSeconds}${metrics.unit} supera el tope de ${tope.cap}${metrics.unit} ` +
+          `para ${coord.discipline_code}/${coord.zone_code} (${tope.fuente})`,
       );
     }
   }

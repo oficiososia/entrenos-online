@@ -32,13 +32,25 @@
  * entreno:
  *
  *   · EJE VOLUMEN     — mismos ratios, más metros.
- *   · EJE CONTINUIDAD — la pieza más larga crece (y las demás con ella, por sus
- *                       ratios) manteniendo el volumen: la rampa se ABRE.
+ *   · EJE CONTINUIDAD — las piezas crecen todas a la vez (por sus ratios)
+ *                       manteniendo el volumen: la rampa se ABRE y el trabajo
+ *                       queda repartido en menos trozos.
  *
- * Y la continuidad de una composición es la misma medida de siempre —pieza más
- * larga / volumen— así que `measureHardness` la sabe leer sin cambios.
+ * ── La coordenada de FILA (cambiada el 2026-08-15) ──────────────────────────
+ * Era «pieza más larga / volumen». Sobre las composiciones esa medida NO
+ * separa: `3x100 + 12x25` y `6x100` son 600 m con un trozo máximo de 100, o
+ * sea la MISMA fila, aunque el primero sea el extremo fraccionado de su
+ * escalera y el segundo el continuo. Ahora es `1 / piezas efectivas`, que sí
+ * ve el reparto y coincide con la anterior cuando las piezas son iguales. La
+ * fórmula, la medición que la motivó y por qué `hardness.continuity` NO cambia
+ * con ella están en `lib/workouts/hardness.ts` (`effectivePieces` /
+ * `shapeContinuity`), que es el ÚNICO sitio donde se calcula: aquí solo se
+ * llama. Había cuatro copias de la fórmula vieja repartidas por el repo y esa
+ * es precisamente la avería que no se puede repetir.
  */
 
+import { sameContinuity } from "@/lib/workouts/cell-matrix";
+import { shapeContinuity } from "@/lib/workouts/hardness";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 
 /** Una sub-serie: `reps × piece` en la zona objetivo. */
@@ -61,8 +73,25 @@ export interface CompositionPart {
 export interface Composition {
   parts: CompositionPart[];
   volume: number;
-  /** pieza más larga / volumen — la coordenada de FILA, igual que siempre. */
+  /**
+   * La coordenada de FILA = `shapeContinuity` de sus trozos (1 / piezas
+   * efectivas). Con piezas iguales vale 1/n, igual que la medida anterior.
+   */
   continuity: number;
+}
+
+/**
+ * Los trozos de una composición, uno por repetición: `3x100 + 2x50` son
+ * [100,100,100,50,50]. Es lo que `shapeContinuity` mide, y expandirlo aquí
+ * —en vez de reimplementar la suma de cuadrados— es lo que mantiene UNA sola
+ * fórmula en el repo.
+ */
+export function tramosDeComposicion(parts: readonly CompositionPart[]): number[] {
+  const out: number[] = [];
+  for (const p of parts) {
+    for (let i = 0; i < p.reps; i++) out.push(p.piece);
+  }
+  return out;
 }
 
 /**
@@ -185,8 +214,7 @@ export function readComposition(
   if (parts.length === 0) return null;
   const volume = parts.reduce((s, p) => s + p.reps * p.piece, 0);
   if (volume <= 0) return null;
-  const longest = Math.max(...parts.map((p) => p.piece));
-  return { parts, volume, continuity: longest / volume };
+  return { parts, volume, continuity: shapeContinuity(tramosDeComposicion(parts)) };
 }
 
 /** Extrae la plantilla adimensional de una composición. */
@@ -268,18 +296,48 @@ export function buildComposition(
   // valor deja el sistema sin solución con demasiada frecuencia: a 2250 m con
   // continuidad 0,25 las piezas salen [275, 400, 550] y `275a + 400b + 550c =
   // 2250` no tiene solución entera, así que la casilla se perdía por
-  // aritmética, no por doctrina. Se prueban varios escalones alrededor del
-  // ideal y gana el que menos desvíe la continuidad pedida.
-  const longestIdeal = targetContinuity * volume;
-  const base = Math.round(longestIdeal / quantum) * quantum;
+  // aritmética, no por doctrina.
+  //
+  // ── Cómo se busca (reescrito el 2026-08-15) ─────────────────────────────
+  // Antes se probaban DOS escalones de `quantum` a cada lado de una pieza larga
+  // "ideal" `L = continuidad × volumen`. Con la coordenada de fila nueva ese
+  // ideal ya no es ese —ver abajo— y, sobre todo, la ventana era el sitio
+  // equivocado donde poner el criterio: lo que decide si una casilla vale es si
+  // CAE EN SU FILA, no si su pieza larga quedó cerca de una estimación.
+  //
+  // Ahora se recorre TODA la pieza larga legal (de `minPiece` a `maxPiece`, en
+  // pasos de `quantum` — como mucho unas decenas de candidatas) y se descarta
+  // sin contemplaciones la que se sale de la banda de la fila, con la MISMA
+  // tolerancia que usa el verificador (`CONTINUITY_MATCH_RATIO`, ±15%
+  // relativo). Así:
+  //   · desaparece un número mágico que decidía en silencio qué casillas
+  //     existían;
+  //   · `buildComposition` NO PUEDE devolver una casilla de otra fila. Antes
+  //     podía, y esa es exactamente la avería que `verifyCompositionText`
+  //     acababa de empezar a cazar aguas abajo: mejor no fabricarla.
+  // `null` sigue siendo una respuesta legítima: esa forma, a ese volumen, en esa
+  // fila, no existe. Se dice y la casilla se queda en blanco.
+  //
+  // Y POR QUÉ NO BASTABA MOVER EL CENTRO. Con la coordenada nueva —1/piezas
+  // efectivas, ver `hardness.shapeContinuity`— la relación con la pieza larga
+  // `L` sigue siendo cerrada mientras el reparto siga la plantilla: si cada
+  // parte aporta `share_i` del volumen con piezas `ratio_i · L`, entonces
+  //
+  //     coordenada = Σ(share_i · ratio_i) · L / volumen = f · L / volumen
+  //
+  // o sea `L = continuidad · volumen / f`. Con UNA sola parte f=1 y eso es
+  // exactamente el `L = c · V` de antes; con una rampa f < 1, y la pieza larga
+  // tiene que ser MAYOR para llegar a la misma fila. Con la pirámide suya
+  // (0,50 · 0,75 · 1,00) sale f = 0,806: un 24% de desplazamiento, más que la
+  // ventana entera de ±2 escalones que había. Recorrerlo todo evita depender de
+  // que ese cálculo sea exacto cuando el redondeo a piscina lo deforma.
 
   let mejor: CompositionPart[] | null = null;
   let mejorError = Infinity;
 
-  for (let paso = -LONGEST_SEARCH; paso <= LONGEST_SEARCH; paso++) {
-    const longest = Math.min(maxPiece, Math.max(minPiece, base + paso * quantum));
-    if (longest < minPiece || longest > maxPiece) continue;
-
+  const primera = Math.max(quantum, Math.ceil(minPiece / quantum) * quantum);
+  const ultima = Math.floor(Math.min(maxPiece, volume) / quantum) * quantum;
+  for (let longest = primera; longest <= ultima; longest += quantum) {
     const pieces = template.pieceRatios.map((r) =>
       Math.max(minPiece, Math.min(maxPiece, snapPiece(r * longest, opts.allowedPieces, quantum))),
     );
@@ -287,19 +345,34 @@ export function buildComposition(
     // es la forma de la semilla: es una serie simple disfrazada.
     if (k > 1 && new Set(pieces).size === 1 && new Set(template.pieceRatios).size > 1) continue;
 
-    // Penaliza alejarse de la continuidad pedida, para que el margen de
-    // búsqueda no se convierta en licencia para devolver otra fila.
-    const penal = Math.abs(longest / volume - targetContinuity) / Math.max(targetContinuity, 1e-9);
-    buscarReps(pieces, penal);
+    buscarReps(pieces);
   }
 
   if (!mejor) return null;
   const parts = mejor as CompositionPart[];
   const vol = parts.reduce((s, p) => s + p.reps * p.piece, 0);
-  return { parts, volume: vol, continuity: Math.max(...parts.map((p) => p.piece)) / vol };
+  return { parts, volume: vol, continuity: shapeContinuity(tramosDeComposicion(parts)) };
 
-  function buscarReps(pieces: number[], penal: number) {
+  function buscarReps(pieces: number[]) {
   const repsIdeales = template.shares.map((s, i) => (s * volume) / pieces[i]!);
+
+  /**
+   * Penalización por alejarse de la fila pedida, EXACTA — y `null` si se sale
+   * de la banda, que significa DESCARTAR.
+   *
+   * Antes se estimaba antes de conocer las repeticiones (`pieza larga /
+   * volumen`), que con la coordenada nueva ya no basta: 1/piezas efectivas
+   * depende también de cuántas repeticiones lleva cada parte. Se calcula aquí,
+   * donde ya se sabe, y con la MISMA tolerancia que aplica el verificador — si
+   * se generase con una vara y se juzgara con otra, la mitad de las casillas
+   * nacerían ya rechazadas.
+   */
+  const penalDe = (reps: readonly number[]): number | null => {
+    const partes = reps.map((r, i) => ({ reps: r, piece: pieces[i]! }));
+    const real = shapeContinuity(tramosDeComposicion(partes));
+    if (!sameContinuity(real, targetContinuity)) return null;
+    return Math.abs(real - targetContinuity) / Math.max(targetContinuity, 1e-9);
+  };
 
   const recorrer = (idx: number, acumulado: number, elegidas: number[]) => {
     if (idx === k - 1) {
@@ -318,6 +391,8 @@ export function buildComposition(
       // de dispersión) para que gane siempre sobre una mejora marginal del
       // reparto: entre `2x250·2x375·2x500` y `1x250·2x375·2x500` la primera es
       // su pirámide y la segunda no, aunque la segunda cuadre mejor el volumen.
+      const penal = penalDe(reps);
+      if (penal === null) return; // fuera de su fila: no es esta casilla
       const dispersión = template.equalReps ? Math.max(...reps) - Math.min(...reps) : 0;
       const error =
         reps.reduce(
@@ -350,7 +425,8 @@ export function buildComposition(
     if (volume % pieces[0]! !== 0) return;
     const reps = volume / pieces[0]!;
     if (reps < 1 || reps > maxTotalReps) return;
-    if (penal < mejorError) {
+    const penal = penalDe([reps]);
+    if (penal !== null && penal < mejorError) {
       mejorError = penal;
       mejor = [{ reps, piece: pieces[0]!, restSeconds: template.restSeconds[0] }];
     }
@@ -360,13 +436,6 @@ export function buildComposition(
   }
 }
 
-/**
- * Cuántos escalones de `quantum` se prueban a cada lado de la pieza larga
- * ideal. Dos son suficientes para que el sistema tenga solución casi siempre
- * sin que la casilla acabe en una fila que no es la suya (la penalización de
- * continuidad se encarga de eso).
- */
-const LONGEST_SEARCH = 2;
 
 /** Notación del entrenador para una composición: partes unidas por ` · `. */
 export function formatComposition(

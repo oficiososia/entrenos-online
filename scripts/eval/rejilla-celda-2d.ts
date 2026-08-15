@@ -32,7 +32,18 @@
  *
  *   npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/rejilla-celda-2d.ts
  *
- * Env: LADDER_MODEL (def gpt-5.6-terra) · PASO (def 0.10 = +10% por escalón).
+ * Env:
+ *   LADDER_MODEL  (def gpt-5.6-terra)
+ *   PASO          escalón del eje de volumen. **Ya no es un número suelto**: si
+ *                 se da, SUSTITUYE la tabla por nivel por una uniforme con ese
+ *                 valor. Sin él manda `STEP_RATIO_BY_LEVEL`, el parámetro por
+ *                 nivel de `lib/workouts/cell-matrix.ts`, que es donde el
+ *                 entrenador lo calibra. Antes este script escribía `0.1` a
+ *                 mano y la tabla documentada no la aplicaba nadie.
+ *   TABLA_ESCALON `catalogo` usa su curva medida por nivel
+ *                 (`STEP_RATIO_BY_LEVEL_CATALOGO_COACH`, +14,3% de mediana);
+ *                 `calendario` usa su ×1,20 de planificación. Sin valor, la de
+ *                 la literatura.
  */
 
 import * as dotenv from "dotenv";
@@ -43,21 +54,52 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { generateCellMatrix, type CellMatrixProposal } from "@/lib/ai/cell-matrix-generator";
+import {
+  generateCellMatrix,
+  pisoDescansoDeCelda,
+  pisoDesmentidoPorElEntrenador,
+  type CellMatrixProposal,
+} from "@/lib/ai/cell-matrix-generator";
 import {
   buildCellMatrixSkeleton,
   volumeSteps,
+  uniformStepRatios,
+  STEP_RATIO_BY_LEVEL,
+  STEP_RATIO_BY_LEVEL_CATALOGO_COACH,
+  STEP_RATIO_BY_LEVEL_CALENDARIO_COACH,
   type CellMatrixSkeleton,
+  type StepRatioByLevel,
 } from "@/lib/workouts/cell-matrix";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 
 const MODEL = process.env.LADDER_MODEL ?? "gpt-5.6-terra";
-/** Incremento por escalón del eje de volumen, en tanto por uno. */
-const PASO = Number(process.env.PASO ?? 0.1);
 const COACH_USER_ID = "9388b85d-83e4-49c9-8627-af64c789cb37";
 const POOL = 25;
+/** Columnas de volumen además de la base. */
+const COLUMNAS = 2;
+
+/**
+ * La tabla de escalón POR NIVEL que se va a usar. El script ya no tiene un
+ * número propio: o es la del módulo, o es una de las suyas, o es el override
+ * de `PASO` — pero siempre pasa por `stepRatioForLevel`.
+ */
+const TABLA: StepRatioByLevel = process.env.PASO
+  ? uniformStepRatios(Number(process.env.PASO))
+  : process.env.TABLA_ESCALON === "catalogo"
+    ? STEP_RATIO_BY_LEVEL_CATALOGO_COACH
+    : process.env.TABLA_ESCALON === "calendario"
+      ? STEP_RATIO_BY_LEVEL_CALENDARIO_COACH
+      : STEP_RATIO_BY_LEVEL;
+
+const TABLA_NOMBRE = process.env.PASO
+  ? `override PASO=${process.env.PASO}`
+  : process.env.TABLA_ESCALON === "catalogo"
+    ? "su catálogo, medido por nivel"
+    : process.env.TABLA_ESCALON === "calendario"
+      ? "su calendario (×1,20)"
+      : "literatura (+10%, Frandsen 2025)";
 
 interface Escenario {
   etiqueta: string;
@@ -70,8 +112,13 @@ interface Escenario {
   minPiece: number;
   /** Tope de tramo continuo de la zona (doctrina). Sin tope = sin límite. */
   maxPiece?: number;
-  /** Descanso real mínimo de la zona, en segundos. */
-  restFloorSeconds: number;
+  /**
+   * El piso de descanso NO va aquí. Estaba, con `restFloorSeconds: 10` repetido
+   * en los cinco escenarios —tres de ellos de **Z4**, donde el canon dice 5—, y
+   * ese 10 es el que hizo que el modelo corrigiese el `18x50Z4 r=8"` suyo a
+   * `r=10"`. Ahora lo deriva el generador de la zona (`pisoDescansoDeCelda` →
+   * `zoneRestFloorSeconds`), que es donde él lo calibra.
+   */
   /** Volumen base fijo, o el id del entreno del que medirlo. */
   volumenBase: number | { desdeWorkout: number };
   referencias?: string[];
@@ -86,7 +133,6 @@ const ESCENARIOS: Escenario[] = [
     objective_code: "desarrollo_activar",
     level_n: 5,
     minPiece: 100,
-    restFloorSeconds: 10,
     volumenBase: 1000,
     referencias: ["10x100Z3 c/2'"],
   },
@@ -98,7 +144,6 @@ const ESCENARIOS: Escenario[] = [
     objective_code: "desarrollo_generico",
     level_n: 5,
     minPiece: 100,
-    restFloorSeconds: 10,
     volumenBase: 1000,
   },
   {
@@ -116,7 +161,6 @@ const ESCENARIOS: Escenario[] = [
     // un tramo continuo de Z4 en un main repetible ≤ ~800 m. La v2 sin este
     // tope propuso `1x1700Z4`.
     maxPiece: 800,
-    restFloorSeconds: 10,
     volumenBase: { desdeWorkout: 3575 },
   },
   {
@@ -133,7 +177,6 @@ const ESCENARIOS: Escenario[] = [
     level_n: 7,
     minPiece: 50,
     maxPiece: 800,
-    restFloorSeconds: 10,
     volumenBase: { desdeWorkout: 3578 },
   },
   {
@@ -150,7 +193,6 @@ const ESCENARIOS: Escenario[] = [
     level_n: 7,
     minPiece: 50,
     maxPiece: 800,
-    restFloorSeconds: 10,
     volumenBase: { desdeWorkout: 3567 },
   },
 ];
@@ -187,13 +229,21 @@ async function volumenDeWorkout(
 
 function renderEsqueleto(sk: CellMatrixSkeleton, pasos: ReturnType<typeof volumeSteps>): string[] {
   const L: string[] = [];
-  L.push(`**Escalones de volumen** (paso pedido +${Math.round(PASO * 100)}%, redondeado a ${POOL} m):\n`);
-  L.push(`| Volumen | Incremento real | Formas que admite |`);
-  L.push(`|---|---|---|`);
+  const primero = pasos[0]!;
+  L.push(
+    `**Escalones de volumen** — escalón de **N${primero.levelN}: +${(primero.ratio * 100).toFixed(1)}%** ` +
+      `(tabla: ${TABLA_NOMBRE}), redondeado a ${POOL} m:\n`,
+  );
+  L.push(`| Volumen | Incremento pedido | Incremento real | Formas que admite |`);
+  L.push(`|---|---|---|---|`);
   for (const p of pasos) {
-    L.push(`| ${p.volume} m | ${p.nominal === 0 ? "base" : `+${(p.real * 100).toFixed(1)}%`} | ${p.shapes} |`);
+    L.push(
+      `| ${p.volume} m | ${p.nominal === 0 ? "base" : `+${(p.nominal * 100).toFixed(1)}%`} | ` +
+        `${p.nominal === 0 ? "—" : `+${(p.real * 100).toFixed(1)}%`} | ${p.shapes} |`,
+    );
   }
   L.push("");
+  for (const a of [...new Set(pasos.flatMap((p) => p.avisos))]) L.push(`> ⚠ ${a}\n`);
   L.push(`**${sk.rows.length} filas**, salidas de la geometría (no de la convención de 10).\n`);
   if (sk.avisos.length > 0) {
     L.push(`Avisos del esqueleto:\n`);
@@ -216,20 +266,24 @@ function renderMatriz(sk: CellMatrixSkeleton, prop: CellMatrixProposal): string[
       if (!shape) return "—";
       const c = porClave.get(`${i + 1}:${j + 1}`);
       if (!c) return `_(falta)_`;
-      return `\`${c.text}\`${c.violaciones.length ? " ⚠" : ""}`;
+      return `\`${c.text}\`${c.violaciones.length ? " ⚠" : ""}${c.avisos.length ? " ⓘ" : ""}`;
     });
     L.push(`| ${row.targetContinuity.toFixed(2)} | ${celdas.join(" | ")} |`);
   });
   L.push("");
 
   const malas = prop.cells.filter((c) => c.violaciones.length > 0);
+  const avisadas = prop.cells.filter((c) => c.avisos.length > 0);
   L.push(
     malas.length === 0
-      ? `**Verificación: las ${prop.cells.length} casillas cuadran.** Forma, volumen, continuidad y notación.`
+      ? `**Verificación: las ${prop.cells.length} casillas cuadran.** Forma, volumen, continuidad (contra la ETIQUETA de su fila), piso de descanso de la zona, notación — y ninguna se repite.`
       : `**Verificación: ${malas.length} de ${prop.cells.length} casillas fallan.**`,
   );
   for (const c of malas) {
     L.push(`- fila ${c.row}, columna ${c.col} — \`${c.text}\`: ${c.violaciones.join(" · ")}`);
+  }
+  for (const c of avisadas) {
+    L.push(`- ⓘ fila ${c.row}, columna ${c.col} — \`${c.text}\`: ${c.avisos.join(" · ")}`);
   }
   if (prop.faltantes.length > 0) {
     L.push(`- **${prop.faltantes.length} casillas no devueltas**: ${prop.faltantes.map((f) => `(${f.row},${f.col})`).join(", ")}`);
@@ -242,7 +296,10 @@ function renderMatriz(sk: CellMatrixSkeleton, prop: CellMatrixProposal): string[
 async function main() {
   const supabase = sb();
   const runId = `matriz-v2-${process.pid}`;
-  console.log(`modelo=${MODEL} · paso=+${Math.round(PASO * 100)}% · run_id=${runId}\n`);
+  console.log(
+    `modelo=${MODEL} · escalón por nivel: ${TABLA_NOMBRE} ` +
+      `[${TABLA.map((r, i) => `N${i + 1}:+${(r * 100).toFixed(1)}%`).join(" ")}] · run_id=${runId}\n`,
+  );
 
   const out: string[] = [];
   out.push(`# La matriz de una celda — segunda tirada, con el motor arreglado\n`);
@@ -257,6 +314,11 @@ async function main() {
     out.push(`## ${esc.etiqueta} — ${esc.descripcion}\n`);
 
     let base: number;
+    // Los textos SUYOS de esta celda. Van al generador: además de dar estilo,
+    // son la vara con la que se decide si un incumplimiento del piso de
+    // descanso es un fallo de la casilla o una señal de que el piso está mal
+    // calibrado. Antes la semilla se leía, se imprimía y NO se le pasaba.
+    let referencias: string[] = esc.referencias ? [...esc.referencias] : [];
     try {
       if (typeof esc.volumenBase === "number") {
         base = esc.volumenBase;
@@ -265,8 +327,22 @@ async function main() {
           supabase, esc.volumenBase.desdeWorkout, esc.discipline_code, esc.zone_code,
         );
         base = volumen;
+        referencias = [...referencias, texto];
         out.push(`Semilla: \`${texto}\` → **${base} m medidos en ${esc.zone_code}**.\n`);
         console.log(`   semilla: "${texto}" → ${base} m`);
+      }
+      const piso = pisoDescansoDeCelda(esc.discipline_code, esc.zone_code);
+      const desmentido = pisoDesmentidoPorElEntrenador(referencias, esc.discipline_code, esc.zone_code);
+      out.push(
+        `Piso de descanso ${esc.zone_code}: **${piso ?? "sin medir"}${piso !== null ? '"' : ""}** ` +
+          `(derivado de \`zoneRestFloorSeconds\`, no escrito en este script).\n`,
+      );
+      if (desmentido) {
+        out.push(
+          `> ⓘ **Lo desmienten sus propios entrenos**: escribe \`${desmentido.ejemplo}\` en ${esc.zone_code}, ` +
+            `por debajo del piso de ${desmentido.piso}". Las casillas que bajen hasta ahí salen como AVISO (ⓘ), ` +
+            `no como fallo: lo que está en cuestión es el parámetro, y lo calibra él.\n`,
+        );
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -275,10 +351,13 @@ async function main() {
       continue;
     }
 
-    const pasos = volumeSteps(base, [PASO, PASO], POOL, {
-      minPiece: esc.minPiece,
-      maxPiece: esc.maxPiece,
-    });
+    // El escalón sale del NIVEL de la celda, no de una constante del script.
+    const pasos = volumeSteps(
+      base,
+      { levelN: esc.level_n, columns: COLUMNAS, table: TABLA },
+      POOL,
+      { minPiece: esc.minPiece, maxPiece: esc.maxPiece },
+    );
     const sk = buildCellMatrixSkeleton({
       volumes: pasos.map((p) => p.volume),
       quantum: POOL,
@@ -297,8 +376,7 @@ async function main() {
           objective_code: esc.objective_code,
           level_n: esc.level_n,
           skeleton: sk,
-          restFloorSeconds: esc.restFloorSeconds,
-          referencias: esc.referencias,
+          referencias,
         },
         { modelId: MODEL, usageUserId: COACH_USER_ID, usageMetadata: { run_id: runId, caso: esc.etiqueta } },
       );

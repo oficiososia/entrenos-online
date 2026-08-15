@@ -4,13 +4,23 @@ import {
   buildCellMatrixSkeleton,
   validShapes,
   volumeSteps,
+  stepRatioForLevel,
+  avisoDeEscalon,
+  uniformStepRatios,
   DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
+  NIVELES,
+  STEP_RATIO_BY_LEVEL,
+  STEP_RATIO_BY_LEVEL_CATALOGO_COACH,
+  STEP_RATIO_BY_LEVEL_CALENDARIO_COACH,
+  STEP_RATIO_EVIDENCE_RANGE,
+  COACH_CALENDAR_STEP_RATIO,
   STEP_TOLERANCE,
   STEP_BAND,
   VOLUME_TOLERANCE,
   sameContinuity,
 } from "@/lib/workouts/cell-matrix";
+import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
 it("el escalón por defecto es +10%, el techo de la banda más segura de Frandsen 2025", () => {
   expect(DEFAULT_STEP_RATIO).toBe(0.1);
@@ -113,10 +123,12 @@ describe("buildCellMatrixSkeleton", () => {
 
 describe("volumeSteps", () => {
   const OPTS = { minPiece: 100 };
+  /** Un nivel cualquiera; con la tabla por defecto los diez valen +10%. */
+  const N5 = { levelN: 5, columns: 1 };
 
   it("el incremento es PROPORCIONAL: al doble de base, el doble de metros", () => {
-    const chico = volumeSteps(1000, [0.1], 25, OPTS);
-    const grande = volumeSteps(2000, [0.1], 25, OPTS);
+    const chico = volumeSteps(1000, N5, 25, OPTS);
+    const grande = volumeSteps(2000, N5, 25, OPTS);
     const subeChico = chico[1]!.volume - 1000;
     const subeGrande = grande[1]!.volume - 2000;
     expect(subeGrande).toBeGreaterThan(subeChico);
@@ -125,11 +137,16 @@ describe("volumeSteps", () => {
     expect(grande[1]!.real).toBeGreaterThanOrEqual(0.05);
   });
 
-  it("el incremento real cae en la banda defendible (5-15% cuando se pide 10%)", () => {
+  it("el incremento real cae en la banda del escalón pedido, sea cual sea", () => {
+    // Se compara contra el ratio RESUELTO, no contra un 0,1 escrito aquí: si él
+    // recalibra la tabla el test sigue midiendo la relación, que es lo que la
+    // banda promete, y no un número que se quedaría obsoleto en silencio.
     for (const base of [800, 1000, 1400, 1750, 2400]) {
-      for (const p of volumeSteps(base, [0.1, 0.1], 25, OPTS).slice(1)) {
-        expect(p.real).toBeGreaterThanOrEqual(0.1 * STEP_BAND[0] - 1e-9);
-        expect(p.real).toBeLessThanOrEqual(0.1 * STEP_BAND[1] + 1e-9);
+      const pasos = volumeSteps(base, { levelN: 5, columns: 2 }, 25, OPTS);
+      const ratio = pasos[0]!.ratio;
+      for (const p of pasos.slice(1)) {
+        expect(p.real).toBeGreaterThanOrEqual(ratio * STEP_BAND[0] - 1e-9);
+        expect(p.real).toBeLessThanOrEqual(ratio * STEP_BAND[1] + 1e-9);
       }
     }
   });
@@ -147,14 +164,15 @@ describe("volumeSteps", () => {
   it("ningún volumen de la banda conserva más filas que el elegido", () => {
     const OPTS4 = { minPiece: 50, maxPiece: 800 };
     for (const base of [1400, 1000, 1800, 2000]) {
-      const elegido = volumeSteps(base, [0.1], 25, OPTS4)[1]!;
+      const elegido = volumeSteps(base, N5, 25, OPTS4)[1]!;
       const previas = validShapes(base, 25, 50, DEFAULT_MAX_REPS, 800).map((s) => s.continuity);
       const conserva = (v: number) => {
         const formas = validShapes(v, 25, 50, DEFAULT_MAX_REPS, 800);
         return previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length;
       };
-      const lo = Math.ceil((base * (1 + 0.1 * STEP_BAND[0])) / 25) * 25;
-      const hi = Math.floor((base * (1 + 0.1 * STEP_BAND[1])) / 25) * 25;
+      const ratio = stepRatioForLevel(N5.levelN);
+      const lo = Math.ceil((base * (1 + ratio * STEP_BAND[0])) / 25) * 25;
+      const hi = Math.floor((base * (1 + ratio * STEP_BAND[1])) / 25) * 25;
       for (let v = lo; v <= hi; v += 25) {
         expect(conserva(elegido.volume)).toBeGreaterThanOrEqual(conserva(v));
       }
@@ -164,7 +182,7 @@ describe("volumeSteps", () => {
   it("elige el volumen que ALINEA con la columna anterior, no el que más formas tiene", () => {
     // Desde 1000 m, 1050 admite 5 formas y 1100 solo 4 — pero 1050 casi no
     // comparte continuidades con 1000 y parte las filas. Debe ganar 1100.
-    const pasos = volumeSteps(1000, [0.1], 25, OPTS);
+    const pasos = volumeSteps(1000, N5, 25, OPTS);
     expect(pasos[1]!.volume).toBe(1100);
     expect(pasos[1]!.aligned).toBeGreaterThanOrEqual(3);
   });
@@ -173,21 +191,200 @@ describe("volumeSteps", () => {
     // 1550 solo admite `2x775` y `1x1550` con pieza ≥100: la columna salía con
     // `2x775` repetido en cuatro filas. Desde 1400 al +10%, 1550 está en banda
     // pero debe perder frente a un volumen con más formas.
-    const pasos = volumeSteps(1400, [0.1], 25, OPTS);
+    const pasos = volumeSteps(1400, N5, 25, OPTS);
     expect(pasos[1]!.volume).not.toBe(1550);
     expect(pasos[1]!.shapes).toBeGreaterThanOrEqual(3);
   });
 
   it("compone sobre el escalón anterior, no sobre la base", () => {
-    const pasos = volumeSteps(1000, [0.1, 0.1], 25, OPTS);
+    const pasos = volumeSteps(1000, { levelN: 5, columns: 2 }, 25, OPTS);
     expect(pasos[2]!.volume).toBeGreaterThan(pasos[1]!.volume);
     expect(pasos[2]!.real).toBeCloseTo(pasos[2]!.volume / pasos[1]!.volume - 1, 9);
   });
 
   it("todo escalón cae en el múltiplo de piscina", () => {
-    for (const p of volumeSteps(1750, [0.07, 0.07, 0.07], 25, OPTS)) {
+    const tabla = uniformStepRatios(0.07);
+    for (const p of volumeSteps(1750, { levelN: 5, columns: 3, table: tabla }, 25, OPTS)) {
       expect(p.volume % 25).toBe(0);
     }
+  });
+});
+
+/* ========================================================================== */
+/* EL ESCALÓN POR NIVEL: que exista no basta — tiene que EJECUTARSE           */
+/* ========================================================================== */
+
+describe("el escalón del eje de volumen es un parámetro POR NIVEL", () => {
+  it("la tabla tiene una fila por nivel de la base (10, N1..N10)", () => {
+    expect(NIVELES).toBe(10);
+    expect(STEP_RATIO_BY_LEVEL).toHaveLength(NIVELES);
+    expect(STEP_RATIO_BY_LEVEL_CATALOGO_COACH).toHaveLength(NIVELES);
+    expect(STEP_RATIO_BY_LEVEL_CALENDARIO_COACH).toHaveLength(NIVELES);
+  });
+
+  it("el default es el de la literatura, uniforme, y NO inventa una curva por nivel", () => {
+    // Que el parámetro se pueda fijar por nivel no significa que deba variar:
+    // eso lo decide él. Si algún día estos diez dejan de ser iguales, que sea
+    // porque alguien lo escribió a propósito y este test se lo dijo.
+    expect([...STEP_RATIO_BY_LEVEL]).toEqual(new Array(NIVELES).fill(DEFAULT_STEP_RATIO));
+  });
+
+  it("lee la fila que toca: N1 es la primera y N10 la última", () => {
+    const tabla = [0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14] as const;
+    expect(stepRatioForLevel(1, tabla)).toBeCloseTo(0.05, 9);
+    expect(stepRatioForLevel(7, tabla)).toBeCloseTo(0.11, 9);
+    expect(stepRatioForLevel(10, tabla)).toBeCloseTo(0.14, 9);
+  });
+
+  it("un nivel que no existe REVIENTA en vez de caer calladamente en N10", () => {
+    for (const malo of [0, 11, -1, 5.5, NaN]) {
+      expect(() => stepRatioForLevel(malo)).toThrow(RangeError);
+    }
+    expect(() => stepRatioForLevel(1)).not.toThrow();
+    expect(() => stepRatioForLevel(10)).not.toThrow();
+  });
+
+  it("su ×1,20 de calendario NO se re-teclea: sale de LADDER_DOCTRINE", () => {
+    // La sexta copia de un número de doctrina es cómo empiezan las divergencias
+    // de este repositorio. Si él mueve la doctrina de escaleras, esto se mueve.
+    expect(COACH_CALENDAR_STEP_RATIO).toBeCloseTo(LADDER_DOCTRINE.volumeStepRatio - 1, 9);
+    expect(STEP_RATIO_BY_LEVEL_CALENDARIO_COACH[4]).toBeCloseTo(COACH_CALENDAR_STEP_RATIO, 9);
+  });
+
+  it("su catálogo medido SÍ varía por nivel, y por eso sirve para probar el eje", () => {
+    const curva = [...STEP_RATIO_BY_LEVEL_CATALOGO_COACH];
+    expect(new Set(curva).size).toBeGreaterThan(1);
+    // Medido 2026-08-15 (scripts/tmp-medir-escalon-volumen-por-nivel.ts):
+    // 987 transiciones que suben, mediana global ×1,143. Ningún nivel se sale
+    // de la horquilla 11-17%.
+    for (const r of curva) {
+      expect(r).toBeGreaterThanOrEqual(0.11);
+      expect(r).toBeLessThanOrEqual(0.17);
+    }
+  });
+
+  describe("el aviso de horquilla se EJECUTA, y su condición puede ser falsa", () => {
+    it("NO salta con la tabla en uso (+10%): está dentro de la evidencia", () => {
+      for (let n = 1; n <= NIVELES; n++) expect(avisoDeEscalon(n)).toBeNull();
+      const [lo, hi] = STEP_RATIO_EVIDENCE_RANGE;
+      expect(DEFAULT_STEP_RATIO).toBeGreaterThanOrEqual(lo);
+      expect(DEFAULT_STEP_RATIO).toBeLessThanOrEqual(hi);
+    });
+
+    it("SALTA con su ×1,20 de calendario, que es +20% y se sale por arriba", () => {
+      const aviso = avisoDeEscalon(5, STEP_RATIO_BY_LEVEL_CALENDARIO_COACH);
+      expect(aviso).toContain("+20.0%");
+      expect(aviso).toContain("fuera de la horquilla");
+    });
+
+    it("SALTA también por abajo (+2%), no solo por arriba", () => {
+      expect(avisoDeEscalon(3, uniformStepRatios(0.02))).toContain("fuera de la horquilla");
+    });
+
+    it("con su catálogo medido salta en UN nivel: N5 (+16,7%) pasa del 15%", () => {
+      // Esto no es un fallo del código: es el dato. Nueve de sus diez niveles
+      // caben en la horquilla de la literatura y N5 se sale por arriba. Queda
+      // fijado en un test para que la próxima medición tenga que dar la cara si
+      // lo cambia — y para que él lo vea al elegir tabla.
+      const saltan: number[] = [];
+      for (let n = 1; n <= NIVELES; n++) {
+        if (avisoDeEscalon(n, STEP_RATIO_BY_LEVEL_CATALOGO_COACH) !== null) saltan.push(n);
+      }
+      expect(saltan).toEqual([5]);
+    });
+
+    it("el aviso VIAJA en cada columna del eje, no se queda en la función", () => {
+      const OPTS = { minPiece: 100 };
+      const conAviso = volumeSteps(
+        1000,
+        { levelN: 5, columns: 2, table: STEP_RATIO_BY_LEVEL_CALENDARIO_COACH },
+        25,
+        OPTS,
+      );
+      expect(conAviso.every((p) => p.avisos.some((a) => a.includes("fuera de la horquilla")))).toBe(true);
+      const sinAviso = volumeSteps(1000, { levelN: 5, columns: 2 }, 25, OPTS);
+      expect(sinAviso.every((p) => p.avisos.every((a) => !a.includes("fuera de la horquilla")))).toBe(true);
+    });
+  });
+
+  describe("STEP_TOLERANCE deja de ser decorativa: avisa de lo que no se ha podido dar", () => {
+    const OPTS = { minPiece: 50, maxPiece: 800 };
+    const desvio = (p: { real: number; nominal: number }) => Math.abs(p.real - p.nominal);
+
+    it("avisa cuando el eje no da lo pedido: a 1400 m se pide +10% y salen +14,3%", () => {
+      const pasos = volumeSteps(1400, { levelN: 5, columns: 1 }, 25, OPTS);
+      const col = pasos[1]!;
+      expect(col.volume).toBe(1600);
+      expect(col.real).toBeCloseTo(1600 / 1400 - 1, 9);
+      expect(desvio(col)).toBeGreaterThan(STEP_TOLERANCE);
+      expect(col.avisos.some((a) => a.includes("se pidió +10.0% y el eje da +14.3%"))).toBe(true);
+    });
+
+    it("NO avisa cuando el eje sí da lo pedido: a 1000 m el +10% sale clavado", () => {
+      const col = volumeSteps(1000, { levelN: 5, columns: 1 }, 25, OPTS)[1]!;
+      expect(col.volume).toBe(1100);
+      expect(desvio(col)).toBeLessThanOrEqual(STEP_TOLERANCE);
+      expect(col.avisos).toEqual([]);
+    });
+
+    it("el aviso y el desvío no se contradicen NUNCA, sobre bases reales", () => {
+      // La regla y su condición, atadas: si hay aviso hay desvío y al revés.
+      for (const base of [1000, 1200, 1400, 1600, 1800, 2000, 2400]) {
+        for (const p of volumeSteps(base, { levelN: 5, columns: 2 }, 25, OPTS).slice(1)) {
+          const dice = p.avisos.some((a) => a.includes("de margen"));
+          expect(dice).toBe(desvio(p) > STEP_TOLERANCE);
+        }
+      }
+    });
+  });
+
+  describe("EL PARÁMETRO SE USA DE VERDAD, de punta a punta", () => {
+    const OPTS = { minPiece: 50, maxPiece: 800 };
+    /** Escalones separados a propósito: +6% en N2, +14% en N8. */
+    const TABLA = [0.1, 0.06, 0.1, 0.1, 0.1, 0.1, 0.1, 0.14, 0.1, 0.1] as const;
+
+    it("cambiar la fila del nivel CAMBIA los volúmenes de la matriz", () => {
+      // Si `volumeSteps` aceptara el nivel y luego siguiera con la constante,
+      // estas dos listas saldrían idénticas. Es el fallo que este repositorio
+      // repite: un parámetro que se acepta, se documenta y no se aplica.
+      const lento = volumeSteps(1400, { levelN: 2, columns: 2, table: TABLA }, 25, OPTS);
+      const rapido = volumeSteps(1400, { levelN: 8, columns: 2, table: TABLA }, 25, OPTS);
+      expect(lento.map((p) => p.volume)).not.toEqual(rapido.map((p) => p.volume));
+      expect(rapido.at(-1)!.volume).toBeGreaterThan(lento.at(-1)!.volume);
+      expect(lento[0]!.ratio).toBeCloseTo(0.06, 9);
+      expect(rapido[0]!.ratio).toBeCloseTo(0.14, 9);
+    });
+
+    it("cada columna dice de qué nivel y de qué escalón viene", () => {
+      const pasos = volumeSteps(1400, { levelN: 8, columns: 2, table: TABLA }, 25, OPTS);
+      expect(pasos.every((p) => p.levelN === 8)).toBe(true);
+      expect(pasos.every((p) => Math.abs(p.ratio - 0.14) < 1e-9)).toBe(true);
+      // Y el incremento pedido de cada columna es ese ratio, no otro.
+      for (const p of pasos.slice(1)) expect(p.nominal).toBeCloseTo(0.14, 9);
+    });
+
+    it("el escalón del nivel llega hasta el ESQUELETO que ve el generador", () => {
+      // El último eslabón puro: los volúmenes que `buildCellMatrixSkeleton`
+      // convierte en columnas y que el prompt del generador enseña casilla a
+      // casilla. Si el nivel se perdiera en medio, las dos matrices tendrían
+      // las mismas columnas.
+      const columnas = (levelN: number) =>
+        buildCellMatrixSkeleton({
+          volumes: volumeSteps(1400, { levelN, columns: 2, table: TABLA }, 25, OPTS).map((p) => p.volume),
+          quantum: 25,
+          minPiece: 50,
+          maxPiece: 800,
+        }).volumes;
+      expect(columnas(2)).not.toEqual(columnas(8));
+    });
+
+    it("con dos columnas el escalón compone, y el nivel decide cuánto", () => {
+      const pasos = volumeSteps(2000, { levelN: 8, columns: 2, table: TABLA }, 25, OPTS);
+      const totalReal = pasos.at(-1)!.volume / pasos[0]!.volume - 1;
+      // Dos escalones del 14% componen a ~+30%; la banda de búsqueda permite
+      // desviarse, pero no hasta parecer un escalón del 10% (que daría ~+21%).
+      expect(totalReal).toBeGreaterThan(0.21);
+    });
   });
 });
 

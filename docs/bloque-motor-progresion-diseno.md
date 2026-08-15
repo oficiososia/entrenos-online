@@ -161,6 +161,12 @@ Números para calibrar (encajan con los factores que ya existen):
   - Consecuencia para el catálogo: el eje de volumen de una celda ES un escalón por sesión, así que
     le aplica el hallazgo de Frandsen, no el desmentido de Buist. Ver `DEFAULT_STEP_RATIO` en
     `lib/workouts/cell-matrix.ts`.
+  - **El escalón se fija POR NIVEL** (`STEP_RATIO_BY_LEVEL`, N1..N10, mismo fichero) y hoy está
+    uniforme al +10% de la literatura. Al lado, medidas y listas para elegir, las dos calibraciones
+    del entrenador: su catálogo en este mismo eje (peldaño→peldaño dentro de la celda, +14,3% de
+    mediana sobre 987 transiciones que suben) y su calendario (`LADDER_DOCTRINE.volumeStepRatio`,
+    ×1,20 semana a semana). **La decisión de cuál manda es del entrenador**; el código expone las
+    tres con su cita y no elige. Reejecutable: `scripts/tmp-medir-escalon-volumen-por-nivel.ts`.
 - **Carga 2:1 / 3:1**; **deload −40-60% volumen, mantener intensidad**. (factor REC 0.5 encaja)
 - **Taper 8-14 días, −41-60% volumen, mantener intensidad** → +2.6-3% rendimiento. [PLOS 2023; Mujika/Bosquet]
 - **Secuenciación: 48h entre HIT, 2-4 HIT/sem**; clave pronto, larga/brick finde, brick antes de día fácil.

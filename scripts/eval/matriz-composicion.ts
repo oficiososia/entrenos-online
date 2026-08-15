@@ -38,8 +38,22 @@ import {
   compositionTemplate,
   buildComposition,
 } from "@/lib/workouts/composition";
-import { generateCompositionRecoveries, type CompositionCellRequest } from "@/lib/ai/cell-matrix-generator";
-import { volumeSteps, DEFAULT_CONTINUITY_TARGETS, sameContinuity } from "@/lib/workouts/cell-matrix";
+import {
+  generateCompositionRecoveries,
+  pisoDescansoDeCelda,
+  pisoDesmentidoPorElEntrenador,
+  type CompositionCellRequest,
+} from "@/lib/ai/cell-matrix-generator";
+import {
+  volumeSteps,
+  DEFAULT_CONTINUITY_TARGETS,
+  sameContinuity,
+  uniformStepRatios,
+  STEP_RATIO_BY_LEVEL,
+  STEP_RATIO_BY_LEVEL_CATALOGO_COACH,
+  STEP_RATIO_BY_LEVEL_CALENDARIO_COACH,
+  type StepRatioByLevel,
+} from "@/lib/workouts/cell-matrix";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 
@@ -68,7 +82,31 @@ const SEMILLAS = [
   { id: 3575, zona: "Z4", objetivo: "desarrollo_habilidad", nivel: 5, etiqueta: "DOS SETS IGUALES" },
 ];
 
-const PISO_DESCANSO = 10;
+/**
+ * El piso de descanso ya NO es un número de este script.
+ *
+ * Aquí vivía `const PISO_DESCANSO = 10`, aplicado a las tres semillas —las tres
+ * de **Z4**—, donde el canon (`zoneRestFloorSeconds`) dice **5**. El 10 es el
+ * piso de Z3, y con él puesto en Z4 el modelo reescribió el `18x50Z4 r=8"` del
+ * PROPIO entrenador como `r=10"`. Ahora lo deriva el generador de la zona, con
+ * `pisoDescansoDeCelda`, y aquí solo se imprime para poder verlo.
+ */
+/** Columnas de volumen además de la base. */
+const COLUMNAS = 2;
+
+/**
+ * Escalón del eje de volumen POR NIVEL. El script no tiene número propio: antes
+ * escribía `[0.1, 0.1]` a mano y el parámetro documentado del módulo no lo
+ * aplicaba nadie. Con `TABLA_ESCALON=catalogo|calendario` se prueban las dos
+ * calibraciones suyas; sin nada, la de la literatura.
+ */
+const TABLA: StepRatioByLevel = process.env.PASO
+  ? uniformStepRatios(Number(process.env.PASO))
+  : process.env.TABLA_ESCALON === "catalogo"
+    ? STEP_RATIO_BY_LEVEL_CATALOGO_COACH
+    : process.env.TABLA_ESCALON === "calendario"
+      ? STEP_RATIO_BY_LEVEL_CALENDARIO_COACH
+      : STEP_RATIO_BY_LEVEL;
 
 async function main() {
   const supabase = createClient<Database>(
@@ -110,19 +148,34 @@ async function main() {
       maxPiece: TOPE_CONTINUO[s.zona],
     };
 
+    const piso = pisoDescansoDeCelda("natacion", s.zona);
+    const desmentido = pisoDesmentidoPorElEntrenador([texto], "natacion", s.zona);
+
     out.push(`## ${s.etiqueta} — workout ${s.id}\n`);
     out.push(`Semilla: \`${texto}\`\n`);
     out.push(
       `**${comp.parts.length} partes** (${comp.parts.map((x) => `${x.reps}x${x.piece}`).join(" + ")}) · ` +
         `**${comp.volume} m** en ${s.zona} · continuidad **${comp.continuity.toFixed(3)}** · ` +
         `repeticiones iguales: **${t.equalReps ? "sí" : "no"}** · ` +
-        `pieza mínima en ${s.zona}: ${opts.minPiece} m · tope continuo: ${opts.maxPiece} m\n`,
+        `pieza mínima en ${s.zona}: ${opts.minPiece} m · tope continuo: ${opts.maxPiece} m · ` +
+        `piso de descanso ${s.zona}: **${piso ?? "sin medir"}${piso !== null ? '"' : ""}** ` +
+        `(derivado de \`zoneRestFloorSeconds\`, no del script)\n`,
     );
+    if (desmentido) {
+      out.push(
+        `> ⓘ **El piso de ${s.zona} (${desmentido.piso}") lo desmiente su propia semilla**: ` +
+          `escribe \`${desmentido.ejemplo}\`. Los incumplimientos de esa altura salen como AVISO, no como fallo — ` +
+          `lo que está en cuestión es el parámetro, y lo calibra él.\n`,
+      );
+    }
 
-    const pasos = volumeSteps(comp.volume, [0.1, 0.1], 25, {
-      minPiece: opts.minPiece,
-      maxPiece: opts.maxPiece,
-    });
+    // El escalón lo elige el NIVEL de la semilla (`s.nivel`), no el script.
+    const pasos = volumeSteps(
+      comp.volume,
+      { levelN: s.nivel, columns: COLUMNAS, table: TABLA },
+      25,
+      { minPiece: opts.minPiece, maxPiece: opts.maxPiece },
+    );
     const vols = pasos.map((x) => x.volume);
     const objetivos = [...new Set([...DEFAULT_CONTINUITY_TARGETS, comp.continuity])].sort((a, b) => a - b);
 
@@ -142,6 +195,9 @@ async function main() {
         if (!c) return null;
         const req: CompositionCellRequest = {
           row: fila, col: col + 1, volume: c.volume,
+          // La ETIQUETA de la fila, no `c.continuity`: la casilla se compara
+          // contra la fila donde se la coloca, no contra sí misma.
+          targetContinuity: cont,
           parts: c.parts.map((x) => ({ reps: x.reps, piece: x.piece })),
         };
         peticiones.push(req);
@@ -156,13 +212,17 @@ async function main() {
       supabase,
       {
         discipline_code: "natacion", zone_code: s.zona, objective_code: s.objetivo,
-        level_n: s.nivel, restFloorSeconds: PISO_DESCANSO, semilla: texto, cells: peticiones,
+        level_n: s.nivel, semilla: texto, cells: peticiones,
       },
       { modelId: MODEL, usageUserId: COACH_USER_ID, usageMetadata: { run_id: runId, caso: s.etiqueta } },
     );
     const porClave = new Map(res.cells.map((c) => [`${c.row}:${c.col}`, c]));
 
-    out.push(`**Escalones de volumen**: ${pasos.map((x, i) => i === 0 ? `${x.volume} m (base)` : `${x.volume} m (+${(x.real * 100).toFixed(1)}%)`).join(" · ")}\n`);
+    out.push(
+      `**Escalones de volumen** (escalón de N${s.nivel}: +${(pasos[0]!.ratio * 100).toFixed(1)}%): ` +
+        `${pasos.map((x, i) => (i === 0 ? `${x.volume} m (base)` : `${x.volume} m (+${(x.real * 100).toFixed(1)}%)`)).join(" · ")}\n`,
+    );
+    for (const a of [...new Set(pasos.flatMap((x) => x.avisos))]) out.push(`> ⚠ ${a}\n`);
     out.push(`### La matriz\n`);
     out.push(`| Continuidad | ${vols.map((v) => `${v} m`).join(" | ")} |`);
     out.push(`|---|${vols.map(() => "---").join("|")}|`);
@@ -171,7 +231,10 @@ async function main() {
         if (!req) return "—";
         const c = porClave.get(`${req.row}:${req.col}`);
         if (!c) return "_(sin devolver)_";
-        const marcas = (c.violaciones.length ? " ⚠" : "") + (c.desviaciones.length ? " ✎" : "");
+        const marcas =
+          (c.violaciones.length ? " ⚠" : "") +
+          (c.desviaciones.length ? " ✎" : "") +
+          (c.avisos.length ? " ⓘ" : "");
         return `\`${c.text}\`${marcas}`;
       });
       const suya = sameContinuity(f.cont, comp.continuity) ? " (la suya)" : "";
@@ -181,16 +244,22 @@ async function main() {
 
     const malas = res.cells.filter((c) => c.violaciones.length > 0);
     const variadas = res.cells.filter((c) => c.desviaciones.length > 0);
+    const avisadas = res.cells.filter((c) => c.avisos.length > 0);
     out.push(
       `**${res.cells.length} casillas** · ${malas.length} con fallo innegociable · ` +
-        `**${variadas.length} con variación de forma (✎, no es un fallo)** · ${res.faltantes} sin devolver\n`,
+        `**${variadas.length} con variación de forma (✎, no es un fallo)** · ` +
+        `**${avisadas.length} con aviso de parámetro (ⓘ, tampoco es un fallo)** · ${res.faltantes} sin devolver\n`,
     );
     for (const c of malas) out.push(`- ⚠ fila ${c.row}, col ${c.col}: ${c.violaciones.join(" · ")}`);
     for (const c of variadas.slice(0, 8)) out.push(`- ✎ fila ${c.row}, col ${c.col}: ${c.desviaciones.join(" · ")}`);
+    for (const c of avisadas.slice(0, 8)) out.push(`- ⓘ fila ${c.row}, col ${c.col}: ${c.avisos.join(" · ")}`);
     out.push("");
     out.push(`_${res.rationale}_\n`);
 
-    console.log(`   ${res.cells.length} casillas · ${malas.length} fallos · ${variadas.length} variaciones`);
+    console.log(
+      `   ${res.cells.length} casillas · ${malas.length} fallos · ${variadas.length} variaciones · ` +
+        `${avisadas.length} avisos de parámetro`,
+    );
   }
 
   const dest = path.resolve(process.cwd(), "scripts/eval/_matriz-composicion.md");

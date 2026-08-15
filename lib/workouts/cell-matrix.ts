@@ -34,11 +34,19 @@
  *   · distancias de pieza comunes a los tres: {100, 200} — 2 filas.
  * Si la fila se identifica por el número de repeticiones o por los metros de
  * la pieza, la matriz se queda en dos o tres filas. Por eso la fila se
- * identifica por CONTINUIDAD (qué fracción del volumen va de una tirada), que
- * es además exactamente lo que mide `measureHardness`: continuidad = pieza /
- * volumen = 1/repeticiones. La fila «continuidad ≈ 0,25» existe en los tres
- * volúmenes y se realiza como 4x250, 4x300 y 4x350: la MISMA forma a tres
- * dosis. Eso es una matriz; tres escaleras sueltas no lo son.
+ * identifica por CONTINUIDAD: qué fracción del volumen va de una tirada. La
+ * fila «continuidad ≈ 0,25» existe en los tres volúmenes y se realiza como
+ * 4x250, 4x300 y 4x350: la MISMA forma a tres dosis. Eso es una matriz; tres
+ * escaleras sueltas no lo son.
+ *
+ * QUÉ MIDE EXACTAMENTE (cambiado el 2026-08-15). La coordenada es
+ * `shapeContinuity` = 1 / piezas efectivas, y vive en `lib/workouts/hardness.ts`
+ * junto a la lista de trozos que mide. Este módulo solo construye casillas de
+ * N PIEZAS IGUALES, donde esa coordenada vale 1/N —el mismo número de siempre,
+ * ni un valor cambia aquí—, pero se llama a la función compartida en vez de
+ * escribir `1/reps` a mano: la medida vieja («pieza más larga / volumen»)
+ * estaba copiada en cuatro ficheros y no separaba las composiciones, que son el
+ * 38,6% de su catálogo. Una fórmula, un sitio.
  *
  * ── El número de filas SALE de la geometría ─────────────────────────────────
  * "Estamos estableciendo que sean 10 filas pero pueden ser menos, habitualmente
@@ -46,6 +54,9 @@
  * pide un número: se enumeran las formas que de verdad caben y salen las que
  * salgan. Pedir un número fijo es lo que hizo al modelo duplicar un peldaño.
  */
+
+import { shapeContinuity } from "@/lib/workouts/hardness";
+import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
 /** Una casilla del esqueleto: la FORMA, sin el descanso (que es doctrina). */
 export interface MatrixCell {
@@ -55,7 +66,10 @@ export interface MatrixCell {
   piece: number;
   /** Volumen REAL de la casilla = reps × piece. */
   volume: number;
-  /** pieza / volumen = 1/reps. La coordenada de la FILA. */
+  /**
+   * La coordenada de la FILA: `shapeContinuity` de sus trozos. Como aquí los
+   * trozos son N piezas iguales, vale exactamente 1/N.
+   */
   continuity: number;
   /**
    * Desviación relativa respecto al volumen que pedía la columna. 0 = exacto.
@@ -202,7 +216,13 @@ export function validShapes(
       continue;
     }
     vistas.add(reps);
-    out.push({ reps, piece, volume: real, continuity: 1 / reps, volumeDeviation: desviacion });
+    out.push({
+      reps,
+      piece,
+      volume: real,
+      continuity: shapeContinuity(new Array<number>(reps).fill(piece)),
+      volumeDeviation: desviacion,
+    });
   }
   return out.sort((a, b) => a.continuity - b.continuity);
 }
@@ -332,6 +352,31 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   return { volumes: params.volumes, rows, avisos };
 }
 
+/* ========================================================================== */
+/* EL ESCALÓN DEL EJE DE VOLUMEN — UN PARÁMETRO, POR NIVEL, EN ESTE SITIO     */
+/* ========================================================================== */
+
+/**
+ * Cuánto sube el volumen de una columna a la siguiente, **por nivel**: diez
+ * valores en tanto por uno, índice 0 = N1 … índice 9 = N10.
+ *
+ * Son exactamente diez porque en la base hay exactamente diez: `athlete_levels`
+ * tiene 10 filas (n = 1..10) y los 502 `workout_blocks` del catálogo usan los
+ * diez, ninguno fuera de rango (medido 2026-08-15). La tupla de 10 no es
+ * cosmética: hace que una tabla incompleta no compile.
+ */
+export type StepRatioByLevel = readonly [
+  number, number, number, number, number, number, number, number, number, number,
+];
+
+/** Niveles de la escalera. Convención suya, y lo que hay en la base. */
+export const NIVELES = 10;
+
+/** Una misma tasa para los diez niveles. */
+export function uniformStepRatios(ratio: number): StepRatioByLevel {
+  return [ratio, ratio, ratio, ratio, ratio, ratio, ratio, ratio, ratio, ratio];
+}
+
 /**
  * Incremento por defecto del eje de volumen. **+10% sobre el escalón anterior.**
  *
@@ -350,23 +395,200 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
  * autores recomiendan explícitamente un corte por sesión por debajo del 10%.
  *
  * El eje de volumen de una celda ES un escalón por sesión, que resulta ser la
- * única unidad donde hay señal. Rango defendible: **5-15%**. Por debajo del 5%
- * el escalón se hunde en el ruido; por encima del 15% se entra en las bandas
- * de riesgo elevado.
- *
- * NO varía por nivel: no hay ni un estudio que haya comparado tasas de
- * progresión entre niveles, y el único ensayo que frenó a propósito a los
- * novatos no redujo sus lesiones. Lo que el nivel fija es el VOLUMEN ABSOLUTO
- * y su techo, no la tasa.
+ * única unidad donde hay señal.
  */
 export const DEFAULT_STEP_RATIO = 0.1;
 
 /**
- * Margen de redondeo tolerable, en tanto por uno sobre el incremento pedido.
- * No hay literatura sobre esto; el anclaje es que la mejor evidencia disponible
- * NO distingue una progresión del 1-10% de una del ≤1% (HRR 1,19; IC 0,90-1,57;
- * p=0,22), así que un desvío de unos pocos puntos está por debajo de lo que la
- * ciencia resuelve.
+ * Horquilla que la literatura sostiene: **5-15%**. Por debajo del 5% el escalón
+ * se hunde en el ruido de medida; por encima del 15% se entra en las bandas de
+ * riesgo elevado de Frandsen. Fuera de aquí el escalón no se rechaza —lo calibra
+ * él— pero `volumeSteps` lo DICE en cada columna (`StepVolume.aviso`).
+ */
+export const STEP_RATIO_EVIDENCE_RANGE: readonly [number, number] = [0.05, 0.15];
+
+/**
+ * LA TABLA EN USO. Diez niveles, todos al escalón de la literatura.
+ *
+ * ── Está uniforme A PROPÓSITO, y esto es lo que hay que decidir ─────────────
+ * Que el parámetro sea por nivel no significa que deba VARIAR por nivel: son
+ * dos cosas distintas y solo la primera es de ingeniería. Hoy no hay ni un
+ * estudio que compare tasas de progresión entre niveles, y el único ensayo que
+ * frenó a propósito a los novatos no redujo sus lesiones. Y su propio catálogo,
+ * medido abajo, tampoco separa a los niveles gran cosa (de +12,3% a +16,7%, sin
+ * tendencia monótona). Así que el default no inventa una curva: repite el mismo
+ * número diez veces, y deja el hueco para que él escriba la suya si la tiene.
+ *
+ * ── LAS TRES FUENTES, QUE NO DICEN LO MISMO ────────────────────────────────
+ * Ninguna se elige aquí. Las tres están medidas, las tres son citables, y la
+ * decisión de cuál manda es del entrenador:
+ *
+ *   1. **Literatura, por sesión** → +10%  (`DEFAULT_STEP_RATIO`, arriba).
+ *      Frandsen 2025. Es lo que hay en uso hoy.
+ *
+ *   2. **Su práctica de CALENDARIO** → +20%
+ *      (`STEP_RATIO_BY_LEVEL_CALENDARIO_COACH`). Mediana ×1,20 de 230 escalones
+ *      reales suyos. **Casi el doble de lo que le impone el código.** OJO A LA
+ *      UNIDAD: eso es semana a semana en su histórico de planificación, no
+ *      columna a columna dentro de una celda. Comparar los dos números
+ *      directamente supone que los dos ejes son el mismo eje, y eso está sin
+ *      demostrar (ver `docs/specs/autoria-directa-entrenador/doctrina-escalera.md`
+ *      §1, que avisa justo de esto).
+ *
+ *   3. **Su catálogo, en ESTE eje exacto** → +14,3% de mediana
+ *      (`STEP_RATIO_BY_LEVEL_CATALOGO_COACH`). Es la única de las tres medida
+ *      sobre lo que aquí se calcula: peldaño → peldaño DENTRO del mismo bloque,
+ *      que es la misma celda al mismo nivel con más dosis.
+ *
+ * Si la 2 y la 3 fueran el mismo eje darían el mismo número, y dan ×1,20 frente
+ * a ×1,14. Esa distancia es la que hay que resolver antes de mover el default.
+ *
+ * ── CUÁNTO CAMBIA DE VERDAD MOVER ESTE NÚMERO (medido, 2026-08-15) ─────────
+ * Conviene saberlo antes de calibrar: el eje NO tiene resolución continua. El
+ * volumen de cada columna no es «el pedido redondeado», es el que **más filas
+ * conserva** de la columna anterior (ver `volumeSteps`), y eso agrupa ratios
+ * distintos en la misma respuesta. Barriendo 51 ratios entre +5% y +30% sobre
+ * siete bases reales (1000-2400 m, piscina de 25, piezas de 50-800):
+ *
+ *   base    resultados distintos     +12,3% / +14,3% / +16,7% dan…
+ *   1400    6 de 51                  [1600, 1800] las tres
+ *   1800    5 de 51                  [2100, 2400] las tres
+ *   2000    8 de 51                  [2250, 2400] / [2250, 2625] / igual
+ *
+ * Es decir: **toda su curva medida por nivel (de +12,3% a +16,7%) cae dentro de
+ * un mismo escalón en 5 de las 7 bases.** Poner un valor distinto por nivel
+ * dentro de esa horquilla no cambiaría ni una columna. Lo que sí separa es la
+ * distancia entre +10% y +20% (a 1400 m: [1600, 1800] frente a [1600, 2000]).
+ *
+ * La consecuencia para la decisión es concreta: **la pregunta útil no es qué
+ * decimal poner en cada nivel, sino si el escalón es el de la literatura (+10%)
+ * o el suyo (+14% / +20%)** — y si el nivel debe cambiarlo, con qué salto.
+ * La maquinaria por nivel está y funciona; lo que hace falta es que los valores
+ * se separen lo bastante como para que se note.
+ */
+export const STEP_RATIO_BY_LEVEL: StepRatioByLevel = uniformStepRatios(DEFAULT_STEP_RATIO);
+
+/**
+ * SU PRÁCTICA, eje de CALENDARIO: +20% por escalón.
+ *
+ * No se re-teclea el 1,20: se deriva de `LADDER_DOCTRINE.volumeStepRatio`, que
+ * es donde vive. Este repositorio ya tiene el tope de repeticiones en cinco
+ * sitios que hoy coinciden y mañana no; una copia más del ×1,20 sería la sexta.
+ * Si él recalibra la doctrina de escaleras, esta tabla se mueve sola.
+ */
+export const COACH_CALENDAR_STEP_RATIO = LADDER_DOCTRINE.volumeStepRatio - 1;
+
+export const STEP_RATIO_BY_LEVEL_CALENDARIO_COACH: StepRatioByLevel =
+  uniformStepRatios(COACH_CALENDAR_STEP_RATIO);
+
+/**
+ * SU CATÁLOGO, medido en ESTE eje y POR NIVEL — la única tabla de las tres que
+ * de verdad tiene un valor distinto por nivel.
+ *
+ * Medición del 2026-08-15, reejecutable con
+ * `scripts/tmp-medir-escalon-volumen-por-nivel.ts`: dentro de cada
+ * `workout_blocks` (= una celda a UN nivel) se ordenan sus peldaños por
+ * `variation_index` y se compara el volumen en zona de cada uno con el
+ * siguiente. Se excluyen los peldaños `source='llm_variation'` (315 de 3.419:
+ * son del generador, no suyos) y las transiciones que cambian de unidad.
+ *
+ *   nivel  transiciones  suben  mediana ↑   planas
+ *   N1        240          97    ×1,143      39,2%
+ *   N2        240         101    ×1,143      35,8%
+ *   N3        249          94    ×1,125      42,2%
+ *   N4        249          84    ×1,143      46,6%
+ *   N5        260          97    ×1,167      41,5%
+ *   N6        260          97    ×1,143      43,5%
+ *   N7        267          98    ×1,140      41,6%
+ *   N8        278         108    ×1,125      41,4%
+ *   N9        278         104    ×1,123      43,5%
+ *   N10       314         107    ×1,125      52,2%
+ *   TOTAL   2.635         987    ×1,143      43,0%
+ *
+ * Tres lecturas que conviene no perder:
+ *   · **El nivel casi no mueve la tasa.** De N9 (+12,3%) a N5 (+16,7%), sin
+ *     tendencia. Si él quiere que el nivel importe, la variación tendrá que
+ *     venir de su criterio: sus datos no la contienen.
+ *   · **Nueve de sus diez niveles caben en la horquilla de la literatura; N5 no.**
+ *     Su +16,7% pasa del techo del 15% y dispara `avisoDeEscalon`. Es el único.
+ *     Está fijado en el test para que una medición futura tenga que declararlo
+ *     si cambia.
+ *   · **El 43% de las transiciones NO mueve el volumen.** Su escalera avanza
+ *     casi la mitad de las veces por otra palanca (es la meseta que
+ *     `LADDER_DOCTRINE.plateauProbability` ya mide). Una columna de volumen que
+ *     sube SIEMPRE no reproduce su escalera aunque acierte la tasa — eso es una
+ *     decisión aparte de este parámetro, y sigue abierta.
+ */
+export const STEP_RATIO_BY_LEVEL_CATALOGO_COACH: StepRatioByLevel = [
+  0.143, 0.143, 0.125, 0.143, 0.167, 0.143, 0.14, 0.125, 0.123, 0.125,
+];
+
+/**
+ * El escalón de un nivel. **Único camino** para llegar al número: no hay
+ * ninguna otra forma de construir el eje de volumen (`volumeSteps` lo llama y
+ * no acepta una lista de pasos suelta), así que la tabla no puede quedarse
+ * calculada y sin aplicar.
+ *
+ * Lanza fuera de N1..N10 en vez de recortar: un nivel 0 u 11 no existe en la
+ * base, y devolver calladamente el escalón de N10 para un nivel que nadie tiene
+ * es cómo se fabrica un parámetro que parece configurado y no lo está.
+ */
+export function stepRatioForLevel(
+  levelN: number,
+  table: StepRatioByLevel = STEP_RATIO_BY_LEVEL,
+): number {
+  if (!Number.isInteger(levelN) || levelN < 1 || levelN > NIVELES) {
+    throw new RangeError(
+      `nivel ${levelN} fuera de N1..N${NIVELES}: el escalón del eje de volumen se fija por nivel y no hay fila para ése.`,
+    );
+  }
+  return table[levelN - 1]!;
+}
+
+/**
+ * ¿El escalón configurado para este nivel sale de lo que la evidencia sostiene?
+ *
+ * Devuelve el aviso o `null`. Se EJECUTA en `volumeSteps` y viaja en cada
+ * columna; con la tabla por defecto (+10%) no salta nunca, y con la suya de
+ * calendario (+20%) salta siempre. Las dos ramas están en el test: una
+ * condición que no puede ser falsa no es un guardarraíl.
+ *
+ * No rechaza nada. El parámetro es suyo; lo que no puede pasar es que se salga
+ * de la horquilla en silencio.
+ */
+export function avisoDeEscalon(
+  levelN: number,
+  table: StepRatioByLevel = STEP_RATIO_BY_LEVEL,
+): string | null {
+  const ratio = stepRatioForLevel(levelN, table);
+  const [lo, hi] = STEP_RATIO_EVIDENCE_RANGE;
+  if (ratio >= lo - 1e-9 && ratio <= hi + 1e-9) return null;
+  return (
+    `escalón de N${levelN} = +${(ratio * 100).toFixed(1)}%, fuera de la horquilla con evidencia ` +
+    `(+${lo * 100}% a +${hi * 100}%, Frandsen 2025 por SESIÓN). Su catálogo da +14,3% de mediana en este eje ` +
+    `y su calendario +20% en otro. Es su decisión: aquí solo se dice.`
+  );
+}
+
+/**
+ * Margen de redondeo tolerable, en puntos porcentuales sobre el incremento
+ * pedido. No hay literatura sobre esto; el anclaje es que la mejor evidencia
+ * disponible NO distingue una progresión del 1-10% de una del ≤1% (HRR 1,19;
+ * IC 0,90-1,57; p=0,22), así que un desvío de unos pocos puntos está por debajo
+ * de lo que la ciencia resuelve.
+ *
+ * ── Ahora se APLICA, que hasta hoy no ─────────────────────────────────────
+ * Era una constante exportada, con su cita, su test de valor… y cero llamantes:
+ * el docblock de `volumeSteps` llegaba a decir que la banda de búsqueda iba «a
+ * lo pedido más `STEP_TOLERANCE`» y el código usa `STEP_BAND[1]` (×1,5), que es
+ * otra cosa. Otro parámetro documentado que no ejecutaba nadie.
+ *
+ * Su trabajo, desde ahora: cuando el volumen que MEJOR alinea las filas deja el
+ * incremento real a más de esto de lo pedido, la columna lo dice
+ * (`StepVolume.avisos`). No se rechaza —el criterio de alineación manda a
+ * propósito, ver `volumeSteps`— pero deja de pasar en silencio. Medido sobre
+ * bases reales de 1000 a 2400 m con la tabla por defecto: salta en 2 de 14
+ * columnas (a 1400 m se pide +10% y el eje da +14,3%).
  */
 export const STEP_TOLERANCE = 0.03;
 
@@ -375,6 +597,14 @@ export const STEP_TOLERANCE = 0.03;
  * suelo (la mitad) es donde el escalón deja de distinguirse del anterior; el
  * techo (×1,5) es el 15% de la horquilla defendible cuando se pide el 10%.
  * Fuera de esta banda no se elige un volumen: se avisa.
+ *
+ * OJO AL ACOPLAR ESTO CON EL ESCALÓN POR NIVEL: la banda es RELATIVA al ratio
+ * pedido, así que se estira con él. Con +10% busca entre +5% y +15% —que es
+ * exactamente la horquilla con evidencia— pero con su +20% de calendario
+ * buscaría entre +10% y +30%, y ese techo es la banda de riesgo elevado de
+ * Frandsen (>10-30%: HRR 1,64). La coincidencia «banda de búsqueda = horquilla
+ * defendible» solo se da al 10%; a cualquier otro ratio hay que decidir si el
+ * techo sigue siendo ×1,5 o pasa a ser el 15% absoluto. Sin decidir.
  */
 export const STEP_BAND: readonly [number, number] = [0.5, 1.5];
 
@@ -414,6 +644,40 @@ export interface StepVolume {
    * recorrer de un escalón de volumen al siguiente. 0 en la base.
    */
   aligned?: number;
+  /** Nivel cuyo escalón ha construido esta columna. */
+  levelN: number;
+  /**
+   * El escalón que se ha usado, en tanto por uno. Va en CADA columna a
+   * propósito: es lo que permite comprobar desde fuera —en el informe, en un
+   * test, en la pantalla— que el parámetro por nivel de verdad ha llegado
+   * hasta aquí y no se ha quedado en una constante por el camino.
+   */
+  ratio: number;
+  /**
+   * Lo que hay que decir de esta columna. Dos cosas distintas caben aquí: que
+   * el escalón configurado se sale de la horquilla con evidencia
+   * (`avisoDeEscalon`), y que el volumen elegido no ha podido dar lo que se
+   * pedía (`STEP_TOLERANCE`). Vacío = nada que declarar.
+   */
+  avisos: string[];
+}
+
+/**
+ * De dónde sale el eje de volumen: del NIVEL. Es un objeto y no dos argumentos
+ * sueltos para que el nivel sea obligatorio y visible en la llamada.
+ */
+export interface VolumeAxisSpec {
+  /** Nivel de la celda, N1..N10. Es quien elige el escalón. */
+  levelN: number;
+  /** Cuántas columnas ADEMÁS de la base. */
+  columns: number;
+  /**
+   * Calibración alternativa. Sirve para probar la suya
+   * (`STEP_RATIO_BY_LEVEL_CATALOGO_COACH`, `…_CALENDARIO_COACH`) o una tabla
+   * a mano, sin tocar el código ni duplicar el número: siga el camino que siga,
+   * el ratio sale de `stepRatioForLevel`.
+   */
+  table?: StepRatioByLevel;
 }
 
 /**
@@ -429,11 +693,23 @@ export interface StepVolume {
  * el volumen que MÁS formas admita, y solo se desempata por cercanía al ideal.
  *
  * La banda va de la mitad del incremento pedido (por debajo, el escalón deja de
- * distinguirse del anterior) a lo pedido más `STEP_TOLERANCE`.
+ * distinguirse del anterior) a vez y media (`STEP_BAND`). Aquí ponía «a lo
+ * pedido más `STEP_TOLERANCE`», que describía un comportamiento que este código
+ * no tiene: son ×1,5, no +3 puntos. Corregido, y `STEP_TOLERANCE` pasa a hacer
+ * el trabajo que su nombre promete — avisar cuando lo conseguido se aleja de lo
+ * pedido.
+ *
+ * EL ESCALÓN LO PONE EL NIVEL, y no hay otra puerta: la firma pide un
+ * `VolumeAxisSpec`, no una lista de pasos. Antes recibía `number[]` y los dos
+ * scripts que la llaman escribían `[0.1, 0.1]` a mano, con lo que
+ * `DEFAULT_STEP_RATIO` —30 líneas de docblock con su ECA— no tenía ni un
+ * llamante: era el parámetro documentado que nadie aplicaba. Ahora el nivel es
+ * obligatorio, el ratio sale de `stepRatioForLevel` y viaja en cada columna
+ * (`StepVolume.ratio`) para que se pueda comprobar desde fuera.
  */
 export function volumeSteps(
   base: number,
-  steps: number[],
+  eje: VolumeAxisSpec,
   quantum: number,
   opts: { minPiece?: number; maxPiece?: number; maxReps?: number } = {},
 ): StepVolume[] {
@@ -441,7 +717,22 @@ export function volumeSteps(
   const maxReps = opts.maxReps ?? DEFAULT_MAX_REPS;
   const shapeCount = (v: number) => validShapes(v, quantum, minPiece, maxReps, opts.maxPiece).length;
 
-  const out: StepVolume[] = [{ volume: base, nominal: 0, real: 0, shapes: shapeCount(base) }];
+  const ratio = stepRatioForLevel(eje.levelN, eje.table);
+  const deHorquilla = avisoDeEscalon(eje.levelN, eje.table);
+  const columnas = Math.max(0, Math.trunc(eje.columns));
+  const steps = new Array<number>(columnas).fill(ratio);
+
+  const out: StepVolume[] = [
+    {
+      volume: base,
+      nominal: 0,
+      real: 0,
+      shapes: shapeCount(base),
+      levelN: eje.levelN,
+      ratio,
+      avisos: deHorquilla ? [deHorquilla] : [],
+    },
+  ];
   let acumulado = base;
 
   for (const step of steps) {
@@ -480,12 +771,27 @@ export function volumeSteps(
       }
     }
 
+    const real = mejor / acumulado - 1;
+    const avisos = deHorquilla ? [deHorquilla] : [];
+    // EJECUTA `STEP_TOLERANCE`: el volumen que mejor alinea las filas puede no
+    // ser el que pedía el escalón, y eso hay que decirlo. Es lo que separa
+    // «el parámetro se aplicó» de «el parámetro se cumplió».
+    if (Math.abs(real - step) > STEP_TOLERANCE) {
+      avisos.push(
+        `columna ${mejor}: se pidió +${(step * 100).toFixed(1)}% y el eje da +${(real * 100).toFixed(1)}% ` +
+          `(${((real - step) * 100).toFixed(1)} pp, más de los ${STEP_TOLERANCE * 100} de margen). ` +
+          `Manda la alineación de filas: el volumen que conserva más filas de la columna anterior no es el que pedía el escalón.`,
+      );
+    }
     out.push({
       volume: mejor,
       nominal: step,
-      real: mejor / acumulado - 1,
+      real,
       shapes: mejorFormas || shapeCount(mejor),
       aligned: Math.max(0, mejorAlineadas),
+      levelN: eje.levelN,
+      ratio,
+      avisos,
     });
     acumulado = mejor;
   }

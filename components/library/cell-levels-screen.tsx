@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   CornerDownLeft,
   ExternalLink,
+  LayoutGrid,
   Lock,
   MessagesSquare,
   Pencil,
@@ -43,6 +44,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
+import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
 import {
   upsertCatalogCell,
   upsertCatalogCellsBatch,
@@ -116,6 +118,14 @@ export function CellLevelsScreen({
   const [editing, setEditing] = React.useState<number | null>(null);
   const [draft, setDraft] = React.useState("");
   const [pending, startTransition] = React.useTransition();
+
+  /* ---- La MATRIZ de un nivel ---------------------------------------------
+     La celda no es una lista de peldaños: es una rejilla (continuidad ×
+     volumen). El motor que la construye existía desde hacía días y solo se
+     podía ejecutar con `npx tsx scripts/eval/…`; esto es la puerta desde la
+     interfaz. Abre uno cada vez: dos rejillas a la vez no se comparan, se
+     estorban. */
+  const [matrizAbierta, setMatrizAbierta] = React.useState<number | null>(null);
 
   const coordOf = React.useCallback(
     (n: number) => ({
@@ -342,6 +352,8 @@ export function CellLevelsScreen({
               onClear={() => clear(n)}
               onFillDown={() => fillDown(n)}
               onTalkAbout={talkAbout}
+              matrizAbierta={matrizAbierta === n}
+              onToggleMatriz={() => setMatrizAbierta((prev) => (prev === n ? null : n))}
             />
           ))}
         </ul>
@@ -417,6 +429,9 @@ interface LevelRowProps {
   onFillDown: () => void;
   /** Lleva UN peldaño concreto (workouts.id) a la conversación del copiloto. */
   onTalkAbout: (workoutId: number) => void;
+  /** ¿Está desplegada la matriz (continuidad × volumen) de este nivel? */
+  matrizAbierta: boolean;
+  onToggleMatriz: () => void;
 }
 
 function LevelRow(props: LevelRowProps) {
@@ -459,9 +474,12 @@ function LevelRow(props: LevelRowProps) {
         )
       : null;
   const colgadas = row.colgadas?.length ?? 0;
+  /** La semilla de la matriz: el peldaño base de este nivel. */
+  const semillaId = row.peldanos[0]?.id ?? null;
 
   return (
-    <li className="flex gap-4 px-4 py-3 transition-colors hover:bg-muted/30">
+    <li className="px-4 py-3 transition-colors hover:bg-muted/30">
+      <div className="flex gap-4">
       <div className="flex w-24 shrink-0 flex-col items-start gap-1">
         <LevelBadge n={n} size="sm" />
         <span className="text-sm font-medium tabular-nums text-foreground">
@@ -536,13 +554,40 @@ function LevelRow(props: LevelRowProps) {
             <ExternalLink className="size-3" aria-hidden />
           </Link>
         </div>
-        <TalkAboutControl peldanos={row.peldanos} onTalkAbout={props.onTalkAbout} />
+        <div className="flex items-center gap-2">
+          <TalkAboutControl peldanos={row.peldanos} onTalkAbout={props.onTalkAbout} />
+          {semillaId !== null ? (
+            <button
+              type="button"
+              onClick={props.onToggleMatriz}
+              aria-expanded={props.matrizAbierta}
+              className={cn(
+                "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                props.matrizAbierta
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+              title="La celda es una MATRIZ: filas hacia el esfuerzo más continuo, columnas subiendo la dosis. Solo lectura."
+            >
+              <LayoutGrid className="size-3" aria-hidden />
+              Matriz
+            </button>
+          ) : null}
+        </div>
         {row.peldanos.length > 1 ? (
           <div className="w-full">
             <LadderCurve rungs={row.peldanos} />
           </div>
         ) : null}
       </div>
+      </div>
+
+      {props.matrizAbierta && semillaId !== null ? (
+        <div className="mt-3">
+          <CellMatrixPanel workoutId={semillaId} />
+        </div>
+      ) : null}
     </li>
   );
 }

@@ -33,7 +33,12 @@ describe("readComposition", () => {
       { reps: 2, piece: 400, restSeconds: 25 },
     ]);
     expect(c.volume).toBe(1800);
-    expect(c.continuity).toBeCloseTo(400 / 1800, 6);
+    // La coordenada de fila es 1/piezas efectivas, no `pieza más larga /
+    // volumen` (que daría 400/1800 = 0,222 y no distinguía composiciones):
+    // Σ(p²·r)/V² = (200²·2 + 300²·2 + 400²·2) / 1800² = 580.000/3.240.000.
+    expect(c.continuity).toBeCloseTo(580_000 / 3_240_000, 6);
+    // Y siempre por debajo de la medida vieja, que solo miraba el trozo mayor.
+    expect(c.continuity).toBeLessThan(400 / 1800);
   });
 
   it("lee su entreno de dos tamaños con sus dos granularidades", () => {
