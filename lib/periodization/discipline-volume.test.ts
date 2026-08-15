@@ -44,6 +44,38 @@ describe("capSessionsByDays (foto ≤ agenda, P1 it01)", () => {
     // Nunca deja negativos y respeta el orden de recorte.
     expect(Object.values(out).every((v) => v >= 0)).toBe(true);
   });
+
+  // EL DESBORDE DEL GIMNASIO: el cap solo veía natación/ciclismo/carrera y la
+  // siembra empujaba las filas de fuerza DESPUÉS y FUERA. Con la resistencia
+  // consumiendo el presupuesto entero, el desborde era exactamente el nº de
+  // sesiones de gym, garantizado por construcción para todo atleta de ≤5 días.
+  it("las sesiones reservadas (gimnasio) se descuentan de la capacidad", () => {
+    // 5 días · base: capacidad 10, 3 de gym reservadas → 7 para resistencia.
+    const out = capSessionsByDays({ natacion: 3, ciclismo: 4, carrera: 3 }, 5, 2, 3);
+    expect(out.natacion + out.ciclismo + out.carrera).toBe(7);
+  });
+
+  it("el TOTAL con gimnasio ya no supera días×maxPerDay", () => {
+    for (const dias of [3, 4, 5, 6, 7]) {
+      for (const gym of [1, 2, 3]) {
+        const out = capSessionsByDays({ natacion: 3, ciclismo: 4, carrera: 3 }, dias, 2, gym);
+        const total = out.natacion + out.ciclismo + out.carrera + gym;
+        expect(total, `dias=${dias} gym=${gym}`).toBeLessThanOrEqual(dias * 2);
+      }
+    }
+  });
+
+  it("el gimnasio NUNCA se recorta: si no cabe, la resistencia llega a 0", () => {
+    // 2 días · capacidad 4, 4 de gym reservadas → 0 huecos de resistencia.
+    const out = capSessionsByDays({ natacion: 3, ciclismo: 3, carrera: 3 }, 2, 2, 4);
+    expect(out).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+  });
+
+  it("sin reserva, el comportamiento es EXACTAMENTE el de siempre", () => {
+    const sinArg = capSessionsByDays({ natacion: 4, ciclismo: 4, carrera: 4 }, 5);
+    const conCero = capSessionsByDays({ natacion: 4, ciclismo: 4, carrera: 4 }, 5, 2, 0);
+    expect(conCero).toEqual(sinArg);
+  });
 });
 
 function input(overrides: Partial<ResolveVolumeInput> = {}): ResolveVolumeInput {

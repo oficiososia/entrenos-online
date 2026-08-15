@@ -8,6 +8,7 @@ import {
   DEFAULT_STEP_RATIO,
   STEP_TOLERANCE,
   STEP_BAND,
+  VOLUME_TOLERANCE,
   sameContinuity,
 } from "@/lib/workouts/cell-matrix";
 
@@ -209,6 +210,74 @@ describe("el techo de tramo continuo (maxPiece)", () => {
         if (c) expect(c.piece).toBeLessThanOrEqual(800);
       }
     }
+  });
+});
+
+describe("la banda de tolerancia del volumen (±3%)", () => {
+  /** Filas que se pueden recorrer de punta a punta: sin ellas el eje no sirve. */
+  const recorribles = (vols: number[], tol: number, minPiece = 100, maxPiece?: number) => {
+    const sk = buildCellMatrixSkeleton({ volumes: vols, quantum: 25, minPiece, maxPiece, volumeTolerance: tol });
+    return sk.rows.filter((r) => r.cells.every((c) => c !== null)).length;
+  };
+
+  it("desatasca el eje de volumen: MÁS filas recorribles con banda que sin ella", () => {
+    // Es lo único que importa del eje: si la fila se corta, no se puede recorrer.
+    for (const vols of [[1000, 1100, 1200], [1400, 1600, 1800], [1800, 2000, 2250], [1700, 1900, 2100]]) {
+      const sin = recorribles(vols, 0, 50, 800);
+      const con = recorribles(vols, VOLUME_TOLERANCE, 50, 800);
+      expect(con).toBeGreaterThanOrEqual(sin);
+    }
+    // El caso que estaba peor: 1700/1900/2100 pasaba de 2 filas recorribles.
+    expect(recorribles([1700, 1900, 2100], VOLUME_TOLERANCE, 50, 800)).toBeGreaterThan(
+      recorribles([1700, 1900, 2100], 0, 50, 800),
+    );
+  });
+
+  it("NUNCA se sale de la banda declarada", () => {
+    for (const vols of [[1000, 1100, 1200], [1750, 1900, 2050], [900, 1000, 1100]]) {
+      const sk = buildCellMatrixSkeleton({
+        volumes: vols, quantum: 25, minPiece: 50, maxPiece: 800, volumeTolerance: VOLUME_TOLERANCE,
+      });
+      for (const row of sk.rows) {
+        for (const c of row.cells) {
+          if (c) expect(c.volumeDeviation).toBeLessThanOrEqual(VOLUME_TOLERANCE + 1e-9);
+        }
+      }
+    }
+  });
+
+  it("sin tolerancia se comporta EXACTAMENTE como antes (divisibilidad exacta)", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: [1000, 1200], quantum: 25, minPiece: 100 });
+    for (const row of sk.rows) {
+      for (const c of row.cells) {
+        if (c) {
+          expect(c.reps * c.piece).toBe(c.volume);
+          expect(c.volumeDeviation).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("la pieza SIEMPRE cae en la cuadrícula, aunque el volumen se relaje", () => {
+    // Lo que se relaja es cuántas piezas caben, NUNCA la pieza: no existe un 4x180.
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1700, 1900], quantum: 25, minPiece: 50, maxPiece: 800, volumeTolerance: VOLUME_TOLERANCE,
+    });
+    for (const row of sk.rows) {
+      for (const c of row.cells) {
+        if (c) expect(c.piece % 25).toBe(0);
+      }
+    }
+  });
+
+  it("declara la desviación en vez de esconderla", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1700], quantum: 25, minPiece: 50, maxPiece: 800, volumeTolerance: VOLUME_TOLERANCE,
+    });
+    const conDesvio = sk.rows.flatMap((r) => r.cells).filter((c) => c && c.volumeDeviation > 0);
+    // A 1700 (=68x25, con pocos divisores) la banda tiene que estar trabajando.
+    expect(conDesvio.length).toBeGreaterThan(0);
+    for (const c of conDesvio) expect(c!.volume).not.toBe(1700);
   });
 });
 

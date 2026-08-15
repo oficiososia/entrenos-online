@@ -38,16 +38,34 @@ describe("computeTssInverse — casos típicos", () => {
     expect(r.warning).toMatch(/overreaching/i);
   });
 
-  it("ramp entre 7 y 8 → no safe pero sin warning crítico", () => {
+  it("ramp = 8 exacto (el tope que el motor se impone) → SEGURO y sin aviso", () => {
+    // Este test fijaba antes la BANDA MUDA: afirmaba `is_safe:false` +
+    // `warning:undefined` para una rampa de 8, que es exactamente la que
+    // `rampCapPerWeek` devuelve para cualquier atleta con CTL >= 26,7. O sea:
+    // el cálculo declaraba insegura, sin decir por qué, la salida NORMAL del
+    // motor, y el prompt del macro se lo pasaba al LLM como
+    // «Es seguro: NO — ramp rate excesivo» sin una línea de explicación.
+    // Ahora el umbral de `is_safe` y el del aviso son el MISMO parámetro de
+    // doctrina (`RAMPA_TOPE_CTL_SEM`, doctrina-carga.ts).
     const r = computeTssInverse({
       ctl_actual: 40,
       ctl_objetivo: 80,
       weeks_total: 5,
     });
-    // ramp = 8 exacto
     expect(r.ramp_rate_diario).toBeCloseTo(8.0, 5);
-    expect(r.is_safe).toBe(false);
+    expect(r.is_safe).toBe(true);
     expect(r.warning).toBeUndefined();
+  });
+
+  it("por encima del tope → no safe Y con motivo (nunca una sin la otra)", () => {
+    const r = computeTssInverse({
+      ctl_actual: 40,
+      ctl_objetivo: 85,
+      weeks_total: 5,
+    });
+    expect(r.ramp_rate_diario).toBeCloseTo(9.0, 5);
+    expect(r.is_safe).toBe(false);
+    expect(r.warning).toMatch(/overreaching/i);
   });
 });
 

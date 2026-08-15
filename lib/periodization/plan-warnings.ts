@@ -277,11 +277,25 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
     });
   }
 
-  if (input.hasIntensityDial && (input.maxZ5PlusPct ?? 0) > Z5_DOCTRINE_CEILING_PCT) {
-    out.push({
-      code: "dial_fuera_doctrina",
-      message: `Los diales de intensidad del coach llevan el tiempo en Z5+ hasta ${(input.maxZ5PlusPct ?? 0).toFixed(1)}% en la semana más dura, por encima del techo doctrinal (~11% élite, Cejuela). El motor respeta la decisión del coach, pero la señala: es un plan más agresivo que la doctrina por defecto.`,
-    });
+  // TECHO DOCTRINAL Z5+. El techo es del PLAN, no de los diales: hasta ahora la
+  // condición exigía `hasIntensityDial`, así que un plan cuya metodología ya
+  // prescribía >13% en Z5+ sin que el coach tocara nada NO podía disparar el
+  // aviso nunca — un guardarraíl que solo mira una de las dos formas de
+  // romperlo. Sigue habiendo DOS mensajes porque la acción es distinta: con
+  // dial, el coach baja el dial; sin dial, es la metodología la que se pasa.
+  const maxZ5Plus = input.maxZ5PlusPct ?? 0;
+  if (maxZ5Plus > Z5_DOCTRINE_CEILING_PCT) {
+    out.push(
+      input.hasIntensityDial
+        ? {
+            code: "dial_fuera_doctrina",
+            message: `Los diales de intensidad del coach llevan el tiempo en Z5+ hasta ${maxZ5Plus.toFixed(1)}% en la semana más dura, por encima del techo doctrinal (~11% élite, Cejuela). El motor respeta la decisión del coach, pero la señala: es un plan más agresivo que la doctrina por defecto.`,
+          }
+        : {
+            code: "z5_fuera_doctrina",
+            message: `La semana más dura del plan llega al ${maxZ5Plus.toFixed(1)}% del tiempo en Z5+, por encima del techo doctrinal (~11% élite, Cejuela) — y aquí NO hay diales del coach de por medio: sale de la distribución de la metodología elegida. Revisa la metodología del plan o baja la intensidad de esas semanas.`,
+          },
+    );
   }
 
   return out;

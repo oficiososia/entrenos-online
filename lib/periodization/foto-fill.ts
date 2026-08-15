@@ -20,7 +20,7 @@
  */
 
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
-import { isHighIntensityZone } from "@/lib/zones";
+import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
 export const ENDURANCE_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
@@ -311,6 +311,19 @@ function zoneBandFor(zone: string): "low" | "mid" | "high" {
  */
 function isHardZone(zone: string): boolean {
   return isHighIntensityZone(zone);
+}
+
+/**
+ * Nº de zona para ORDENAR (`"Z6"` → 6; de un rango, su extremo alto). `-1` si
+ * el código no lleva dígitos, para que nunca gane un "más alta".
+ *
+ * Existe porque este módulo comparaba códigos de zona como STRINGS
+ * (`zone > topZone.zone`): funciona por accidente mientras todas sean de un
+ * dígito y se rompe con `"Z10"` o con un rango — el mismo modo de fallo que el
+ * `replace(/\D/g, "")` que el dominio acaba de erradicar.
+ */
+function zonaN(zone: string): number {
+  return zoneNumber(zone) ?? -1;
 }
 
 /** Factor de peso de una zona según el tipo de microciclo (1.0 = sin sesgo). */
@@ -1225,7 +1238,9 @@ export function computeZoneDistribution(
     if (vo2GuardActive) {
       for (const z of activeZones) {
         if (!/^Z[5-8]$/.test(z.zone_code) || z.weight <= 0) continue;
-        if (vo2ProtectedCode == null || z.zone_code < vo2ProtectedCode) vo2ProtectedCode = z.zone_code;
+        if (vo2ProtectedCode == null || zonaN(z.zone_code) < zonaN(vo2ProtectedCode)) {
+          vo2ProtectedCode = z.zone_code;
+        }
       }
     }
     /** Sesiones GLOBALES (todas las disciplinas) en una zona esta semana. */
@@ -1300,7 +1315,11 @@ export function computeZoneDistribution(
               // esta disciplina ofrece su siguiente dura más alta en su lugar.
               if (zone === vo2ProtectedCode && globalInZone(zone) <= 1) continue;
               // Degrada desde la zona dura MÁS ALTA (Z6 antes que Z4).
-              if (!topZone || zone > topZone.zone) topZone = { zone, count };
+              // Compara NÚMEROS, no strings: `"Z10" > "Z9"` es false como
+              // texto (mismo modo de fallo que el `replace(/\D/g,"")` que este
+              // dominio acaba de erradicar), y de un rango hay que mirar el
+              // extremo alto, no su primer carácter.
+              if (!topZone || zonaN(zone) > zonaN(topZone.zone)) topZone = { zone, count };
             }
             if (discHard <= 0 || !topZone) continue;
             // No toques la ÚLTIMA dura de una disciplina PROTEGIDA: ahí solo se

@@ -40,6 +40,7 @@
  * avisar al coach.
  */
 
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import type { ProgressionSemantics } from "./progression-semantics";
 
@@ -283,14 +284,27 @@ export function resolveCatalogWorkout(
 }
 
 /**
- * Nº de zona de un código "Z3" → 3; NaN si no aplica. Exportada: la consume
- * `assign-catalog-workouts.ts` para saber si la zona PEDIDA de una sesión
- * excede el `tope_zona` de la ficha del atleta (F1 · lesión) antes de llamar
- * a `resolveOrGenerate` con `maxZoneNumber`.
+ * Nº de zona de un código: `"Z3"` → 3, y de un RANGO su extremo alto
+ * (`"Z3-Z5"` → 5). `NaN` si el código no lleva ningún dígito. Exportada: la
+ * consume `assign-catalog-workouts.ts` para saber si la zona PEDIDA de una
+ * sesión excede el `tope_zona` de la ficha del atleta (F1 · lesión) antes de
+ * llamar a `resolveOrGenerate` con `maxZoneNumber`.
+ *
+ * LEE POR `@/lib/zones` (FUENTE ÚNICA). Era el ÚLTIMO `replace(/\D/g, "")` del
+ * dominio, y arrastraba DOS defectos:
+ *   - un rango `"Z3-Z5"` salía **35** (dígitos concatenados), así que
+ *     `35 > maxZoneNumber` era siempre cierto: cualquier rango se tomaba por
+ *     encima del tope de la lesión, y en `degradeToNeighbor` ninguna zona
+ *     vecina en rango pasaba nunca el filtro;
+ *   - un código sin dígitos daba **0**, no `NaN` como decía este comentario
+ *     (`Number("")` es 0). Con 0, el filtro `zoneNum(zc) <= maxZoneNumber` de
+ *     `degradeToNeighbor` dejaba pasar esa zona bajo CUALQUIER tope — el cap
+ *     por lesión se saltaba en silencio, que es exactamente el modo de fallo
+ *     que este barrido persigue. Con `NaN` la comparación es false y la zona
+ *     ilegible queda FUERA: ante la duda, no se sirve.
  */
 export function zoneNum(zoneCode: string): number {
-  const n = Number(zoneCode.replace(/\D/g, ""));
-  return Number.isFinite(n) ? n : NaN;
+  return zoneCodeNumber(zoneCode) ?? NaN;
 }
 
 /**

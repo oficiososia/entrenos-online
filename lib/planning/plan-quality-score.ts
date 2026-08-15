@@ -17,10 +17,19 @@
  *   - validateEventProximity (event-proximity.ts)
  */
 
+import {
+  ALPHA_CTL,
+  pasoEwma,
+  puntuaRampa,
+  rampaExcedeElTope,
+  RAMPA_CRITICA_CTL_SEM,
+  RAMPA_TOPE_CTL_SEM,
+} from "./doctrina-carga";
 import { computePeakWeeks, type LoadingPattern, type WeekSlot } from "./peak-weeks";
 import {
   computeEventWindow,
   taperWeeksForEvent,
+  validateEventLabeling,
 } from "./event-windows";
 import {
   validateEventProximity,
@@ -170,11 +179,16 @@ function weekIndex(date: string, startDate: string): number {
 // ─── Sub-score 1: ramp_rate
 
 /**
- * Constantes modelo CTL (EWMA 42 días).
- *   CTL(t) = CTL(t-1) + (TSS(t) - CTL(t-1)) / 42
+ * Modelo CTL: EWMA de 42 días, con la MISMA alpha que los motores
+ * (`ALPHA_CTL` de `doctrina-carga.ts` = `1 - e^(-1/42)`).
+ *
+ * Antes esta función usaba la aproximación LINEAL `(tss - ctl) / 42`, distinta
+ * de la exponencial que usan `pmc.ts` y `coach-metrics.ts` para generar. El
+ * juez puntuaba con una fórmula que ningún motor ejecuta: con CTL inicial 50 y
+ * 666-669 TSS/semana la lineal leía rampa 7,01 (score 50) donde la exponencial
+ * lee 6,93 (score 80) — un tramo entero de diferencia por la fórmula, no por el
+ * plan.
  */
-const CTL_TAU = 42;
-
 type RampResult = {
   score: number;
   warnings: QualityWarning[];
@@ -216,7 +230,7 @@ function scoreRampRate(input: ScorePlanInput): RampResult {
   for (let w = 0; w < weeklyTss.length; w++) {
     const dailyTss = weeklyTss[w]! / 7;
     for (let d = 0; d < 7; d++) {
-      ctl = ctl + (dailyTss - ctl) / CTL_TAU;
+      ctl = pasoEwma(ctl, dailyTss, ALPHA_CTL);
     }
     ctlAtWeekStart.push(ctl);
   }
@@ -228,22 +242,20 @@ function scoreRampRate(input: ScorePlanInput): RampResult {
     ramps.push(ramp);
   }
 
-  // Score por semana
-  const weekScores: number[] = ramps.map((r) => {
-    if (r <= 0) return 100; // detraining/flat: válido
-    if (r <= 5) return 100;
-    if (r <= 7) return 80;
-    if (r <= 9) return 50;
-    return 0;
-  });
+  // Score por semana, con los tramos de doctrina (`doctrina-carga.ts`). El
+  // corte de aviso es el MISMO tope que el motor se impone al generar
+  // (`rampCapPerWeek`): antes el juez penalizaba desde 7 mientras el motor
+  // topaba en 8, así que TODO plan de un atleta con CTL ≥ 25 nacía con
+  // "riesgo overreaching" — un aviso que salta siempre no informa.
+  const weekScores: number[] = ramps.map((r) => puntuaRampa(r));
 
   for (let i = 0; i < ramps.length; i++) {
     const r = ramps[i]!;
-    if (r > 7) {
+    if (rampaExcedeElTope(r)) {
       warnings.push({
-        severity: r > 9 ? "critical" : "warning",
+        severity: r > RAMPA_CRITICA_CTL_SEM ? "critical" : "warning",
         sub_score: "ramp_rate",
-        message_es: `Semana ${i + 1}: ramp ${r.toFixed(1)} TSS/día/sem, riesgo overreaching.`,
+        message_es: `Semana ${i + 1}: ramp ${r.toFixed(1)} TSS/día/sem, por encima del tope de ${RAMPA_TOPE_CTL_SEM} que el motor se impone — riesgo overreaching.`,
       });
     }
   }
@@ -602,10 +614,29 @@ function scoreEventProximity(input: ScorePlanInput): ProximityResult {
   const { events } = input.context;
   const proxWarnings: ProximityWarning[] = validateEventProximity(events);
 
+  // ETIQUETADO prioridad↔distancia (`validateEventLabeling`, event-windows.ts).
+  // GUARDARRAÍL QUE ESTABA MUERTO: la función existía completa (9 reglas, con
+  // severidad `error` para «un Ironman no debería ser C-race»), su hermana
+  // `validateEventProximity` sí se consumía aquí, y ella no tenía UN SOLO
+  // call-site fuera de su propio test. Un Ironman etiquetado C pasaba el juez
+  // con 100/100 en esta dimensión. Se enchufa al MISMO contador: es el mismo
+  // eje (el calendario de competición) y la misma escala de severidad.
+  const labelWarnings = events.flatMap((e) =>
+    validateEventLabeling({ priority: e.priority, distance: e.distance }).map((w) => ({
+      level: w.severity,
+      message_es: `Evento ${e.id}: ${w.message_es}`,
+    })),
+  );
+
+  const todos: Array<{ level: "error" | "warning" | "info"; message_es: string }> = [
+    ...proxWarnings.map((w) => ({ level: w.level, message_es: w.message_es })),
+    ...labelWarnings,
+  ];
+
   let errors = 0;
   let warns = 0;
   let infos = 0;
-  for (const w of proxWarnings) {
+  for (const w of todos) {
     if (w.level === "error") errors++;
     else if (w.level === "warning") warns++;
     else infos++;
@@ -618,7 +649,7 @@ function scoreEventProximity(input: ScorePlanInput): ProximityResult {
   else if (infos >= 1) score = 90;
   else score = 100;
 
-  const warnings: QualityWarning[] = proxWarnings.map((w) => ({
+  const warnings: QualityWarning[] = todos.map((w) => ({
     severity:
       w.level === "error"
         ? "critical"

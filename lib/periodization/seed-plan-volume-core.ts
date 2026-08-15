@@ -492,7 +492,35 @@ export async function seedPlanVolumeCore(
       scaledByDisc[disc] = Math.max(0, Math.round(sessions[disc] * sessionFactor));
     }
     const maxPerDay = phase === "taper" ? 1 : 2;
-    const cappedByDisc = capSessionsByDays(scaledByDisc, availableDaysCount, maxPerDay);
+    // GIMNASIO DENTRO DEL CAP. Se resuelve AQUÍ, antes de repartir, y se
+    // descuenta de la capacidad de la agenda: el gimnasio ocupa un hueco del
+    // día igual que cualquier otra sesión, y así lo cuentan `scheduleWeek`,
+    // `placeStrengthSessions` y `countPlacementBreaches`. Esta siembra era la
+    // ÚNICA pieza que lo empujaba DESPUÉS y FUERA del cap — con la resistencia
+    // consumiendo el presupuesto entero, el desborde era exactamente el nº de
+    // sesiones de fuerza y estaba garantizado por construcción para todo
+    // atleta de ≤5 días con `includes_gym` (ver `capSessionsByDays`).
+    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
+    // ortogonal a la PlanPhase que usan las disciplinas de resistencia — PERO
+    // MotorPhase colapsa "mantenimiento" -> "base" (phase-map.ts), así que sin
+    // más señal heredaría GYM_SESSIONS_BY_PHASE.base=3 (el máximo de la tabla)
+    // para una fase que debería llevar MENOS fuerza, no más (fix
+    // motores-duplicados 2026-08-11). `phase` (PlanPhase, ya resuelto arriba en
+    // este mismo bucle para las horas de resistencia) SÍ distingue
+    // "maintenance" — se la pasamos a strengthSessionsForPhase.
+    const gymSessions = includesGym
+      ? strengthSessionsForPhase(
+          motorPhaseFromTrainingPhaseCode(phaseCodeByMeso.get(mc.mesocycle_id) ?? null),
+          mc.microcycle_type,
+          { isMaintenancePhase: phase === "maintenance" },
+        )
+      : 0;
+    const cappedByDisc = capSessionsByDays(
+      scaledByDisc,
+      availableDaysCount,
+      maxPerDay,
+      gymSessions,
+    );
 
     for (const disc of DISCIPLINES) {
       const discId = discIdByCode.get(disc);
@@ -533,34 +561,19 @@ export async function seedPlanVolumeCore(
       if (longS > 0) longSessionTargets.push({ microcycle_id: mc.id, discipline: disc, duration_s: longS });
     }
 
-    // GYM: si el atleta tiene includes_gym=true, añadir sesiones de fuerza.
-    // planned_duration_s = null en v1 (la fila solo muestra nº de sesiones).
-    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
-    // ortogonal a la PlanPhase que usan las disciplinas de resistencia — PERO
-    // MotorPhase colapsa "mantenimiento" -> "base" (phase-map.ts), así que sin
-    // más señal heredaría GYM_SESSIONS_BY_PHASE.base=3 (el máximo de la tabla)
-    // para una fase que debería llevar MENOS fuerza, no más (fix
-    // motores-duplicados 2026-08-11). `phase` (PlanPhase, ya resuelto arriba
-    // en este mismo bucle para las horas de resistencia) SÍ distingue
-    // "maintenance" — se la pasamos a strengthSessionsForPhase para que use
-    // MAINTENANCE_GYM_SESSIONS en vez del valor de "base".
-    if (includesGym) {
+    // GYM: la fila de fuerza. El CONTEO (`gymSessions`) se resuelve arriba,
+    // antes del cap de agenda, porque ahora se descuenta de él.
+    // `planned_duration_s = null` en v1 (la fila solo muestra nº de sesiones).
+    if (gymSessions > 0) {
       const gymDiscId = discIdByCode.get("gimnasio");
       if (gymDiscId != null) {
-        const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
-        const motorPhase = motorPhaseFromTrainingPhaseCode(phaseCode);
-        const gymSessions = strengthSessionsForPhase(motorPhase, mc.microcycle_type, {
-          isMaintenancePhase: phase === "maintenance",
+        rows.push({
+          microcycle_id: mc.id,
+          discipline_id: gymDiscId,
+          planned_sessions_count: gymSessions,
+          planned_duration_s: null,
         });
-        if (gymSessions > 0) {
-          rows.push({
-            microcycle_id: mc.id,
-            discipline_id: gymDiscId,
-            planned_sessions_count: gymSessions,
-            planned_duration_s: null,
-          });
-          seeded.add(mc.id);
-        }
+        seeded.add(mc.id);
       }
     }
   }

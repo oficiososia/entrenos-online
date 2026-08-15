@@ -53,10 +53,17 @@ export interface MatrixCell {
   reps: number;
   /** Metros (o segundos) por repetición. */
   piece: number;
-  /** Volumen total = reps × piece. Invariante de la columna. */
+  /** Volumen REAL de la casilla = reps × piece. */
   volume: number;
   /** pieza / volumen = 1/reps. La coordenada de la FILA. */
   continuity: number;
+  /**
+   * Desviación relativa respecto al volumen que pedía la columna. 0 = exacto.
+   * Se expone porque con la banda de tolerancia el volumen de una casilla ya no
+   * es necesariamente el nominal de su columna, y ocultarlo sería mentir sobre
+   * la invariante.
+   */
+  volumeDeviation: number;
 }
 
 /** Una fila de la matriz: la misma forma a distintas dosis. */
@@ -104,6 +111,12 @@ export interface BuildMatrixParams {
   /** Doctrina §2.2: "<30 repeticiones SIEMPRE". */
   maxReps?: number;
   /**
+   * Banda de tolerancia del volumen (ver `VOLUME_TOLERANCE`). Por defecto 0 —
+   * divisibilidad exacta— para no cambiar en silencio lo que ya existía; quien
+   * quiera la rejilla rectangular pasa `VOLUME_TOLERANCE` explícitamente.
+   */
+  volumeTolerance?: number;
+  /**
    * Continuidades objetivo, de más fraccionado a más continuo. El default
    * dobla aproximadamente en cada paso (1/12 → 1/8 → 1/5 → 1/4 → 1/3 → 1/2 → 1)
    * para que dos filas contiguas se distingan de verdad. SUPUESTO DE
@@ -121,26 +134,75 @@ export const DEFAULT_CONTINUITY_TARGETS = [1 / 12, 1 / 8, 1 / 5, 1 / 4, 1 / 3, 1
  * pieza sea múltiplo de `quantum`, llegue a `minPiece` y no pase de `maxReps`.
  * Devuelta de más fraccionada a más continua.
  */
+/**
+ * BANDA DE TOLERANCIA del volumen. Una casilla vale si su volumen cae a menos
+ * de esto del que pide su columna.
+ *
+ * Exigir divisibilidad EXACTA parecía lo riguroso y era lo que rompía la
+ * rejilla: convierte las filas disponibles en la lista de divisores del número
+ * de metros, que es aritmética y no fisiología. Medido el 2026-08-14: entre
+ * 1500 y 1600 m no cambia nada del entrenamiento y las formas pasan de 9 a 4;
+ * a 1700 y 1900 se quedan en DOS. El efecto sobre lo único que importa —poder
+ * recorrer una fila de punta a punta, que es el propósito entero del eje de
+ * volumen— era demoledor:
+ *
+ *   volúmenes        exacto        con ±3%
+ *   1000/1100/1200   2 de 6 filas  5 de 6
+ *   1400/1600/1800   2 de 5        5 de 6
+ *   1800/2000/2250   1 de 5        5 de 5
+ *
+ * El ±3% no es una invención: ya estaba en este fichero como `STEP_TOLERANCE`
+ * (la evidencia no distingue una progresión del ≤1% de una del 1-10%), y sobre
+ * todo está en la columna que ÉL aprobó — `docs/specs/autoria-directa-entrenador/
+ * cierre-columna-z3-activar.md` la cierra con "volumen dentro de ±3%".
+ *
+ * Su otra mecánica para la indivisibilidad, del mismo documento, es la **pieza
+ * suelta de cierre** (`+1000Z3` para cuadrar la cuenta). Esa mantiene el volumen
+ * EXACTO y es mejor donde aplica, pero produce una composición de dos partes:
+ * vive en `lib/workouts/composition.ts`, no aquí.
+ */
+export const VOLUME_TOLERANCE = 0.03;
+
 export function validShapes(
   volume: number,
   quantum: number,
   minPiece: number,
   maxReps: number = DEFAULT_MAX_REPS,
   maxPiece?: number,
+  tolerance = 0,
 ): MatrixCell[] {
   const out: MatrixCell[] = [];
   if (volume <= 0 || quantum <= 0) return out;
 
-  // Se recorre por PIEZA (múltiplos del quantum), no por repeticiones: así la
-  // divisibilidad exacta es la condición de entrada y no hay que redondear
-  // después. Redondear la pieza a posteriori es lo que rompe el volumen.
+  // Se recorre por PIEZA (múltiplos del quantum), no por repeticiones: la pieza
+  // SIEMPRE cae en la cuadrícula (no existe un `4x180`), y lo que se relaja es
+  // cuántas caben. Redondear la pieza a posteriori es lo que rompe el volumen.
   const firstPiece = Math.max(quantum, Math.ceil(minPiece / quantum) * quantum);
   const lastPiece = Math.min(volume, maxPiece ?? volume);
+  const vistas = new Set<number>();
+
   for (let piece = firstPiece; piece <= lastPiece; piece += quantum) {
-    if (volume % piece !== 0) continue;
-    const reps = volume / piece;
-    if (reps > maxReps) continue;
-    out.push({ reps, piece, volume, continuity: piece / volume });
+    // Con tolerancia 0 esto es exactamente la divisibilidad de antes.
+    const reps = tolerance > 0 ? Math.round(volume / piece) : volume / piece;
+    if (!Number.isInteger(reps) || reps < 1 || reps > maxReps) continue;
+
+    const real = reps * piece;
+    const desviacion = Math.abs(real - volume) / volume;
+    if (desviacion > tolerance + 1e-9) continue;
+
+    // Dos piezas distintas pueden dar la misma continuidad real (`1/reps`);
+    // quedarse con la de menos desviación evita filas gemelas.
+    if (vistas.has(reps)) {
+      const previa = out.find((c) => c.reps === reps)!;
+      if (desviacion < previa.volumeDeviation) {
+        previa.piece = piece;
+        previa.volume = real;
+        previa.volumeDeviation = desviacion;
+      }
+      continue;
+    }
+    vistas.add(reps);
+    out.push({ reps, piece, volume: real, continuity: 1 / reps, volumeDeviation: desviacion });
   }
   return out.sort((a, b) => a.continuity - b.continuity);
 }
@@ -209,7 +271,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   const avisos: string[] = [];
 
   const shapesPerVolume = params.volumes.map((v) =>
-    validShapes(v, params.quantum, params.minPiece, maxReps, params.maxPiece),
+    validShapes(v, params.quantum, params.minPiece, maxReps, params.maxPiece, params.volumeTolerance ?? 0),
   );
 
   params.volumes.forEach((v, i) => {

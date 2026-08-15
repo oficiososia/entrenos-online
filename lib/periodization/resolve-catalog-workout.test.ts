@@ -416,7 +416,15 @@ describe("zoneNum (exportada para el caller de maxZoneNumber)", () => {
     expect(zoneNum("Z8")).toBe(8);
   });
 
-  it("sin dígitos → 0 (no revienta con un código no numérico)", () => {
-    expect(zoneNum("x")).toBe(0);
+  it("de un RANGO toma el extremo alto (misma lectura que @/lib/zones)", () => {
+    expect(zoneNum("Z3-Z5")).toBe(5);
+  });
+
+  it("sin dígitos → NaN, NO 0 (con 0 el tope por lesión no se aplicaba nunca)", () => {
+    // `Number("".replace(...))` daba 0, y `0 <= maxZoneNumber` es cierto bajo
+    // CUALQUIER tope: una zona ilegible colaba por debajo del cap de la lesión
+    // en `degradeToNeighbor`. Con NaN toda comparación es false → queda fuera.
+    expect(zoneNum("x")).toBeNaN();
+    expect(zoneNum("x") <= 2).toBe(false);
   });
 });

@@ -75,9 +75,23 @@ describe("computePlanWarnings (degradación CON aviso, P1 it01)", () => {
     expect(w.map((x) => x.code)).not.toContain("dial_fuera_doctrina");
   });
 
-  it("Z5+ alto SIN dial (doctrina base) → no es dial_fuera_doctrina", () => {
+  it("Z5+ alto SIN dial (doctrina base) → z5_fuera_doctrina, NO dial_fuera_doctrina", () => {
+    // El techo es del PLAN, no del dial. Antes la condición exigía
+    // `hasIntensityDial`, así que un plan cuya METODOLOGÍA ya se pasaba de Z5+
+    // no podía disparar el aviso nunca: el guardarraíl solo miraba una de las
+    // dos formas de romperlo.
     const w = computePlanWarnings({ ...BASE, hasIntensityDial: false, maxZ5PlusPct: 20 });
-    expect(w.map((x) => x.code)).not.toContain("dial_fuera_doctrina");
+    const codes = w.map((x) => x.code);
+    expect(codes).toContain("z5_fuera_doctrina");
+    expect(codes).not.toContain("dial_fuera_doctrina");
+    expect(w.find((x) => x.code === "z5_fuera_doctrina")!.message).toContain("metodología");
+  });
+
+  it("Z5+ dentro del techo y sin dial → ningún aviso de Z5", () => {
+    const w = computePlanWarnings({ ...BASE, hasIntensityDial: false, maxZ5PlusPct: 10 });
+    const codes = w.map((x) => x.code);
+    expect(codes).not.toContain("z5_fuera_doctrina");
+    expect(codes).not.toContain("dial_fuera_doctrina");
   });
 
   it("evento SIN meso de descarga (tier C) → sin_taper_train_through", () => {

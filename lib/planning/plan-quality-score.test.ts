@@ -1549,3 +1549,39 @@ describe("scorePlanQuality — macro offseason / maintenance", () => {
     expect(orderWarning).toBeUndefined();
   });
 });
+
+describe("event_proximity — el etiquetado prioridad↔distancia también puntúa", () => {
+  const ev = (
+    id: string,
+    priority: EventInput["priority"],
+    distance: EventInput["distance"],
+  ): EventInput => ({ id, date: "2026-01-25", priority, distance });
+
+  it("un Ironman etiquetado C baja la dimensión a 40 y sale como crítico", () => {
+    // GUARDARRAÍL QUE ESTABA MUERTO: `validateEventLabeling` tenía severidad
+    // `error` para este caso y CERO call-sites fuera de su test — el plan
+    // puntuaba 100/100 en esta dimensión con un Ironman marcado C.
+    const out = scorePlanQuality(
+      baseInput({ context: { ...baseInput().context, events: [ev("IM", "C", "ironman")] } }),
+    );
+    expect(out.breakdown.event_proximity).toBe(40);
+    const critico = out.warnings.find(
+      (w) => w.sub_score === "event_proximity" && w.severity === "critical",
+    );
+    expect(critico?.message_es).toContain("Ironman");
+  });
+
+  it("un 70.3 etiquetado B es solo info (90), no penaliza como error", () => {
+    const out = scorePlanQuality(
+      baseInput({ context: { ...baseInput().context, events: [ev("HIM", "B", "70.3")] } }),
+    );
+    expect(out.breakdown.event_proximity).toBe(90);
+  });
+
+  it("un evento A no genera aviso de etiquetado (la dimensión sigue en 100)", () => {
+    const out = scorePlanQuality(
+      baseInput({ context: { ...baseInput().context, events: [ev("A", "A", "ironman")] } }),
+    );
+    expect(out.breakdown.event_proximity).toBe(100);
+  });
+});

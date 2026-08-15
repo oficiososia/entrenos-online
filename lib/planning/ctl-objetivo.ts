@@ -11,6 +11,12 @@
  *     docs/specs/copiloto-individualizacion/parametros-y-variables.md D-B.
  */
 
+import {
+  RAMPA_CAP_PCT,
+  RAMPA_COMODA_CTL_SEM,
+  RAMPA_TOPE_CTL_SEM,
+} from "./doctrina-carga";
+
 export type TrainingPhase =
   | "base"
   | "build"
@@ -54,12 +60,21 @@ export function defaultCtlObjetivo(
  */
 export type RampDiscipline = "running" | "cycling" | "swimming" | "triathlon" | "duathlon";
 
-/** Cap por defecto (ciclismo / multideporte): 30% de CTL_actual, techo 8 CTL/sem. */
-const RAMP_CAP_DEFAULT_PCT = 0.30;
-const RAMP_CAP_DEFAULT_ABS = 8;
+/**
+ * Cap por defecto (ciclismo / multideporte): 30% de CTL_actual, techo
+ * `RAMPA_TOPE_CTL_SEM` CTL/sem.
+ *
+ * Los tres numeros salen de `doctrina-carga.ts` (FUENTE UNICA): el juez
+ * (`plan-quality-score.ts`) y el calculo inverso (`tss-inverse.ts`) leen los
+ * MISMOS. Antes cada fichero traia su copia y no coincidian — el motor topaba
+ * en 8 y el juez penalizaba desde 7, asi que todo plan de un atleta con
+ * CTL >= 25 nacia castigado.
+ */
+const RAMP_CAP_DEFAULT_PCT = RAMPA_CAP_PCT;
+const RAMP_CAP_DEFAULT_ABS = RAMPA_TOPE_CTL_SEM;
 
-/** Sub-cap para carga de impacto de CARRERA: mismo 30%, techo mas bajo (5). */
-const RAMP_CAP_RUNNING_ABS = 5;
+/** Sub-cap para carga de impacto de CARRERA: mismo 30%, techo mas bajo. */
+const RAMP_CAP_RUNNING_ABS = RAMPA_COMODA_CTL_SEM;
 
 /** Fallback conservador (10%, no 15%) cuando no hay target_ctl configurado. */
 export const FALLBACK_RAMP_GAIN = 1.10;

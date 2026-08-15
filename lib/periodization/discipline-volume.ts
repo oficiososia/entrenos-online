@@ -48,17 +48,47 @@ export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "t
  * de inserción del Record: natación primero). Determinista. Las HORAS no se
  * tocan: el presupuesto de tiempo del atleta no cambia por tener menos días
  * (sesiones más largas), solo el CONTEO se ajusta a lo colocable.
+ *
+ * `reservedSessions` — sesiones que YA tienen reservado su hueco en la agenda y
+ * NO pasan por este reparto (hoy: el GIMNASIO). Se descuentan de la capacidad
+ * ANTES de repartir, así que las de resistencia ceden y el gimnasio nunca se
+ * recorta: el coach lo encendió a propósito con `includes_gym`.
+ *
+ * EL DESBORDE QUE ESTO CIERRA (medido sobre 15 perfiles realistas, 10
+ * desbordaban). `capSessionsByDays` solo veía natación/ciclismo/carrera, y
+ * `seed-plan-volume-core.ts` empujaba las filas de gimnasio DESPUÉS y FUERA del
+ * cap. Con la resistencia consumiendo el presupuesto entero, el desborde era
+ * exactamente el nº de sesiones de gym, GARANTIZADO por construcción para todo
+ * atleta de ≤5 días con `includes_gym`:
+ *
+ *   5 días · base  → capacidad 10, resistencia 10 + gym 3 = 13  (+3)
+ *   5 días · build → capacidad 10, resistencia 10 + gym 2 = 12  (+2)
+ *   4 días · base  → capacidad  8, resistencia  8 + gym 3 = 11  (+3)
+ *   3 días · peak  → capacidad  6, resistencia  6 + gym 1 =  7  (+1)
+ *
+ * Aguas abajo el desborde se DETECTABA y se apilaba igual
+ * (`assign-strength-sessions.ts`: «la fuerza no cabía bajo el tope y se apiló
+ * en N día(s)»), que es el mismo patrón de siempre: la regla se calculaba, se
+ * mostraba y no se aplicaba. Todo el resto del sistema —`scheduleWeek`,
+ * `placeStrengthSessions`, `countPlacementBreaches`— ya cuenta el gimnasio como
+ * un hueco de la agenda; la siembra era la única pieza que no.
+ *
+ * ⚠️ DECISIÓN DE DOCTRINA (del entrenador, no del código): quién cede. Hoy cede
+ * la RESISTENCIA en FRECUENCIA — las horas semanales NO cambian, se reparten en
+ * menos sesiones y más largas. Las alternativas son recortar el gimnasio, o no
+ * contar la sesión de gym como un hueco entero de la agenda.
  */
 export function capSessionsByDays<T extends string>(
   counts: Record<T, number>,
   availableDaysCount: number | null | undefined,
   maxPerDay = 2,
+  reservedSessions = 0,
 ): Record<T, number> {
   const days =
     availableDaysCount != null && Number.isFinite(availableDaysCount)
       ? Math.max(0, Math.floor(availableDaysCount))
       : 7;
-  const capacity = days * maxPerDay;
+  const capacity = Math.max(0, days * maxPerDay - Math.max(0, Math.round(reservedSessions)));
   const out: Record<T, number> = { ...counts };
   const keys = Object.keys(out) as T[];
   let total = keys.reduce((a, k) => a + Math.max(0, out[k]), 0);
@@ -250,6 +280,26 @@ const FALLBACK_WEEKLY_HOURS: Record<Modality, Record<Tier, number>> = {
   swimming:  { beginner: 3, competitive: 5, elite: 9 },
   duathlon:  { beginner: 5, competitive: 8, elite: 13 },
 };
+
+/**
+ * FUENTE ÚNICA del presupuesto ASUMIDO cuando `athletes.weekly_hours_target`
+ * es null. Devuelve el escalón PRUDENTE (`beginner`) de la modalidad: si no
+ * sabemos las horas, quedarse corto no lesiona a nadie; pasarse sí.
+ *
+ * Existe porque el mismo atleta sin horas declaradas recibía TRES presupuestos
+ * distintos según por dónde entrara:
+ *   - motor determinista (`resolveDisciplineHours`)      → 7 h
+ *   - copiloto de chat (`lib/ai/tools.ts`)               → 6 h (`?? 6` a pelo)
+ *   - "generar semana v2" (`app/api/ai/generate-week-v2`) → 10 h
+ * y solo el primero levantaba el aviso `horas_asumidas` (plan-warnings.ts).
+ * Tres motores, tres suposiciones, y dos de ellas mudas.
+ *
+ * **PARÁMETRO DE DOCTRINA**: la tabla la calibra el entrenador. Lo que no puede
+ * volver a pasar es que haya tres valores conviviendo.
+ */
+export function fallbackWeeklyHours(modality: Modality): number {
+  return FALLBACK_WEEKLY_HOURS[modality].beginner;
+}
 
 /**
  * Macro volume periodization by phase. The %-time table only changes the SPLIT

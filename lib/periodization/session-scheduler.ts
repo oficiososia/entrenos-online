@@ -24,7 +24,7 @@
  * Puro (sin DB, sin IA): fuente única, testeable, reusable en cliente/servidor.
  */
 
-import { isHighIntensityZone } from "@/lib/zones";
+import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 
 /** Una sesión a colocar: su disciplina y su zona OBJETIVO (serie principal). */
 export interface PrescribedSession {
@@ -112,6 +112,22 @@ export interface ScheduleResult {
  */
 export function isHardZone(zone: string): boolean {
   return isHighIntensityZone(zone);
+}
+
+/**
+ * Etiqueta de zona para los AVISOS: `"Z4"`, y de un rango su extremo alto
+ * (`"Z4-Z5"` → `"Z5"`, misma lectura que `isHardZone`).
+ *
+ * Los dos avisos de abajo componían la etiqueta con
+ * `zone.replace(/[^0-9]/g, "")` — la MISMA lectura rota que este fichero
+ * acababa de quitar de `isHardZone`, superviviente en el texto. Concatenaba los
+ * dígitos: al coach se le decía «Bici Z12» de un `"Z1-Z2"` y «Carrera Z45» de
+ * un `"Z4-Z5"`. Zonas que no existen, justo en la frase que le explica por qué
+ * su semana no cuadra.
+ */
+function zoneLabel(zone: string): string {
+  const n = zoneNumber(zone);
+  return n != null ? `Z${n}` : zone;
 }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -551,7 +567,7 @@ export function scheduleWeek(
   if (unplacedHard.length > 0) {
     warnings.push(
       `${unplacedHard.length} sesión(es) dura(s) (Z4+) no caben sin poner dos duras el mismo día en los ${midweekDays.length} días entre semana disponibles. Reduce las duras, añade días o baja alguna a Z3. Sin colocar: ${unplacedHard
-        .map((s) => `${s.discipline} Z${s.zone.replace(/[^0-9]/g, "")}`)
+        .map((s) => `${s.discipline} ${zoneLabel(s.zone)}`)
         .join(", ")}.`,
     );
   } else if (tightDiscs.length > 0) {
@@ -581,7 +597,7 @@ export function scheduleWeek(
           ? "no tiene ningún día permitido disponible (restricción de días de la ficha del atleta)"
           : `todos los días llenos (máx. ${maxPerDay}/día)`;
       warnings.push(
-        `No cabe una sesión de ${s.discipline} (Z${s.zone.replace(/[^0-9]/g, "")}): ${reason}.`,
+        `No cabe una sesión de ${s.discipline} (${zoneLabel(s.zone)}): ${reason}.`,
       );
       continue;
     }

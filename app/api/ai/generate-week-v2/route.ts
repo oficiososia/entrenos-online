@@ -19,6 +19,7 @@ import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
+import { fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
 import {
   planWeekStructure,
 } from "@/lib/ai/week-planner";
@@ -415,7 +416,17 @@ export async function POST(req: Request) {
       methodologyId: periodization.methodology_id,
       methodologyCode: methodologyCtx?.methodology_code ?? null,
       availableDays: (athlete.available_days ?? []) as number[],
-      weeklyHours: athlete.weekly_hours_target ? Number(athlete.weekly_hours_target) : 10,
+      // Presupuesto ASUMIDO: la MISMA fuente que el motor determinista
+      // (`fallbackWeeklyHours`, discipline-volume.ts). Antes era un `: 10`
+      // literal — 3 h más que las 7 del motor y 4 más que las 6 del copiloto
+      // de chat, para el mismo atleta sin horas declaradas. Y el ternario era
+      // TRUTHY, así que un `weekly_hours_target = 0` legítimo también caía al
+      // 10; ahora solo cae el null/no-finito.
+      // Esta ruta planifica triatlón (ver `disciplines` más arriba).
+      weeklyHours:
+        athlete.weekly_hours_target != null && Number.isFinite(Number(athlete.weekly_hours_target))
+          ? Number(athlete.weekly_hours_target)
+          : fallbackWeeklyHours("triathlon"),
       zoneTargets,
       recentWorkoutIds,
       athleteLevelN,

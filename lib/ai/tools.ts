@@ -63,6 +63,7 @@ import {
 } from "@/lib/periodization/foto-copilot-helpers"
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
+import { fallbackWeeklyHours, type Modality } from "@/lib/periodization/discipline-volume"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1389,11 +1390,19 @@ const proposeMicrocyclePlan = tool({
     const zoneTargetsMap = await fetchMicrocycleZoneTargets([microcycle_id]);
     const dbZoneTargets: MicrocycleZoneTargetRow[] = zoneTargetsMap.get(microcycle_id) ?? [];
 
+    // Presupuesto ASUMIDO cuando no hay horas por ningún lado: la MISMA fuente
+    // que el motor determinista (`fallbackWeeklyHours`, discipline-volume.ts).
+    // Antes era un `?? 6` a pelo, una hora MENOS que las 7 del motor y cuatro
+    // menos que las 10 de `generate-week-v2` — el mismo atleta recibía tres
+    // presupuestos distintos según por dónde entrara, y solo el del motor
+    // levantaba el aviso `horas_asumidas`.
     const hours =
       hours_target ??
       meso.weekly_hours_target ??
       athlete.weekly_hours_target ??
-      6;
+      fallbackWeeklyHours(
+        (athlete.modality as Modality | null) ?? "triathlon",
+      );
     const days = allowed_days && allowed_days.length > 0
       ? allowed_days
       : athlete.available_days;

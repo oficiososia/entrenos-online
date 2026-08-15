@@ -673,3 +673,29 @@ describe("countPlacementBreaches — auditar el reparto FINAL, no la intención"
     expect(b.details).toEqual([]);
   });
 });
+
+describe("etiqueta de zona en los AVISOS — un rango no se concatena", () => {
+  it("una dura que no cabe se nombra por su extremo alto (Z5), no como Z45", () => {
+    // Tres duras de carrera con un solo día entre semana: dos no caben.
+    const r = scheduleWeek(
+      [sess("carrera", "Z4-Z5"), sess("carrera", "Z4-Z5"), sess("carrera", "Z4-Z5")],
+      { availableDays: [3] },
+    );
+    const aviso = r.warnings.find((w) => w.includes("no caben"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("carrera Z5");
+    expect(aviso).not.toContain("Z45");
+  });
+
+  it("una fácil que no cabe se nombra Z2, no Z12", () => {
+    // Un solo día, tope 2/día: la tercera fácil no cabe.
+    const r = scheduleWeek(
+      [sess("natacion", "Z1-Z2"), sess("natacion", "Z1-Z2"), sess("natacion", "Z1-Z2")],
+      { availableDays: [3] },
+    );
+    const aviso = r.warnings.find((w) => w.includes("No cabe una sesión"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("(Z2)");
+    expect(aviso).not.toContain("Z12");
+  });
+});
