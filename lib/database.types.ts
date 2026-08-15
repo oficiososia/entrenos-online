@@ -143,6 +143,8 @@ export type Database = {
       }
       ai_messages: {
         Row: {
+          agent_id: string | null
+          agent_name: string | null
           citations: Json | null
           content: string
           conversation_id: string
@@ -153,6 +155,8 @@ export type Database = {
           tool_name: string | null
         }
         Insert: {
+          agent_id?: string | null
+          agent_name?: string | null
           citations?: Json | null
           content: string
           conversation_id: string
@@ -163,6 +167,8 @@ export type Database = {
           tool_name?: string | null
         }
         Update: {
+          agent_id?: string | null
+          agent_name?: string | null
           citations?: Json | null
           content?: string
           conversation_id?: string
@@ -997,7 +1003,7 @@ export type Database = {
       }
       athletes: {
         Row: {
-          available_days: number[]
+          available_days: number[] | null
           birthdate: string | null
           body_weight_kg: number | null
           coach_id: string
@@ -1031,7 +1037,7 @@ export type Database = {
           years_training: number | null
         }
         Insert: {
-          available_days?: number[]
+          available_days?: number[] | null
           birthdate?: string | null
           body_weight_kg?: number | null
           coach_id: string
@@ -1065,7 +1071,7 @@ export type Database = {
           years_training?: number | null
         }
         Update: {
-          available_days?: number[]
+          available_days?: number[] | null
           birthdate?: string | null
           body_weight_kg?: number | null
           coach_id?: string
@@ -1702,6 +1708,8 @@ export type Database = {
         Row: {
           is_manual_override: boolean
           microcycle_id: string
+          source: string
+          source_methodology_id: string | null
           target_pct: number
           updated_at: string
           zone_code: string
@@ -1709,6 +1717,8 @@ export type Database = {
         Insert: {
           is_manual_override?: boolean
           microcycle_id: string
+          source?: string
+          source_methodology_id?: string | null
           target_pct: number
           updated_at?: string
           zone_code: string
@@ -1716,6 +1726,8 @@ export type Database = {
         Update: {
           is_manual_override?: boolean
           microcycle_id?: string
+          source?: string
+          source_methodology_id?: string | null
           target_pct?: number
           updated_at?: string
           zone_code?: string
@@ -1726,6 +1738,13 @@ export type Database = {
             columns: ["microcycle_id"]
             isOneToOne: false
             referencedRelation: "microcycles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "microcycle_zone_targets_source_methodology_id_fkey"
+            columns: ["source_methodology_id"]
+            isOneToOne: false
+            referencedRelation: "training_methodologies"
             referencedColumns: ["id"]
           },
         ]
@@ -1901,6 +1920,7 @@ export type Database = {
           name: string
           notes: string | null
           periodization_mode: string | null
+          preferences_text: string | null
           recovery_cycle_weeks_override: number | null
           start_date: string
         }
@@ -1914,6 +1934,7 @@ export type Database = {
           name: string
           notes?: string | null
           periodization_mode?: string | null
+          preferences_text?: string | null
           recovery_cycle_weeks_override?: number | null
           start_date: string
         }
@@ -1927,6 +1948,7 @@ export type Database = {
           name?: string
           notes?: string | null
           periodization_mode?: string | null
+          preferences_text?: string | null
           recovery_cycle_weeks_override?: number | null
           start_date?: string
         }
@@ -2050,6 +2072,47 @@ export type Database = {
           voice_provider?: string
         }
         Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          athlete_id: string
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          updated_at: string
+          user_agent: string | null
+        }
+        Insert: {
+          athlete_id: string
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Update: {
+          athlete_id?: string
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       session_segments: {
         Row: {
@@ -2654,6 +2717,7 @@ export type Database = {
           custom_description: string | null
           generated_status: string | null
           id: string
+          is_manual_override: boolean
           microcycle_id: string
           override_cooldown_session_id: string | null
           override_warmup_session_id: string | null
@@ -2675,6 +2739,7 @@ export type Database = {
           custom_description?: string | null
           generated_status?: string | null
           id?: string
+          is_manual_override?: boolean
           microcycle_id: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
@@ -2696,6 +2761,7 @@ export type Database = {
           custom_description?: string | null
           generated_status?: string | null
           id?: string
+          is_manual_override?: boolean
           microcycle_id?: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
@@ -3356,6 +3422,10 @@ export type Database = {
         Returns: string
       }
       athlete_can_register: { Args: { p_email: string }; Returns: boolean }
+      athlete_delete_push_subscription: {
+        Args: { p_athlete_id: string; p_endpoint: string }
+        Returns: undefined
+      }
       athlete_log_assignment: {
         Args: {
           p_assignment_id: string
@@ -3387,6 +3457,67 @@ export type Database = {
           p_source?: string
         }
         Returns: string
+      }
+      athlete_update_own_profile: {
+        Args: {
+          p_available_days?: number[]
+          p_body_weight_kg?: number
+          p_equipment_profile?: Json
+          p_includes_gym?: boolean
+          p_max_weekly_hours?: number
+          p_min_weekly_hours?: number
+          p_weekly_hours_target?: number
+        }
+        Returns: {
+          available_days: number[] | null
+          birthdate: string | null
+          body_weight_kg: number | null
+          coach_id: string
+          coach_notes: string | null
+          constraints_notes: string | null
+          created_at: string
+          current_ctl: number | null
+          current_fitness_level: string | null
+          email: string | null
+          equipment_profile: Json | null
+          first_name: string
+          gender: string | null
+          id: string
+          includes_gym: boolean
+          intervals_icu_athlete_id: string | null
+          is_active: boolean
+          is_test: boolean
+          last_name: string
+          max_weekly_hours: number | null
+          menstrual_cycle_tracking: boolean
+          min_weekly_hours: number | null
+          modality: string
+          notes: string | null
+          performance_limiter_bike: string | null
+          performance_limiter_run: string | null
+          performance_limiter_swim: string | null
+          photo_path: string | null
+          recovery_cycle_weeks: number | null
+          user_id: string | null
+          weekly_hours_target: number | null
+          years_training: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "athletes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      athlete_upsert_push_subscription: {
+        Args: {
+          p_athlete_id: string
+          p_auth: string
+          p_endpoint: string
+          p_p256dh: string
+          p_user_agent?: string
+        }
+        Returns: undefined
       }
       auto_match_activity_to_assignment: {
         Args: { p_activity_id: number }
@@ -3488,6 +3619,14 @@ export type Database = {
           zone_order: number
         }[]
       }
+      fn_assignment_managed_by_coach: {
+        Args: { p_assignment_id: string }
+        Returns: boolean
+      }
+      fn_assignment_owned_by_athlete: {
+        Args: { p_assignment_id: string }
+        Returns: boolean
+      }
       fn_athlete_is_self: { Args: { p_athlete_id: string }; Returns: boolean }
       fn_athlete_managed_by_coach: {
         Args: { p_athlete_id: string }
@@ -3502,6 +3641,14 @@ export type Database = {
         Returns: boolean
       }
       fn_is_coach_or_admin: { Args: never; Returns: boolean }
+      fn_mesocycle_managed_by_coach: {
+        Args: { p_meso_id: string }
+        Returns: boolean
+      }
+      fn_mesocycle_owned_by_athlete: {
+        Args: { p_meso_id: string }
+        Returns: boolean
+      }
       fn_microcycle_managed_by_coach: {
         Args: { p_mc_id: string }
         Returns: boolean
@@ -3510,10 +3657,31 @@ export type Database = {
         Args: { p_mc_id: string }
         Returns: boolean
       }
+      fn_periodization_managed_by_coach: {
+        Args: { p_periodization_id: string }
+        Returns: boolean
+      }
+      fn_periodization_owned_by_athlete: {
+        Args: { p_periodization_id: string }
+        Returns: boolean
+      }
+      fn_protected_microcycle_ids: {
+        Args: { p_microcycle_ids: string[] }
+        Returns: string[]
+      }
+      fn_session_owned_by_user: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
+      fn_session_readable_by_user: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
       fn_session_visible_to_athlete: {
         Args: { p_session_id: string }
         Returns: boolean
       }
+      fn_trusted_coach_id: { Args: { p_coach_id: string }; Returns: string }
       get_blocks_with_all_tags: {
         Args: { p_tags: string[] }
         Returns: {

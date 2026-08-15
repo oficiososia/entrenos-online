@@ -322,6 +322,10 @@ export async function fillFotoGridCore(
     // (pool_days ∩ available_days = ∅), que no se puede detectar con el mero
     // recuento de `availableDaysCount`.
     let availableDays: number[] | null = null;
+    // ¿Se consultó al atleta y NO tenía días declarados? Distinto de
+    // `availableDays === null` de arriba, que también vale cuando no hay
+    // atleta que consultar. Solo esto genera `dias_asumidos`.
+    let availableDaysAssumed = false;
     // Limitador EFECTIVO de cada bloque + niveles del atleta: son exactamente
     // los dos inputs de computeGapNormalizado, y sirven para avisar cuando el
     // coach prioriza una disciplina que el motor no puede sesgar por falta de
@@ -351,6 +355,14 @@ export async function fillFotoGridCore(
       if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
         availableDaysCount = a.available_days.length;
         availableDays = a.available_days;
+      } else if (a) {
+        // Atleta CONSULTADO y sin días declarados (columna anulable desde
+        // 20260815140000). Se asume la semana entera para poder planificar —
+        // `availableDaysCount` ya vale 7 — y se DECLARA con `null` para que
+        // `computePlanWarnings` emita `dias_asumidos`. Antes esta rama no
+        // existía: el default de la BD hacía que este caso llegara aquí
+        // indistinguible de un atleta que sí entrena los siete días.
+        availableDaysAssumed = true;
       }
       const { data: lvlRows } = await supabase
         .from("athlete_discipline_levels")
@@ -379,8 +391,17 @@ export async function fillFotoGridCore(
         (d.dial_name === "volume_vs_intensity" && Number(d.value) < 0) ||
         (d.dial_name === "progresion_base_vs_especifico" && Number(d.value) > 0),
     );
+    // Z5+ MÁXIMO PROYECTADO. Se calcula SIEMPRE, haya diales o no.
+    //
+    // Antes esta consulta estaba dentro de `if (hasIntensityDial)`, así que sin
+    // diales `maxZ5PlusPct` se quedaba en 0 y el techo doctrinal NO PODÍA
+    // saltar. El guardarraíl solo miraba una de las dos formas de romperlo: la
+    // del coach. Un plan cuya METODOLOGÍA ya prescribe >13% en Z5+ pasaba mudo.
+    // `computePlanWarnings` distingue los dos casos (`dial_fuera_doctrina` vs
+    // `z5_fuera_doctrina`) porque la acción del coach es distinta; lo que no
+    // puede depender del dial es el DATO.
     let maxZ5PlusPct = 0;
-    if (hasIntensityDial) {
+    {
       const { data: z5Rows } = await supabase
         .from("microcycle_zone_targets")
         .select("microcycle_id, zone_code, target_pct")
@@ -400,6 +421,10 @@ export async function fillFotoGridCore(
       distance: linkedDistance,
       hasEvent,
       weeklyHoursTarget,
+      // `null` SOLO cuando se consultó al atleta y no tenía días declarados
+      // (→ aviso `dias_asumidos`); `undefined` cuando no hubo atleta que
+      // consultar (→ sin aviso, no hay nada que el coach pueda accionar).
+      availableDays: availableDaysAssumed ? null : (availableDays ?? undefined),
       declaredLevelsCount,
       hasIntensityDial,
       maxZ5PlusPct,

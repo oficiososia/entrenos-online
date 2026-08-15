@@ -822,3 +822,49 @@ describe("dayAvailabilityChangedWarning", () => {
     expect(w?.message).toMatch(/esa decisión es tuya/i);
   });
 });
+
+describe("dias_asumidos — hermano de horas_asumidas", () => {
+  // Hasta la migración `20260815140000_athletes_available_days_nullable.sql`
+  // este aviso era IMPOSIBLE de escribir: `available_days` era NOT NULL DEFAULT
+  // '{1..7}', así que "aún no me lo ha dicho" y "entrena los siete días" se
+  // guardaban en la misma fila y el motor no podía distinguirlos.
+  it("días NO declarados (null) → dias_asumidos", () => {
+    const w = computePlanWarnings({ ...BASE, availableDays: null });
+    expect(w.map((x) => x.code)).toContain("dias_asumidos");
+    const aviso = w.find((x) => x.code === "dias_asumidos")!;
+    // El aviso tiene que decir QUÉ se asumió y QUÉ consecuencia tiene, no solo
+    // que falta un dato.
+    expect(aviso.message).toContain("7 días");
+    expect(aviso.message).toContain("duras");
+  });
+
+  it("días declarados → sin aviso, aunque sean los 7 a propósito", () => {
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: [1, 2, 3, 4, 5, 6, 7] }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: [2, 4, 6] }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+  });
+
+  it("caller que NO consultó al atleta (undefined) → sin aviso", () => {
+    // Misma convención que `currentCtl`: un plan sin atleta resuelto no debe
+    // llenarse de avisos que el coach no puede accionar.
+    expect(computePlanWarnings({ ...BASE }).map((x) => x.code)).not.toContain("dias_asumidos");
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: undefined }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+  });
+
+  it("un atleta sin NADA declarado acumula los tres avisos de suposición", () => {
+    const codes = computePlanWarnings({
+      ...BASE,
+      weeklyHoursTarget: null,
+      declaredLevelsCount: 0,
+      availableDays: null,
+    }).map((x) => x.code);
+    expect(codes).toContain("horas_asumidas");
+    expect(codes).toContain("dias_asumidos");
+    expect(codes).toContain("nivel_asumido");
+  });
+});

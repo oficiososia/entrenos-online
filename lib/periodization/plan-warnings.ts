@@ -137,6 +137,19 @@ export interface PlanWarningsInput {
   hasEvent: boolean;
   /** weekly_hours_target del atleta (null = el motor asume un fallback). */
   weeklyHoursTarget: number | null;
+  /**
+   * `athletes.available_days` CRUDOS.
+   *
+   * `null` = el atleta NO los ha declarado → el motor asume la semana entera
+   * (`ASSUMED_AVAILABLE_DAYS`) y lo AVISA (`dias_asumidos`). `undefined` = el
+   * caller no pudo consultarlo (plan sin atleta resuelto) y no se avisa nada —
+   * misma convención que `currentCtl`.
+   *
+   * Hasta la migración `20260815140000` la columna era `NOT NULL DEFAULT
+   * '{1..7}'`, así que este aviso era IMPOSIBLE de escribir: "no me lo has
+   * dicho" y "entreno los siete días" se guardaban idénticos.
+   */
+  availableDays?: number[] | null;
   /** Nº de niveles por disciplina declarados (0 = el motor asume N5). */
   declaredLevelsCount: number;
   /** El coach movió un dial de intensidad (volume_vs_intensity<0 o progresion>0). */
@@ -233,6 +246,28 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
       code: "horas_asumidas",
       message:
         "El atleta no tiene horas semanales objetivo declaradas: el volumen se ha sembrado con un valor asumido por el motor. Declara weekly_hours_target para que el plan use SU presupuesto real.",
+    });
+  }
+
+  // DÍAS ENTRENABLES ASUMIDOS. Hermano de `horas_asumidas`, y hasta la
+  // migración `20260815140000_athletes_available_days_nullable.sql` era
+  // imposible de escribir: `available_days` era NOT NULL DEFAULT '{1..7}', así
+  // que "aún no me lo ha dicho" y "entrena los siete días" eran la MISMA fila.
+  //
+  // No es una suposición inocente. De los días cuelgan las dos cosas que
+  // dimensionan la semana — el tope de sesiones (`capSessionsByDays`: días × 2)
+  // y el techo de duras (`hardCap`, foto-fill.ts) — así que asumir 7 le da al
+  // atleta el plan de alguien que entrena todos los días.
+  //
+  // `undefined` (el caller no consultó al atleta) NO avisa: solo el `null`
+  // explícito, que es "consultado y sin declarar". Misma convención que
+  // `currentCtl`, y la razón por la que un plan sin atleta resuelto no se
+  // llena de avisos que nadie puede accionar.
+  if (input.availableDays === null) {
+    out.push({
+      code: "dias_asumidos",
+      message:
+        "El atleta no tiene días entrenables declarados: el motor ha asumido que puede entrenar los 7 días de la semana. Eso ensancha el tope de sesiones y el techo de sesiones duras, así que el plan puede ir más cargado de lo que su semana real admite. Declara sus días disponibles en la ficha del atleta y vuelve a generar.",
     });
   }
 

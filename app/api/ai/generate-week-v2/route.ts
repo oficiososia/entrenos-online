@@ -19,7 +19,7 @@ import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
-import { fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
+import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
 import {
   planWeekStructure,
 } from "@/lib/ai/week-planner";
@@ -222,7 +222,10 @@ export async function POST(req: Request) {
         last_name: string;
         weekly_hours_target: number | null;
         coach_id: string;
-        available_days: number[];
+        // NULL = días no declarados (columna anulable desde 20260815140000).
+        // El tipo decía `number[]` y mentía: un cast de PostgREST es opaco
+        // para `tsc`.
+        available_days: number[] | null;
         athlete_discipline_levels: Array<{
           disciplines: { code: string } | null;
           athlete_levels: { n: number } | null;
@@ -352,7 +355,9 @@ export async function POST(req: Request) {
         zone_code: t.zone_code as ZoneCode,
         target_pct: t.target_pct,
       })),
-    available_days: (athlete.available_days ?? []) as number[],
+    // Sin días declarados, los ASUMIDOS (7) — no un array vacío, que
+    // `effectiveDays` (week-planner.ts) confundía con "no filtrar".
+    available_days: availableDaysOrAssumed(athlete.available_days),
     athlete_weekly_hours: athlete.weekly_hours_target
       ? Number(athlete.weekly_hours_target)
       : null,
@@ -415,7 +420,7 @@ export async function POST(req: Request) {
       phase: motorPhase,
       methodologyId: periodization.methodology_id,
       methodologyCode: methodologyCtx?.methodology_code ?? null,
-      availableDays: (athlete.available_days ?? []) as number[],
+      availableDays: availableDaysOrAssumed(athlete.available_days),
       // Presupuesto ASUMIDO: la MISMA fuente que el motor determinista
       // (`fallbackWeeklyHours`, discipline-volume.ts). Antes era un `: 10`
       // literal — 3 h más que las 7 del motor y 4 más que las 6 del copiloto

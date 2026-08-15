@@ -302,6 +302,33 @@ export function fallbackWeeklyHours(modality: Modality): number {
 }
 
 /**
+ * Días entrenables ASUMIDOS cuando `athletes.available_days` es NULL — es
+ * decir, cuando el atleta no los ha declarado.
+ *
+ * Desde la migración `20260815140000_athletes_available_days_nullable.sql` la
+ * columna es anulable y SIN default, así que "no me lo has dicho" por fin se
+ * puede representar. El motor sigue necesitando un array para poder planificar
+ * (no hay plan sin días), así que asume la semana entera — pero **lo dice**:
+ * `computePlanWarnings` emite `dias_asumidos`, hermano de `horas_asumidas`.
+ *
+ * Asumir los 7 es la opción que NO recorta el plan de nadie por una suposición;
+ * el precio es que infla el tope de sesiones y el techo de duras, y por eso el
+ * aviso es obligatorio. Nunca uses `[1,2,3,4,5,6,7]` a pelo: usa esto, para que
+ * cada suposición sea greppable y ninguna se cuele sin aviso.
+ */
+export const ASSUMED_AVAILABLE_DAYS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+
+/**
+ * `available_days` del atleta, o los ASUMIDOS si no los ha declarado.
+ * Trata el array VACÍO igual que el NULL (no hay plan con cero días).
+ */
+export function availableDaysOrAssumed(
+  days: readonly number[] | null | undefined,
+): number[] {
+  return Array.isArray(days) && days.length > 0 ? [...days] : [...ASSUMED_AVAILABLE_DAYS];
+}
+
+/**
  * Macro volume periodization by phase. The %-time table only changes the SPLIT
  * across disciplines (it sums to 100% per phase), so without this the total
  * weekly volume would be identical in every phase — a taper that isn't a taper.

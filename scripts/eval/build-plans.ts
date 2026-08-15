@@ -117,7 +117,7 @@ const SCENARIOS: Scenario[] = [
   { key: "bici-fondo", label: "Fondo bici (custom)", sport: "bike", modality: "cycling_only", distance: "custom", weeks: 16, hours: 12, levels: { ciclismo: 6 } },
   { key: "duatlon", label: "Duatlón sprint", sport: "duathlon", modality: "triathlon", distance: "sprint", weeks: 12, hours: 9, levels: { ciclismo: 5, carrera: 5 }, note: "La BD NO permite modality 'duathlon' (CHECK) → atleta como 'triathlon' + evento sport='duathlon'. El juez valora si el plan resultante es realmente de 2 disciplinas o mete natación fantasma." },
   { key: "edge-im-8s", label: "EDGE IM a 8 semanas", sport: "triathlon", modality: "triathlon", distance: "ironman", weeks: 8, hours: 12, levels: { natacion: 5, ciclismo: 5, carrera: 5 }, expectWarnings: ["ventana_insuficiente"], note: "Ventana insuficiente para un IM: el sistema debería avisar (no fingir que 8 semanas bastan)." },
-  { key: "edge-sin-datos", label: "EDGE atleta sin datos", sport: "triathlon", modality: "triathlon", distance: "olympic", weeks: 12, hours: null, availableDays: null, expectWarnings: ["horas_asumidas", "nivel_asumido"], note: "Sin horas objetivo ni niveles; available_days es NOT NULL en BD (el estado 'desconocido' es irrepresentable → cae al default 1-7, hallazgo de modelado). Debería degradar con aviso/valores prudentes, no inventar en silencio ni romper." },
+  { key: "edge-sin-datos", label: "EDGE atleta sin datos", sport: "triathlon", modality: "triathlon", distance: "olympic", weeks: 12, hours: null, availableDays: null, expectWarnings: ["horas_asumidas", "nivel_asumido", "dias_asumidos"], note: "Sin horas objetivo, ni niveles, ni días declarados. Desde 20260815140000 available_days es ANULABLE y sin default, así que omitir la columna deja NULL de verdad y el motor emite `dias_asumidos` — antes caía al default 1-7 y la suposición era muda (el escenario ya pedía este caso; la BD no podía representarlo). Debería degradar con aviso/valores prudentes, no inventar en silencio ni romper." },
   { key: "edge-mantenimiento", label: "EDGE mantenimiento sin evento", sport: "triathlon", modality: "triathlon", distance: "custom", weeks: 12, hours: 8, levels: { natacion: 5, ciclismo: 5, carrera: 5 }, noEvent: true, forcePhase: 6, expectWarnings: ["sin_evento"], note: "Sin evento A → fase MANTENIMIENTO real (training_phase 6): volumen sostenido (factor inter-meso 1.0, sin rampa +5%), no construcción. El juez valora que 'mantener' realmente mantenga." },
 ];
 
@@ -547,7 +547,7 @@ async function waitForDb(): Promise<string> {
 /** Hallazgos del PROPIO harness (divergencias BD↔código vistas al construir la batería). */
 const HARNESS_FINDINGS = [
   "athletes_modality_check permite {triathlon, running_only, cycling_only, swimming_only} pero el tipo TS Modality (lib/periodization/discipline-volume.ts) declara {triathlon, running, cycling, swimming, duathlon}: los tokens divergen → el camino mono-deporte del motor de volumen posiblemente nunca se activa con datos reales, y 'duathlon' es irrepresentable como modality de atleta.",
-  "athletes.available_days es NOT NULL default {1..7}: el estado 'días desconocidos' es irrepresentable — el motor no puede distinguir 'entrena los 7 días' de 'aún no me lo ha dicho'.",
+  "[CERRADO 2026-08-15] athletes.available_days era NOT NULL default {1..7} y el estado 'días desconocidos' era irrepresentable. La migración 20260815140000_athletes_available_days_nullable.sql lo hace anulable y le quita el default; el motor asume los 7 para poder planificar y lo AVISA (`dias_asumidos`). Las filas anteriores NO se retro-rellenaron: no se puede distinguir 'entrena 7 días' de 'heredó el default'.",
 ] as const;
 
 async function main() {
@@ -592,9 +592,11 @@ async function main() {
       // 'calidad' hoursMultiplier=1.0 (no-op de horas); su esencia es el qualityBias.
       const modeParams = sc.mode ? blockModeToEngineParams(sc.mode, band) : null;
 
-      // 1. Atleta (+ niveles + limitador). available_days es NOT NULL con
-      //    default 1-7: el marcador null (edge sin datos) OMITE la columna
-      //    para que aplique el default (el "desconocido" es irrepresentable).
+      // 1. Atleta (+ niveles + limitador). `availableDays: null` (edge sin
+      //    datos) OMITE la columna. Desde 20260815140000 eso deja la fila en
+      //    NULL de verdad —la columna es anulable y ya no tiene default—, que
+      //    es lo que este escenario siempre quiso probar: el motor asume los 7
+      //    y lo dice (`dias_asumidos`) en vez de callarlo.
       // Presupuesto semanal: el modo escala las HORAS por su hoursMultiplier
       // (SUSTITUYE el acople del dial de volumen; para 'calidad' = ×1.0). Sin modo
       // ni horas declaradas, tal cual (sc.hours).

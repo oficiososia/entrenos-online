@@ -6,6 +6,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getAthletePhotoUrl } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
+import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
 
 /**
  * Un error de verdad (timeout 57014, conexión…) en una query ANCLA de este
@@ -42,6 +43,14 @@ export interface AthleteRow {
   is_active: boolean;
   created_at: string;
   levels: Record<string, number>; // discipline_code → level n
+  /**
+   * Días entrenables YA RESUELTOS: los declarados, o los ASUMIDOS (los 7)
+   * si el atleta no los ha declarado (`athletes.available_days` es NULL
+   * desde la migración 20260815140000). Nunca null aquí — este es un VM
+   * de pantalla y la UI necesita algo que pintar. Quien tiene que
+   * distinguir «declarado» de «asumido» es el MOTOR, que lee la columna
+   * cruda y emite `dias_asumidos` (plan-warnings.ts).
+   */
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
@@ -300,7 +309,7 @@ export async function fetchAthletesList(
         is_active: r.is_active,
         created_at: r.created_at,
         levels,
-        available_days: r.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+        available_days: availableDaysOrAssumed(r.available_days),
         weekly_hours_target: r.weekly_hours_target,
         constraints_notes: r.constraints_notes,
         photo_path: r.photo_path,
@@ -382,6 +391,14 @@ export interface AthleteDetail {
   created_at: string;
   /** discipline_code → level n */
   levels: Record<string, number>;
+  /**
+   * Días entrenables YA RESUELTOS: los declarados, o los ASUMIDOS (los 7)
+   * si el atleta no los ha declarado (`athletes.available_days` es NULL
+   * desde la migración 20260815140000). Nunca null aquí — este es un VM
+   * de pantalla y la UI necesita algo que pintar. Quien tiene que
+   * distinguir «declarado» de «asumido» es el MOTOR, que lee la columna
+   * cruda y emite `dias_asumidos` (plan-warnings.ts).
+   */
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
@@ -474,7 +491,7 @@ export async function fetchAthleteById(
     is_active: row.is_active,
     created_at: row.created_at,
     levels,
-    available_days: row.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+    available_days: availableDaysOrAssumed(row.available_days),
     weekly_hours_target: row.weekly_hours_target,
     constraints_notes: row.constraints_notes,
     photo_path: row.photo_path,

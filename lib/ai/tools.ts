@@ -63,7 +63,7 @@ import {
 } from "@/lib/periodization/foto-copilot-helpers"
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
-import { fallbackWeeklyHours, type Modality } from "@/lib/periodization/discipline-volume"
+import { availableDaysOrAssumed, fallbackWeeklyHours, type Modality } from "@/lib/periodization/discipline-volume"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1363,7 +1363,11 @@ const proposeMicrocyclePlan = tool({
           id: string;
           first_name: string;
           last_name: string;
-          available_days: number[];
+          // NULL = el atleta no ha declarado sus días (columna anulable desde
+          // 20260815140000). El tipo escrito a mano decía `number[]` y MENTÍA:
+          // `tsc` no puede ver dentro de un cast de PostgREST, así que un NULL
+          // habría viajado hasta abajo sin que nada lo detectara.
+          available_days: number[] | null;
           weekly_hours_target: number | null;
           min_weekly_hours: number | null;
           max_weekly_hours: number | null;
@@ -1403,9 +1407,12 @@ const proposeMicrocyclePlan = tool({
       fallbackWeeklyHours(
         (athlete.modality as Modality | null) ?? "triathlon",
       );
+    // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
+    // suposición que el motor determinista y con el mismo nombre — antes esto
+    // pasaba el valor crudo y un NULL habría llegado a un `.length` aguas abajo.
     const days = allowed_days && allowed_days.length > 0
       ? allowed_days
-      : athlete.available_days;
+      : availableDaysOrAssumed(athlete.available_days);
 
     const levelsByDiscipline = athlete.athlete_discipline_levels
       .map((l) => ({
